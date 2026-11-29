@@ -8,6 +8,8 @@ may break APIs and the patch and project formats.
 
 ## [Unreleased]
 
+## [0.5.0-rc.4] - 2026-11-29
+
 ### Added
 - **Play Focus and Input Focus for several open songs.** The Audio I/O panel of each song has two buttons on its
   plate, a speaker (Play) and a keyboard (Input), lit for the foci the song has. Play moves the audio stream to the
