@@ -396,7 +396,6 @@ fn the_in_progress_file_is_in_the_bundle_while_recording_and_gone_after() {
     arm(&mut core, &key, true);
     core.transport_action(TransportAction::ToggleRecord);
     pump(&mut core, 9_600, 480);
-    std::thread::sleep(std::time::Duration::from_millis(50));
     let audio = core.bundle_root().unwrap().join("Audio");
     let partials = |dir: &Path| -> Vec<PathBuf> {
         std::fs::read_dir(dir)
@@ -409,6 +408,13 @@ fn the_in_progress_file_is_in_the_bundle_while_recording_and_gone_after() {
             })
             .collect()
     };
+    // The writer thread makes the file when it takes the first block: wait for the file (a
+    // generous bound), not for a fixed time.
+    let started = test_now();
+    while partials(&audio).is_empty() && started.elapsed() < std::time::Duration::from_secs(30) {
+        core.frame();
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
     assert_eq!(
         partials(&audio).len(),
         1,
