@@ -1,0 +1,26 @@
+[package]
+name = "atomik-ara-api"
+description = "Atomik Rack: a hand translation of the ARA 2.3 plug-in interface (types, structs, function tables) into Rust, with the struct layout pinned by tests."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+publish = false
+
+[dependencies]
+
+[lints.rust]
+# The function tables are tables of `unsafe extern "C" fn` pointers, and `unsafe_policy.rs` lists
+# this crate for that reason; the crate has no `unsafe` block.
+unsafe_code = "allow"
+missing_docs = "warn"
+unused_must_use = "deny"
+
+[lints.clippy]
+all = { level = "deny", priority = -1 }
+float_cmp = "deny"
+disallowed_types = "deny"
+disallowed_methods = "deny"
+undocumented_unsafe_blocks = "deny"

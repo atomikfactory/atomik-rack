@@ -54,6 +54,7 @@ The picture shows the main arrows only; the table below is exact.
 | `atomik-plugin-clap` | [crates/plugin-clap](../crates/plugin-clap) | core, device-sdk, plugin-host (clack-host, clack-extensions) | `crate` | The CLAP backend (every `unsafe` block has a `SAFETY:` comment) |
 | `atomik-plugin-vst3` | [crates/plugin-vst3](../crates/plugin-vst3) | core, device-sdk, plugin-host (vst3, libloading) | `crate` | The VST3 backend, hosting `.vst3` modules through the `vst3` bindings (every `unsafe` block has a `SAFETY:` comment) |
 | `atomik-plugin-scan` | [crates/plugin-scan](../crates/plugin-scan) | device-sdk, plugin-host, plugin-clap, plugin-vst3 | none | The out-of-process scanner (bin `atomik-plugin-scan`) |
+| `atomik-ara-api` | [crates/ara-api](../crates/ara-api) | none | `crate` (the `unsafe extern "C" fn` types of the function tables; no `unsafe` block in the library) | A hand translation of the ARA 2.3 plug-in interface (types, structs, function tables, the VST3 ids), with the layout of every struct pinned by `tests/layout.rs` per architecture family; groundwork for ARA hosting, not used by anything yet |
 | `atomik-plugin-ipc` | [crates/plugin-ipc](../crates/plugin-ipc) | core, device-sdk, plugin-host (memmap2, windows-sys, libc) | `crate` | The sandbox wire: the shared audio block, the doorbell, the control-channel frames and messages; the only sandbox crate with `unsafe` |
 | `atomik-plugin-sandbox` | [crates/plugin-sandbox](../crates/plugin-sandbox) | core, device-sdk, plugin-host, plugin-ipc | none | The sandbox, app side: `SandboxBackend`, one child process per plugin instance, or one for a group of up to 16 |
 | `atomik-plugin-hostd` | [crates/plugin-hostd](../crates/plugin-hostd) | core, device-sdk, plugin-host, plugin-ipc, plugin-clap, plugin-vst3 (winit) | `src/embed.rs` (makes an editor window a child of the app's window), `tests/support/owner_window.rs` (a test helper) | The sandbox child (bin `atomik-plugin-host`): hosts one plugin instance, or a group of them (`--group`) |
@@ -5267,7 +5268,9 @@ take the app down; Settings > Plugins can switch back to running plugins inside 
   bits; `clap-shell` is a raw `clap-sys` plugin shell and `vst3-shell` a plugin shell over the
   `vst3` crate's plugin-side helpers, so each host is tested against a plugin not built with its own
   library; `clap`, `vst3` and the `-bad`, `-hang`, `-crash`, `-leak` and `-variants` libraries of
-  each format are cdylibs). `atomik-model` never names a plugin crate. `unsafe_code = "deny"`
+  each format are cdylibs; `ara-core` is the plug-in side of ARA over `atomik-ara-api`, written as
+  a real ARA plug-in and strict about the host's calls, and `vst3-ara` and `vst3-ara-bad` wrap it
+  as VST3 libraries; they, like the other test plugin crates, allow `unsafe`). `atomik-model` never names a plugin crate. `unsafe_code = "deny"`
   everywhere else;
   [plugin-host/tests/unsafe_policy.rs](../crates/plugin-host/tests/unsafe_policy.rs) pins the
   allowed places by name and requires a `SAFETY:` comment on every block.

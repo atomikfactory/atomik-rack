@@ -305,6 +305,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomik-ara-api"
+version = "0.5.0-rc.3"
+
+[[package]]
 name = "atomik-audio-file"
 version = "0.5.0-rc.3"
 dependencies = [

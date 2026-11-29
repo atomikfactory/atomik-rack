@@ -26,6 +26,13 @@ const ALLOWED_DIRS: &[&str] = &[
     "crates/testplugins/vst3-crash/",
     "crates/testplugins/vst3-leak/",
     "crates/testplugins/vst3-variants/",
+    // The ARA interface: the `unsafe extern "C" fn` types of its function tables (no unsafe block
+    // in the library; the layout test reads packed structs through raw pointers).
+    "crates/ara-api/",
+    // The ARA test plugin and its VST3 libraries: the plug-in side of a C interface.
+    "crates/testplugins/ara-core/",
+    "crates/testplugins/vst3-ara/",
+    "crates/testplugins/vst3-ara-bad/",
 ];
 
 /// Single files that may contain `unsafe`, pinned by name.
