@@ -318,21 +318,34 @@ mod tests {
             })
             .collect();
         core.set_file_browser_visible(true);
-        // The panel lists its first place on a worker: let that land before the rows are set.
-        for _ in 0..3_000 {
-            core.frame();
-            if !core.browser_busy() {
-                break;
-            }
-            std::thread::sleep(Duration::from_millis(2));
-        }
+        // The panel lists its first place on a worker: let that land before the rows are set (a
+        // listing that lands later would replace them and end the selection).
+        settle_browser(&mut core);
         core.file_browser.set_rows(rows);
+        // Whatever the rows set off (info probes) is applied while nothing is selected yet.
+        settle_browser(&mut core);
         (core, stats, dev)
     }
 
-    /// Runs frames until `done` holds (a generous bound, never a count of frames).
+    /// Runs frames until the panel's workers have nothing in flight (a generous bound of real
+    /// time, never a count of frames).
+    #[allow(clippy::disallowed_methods)] // Justification: a real worker is waited for in real time.
+    fn settle_browser(c: &mut AppCore<RecordingSink>) {
+        let started = std::time::Instant::now();
+        loop {
+            c.frame();
+            if !c.browser_busy() {
+                return;
+            }
+            assert!(started.elapsed() < BOUND, "the panel stayed busy");
+            std::thread::sleep(Duration::from_millis(2));
+        }
+    }
+
+    /// Runs frames until `done` holds (a generous bound of real time, never a count of frames).
+    #[allow(clippy::disallowed_methods)] // Justification: a real worker is waited for in real time.
     fn until(c: &mut AppCore<RecordingSink>, done: impl Fn(&AppCore<RecordingSink>) -> bool) {
-        let mut waited = Duration::ZERO;
+        let started = std::time::Instant::now();
         loop {
             // Stands in for the voice, which plays what the worker feeds.
             for held in c.sink_mut().previews.iter_mut() {
@@ -343,13 +356,15 @@ mod tests {
                 return;
             }
             assert!(
-                waited < BOUND,
-                "the condition was not reached: {:?} {:?}",
+                started.elapsed() < BOUND,
+                "the condition was not reached: {:?} presets {:?} keys {} built {} frames {:?}",
                 c.last_rejection(),
+                c.plugin_follow_presets(),
+                c.live_follow_has_keys(),
+                c.live_follow_built(),
                 c.live_follow_frames()
             );
             std::thread::sleep(Duration::from_millis(2));
-            waited += Duration::from_millis(2);
         }
     }
 
