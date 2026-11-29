@@ -269,7 +269,8 @@ WAV ◄──wav::write── Vec<Vec<f32>> ◄──render_offline── Engine
   `"compat": 44` and list the root `"headphone"` map (the data imported into Headphone Correction devices, keyed by the device's
   path key, written only when a device has any; see `crates/model/src/headphone.rs`), the launcher, the per-note
   expression, a note clip's `"tab"`, the song's `"sheets"` (see 6s) and the song's `"key"`, `"key_changes"` and
-  `"chords"` (the song key and the chord lane, written only when set; see `Song::harmony`) as ignorable, so a reader of
+  `"chords"` (the song key and the chord lane) and `"scales"` (the named scales of the quantizers), written only
+  when set (see `Song::harmony`), as ignorable, so a reader of
   44 opens them; version 44
   adds a note track's own `"controllers"` (pitch bend, aftertouch and CC lanes outside the note clips, written
   only when a track has any; a reader of 43 refuses them, since it would play the track without them; see
@@ -3389,6 +3390,21 @@ locates to the count; a Start or a Song Position Pointer is the hard anchor, a l
 lock. A sender that has not said where it is (clocks and Continue only) gives no count and the song runs
 on the tempo alone.
 
+How tightly the lock holds is a setting (Clock lock in the Sync tab and Options > Sync, `settings.json`
+`sync.clock_lock`, an app setting; `ExternalClock::set_lock_strength`, read once per batch). Normal is the rule
+above. Tight closes the error over a sixteenth of a beat at up to 20 % of the ticks of a batch. Loose leaves an
+error inside one clock alone and closes the rest over a quarter of a beat at up to 10 %, for a sender whose tempo
+wanders; the relocate threshold (a beat) is the same for all three. The strength is the one parameter of
+`PhaseLock::step`.
+
+Follow Tempo Only (`sync.follow_tempo_only`, `ExternalClock::set_tempo_only`) is for a sender that streams clocks
+and nothing else. The player then takes only the measured tempo (the same constant segment, the same smoothing
+of the follower): Play, Stop, Locate and the count-in work, so the song plays from its own position when the user
+presses Play, and the sender's Start, Continue, Stop and position are not acted on. A clock that stops does not
+stop the song: the last tempo stays. The practice speed still gives way to the clock's tempo. Changing the mode
+while following stops the transport, like switching following on or off. The status line says "following clock
+tempo" and the transport buttons are not refused.
+
 Audio clips play while following (`audio_follow.rs`). They are placed on the song's own tempo map, which the
 followed tempo replaces, so a clip is played like a note: it starts at the player's frame where the song
 reaches its first frame (through the followed tempo and back through the song's own map) and runs at its
@@ -4012,8 +4028,9 @@ before (the golden hashes and `crates/devices/src/channel/tests.rs` prove it).
 [crates/model/src/console_snapshot.rs](../crates/model/src/console_snapshot.rs), the snapshot bar of
 [crates/ui/src/console_snapshots.rs](../crates/ui/src/console_snapshots.rs),
 [crates/app/src/app_core_snapshots.rs](../crates/app/src/app_core_snapshots.rs). A snapshot is
-console state, like a VCA group: no device, no cable, no audio, so the routing, the plan and the
-bounce of a project that has none are untouched.
+console state, like a VCA group: it plays no audio and owns no device or cable (it keeps the state of the effects of
+the insert chains to bring them back), so the routing, the plan and the bounce of a project that has no snapshot,
+or no snapshot lane, are untouched.
 
 - **Scope.** `MixerState` holds, per captured device, the params that are not at their default: for
   a console strip (channel, bus, master) every descriptor param but `internal.*` (read generically,
@@ -4024,9 +4041,10 @@ bounce of a project that has none are untouched.
   a snapshot is its default, as in a device's params. It also holds the **wiring**
   ([crates/model/src/console_snapshot_wiring.rs](../crates/model/src/console_snapshot_wiring.rs),
   `MixerState::wiring`): for each strip the output (`Master`, a bus or an Audio I/O pair; a strip cabled by hand
-  elsewhere holds none) and the effects of its insert chain in order. It does **not** hold the song (clips,
-  automation, tempo, markers), the other cables or the rack structure (devices added or removed, the order and
-  names of the strips). A snapshot also has a `note` and a `color` for its chip (`SetSnapshotNote`,
+  elsewhere holds none) and the effects of its insert chain in order, each with its state (the whole `RackDevice`:
+  type, name, sparse params, a container's inside, a plugin's layout and saved state; `SnapshotWiring::effects`).
+  It does **not** hold the song (clips, automation, tempo, markers), the other cables or the rest of the rack
+  structure (other devices, the order and names of the strips). A snapshot also has a `note` and a `color` for its chip (`SetSnapshotNote`,
   `SetSnapshotColor`), and a console holds `MAX_SNAPSHOTS` (64).
 - **Recall** (`RackDoc::recall_changes`, pure) lists the params whose effective value differs and
   pushes ordinary `Edit::Param` steps, plus one `Edit::ConsoleVcas` when the groups differ, in one
@@ -4036,15 +4054,25 @@ bounce of a project that has none are untouched.
   levels, mutes and solos, sends, insert bypass, processing and group membership) restricts it by
   param key (`category`; a `Routing` scope covers the wiring); recalling what already is there is refused by
   the model (the UI and the core do nothing instead).
-- **Wiring recall.** `RackDoc::wiring_changes` (pure) lists the strips whose output differs and those whose
-  chain differs, and `console_snapshot_wiring::apply` re-cables them inside the recall's compound step: the old
-  chains come off their loops, each chain is cabled from the snapshot's members, then the outputs are routed
-  (`set_output`). Each piece runs under `Planner::attempt`, so one that does not fit is skipped and the rest
-  recalls: a member that is gone, on a return, feeding a channel, on the chain of a strip the snapshot does not
-  hold or cabled elsewhere; a bus that is gone; a route that would loop; an Audio I/O pair another cable has
-  taken. A snapshot with no wiring (`None`: an older file) leaves routing and chains alone. Cables change, so the
-  engine gets a routing rebuild, not param messages. A morph flips the wiring at the half way point, as it does a
-  switch.
+- **Wiring recall.** `RackDoc::wiring_changes` (pure) lists the strips whose output differs, those whose chain
+  differs, the effects to add and the effects to delete, and `console_snapshot_wiring::apply` does them inside the
+  recall's compound step: the old chains come off their loops, the effects no chain of the snapshot names are
+  deleted (`console_cmd::remove_device`, so their track, cables and console bookkeeping go as for a Delete Device),
+  the ones the rack lacks are inserted again under their own key from the state the snapshot kept (an
+  `Edit::Insert`, so the engine gets the device with its params and a plugin comes back as a stand-in that the
+  plugin manager loads off the interface thread, as for any added plugin), each chain is cabled from the
+  snapshot's members, a strip that gained an effect stacks its chain under it again, then the outputs are routed
+  (`set_output`). An effect in both the rack and the snapshot is the same instance (moved into place, and its
+  params recalled by the ordinary param path when the snapshot holds the effect params). Each piece runs under
+  `Planner::attempt`, so one that does not fit is skipped and the rest recalls: a member on a return, feeding a
+  channel, on the chain of a strip the snapshot does not hold or cabled elsewhere; a key another device (of another
+  type) took; a type that is not registered (a plugin that is not installed); an effect that cannot be deleted; a
+  bus that is gone; a route that would loop; an Audio I/O pair another cable has taken. A snapshot with no wiring
+  (`None`: an older file) leaves routing and chains alone, and one whose strips hold only the keys of their chain
+  (`effects: None`: a file of format 44 before the effect states) only moves cables between the devices the rack
+  has. Cables and devices change, so the engine gets a routing rebuild and inserts and removals, not only param
+  messages. A morph flips the wiring at the half way point, as it does a switch; a compare flip adds and deletes
+  effects like a recall.
 - **Structural drift.** A device or group that no longer exists is skipped
   (`RackDoc::snapshot_notes` lists them, shown in the bar and in `session_status`); a strip, effect
   or group the snapshot never knew is left alone. A VCA group is matched by id and is not brought
@@ -4073,17 +4101,37 @@ bounce of a project that has none are untouched.
   line alone). The loader checks the shape, ids, names and numbers but not the references, since a
   snapshot may name what was deleted. `"effects": true`, `"note"` and `"color"` are optional and ignorable
   additions under format 43, written only when set; `"wiring": {strip: {"output"?, "inserts": [...]}}`
-  (`output` is `master`, `bus:<key>` or `io:<pair>`) is one under format 44.
+  (`output` is `master`, `bus:<key>` or `io:<pair>`) is one under format 44. Each strip's wiring entry may also hold
+  `"effects": [device, ...]`, the inserts as project devices (the same object as in `"devices"`, one for each
+  insert and in order, every layout row of a plugin kept); it is one more key of that entry, which a reader of
+  format 44 skips as it skips any key there, so no format version or `"ignorable"` row is involved. Entries that
+  cannot be read (no match with the keys, an unreadable device) are dropped on load, and the strip then recalls as
+  one of an older file; the plugin types they name get stand-ins like those of the rack, so a project opened
+  without the plugin keeps the state on the next save.
 - **Snapshot lane** ([crates/model/src/console_snapshot_lane.rs](../crates/model/src/console_snapshot_lane.rs)):
   an automation lane of the master with the key `snapshot` (`SNAPSHOT_LANE_KEY`; `lane_param` gives the master
-  its descriptor, a whole number 1 to 64), made by `AddAutomationLane`, so it is drawn in the arrangement and
+  its descriptor, a whole number 1 to `MAX_LANE_SNAPSHOT_ID`: ids are not reused while another is higher, so they go
+  past the 64 of `MAX_SNAPSHOTS`), made by `AddAutomationLane`, so it is drawn in the arrangement and
   moves, copies and splits with its clips like any lane. Its stepped points name snapshots by id;
   `RackDoc::snapshot_lane_events` flattens them to `(tick, id)`, one per change of snapshot, and
   `AppCore::snapshot_marker_frame` recalls the one the playhead crossed (the later of a marker and a point wins).
   A build without the lane refuses a file that has one. The engine never sees the lane (the master has no such
-  param) and a bounce does not recall. The arrangement
-  draws it like a pattern lane, as blocks named after the snapshots (`ArrangementView::set_snapshot_names`) with
-  a picker of the snapshots; Add or Remove Snapshot Lane is in the snapshot chip menu.
+  param). The arrangement draws it like a pattern lane, as blocks named after the snapshots and in their colour
+  (`ArrangementView::set_snapshot_names`) with a picker of the snapshots; Add or Remove Snapshot Lane is in the
+  snapshot chip menu.
+- **Snapshot lane in a bounce** ([crates/render/src/recall.rs](../crates/render/src/recall.rs)). `render_core`
+  plans the recalls of the lane before the render starts (`recall_frames`: the song frame of each point, the laps
+  of a looped bounce counted; `plan`): each is the same `RecallSnapshot` with every category, applied to a working
+  copy of the document, and the `SyncOp`s it reports become the engine's hot edits in the order the app handles
+  them: devices inserted and params set, then the routing (a `Topology` built from the expanded rack under the
+  engine's ids, compiled with the latencies the engine publishes at that point), then the devices removed
+  (`TimedRecall`). The loops of `plugin_pass` schedule them with the transport edits in frame order and hand the
+  recalled `Topology` to the latency follow-up, so a later latency change recompiles the routing the recall made.
+  The feeds the app drives from the console (`internal.solo_silence` and the VCA feeds) follow the recall too. A
+  recall that adds or removes a plugin or a container, or sets a container's param, is left out with a warning;
+  markers are not followed; a render that taps the rack or sets its own length (freeze, stems) keeps the mix as
+  it is. The recalls are a function of the document, so the bounce stays the same for any host block, worker count
+  and sandbox setting, and a document without the lane plans none (its bounce is unchanged, bit for bit).
 - **Console view and app.** The bar sits under the toolbar and moves the strips down by
   `SNAPSHOT_BAR_H`; chips that do not fit scroll (`console_snapshots::layout` takes the first visible
   chip; the wheel and two arrows move it, `reveal` brings the current snapshot's chip into view when it
@@ -4248,8 +4296,40 @@ fast forward move a bar and the jog wheel a sixteenth per detent.
   non-ASCII becomes `?`), the name above and the pan below (the fader's value while it is touched).
   The host connection handshake answers a query with the documented response to its challenge; the
   device query goes out on connect and "go offline" on disconnect. Every bank move and a handshake
-  make the next pass send the whole surface again. Level meters, flip and the function keys are not
-  implemented.
+  make the next pass send the whole surface again. **Level meters** are channel pressure (one step
+  of twelve, the top one a clip) from the console's own peak ballistics, read every frame while a
+  surface shows them (`Needs::meters`, `AppCore::surfaces_want_meters`: the console meters are then
+  read even with the console hidden). **Flip** swaps what the faders and the V-pots drive. The
+  Pan, Send and Plug-in keys choose what the V-pots drive: the pan, one of the eight sends of the
+  strip (`send<k>.level`; pressing Send again takes the next one), or the parameters of the device
+  the surface follows, eight at a time (sixteen with an extender), the bank keys turning the pages.
+  Those controls are `SurfaceAction::Strip` (a strip's level, pan or send, set or turned) and the
+  existing `Knob`. The **function keys** F1 to F8 are `SurfaceAction::Function`: the host queues the
+  registry command the surface's `function_keys` setting binds to the key
+  (`AppCore::take_surface_commands`) and the shell runs it as the key bound to it would. An
+  **extender** (`Mcu::extender`, id `mcu-extender`, SysEx device id `0x15`) is a second surface in
+  the list: its eight strips follow the main unit's, it takes over the main unit's bank, flip,
+  V-pot mode and page each frame (`SurfaceDriver::linked` / `follow`), and the main unit's bank
+  keys then move sixteen strips (`set_units`).
+- **The HUI driver** (`Hui`, id `hui`, "Control surface (HUI-compatible)"; the table at the top of
+  [hui.rs](../crates/midi-io/src/surface/hui.rs)). The older protocol of the same class of surface:
+  a switch is a pair of controller messages (a zone, then a port), a fader a pair of controllers
+  (upper and lower seven bits), the surface's ping is answered, and the four-character displays
+  and the meters are SysEx. Faders, select, mute, solo and record-ready with their lamps, touch,
+  V-pots as pans with rings, the jog wheel, the transport keys and their lamps, and the bank keys.
+  It shares the touch, echo and rounding rules of the eight-fader driver.
+- **The OSC surface** (`Osc`, id `osc`, "OSC (tablet or other software, over the network)"; the
+  address map is the table at the top of [osc.rs](../crates/midi-io/src/surface/osc.rs), the wire
+  format [osc_wire.rs](../crates/midi-io/src/surface/osc_wire.rs), a small OSC 1.0 encoder and
+  decoder with no dependency). The driver reads and writes packets like the others read and write
+  MIDI; the socket is `OscLink` ([surface.rs](../crates/app/src/surface.rs)): UDP on this computer
+  only (the loopback address) or, with `osc_lan`, on every interface, on `osc_port` (default 9000),
+  non-blocking and polled on the UI thread. It answers every client that has sent a packet (the
+  eight latest), at the address it sent from or on `osc_reply_port`, and a new client is announced
+  to the driver as `/surface/hello`, so it is shown everything. It is off until a surface with that
+  driver is in the settings, and a port that cannot be bound is reported. Strips are numbered from 1 in
+  console order; switches are set to the value sent (or flipped when it has none); feedback goes
+  out as bundles that fit one datagram, only what changed.
 - **The generic controller** (`Generic`, id `generic`, "Generic controller (mapped)"). It has no
   layout: its messages are not decoded by the driver (`feeds_mappings`) but parsed by the host and
   run through the project's MIDI mappings tagged with the surface. A mapping whose source names a
@@ -5722,6 +5802,7 @@ the context menus in the **Clipboard, selection and context menus** bullet, and 
 creation chain in the **Creation chain** bullet.
 
 - **Registry and keymap data** ([ui/src/keymap](../crates/ui/src/keymap), pure, no window system).
+  `Registry::bundled()` lists every command (667) by a stable dotted id with label, group, default
   `Registry::bundled()` lists every command (665) by a stable dotted id with label, group, default
   context, an optional choice argument, and the flags `repeatable`, `menu` and `can_decline`.
   `default_keymap.json` (embedded) holds two profiles, `standard` and `legacy` (the keys of earlier
@@ -5949,9 +6030,10 @@ creation chain in the **Creation chain** bullet.
   every device type has an about line, and list the controls of a window that still fall back to their tooltip.
 - **The manual** (`help.manual`, Help > Manual, Ctrl+F1; [app/src/manual.rs](../crates/app/src/manual.rs),
   [app/src/shell_manual.rs](../crates/app/src/shell_manual.rs), [ui/src/manual/](../crates/ui/src/manual)). The app
-  compiles `docs/README.md` and `docs/KEYBOARD.md` in with `include_str!`, so the manual and the documentation are one
-  text. `atomik_ui::manual::markdown` reads the subset the documents use (decision V: written in the project, no
-  crate); `Manual::new` cuts each document into pages at its headings of level one and two, builds the table of
+  compiles `docs/README.md` and `docs/KEYBOARD.md` (and the translations in `docs/fr/`, shown when the interface is
+  French) in with `include_str!`, so the manual and the documentation are one text. `atomik_ui::manual::markdown`
+  reads the subset the documents use (decision V: written in the project, no crate);
+  `Manual::new` cuts each document into pages at its headings of level one and two, builds the table of
   contents and the GitHub-style anchors (`Manual::resolve` reads `#anchor`, `FILE.md#anchor` and addresses), and
   `Manual::search` ranks one hit per section (a heading match above a body match) with a snippet and the matched
   ranges. `ManualView` lays a page out once per width on the canvas it paints on (`layout.rs`, measured text), keeps
@@ -5989,9 +6071,10 @@ creation chain in the **Creation chain** bullet.
   comparison. The per-step whole-`Song` clone of the arrangement sync stays until the song is shared
   (`Arc<Song>`).
 - **Cheat sheet.**
-  `atomik --print-keymap [--os win|mac|linux] [--profile standard|legacy] [--keymap FILE]` writes
-  markdown from the registry and the keymap; [KEYBOARD.md](KEYBOARD.md) is its output and a test
-  keeps them equal (`ATOMIK_UPDATE_GOLDEN=1 cargo test -p atomik-app --lib cli::` regenerates it).
+  `atomik --print-keymap [--os win|mac|linux] [--profile standard|legacy] [--lang en|fr] [--keymap FILE]`
+  writes markdown from the registry and the keymap; [KEYBOARD.md](KEYBOARD.md) is its output (and
+  [fr/KEYBOARD.md](fr/KEYBOARD.md) the French one) and a test keeps them equal
+  (`ATOMIK_UPDATE_GOLDEN=1 cargo test -p atomik-app --lib cli::` regenerates them).
 - **Daily keys: dispatch** ([app/src/shell.rs](../crates/app/src/shell.rs), `Shell::run_command`).
   The app default profile is `standard` (`APP_DEFAULT_PROFILE`); `legacy` stays selectable. Every
   command of a resolved key is offered to the focused view first (`ArrangementView::command`,

@@ -14,6 +14,7 @@
 //! - [`bundle`]: project folder bundles (layout rules and asset loading for bounces).
 //! - [`plugin_pass`]: the bounce loop for projects with plugins (pre-roll, restarts, latency).
 //! - [`project`]: `.atomik` projects: the song as engine input and the song bounce.
+//! - `recall`: the snapshot lane played in a bounce (the recalls of the lane, as hot edits).
 //! - [`live_preview`]: a scratch project played by hand, block by block, with notes sent while it renders.
 //! - [`samples`]: sampler sample maps from document zones (shared with the app).
 //! - [`warp`]: the buffers of warped audio clips (time-stretch and pitch-shift) for a bounce.
@@ -53,6 +54,7 @@ pub mod players;
 pub mod plugin_pass;
 pub mod plugins;
 pub mod project;
+pub(crate) mod recall;
 pub mod samples;
 pub mod sound_analyst;
 pub mod stems;

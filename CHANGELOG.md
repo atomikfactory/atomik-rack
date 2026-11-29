@@ -73,6 +73,68 @@ may break APIs and the patch and project formats.
   it is unprotected (the button is off and its tooltip says why), and a failure leaves the version listed with its
   file. A right-click on a row opens a menu with Restore, Compare, Rename, Protect and Delete. The project file and the
   project format do not change; the song is never a version and is never deleted.
+- **The eight-fader surface sends level meters and has Flip, function keys, an extender and V-pot modes.** The unit's
+  level meters follow each strip's peak (the top step marks a clip). Flip swaps what the faders and the V-pots drive.
+  The Pan, Send and Plug-in keys choose what the V-pots drive: the pan, one of the eight sends of the strip (a second
+  press takes the next send) or the parameters of the selected device, eight at a time, with the bank keys turning the
+  pages. F1 to F8 run the commands a surface's `function_keys` setting binds to them. A second unit set up with the
+  new "Extender" driver shows the eight strips after the main unit's and follows its bank, Flip and V-pot mode. The
+  console's meters are now also read while a surface shows them with the console hidden. Projects and renders do not
+  change.
+- **A HUI-compatible control surface driver.** Settings > Surfaces offers "Control surface (HUI-compatible)": faders
+  and touch, select, mute, solo and record-ready with their lamps, V-pots as pans with rings, the jog wheel, the
+  transport keys and lamps, the bank keys, the four-character names and the meters, with the unit's ping answered.
+- **An OSC surface for tablets and other software.** Settings > Surfaces offers an "OSC" driver that listens on a UDP
+  port (9000 by default, this computer only unless "The local network" is chosen) and exposes the strips' faders,
+  switches, pans, the master, the transport, jog, function keys and the parameters of the selected device, with
+  feedback to every client that has sent a packet (at its own address or on a chosen answer port). The address map is
+  listed in the driver's source; the OSC 1.0 encoder and decoder are in the program, with no new dependency. It is off
+  until a surface with that driver is added.
+- **Snapshots that change the effect chain, and a bounce that recalls them.** A mixer snapshot now keeps each
+  effect of a strip's insert chain with its state (type, parameters, a container's inside, a plugin's saved state).
+  Recalling it makes the chains match, in one undo step: an effect the rack lacks is added again from its kept
+  state (a plugin loads in the background, as any plugin you add), an effect the snapshot does not name is deleted
+  (one that has automation in the song only leaves the chain), and an effect in both stays the same instance, moved
+  into place with its parameters updated. A recall skips, and names, what it cannot do (a key another device took,
+  a plugin that is not installed). A snapshot stored by an earlier build holds no effect states and still only
+  moves cables between the devices the rack has. The snapshot lane now names ids past 64 (a console holds at most
+  64 snapshots, but an id is not reused while a higher one lives), and each block of the lane is drawn in the
+  colour of its snapshot. A bounce recalls the snapshots at the points of the snapshot lane exactly as playback
+  does, effects added or removed included (a recall that would add or remove a plugin or a container effect is left
+  out of the bounce with a warning, and so are marker recalls). A project without a snapshot lane bounces as
+  before, byte for byte, and the project format does not change: the effect states are one more key of a snapshot's
+  wiring, which an older build skips.
+- **Follow Tempo Only and Clock Lock for a followed MIDI clock.** Options > Sync (and the Sync tab of Settings) has a
+  Follow Tempo Only switch for a sender that streams clocks and nothing else (no Start, no Song Position Pointer): the
+  song plays from its own position when you press Play, its tempo follows the measured clock tempo, the transport
+  buttons work, the sender's Start, Stop and position are not acted on, and a clock that stops leaves the last tempo.
+  Clock Lock (Tight, Normal, Loose) sets how tightly the song is held to the position of a clock that sends one: Tight
+  corrects faster, Loose leaves an error inside one clock alone, for a sender that wanders; Normal is what it was.
+  Both are saved with the app settings, not the project. Nothing changes with the defaults, and a bounce never follows
+  a clock.
+- **The built-in manual in French.** Help > Manual opens in French when the interface is in French, from
+  `docs/fr/README.md` (a full translation that keeps the English anchors, so every Help Mode link and command
+  palette entry opens the same section in both languages) and `docs/fr/KEYBOARD.md` (generated: the new option
+  `atomik --print-keymap --lang fr` writes it, with the French command titles, group titles and key names of the
+  interface). Two buttons, English and Français, at the top right of the manual switch the language being read; the
+  place is kept, and the search runs in the language shown. A heading may name its anchor with a trailing `{#id}`.
+  The text of a document is never looked up in the interface language, so the English manual reads the same in a
+  French interface.
+- **Help Mode explains the controls of the modal panels and of the editors.** About 330 controls now have a
+  long help text with their shortcut and, where the manual has a section, a link: the export and film export panels,
+  version history, backup, share and relink, the macro, modulation matrix and MIDI mapping panels, the analysis and
+  tool panels (delivery, kick and bass, masking, mix check, repetition, quantize, warp and the rest), the stem,
+  camera, plugin manager, plugin settings and plugin parameter panels, the audio clip, sample, slice, wavetable,
+  pattern, step and container editors, the tab, chord sheet, chord trainer, fretboard and practice bar, the piano
+  roll controller lanes and note inspector, and the clip, point and recording inspectors. A test checks that every
+  control id a view names has an entry.
+- **Help Mode and the device parameter names in French.** Every text of Help Mode (about 390 titles, 520
+  explanations and the about line of every device), the sentences of a parameter card and the "Shortcut" and "More"
+  labels are in French when the interface is. About 1,400 parameter names and panel labels of the built-in devices
+  have a French text (the names of the devices stay English). The card is worded before it is wrapped, so the French
+  text is wrapped and fitted, and a language change clears the card. The strip cells of the console now translate
+  their label before they put it in capitals, so a French label is shown and fitted instead of an English one that
+  matches no entry. The French manual is still to come.
 - **Lock a mixer channel.** A small padlock on the name plate of each console strip (channels, buses and the master)
   and on the name strip of the strip's rack panel locks it; a click on it unlocks. A locked strip refuses every edit
   of its own values and structure from every source (the mouse, the keyboard, the wheel, MIDI learn, macros, paste,
@@ -84,6 +146,24 @@ may break APIs and the patch and project formats.
   "Channel <name> is locked" is shown once per gesture. Mixer > Channel Strip > Lock / Unlock Channel (no default key)
   and the strip's right-click menu do the same for the selection. The lock is an undoable edit and is saved in the
   project (a new optional field, project format 46, which older builds ignore: they open the mix unlocked).
+- **The gate processor's delay and length can be set in note values.** Each has a sync switch (`delay.sync`,
+  `length.sync`) and a note value (`delay.note`, `length.note`) from 1/64 to 1/1 as triplet, plain and dotted, then one,
+  two and four bars of the time signature, taken from the transport tempo; a tempo change moves a synced time at once.
+  A synced delay is kept inside the delay line (a minute); a synced length always replaces the gate. The switches are
+  off in a project saved before them, which plays and bounces exactly as it did.
+- **Sample and Hold can track for a set length.** In track mode, `track.length` picks how long the output follows the
+  input from each tick: half a cycle (as before), a time in ms (`track.ms`) or a note value of the tempo
+  (`track.note`, 1/64 to four bars, triplet and dotted). The next tick starts the stretch again; with the trigger clock
+  it starts at the rising edge and no longer depends on how long the gate stays high. A project saved before the
+  setting tracks half a cycle, as it did.
+- **Song scales that several CV Quantizers share.** The song can hold up to 16 named scales (a name and any set of the
+  twelve notes), saved in the project as the optional field `scales` (ignorable, so the project format does not change
+  and an older build opens the song with every quantizer on its own scale). A quantizer's panel has a name tag that a
+  click cycles through its own notes, the song key and the song scales by name (right click goes back), NEW to save
+  its own scale as a song scale and EDIT to change the one in use: a name, the notes, or a fill from a root and a
+  scale of the piano roll, with REMOVE to delete it. Every quantizer that uses a scale follows an edit at once, and
+  one undo takes it back. A quantizer saves the scale's id, so renaming keeps the links and a deleted scale leaves
+  its quantizers on their own notes.
 
 ### Changed
 - **The device CPU readout no longer allocates in a playing window.** Each pass (about five a second) rebuilt every

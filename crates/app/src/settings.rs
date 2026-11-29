@@ -34,7 +34,8 @@
 //!     "clock_out": true,
 //!     "out_ports": [{ "name": "Example Drum Machine", "offset_ms": -5 }],
 //!     "send_while_stopped": false, "send_position": true, "restart_on_locate": true,
-//!     "clock_in_port": "Example Sequencer", "follow_clock": false
+//!     "clock_in_port": "Example Sequencer", "follow_clock": false,
+//!     "follow_tempo_only": false, "clock_lock": "normal"
 //!   },
 //!   "device_loss": {
 //!     "reset_to_default": false,
@@ -61,7 +62,15 @@
 //! `surfaces` are the control surfaces (the Surfaces tab of the settings), each with a unique `name`,
 //! `use` (default true), a driver id (`"mcu"`, the eight-fader motor surface; `"generic"`, a
 //! controller whose controls feed the MIDI mappings) and the MIDI input and output ports it talks
-//! through; an older file with one `surface` object loads as a list of that one.
+//! through; an older file with one `surface` object loads as a list of that one. Besides
+//! `"mcu"` the drivers are `"mcu-extender"` (the second unit of an eight-fader surface: its eight
+//! strips follow the main unit's bank), `"hui"` and `"osc"`. A surface may bind commands to the
+//! function keys of its unit with `function_keys`, up to eight registry command ids (`"id"` or
+//! `"id=argument"`, an empty text for a key with none), the first being F1. The `"osc"` driver
+//! needs no MIDI port: it listens on the UDP port `osc_port` (default 9000) of this computer only,
+//! or of every network interface with `osc_lan: true`, and answers each client at the address it
+//! sent from, or on `osc_reply_port` of that client's address. It is off until a surface with that
+//! driver is in the list (the address map is in `atomik_midi_io::surface::osc`).
 //! `midi_out_port` is the output port a MIDI Out device sends to while it has no port of its own
 //! (the Surfaces tab lists it under the surface ports); `null` is none.
 //! `sync` is MIDI clock (the Sync tab and Options > Sync): `clock_out` sends 24 clocks per quarter
@@ -70,7 +79,11 @@
 //! the transport is stopped, `send_position` adding Song Position Pointer and `restart_on_locate`
 //! sending Stop, the position and Continue for a locate while playing. `follow_clock` makes the
 //! transport follow the clock of `clock_in_port` (its tempo, Start, Stop, Continue and position)
-//! and the transport buttons stop working while it does. Clock settings are app settings, not part
+//! and the transport buttons stop working while it does; `follow_tempo_only` follows the tempo of
+//! the clock and nothing else (for a sender that streams ticks with no Start or Song Position
+//! Pointer: the song plays from its own position and the transport buttons work), and
+//! `clock_lock` (`"tight"`, `"normal"`, `"loose"`) is how tightly the song is held to the
+//! sender's position while it follows the whole clock. Clock settings are app settings, not part
 //! of the project, and a bounce never follows a clock.
 //! It is an app setting, not part of the project. `device_loss.reset_to_default` makes the app
 //! switch to the host's default devices on its own when the stream is lost (default off: it says
@@ -247,7 +260,24 @@ pub struct SurfaceSettings {
     /// The output port name (exact or unique substring), for the motors, LEDs and displays;
     /// `None` = none.
     pub output: Option<String>,
+    /// The command each function key runs (the first is F1): a registry id, or `id=argument`;
+    /// empty for a key with none. At most [`FUNCTION_KEYS`] entries.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub function_keys: Vec<String>,
+    /// The UDP port an OSC surface listens on; `None` is [`crate::surface::OSC_DEFAULT_PORT`].
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub osc_port: Option<u16>,
+    /// The port an OSC surface answers on, at the address its client sent from; `None` answers
+    /// the port the client sent from.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub osc_reply_port: Option<u16>,
+    /// An OSC surface listens on every network interface, not only on this computer.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub osc_lan: bool,
 }
+
+/// The function keys of an eight-fader surface.
+pub const FUNCTION_KEYS: usize = 8;
 
 impl Default for SurfaceSettings {
     fn default() -> Self {
@@ -257,6 +287,10 @@ impl Default for SurfaceSettings {
             driver: None,
             input: None,
             output: None,
+            function_keys: Vec::new(),
+            osc_port: None,
+            osc_reply_port: None,
+            osc_lan: false,
         }
     }
 }
@@ -270,14 +304,41 @@ impl SurfaceSettings {
         }
     }
 
-    /// True when the surface can run: in use, with a driver and at least one port.
+    /// True when the surface can run: in use, with a driver and at least one port (an OSC
+    /// surface has a network port of its own).
     pub fn runs(&self) -> bool {
-        self.enabled && self.driver.is_some() && (self.input.is_some() || self.output.is_some())
+        self.enabled
+            && self.driver.is_some()
+            && (self.input.is_some() || self.output.is_some() || self.is_osc())
+    }
+
+    /// True for a surface that speaks OSC over the network.
+    pub fn is_osc(&self) -> bool {
+        self.driver.as_deref() == Some("osc")
+    }
+
+    /// The UDP port an OSC surface listens on.
+    pub fn osc_port(&self) -> u16 {
+        self.osc_port.unwrap_or(crate::surface::OSC_DEFAULT_PORT)
     }
 }
 
 /// The most control surfaces at once.
 pub const MAX_SURFACES: usize = 8;
+
+/// The function key commands without more than [`FUNCTION_KEYS`] entries, trimmed, and without
+/// the empty ones at the end.
+fn clean_function_keys(keys: Vec<String>) -> Vec<String> {
+    let mut keys: Vec<String> = keys
+        .into_iter()
+        .take(FUNCTION_KEYS)
+        .map(|k| k.trim().to_owned())
+        .collect();
+    while keys.last().is_some_and(String::is_empty) {
+        keys.pop();
+    }
+    keys
+}
 
 /// The surface list without more than [`MAX_SURFACES`] entries, with empty ports as `None` and
 /// every surface named, uniquely (an unnamed one takes its input port's name, else `Surface n`).
@@ -305,6 +366,10 @@ fn clean_surfaces(surfaces: Vec<SurfaceSettings>) -> Vec<SurfaceSettings> {
             driver: name(s.driver),
             input,
             output: name(s.output),
+            function_keys: clean_function_keys(s.function_keys),
+            osc_port: s.osc_port.filter(|p| *p >= 1024),
+            osc_reply_port: s.osc_reply_port.filter(|p| *p != 0),
+            osc_lan: s.osc_lan,
         });
     }
     out
@@ -537,6 +602,43 @@ pub struct ClockOutPort {
     pub offset_ms: i32,
 }
 
+/// How tightly the song is held to the position of the clock it follows (the Clock lock setting;
+/// see `atomik_engine::LockStrength`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ClockLock {
+    /// Corrects faster.
+    Tight,
+    /// The rule the lock always had.
+    #[default]
+    Normal,
+    /// Tolerates more drift before it corrects, for a sender that wanders.
+    Loose,
+}
+
+impl ClockLock {
+    /// The three strengths, tightest first.
+    pub const ALL: [ClockLock; 3] = [ClockLock::Tight, ClockLock::Normal, ClockLock::Loose];
+
+    /// The name the settings dialog and the menu show.
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Tight => "Tight",
+            Self::Normal => "Normal",
+            Self::Loose => "Loose",
+        }
+    }
+
+    /// The engine's strength.
+    pub fn strength(self) -> atomik_engine::LockStrength {
+        match self {
+            Self::Tight => atomik_engine::LockStrength::Tight,
+            Self::Normal => atomik_engine::LockStrength::Normal,
+            Self::Loose => atomik_engine::LockStrength::Loose,
+        }
+    }
+}
+
 /// MIDI clock in and out (the Sync tab of the settings).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
@@ -556,6 +658,11 @@ pub struct SyncSettings {
     /// Follow the clock of `clock_in_port`: its tempo, start, stop and position drive the
     /// transport, which the transport buttons then cannot.
     pub follow_clock: bool,
+    /// Follow only the tempo of the clock: the transport stays the user's and the clock's Start,
+    /// Stop, Continue and position are ignored (for a sender of ticks alone).
+    pub follow_tempo_only: bool,
+    /// How tightly the song is held to the clock's position while the whole clock is followed.
+    pub clock_lock: ClockLock,
 }
 
 impl Default for SyncSettings {
@@ -568,6 +675,8 @@ impl Default for SyncSettings {
             restart_on_locate: true,
             clock_in_port: None,
             follow_clock: false,
+            follow_tempo_only: false,
+            clock_lock: ClockLock::Normal,
         }
     }
 }
@@ -1278,6 +1387,7 @@ mod tests {
                 driver: Some("mcu".into()),
                 input: Some("Example Surface".into()),
                 output: Some("Example Surface Out".into()),
+                ..SurfaceSettings::default()
             }],
             midi_out_port: Some("Example Synth".into()),
             sync: SyncSettings {
@@ -1291,6 +1401,8 @@ mod tests {
                 restart_on_locate: false,
                 clock_in_port: Some("Example Sequencer".into()),
                 follow_clock: true,
+                follow_tempo_only: true,
+                clock_lock: ClockLock::Loose,
             },
             device_loss: DeviceLossSettings {
                 reset_to_default: true,
@@ -1335,7 +1447,8 @@ mod tests {
             r#"{ "sync": { "clock_out": true,
                  "out_ports": [ { "name": "A", "offset_ms": 900 }, { "name": "  " },
                                 { "name": "A", "offset_ms": 1 }, { "name": "B", "offset_ms": -900 } ],
-                 "clock_in_port": " ", "follow_clock": true } }"#,
+                 "clock_in_port": " ", "follow_clock": true,
+                 "follow_tempo_only": true, "clock_lock": "tight" } }"#,
         )
         .unwrap();
         let ports: Vec<_> = s
@@ -1349,12 +1462,15 @@ mod tests {
             vec![("A", MAX_CLOCK_OFFSET_MS), ("B", -MAX_CLOCK_OFFSET_MS)]
         );
         assert_eq!(s.sync.clock_in_port, None);
+        assert!(s.sync.follow_tempo_only);
+        assert_eq!(s.sync.clock_lock, ClockLock::Tight);
         // A clock to follow needs a port, a clock to send needs one too.
         assert!(!s.sync.follows());
         assert!(s.sync.sends());
         // Defaults: off, position and restart on.
         let d = SyncSettings::default();
         assert!(!d.sends() && !d.follows() && d.send_position && d.restart_on_locate);
+        assert!(!d.follow_tempo_only && d.clock_lock == ClockLock::Normal);
         assert_eq!(AudioSettings::from_json("{}").unwrap().sync, d);
     }
 

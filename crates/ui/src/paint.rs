@@ -88,6 +88,12 @@ pub fn measure<C: Canvas + ?Sized>(c: &mut C, text: &str, size: f32, weight: u16
     c.text_width(&TextRun::new(text, pt(0.0, 0.0), size, Color::BLACK).weight(weight))
 }
 
+/// [`measure`] for text that is shown as it is (a document, a name the user typed): it is never
+/// looked up in the language.
+pub fn measure_raw<C: Canvas + ?Sized>(c: &mut C, text: &str, size: f32, weight: u16) -> f64 {
+    c.text_width(&TextRun::verbatim(text, pt(0.0, 0.0), size, Color::BLACK).weight(weight))
+}
+
 /// Cuts `text` to fit `width` at `size`, measured on the canvas: the longest prefix that fits
 /// with a closing `.` (like [`fit_label`]); the text itself when it fits. At least one character
 /// is kept.
@@ -463,6 +469,8 @@ pub struct PanelInfo<'a> {
     pub mix: crate::mix_panel::MixInfo<'a>,
     /// Key & Chord panel: the FROM CLIP button is enabled (the open clip has a scale).
     pub from_clip: bool,
+    /// The scales saved in the song (id, name), for the name tag of a CV Quantizer.
+    pub song_scales: &'a [(u8, String)],
     /// The song key at the playhead, short (`Am`), for the SONG tag of a following device.
     pub song_key: Option<&'a str>,
     /// The chord of the lane at the playhead (`Am7`), for the SONG tag of a following device.
@@ -1433,6 +1441,12 @@ fn record_panel_body<C: Canvas + ?Sized>(c: &mut C, theme: &Theme, info: &PanelI
                     info.accent,
                     &info.grain,
                 );
+            }
+            if let (Some(strip), Some(device)) = (info.spec.scale_strip, info.device) {
+                let source = crate::scale_strip::source_of(device, desc);
+                let text = crate::scale_strip::tag_text(source, info.song_scales);
+                let named = source != crate::scale_strip::Source::Own;
+                crate::scale_strip::paint_panel(c, theme, &strip, &text, named, info.accent);
             }
             if let (Some(panel), Some(device)) = (info.spec.key_chord, info.device) {
                 let song = crate::key_chord_panel::follows_song(device, desc).map(|chord| {

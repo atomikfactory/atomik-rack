@@ -34,7 +34,7 @@ mod tune;
 mod workers;
 
 pub use arena::{RoutingPlan, Topology, set_default_idle_skip};
-pub use atomik_core::harmony::{ChordMark, KeyMark, SongChord, SongHarmony};
+pub use atomik_core::harmony::{ChordMark, KeyMark, ScaleSlot, ScaleTable, SongChord, SongHarmony};
 pub use atomik_dsp::lens::{LensSettings, Voicing as LensVoicing};
 pub use audio::{
     AssetId, Knot, SongAsset, SongAudioRegion, SongAudioTrack, SongFadeCurve, SongWarpMode,
@@ -64,6 +64,7 @@ pub use offline::{
     render_offline_with, try_render_offline, try_render_offline_scripted, try_render_offline_song,
     try_render_offline_with,
 };
+pub use phase_lock::LockStrength;
 pub use plan::{RELEASE_HEADROOM, RenderPlan};
 pub use player::{HOLD_CAPACITY, lane_value};
 pub use preview::{
