@@ -2,6 +2,7 @@
 //! The same shape as the CLAP shell's, so the two test plugin libraries wrap the same DSP.
 
 use atomik_test_plugin_core::{Block, TimedEvent};
+use std::ffi::c_void;
 
 /// The speaker arrangement of a bus.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -110,6 +111,16 @@ pub enum Status {
     Error,
 }
 
+/// What the host said about the transport at a block (from the process context; stopped and at
+/// zero when the host gave none).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Transport {
+    /// The transport is playing.
+    pub playing: bool,
+    /// The position of the first frame of the block, in frames (`projectTimeSamples`).
+    pub project_time_samples: i64,
+}
+
 /// One 64-frame block.
 pub struct Io<'a> {
     /// Events in order (params first at an equal offset).
@@ -126,6 +137,8 @@ pub struct Io<'a> {
     pub sidechain_constant: bool,
     /// Main output.
     pub output: [Block; 2],
+    /// The transport at this block.
+    pub transport: Transport,
 }
 
 /// Ways a test plugin behaves like a strict real one. All off by default: a plugin that asks for
@@ -168,6 +181,14 @@ pub trait Dsp: Send {
     /// `setProcessing(true)`; false fails it.
     fn start_processing(&mut self) -> bool {
         true
+    }
+    /// `IComponent::setActive`.
+    fn set_active(&mut self, _on: bool) {}
+    /// `IPlugInEntryPoint2::bindToDocumentControllerWithRoles` (and, with every role, the
+    /// deprecated `bindToDocumentController`): binds the instance to an ARA document controller
+    /// and returns the extension instance, or null. The shell treats both as opaque pointers.
+    fn ara_bind(&mut self, _controller: *mut c_void, _known: i32, _assigned: i32) -> *const c_void {
+        std::ptr::null()
     }
     /// Sets a param (plain value).
     fn set_param(&mut self, id: u32, value: f64);
@@ -254,6 +275,18 @@ pub struct PluginDef {
     pub create: fn() -> Box<dyn Dsp>,
 }
 
+/// The ARA main factory class of a plugin of a library: the class a host finds next to the plugin's
+/// audio class (the same name) and asks for the `ARAFactory`. A plugin that has one answers the
+/// ARA entry point interfaces on its component, through [`Dsp::ara_bind`].
+pub struct AraClass {
+    /// Index of the plugin in the library's list.
+    pub plugin: usize,
+    /// The class id, as the four 32-bit words of `uid(a, b, c, d)`.
+    pub cid: [u32; 4],
+    /// The `ARAFactory` (static data): the same one for the main factory and the entry point.
+    pub factory: fn() -> *const c_void,
+}
+
 /// The plugins of a library and its entry behaviour.
 pub struct LibraryDef {
     /// The plugins.
@@ -262,6 +295,8 @@ pub struct LibraryDef {
     pub init: fn() -> bool,
     /// The factory answers `setHostContext` with an error instead of keeping the context.
     pub refuse_host_context: bool,
+    /// The ARA classes of the library's plugins (none for most libraries).
+    pub ara: &'static [AraClass],
 }
 
 impl LibraryDef {
@@ -271,7 +306,15 @@ impl LibraryDef {
             plugins,
             init,
             refuse_host_context: false,
+            ara: &[],
         }
+    }
+
+    /// The same library with ARA classes for some of its plugins.
+    #[must_use]
+    pub const fn with_ara(mut self, ara: &'static [AraClass]) -> Self {
+        self.ara = ara;
+        self
     }
 
     /// The same library whose factory refuses the host context (the call is advisory: the host

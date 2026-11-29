@@ -1,7 +1,9 @@
 //! The processor half of a test plugin: `IComponent`, `IAudioProcessor`,
 //! `IProcessContextRequirements` and the connection point, over a [`Dsp`].
 
-use crate::api::{Arrangement, Dsp, Info, Io, ParamSpec, PluginDef, Ports, Quirks, Status};
+use crate::api::{
+    Arrangement, Dsp, Info, Io, ParamSpec, PluginDef, Ports, Quirks, Status, Transport,
+};
 use crate::hooks::{self, Shared, bump, counter, disconnect_peer, probe, stamp};
 use crate::util::{copy_wstr, cstr_text, plain_of, read_all, write_all};
 use atomik_test_plugin_core::{BLOCK, Event, ExprKind, TimedEvent};
@@ -272,6 +274,7 @@ impl ComponentCore {
     // ----- activation -------------------------------------------------------------------------
 
     pub fn set_active(&self, state: bool) -> tresult {
+        lock(&self.proc).dsp.set_active(state);
         if state {
             bump(counter::ACTIVATED);
             self.shared.add(probe::ACTIVATIONS, 1);
@@ -334,6 +337,11 @@ impl ComponentCore {
             lock(&self.proc).dsp.stop_processing();
         }
         kResultOk
+    }
+
+    /// Binds the plugin to an ARA document controller (see [`Dsp::ara_bind`]).
+    pub fn ara_bind(&self, controller: *mut c_void, known: i32, assigned: i32) -> *const c_void {
+        lock(&self.proc).dsp.ara_bind(controller, known, assigned)
     }
 
     pub fn latency(&self) -> u32 {
@@ -639,6 +647,16 @@ impl ComponentCore {
             }
         }
 
+        let transport = if d.processContext.is_null() {
+            Transport::default()
+        } else {
+            // SAFETY: non-null and valid for the call.
+            let c = unsafe { &*d.processContext };
+            Transport {
+                playing: c.state & (ProcessContext_::StatesAndFlags_::kPlaying as u32) != 0,
+                project_time_samples: c.projectTimeSamples,
+            }
+        };
         let mut io = Io {
             events: &p.events,
             out_events: &mut p.out_events,
@@ -647,6 +665,7 @@ impl ComponentCore {
             sidechain,
             sidechain_constant,
             output: [[0.0; BLOCK]; 2],
+            transport,
         };
         let latency_before = p.dsp.latency();
         let status = p.dsp.process(&mut io);

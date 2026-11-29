@@ -572,6 +572,7 @@ dependencies = [
 name = "atomik-plugin-vst3"
 version = "0.5.0-rc.3"
 dependencies = [
+ "atomik-ara-api",
  "atomik-core",
  "atomik-device-sdk",
  "atomik-engine",
@@ -709,6 +710,26 @@ version = "0.5.0-rc.3"
 name = "atomik-test-vst3"
 version = "0.5.0-rc.3"
 dependencies = [
+ "atomik-test-plugin-core",
+ "atomik-test-vst3-shell",
+]
+
+[[package]]
+name = "atomik-test-vst3-ara"
+version = "0.5.0-rc.3"
+dependencies = [
+ "atomik-ara-api",
+ "atomik-test-ara-core",
+ "atomik-test-plugin-core",
+ "atomik-test-vst3-shell",
+]
+
+[[package]]
+name = "atomik-test-vst3-ara-bad"
+version = "0.5.0-rc.3"
+dependencies = [
+ "atomik-ara-api",
+ "atomik-test-ara-core",
  "atomik-test-plugin-core",
  "atomik-test-vst3-shell",
 ]

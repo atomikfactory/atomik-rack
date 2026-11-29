@@ -18,6 +18,7 @@ rtrb.workspace = true
 vst3 = "=0.3.0"
 
 [dev-dependencies]
+atomik-ara-api.workspace = true
 atomik-engine.workspace = true
 atomik-plugin-clap.workspace = true
 atomik-test-plugin-core.workspace = true
