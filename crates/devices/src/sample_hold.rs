@@ -33,8 +33,8 @@
 //! * Before the first tick the output is 0. No latency; allocation-free.
 
 use crate::tool_support::{
-    DIVISIONS, GateIn, NOTE_VALUES, beats_to_samples, choice, cv_in, cv_out, expo,
-    finite, linear, note_value_beats, pulse_samples,
+    DIVISIONS, GateIn, NOTE_VALUES, beats_to_samples, choice, cv_in, cv_out, expo, finite, linear,
+    note_value_beats, pulse_samples,
 };
 use atomik_core::{BATCH, PPQ, ParamDescriptor, ParamId, Unit};
 use atomik_device_sdk::{
