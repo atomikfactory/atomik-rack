@@ -266,6 +266,8 @@ pub(super) struct AraSessions {
     clock: f64,
     /// The edits a MakeUnique made: each is a copy of the edit it names.
     clones: BTreeMap<AraEditId, AraEditId>,
+    /// What the edits sound like now (see `app_core_ara_render.rs`).
+    pub(super) store: super::ara_render::RenderStore,
     /// Opens the document of a plugin in a test.
     #[cfg(test)]
     pub(super) open_with: Option<TestOpen>,
@@ -690,6 +692,7 @@ impl<S: EngineSink> AppCore<S> {
         }
         self.ara.synced = None;
         self.ara.clones.clear();
+        self.ara.store.clear();
     }
 
     // ------------------------------------------------------------------ the plugin's reports

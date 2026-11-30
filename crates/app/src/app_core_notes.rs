@@ -355,7 +355,7 @@ impl<S: EngineSink> AppCore<S> {
                     .to_owned(),
             );
         }
-        let Some(asset) = self.audio.assets.get(&s.content.asset).cloned() else {
+        let Some(asset) = self.sound_of_clip(s.id).map(|(asset, _)| asset) else {
             return Err("The audio file is missing".to_owned());
         };
         let song = &self.doc().song;

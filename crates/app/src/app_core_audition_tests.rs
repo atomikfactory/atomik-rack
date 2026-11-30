@@ -55,6 +55,7 @@ fn preview_calls(c: &AppCore<RecordingSink>) -> Vec<SinkCall> {
 
 fn press(hash: &str, start: u64, end: u64, reverse: bool, gain_db: f32) -> UiAction {
     UiAction::AuditionSpan {
+        clip: atomik_model::ClipId(0),
         asset: hash.to_owned(),
         start_frame: start,
         end_frame: end,

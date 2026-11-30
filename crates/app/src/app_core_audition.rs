@@ -125,6 +125,7 @@ impl<S: EngineSink> AppCore<S> {
     /// `UiAction::AuditionSpan`: see the module docs.
     pub fn audition_span(
         &mut self,
+        clip: ClipId,
         asset: &str,
         (start, end): (u64, u64),
         reverse: bool,
@@ -132,7 +133,18 @@ impl<S: EngineSink> AppCore<S> {
     ) {
         // A press replaces what plays, a browser preview included.
         self.stop_audition();
-        let Some(source) = self.audio.assets.get(asset).cloned() else {
+        // What the clip plays: for a clip edited by an ARA plugin, the render, in the frames of
+        // its own asset.
+        let played = self
+            .doc()
+            .song
+            .clip_or_take(clip)
+            .filter(|(_, c)| matches!(&c.content, ClipContent::Audio(a) if a.asset == asset))
+            .and_then(|_| self.sound_of_clip(clip));
+        let Some(source) = played
+            .map(|(sound, _)| sound)
+            .or_else(|| self.audio.assets.get(asset).cloned())
+        else {
             return self.reject("The audio file of the clip is missing".to_owned());
         };
         let Some(rate) = self.doc().assets.get(asset).map(|m| m.sample_rate) else {

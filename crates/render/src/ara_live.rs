@@ -19,8 +19,11 @@ use std::collections::BTreeMap;
 /// One live buffer: source frames `start .. start + frames` of the edit's asset.
 #[derive(Debug, Clone)]
 pub struct LiveRender {
-    /// The first source frame the buffer holds.
+    /// The first source frame the buffer holds (the first frame of [`LiveRender::asset`]).
     pub start: u64,
+    /// How many source frames of the buffer hold sound a clip may read: the buffer may be
+    /// longer, a clip that reads past `start + frames` plays what the saved data say.
+    pub frames: u64,
     /// The generation of the edit the buffer was made at.
     pub generation: u64,
     /// Counts the changes of the buffer (every patch), so the pool key is new each time.
@@ -91,7 +94,7 @@ impl AraLive {
                 edit.render = Some(AraRender {
                     asset: live.key(*id),
                     start: live.start,
-                    frames: live.asset.frames(),
+                    frames: live.frames.min(live.asset.frames()),
                     generation: live.generation,
                 });
             }

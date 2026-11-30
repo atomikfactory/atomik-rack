@@ -22,7 +22,7 @@ use atomik_model::{
     ModelError, RackDevice, RackDoc, SocketRef, SongCommand, SyncOp, WorkflowCommand, empty_doc,
     load_project_with_warnings, new_project_doc, register_stand_ins, save_patch,
 };
-use atomik_render::project::song_input_live;
+use atomik_render::project::song_input_live_ara;
 use atomik_ui::kurbo::Point;
 use atomik_ui::{
     ArrangementView, AudioEditorView, Canvas, ChannelMeters, ChordSheetView, ChordTrainerView,
@@ -1435,12 +1435,13 @@ impl<S: EngineSink> AppCore<S> {
             UiAction::AnalyseVocal { clip, sensitivity } => self.analyse_vocal(clip, sensitivity),
             UiAction::CancelVocalAnalysis => self.cancel_vocal(),
             UiAction::AuditionSpan {
+                clip,
                 asset,
                 start_frame,
                 end_frame,
                 reverse,
                 gain_db,
-            } => self.audition_span(&asset, (start_frame, end_frame), reverse, gain_db),
+            } => self.audition_span(clip, &asset, (start_frame, end_frame), reverse, gain_db),
             UiAction::StopAudition => self.stop_audition(),
             UiAction::SliceLoop { device, mode } => self.slice_loop(device, mode),
             UiAction::SlicesToTrack { device } => self.slices_to_track(device),
@@ -2549,16 +2550,21 @@ impl<S: EngineSink> AppCore<S> {
     /// Builds, compiles and submits the song; then syncs the engine loop (always when
     /// `tempo_changed`, else only when the song loop differs from what was sent).
     fn submit_song(&mut self, tempo_changed: bool) {
+        // ARA renders first: a warp job of an ARA clip reads the buffer the clip plays, and its
+        // key carries the buffer's generation.
+        self.sync_ara_renders();
         // Warped clips play their rendered buffers: start what is missing, drop what is stale.
         self.sync_warps();
         self.show_warp_calc();
+        let live = self.ara_live();
         let ids = &self.ids;
-        let input = song_input_live(
+        let input = song_input_live_ara(
             self.document.doc(),
             &self.registry,
             |k| ids.get(k).copied(),
             self.audio.assets(),
             &self.audio.warps,
+            &live,
         );
         // The clip launcher's slots join the snapshot; the engine publishes their state in this
         // order.
@@ -4599,6 +4605,8 @@ mod plugins;
 
 #[path = "app_core_ara.rs"]
 mod ara_core;
+#[path = "app_core_ara_render.rs"]
+mod ara_render;
 pub use ara_core::{ARA_QUIET_SECS, AraSessionState, AraStats};
 
 #[path = "app_core_workflow.rs"]

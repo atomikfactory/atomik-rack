@@ -745,11 +745,8 @@ impl<S: EngineSink> AppCore<S> {
             .device(&track.device)
             .map_or_else(|| track.device.0.as_str(), |d| d.name.as_str());
         let name = stem_of(&format!("{track_name} bar {bar}"), "Clip");
-        let asset = self
-            .audio
-            .assets
-            .get(&content.asset)
-            .cloned()
+        let (asset, _) = self
+            .sound_of(clip, content)
             .ok_or_else(|| "The audio file of the clip is missing".to_string())?;
         let mut planes: Vec<Vec<f32>> = Vec::new();
         span_chunks(

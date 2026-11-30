@@ -792,6 +792,16 @@ libraries.
   relinked source and a changed project rate, a recovery snapshot taken after an edit in the plugin (opens with the
   render out of date) and a slow analysis (frames stay under the UI's stall bound and a save does not wait for it;
   `plugin-vst3`'s `call_test_hook` sets the knob inside the library).
+- **ARA renders live.** `render/tests/ara_live.rs` bounces a song of every clip feature (gain, fades, an
+  envelope, a crossfade into the next clip, reverse, a loop, a warp) on an ARA edit twice, once from the live
+  buffers the app holds and once from the saved render, and requires both to equal, bit for bit and at several
+  block sizes and worker counts, the same song as plain clips on a file that holds the test plug-in's reference
+  audio; a buffer that starts late is read at its own offset, a buffer that does not reach a clip's span is not
+  used, and a warp job of an ARA clip reads the live buffer and changes with it. `app/src/app_core_ara_render.rs`
+  holds the render store (coverage and patches, the generation rule, a buffer the song holds is never written
+  in place, the memory budget and the order buffers go in) and its tests in `app_core_ara_render_tests.rs` (the
+  next song plays a patch, an edit's buffer follows it through undo, the warp job of an ARA clip follows the
+  buffer, the readers of a clip's sound hear the render in the frames of the clip's own file).
 - **One suite, two formats.** `plugin-vst3/tests/{process,lifecycle,state,engine,leak}.rs` loop over
   `[Clap, Vst3]` with one `Kit` that maps the CLAP plain values the tests think in to each format's
   host values, so the host contract is checked against both backends through the same traits;

@@ -4674,6 +4674,7 @@ impl ArrangementView {
         );
         if let Some(span) = span {
             out.push(UiAction::AuditionSpan {
+                clip: clip.id,
                 asset: a.asset.clone(),
                 start_frame: span.start_frame,
                 end_frame: span.end_frame,

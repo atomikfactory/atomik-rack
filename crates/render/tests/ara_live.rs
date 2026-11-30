@@ -5,6 +5,10 @@
 //! plays a live buffer or a saved render, with every feature a clip has applied after the render:
 //! gain, fades, an envelope, a crossfade into its neighbour, reverse, a loop and a warp.
 
+mod common;
+
+atomik_testkit::install_alloc_guard!();
+
 use atomik_audio_file::{AssetInfo, AudioData, Bundle};
 use atomik_core::PPQ;
 use atomik_device_sdk::{PluginFormat, PluginRef};
@@ -15,7 +19,7 @@ use atomik_model::{
     warp_jobs_with,
 };
 use atomik_render::ara_live::{AraLive, LiveRender};
-use atomik_render::project::{ProjectOptions, render_doc_ara, render_doc_in};
+use atomik_render::project::ProjectOptions;
 use atomik_render::{Rendered, default_registry};
 use atomik_test_ara_core::{Edit, UNITY_Q15, reference_planar};
 use std::num::NonZeroUsize;
@@ -289,6 +293,7 @@ fn bits(r: &Rendered) -> Vec<u32> {
 fn live_of(frames: Vec<Vec<f32>>, start: u64, generation: u64, revision: u64) -> LiveRender {
     LiveRender {
         start,
+        frames: frames.first().map_or(0, Vec::len) as u64,
         generation,
         revision,
         asset: SongAsset::memory(Arc::<[Vec<f32>]>::from(frames)),
@@ -297,7 +302,7 @@ fn live_of(frames: Vec<Vec<f32>>, start: u64, generation: u64, revision: u64) ->
 
 fn plain_bits(f: &Fixture, block: usize, workers: u16) -> Vec<u32> {
     let (plain, _) = song(f, &f.reference.hash, false);
-    let r = render_doc_in(
+    let r = common::render_guarded_in(
         &plain,
         &default_registry(),
         &options(block, workers),
@@ -316,7 +321,7 @@ fn a_live_buffer_bounces_the_bits_of_a_plain_clip_on_the_reference_file() {
     let mut live = AraLive::new();
     live.insert(edit.unwrap(), live_of(f.rendered.clone(), 0, 1, 1));
     // Without the live buffer the clips play the source: not the same sound.
-    let dry = render_doc_in(
+    let dry = common::render_guarded_in(
         &ara,
         &default_registry(),
         &options(512, 1),
@@ -325,7 +330,7 @@ fn a_live_buffer_bounces_the_bits_of_a_plain_clip_on_the_reference_file() {
     .unwrap();
     assert!(bits(&dry) != want, "the source is not the reference");
     for (block, workers) in [(512usize, 1u16), (1, 0), (64, 2), (333, 4)] {
-        let r = render_doc_ara(
+        let r = common::render_guarded_ara(
             &ara,
             &default_registry(),
             &options(block, workers),
@@ -359,7 +364,7 @@ fn a_saved_render_bounces_the_same_bits_as_the_live_buffer() {
         &default_registry(),
     )
     .unwrap();
-    let saved = render_doc_in(
+    let saved = common::render_guarded_in(
         d.doc(),
         &default_registry(),
         &options(64, 2),
@@ -369,7 +374,7 @@ fn a_saved_render_bounces_the_same_bits_as_the_live_buffer() {
     assert!(bits(&saved) == want);
     let mut live = AraLive::new();
     live.insert(edit.unwrap(), live_of(f.rendered.clone(), 0, 0, 1));
-    let from_live = render_doc_ara(
+    let from_live = common::render_guarded_ara(
         d.doc(),
         &default_registry(),
         &options(333, 4),
@@ -391,7 +396,8 @@ fn a_live_buffer_that_starts_late_is_read_at_its_own_offset() {
         (d.doc().clone(), edit)
     };
     let render = |doc: &RackDoc, live: &AraLive| {
-        render_doc_ara(doc, &registry, &options(64, 1), Some(f.bundle.root()), live).unwrap()
+        common::render_guarded_ara(doc, &registry, &options(64, 1), Some(f.bundle.root()), live)
+            .unwrap()
     };
     let (plain, _) = make(&f.reference.hash, false);
     let want = render(&plain, &AraLive::new());

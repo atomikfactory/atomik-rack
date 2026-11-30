@@ -151,7 +151,7 @@ impl<S: EngineSink> AppCore<S> {
         let mut commands = Vec::new();
         let (mut silent, mut missing, mut unchanged) = (0, 0, 0);
         for s in &clips {
-            let Some(asset) = self.audio.assets.get(&s.content.asset) else {
+            let Some((asset, _)) = self.sound_of_clip(s.id) else {
                 missing += 1;
                 continue;
             };
@@ -160,14 +160,14 @@ impl<S: EngineSink> AppCore<S> {
             let gain = match params.mode {
                 NormaliseMode::Peak => {
                     let mut top = 0.0f32;
-                    for_each_chunk(asset, from, to, |planes| {
+                    for_each_chunk(&asset, from, to, |planes| {
                         top = top.max(peak(planes, 0, u64::MAX));
                     });
                     normalise_gain_db(top, params.target_db)
                 }
                 NormaliseMode::Rms => {
                     let (mut sum, mut n) = (0.0f64, 0u64);
-                    for_each_chunk(asset, from, to, |planes| {
+                    for_each_chunk(&asset, from, to, |planes| {
                         for p in planes {
                             sum += p.iter().map(|&x| f64::from(x) * f64::from(x)).sum::<f64>();
                             n += p.len() as u64;
@@ -180,7 +180,7 @@ impl<S: EngineSink> AppCore<S> {
                 NormaliseMode::Loudness => {
                     let mut meter = LoudnessMeter::new(f64::from(self.doc().sample_rate));
                     let mut heard = false;
-                    for_each_chunk(asset, from, to, |planes| {
+                    for_each_chunk(&asset, from, to, |planes| {
                         let Some(l) = planes.first() else { return };
                         let r = planes.get(1).unwrap_or(l);
                         heard |= l.iter().chain(r.iter()).any(|&x| x != 0.0);
@@ -245,7 +245,7 @@ impl<S: EngineSink> AppCore<S> {
                 warped += 1;
                 continue;
             }
-            let Some(asset) = self.audio.assets.get(&s.content.asset) else {
+            let Some((asset, _)) = self.sound_of_clip(s.id) else {
                 missing += 1;
                 continue;
             };
@@ -266,7 +266,7 @@ impl<S: EngineSink> AppCore<S> {
             };
             // The audio is read in blocks as it is scanned: a long clip never sits in memory.
             let mut scan = StripScan::new(n, &params);
-            for_each_chunk(asset, from, from + n, |chunk| scan.push(chunk));
+            for_each_chunk(&asset, from, from + n, |chunk| scan.push(chunk));
             let kept = scan.finish();
             if kept.is_empty() {
                 silent += 1;

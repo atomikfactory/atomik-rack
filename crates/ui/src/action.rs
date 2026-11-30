@@ -554,8 +554,11 @@ pub enum UiAction {
     /// The speaker tool is pressed: play the frames `start_frame..end_frame` of `asset` as they
     /// are in the file (at the file's own rate, no warp, fades or envelope), from the end down
     /// when `reverse`, at `gain_db`. Live only; a new press replaces the audition and
-    /// [`UiAction::StopAudition`] (the release) ends it.
+    /// [`UiAction::StopAudition`] (the release) ends it. The frames are source frames of the clip's
+    /// own asset; a clip edited by an ARA plugin plays what the plugin made of them.
     AuditionSpan {
+        /// The clip the speaker is on.
+        clip: ClipId,
         /// The asset (its content hash).
         asset: String,
         /// First frame of the span.

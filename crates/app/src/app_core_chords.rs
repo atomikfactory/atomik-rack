@@ -317,7 +317,7 @@ impl<S: EngineSink> AppCore<S> {
                 );
                 continue;
             }
-            let Some(asset) = self.audio.assets.get(&a.asset).cloned() else {
+            let Some(asset) = self.sound_of(clip, a).map(|(asset, _)| asset) else {
                 why = Some("The audio file is missing".to_owned());
                 continue;
             };

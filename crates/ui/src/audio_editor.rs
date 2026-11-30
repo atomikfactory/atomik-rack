@@ -1971,6 +1971,7 @@ impl AudioEditorView {
         match span {
             Some(span) => {
                 out.push(UiAction::AuditionSpan {
+                    clip: self.clip.unwrap_or(ClipId(0)),
                     asset: info.content.asset.clone(),
                     start_frame: span.start_frame,
                     end_frame: span.end_frame,

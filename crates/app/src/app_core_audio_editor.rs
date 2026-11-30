@@ -274,7 +274,7 @@ impl<S: EngineSink> AppCore<S> {
         let ClipContent::Audio(a) = &clip.content else {
             return;
         };
-        let Some(asset) = self.audio.assets.get(&a.asset).cloned() else {
+        let Some((asset, played)) = self.sound_of(clip, a) else {
             self.audio_editor.set_vocal_notes(id, Vec::new());
             return;
         };
@@ -292,7 +292,7 @@ impl<S: EngineSink> AppCore<S> {
         .max(0.0) as u64;
         let end = end.min(asset.frames());
         let to = end.min(from.saturating_add(MAX_ONSET_SECONDS * u64::from(rate)));
-        let hash = a.asset.clone();
+        let hash = played;
         if to <= from {
             self.audio_editor.set_vocal_notes(id, Vec::new());
             return;
@@ -422,7 +422,7 @@ impl<S: EngineSink> AppCore<S> {
         let ClipContent::Audio(a) = &clip.content else {
             return;
         };
-        let Some(asset) = self.audio.assets.get(&a.asset).cloned() else {
+        let Some((asset, played)) = self.sound_of(clip, a) else {
             return;
         };
         let rate = doc
@@ -441,7 +441,7 @@ impl<S: EngineSink> AppCore<S> {
         .max(0.0) as u64;
         let end = end.min(asset.frames());
         let to = end.min(from.saturating_add(MAX_ONSET_SECONDS * u64::from(rate)));
-        let hash = a.asset.clone();
+        let hash = played;
         if to <= from {
             self.audio.onsets.latest = None;
             self.audio_editor.set_transients(Vec::new());
