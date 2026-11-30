@@ -7,7 +7,8 @@
 //! whose buffer is not ready plays its asset in real time, unwarped. Every [`AppCore::submit_song`]
 //! calls [`AppCore::sync_warps`], which
 //!
-//! * lists the jobs the document needs now ([`atomik_model::warp_jobs`]: audible warped clips),
+//! * lists the jobs the document needs now ([`atomik_model::warp_jobs_with`]: audible warped
+//!   clips, with the ARA buffers the clips play now: an ARA clip's job reads its buffer),
 //! * drops the buffers nobody needs (a changed setting, tempo or clip geometry gives another
 //!   job key, so the old buffer is stale), and cancels the workers whose job is no longer
 //!   needed (they poll a flag about every thousandth of a second of audio),
@@ -40,8 +41,9 @@ use atomik_engine::SongAsset;
 use atomik_model::song::effective_tracks;
 use atomik_model::{
     AudioClipContent, AudioQuantize, ClipContent, ClipId, QuantizeParams, WarpJob, bpm_for_beats,
-    estimate_bpm, quantize_audio, warp_job, warp_jobs,
+    estimate_bpm, quantize_audio, warp_job, warp_jobs_with,
 };
+use atomik_render::ara_live::AraLive;
 use atomik_render::warp::job_bytes;
 use atomik_ui::WarpValues;
 use std::collections::BTreeMap;
@@ -86,14 +88,18 @@ impl WarpWork {
 }
 
 /// Channels the warp buffer of `job` has (the asset's, at most two).
-fn channels_of(assets: &BTreeMap<String, SongAsset>, job: &WarpJob) -> u16 {
-    assets.get(&job.asset).map_or(2, SongAsset::channels)
+fn channels_of(assets: &BTreeMap<String, SongAsset>, live: &AraLive, job: &WarpJob) -> u16 {
+    assets
+        .get(&job.asset)
+        .or_else(|| live.asset(&job.asset).map(|(_, a)| a))
+        .map_or(2, SongAsset::channels)
 }
 
 impl<S: EngineSink> AppCore<S> {
     /// Brings the warp cache in line with the document (see the module docs).
     pub(super) fn sync_warps(&mut self) {
-        let needed = warp_jobs(self.doc());
+        let live = self.ara_live();
+        let needed = self.warp_jobs_now(&live);
         self.audio.warps.retain(|k, _| needed.contains_key(k));
         let work = &mut self.audio.warp_work;
         for (key, flag) in &work.inflight {
@@ -118,16 +124,16 @@ impl<S: EngineSink> AppCore<S> {
             }
             // Without its asset (not loaded yet, or missing) the clip stays silent or dry; the
             // load of the asset submits the song again.
-            if !self.audio.assets.contains_key(&job.asset) {
+            if !self.audio.assets.contains_key(&job.asset) && live.asset(&job.asset).is_none() {
                 continue;
             }
-            let size = job_bytes(&job, channels_of(&self.audio.assets, &job));
+            let size = job_bytes(&job, channels_of(&self.audio.assets, &live, &job));
             let pending: u64 = self
                 .audio
                 .warp_work
                 .queue
                 .iter()
-                .map(|(_, j)| job_bytes(j, channels_of(&self.audio.assets, j)))
+                .map(|(_, j)| job_bytes(j, channels_of(&self.audio.assets, &live, j)))
                 .sum();
             if bytes + pending + size > WARP_CACHE_BYTES {
                 if !self.audio.warp_work.over_budget {
@@ -145,13 +151,26 @@ impl<S: EngineSink> AppCore<S> {
         self.start_warps();
     }
 
+    /// The warp jobs the document needs now, with the ARA buffers `live` the clips play.
+    fn warp_jobs_now(&self, live: &AraLive) -> BTreeMap<u64, WarpJob> {
+        let doc = self.doc();
+        warp_jobs_with(doc, &live.overlay(&doc.ara))
+    }
+
     /// Starts queued jobs while there are free workers.
     fn start_warps(&mut self) {
+        let live = self.ara_live();
         while self.audio.warp_work.inflight.len() < MAX_WARP_WORKERS {
             let Some((key, job)) = self.audio.warp_work.queue.pop() else {
                 break;
             };
-            let Some(asset) = self.audio.assets.get(&job.asset).cloned() else {
+            let Some(asset) = self
+                .audio
+                .assets
+                .get(&job.asset)
+                .or_else(|| live.asset(&job.asset).map(|(_, a)| a))
+                .cloned()
+            else {
                 continue;
             };
             let cancel = Arc::new(AtomicBool::new(false));
@@ -181,7 +200,7 @@ impl<S: EngineSink> AppCore<S> {
             .inflight
             .remove(&key)
             .is_none_or(|flag| flag.load(Ordering::Relaxed));
-        let wanted = !cancelled && warp_jobs(self.doc()).contains_key(&key);
+        let wanted = !cancelled && self.warp_jobs_now(&self.ara_live()).contains_key(&key);
         self.start_warps();
         match result {
             Some(buffer) if wanted => {
@@ -326,14 +345,14 @@ impl<S: EngineSink> AppCore<S> {
     /// The samples a detector reads for `s`: the mono mix of its source span (at most
     /// [`DETECT_SECONDS`]), with the asset frame of its first sample.
     fn detector_samples(&self, s: &Selected) -> Option<(Vec<f32>, u64)> {
-        let asset = self.audio.assets.get(&s.content.asset)?;
+        let (asset, _) = self.sound_of_clip(s.id)?;
         let rate = self.doc().sample_rate;
         let from = s.content.source_offset;
         let to = s
             .source_end(rate)
             .min(from + DETECT_SECONDS * u64::from(rate));
         let mut mono: Vec<f32> = Vec::new();
-        for_each_chunk(asset, from, to, |planes| {
+        for_each_chunk(&asset, from, to, |planes| {
             let n = planes.first().map_or(0, |p| p.len());
             let k = planes.len().max(1) as f32;
             mono.extend((0..n).map(|i| planes.iter().map(|p| p[i]).sum::<f32>() / k));

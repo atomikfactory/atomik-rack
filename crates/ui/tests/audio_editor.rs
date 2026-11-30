@@ -492,6 +492,7 @@ fn the_speaker_plays_from_the_press_to_the_end_of_the_clip_and_stops_on_release(
             end_frame,
             reverse,
             gain_db,
+            ..
         },
     ] = &a[..]
     else {

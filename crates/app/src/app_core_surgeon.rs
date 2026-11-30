@@ -190,17 +190,15 @@ impl<S: EngineSink> AppCore<S> {
         if !rate_ok {
             return Err("The audio file has another sample rate than the project".to_owned());
         }
-        let asset = self
-            .audio
-            .assets
-            .get(&s.content.asset)
+        let (asset, _) = self
+            .sound_of_clip(s.id)
             .ok_or_else(|| "The audio file is missing".to_owned())?;
         let name = clip.name.clone().unwrap_or_else(|| {
             doc.assets
                 .get(&s.content.asset)
                 .map_or_else(|| "Audio clip".to_owned(), |m| m.original_name.clone())
         });
-        let scan = scan_clip(asset, &s.content, s.frames, self.surgeon.width)
+        let scan = scan_clip(&asset, &s.content, s.frames, self.surgeon.width)
             .ok_or_else(|| "The clip plays no audio".to_owned())?;
         Ok((s.id, name, s.frames, scan))
     }

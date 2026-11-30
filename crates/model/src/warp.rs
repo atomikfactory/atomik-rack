@@ -772,13 +772,20 @@ pub fn quantize_audio(
 /// The jobs of a song: the job of every warped audio clip that is audible (muted tracks and
 /// clips and hidden spans leave none), keyed by [`WarpJob::key`] (equal jobs share one entry).
 pub fn warp_jobs(doc: &crate::RackDoc) -> BTreeMap<u64, WarpJob> {
+    warp_jobs_with(doc, &doc.ara)
+}
+
+/// [`warp_jobs`] with `ara` in place of the document's own ARA data: the app passes the data as
+/// its live render store changes it (see [`crate::AraDoc::playing_source`]), so a warp job of
+/// an ARA clip reads the buffer the clip plays now.
+pub fn warp_jobs_with(doc: &crate::RackDoc, ara: &crate::AraDoc) -> BTreeMap<u64, WarpJob> {
     let mut out = BTreeMap::new();
     // A frozen track plays its render, whatever its own clips would warp.
     for track in crate::song::effective_tracks(&doc.song) {
         if track.frozen.is_some() {
             continue;
         }
-        for region in crate::song::flatten_audio(track, &doc.song, doc.sample_rate, &doc.ara) {
+        for region in crate::song::flatten_audio(track, &doc.song, doc.sample_rate, ara) {
             if let Some(job) = region.warp {
                 out.insert(job.key(), (*job).clone());
             }

@@ -226,6 +226,7 @@ pub fn render_stems(
             },
             meter_probes: Vec::new(),
             note_taps: Vec::new(),
+            ara_live: crate::ara_live::AraLive::new(),
             control: RenderControl {
                 cancel: control.cancel,
                 progress: control.progress.map(|_| &scaled as &(dyn Fn(f32) + Sync)),

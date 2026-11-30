@@ -344,6 +344,7 @@ impl AudioEditorView {
         match span {
             Some(span) => {
                 out.push(UiAction::AuditionSpan {
+                    clip: lane.clip,
                     asset: lane.content.asset.clone(),
                     start_frame: span.start_frame,
                     end_frame: span.end_frame,

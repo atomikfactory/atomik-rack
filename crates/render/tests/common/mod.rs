@@ -36,3 +36,18 @@ pub fn render_guarded_in(
         || atomik_render::project::render_doc_in(doc, registry, options, bundle_root),
     )
 }
+
+/// [`atomik_render::project::render_doc_ara`] (a project with a bundle and live ARA buffers) with
+/// the render path of every batch under `assert_no_alloc`.
+pub fn render_guarded_ara(
+    doc: &RackDoc,
+    registry: &Registry,
+    options: &ProjectOptions,
+    bundle_root: Option<&std::path::Path>,
+    live: &atomik_render::ara_live::AraLive,
+) -> Result<Rendered, RenderError> {
+    with_render_guard(
+        |render| assert_no_alloc(render),
+        || atomik_render::project::render_doc_ara(doc, registry, options, bundle_root, live),
+    )
+}
