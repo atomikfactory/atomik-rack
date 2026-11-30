@@ -17,6 +17,7 @@
 //! The crate depends on `atomik-core` and `atomik-device-sdk` only. `unsafe` is denied
 //! workspace-wide; the single exception is `fpenv` (see `tests/unsafe_policy.rs`).
 
+mod ara;
 mod backend;
 mod cache;
 mod catalog;
@@ -39,6 +40,10 @@ pub mod testing;
 mod threads;
 mod wire;
 
+pub use ara::{
+    AraBinding, AraDocumentId, AraInfo, AraRoles, InstantiateOptions, ara_controller,
+    forget_ara_controller, register_ara_controller,
+};
 pub use backend::{
     ActivateConfig, BackendError, EditorKind, EventList, HostHandle, NULL_PRESETS, NativeParent,
     NullBackend, NullBehavior, NullPlugin, NullStats, PendingInstance, PluginBackend, PluginEvent,

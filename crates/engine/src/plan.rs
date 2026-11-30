@@ -914,13 +914,21 @@ fn steady(prev: &TimeInfo, now: &TimeInfo) -> bool {
     let moved = now.tick - prev.tick;
     let advance = prev.ticks_per_frame * BATCH as f64;
     let margin = TICK_MARGIN + 1e-12 * now.tick.abs();
-    let tick_ok = moved.abs() <= margin || (moved - advance).abs() <= margin;
+    let stood = moved.abs() <= margin;
+    let tick_ok = stood || (moved - advance).abs() <= margin;
     if !tick_ok || prev.frame.wrapping_add(BATCH as u64) != now.frame {
+        return false;
+    }
+    // The song frame moves with the tick: it stands while the tick stands, else it advances by
+    // one batch.
+    let song_step = if stood { 0 } else { BATCH as u64 };
+    if prev.song_frame.wrapping_add(song_step) != now.song_frame {
         return false;
     }
     let mut expected = *prev;
     expected.frame = now.frame;
     expected.tick = now.tick;
+    expected.song_frame = now.song_frame;
     prev.loop_wrap.is_none() && expected == *now
 }
 
@@ -1823,7 +1831,21 @@ mod steady_tests {
         s.tick = 1_000.0;
         let mut n = next(&s);
         n.tick = 1_000.0;
+        n.song_frame = s.song_frame;
         assert!(steady(&s, &n));
+    }
+
+    #[test]
+    fn a_song_frame_that_does_not_follow_the_tick_is_not_steady() {
+        let a = at(6_400, 120.0, true);
+        let mut n = next(&a);
+        n.song_frame += 1;
+        assert!(!steady(&a, &n), "a locate seen only in the song frame");
+        let mut s = at(6_400, 120.0, false);
+        s.tick = 1_000.0;
+        let mut m = next(&s);
+        m.tick = 1_000.0;
+        assert!(!steady(&s, &m), "the tick stands but the song frame moved");
     }
 
     #[test]

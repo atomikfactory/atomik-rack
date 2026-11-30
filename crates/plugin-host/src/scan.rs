@@ -108,6 +108,9 @@ impl ScanResult {
 
 /// One line the scanner prints before its final result line, so that the parent keeps what a
 /// scan found even when the scanner is killed half way through a file.
+// Justification: an event is made once per class of a scanned file and consumed at once; boxing the
+// plugin would only add an allocation per class.
+#[allow(clippy::large_enum_variant)]
 #[derive(Debug, Clone, PartialEq)]
 pub enum ScanEvent {
     /// The classes the scanner is about to visit, in order, as the file declares them (each
@@ -273,6 +276,9 @@ pub struct ScanReport {
     pub failures: Vec<(PathBuf, String)>,
     /// Search folders of the user that hold VST2 plugins only (VST2 is not supported).
     pub vst2_folders: Vec<PathBuf>,
+    /// What the scan noted without failing a file: a plugin whose ARA side was left out, with the
+    /// reason, in path order (the plugin's name first).
+    pub notes: Vec<(PathBuf, String)>,
 }
 
 type JobResult = Result<ScanResult, ScanFailure>;
@@ -399,6 +405,13 @@ fn apply_outcome(
             match problem {
                 None => {
                     report.ok += 1;
+                    for p in &result.plugins {
+                        if let Some(note) = &p.ara_note {
+                            report
+                                .notes
+                                .push((path.to_path_buf(), format!("{}: {note}", p.layout.name)));
+                        }
+                    }
                     cache.insert_file(CachedFile {
                         path: path.to_path_buf(),
                         format,
@@ -616,6 +629,8 @@ mod tests {
             ),
             unsupported: Some("why".to_string()),
             params_truncated: false,
+            ara: None,
+            ara_note: None,
         };
         for event in [
             ScanEvent::Classes(vec![plugin("a"), plugin("b")]),

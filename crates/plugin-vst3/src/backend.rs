@@ -5,6 +5,7 @@
 //! without loading anything (opening a project loads no plugin code). Modules are loaded
 //! once per path and stay loaded while the backend lives.
 
+use crate::ara;
 use crate::host::Hub;
 use crate::ids::{class_id_hex, tuid_of_hex};
 use crate::instance::Vst3Instance;
@@ -15,8 +16,8 @@ use atomik_device_sdk::{
     PluginCategory, PluginFormat, PluginKindHint, PluginLayout, PluginRef, RunMode,
 };
 use atomik_plugin_host::{
-    ActivateConfig, BackendError, HostHandle, PluginBackend, PluginInstance as HostInstance,
-    ScanEvent, ScannedPlugin, assert_main_thread, plugin_channel,
+    ActivateConfig, BackendError, HostHandle, InstantiateOptions, PendingInstance, PluginBackend,
+    PluginInstance as HostInstance, ScanEvent, ScannedPlugin, assert_main_thread, plugin_channel,
 };
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -99,6 +100,8 @@ impl Vst3Backend {
             layout,
             unsupported: Some("not scanned".to_string()),
             params_truncated: false,
+            ara: None,
+            ara_note: None,
         }
     }
 
@@ -145,6 +148,8 @@ impl PluginBackend for Vst3Backend {
             !skip.iter().any(|s| s.eq_ignore_ascii_case(&id))
         };
         let classes: Vec<ClassInfo> = classes.into_iter().filter(wanted).collect();
+        // The ARA main factory classes of the file: read only for the classes that are scanned.
+        let ara_classes = module.factory().map(ara::ara_classes).unwrap_or_default();
         emit(ScanEvent::Classes(
             classes.iter().map(Self::announced).collect(),
         ));
@@ -157,7 +162,7 @@ impl PluginBackend for Vst3Backend {
             let (_device_end, manager) = plugin_channel(atomik_plugin_host::InstanceId(0));
             let hub = Hub::new(manager.messenger());
             let mut layout_info = Self::announced(&class).layout;
-            let (unsupported, truncated) = match Vst3Instance::create(&module, &class, hub) {
+            let (unsupported, truncated) = match Vst3Instance::create(&module, &class, hub, None) {
                 Ok(mut instance) => {
                     let (layout, truncated) = instance.read();
                     layout_info = layout;
@@ -183,12 +188,19 @@ impl PluginBackend for Vst3Backend {
                 layout_info.kind_hint,
                 &class.sub_categories,
             );
+            // The plugin's ARA side: its static description only. A class that misbehaves leaves
+            // the plugin listed as a plain one, with the reason for the scan log.
+            let (ara, ara_note) = module.factory().map_or((None, None), |f| {
+                ara::scan_class(f, &ara_classes, &class.name)
+            });
             emit(ScanEvent::Class(ScannedPlugin {
                 plugin,
                 layout: layout_info,
                 category,
                 unsupported,
                 params_truncated: truncated,
+                ara,
+                ara_note,
             }));
         }
         Ok(())
@@ -198,6 +210,15 @@ impl PluginBackend for Vst3Backend {
         &self,
         plugin: &PluginRef,
         host: HostHandle,
+    ) -> Result<Box<dyn HostInstance>, BackendError> {
+        self.instantiate_with(plugin, host, InstantiateOptions::default())
+    }
+
+    fn instantiate_with(
+        &self,
+        plugin: &PluginRef,
+        host: HostHandle,
+        options: InstantiateOptions,
     ) -> Result<Box<dyn HostInstance>, BackendError> {
         assert_main_thread("creating a VST3 plugin");
         let id = plugin.id.to_ascii_lowercase();
@@ -216,8 +237,18 @@ impl PluginBackend for Vst3Backend {
             .find(|c| c.cid == want)
             .ok_or_else(|| BackendError::UnknownPlugin(plugin.id.clone()))?;
         let hub = Hub::new(host.messenger().clone());
-        let mut instance = Vst3Instance::create(&module, &class, hub)?;
+        let mut instance = Vst3Instance::create(&module, &class, hub, options.ara.as_ref())?;
         instance.preset_roots.clone_from(&self.preset_roots);
         Ok(Box::new(instance))
+    }
+
+    fn begin_instantiate_with(
+        &self,
+        _plugin: &PluginRef,
+        _host: HostHandle,
+        _options: InstantiateOptions,
+    ) -> Result<Option<Box<dyn PendingInstance>>, BackendError> {
+        // A plugin in this process is created with `instantiate_with`, as with `instantiate`.
+        Ok(None)
     }
 }

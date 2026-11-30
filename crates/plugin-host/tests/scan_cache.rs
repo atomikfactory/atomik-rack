@@ -7,8 +7,8 @@ use atomik_device_sdk::{
 };
 use atomik_plugin_host::paths::Os;
 use atomik_plugin_host::{
-    FailureKind, LoadStatus, PluginCache, PluginSettings, RescanMode, SCANNER_VERSION, ScanFailure,
-    ScanProgress, ScanRequest, ScanResult, ScanRunner, ScannedPlugin, rescan,
+    AraInfo, FailureKind, LoadStatus, PluginCache, PluginSettings, RescanMode, SCANNER_VERSION,
+    ScanFailure, ScanProgress, ScanRequest, ScanResult, ScanRunner, ScannedPlugin, rescan,
 };
 use std::collections::BTreeMap;
 use std::ffi::OsString;
@@ -71,6 +71,8 @@ fn scanned(id: &str) -> ScannedPlugin {
         category: PluginCategory::default(),
         unsupported: None,
         params_truncated: false,
+        ara: None,
+        ara_note: None,
     }
 }
 
@@ -196,6 +198,8 @@ fn a_scan_result_round_trips_through_json_exactly() {
             ScannedPlugin {
                 unsupported: Some("no stereo bus".to_string()),
                 params_truncated: true,
+                ara: None,
+                ara_note: None,
                 ..scanned("b")
             },
         ],
@@ -237,6 +241,55 @@ fn a_category_round_trips_and_an_entry_without_one_reads_as_unknown() {
     assert_eq!(
         ScanResult::from_json(&odd).unwrap().plugins[0].category,
         PluginCategory::UNKNOWN
+    );
+}
+
+fn ara_info() -> AraInfo {
+    AraInfo {
+        factory_id: "org.example.ara.\"q\"".to_string(),
+        name: "Acme Edit".to_string(),
+        vendor: "Acme".to_string(),
+        version: "2.0.1".to_string(),
+        url: "https://example.invalid/ara".to_string(),
+        generation: (4, 6),
+        archive_id: "example.archive.2".to_string(),
+        compatible_archive_ids: vec!["example.archive.1".to_string()],
+        transformations: 5,
+        content_types: vec![0, 3],
+    }
+}
+
+#[test]
+fn the_ara_side_of_a_plugin_round_trips_and_an_entry_without_one_has_none() {
+    let with = ScannedPlugin {
+        ara: Some(ara_info()),
+        ..scanned("a")
+    };
+    let noted = ScannedPlugin {
+        ara_note: Some("the class reports API generation 1 only".to_string()),
+        ..scanned("b")
+    };
+    let r = ScanResult {
+        path: PathBuf::from("C:/x/a.vst3"),
+        format: PluginFormat::Clap,
+        plugins: vec![with.clone(), noted.clone(), scanned("c")],
+        error: None,
+    };
+    let json = r.to_json();
+    let back = ScanResult::from_json(&json).unwrap();
+    assert_eq!(back, r);
+    assert_eq!(back.plugins[0].ara, Some(ara_info()));
+    assert_eq!(back.plugins[1].ara_note, noted.ara_note);
+    // A plugin without an ARA side writes no field for it: the file of one scanner version is
+    // the file of the next but for the plugins that have one.
+    let plain = ScanResult {
+        plugins: vec![scanned("c")],
+        ..r
+    };
+    let text = plain.to_json();
+    assert!(
+        !text.contains("\"ara\"") && !text.contains("ara_note"),
+        "{text}"
     );
 }
 
@@ -496,6 +549,49 @@ fn a_cache_file_of_the_previous_scanner_loads_and_is_scanned_again_by_the_next_s
     run(&s, &mut loaded, &fake, RescanMode::Incremental);
     assert_eq!(fake.take(), ["a.clap"], "scanned again");
     assert!(loaded.files().all(|f| f.scanner_version == SCANNER_VERSION));
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+#[test]
+fn a_cache_file_of_scanner_version_4_is_scanned_again() {
+    // Version 4 wrote no ARA side: its entries are read, then every file is scanned again once.
+    const { assert!(SCANNER_VERSION > 4) };
+    let d = temp("ver4");
+    plugin_files(&d, &["a.clap"]);
+    let s = enabled(&d);
+    let mut cache = PluginCache::default();
+    let fake = Fake::ok();
+    run(&s, &mut cache, &fake, RescanMode::Incremental);
+    fake.take();
+    cache.set_scanner_version_for_test(4);
+    let file = d.join("plugins.json");
+    cache.save(&file).unwrap();
+    let (mut loaded, status) = PluginCache::load(&file);
+    assert_eq!(status, LoadStatus::Loaded);
+    assert!(loaded.files().all(|f| f.scanner_version == 4));
+    run(&s, &mut loaded, &fake, RescanMode::Incremental);
+    assert_eq!(fake.take(), ["a.clap"], "scanned again");
+    assert!(loaded.files().all(|f| f.scanner_version == SCANNER_VERSION));
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+#[test]
+fn a_scan_note_about_the_ara_side_reaches_the_report_and_the_cache_keeps_the_plugin() {
+    let d = temp("ara-note");
+    plugin_files(&d, &["a.clap"]);
+    let s = enabled(&d);
+    let mut cache = PluginCache::default();
+    let fake = Fake::new(Box::new(|p| {
+        let mut r = good(p);
+        r.plugins[0].ara_note = Some("the ARA class is broken".to_string());
+        Ok(r)
+    }));
+    let report = run(&s, &mut cache, &fake, RescanMode::Incremental);
+    assert_eq!(report.ok, 1);
+    assert_eq!(report.notes.len(), 1, "{:?}", report.notes);
+    assert!(report.notes[0].0.ends_with("a.clap"));
+    assert!(report.notes[0].1.contains("the ARA class is broken"));
+    assert_eq!(cache.files().count(), 1, "a note does not fail the file");
     let _ = std::fs::remove_dir_all(&d);
 }
 

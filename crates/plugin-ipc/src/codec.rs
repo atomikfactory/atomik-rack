@@ -248,6 +248,7 @@ mod tests {
             f in proptest::array::uniform6(f64_bits()),
             rate in f64_bits(),
             steady in any::<u64>(),
+            frames in any::<i64>(),
             ts in (any::<u8>(), any::<u8>()),
         ) {
             let t = PluginTransport {
@@ -255,6 +256,7 @@ mod tests {
                 tempo_bpm: f[0],
                 song_pos_beats: f[1],
                 song_pos_seconds: f[2],
+                song_pos_frames: frames,
                 steady_frames: steady,
                 time_signature: ts,
                 loop_active,
@@ -266,6 +268,7 @@ mod tests {
             prop_assert_eq!(back.playing, t.playing);
             prop_assert_eq!(back.loop_active, t.loop_active);
             prop_assert_eq!(back.steady_frames, t.steady_frames);
+            prop_assert_eq!(back.song_pos_frames, t.song_pos_frames);
             prop_assert_eq!(back.time_signature, t.time_signature);
             prop_assert_eq!(back.tempo_bpm.to_bits(), t.tempo_bpm.to_bits());
             prop_assert_eq!(back.song_pos_beats.to_bits(), t.song_pos_beats.to_bits());

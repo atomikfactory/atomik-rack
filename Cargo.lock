@@ -306,7 +306,7 @@ dependencies = [
 
 [[package]]
 name = "atomik-ara-api"
-version = "0.5.0-rc.3"
+version = "0.5.0-rc.4"
 
 [[package]]
 name = "atomik-audio-file"
@@ -633,7 +633,7 @@ dependencies = [
 
 [[package]]
 name = "atomik-test-ara-core"
-version = "0.5.0-rc.3"
+version = "0.5.0-rc.4"
 dependencies = [
  "atomik-ara-api",
 ]
@@ -716,7 +716,7 @@ dependencies = [
 
 [[package]]
 name = "atomik-test-vst3-ara"
-version = "0.5.0-rc.3"
+version = "0.5.0-rc.4"
 dependencies = [
  "atomik-ara-api",
  "atomik-test-ara-core",
@@ -726,7 +726,7 @@ dependencies = [
 
 [[package]]
 name = "atomik-test-vst3-ara-bad"
-version = "0.5.0-rc.3"
+version = "0.5.0-rc.4"
 dependencies = [
  "atomik-ara-api",
  "atomik-test-ara-core",

@@ -43,6 +43,12 @@ impl PreviewClock {
         Some(TimeInfo {
             playing: true,
             tick: self.tick,
+            // The clock's own position in frames, at the song's tempo for this batch.
+            song_frame: if song.ticks_per_frame > 0.0 {
+                (self.tick / song.ticks_per_frame).round() as u64
+            } else {
+                song.song_frame
+            },
             loop_wrap: None,
             loop_ticks: None,
             ..song

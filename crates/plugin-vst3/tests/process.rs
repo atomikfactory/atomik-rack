@@ -543,6 +543,9 @@ fn the_transport_reaches_the_plugin_through_a_locate_and_a_loop_wrap() {
             let t = h.time_mut();
             t.playing = true;
             t.tick = 4.0 * PPQ as f64;
+            // The song frame the engine reports for that tick (a tempo map gives a frame the
+            // batch's tempo alone would not): the plugin's position in samples is exactly it.
+            t.song_frame = 86_617;
             t.tempo = atomik_core::Tempo::new(133.0).unwrap();
             t.ticks_per_frame = 133.0 * PPQ as f64 / (60.0 * SR);
             t.time_signature = (3, 4);
@@ -569,7 +572,10 @@ fn the_transport_reaches_the_plugin_through_a_locate_and_a_loop_wrap() {
             }
             Format::Vst3 => {
                 let samples = lib.probe(&*rig.instance, probe::SECONDS) as f64;
-                assert!((samples - seconds_at * SR).abs() <= 1.0, "{samples}");
+                assert_eq!(
+                    samples, 86_617.0,
+                    "projectTimeSamples is the exact song frame"
+                );
             }
         }
         // A locate: the position jumps and the plugin sees the jump.

@@ -52,6 +52,7 @@ fn an_exchange_returns_the_exact_outputs_events_and_status() {
         playing: true,
         tempo_bpm: 133.25,
         song_pos_beats: 12.5,
+        song_pos_frames: 1_234_567_890_123,
         steady_frames: 99,
         ..PluginTransport::default()
     };
@@ -79,6 +80,7 @@ fn an_exchange_returns_the_exact_outputs_events_and_status() {
             assert_eq!(io.transport.tempo_bpm, 133.25);
             assert!(io.transport.playing);
             assert_eq!(io.transport.steady_frames, 99);
+            assert_eq!(io.transport.song_pos_frames, 1_234_567_890_123);
             for ch in 0..2 {
                 for (o, s) in io.main_out[ch].iter_mut().zip(&io.main_in[ch]) {
                     *o = *s * 0.5;

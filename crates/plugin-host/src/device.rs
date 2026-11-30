@@ -1103,6 +1103,7 @@ impl PluginDevice {
             tempo_bpm: bpm,
             song_pos_beats: beats,
             song_pos_seconds: beats * 60.0 / bpm,
+            song_pos_frames: i64::try_from(t.song_frame).unwrap_or(i64::MAX),
             steady_frames: t.frame,
             time_signature: t.time_signature,
             loop_active,

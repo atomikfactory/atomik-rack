@@ -596,6 +596,8 @@ mod tests {
             category: PluginCategory::from_kind(PluginKindHint::Effect),
             unsupported: None,
             params_truncated: false,
+            ara: None,
+            ara_note: None,
         }
     }
 

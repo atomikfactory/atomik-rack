@@ -279,3 +279,40 @@ fn the_null_behaviours_are_silent_passthrough_and_gain() {
         inst.deactivate(proc);
     }
 }
+
+#[test]
+fn a_backend_without_ara_creates_plain_instances_and_refuses_a_binding() {
+    use atomik_plugin_host::{AraBinding, AraDocumentId, AraRoles, InstantiateOptions};
+    let backend = null_backend();
+    let (_dev, manager) = plugin_channel(InstanceId(2));
+    let host = HostHandle::new(manager.messenger());
+    let plain = backend
+        .instantiate_with(
+            &clap("null.gain"),
+            host.clone(),
+            InstantiateOptions::default(),
+        )
+        .expect("no binding asked, a plain instance");
+    assert_eq!(plain.ara_roles(), None);
+    drop(plain);
+    let bound = InstantiateOptions {
+        ara: Some(AraBinding {
+            document: AraDocumentId(1),
+            known: AraRoles::ALL,
+            assigned: AraRoles::PLAYBACK,
+        }),
+    };
+    let created = backend.stats().created();
+    match backend.instantiate_with(&clap("null.gain"), host.clone(), bound) {
+        Err(BackendError::Unsupported(text)) => assert!(text.contains("ARA"), "{text}"),
+        other => panic!(
+            "a format without ARA must refuse a binding: {:?}",
+            other.err()
+        ),
+    }
+    assert!(matches!(
+        backend.begin_instantiate_with(&clap("null.gain"), host, bound),
+        Err(BackendError::Unsupported(_))
+    ));
+    assert_eq!(backend.stats().created(), created, "nothing was created");
+}

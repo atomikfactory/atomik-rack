@@ -89,6 +89,10 @@ fn without_a_song_the_tick_follows_the_engine_frames() {
     assert_eq!(log.len(), 20);
     for (n, t) in log.iter().enumerate() {
         assert_eq!(t.frame, 64 * n as u64);
+        assert_eq!(
+            t.song_frame, t.frame,
+            "no song: the frame the free tick stands at"
+        );
         assert!(
             (t.tick - 64.0 * n as f64 * TPF_120).abs() < 1e-9,
             "{n}: {}",
@@ -142,6 +146,10 @@ fn with_a_song_the_tick_is_the_players_tick_through_play_locate_stop_and_tempo_c
     // Play lands at batch 3 (position 0) and advances by 64 * tpf within a tempo segment.
     assert!(log[3].playing && log[3].tick == 0.0);
     assert!((log[4].tick - 64.0 * TPF_120).abs() < 1e-9);
+    // The song frame counts the played frames exactly, through both tempo steps.
+    for n in 3..803 {
+        assert_eq!(log[n].song_frame, 64 * (n as u64 - 3), "batch {n}");
+    }
     // Past tick PPQ the tempo is 240 BPM, past 3 * PPQ it is 90.
     let fast = log
         .iter()
@@ -309,6 +317,11 @@ fn the_tempo_follows_a_ramp_and_the_tick_matches_the_closed_form() {
     for (n, t) in log.iter().enumerate() {
         assert!(t.playing);
         let p = 64.0 * n as f64; // song frame at the batch start
+        assert_eq!(
+            t.song_frame,
+            64 * n as u64,
+            "batch {n}: the exact song frame"
+        );
         // seconds(tick) = 60 / PPQ * L / (b1 - b0) * ln(b(tick) / b0), then the tempo holds.
         let b = if t.tick < len as f64 {
             60.0 + 120.0 * t.tick / len as f64
@@ -524,4 +537,37 @@ fn devices_see_the_named_scales_of_the_song_in_every_batch_and_an_edit_replaces_
     let last = log.last().unwrap();
     assert_eq!(last.harmony.scale_mask(4), Some(0b111));
     assert_eq!(last.harmony.scale_mask(9), None, "a deleted scale is gone");
+}
+
+#[test]
+fn the_song_frame_is_exact_where_the_seconds_at_the_batch_tempo_are_not() {
+    // 60 BPM for the first bar, 120 BPM after it: at beat 8 the song has played 4 s + 2 s = 6 s,
+    // while the beats at the batch's tempo alone read 8 beats at 120 BPM = 4 s.
+    let (mut e, mut h, log) = rig();
+    h.submit_song(song(Vec::new(), &[(0, 60.0), (4 * PPQ, 120.0)]))
+        .unwrap();
+    h.transport(TransportCommand::Play).unwrap();
+    // The probe's log is preallocated for 2000 batches: look at it after each thousand.
+    let mut found = None;
+    for _ in 0..6 {
+        batches(&mut e, 1_000);
+        let mut log = log.lock().unwrap();
+        found = log.iter().find(|t| t.tick >= 8.0 * PPQ as f64).copied();
+        if found.is_some() {
+            break;
+        }
+        log.clear();
+    }
+    let t = found.expect("beat 8 is reached");
+    // The batch that first stands at or past beat 8 starts within one batch of the 6 s mark.
+    assert!(
+        (288_000..288_000 + 64).contains(&t.song_frame),
+        "{}",
+        t.song_frame
+    );
+    let from_seconds = t.tick / PPQ as f64 * 60.0 / t.tempo.bpm() * 48_000.0;
+    assert!(
+        (t.song_frame as f64 - from_seconds).abs() > 90_000.0,
+        "the seconds at the batch tempo are 2 s short: {from_seconds}"
+    );
 }

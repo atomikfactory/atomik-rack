@@ -1645,6 +1645,7 @@ impl Engine {
             tempo: bt.tempo,
             playing: self.player.time_playing(),
             tick: bt.tick,
+            song_frame: bt.song_frame,
             ticks_per_frame: bt.ticks_per_frame,
             loop_wrap: bt.loop_wrap,
             loop_ticks: bt.loop_ticks,

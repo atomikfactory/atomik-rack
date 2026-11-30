@@ -8,6 +8,7 @@
 //!   called with [`PluginIo`], a format-neutral view of one 64-frame block.
 //! * [`NullBackend`] is an in-repo implementation for tests: it needs no plugin file.
 
+use crate::ara::{AraInfo, AraRoles, InstantiateOptions};
 use crate::scan::ScanEvent;
 use crate::slot::HostMessenger;
 use crate::soft::{SoftAnswer, SoftBudget};
@@ -238,8 +239,13 @@ pub struct PluginTransport {
     pub tempo_bpm: f64,
     /// Position in quarter notes at the first frame of the batch (tick / PPQ).
     pub song_pos_beats: f64,
-    /// Position in seconds at the current tempo (`beats * 60 / tempo`).
+    /// Position in seconds at the current tempo (`beats * 60 / tempo`). This is the position at
+    /// the batch's tempo alone, so after a tempo change it differs from the song's real time;
+    /// [`PluginTransport::song_pos_frames`] is the exact position.
     pub song_pos_seconds: f64,
+    /// Position in sample frames at the first frame of the batch, exact (the song's own frame
+    /// counter, whatever the tempo map did before it).
+    pub song_pos_frames: i64,
     /// The engine's frame counter at the first frame of the batch (CLAP `steady_time`).
     pub steady_frames: u64,
     /// Time signature `(numerator, denominator)`.
@@ -261,6 +267,7 @@ impl Default for PluginTransport {
             tempo_bpm: 120.0,
             song_pos_beats: 0.0,
             song_pos_seconds: 0.0,
+            song_pos_frames: 0,
             steady_frames: 0,
             time_signature: (4, 4),
             loop_active: false,
@@ -466,6 +473,11 @@ pub type PresetLister = Box<dyn FnOnce() -> Vec<PresetInfo> + Send>;
 pub trait PluginInstance {
     /// The plugin's layout.
     fn layout(&self) -> &PluginLayout;
+    /// The ARA roles this instance was bound with, `None` for an instance that is not bound to
+    /// an ARA document (the default).
+    fn ara_roles(&self) -> Option<AraRoles> {
+        None
+    }
     /// Activates at `cfg` and returns the audio half.
     fn activate(&mut self, cfg: &ActivateConfig) -> Result<Box<dyn PluginProcessor>, BackendError>;
     /// Deactivates; the processor must have been stopped and handed back first.
@@ -751,6 +763,12 @@ pub struct ScannedPlugin {
     pub unsupported: Option<String>,
     /// The param table was longer than `MAX_PLUGIN_PARAMS` and was cut.
     pub params_truncated: bool,
+    /// The plugin's ARA side, when it has one the host can use.
+    pub ara: Option<AraInfo>,
+    /// Why a plugin that declares an ARA side is listed without one (its ARA class misbehaved
+    /// in the scan): a line for the scan log. `None` for a plugin that has no ARA side or whose
+    /// ARA side was taken.
+    pub ara_note: Option<String>,
 }
 
 /// An instance that is still starting (see [`PluginBackend::begin_instantiate`]). Dropping it
@@ -818,6 +836,37 @@ pub trait PluginBackend {
         _host: HostHandle,
     ) -> Result<Option<Box<dyn PendingInstance>>, BackendError> {
         Ok(None)
+    }
+    /// As [`PluginBackend::instantiate`], with the options of `options`: an instance bound to an
+    /// ARA document is bound before anything else is asked of the plugin. The default creates a
+    /// plain instance and refuses a binding, as a format without ARA does.
+    fn instantiate_with(
+        &self,
+        plugin: &PluginRef,
+        host: HostHandle,
+        options: InstantiateOptions,
+    ) -> Result<Box<dyn PluginInstance>, BackendError> {
+        match options.ara {
+            None => self.instantiate(plugin, host),
+            Some(_) => Err(BackendError::Unsupported(
+                "this plugin format has no ARA support".to_string(),
+            )),
+        }
+    }
+    /// As [`PluginBackend::begin_instantiate`], with the options of `options`. The default
+    /// follows [`PluginBackend::instantiate_with`]: a binding is refused.
+    fn begin_instantiate_with(
+        &self,
+        plugin: &PluginRef,
+        host: HostHandle,
+        options: InstantiateOptions,
+    ) -> Result<Option<Box<dyn PendingInstance>>, BackendError> {
+        match options.ara {
+            None => self.begin_instantiate(plugin, host),
+            Some(_) => Err(BackendError::Unsupported(
+                "this plugin format has no ARA support".to_string(),
+            )),
+        }
     }
 }
 
@@ -1205,6 +1254,8 @@ impl PluginBackend for NullBackend {
                 category: PluginCategory::from_kind(p.layout.kind_hint),
                 unsupported: None,
                 params_truncated: false,
+                ara: None,
+                ara_note: None,
             })
             .collect();
         if found.is_empty() {

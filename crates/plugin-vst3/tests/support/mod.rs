@@ -6,6 +6,7 @@
 #![allow(dead_code)] // Justification: each test binary uses a different subset of the helpers.
 
 // The reference DSP devices and the host helpers of the plugin-host tests are reused as they are.
+pub mod ara_host;
 #[path = "../../../plugin-host/tests/support/mod.rs"]
 pub mod host_support;
 
