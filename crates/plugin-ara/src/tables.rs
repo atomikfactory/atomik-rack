@@ -681,6 +681,14 @@ mod tests {
     use std::sync::Arc;
     use std::sync::atomic::Ordering;
 
+    /// A pointer a test is about to read through: a null one fails the test here.
+    fn live<T>(p: *const T) -> *const T {
+        std::ptr::NonNull::new(p.cast_mut())
+            .expect("a live object, not null")
+            .as_ptr()
+            .cast_const()
+    }
+
     fn spec() -> SourceSpec {
         SourceSpec {
             persistent: "s".into(),
@@ -955,7 +963,7 @@ mod tests {
             let tempo =
                 create_context_reader(c, context, kARAContentTypeTempoEntries, std::ptr::null());
             assert_eq!(reader_event_count(c, tempo), 2);
-            let second = reader_event_data(c, tempo, 1).cast::<ARAContentTempoEntry>();
+            let second = live(reader_event_data(c, tempo, 1)).cast::<ARAContentTempoEntry>();
             assert_eq!(
                 read_member!(second, ARAContentTempoEntry, timePosition).to_bits(),
                 1.0f64.to_bits()
@@ -971,7 +979,7 @@ mod tests {
             let bars =
                 create_context_reader(c, context, kARAContentTypeBarSignatures, std::ptr::null());
             assert_eq!(reader_event_count(c, bars), 1);
-            let bar = reader_event_data(c, bars, 0).cast::<ARAContentBarSignature>();
+            let bar = live(reader_event_data(c, bars, 0)).cast::<ARAContentBarSignature>();
             assert_eq!(read_member!(bar, ARAContentBarSignature, numerator), 3);
             assert_eq!(read_member!(bar, ARAContentBarSignature, denominator), 8);
             assert!(
