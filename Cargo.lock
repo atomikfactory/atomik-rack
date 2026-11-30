@@ -272,6 +272,7 @@ dependencies = [
  "atomik-library",
  "atomik-midi-io",
  "atomik-model",
+ "atomik-plugin-ara",
  "atomik-plugin-host",
  "atomik-plugin-hostd",
  "atomik-plugin-sandbox",

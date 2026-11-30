@@ -53,6 +53,8 @@ atomik-plugin-scan.workspace = true
 # The sandbox child, shared: `atomik --plugin-host` runs it when no atomik-plugin-host program is beside the app.
 atomik-plugin-hostd.workspace = true
 atomik-plugin-sandbox.workspace = true
+# The host side of ARA: the document seam the sessions drive and the graph planner.
+atomik-plugin-ara.workspace = true
 atomik-ui.workspace = true
 atomik-audio-io.workspace = true
 atomik-midi-io.workspace = true

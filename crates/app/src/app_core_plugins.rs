@@ -811,7 +811,7 @@ impl PluginState {
         }
     }
 
-    fn log(&mut self, line: impl Into<String>) {
+    pub(super) fn log(&mut self, line: impl Into<String>) {
         if self.log.len() == LOG_CAPACITY {
             self.log.pop_front();
         }
@@ -1179,6 +1179,8 @@ impl<S: EngineSink> AppCore<S> {
                 self.plugins.batch_total += 1;
             }
         }
+        // A session whose plugin came back starts; one whose plugin went away is missing.
+        self.ara_catalog_changed();
         rebuild
     }
 
@@ -1445,6 +1447,8 @@ impl<S: EngineSink> AppCore<S> {
     /// Marks that the next engine restart is for a new document: instances are dropped.
     pub(super) fn plugins_discard_on_next_reset(&mut self) {
         self.plugins.discard = true;
+        // The old project's ARA sessions end with it.
+        self.ara_discard();
     }
 
     /// A removed device's instance leaves with its engine device (the engine retires the device
@@ -1487,6 +1491,7 @@ impl<S: EngineSink> AppCore<S> {
         self.plugins_poll_events();
         self.apply_soft_answers();
         self.plugins_poll_captures();
+        self.ara_frame();
         self.plugins_poll_preset_loads();
         self.instantiate_one();
         self.adopt_offline();
@@ -1508,6 +1513,7 @@ impl<S: EngineSink> AppCore<S> {
     /// stored as they arrive.
     pub fn plugin_tick(&mut self, now: f64) {
         self.plugins.clock = now;
+        self.ara_tick(now);
         self.plugins_poll_captures();
         let due: Vec<InstanceId> = self
             .plugins
@@ -4199,6 +4205,7 @@ impl<S: EngineSink> AppCore<S> {
     /// some are missing (the document opened with stand-ins).
     pub(super) fn plugins_after_open(&mut self) {
         self.feed_plugin_views();
+        self.ara_sync();
         let devices = self.doc().plugin_devices();
         if devices.is_empty() {
             if matches!(
@@ -4813,6 +4820,7 @@ impl<S: EngineSink> AppCore<S> {
     /// layer calls it after the engine was shut down.
     pub fn shutdown_plugins(&mut self) {
         self.close_all_plugin_windows();
+        self.ara_discard();
         // A stalled disk must not hang the exit: the wait for the last snapshot is bounded.
         if !self.wait_recovery_writes_for(crate::recovery::EXIT_WAIT) {
             log::warn!("a recovery snapshot is still being written at exit; not waiting for it");
