@@ -6,6 +6,8 @@
 //! [`Vst3Backend`] as a `PluginBackend`, and the instances and processors it creates through the
 //! traits of `atomik-plugin-host`.
 //!
+//! * `ara`: the ARA side of a plugin: reading its static description at scan time and binding an
+//!   instance to an ARA document.
 //! * `module`: file and bundle layout per operating system, module entry and exit, factory.
 //! * `layout`: factory classes, bus negotiation, parameters, units, MIDI mapping, kinds.
 //! * `host`: the host objects a plugin calls (`IHostApplication`, `IComponentHandler`,
@@ -26,6 +28,7 @@
 // on Windows and `c_uint` elsewhere), so a cast that is a no-op on one host is needed on another.
 #![allow(clippy::unnecessary_cast)]
 
+mod ara;
 mod backend;
 mod events;
 mod host;

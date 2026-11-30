@@ -52,7 +52,7 @@ The picture shows the main arrows only; the table below is exact.
 | `atomik-midi-io` | [crates/midi-io](../crates/midi-io) | core, device-sdk, engine | none | MIDI input and exact event timing, the timed MIDI output scheduler (`out`: a queue per port, the frame-to-time conversion and the output thread), the parser of the control path (`parse_message`), raw ports for control surfaces (`ports`), the control-surface drivers (`surface`: pure, bytes in, actions out, bytes out) and the Standard MIDI File reader and writer (`smf`, pure bytes) |
 | `atomik-plugin-host` | [crates/plugin-host](../crates/plugin-host) | core, device-sdk | `src/fpenv.rs`, `src/ole.rs`, `src/procgroup.rs` | Format-neutral plugin hosting: `PluginDevice`, `PluginManager`, slot and hand-shake, scan, cache, catalog, journal, settings, stand-ins |
 | `atomik-plugin-clap` | [crates/plugin-clap](../crates/plugin-clap) | core, device-sdk, plugin-host (clack-host, clack-extensions) | `crate` | The CLAP backend (every `unsafe` block has a `SAFETY:` comment) |
-| `atomik-plugin-vst3` | [crates/plugin-vst3](../crates/plugin-vst3) | core, device-sdk, plugin-host (vst3, libloading) | `crate` | The VST3 backend, hosting `.vst3` modules through the `vst3` bindings (every `unsafe` block has a `SAFETY:` comment) |
+| `atomik-plugin-vst3` | [crates/plugin-vst3](../crates/plugin-vst3) | core, device-sdk, plugin-host, ara-api (vst3, libloading) | `crate` | The VST3 backend, hosting `.vst3` modules through the `vst3` bindings (every `unsafe` block has a `SAFETY:` comment) |
 | `atomik-plugin-scan` | [crates/plugin-scan](../crates/plugin-scan) | device-sdk, plugin-host, plugin-clap, plugin-vst3 | none | The out-of-process scanner (bin `atomik-plugin-scan`) |
 | `atomik-ara-api` | [crates/ara-api](../crates/ara-api) | none | `crate` (the `unsafe extern "C" fn` types of the function tables; no `unsafe` block in the library) | A hand translation of the ARA 2.3 plug-in interface (types, structs, function tables, the VST3 ids), with the layout of every struct pinned by `tests/layout.rs` per architecture family; groundwork for ARA hosting, not used by anything yet |
 | `atomik-plugin-ipc` | [crates/plugin-ipc](../crates/plugin-ipc) | core, device-sdk, plugin-host (memmap2, windows-sys, libc) | `crate` | The sandbox wire: the shared audio block, the doorbell, the control-channel frames and messages; the only sandbox crate with `unsafe` |
@@ -5745,7 +5745,18 @@ take the app down; Settings > Plugins can switch back to running plugins inside 
   class the factory answers with the component's own object is a single-object plugin (no second `initialize`,
   no proxies, one `terminate`). Teardown is the editor closed and the handler detached, `setActive(0)` when
   active, each half `disconnect`ed with the proxy it was connected with, both proxies cut (they hold the plugin
-  halves strongly, so only the host can break the ring), the controller terminated, then the component;
+  halves strongly, so only the host can break the ring), the controller terminated, then the component.
+  `ara.rs` is the ARA side. At scan time it pairs each audio class with the ARA main factory class of the same
+  name and reads that plugin's static `ARAFactory` description (bounded strings, the generations, the archive
+  ids), without initialising ARA or creating a document; a class that misbehaves (it cannot be created, its
+  factory is shorter than the first version, a required member is missing, it speaks no generation this host
+  can) leaves the plugin listed as a plain one with the reason. At creation an instance bound to an ARA
+  document (`PluginBackend::instantiate_with` with an `AraBinding`) is bound right after the component
+  initialised, before the controller, any state or the activation, through the component's ARA entry point
+  with the roles of the binding; the roles the plugin reports are `PluginInstance::ara_roles`, a plugin without
+  the entry point is refused as unsupported, and every failure leaves through the same guard that terminates
+  the component. The extension instance the plugin returned is let go of before the component is terminated
+  and never used after it. Nothing in the app asks for a binding yet.
   `processor.rs` is the audio half (fixed-capacity `IParameterChanges` and `IEventList`,
   `silenceFlags` per channel, `ProcessContext` from the batch transport, host note ids, pitch bend
   and CCs through `IMidiMapping`, per-note expressions, output notes back as `notes_out`). Params

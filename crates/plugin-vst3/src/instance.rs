@@ -1,7 +1,8 @@
 //! `Vst3Instance`: the main-thread half of one VST3 plugin. Every method here is `[main-thread]` and starts with `assert_main_thread`.
 //!
 //! Creation follows the hosting sequence of the VST3 documentation: create the component, initialise
-//! it with the host context, find the controller (a separate class or the same object), connect
+//! it with the host context, bind it to an ARA document when asked (before anything else is asked
+//! of the plugin), find the controller (a separate class or the same object), connect
 //! the two through proxies, give the controller the component handler, bring the controller in
 //! step with the component's state, negotiate the buses, read the parameters.
 //!
@@ -17,8 +18,10 @@
 //!   `disconnect`ed with the proxy it was connected with, both proxies' destinations cleared (so
 //!   the ring component -> proxy -> controller -> proxy -> component is broken on the host's side
 //!   whatever the plugin does in `disconnect`), the controller terminated (when it is a class of
-//!   its own), then the component.
+//!   its own), then the component. The ARA extension instance the plugin returned
+//!   at the binding is let go of before the component is terminated and never used after it.
 
+use crate::ara;
 use crate::host::{ComponentHandler, ConnectionProxy, HostApplication, Hub, PlugFrame};
 use crate::ids;
 use crate::layout::{self, ClassInfo, Read, owned};
@@ -30,8 +33,9 @@ use crate::util::utf16_text;
 use crate::values;
 use atomik_device_sdk::{LayoutChange, PluginLayout, PluginStateBlob, RunMode};
 use atomik_plugin_host::{
-    ActivateConfig, BackendError, LogLevel, NativeParent, PluginInstance as HostInstance,
-    PluginMessage, PluginProcessor, PresetInfo, PresetLister, assert_main_thread, is_main_thread,
+    ActivateConfig, AraBinding, AraRoles, BackendError, LogLevel, NativeParent,
+    PluginInstance as HostInstance, PluginMessage, PluginProcessor, PresetInfo, PresetLister,
+    assert_main_thread, is_main_thread,
 };
 use std::ffi::{c_char, c_void};
 use std::sync::Arc;
@@ -124,6 +128,9 @@ pub(crate) struct Vst3Instance {
     processor: ComPtr<IAudioProcessor>,
     component: ComPtr<IComponent>,
     separate_controller: bool,
+    /// The ARA binding of the component, when it was created bound to a document. Let go of
+    /// before the component is terminated (its extension instance is the plugin's).
+    ara: Option<ara::Bound>,
     frame: ComWrapper<PlugFrame>,
     handler: ComWrapper<ComponentHandler>,
     host_context: ComPtr<FUnknown>,
@@ -152,11 +159,13 @@ pub(crate) struct Vst3Instance {
 }
 
 impl Vst3Instance {
-    /// Creates (and initialises) the plugin of `class` in `module`.
+    /// Creates (and initialises) the plugin of `class` in `module`; with `binding` it is bound to
+    /// that ARA document right after it initialised, before anything else is asked of it.
     pub(crate) fn create(
         module: &Arc<Module>,
         class: &ClassInfo,
         hub: Arc<Hub>,
+        binding: Option<&AraBinding>,
     ) -> Result<Self, BackendError> {
         assert_main_thread("creating a VST3 plugin");
         let factory = module
@@ -197,6 +206,9 @@ impl Vst3Instance {
             controller: None,
             armed: true,
         };
+        // The ARA binding comes before the controller, the state and every other call: a failure
+        // leaves through the guard, which terminates the component.
+        let bound = binding.map(|b| ara::bind(&component, b)).transpose()?;
         let processor = component.cast::<IAudioProcessor>().ok_or_else(|| {
             BackendError::Unsupported("the component is not an audio processor".to_string())
         })?;
@@ -287,6 +299,7 @@ impl Vst3Instance {
             processor,
             component,
             separate_controller: separate,
+            ara: bound,
             frame,
             handler,
             host_context,
@@ -520,6 +533,10 @@ fn make_view(controller: &ComPtr<IEditController>) -> Option<ComPtr<IPlugView>> 
 impl HostInstance for Vst3Instance {
     fn layout(&self) -> &PluginLayout {
         &self.read.layout
+    }
+
+    fn ara_roles(&self) -> Option<AraRoles> {
+        self.ara.as_ref().map(ara::Bound::roles)
     }
 
     fn activate(&mut self, cfg: &ActivateConfig) -> Result<Box<dyn PluginProcessor>, BackendError> {
@@ -910,6 +927,8 @@ impl Drop for Vst3Instance {
             self.active = false;
         }
         self.disconnect_halves();
+        // The extension instance belongs to the plugin: it is not used after the terminate.
+        self.ara = None;
         terminate_halves(
             self.controller
                 .as_ref()

@@ -286,3 +286,41 @@ fn a_full_scan_of_a_folder_with_bundles_survives_bad_ones_and_the_catalog_follow
     assert_eq!((latency.min, latency.max), (0.0, 512.0));
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn the_scanner_carries_the_ara_side_and_the_reason_across_the_process_boundary() {
+    mark_main_thread();
+    let dir = temp("ara");
+    let bundle = install("atomik-test-vst3-ara", &dir, "ara");
+    let runner = ChildScanner::new(scanner_command());
+    let result = runner
+        .scan(
+            PluginFormat::Vst3,
+            &bundle,
+            Duration::from_secs(60),
+            &AtomicBool::new(false),
+        )
+        .unwrap();
+    assert_eq!(result.error, None);
+    assert!(result.plugins.len() == 2 && result.plugins.iter().all(|p| p.ara.is_some()));
+    // What the child read is what this process reads from the same bundle.
+    let direct =
+        atomik_plugin_host::PluginBackend::scan_file(&Vst3Backend::new(), &bundle).unwrap();
+    assert_eq!(result.plugins, direct);
+
+    // A library with a class that misbehaves: the scan log gets the reason, the plugin is listed.
+    let other = temp("ara-bad");
+    install("atomik-test-vst3-ara-bad", &other, "bad");
+    let mut cache = PluginCache::default();
+    let report = scan_dir(&other, &mut cache, &runner, RescanMode::Incremental);
+    assert_eq!(report.ok, 1, "{report:?}");
+    assert_eq!(report.notes.len(), 1, "{:?}", report.notes);
+    let note = &report.notes[0].1;
+    assert!(
+        note.contains("Old Generation") && note.contains("generation 2 to 2"),
+        "{note}"
+    );
+    assert_eq!(cache.files().map(|f| f.plugins.len()).sum::<usize>(), 5);
+    let _ = std::fs::remove_dir_all(&dir);
+    let _ = std::fs::remove_dir_all(&other);
+}

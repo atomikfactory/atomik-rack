@@ -82,8 +82,8 @@ pub(crate) struct ContextValues {
     pub time_sig_denominator: i32,
 }
 
-/// Turns the batch's transport into VST3 context values: `projectTimeSamples` is the position in
-/// seconds times the sample rate, `continousTimeSamples` the engine's frame counter.
+/// Turns the batch's transport into VST3 context values: `projectTimeSamples` is the exact song
+/// position in frames, `continousTimeSamples` the engine's frame counter.
 pub(crate) fn context_values(t: &PluginTransport) -> ContextValues {
     let per_bar = f64::from(t.time_signature.0) * 4.0 / f64::from(t.time_signature.1.max(1));
     let bar = if per_bar > 0.0 {
@@ -106,7 +106,7 @@ pub(crate) fn context_values(t: &PluginTransport) -> ContextValues {
     ContextValues {
         state: flags,
         sample_rate: t.sample_rate,
-        project_time_samples: (t.song_pos_seconds * t.sample_rate).round() as i64,
+        project_time_samples: t.song_pos_frames,
         continuous_time_samples: t.steady_frames as i64,
         project_time_music: t.song_pos_beats,
         bar_position_music: bar * per_bar,
@@ -180,6 +180,8 @@ mod tests {
             tempo_bpm: 90.0,
             song_pos_beats: 9.5,
             song_pos_seconds: 6.0,
+            // Not the position the seconds give (a tempo change came before): the exact frame wins.
+            song_pos_frames: 288_001,
             steady_frames: 12_345,
             time_signature: (3, 4),
             loop_active: true,
@@ -194,7 +196,7 @@ mod tests {
             c.bar_position_music, 9.0,
             "bars of 3 beats: bar 3 starts at 9"
         );
-        assert_eq!(c.project_time_samples, 288_000);
+        assert_eq!(c.project_time_samples, 288_001);
         assert_eq!(c.continuous_time_samples, 12_345);
         assert_eq!((c.time_sig_numerator, c.time_sig_denominator), (3, 4));
         assert_eq!((c.cycle_start_music, c.cycle_end_music), (4.0, 12.0));

@@ -745,8 +745,17 @@ libraries.
   misbehave (aborts in restore or on a reader thread, never leaves `endEditing`, reports API generation 1.0 only,
   returns a short table); the libraries export test hooks (`atomik_ara_violation_count`, `atomik_ara_set_analysis_delay_ms`).
   `plugin-vst3/tests/ara_plain.rs` loads them as plain effects in the existing host and `ara_entry.rs` walks the COM
-  wiring (the class listing, `IMainFactory`, both entry points, a binding). `ara-api/tests/layout.rs` pins the size
-  and offset of every struct of the interface per architecture family.
+  wiring (the class listing, `IMainFactory`, both entry points, a binding); the bare host they share (the library
+  loaded as a host loads it, a document controller made through the ARA factory) is `tests/support/ara_host.rs`.
+  `ara_scan.rs` pins what a scan reads of the ARA side (the static description, a class that misbehaves listed as a
+  plain plugin with its reason, no ARA started or document made by the scan, plugins without an ARA class) and
+  `ara_bind.rs` the binding of an instance (bound before activation with the roles it was given, a plugin without
+  ARA refused and torn down by the book, a binding that cannot be made leaving nothing behind, the strict plug-in
+  recording no misuse through a whole life); `plugin-scan/tests/scanner_vst3.rs` carries the same across the
+  scanner process. `ara-api/tests/layout.rs` pins the size and offset of every struct of the interface per
+  architecture family. The exact frame position has its own cases: the engine's `time_info.rs` (the song frame
+  through tempo steps and a ramp), `plugin-host/tests/device_io.rs` (the transport the plugin is given), the VST3
+  transport case of `plugin-vst3/tests/process.rs` and the codec and layout tests of `plugin-ipc` (protocol 4).
 - **One suite, two formats.** `plugin-vst3/tests/{process,lifecycle,state,engine,leak}.rs` loop over
   `[Clap, Vst3]` with one `Kit` that maps the CLAP plain values the tests think in to each format's
   host values, so the host contract is checked against both backends through the same traits;
