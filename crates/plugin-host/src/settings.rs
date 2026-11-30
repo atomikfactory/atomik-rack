@@ -121,6 +121,9 @@ pub struct PluginSettings {
     /// last time. The settings list shows them as CRASHED until the user presses RETRY. An old
     /// settings file has none.
     pub crashed: BTreeMap<String, String>,
+    /// ARA plugins may start, stop and move the transport (their editors ask for it): on unless
+    /// changed. An old settings file has it on.
+    pub ara_transport: bool,
 }
 
 impl Default for PluginSettings {
@@ -134,6 +137,7 @@ impl Default for PluginSettings {
             process: ProcessMode::PerPlugin,
             editors: EditorHome::OwnWindow,
             crashed: BTreeMap::new(),
+            ara_transport: true,
         }
     }
 }
@@ -257,6 +261,21 @@ mod tests {
         assert_eq!(back.editors, EditorHome::InApp);
         assert_eq!(EditorHome::InApp.next().next(), EditorHome::InApp);
         assert_eq!(EditorHome::OwnWindow.next(), EditorHome::InApp);
+    }
+
+    #[test]
+    fn ara_plugins_may_control_the_transport_unless_the_setting_says_otherwise() {
+        assert!(PluginSettings::default().ara_transport);
+        let old: PluginSettings = serde_json::from_str(r#"{"enabled": true}"#).unwrap();
+        assert!(old.ara_transport, "an old file has it on");
+        let s = PluginSettings {
+            ara_transport: false,
+            ..PluginSettings::default()
+        };
+        let text = serde_json::to_string(&s).unwrap();
+        assert!(text.contains(r#""ara_transport":false"#), "{text}");
+        let back: PluginSettings = serde_json::from_str(&text).unwrap();
+        assert!(!back.ara_transport);
     }
 
     #[test]
