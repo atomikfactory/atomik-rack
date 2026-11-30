@@ -6,9 +6,10 @@
 //! the document takes them with [`crate::DocumentController::poll`].
 
 use crate::graph::{ModificationId, RegionId, SourceId};
+use serde::{Deserialize, Serialize};
 
 /// How far the analysis of a source is.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub enum AnalysisState {
     /// The analysis began.
     Started,
@@ -19,7 +20,7 @@ pub enum AnalysisState {
 }
 
 /// What the plug-in asks the host to do with its transport. The host may ignore a request.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub enum PlaybackRequest {
     /// Start playing.
     Start,
@@ -39,7 +40,7 @@ pub enum PlaybackRequest {
 }
 
 /// Something that happened in the plug-in.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub enum AraEvent {
     /// The analysis of a source made progress.
     AnalysisProgress {
