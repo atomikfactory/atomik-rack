@@ -480,8 +480,33 @@ fn library_loaded(file: &Path) -> Option<bool> {
 
 // ----- AC-26: where things live --------------------------------------------------------------
 
+/// Other tests of this program load the plugin in process on purpose (the in-process side of a
+/// comparison), so "the app process never loaded the library" is only meaningful in a process
+/// that ran nothing else: this test runs the check below in a fresh run of this test program.
 #[test]
 fn the_child_holds_the_document_and_every_instance_and_the_parent_never_loads_the_plugin() {
+    let out = std::process::Command::new(std::env::current_exe().expect("the test program"))
+        .args([
+            "--exact",
+            "the_child_holds_the_document_and_every_instance_in_a_process_of_its_own",
+            "--ignored",
+            "--test-threads=1",
+        ])
+        .output()
+        .expect("the test program runs again");
+    let text = String::from_utf8_lossy(&out.stdout);
+    assert!(
+        out.status.success() && text.contains("1 passed"),
+        "the fresh run failed or ran nothing:
+{text}
+{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+}
+
+#[test]
+#[ignore = "run in a process of its own by the test above"]
+fn the_child_holds_the_document_and_every_instance_in_a_process_of_its_own() {
     let _t = turn();
     let (folder, _) = sources();
     let b = backend(&[(GOOD, vec![good()])]);
