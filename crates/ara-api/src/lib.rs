@@ -6,6 +6,15 @@
 //! interface's own sources: `tests/layout.rs` holds the size and offset of every member as data,
 //! per architecture family, and checks the Rust structs against it.
 //!
+//! # Licence of the interface
+//!
+//! The interface definitions in this crate are a translation into Rust of the ARA API header. The
+//! ARA API is Copyright (c) 2012-2025, Celemony Software GmbH, All Rights Reserved, and is
+//! licensed under the Apache License, Version 2.0 (<http://www.apache.org/licenses/LICENSE-2.0>);
+//! the software is distributed on an "AS IS" basis, without warranties or conditions of any kind.
+//! The translation is part of Atomik Rack, which is GPL-3.0-or-later; the notice also goes with
+//! every release (see `docs/DEPENDENCIES.md`).
+//!
 //! # Layout rules
 //!
 //! - Every interface struct is `repr(C)`; on x86 and x86-64 it is also packed to one byte (the
