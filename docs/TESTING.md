@@ -756,6 +756,17 @@ libraries.
   architecture family. The exact frame position has its own cases: the engine's `time_info.rs` (the song frame
   through tempo steps and a ramp), `plugin-host/tests/device_io.rs` (the transport the plugin is given), the VST3
   transport case of `plugin-vst3/tests/process.rs` and the codec and layout tests of `plugin-ipc` (protocol 4).
+  The host core has its own suites in `crates/plugin-ara`: `tests/planner.rs` (a property test: for arbitrary
+  pairs of graphs, applying `plan(a, b)` to `a` through the pure twin of the plug-in gives `b`, every edit is one the
+  interface accepts, the edits follow the creation and destruction order, and chains of changes hold, as the undo
+  history makes them), `tests/lifecycle.rs` (the strict plug-in loaded as a VST3 library and bound through the
+  VST3 backend, a whole life of a document with edit cycles of every kind of edit, sample access on and off, an
+  analysis that reads every sample through the host's tables, store and destroy, with the plug-in's violation count
+  at zero and the host's assert function never called; a document refused to end under a bound instance; a table
+  that ends early and an old generation refused), `tests/leak.rs` (a document dropped under a bound instance is kept
+  alive on purpose, in a binary of its own), `tests/access.rs` (reads exact inside, across and outside the file
+  as 32-bit and 64-bit samples from two threads at once, while the plug-in's own analysis reads the same source) and
+  the unit tests of the interface tables (a model update from the wrong thread, a panic in a read, bad requests).
 - **One suite, two formats.** `plugin-vst3/tests/{process,lifecycle,state,engine,leak}.rs` loop over
   `[Clap, Vst3]` with one `Kit` that maps the CLAP plain values the tests think in to each format's
   host values, so the host contract is checked against both backends through the same traits;

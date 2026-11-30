@@ -475,6 +475,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomik-plugin-ara"
+version = "0.5.0-rc.4"
+dependencies = [
+ "atomik-ara-api",
+ "atomik-device-sdk",
+ "atomik-plugin-host",
+ "atomik-plugin-vst3",
+ "atomik-test-ara-core",
+ "libloading 0.9.1",
+ "proptest",
+ "vst3",
+]
+
+[[package]]
 name = "atomik-plugin-clap"
 version = "0.5.0-rc.4"
 dependencies = [

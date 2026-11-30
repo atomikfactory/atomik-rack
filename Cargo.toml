@@ -44,6 +44,7 @@ atomik-download = { path = "crates/download" }
 atomik-stems = { path = "crates/stems" }
 atomik-vision = { path = "crates/vision" }
 atomik-ara-api = { path = "crates/ara-api" }
+atomik-plugin-ara = { path = "crates/plugin-ara" }
 atomik-test-ara-core = { path = "crates/testplugins/ara-core" }
 memmap2 = "0.9.11"
 libc = "0.2.190"
