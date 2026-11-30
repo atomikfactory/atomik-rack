@@ -811,7 +811,7 @@ impl PluginState {
         }
     }
 
-    fn log(&mut self, line: impl Into<String>) {
+    pub(super) fn log(&mut self, line: impl Into<String>) {
         if self.log.len() == LOG_CAPACITY {
             self.log.pop_front();
         }
@@ -1179,6 +1179,8 @@ impl<S: EngineSink> AppCore<S> {
                 self.plugins.batch_total += 1;
             }
         }
+        // A session whose plugin came back starts; one whose plugin went away is missing.
+        self.ara_catalog_changed();
         rebuild
     }
 
@@ -1445,6 +1447,8 @@ impl<S: EngineSink> AppCore<S> {
     /// Marks that the next engine restart is for a new document: instances are dropped.
     pub(super) fn plugins_discard_on_next_reset(&mut self) {
         self.plugins.discard = true;
+        // The old project's ARA sessions end with it.
+        self.ara_discard();
     }
 
     /// A removed device's instance leaves with its engine device (the engine retires the device
@@ -1487,6 +1491,7 @@ impl<S: EngineSink> AppCore<S> {
         self.plugins_poll_events();
         self.apply_soft_answers();
         self.plugins_poll_captures();
+        self.ara_frame();
         self.plugins_poll_preset_loads();
         self.instantiate_one();
         self.adopt_offline();
@@ -1508,6 +1513,7 @@ impl<S: EngineSink> AppCore<S> {
     /// stored as they arrive.
     pub fn plugin_tick(&mut self, now: f64) {
         self.plugins.clock = now;
+        self.ara_tick(now);
         self.plugins_poll_captures();
         let due: Vec<InstanceId> = self
             .plugins
@@ -2812,9 +2818,22 @@ impl<S: EngineSink> AppCore<S> {
         self.plugins.not_handed.clear();
         self.plugins.too_large_hit.clear();
         self.plugins_capture_all();
+        // The ARA sessions hand over their archives the same way; a plugin that did not is named
+        // in the same notice.
+        let ara_text = {
+            let late = self.ara_capture_for_save();
+            let stored = late.iter().all(|(_, held)| *held);
+            let names: Vec<String> = late.into_iter().map(|(name, _)| name).collect();
+            (!names.is_empty()).then(|| super::ara_core::ara_not_handed_notice(&names, stored))
+        };
         let keys = std::mem::take(&mut self.plugins.not_handed);
         let large = std::mem::take(&mut self.plugins.too_large_hit);
         if keys.is_empty() && large.is_empty() {
+            if let Some(text) = ara_text {
+                log::warn!("{text}");
+                self.plugins.log(text.clone());
+                self.reject(text);
+            }
             return;
         }
         let holds_state = |core: &Self, k: &DeviceKey| {
@@ -2841,6 +2860,10 @@ impl<S: EngineSink> AppCore<S> {
             all.extend(large.iter().filter(|k| !keys.contains(k)).cloned());
             let names: Vec<String> = all.iter().map(|k| self.device_label(k)).collect();
             unsaved_settings_notice(&names)
+        };
+        let text = match ara_text {
+            Some(ara) => format!("{text} {ara}"),
+            None => text,
         };
         log::warn!("{text}");
         self.plugins.log(text.clone());
@@ -4199,6 +4222,7 @@ impl<S: EngineSink> AppCore<S> {
     /// some are missing (the document opened with stand-ins).
     pub(super) fn plugins_after_open(&mut self) {
         self.feed_plugin_views();
+        self.ara_sync();
         let devices = self.doc().plugin_devices();
         if devices.is_empty() {
             if matches!(
@@ -4813,6 +4837,7 @@ impl<S: EngineSink> AppCore<S> {
     /// layer calls it after the engine was shut down.
     pub fn shutdown_plugins(&mut self) {
         self.close_all_plugin_windows();
+        self.ara_discard();
         // A stalled disk must not hang the exit: the wait for the last snapshot is bounded.
         if !self.wait_recovery_writes_for(crate::recovery::EXIT_WAIT) {
             log::warn!("a recovery snapshot is still being written at exit; not waiting for it");

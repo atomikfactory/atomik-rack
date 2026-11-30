@@ -583,6 +583,9 @@ pub struct AppCore<S: EngineSink> {
     archive: archive::ArchiveState,
     /// FFmpeg and the films prepared with it ([`AppCore::check_ffmpeg`]).
     video: video::VideoState,
+    /// The ARA sessions of the song (see `app_core_ara.rs`). Declared before the plugins so the
+    /// plugins' documents end before the manager that loaded them.
+    ara: ara_core::AraSessions,
     /// Third-party plugins: the manager, the catalog, the instances. Declared after
     /// the sink so the engine's devices drop before the manager that owns their plugins.
     plugins: plugins::PluginState,
@@ -806,6 +809,7 @@ impl<S: EngineSink> AppCore<S> {
             archive: archive::ArchiveState::default(),
             video: video::VideoState::default(),
             plugin_params_open: false,
+            ara: ara_core::AraSessions::default(),
             plugins: plugins::PluginState::new(),
             patches: patches::PatchState::default(),
             piano_clip: None,
@@ -1186,6 +1190,8 @@ impl<S: EngineSink> AppCore<S> {
                 .unwrap_or_default(),
             _ => Vec::new(),
         };
+        // A MakeUnique tells which edit is the copy of which: the plugin clones the modification.
+        let unique = self.ara_unique_before(&command);
         let applied = catch_unwind(AssertUnwindSafe(|| {
             if trial {
                 self.document.apply_trial(command, &self.registry)
@@ -1231,6 +1237,8 @@ impl<S: EngineSink> AppCore<S> {
                 self.colour_new_tracks(tracks_before);
                 self.note_history_times();
                 self.release_dropped_assets();
+                self.ara_unique_after(unique);
+                self.ara_sync();
                 if let Some(dragging) = frozen_edit {
                     self.after_edit_for_frozen(dragging);
                 }
@@ -1694,6 +1702,7 @@ impl<S: EngineSink> AppCore<S> {
             Ok(Ok(Some(ops))) => {
                 self.sync_ops(&ops);
                 self.refresh_missing();
+                self.ara_sync();
                 // Undoing or redoing a tempo edit may leave renders out of step.
                 self.auto_rerender(false);
                 true
@@ -4588,6 +4597,10 @@ mod containers;
 #[path = "app_core_plugins.rs"]
 mod plugins;
 
+#[path = "app_core_ara.rs"]
+mod ara_core;
+pub use ara_core::{ARA_QUIET_SECS, AraSessionState, AraStats};
+
 #[path = "app_core_workflow.rs"]
 mod workflow;
 
@@ -4981,6 +4994,10 @@ mod loops_tests;
 #[cfg(test)]
 #[path = "app_core_plugins_tests.rs"]
 mod plugins_tests;
+
+#[cfg(test)]
+#[path = "app_core_ara_tests.rs"]
+mod ara_tests;
 
 #[cfg(test)]
 #[path = "app_core_plugin_manager_tests.rs"]

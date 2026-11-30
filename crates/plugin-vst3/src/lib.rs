@@ -31,6 +31,7 @@
 mod ara;
 mod backend;
 mod events;
+mod hook;
 mod host;
 mod ids;
 mod instance;
@@ -45,6 +46,7 @@ mod util;
 mod values;
 
 pub use backend::Vst3Backend;
+pub use hook::call_test_hook;
 
 /// A `.vstpreset` file for the plugin with class id `class_id` (32 hex digits) holding the
 /// state a plugin saved: the way to write a preset a host or another tool can open again.

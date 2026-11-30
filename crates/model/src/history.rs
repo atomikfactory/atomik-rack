@@ -516,6 +516,34 @@ impl Edit {
         *self = Edit::Compound(parts);
     }
 
+    /// Adds the ARA edits and the plugin archives (blob hashes) this edit holds, both sides, to
+    /// `edits` and `blobs`. An edit seen more than once keeps its first value.
+    pub(crate) fn collect_ara(
+        &self,
+        edits: &mut BTreeMap<crate::ara::AraEditId, crate::ara::AraEdit>,
+        blobs: &mut BTreeSet<String>,
+    ) {
+        match self {
+            Edit::Ara(change) => {
+                for (id, a, b) in &change.edits {
+                    if let Some(e) = a.as_ref().or(b.as_ref()) {
+                        edits.entry(*id).or_insert_with(|| e.clone());
+                    }
+                }
+                for (_, a, b) in &change.sessions {
+                    blobs.extend(
+                        a.iter()
+                            .chain(b)
+                            .filter_map(|s| s.archive.as_ref())
+                            .map(|blob| blob.hash.clone()),
+                    );
+                }
+            }
+            Edit::Compound(parts) => parts.iter().for_each(|e| e.collect_ara(edits, blobs)),
+            _ => {}
+        }
+    }
+
     /// Adds the asset ids of the audio clips and zones this edit holds (both sides) to `out`.
     pub(crate) fn collect_assets(&self, out: &mut BTreeSet<String>) {
         let clip = |c: &Clip, out: &mut BTreeSet<String>| {

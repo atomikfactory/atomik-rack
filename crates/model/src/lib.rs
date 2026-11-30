@@ -2171,6 +2171,31 @@ impl Document {
         out
     }
 
+    /// The ARA edits the undo, redo and trial history holds that are not in the document: the ones a
+    /// detach, a deleted clip or a removed track took away and an undo would bring back. The
+    /// plugin keeps what it holds for them while they are listed here (see [`crate::ara`]).
+    pub fn ara_edits_in_history(&self) -> BTreeMap<ara::AraEditId, ara::AraEdit> {
+        let mut edits = BTreeMap::new();
+        let mut blobs = BTreeSet::new();
+        for edit in self.undo.iter().chain(&self.redo).chain(&self.trial) {
+            edit.collect_ara(&mut edits, &mut blobs);
+        }
+        edits.retain(|id, _| !self.doc.ara.edits.contains_key(id));
+        edits
+    }
+
+    /// Every plugin archive (the hash of a file of the bundle's `Ara/` folder) the document needs:
+    /// the sessions' own and those of the sessions the undo, redo and trial history holds. The app
+    /// keeps exactly these files on save, as it keeps [`Document::referenced_assets`].
+    pub fn referenced_blobs(&self) -> BTreeSet<String> {
+        let mut out: BTreeSet<String> = self.doc.ara.blobs().map(|b| b.hash.clone()).collect();
+        let mut edits = BTreeMap::new();
+        for edit in self.undo.iter().chain(&self.redo).chain(&self.trial) {
+            edit.collect_ara(&mut edits, &mut out);
+        }
+        out
+    }
+
     /// Drops every pool asset that neither the song nor the undo/redo history references
     /// (see [`Document::referenced_assets`]); undo and redo stay valid. Call it on save. It is
     /// not an undoable command: it removes nothing a step could bring back.

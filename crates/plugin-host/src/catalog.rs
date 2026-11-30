@@ -7,6 +7,7 @@
 //! layout, built when something first reads it; the backend learns which file holds which plugin
 //! through a callback (for CLAP, `ClapBackend::register_plugin_file`), still without loading it.
 
+use crate::ara::AraInfo;
 use crate::cache::PluginCache;
 use crate::layout::merge_pinned;
 use crate::settings::PluginSettings;
@@ -59,6 +60,9 @@ pub struct PluginEntry {
     /// The scanned layout (for descriptors). Shared: the registry's table of interned
     /// descriptors and the browser's rows hold this one copy instead of their own.
     pub layout: Arc<PluginLayout>,
+    /// The plugin's ARA side when the scan found one the host can use (see [`AraInfo`]).
+    /// Shared, like the layout: most plugins have none.
+    pub ara: Option<Arc<AraInfo>>,
 }
 
 /// A file that failed to scan (the blacklist, as the settings list shows it).
@@ -147,6 +151,7 @@ impl PluginCatalog {
                     status,
                     params_truncated: p.params_truncated,
                     layout: Arc::new(p.layout.clone()),
+                    ara: p.ara.clone().map(Arc::new),
                 });
             }
         }
