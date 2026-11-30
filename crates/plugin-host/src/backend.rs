@@ -8,7 +8,7 @@
 //!   called with [`PluginIo`], a format-neutral view of one 64-frame block.
 //! * [`NullBackend`] is an in-repo implementation for tests: it needs no plugin file.
 
-use crate::ara::{AraInfo, AraRegionRef, AraRoles, InstantiateOptions};
+use crate::ara::{AraFactoryHandle, AraInfo, AraRegionRef, AraRoles, InstantiateOptions};
 use crate::scan::ScanEvent;
 use crate::slot::HostMessenger;
 use crate::soft::{SoftAnswer, SoftBudget};
@@ -865,6 +865,16 @@ pub trait PluginBackend {
                 "this plugin format has no ARA support".to_string(),
             )),
         }
+    }
+    /// Loads the plugin's library (when it is not loaded yet) and gives the plugin's ARA factory,
+    /// with what keeps the library loaded. The code that owns an ARA document needs it to open
+    /// the plugin's side of the interface. The default refuses: the format has no ARA, or the
+    /// plugin lives in another process.
+    fn open_ara_factory(&self, plugin: &PluginRef) -> Result<AraFactoryHandle, BackendError> {
+        let _ = plugin;
+        Err(BackendError::Unsupported(
+            "this plugin format has no ARA support".to_string(),
+        ))
     }
     /// As [`PluginBackend::begin_instantiate`], with the options of `options`. The default
     /// follows [`PluginBackend::instantiate_with`]: a binding is refused.

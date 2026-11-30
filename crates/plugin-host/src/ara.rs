@@ -16,13 +16,15 @@
 //! Nothing here starts ARA: a scan reads the static description only, and an instance is bound
 //! only when a caller asks for it with an [`AraBinding`].
 
+use serde::{Deserialize, Serialize};
+use std::any::Any;
 use std::collections::BTreeMap;
 use std::ops::BitOr;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Mutex, PoisonError};
 
 /// What a scan learned of a plugin's ARA side: the static description its factory publishes.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AraInfo {
     /// The factory's stable identifier.
     pub factory_id: String,
@@ -136,6 +138,57 @@ impl AraBinding {
 pub struct InstantiateOptions {
     /// Bind the instance to an ARA document: before its first activation or state load.
     pub ara: Option<AraBinding>,
+}
+
+/// A plugin's ARA factory, found and kept loaded by the format backend that owns the plugin's
+/// library: the address of the static description the plugin published and what keeps the
+/// library loaded for as long as the handle lives. The code that owns the document turns it into
+/// a host (`AraHost` in the ARA crate); the seam itself reads nothing from it.
+pub struct AraFactoryHandle {
+    factory: usize,
+    info: AraInfo,
+    keep: Box<dyn Any>,
+}
+
+impl AraFactoryHandle {
+    /// A handle on the factory at `factory` whose library `keep` keeps loaded, with the plugin's
+    /// description as the scan reads it.
+    ///
+    /// Only a format backend that owns the library makes one (this crate holds no `unsafe`, so
+    /// the promise cannot be a contract of the function): `factory` is the address of the
+    /// plugin's `ARAFactory`, valid for reads, with the strings and tables it points at, for as
+    /// long as `keep` is alive, and `keep` keeps at least the library alive.
+    pub fn new(factory: usize, info: AraInfo, keep: Box<dyn Any>) -> Self {
+        Self {
+            factory,
+            info,
+            keep,
+        }
+    }
+
+    /// The address of the plugin's factory description.
+    pub fn factory(&self) -> usize {
+        self.factory
+    }
+
+    /// What the plugin's factory says of itself.
+    pub fn info(&self) -> &AraInfo {
+        &self.info
+    }
+
+    /// The handle in parts: the factory's address, its description and the keeper, which the
+    /// owner of the host holds until the host is gone.
+    pub fn into_parts(self) -> (usize, AraInfo, Box<dyn Any>) {
+        (self.factory, self.info, self.keep)
+    }
+}
+
+impl std::fmt::Debug for AraFactoryHandle {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("AraFactoryHandle")
+            .field("name", &self.info.name)
+            .finish()
+    }
 }
 
 /// The registered controllers: id to the opaque value the owner of the document gave.

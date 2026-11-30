@@ -41,8 +41,8 @@ mod threads;
 mod wire;
 
 pub use ara::{
-    AraBinding, AraDocumentId, AraInfo, AraRegionRef, AraRoles, InstantiateOptions, ara_controller,
-    forget_ara_controller, register_ara_controller,
+    AraBinding, AraDocumentId, AraFactoryHandle, AraInfo, AraRegionRef, AraRoles,
+    InstantiateOptions, ara_controller, forget_ara_controller, register_ara_controller,
 };
 pub use backend::{
     ActivateConfig, BackendError, EditorKind, EventList, HostHandle, NULL_PRESETS, NativeParent,
@@ -63,9 +63,9 @@ pub use device::{METER_VALUES, PluginDevice, bad_run_limit};
 pub use fpenv::{FLUSH_SUPPORTED, FtzGuard, denormals_flushed};
 pub use journal::{CrashJournal, InUsePlugin, RecoveryDir, blacklist_in_use};
 pub use manager::{
-    CaptureLanded, CreateTicket, CreateTiming, HUNG, InstantiateRequest, LOST, ManagerError,
-    ManagerEvent, NOT_RESPONDING, PluginHandle, PluginManager, PluginProvider, RESTART_BURST,
-    RESTART_QUIET_POLLS, StallRecord,
+    CaptureLanded, CreateTicket, CreateTiming, DetachedHandle, DetachedProcessor, DetachedTicket,
+    HUNG, InstantiateRequest, LOST, ManagerError, ManagerEvent, NOT_RESPONDING, PluginHandle,
+    PluginManager, PluginProvider, RESTART_BURST, RESTART_QUIET_POLLS, StallRecord,
 };
 pub use procgroup::{SCAN_NICE, ScanGroup, scan_creation_flags, suppress_error_dialogs};
 pub use scan::{

@@ -39,6 +39,11 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+mod detached;
+
+use detached::DetachedCreation;
+pub use detached::{DetachedHandle, DetachedProcessor, DetachedTicket};
+
 /// The error text of a call on an instance whose process is gone.
 pub const LOST: &str = "the plugin process stopped";
 
@@ -337,6 +342,9 @@ struct Managed {
     storm: Storm,
     /// The pinned params the plugin had when this instance was made.
     pins: Arc<Vec<PluginParamInfo>>,
+    /// The instance is in no device: its owner holds the processor (see
+    /// [`DetachedProcessor`]). A request to restart is not honoured for it.
+    detached: bool,
 }
 
 /// The most restarts the plugin itself may ask for, one after the other, before the manager
@@ -669,6 +677,8 @@ pub struct PluginManager {
     soft: SoftBudget,
     next_id: u64,
     creating: BTreeMap<u64, Creating>,
+    /// Detached instances that are starting (see [`PluginManager::begin_create_detached`]).
+    creating_detached: BTreeMap<u64, DetachedCreation>,
     next_ticket: u64,
     /// Instances that left and are being taken down (see [`Leaving`]).
     leaving: Vec<Leaving>,
@@ -741,6 +751,7 @@ impl PluginManager {
             soft: SoftBudget::default(),
             next_id: 1,
             creating: BTreeMap::new(),
+            creating_detached: BTreeMap::new(),
             next_ticket: 1,
             leaving: Vec::new(),
             pins: BTreeMap::new(),
@@ -1218,6 +1229,7 @@ impl PluginManager {
                 reattach: None,
                 storm: Storm::default(),
                 pins: self.pins_of(&request.plugin),
+                detached: false,
             },
         );
         PluginHandle {
@@ -2204,6 +2216,16 @@ impl PluginManager {
                 }
             }
         }
+        if m.detached && restart {
+            // The owner holds the processor: it decides when to activate the plugin again.
+            restart = false;
+            events.push(ManagerEvent::Log {
+                instance: id,
+                level: LogLevel::Warning,
+                text: "the plugin asked to be restarted; a detached instance is activated again by its owner"
+                    .to_string(),
+            });
+        }
         if m.editor_opening
             && let Some(answer) = m.instance.poll_open_external_gui()
         {
@@ -2325,6 +2347,9 @@ impl Drop for PluginManager {
         // A plugin that was still starting ends with the rest.
         for (_, creating) in std::mem::take(&mut self.creating) {
             leaving.extend(Leaving::of_creation(creating.stage));
+        }
+        for (_, creating) in std::mem::take(&mut self.creating_detached) {
+            leaving.extend(creating.into_leaving());
         }
         shut_down_together(
             std::mem::take(&mut self.instances).into_values().collect(),

@@ -125,40 +125,85 @@ pub(crate) fn scan_class(
 /// Creates the main factory object of `class`, takes its `ARAFactory`, reads it and lets go of
 /// the object.
 fn read_class(factory: &ComPtr<IPluginFactory>, class: &AraClass) -> Result<AraInfo, String> {
-    let iid = uid(
-        ids::IMAIN_FACTORY_IID[0],
-        ids::IMAIN_FACTORY_IID[1],
-        ids::IMAIN_FACTORY_IID[2],
-        ids::IMAIN_FACTORY_IID[3],
-    );
-    let mut obj: *mut c_void = std::ptr::null_mut();
-    // SAFETY: a live factory; the ids are 16 bytes; the out pointer is valid.
-    let made = unsafe {
-        factory.createInstance(
-            class.cid.as_ptr().cast::<c_char>(),
-            iid.as_ptr().cast::<c_char>(),
-            &mut obj,
-        )
-    };
-    if made != kResultOk || obj.is_null() {
-        return Err("the class cannot be created as the ARA main factory".to_string());
+    let main = MainObject::create(factory, class)?;
+    // SAFETY: the factory is the plugin's static description, valid while its module is loaded
+    // (the object that gave it is alive here).
+    unsafe { info_of(main.factory) }
+}
+
+/// The ARA main factory object of a class and the `ARAFactory` it gave: held for as long as a
+/// host uses the factory, and released before the module is unloaded.
+pub(crate) struct MainObject {
+    obj: *mut c_void,
+    factory: *const ARAFactory,
+}
+
+impl MainObject {
+    /// Creates the object of `class` and asks it for the factory.
+    fn create(factory: &ComPtr<IPluginFactory>, class: &AraClass) -> Result<Self, String> {
+        let iid = uid(
+            ids::IMAIN_FACTORY_IID[0],
+            ids::IMAIN_FACTORY_IID[1],
+            ids::IMAIN_FACTORY_IID[2],
+            ids::IMAIN_FACTORY_IID[3],
+        );
+        let mut obj: *mut c_void = std::ptr::null_mut();
+        // SAFETY: a live factory; the ids are 16 bytes; the out pointer is valid.
+        let made = unsafe {
+            factory.createInstance(
+                class.cid.as_ptr().cast::<c_char>(),
+                iid.as_ptr().cast::<c_char>(),
+                &mut obj,
+            )
+        };
+        if made != kResultOk || obj.is_null() {
+            return Err("the class cannot be created as the ARA main factory".to_string());
+        }
+        // SAFETY: `obj` answered `ARA::IMainFactory`, whose table is `FUnknown` and `getFactory`;
+        // the table of a live object is valid for reads.
+        let ara_factory = unsafe {
+            let table = *obj.cast::<*const MainFactoryVtbl>();
+            ((*table).get_factory)(obj)
+        }
+        .cast::<ARAFactory>();
+        Ok(Self {
+            obj,
+            factory: ara_factory,
+        })
     }
-    // SAFETY: `obj` answered `ARA::IMainFactory`, whose table is `FUnknown` and `getFactory`;
-    // the table of a live object is valid for reads.
-    let ara_factory = unsafe {
-        let table = *obj.cast::<*const MainFactoryVtbl>();
-        ((*table).get_factory)(obj)
+
+    /// The address of the plugin's `ARAFactory`.
+    pub(crate) fn factory(&self) -> usize {
+        self.factory as usize
     }
-    .cast::<ARAFactory>();
-    // SAFETY: the factory is the plugin's static description, valid while its module is loaded,
-    // and it is read before the object that gave it is released.
-    let info = unsafe { info_of(ara_factory) };
-    // SAFETY: the one reference `createInstance` gave.
-    unsafe {
-        let unknown = obj.cast::<FUnknown>();
-        ((*(*unknown).vtbl).release)(unknown);
+}
+
+impl Drop for MainObject {
+    fn drop(&mut self) {
+        // SAFETY: the one reference `createInstance` gave, released once.
+        unsafe {
+            let unknown = self.obj.cast::<FUnknown>();
+            ((*(*unknown).vtbl).release)(unknown);
+        }
     }
-    info
+}
+
+/// Finds the ARA main factory of the audio class named `audio_name`, reads its description and
+/// returns it with the object that must stay alive while the factory is used.
+pub(crate) fn open_factory(
+    factory: &ComPtr<IPluginFactory>,
+    audio_name: &str,
+) -> Result<(MainObject, AraInfo), String> {
+    let classes = ara_classes(factory);
+    let class = classes
+        .iter()
+        .find(|c| c.name == audio_name)
+        .ok_or_else(|| "the plugin has no ARA class".to_string())?;
+    let main = MainObject::create(factory, class)?;
+    // SAFETY: the factory is the plugin's static description, valid while its module is loaded
+    // and the object is alive.
+    let info = unsafe { info_of(main.factory) }?;
+    Ok((main, info))
 }
 
 /// The text behind a persistent id or UTF-8 string of the plugin's static description, at most

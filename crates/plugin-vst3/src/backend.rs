@@ -16,12 +16,24 @@ use atomik_device_sdk::{
     PluginCategory, PluginFormat, PluginKindHint, PluginLayout, PluginRef, RunMode,
 };
 use atomik_plugin_host::{
-    ActivateConfig, BackendError, HostHandle, InstantiateOptions, PendingInstance, PluginBackend,
-    PluginInstance as HostInstance, ScanEvent, ScannedPlugin, assert_main_thread, plugin_channel,
+    ActivateConfig, AraFactoryHandle, BackendError, HostHandle, InstantiateOptions,
+    PendingInstance, PluginBackend, PluginInstance as HostInstance, ScanEvent, ScannedPlugin,
+    assert_main_thread, plugin_channel,
 };
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
+
+/// What keeps an ARA factory valid: the main factory object, then the module that holds the
+/// plugin's code (dropped in that order).
+struct Keeper {
+    #[allow(dead_code)]
+    // Justification: held only so that its drop runs before the module's.
+    main: ara::MainObject,
+    #[allow(dead_code)]
+    // Justification: held only to keep the library loaded.
+    module: Arc<Module>,
+}
 
 /// The VST3 backend.
 #[derive(Default)]
@@ -250,5 +262,37 @@ impl PluginBackend for Vst3Backend {
     ) -> Result<Option<Box<dyn PendingInstance>>, BackendError> {
         // A plugin in this process is created with `instantiate_with`, as with `instantiate`.
         Ok(None)
+    }
+
+    fn open_ara_factory(&self, plugin: &PluginRef) -> Result<AraFactoryHandle, BackendError> {
+        assert_main_thread("opening the ARA factory of a VST3 plugin");
+        let id = plugin.id.to_ascii_lowercase();
+        let path = self
+            .index
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .get(&id)
+            .cloned()
+            .ok_or_else(|| BackendError::UnknownPlugin(plugin.id.clone()))?;
+        let want =
+            tuid_of_hex(&id).ok_or_else(|| BackendError::UnknownPlugin(plugin.id.clone()))?;
+        let module = self.load(&path)?;
+        let class = Self::classes_of(&module, &path)?
+            .into_iter()
+            .find(|c| c.cid == want)
+            .ok_or_else(|| BackendError::UnknownPlugin(plugin.id.clone()))?;
+        let factory = module.factory().ok_or_else(|| {
+            BackendError::NotAPlugin(format!("{}: no plugin factory", path.display()))
+        })?;
+        let (main, info) = ara::open_factory(factory, &class.name).map_err(BackendError::Failed)?;
+        let address = main.factory();
+        // `address` is the plugin's `ARAFactory`, static data of its library; the keeper holds the
+        // main factory object and then the module (field order is drop order), so the library
+        // stays loaded for as long as the handle lives.
+        Ok(AraFactoryHandle::new(
+            address,
+            info,
+            Box::new(Keeper { main, module }),
+        ))
     }
 }
