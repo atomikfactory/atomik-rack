@@ -4996,6 +4996,10 @@ mod loops_tests;
 mod plugins_tests;
 
 #[cfg(test)]
+#[path = "app_core_ara_tests.rs"]
+mod ara_tests;
+
+#[cfg(test)]
 #[path = "app_core_plugin_manager_tests.rs"]
 mod plugin_manager_tests;
 

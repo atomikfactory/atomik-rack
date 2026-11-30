@@ -101,6 +101,10 @@ embed-resource.workspace = true
 atomik-ui = { workspace = true, features = ["testkit"] }
 # The allocation guard for the idle-frame test, and the fake audio backend of the session tests.
 atomik-testkit = { workspace = true, features = ["backend"] }
+# The ARA test plugin's parameter ids and reference edits, for the session tests.
+atomik-test-ara-core.workspace = true
+# The call into a test plugin library that sets a knob inside it (how slow its analysis is).
+atomik-plugin-vst3.workspace = true
 
 [lints]
 workspace = true

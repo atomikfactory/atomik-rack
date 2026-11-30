@@ -776,6 +776,22 @@ libraries.
   for bit for a clip at frame 0, at an odd frame, after a tempo step, inside a ramp and for a mono source; with edits
   made in the plug-in's editor it is the plug-in model's reference bit for bit, and a patch of a sub-range leaves
   every sample outside it as it was).
+- **ARA sessions in the app.** `app/src/app_core_ara_tests.rs` drives the app core's sessions (`app_core_ara.rs`)
+  with the real ARA test plugin in this process, and with a scripted stand-in document where the test must decide
+  when an answer arrives or when the process ends. It pins the graph that follows the song (a track, a file and an
+  edit become a sequence, a source, a modification and a region; a move is one edit cycle and an undo takes it
+  back; a session that is not ready sends nothing and RELOAD sends everything), the archive (one request out at
+  most, the change that comes meanwhile asks again, an archive in the bundle named by its content and a second save
+  that writes no file, the project's bounce equal bit for bit with the plugin missing and running), a plugin that is
+  missing (plugins off, disabled, quarantined: the archive kept byte for byte through a save and the session back
+  after a rescan with no restart; a compatible plugin found by archive id), a crashed process (CRASHED within one
+  poll, the clips' bits unchanged, RELOAD restores the last captured archive), a crash or a refusal inside the
+  restore (FAILED with the plugin's words, the archive kept), a plugin that does not answer (NOT RESPONDING, the
+  frames keep running, a save asks nothing and says it kept the last archive), the undo history's hold on a detached
+  edit (deactivated, brought back by an undo with what the plugin held, destroyed once the history lets go), a
+  relinked source and a changed project rate, a recovery snapshot taken after an edit in the plugin (opens with the
+  render out of date) and a slow analysis (frames stay under the UI's stall bound and a save does not wait for it;
+  `plugin-vst3`'s `call_test_hook` sets the knob inside the library).
 - **One suite, two formats.** `plugin-vst3/tests/{process,lifecycle,state,engine,leak}.rs` loop over
   `[Clap, Vst3]` with one `Kit` that maps the CLAP plain values the tests think in to each format's
   host values, so the host contract is checked against both backends through the same traits;
