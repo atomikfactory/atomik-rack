@@ -16,9 +16,10 @@
 use atomik_device_sdk::{PluginFormat, PluginParamInfo, PluginRef, Registry, RunMode};
 use atomik_plugin_clap::ClapBackend;
 use atomik_plugin_host::{
-    BackendError, CachedFile, FileStamp, HostHandle, LoadStatus, ManagerEvent, PluginBackend,
-    PluginCache, PluginCatalog, PluginInstance, PluginManager, PluginSettings, ProcessChoice,
-    ProcessMode, RegisterReport, SCANNER_VERSION, ScannedPlugin, mark_main_thread,
+    AraFactoryHandle, BackendError, CachedFile, FileStamp, HostHandle, InstantiateOptions,
+    LoadStatus, ManagerEvent, PendingInstance, PluginBackend, PluginCache, PluginCatalog,
+    PluginInstance, PluginManager, PluginSettings, ProcessChoice, ProcessMode, RegisterReport,
+    SCANNER_VERSION, ScannedPlugin, mark_main_thread,
 };
 use atomik_plugin_sandbox::{HostCommand, SandboxBackend, SandboxConfig};
 use atomik_plugin_vst3::Vst3Backend;
@@ -56,6 +57,28 @@ impl<B: PluginBackend> PluginBackend for Shared<B> {
         host: HostHandle,
     ) -> Result<Box<dyn PluginInstance>, BackendError> {
         self.0.instantiate(plugin, host)
+    }
+
+    fn instantiate_with(
+        &self,
+        plugin: &PluginRef,
+        host: HostHandle,
+        options: InstantiateOptions,
+    ) -> Result<Box<dyn PluginInstance>, BackendError> {
+        self.0.instantiate_with(plugin, host, options)
+    }
+
+    fn open_ara_factory(&self, plugin: &PluginRef) -> Result<AraFactoryHandle, BackendError> {
+        self.0.open_ara_factory(plugin)
+    }
+
+    fn begin_instantiate_with(
+        &self,
+        plugin: &PluginRef,
+        host: HostHandle,
+        options: InstantiateOptions,
+    ) -> Result<Option<Box<dyn PendingInstance>>, BackendError> {
+        self.0.begin_instantiate_with(plugin, host, options)
     }
 }
 
@@ -367,6 +390,16 @@ impl PluginHost {
         match &self.backends {
             Backends::InProcess { clap, .. } => Some(clap),
             Backends::Sandbox { .. } | Backends::Custom { .. } => None,
+        }
+    }
+
+    /// The sandbox's VST3 backend, for the code that opens an ARA document in a child of its own
+    /// (see [`SandboxBackend::begin_open_ara_document`]); `None` when the plugins run in this
+    /// process.
+    pub fn vst3_sandbox(&self) -> Option<&SandboxBackend> {
+        match &self.backends {
+            Backends::Sandbox { vst3, .. } => Some(vst3),
+            Backends::InProcess { .. } | Backends::Custom { .. } => None,
         }
     }
 
