@@ -159,10 +159,13 @@ pub fn text(chars: &[c_char]) -> String {
 
 /// Asks an object for an interface; null when it does not answer.
 pub fn query(obj: *mut c_void, iid: &TUID) -> *mut c_void {
-    let unknown = obj.cast::<FUnknown>();
+    let obj = live(obj);
     let mut out = std::ptr::null_mut();
-    // SAFETY: a live COM object; the id is 16 bytes.
-    let r = unsafe { ((*(*unknown).vtbl).queryInterface)(unknown, iid, &mut out) };
+    // SAFETY: a live COM object starts with its `FUnknown` table; the id is 16 bytes.
+    let r = unsafe {
+        let table = obj.cast::<*const FUnknownVtbl>().read();
+        ((*table).queryInterface)(obj.as_ptr().cast::<FUnknown>(), iid, &mut out)
+    };
     if r == kResultOk {
         out
     } else {
@@ -171,9 +174,18 @@ pub fn query(obj: *mut c_void, iid: &TUID) -> *mut c_void {
 }
 
 pub fn release(obj: *mut c_void) {
-    let unknown = obj.cast::<FUnknown>();
-    // SAFETY: a live COM object whose reference this test owns.
-    unsafe { ((*(*unknown).vtbl).release)(unknown) };
+    let obj = live(obj);
+    // SAFETY: a live COM object whose reference this test owns; it starts with its `FUnknown`
+    // table.
+    unsafe {
+        let table = obj.cast::<*const FUnknownVtbl>().read();
+        ((*table).release)(obj.as_ptr().cast::<FUnknown>());
+    }
+}
+
+/// A COM object a test is about to call: a null one fails the test here, not in a call.
+pub fn live(obj: *mut c_void) -> std::ptr::NonNull<c_void> {
+    std::ptr::NonNull::new(obj).expect("a live COM object, not null")
 }
 
 pub fn tuid(words: [u32; 4]) -> TUID {
@@ -370,10 +382,13 @@ impl Module {
     /// plug-in, valid while the library is loaded).
     pub fn ara_factory(&self, index: usize) -> *const ARAFactory {
         let cid = self.classes()[index].0;
-        let obj = self.create(&cid, &tuid(atomik_ara_api::vst3::IMAIN_FACTORY_IID));
+        let obj = live(self.create(&cid, &tuid(atomik_ara_api::vst3::IMAIN_FACTORY_IID)));
         // SAFETY: the object answered `IMainFactory`: its table is `MainVtbl`.
-        let factory = unsafe { ((*(*obj.cast::<*const MainVtbl>())).get_factory)(obj) };
-        release(obj);
+        let factory = unsafe {
+            let table = obj.cast::<*const MainVtbl>().read();
+            ((*table).get_factory)(obj.as_ptr())
+        };
+        release(obj.as_ptr());
         factory.cast::<ARAFactory>()
     }
 }
