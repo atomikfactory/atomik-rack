@@ -31,7 +31,7 @@ use std::sync::atomic::{AtomicU32, AtomicU64};
 
 /// Version of the block layout and of the control protocol. The child refuses a block whose
 /// version differs.
-pub const PROTOCOL_VERSION: u32 = 3;
+pub const PROTOCOL_VERSION: u32 = 4;
 /// First word of a block: `ATSB`.
 pub const MAGIC: u32 = u32::from_le_bytes(*b"ATSB");
 /// Channels of each audio area (main in, sidechain, main out): 0 to 2.
@@ -117,6 +117,8 @@ pub struct WireTransport {
     pub song_pos_beats: u64,
     /// `f64` bits of the position in seconds.
     pub song_pos_seconds: u64,
+    /// The exact song position in sample frames at the first frame of the batch.
+    pub song_pos_frames: i64,
     /// The engine's frame counter at the first frame of the batch.
     pub steady_frames: u64,
     /// `f64` bits of the loop start in quarter notes.
@@ -387,6 +389,7 @@ impl WireTransport {
             tempo_bpm: t.tempo_bpm.to_bits(),
             song_pos_beats: t.song_pos_beats.to_bits(),
             song_pos_seconds: t.song_pos_seconds.to_bits(),
+            song_pos_frames: t.song_pos_frames,
             steady_frames: t.steady_frames,
             loop_start_beats: t.loop_start_beats.to_bits(),
             loop_end_beats: t.loop_end_beats.to_bits(),
@@ -406,6 +409,7 @@ impl WireTransport {
             tempo_bpm: f64::from_bits(self.tempo_bpm),
             song_pos_beats: f64::from_bits(self.song_pos_beats),
             song_pos_seconds: f64::from_bits(self.song_pos_seconds),
+            song_pos_frames: self.song_pos_frames,
             steady_frames: self.steady_frames,
             time_signature: (self.ts_num, self.ts_den),
             loop_active: self.loop_active != 0,
@@ -423,7 +427,7 @@ mod tests {
 
     #[test]
     fn the_constants_are_the_ones_of_the_contract() {
-        assert_eq!(PROTOCOL_VERSION, 3);
+        assert_eq!(PROTOCOL_VERSION, 4);
         assert_eq!(MAGIC.to_le_bytes(), *b"ATSB");
         assert_eq!(MAX_CHANNELS, 2);
         assert_eq!(MAX_AUX_CHANNELS, 14);
@@ -446,9 +450,15 @@ mod tests {
     }
 
     #[test]
-    fn the_wire_transport_is_64_bytes() {
-        assert_eq!(size_of::<WireTransport>(), 64);
+    fn the_wire_transport_is_72_bytes() {
+        assert_eq!(size_of::<WireTransport>(), 72);
         assert_eq!(align_of::<WireTransport>(), 8);
+        assert_eq!(offset_of!(WireTransport, song_pos_seconds), 16);
+        assert_eq!(offset_of!(WireTransport, song_pos_frames), 24);
+        assert_eq!(offset_of!(WireTransport, steady_frames), 32);
+        assert_eq!(offset_of!(WireTransport, sample_rate), 56);
+        assert_eq!(offset_of!(WireTransport, playing), 64);
+        assert_eq!(offset_of!(WireTransport, pad), 68);
     }
 
     #[test]
@@ -478,9 +488,9 @@ mod tests {
         assert_eq!(offset_of!(Request, n_events), 32);
         assert_eq!(offset_of!(Request, aux_out_ch), 36);
         assert_eq!(offset_of!(Request, transport), 40);
-        assert_eq!(offset_of!(Request, main_in), 104);
-        assert_eq!(offset_of!(Request, sc), 616);
-        assert_eq!(offset_of!(Request, events), 1128);
+        assert_eq!(offset_of!(Request, main_in), 112);
+        assert_eq!(offset_of!(Request, sc), 624);
+        assert_eq!(offset_of!(Request, events), 1136);
         assert_eq!(size_of::<Request>(), 33_920);
     }
 

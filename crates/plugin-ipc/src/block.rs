@@ -396,6 +396,18 @@ mod tests {
     }
 
     #[test]
+    fn open_refuses_a_block_of_the_previous_protocol() {
+        // Protocol 3 had a smaller transport in the request: a child of that version must not
+        // read this layout.
+        let path = temp_path("previous");
+        write_header(&path, MAGIC, 3);
+        let err = SharedBlock::open(&path).err().unwrap();
+        assert_eq!(err.kind(), ErrorKind::InvalidData);
+        assert!(err.to_string().contains("version 4"), "{err}");
+        std::fs::remove_file(&path).unwrap();
+    }
+
+    #[test]
     fn open_refuses_a_file_that_is_not_a_block() {
         let path = temp_path("magic");
         write_header(&path, 0x1234_5678, PROTOCOL_VERSION);
