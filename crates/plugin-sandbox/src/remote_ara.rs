@@ -26,9 +26,11 @@ use crate::clock::now;
 use crate::group::{Hub, Incoming};
 use atomik_plugin_ara::{
     ApplyOutcome, AraAnswer, AraDocument, AraError, AraEvent, CallId, GraphOp, GraphSpec,
-    ModificationId, RegionId, SourceId, apply_ops,
+    ModificationId, RegionId, SequenceId, SourceId, apply_ops,
 };
-use atomik_plugin_host::{AraDocumentId, AraInfo, AraRegionRef, forget_ara_controller};
+use atomik_plugin_host::{
+    AraDocumentId, AraInfo, AraRegionRef, AraSequenceRef, forget_ara_controller,
+};
 use atomik_plugin_ipc::ara::{
     BlobAssembler, MAX_ARA_ARCHIVE, ara_error_of, check_ops, check_text, part_count, parts_of,
 };
@@ -471,6 +473,15 @@ impl AraDocument for RemoteAraDocument {
             .regions
             .contains_key(&region)
             .then_some(AraRegionRef(id))
+    }
+
+    fn sequence_handle(&self, sequence: SequenceId) -> Option<AraSequenceRef> {
+        // As for a region: the child knows the sequence by the id the parent made it with.
+        let id = usize::try_from(sequence.0).ok()?;
+        self.graph
+            .sequences
+            .contains_key(&sequence)
+            .then_some(AraSequenceRef(id))
     }
 
     fn begin_apply(&mut self, ops: Vec<GraphOp>) -> CallId {

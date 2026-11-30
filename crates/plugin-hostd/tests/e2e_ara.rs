@@ -30,10 +30,10 @@ use atomik_device_sdk::{PluginFormat, PluginRef, RunMode};
 use atomik_plugin_ara::*;
 use atomik_plugin_host::testing::vst3_test_plugin;
 use atomik_plugin_host::{
-    ActivateConfig, AraBinding, AraDocumentId, AraRegionRef, AraRoles, EventList, HostHandle,
-    InstanceId, InstantiateOptions, ManagerEnd, PluginBackend, PluginEvent, PluginEventKind,
-    PluginInstance, PluginIo, PluginProcessor, PluginTransport, ProcessStatus, mark_main_thread,
-    plugin_channel,
+    ActivateConfig, AraBinding, AraDocumentId, AraRegionRef, AraRoles, AraSelection, EventList,
+    HostHandle, InstanceId, InstantiateOptions, ManagerEnd, PluginBackend, PluginEvent,
+    PluginEventKind, PluginInstance, PluginIo, PluginProcessor, PluginTransport, ProcessStatus,
+    mark_main_thread, plugin_channel,
 };
 use atomik_plugin_sandbox::{AraOpenConfig, SandboxBackend};
 use atomik_plugin_vst3::Vst3Backend;
@@ -964,5 +964,198 @@ fn an_end_editing_that_never_returns_is_not_responding_and_this_process_runs_on(
     assert!(
         doc.not_responding().is_none(),
         "a lost document is not 'not responding'"
+    );
+}
+
+/// The graph of the tests with a second track holding a second edit of the source and its clip.
+fn graph_of_two(folder: &Folder) -> GraphSpec {
+    let mut g = graph(folder);
+    g.sequences.insert(
+        SequenceId(2),
+        SequenceSpec {
+            name: "Second track".into(),
+            order: 1,
+            color: None,
+        },
+    );
+    g.modifications.insert(
+        ModificationId(2),
+        ModificationSpec {
+            source: SourceId(1),
+            persistent: "mod-2".into(),
+            name: "Second edit".into(),
+            clone_of: None,
+            dormant: false,
+        },
+    );
+    g.regions.insert(
+        RegionId(2),
+        RegionSpec {
+            modification: ModificationId(2),
+            sequence: SequenceId(2),
+            mod_start: 0,
+            frames: 6_000,
+            play_start: 20_000,
+            name: "Second clip".into(),
+            color: None,
+        },
+    );
+    g
+}
+
+/// The modifications the plug-in reported changed, once it has reported `count` of them.
+fn changed_modifications(doc: &mut dyn AraDocument, count: usize) -> Vec<u64> {
+    let mut seen: Vec<u64> = Vec::new();
+    wait_for("the plug-in to report the edit", || {
+        for e in doc.poll() {
+            if let AraEvent::ModificationChanged { modification, .. } = e {
+                seen.push(modification.0);
+            }
+        }
+        (seen.len() >= count).then_some(())
+    });
+    seen.sort_unstable();
+    seen.dedup();
+    seen
+}
+
+/// The editor's trigger for the host's selection: the edit goes to what is selected.
+fn apply_to_selection(editor: &mut Held) {
+    let param = |id: u32, value: f64| PluginEvent {
+        offset: 0,
+        kind: PluginEventKind::Param { id, value },
+    };
+    editor.block(&[
+        param(params::SEL_START, 100.0),
+        param(params::SEL_END, 900.0),
+        param(params::GAIN, 500.0),
+        param(params::FLIP, 0.0),
+        param(params::APPLY, 0.0),
+    ]);
+    editor.block(&[param(params::APPLY, 1.0)]);
+}
+
+#[test]
+fn the_editor_scope_and_selection_cross_the_wire_and_an_edit_goes_to_what_is_selected() {
+    let _t = turn();
+    let (folder, _) = sources();
+    let b = backend(&[(GOOD, vec![good()])]);
+    let mut doc = b
+        .open_ara_document(&good(), &open_config(&folder, "Song"))
+        .expect("the document opens");
+    let g = graph_of_two(&folder);
+    go(&mut doc, &g);
+    let mut editor = Held::bound(&b, &good(), doc.id(), AraRoles::ALL, None).expect("the editor");
+    editor.activate();
+    let handles = |doc: &dyn AraDocument| {
+        (
+            doc.sequence_handle(SequenceId(1)).expect("a sequence"),
+            doc.sequence_handle(SequenceId(2)).expect("a sequence"),
+            doc.region_handle(RegionId(1)).expect("a region"),
+            doc.region_handle(RegionId(2)).expect("a region"),
+        )
+    };
+    let (track1, track2, _, clip2) = handles(&doc);
+    assert!(doc.sequence_handle(SequenceId(9)).is_none());
+
+    // The scope: both tracks, then one, then none, then both again (the plug-in's own checks
+    // would report a sequence held twice or let go of twice).
+    for scope in [
+        vec![track1, track2],
+        vec![track2],
+        vec![],
+        vec![track1, track2],
+    ] {
+        editor
+            .instance
+            .ara_set_editor_scope(&scope)
+            .expect("the editor renderer takes its scope through the wire");
+    }
+
+    // A clip selected: only its edit changes.
+    editor
+        .instance
+        .ara_select(&AraSelection {
+            regions: vec![clip2],
+            sequences: vec![],
+            range: None,
+        })
+        .expect("the editor view takes the selection through the wire");
+    apply_to_selection(&mut editor);
+    assert_eq!(changed_modifications(&mut doc, 1), vec![2]);
+
+    // A track and a time range: the clips of the track.
+    editor
+        .instance
+        .ara_select(&AraSelection {
+            regions: vec![],
+            sequences: vec![track1],
+            range: Some((0.5, 1.5)),
+        })
+        .expect("the editor view takes the selection through the wire");
+    apply_to_selection(&mut editor);
+    assert_eq!(changed_modifications(&mut doc, 1), vec![1]);
+
+    // The empty selection is sent as well, and replaces the last.
+    editor
+        .instance
+        .ara_select(&AraSelection::default())
+        .expect("an empty selection");
+    apply_to_selection(&mut editor);
+    // The plug-in reports from its model update, which an edit cycle of the host runs.
+    let mut renamed = g.clone();
+    renamed.sequences.get_mut(&SequenceId(2)).unwrap().name = "Renamed".into();
+    let ops = plan(doc.graph(), &renamed);
+    let (answer, events) = call(&mut doc, |d| d.begin_apply(ops));
+    answer.expect("the edit cycle");
+    assert!(
+        !events
+            .iter()
+            .any(|e| matches!(e, AraEvent::ModificationChanged { .. })),
+        "nothing was selected: {events:?}"
+    );
+
+    // What the child does not know is refused by the child, with the reason, and it lives on.
+    let missing = AraRegionRef(9_999);
+    let refused = editor
+        .instance
+        .ara_select(&AraSelection {
+            regions: vec![missing],
+            sequences: vec![],
+            range: None,
+        })
+        .expect_err("a region that is not in the document");
+    assert!(
+        refused.to_string().contains("region 9999"),
+        "the reason crosses the wire: {refused}"
+    );
+    editor
+        .instance
+        .ara_set_editor_scope(&[track1])
+        .expect("and the editor goes on");
+}
+
+#[test]
+fn a_renderer_that_is_not_an_editor_is_refused_through_the_wire() {
+    let _t = turn();
+    let (folder, _) = sources();
+    let b = backend(&[(GOOD, vec![good()])]);
+    let mut doc = b
+        .open_ara_document(&good(), &open_config(&folder, "Song"))
+        .expect("the document opens");
+    go(&mut doc, &graph(&folder));
+    let mut renderer =
+        Held::bound(&b, &good(), doc.id(), AraRoles::PLAYBACK, None).expect("the renderer");
+    let track = doc.sequence_handle(SequenceId(1)).unwrap();
+    assert!(
+        renderer.instance.ara_set_editor_scope(&[track]).is_err(),
+        "no editor renderer role"
+    );
+    assert!(
+        renderer
+            .instance
+            .ara_select(&AraSelection::default())
+            .is_err(),
+        "no editor view role"
     );
 }
