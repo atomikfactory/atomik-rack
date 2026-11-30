@@ -1023,6 +1023,7 @@ mod tests {
         let why = scene_of(&text).unwrap_err();
         assert!(why.contains("not a chain of stereo effects"), "{why}");
         let empty = DeviceSnapshot {
+            plain: Default::default(),
             devices: Vec::new(),
             cables: Vec::new(),
             tracks: Vec::new(),

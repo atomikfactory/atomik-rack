@@ -35,7 +35,7 @@ pub use backup::{
     backup_project, list_backups,
 };
 pub use bundle::{
-    AssetInfo, Bundle, CollectPlan, CollectProgress, CollectReport, is_valid_hash,
+    AssetInfo, Bundle, CollectPlan, CollectProgress, CollectReport, MAX_BLOB_BYTES, is_valid_hash,
     plan_collect_into, save_text_atomic,
 };
 pub use data::AudioData;

@@ -622,6 +622,7 @@ dependencies = [
  "atomik-plugin-host",
  "atomik-plugin-sandbox",
  "atomik-plugin-vst3",
+ "atomik-test-ara-core",
  "atomik-testkit",
  "clap",
  "criterion",

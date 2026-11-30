@@ -20,12 +20,14 @@ pub struct AssetUse {
     pub zones: usize,
     /// Tracks whose frozen render this is.
     pub frozen: usize,
+    /// ARA edits whose saved render this is (see [`crate::ara`]).
+    pub renders: usize,
 }
 
 impl AssetUse {
     /// How many places use the asset.
     pub fn total(&self) -> usize {
-        self.clips + self.takes + self.zones + self.frozen
+        self.clips + self.takes + self.zones + self.frozen + self.renders
     }
 
     /// True when the song or a device uses the asset.
@@ -92,6 +94,12 @@ impl RackDoc {
         for (_, _, slot) in self.song.launcher.clips() {
             if let ClipContent::Audio(a) = &slot.clip.content {
                 out.entry(a.asset.clone()).or_default().clips += 1;
+            }
+        }
+        // The saved renders of ARA edits are used by the clips that play them.
+        for edit in self.ara.edits.values() {
+            if let Some(r) = &edit.render {
+                out.entry(r.asset.clone()).or_default().renders += 1;
             }
         }
         for d in &self.devices {

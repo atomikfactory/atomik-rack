@@ -86,6 +86,7 @@ pub fn load_device_item(text: &str, registry: &Registry) -> Result<DeviceSnapsho
         devices: doc.devices,
         cables: doc.cables,
         tracks: Vec::new(),
+        plain: Default::default(),
         assets: doc.assets,
     })
 }

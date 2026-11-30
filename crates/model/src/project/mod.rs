@@ -44,6 +44,10 @@
 //!                                                               (v45, ignorable; written only when set),
 //!   "assets": { "<64 hex digits>": { "channels", "sample_rate", "frames", "name" }… },
 //!                                                               (v3; optional, default {})
+//!   "ara"?: { "next_edit", "sessions": [{ "plugin": { "format", "id" }, "name", "vendor", "version", "url",
+//!                                        "archive_id", "archive"?: { "hash", "bytes" }, "view_state"? }…],
+//!             "edits": [{ "id", "plugin", "asset", "source", "name"?, "gen", "render"? }…] }
+//!                                       (v47, see [`crate::ara`]; written only when the project has ARA data),
 //!   "song": { "tempo": [{"tick", "bpm", "ramp"? (v13; written only when true)}…],
 //!             "meter": [{"bar", "num", "den"}…] (v13; before it one [beats_per_bar, beat_unit]),
 //!             "loop": {"start", "end", "enabled"}, "end", "next_clip_id",
@@ -478,7 +482,12 @@
 //! buses and master, sorted, written only when a strip is locked and ignorable (a reader that drops it opens the
 //! mix unlocked, which plays and bounces the same). A project without a lock differs from its version 45 file in
 //! the version line and the `"ignorable"` list alone.
-//! Saving always writes version 46, with `"compat": 44` and the `"ignorable"` list (see [`schema`]): a reader of 44 opens the file and drops the launcher, the per-note expression, the tab data, the sheets, the song harmony and the pitch edits, one warning each.
+//! Version 47 adds the root `"ara"` object and an audio clip's `"ara"` (see [`crate::ara`] and the module `ara_io`): the plugin
+//! sessions and the ARA edits clips point at, with the saved render of each edit. Neither is ignorable (a reader that
+//! dropped them would play the clips without their edits and save the project without them): a project that uses them
+//! is written without `"compat"`, so an older version refuses it, and a project that does not differs from its
+//! version 46 file in the version line alone.
+//! Saving always writes version 47, with `"compat": 44` and the `"ignorable"` list (see [`schema`]) when the project has no ARA data: a reader of 44 opens the file and drops the launcher, the per-note expression, the tab data, the sheets, the song harmony and the pitch edits, one warning each.
 
 use crate::console::{
     BUS_TYPE, CHANNEL_TYPE, Console, ConsoleBus, ConsoleChannel, FX_SLOTS, MASTER_TYPE,
@@ -535,6 +544,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 use std::sync::Arc;
 
+mod ara_io;
 mod read_clip;
 mod read_console;
 mod read_devices;
@@ -589,8 +599,8 @@ pub const PROJECT_FORMAT: &str = "atomik-project";
 /// 34 (no note tails) and 35 (no lane holds) and 36 (no MIDI Out port) and 37 (no song
 /// information) and 39 (no send follow, no parallel channels) and 40 (no master tune) and 41 (no
 /// modulation slots) and 42 (no CV inputs, macro kinds or split pass flags on containers) and 43
-/// (no live track grooves) and 44 (no controller lanes outside note clips).
-pub const PROJECT_VERSION: u32 = 46;
+/// (no live track grooves) and 44 (no controller lanes outside note clips) and 46 (no ARA edits).
+pub const PROJECT_VERSION: u32 = 47;
 
 fn int(v: &Value, path: &JsonPath) -> Result<i64, ModelError> {
     v.as_i64()
@@ -767,6 +777,9 @@ fn load_value(
     check_device_columns(&doc, &root.field("devices"))?;
     if let Some(assets) = obj.get("assets") {
         doc.assets = load_assets(assets, &root.field("assets"))?;
+    }
+    if let Some(ara) = obj.get("ara") {
+        doc.ara = ara_io::load_ara(ara, &root.field("ara"), &doc)?;
     }
     check_device_zones(&doc, &root.field("devices"), registry)?;
     doc.song = Arc::new(load_song(

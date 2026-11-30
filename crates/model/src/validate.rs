@@ -86,6 +86,9 @@ impl RackDoc {
         self.validate_console(&mut found);
         self.validate_song(&mut found);
         self.validate_params(&mut found);
+        for (path, message) in crate::ara_cmd::violations(self) {
+            found.add(path, message);
+        }
         if found.0.is_empty() {
             Ok(())
         } else {

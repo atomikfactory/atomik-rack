@@ -390,6 +390,26 @@ pub fn determinism_note(count: usize) -> String {
     format!("plugins: {count} (determinism not guaranteed)")
 }
 
+/// The report line of a project with ARA edits: how many clips and edits it has and how many saved
+/// renders are older than their edit or missing. A bounce plays the saved renders and never starts
+/// the plugin, so this is the only place the state of the renders shows. `None` for a project
+/// without ARA data.
+pub fn ara_note(doc: &atomik_model::RackDoc) -> Option<String> {
+    if !doc.ara.has_data() {
+        return None;
+    }
+    let clips = doc.ara_clip_count();
+    let edits = doc.ara.edits.len();
+    let stale = doc.ara.out_of_date_renders();
+    let missing = doc.ara.missing_renders();
+    let s = |n: usize| if n == 1 { "" } else { "s" };
+    Some(format!(
+        "ARA: {clips} clip{} on {edits} edit{} (plays the saved renders; {stale} out of date, {missing} missing)",
+        s(clips),
+        s(edits)
+    ))
+}
+
 /// The scan cache of the app's config directory (`plugins.json` next to the settings file), for
 /// this OS and process environment; `None` when the needed environment variable is missing.
 pub fn default_cache_path() -> Option<PathBuf> {

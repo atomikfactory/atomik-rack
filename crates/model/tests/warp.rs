@@ -211,7 +211,12 @@ fn a_reversed_warped_clip_makes_a_reversed_job_with_the_forward_time_map() {
     set(&mut d, &reg, back, |a| a.reverse = true).unwrap();
     let _ = fwd;
     let song = &d.doc().song;
-    let r = flatten_audio(song.track(&key("audio-track")).unwrap(), song, SR);
+    let r = flatten_audio(
+        song.track(&key("audio-track")).unwrap(),
+        song,
+        SR,
+        &Default::default(),
+    );
     let (f, b) = (&r[0], &r[1]);
     let (fj, bj) = (f.warp.as_ref().unwrap(), b.warp.as_ref().unwrap());
     assert!(!fj.reverse && bj.reverse);
@@ -249,7 +254,7 @@ fn a_reversed_warped_clip_round_trips_the_format() {
 
 #[test]
 fn the_format_round_trips_warp_and_omits_the_default() {
-    assert_eq!(PROJECT_VERSION, 46);
+    assert_eq!(PROJECT_VERSION, 47);
     let (reg, mut d) = setup();
     let plain = put(&mut d, &reg, 0, PPQ, audio(1));
     let text = save_project(d.doc());
@@ -593,7 +598,12 @@ fn regions_carry_the_job_and_the_real_time_fallback() {
     let w = warped(100.0);
     put(&mut d, &reg, 4 * PPQ, 2 * PPQ, w);
     let song = &d.doc().song;
-    let r = flatten_audio(song.track(&key("audio-track")).unwrap(), song, SR);
+    let r = flatten_audio(
+        song.track(&key("audio-track")).unwrap(),
+        song,
+        SR,
+        &Default::default(),
+    );
     assert_eq!(r.len(), 2);
     assert!(r[0].warp.is_none());
     let job = r[1].warp.as_ref().expect("warped region");
@@ -603,7 +613,12 @@ fn regions_carry_the_job_and_the_real_time_fallback() {
     // A later clip covering the start of the warped one leaves a region at clip_pos > 0.
     put(&mut d, &reg, 4 * PPQ, PPQ, audio(2));
     let song = &d.doc().song;
-    let r = flatten_audio(song.track(&key("audio-track")).unwrap(), song, SR);
+    let r = flatten_audio(
+        song.track(&key("audio-track")).unwrap(),
+        song,
+        SR,
+        &Default::default(),
+    );
     let cut = r.iter().find(|x| x.warp.is_some()).unwrap();
     assert_eq!(cut.clip_pos, 24_000);
     assert_eq!(cut.source_offset, 24_000);

@@ -76,17 +76,21 @@ fn clips_on_lane(d: &Document) -> usize {
 /// of the flattened lane that cover it (crossfade overlaps list both).
 fn playing_at(d: &Document, frame: u64) -> Vec<(String, u64)> {
     let song = &d.doc().song;
-    let mut out: Vec<(String, u64)> =
-        flatten_audio(song.track(&key("audio-track")).unwrap(), song, SR)
-            .into_iter()
-            .filter(|r| (r.song_start_frame..r.song_start_frame + r.frames).contains(&frame))
-            .map(|r| {
-                (
-                    r.asset.clone(),
-                    r.source_offset + (frame - r.song_start_frame),
-                )
-            })
-            .collect();
+    let mut out: Vec<(String, u64)> = flatten_audio(
+        song.track(&key("audio-track")).unwrap(),
+        song,
+        SR,
+        &Default::default(),
+    )
+    .into_iter()
+    .filter(|r| (r.song_start_frame..r.song_start_frame + r.frames).contains(&frame))
+    .map(|r| {
+        (
+            r.asset.clone(),
+            r.source_offset + (frame - r.song_start_frame),
+        )
+    })
+    .collect();
     out.sort();
     out
 }

@@ -29,6 +29,18 @@ fn pool_of(doc: &RackDoc, hashes: &BTreeSet<String>) -> BTreeMap<String, AssetMe
         .collect()
 }
 
+/// What an audio clip with an ARA edit is once the edit is gone (a paste into another song): the
+/// plain clip on the audio it plays, its saved render when that covers it. `None` for any other clip.
+fn plain_of(doc: &RackDoc, clip: &Clip) -> Option<crate::song::AudioClipContent> {
+    let ClipContent::Audio(a) = &clip.content else {
+        return None;
+    };
+    a.ara?;
+    let mut plain = doc.playing_source(clip, a).played(a).into_owned();
+    plain.ara = None;
+    Some(plain)
+}
+
 fn track_assets(track: &Track, out: &mut BTreeSet<String>) {
     for lane in &track.lanes {
         for c in &lane.clips {
@@ -55,6 +67,9 @@ pub struct DeviceSnapshot {
     /// The song tracks of the copied devices, in song order (top-level snapshots made with
     /// tracks only). Clip ids are the source ids; a paste allocates new ones.
     pub tracks: Vec<Track>,
+    /// For each audio clip of `tracks` that has an ARA edit, by its clip id: the plain clip it
+    /// becomes in a song that does not have the edit (see [`crate::ara_cmd::localise`]).
+    pub plain: BTreeMap<ClipId, crate::song::AudioClipContent>,
     /// The pool entries the snapshot needs (zone and audio-clip assets), so an app can
     /// register them in the target document (`Command::RegisterAsset`) before the paste: a
     /// paste whose assets are missing is rejected and changes nothing.
@@ -189,6 +204,16 @@ impl DeviceSnapshot {
         for d in &devices {
             collect_device_assets(d, &mut hashes);
         }
+        let mut plain = BTreeMap::new();
+        for c in tracks
+            .iter()
+            .flat_map(|t| t.lanes.iter().flat_map(|l| &l.clips))
+        {
+            if let Some(p) = plain_of(doc, c) {
+                hashes.insert(p.asset.clone());
+                plain.insert(c.id, p);
+            }
+        }
         for t in &tracks {
             track_assets(t, &mut hashes);
         }
@@ -197,6 +222,7 @@ impl DeviceSnapshot {
             devices,
             cables,
             tracks,
+            plain,
         })
     }
 
@@ -210,6 +236,7 @@ impl DeviceSnapshot {
         for t in &self.tracks {
             track_assets(t, &mut out);
         }
+        out.extend(self.plain.values().map(|p| p.asset.clone()));
         out
     }
 }
@@ -227,6 +254,9 @@ pub struct ClipEntry {
     pub note_lane: usize,
     /// The clip. `start` is relative to the earliest copied clip (0 for that one); `id` is 0.
     pub clip: Clip,
+    /// For a clip with an ARA edit: the plain clip it becomes in a song without the edit (see
+    /// [`crate::ara_cmd::localise`]); `None` for any other clip.
+    pub plain: Option<crate::song::AudioClipContent>,
 }
 
 /// Clips copied from the arrangement, with track-relative layout.
@@ -276,6 +306,7 @@ impl ClipSnapshot {
                     start: c.start - origin,
                     ..(*c).clone()
                 },
+                plain: plain_of(doc, c),
             })
             .collect();
         let mut hashes = BTreeSet::new();
@@ -283,6 +314,7 @@ impl ClipSnapshot {
             if let ClipContent::Audio(a) = &e.clip.content {
                 hashes.insert(a.asset.clone());
             }
+            hashes.extend(e.plain.iter().map(|p| p.asset.clone()));
         }
         Ok(Self {
             assets: pool_of(doc, &hashes),
@@ -354,6 +386,8 @@ impl ClipSnapshot {
                 if let ClipContent::Audio(a) = &inside.content {
                     hashes.insert(a.asset.clone());
                 }
+                let plain = plain_of(doc, &inside);
+                hashes.extend(plain.iter().map(|p| p.asset.clone()));
                 entries.push(ClipEntry {
                     device: device.clone(),
                     lane: lane_ref.kind.clone(),
@@ -363,6 +397,7 @@ impl ClipSnapshot {
                         start: inside.start - start,
                         ..inside
                     },
+                    plain,
                 });
             }
         }
@@ -386,6 +421,11 @@ impl ClipSnapshot {
                 ClipContent::Audio(a) => Some(a.asset.clone()),
                 _ => None,
             })
+            .chain(
+                self.entries
+                    .iter()
+                    .filter_map(|e| e.plain.as_ref().map(|p| p.asset.clone())),
+            )
             .collect()
     }
 }

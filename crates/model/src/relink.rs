@@ -133,6 +133,11 @@ pub(crate) fn plan(doc: &RackDoc, from: &str, to: &str) -> Result<Edit, ModelErr
         }
     }
     edits.extend(zone_edits);
+    // The ARA edits made from the file, or rendered into it, follow it too; a source that changed
+    // makes the renders made from it out of date.
+    if let Some(change) = ara_relink(&doc.ara, from, to) {
+        edits.push(Edit::Ara(Box::new(change)));
+    }
     if edits.is_empty() {
         return Err(bad(format!("no clip or zone uses asset {from}")));
     }
@@ -167,4 +172,30 @@ fn collect_zone_edits(
             collect_zone_edits(&inner.devices, Some(&path), from, to, out);
         }
     }
+}
+
+/// The change of the ARA edits for a relink of `from` to `to`: an edit made from `from` points at
+/// `to` and its generation goes up (its render was made from other audio); an edit whose render
+/// is the asset `from` points its render at `to`.
+fn ara_relink(ara: &crate::AraDoc, from: &str, to: &str) -> Option<crate::ara_cmd::AraChange> {
+    let mut change = crate::ara_cmd::AraChange {
+        next_edit: ara.next_edit,
+        ..Default::default()
+    };
+    for (id, edit) in &ara.edits {
+        let mut new = edit.clone();
+        if new.asset == from {
+            to.clone_into(&mut new.asset);
+            new.generation = new.generation.saturating_add(1);
+        }
+        if let Some(r) = new.render.as_mut()
+            && r.asset == from
+        {
+            to.clone_into(&mut r.asset);
+        }
+        if &new != edit {
+            change.edits.push((*id, Some(edit.clone()), Some(new)));
+        }
+    }
+    (!change.edits.is_empty()).then_some(change)
 }

@@ -343,7 +343,12 @@ fn audio_clips_are_split_and_moved_and_keep_their_place_in_the_asset() {
     );
     // The right half plays the second half of the asset: the audio is the same either side of
     // the gap, in frames of song time.
-    let regions = flatten_audio(&t(&d), &d.doc().song, d.doc().sample_rate);
+    let regions = flatten_audio(
+        &t(&d),
+        &d.doc().song,
+        d.doc().sample_rate,
+        &Default::default(),
+    );
     assert_eq!(regions.len(), 2);
     assert_eq!(
         regions[1].source_offset,
@@ -358,7 +363,12 @@ fn audio_clips_are_split_and_moved_and_keep_their_place_in_the_asset() {
             .collect::<Vec<_>>(),
         [(BAR, 2 * BAR), (3 * BAR, 2 * BAR)]
     );
-    let regions = flatten_audio(&t(&d), &d.doc().song, d.doc().sample_rate);
+    let regions = flatten_audio(
+        &t(&d),
+        &d.doc().song,
+        d.doc().sample_rate,
+        &Default::default(),
+    );
     assert_eq!(
         regions[1].source_offset,
         regions[0].source_offset + regions[0].frames

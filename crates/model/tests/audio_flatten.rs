@@ -16,7 +16,12 @@ const BAR_F: u64 = 4 * BEAT_F;
 
 fn flat(d: &Document, device: &str) -> Vec<AudioRegion> {
     let song = &d.doc().song;
-    flatten_audio(song.track(&key(device)).unwrap(), song, SR)
+    flatten_audio(
+        song.track(&key(device)).unwrap(),
+        song,
+        SR,
+        &Default::default(),
+    )
 }
 
 fn setup() -> (atomik_device_sdk::Registry, Document) {
@@ -416,11 +421,11 @@ fn spans_that_round_to_no_frame_are_dropped() {
     let song = &d.doc().song;
     let t = song.track(&key("audio-track")).unwrap();
     // At 8 kHz one tick is 0.26 frames: the one-tick head has no frame.
-    let r = flatten_audio(t, song, 8_000);
+    let r = flatten_audio(t, song, 8_000, &Default::default());
     assert_eq!(r.len(), 1);
     assert_eq!(r[0].asset, hash(2));
     // At 48 kHz it has 2.
-    assert_eq!(flatten_audio(t, song, SR).len(), 2);
+    assert_eq!(flatten_audio(t, song, SR, &Default::default()).len(), 2);
 }
 
 #[test]

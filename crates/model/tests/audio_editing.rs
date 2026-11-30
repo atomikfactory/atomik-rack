@@ -20,7 +20,12 @@ const BEAT_F: u64 = 24_000;
 
 fn flat(d: &Document) -> Vec<AudioRegion> {
     let song = &d.doc().song;
-    flatten_audio(song.track(&key("audio-track")).unwrap(), song, SR)
+    flatten_audio(
+        song.track(&key("audio-track")).unwrap(),
+        song,
+        SR,
+        &Default::default(),
+    )
 }
 
 fn setup() -> (atomik_device_sdk::Registry, Document) {
@@ -334,7 +339,7 @@ fn splitting_a_reversed_clip_hands_the_upper_part_to_the_left_half() {
     // Played in order the two halves still read the source from the top down.
     let song = &d.doc().song;
     let t = song.track(&key("audio-track")).unwrap();
-    let r = flatten_audio(t, song, SR);
+    let r = flatten_audio(t, song, SR, &Default::default());
     assert_eq!(r[0].source_offset, 1_000 + 4 * BEAT_F - 1);
     assert_eq!(r[1].source_offset, 1_000 + 3 * BEAT_F - 1);
 }
@@ -424,7 +429,7 @@ fn strip_silence_on_a_reversed_clip_keeps_the_sound_where_it_was() {
     .unwrap();
     let song = &d.doc().song;
     let t = song.track(&key("audio-track")).unwrap();
-    let r = flatten_audio(t, song, SR);
+    let r = flatten_audio(t, song, SR, &Default::default());
     assert_eq!(r.len(), 1);
     // The original clip played source frame `500 + 4 beats - 1 - n` at clip frame n.
     assert_eq!(r[0].song_start_frame, BEAT_F);
@@ -596,7 +601,7 @@ fn project_with(a: AudioClipContent) -> (String, atomik_device_sdk::Registry) {
 
 #[test]
 fn the_new_fields_round_trip_and_defaults_are_omitted() {
-    assert_eq!(PROJECT_VERSION, 46);
+    assert_eq!(PROJECT_VERSION, 47);
     let (plain, reg) = project_with(audio(1));
     assert!(!plain.contains("reverse") && !plain.contains("envelope") && !plain.contains("xfade"));
     let rich = AudioClipContent {

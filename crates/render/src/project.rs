@@ -613,90 +613,92 @@ fn song_input_inner(
             // The time maps of the interim warps, one per warp job.
             let mut warp_keys: Vec<u64> = Vec::new();
             let mut warp_maps: Vec<Arc<[Knot]>> = Vec::new();
-            let regions: Vec<SongAudioRegion> = flatten_audio(track, song, doc.sample_rate)
-                .into_iter()
-                .filter_map(|r| {
-                    // A warped clip plays its rendered buffer from the clip's own frame.
-                    let rendered = r
-                        .warp
-                        .as_ref()
-                        .and_then(|job| warps.get(&job.key()).map(|b| (job.key(), b)));
-                    let mut warp = None;
-                    let (mut warp_mode, mut warp_cents) = (SongWarpMode::Repitch, 0);
-                    // A buffer of a clip warped to the song's tempo is stretched on to a
-                    // followed clock's tempo by the engine (never in a bounce).
-                    let mut tempo_warp = None;
-                    let (key, asset, source_offset, reverse) = match rendered {
-                        Some((k, buffer)) => {
-                            tempo_warp = r
-                                .warp
-                                .as_ref()
-                                .filter(|job| job.follows_tempo)
-                                .map(|job| song_warp_mode(job.mode));
-                            (crate::warp::pool_key(k), buffer, r.clip_pos, false)
-                        }
-                        None => {
-                            let (key, asset) = assets.get_key_value(r.asset.as_str())?;
-                            // Streamed assets keep playing unwarped until the buffer is ready.
-                            // A reversed clip plays its asset backwards, unwarped, meanwhile.
-                            if let (true, Some(job), false, false) =
-                                (interim, &r.warp, asset.is_stream(), r.reverse)
-                            {
-                                let k = job.key();
-                                let at =
-                                    warp_keys.iter().position(|w| *w == k).unwrap_or_else(|| {
-                                        warp_keys.push(k);
-                                        warp_maps.push(job.knots.as_slice().into());
-                                        warp_keys.len() - 1
-                                    });
-                                warp = Some(u32::try_from(at).unwrap_or(u32::MAX));
-                                // The interim read keeps the pitch the buffer will have.
-                                warp_mode = song_warp_mode(job.mode);
-                                warp_cents = job.transpose_cents;
+            let regions: Vec<SongAudioRegion> =
+                flatten_audio(track, song, doc.sample_rate, &doc.ara)
+                    .into_iter()
+                    .filter_map(|r| {
+                        // A warped clip plays its rendered buffer from the clip's own frame.
+                        let rendered = r
+                            .warp
+                            .as_ref()
+                            .and_then(|job| warps.get(&job.key()).map(|b| (job.key(), b)));
+                        let mut warp = None;
+                        let (mut warp_mode, mut warp_cents) = (SongWarpMode::Repitch, 0);
+                        // A buffer of a clip warped to the song's tempo is stretched on to a
+                        // followed clock's tempo by the engine (never in a bounce).
+                        let mut tempo_warp = None;
+                        let (key, asset, source_offset, reverse) = match rendered {
+                            Some((k, buffer)) => {
+                                tempo_warp = r
+                                    .warp
+                                    .as_ref()
+                                    .filter(|job| job.follows_tempo)
+                                    .map(|job| song_warp_mode(job.mode));
+                                (crate::warp::pool_key(k), buffer, r.clip_pos, false)
                             }
-                            (key.clone(), asset, r.source_offset, r.reverse)
-                        }
-                    };
-                    let asset_id = *used.entry(key).or_insert_with(|| {
-                        pool.push(asset.clone());
-                        AssetId(u32::try_from(pool.len() - 1).unwrap_or(u32::MAX))
-                    });
-                    let env = if r.envelope.is_empty() {
-                        None
-                    } else {
-                        let k = envelopes
-                            .iter()
-                            .position(|e| *e == r.envelope)
-                            .unwrap_or_else(|| {
-                                envelopes.push(r.envelope.clone());
-                                envelopes.len() - 1
-                            });
-                        Some(u32::try_from(k).unwrap_or(u32::MAX))
-                    };
-                    Some(SongAudioRegion {
-                        asset: asset_id,
-                        song_start_frame: r.song_start_frame,
-                        source_offset,
-                        frames: r.frames,
-                        gain: r.gain,
-                        fade_in: r.fade_in,
-                        fade_out: r.fade_out,
-                        fade_curve: song_fade_curve(r.fade_curve),
-                        fade_out_curve: song_fade_curve(r.fade_out_curve),
-                        clip_pos: r.clip_pos,
-                        clip_frames: r.clip_frames,
-                        reverse,
-                        env,
-                        x_in: r.x_in,
-                        x_out: r.x_out,
-                        x_curve: song_fade_curve(r.x_curve),
-                        warp,
-                        warp_mode,
-                        warp_cents,
-                        tempo_warp,
+                            None => {
+                                let (key, asset) = assets.get_key_value(r.asset.as_str())?;
+                                // Streamed assets keep playing unwarped until the buffer is ready.
+                                // A reversed clip plays its asset backwards, unwarped, meanwhile.
+                                if let (true, Some(job), false, false) =
+                                    (interim, &r.warp, asset.is_stream(), r.reverse)
+                                {
+                                    let k = job.key();
+                                    let at = warp_keys.iter().position(|w| *w == k).unwrap_or_else(
+                                        || {
+                                            warp_keys.push(k);
+                                            warp_maps.push(job.knots.as_slice().into());
+                                            warp_keys.len() - 1
+                                        },
+                                    );
+                                    warp = Some(u32::try_from(at).unwrap_or(u32::MAX));
+                                    // The interim read keeps the pitch the buffer will have.
+                                    warp_mode = song_warp_mode(job.mode);
+                                    warp_cents = job.transpose_cents;
+                                }
+                                (key.clone(), asset, r.source_offset, r.reverse)
+                            }
+                        };
+                        let asset_id = *used.entry(key).or_insert_with(|| {
+                            pool.push(asset.clone());
+                            AssetId(u32::try_from(pool.len() - 1).unwrap_or(u32::MAX))
+                        });
+                        let env = if r.envelope.is_empty() {
+                            None
+                        } else {
+                            let k = envelopes
+                                .iter()
+                                .position(|e| *e == r.envelope)
+                                .unwrap_or_else(|| {
+                                    envelopes.push(r.envelope.clone());
+                                    envelopes.len() - 1
+                                });
+                            Some(u32::try_from(k).unwrap_or(u32::MAX))
+                        };
+                        Some(SongAudioRegion {
+                            asset: asset_id,
+                            song_start_frame: r.song_start_frame,
+                            source_offset,
+                            frames: r.frames,
+                            gain: r.gain,
+                            fade_in: r.fade_in,
+                            fade_out: r.fade_out,
+                            fade_curve: song_fade_curve(r.fade_curve),
+                            fade_out_curve: song_fade_curve(r.fade_out_curve),
+                            clip_pos: r.clip_pos,
+                            clip_frames: r.clip_frames,
+                            reverse,
+                            env,
+                            x_in: r.x_in,
+                            x_out: r.x_out,
+                            x_curve: song_fade_curve(r.x_curve),
+                            warp,
+                            warp_mode,
+                            warp_cents,
+                            tempo_warp,
+                        })
                     })
-                })
-                .collect();
+                    .collect();
             (!regions.is_empty()).then_some(SongAudioTrack {
                 device,
                 regions,
@@ -2125,7 +2127,7 @@ fn audio_launch_plan(
             let mut pool: Vec<SongAsset> = Vec::new();
             let mut used: BTreeMap<String, AssetId> = BTreeMap::new();
             let mut envelopes: Vec<Vec<(u64, f32)>> = Vec::new();
-            let regions = flatten_audio(&scratch, song, doc.sample_rate)
+            let regions = flatten_audio(&scratch, song, doc.sample_rate, &doc.ara)
                 .into_iter()
                 .filter_map(|r| {
                     let (key, asset) = assets.get_key_value(r.asset.as_str())?;

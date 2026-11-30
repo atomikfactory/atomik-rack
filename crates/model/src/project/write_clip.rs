@@ -71,6 +71,9 @@ pub(super) fn audio_json(a: &AudioClipContent) -> String {
             .collect();
         let _ = write!(extra, ", \"pitch_edits\": [{}]", edits.join(", "));
     }
+    if let Some(edit) = a.ara {
+        let _ = write!(extra, ", \"ara\": {}", edit.0);
+    }
 
     format!(
         "{{\"asset\": {}, \"offset\": {}, \"gain_db\": {}, \"fade_in\": {}, \"fade_out\": {}, \"fade_curve\": \"{}\"{extra}}}",

@@ -66,6 +66,7 @@ pub fn audio_clip(
         color: None,
         grid: None,
         content: ClipContent::Audio(AudioClipContent {
+            ara: None,
             asset: asset.to_string(),
             source_offset,
             gain_db,

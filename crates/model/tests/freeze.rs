@@ -847,10 +847,10 @@ fn a_frozen_track_round_trips_canonically() {
     let mut d = rack(&reg, 2);
     let fx = chain_keys(&d, &reg);
     freeze(&mut d, &reg, fx.clone());
-    assert_eq!(PROJECT_VERSION, 46);
+    assert_eq!(PROJECT_VERSION, 47);
     let text = saved(&d);
     let v: Value = serde_json::from_str(&text).unwrap();
-    assert_eq!(v["version"], 46);
+    assert_eq!(v["version"], 47);
     let track = &v["song"]["tracks"][0];
     assert_eq!(track["frozen"]["start"], 0);
     assert_eq!(track["frozen"]["length"], 2 * BAR);
@@ -869,25 +869,25 @@ fn a_project_before_freezing_loads_and_saves_with_only_the_version_changed() {
     let reg = audio_registry();
     let d = rack(&reg, 1);
     let text = saved(&d);
-    let old = text.replace("\"version\": 46", "\"version\": 24");
+    let old = text.replace("\"version\": 47", "\"version\": 24");
     let loaded = load_project(&old, &reg).unwrap();
     assert_eq!(&loaded, d.doc());
     assert_eq!(save_project(&loaded), text);
     assert_eq!(
-        text.replace("\"version\": 46", "\"version\": 24"),
+        text.replace("\"version\": 47", "\"version\": 24"),
         old,
         "the files differ in the version line alone"
     );
     // A version 24 file knows no frozen state.
     let mut d = rack(&reg, 0);
     freeze(&mut d, &reg, vec![]);
-    let old = saved(&d).replace("\"version\": 46", "\"version\": 24");
+    let old = saved(&d).replace("\"version\": 47", "\"version\": 24");
     let e = load_project(&old, &reg).expect_err("frozen before 25");
     assert!(e.to_string().contains("frozen"), "{e}");
     // And a newer file than this reader is refused.
     let newer = saved(&d)
-        .replace("\"version\": 46", "\"version\": 47")
-        .replace("\"compat\": 44", "\"compat\": 47");
+        .replace("\"version\": 47", "\"version\": 48")
+        .replace("\"compat\": 44", "\"compat\": 48");
     assert!(load_project(&newer, &reg).is_err());
 }
 
@@ -934,7 +934,12 @@ fn the_frozen_playback_of_a_track_is_one_audio_lane_with_the_render() {
     let t = d.doc().song.tracks[0].frozen_playback(d.doc()).unwrap();
     assert!(t.is_audio() && t.frozen.is_none());
     assert_eq!(t.device, key("synth"));
-    let regions = atomik_model::song::flatten_audio(&t, &d.doc().song, d.doc().sample_rate);
+    let regions = atomik_model::song::flatten_audio(
+        &t,
+        &d.doc().song,
+        d.doc().sample_rate,
+        &Default::default(),
+    );
     assert_eq!(regions.len(), 1);
     assert_eq!(regions[0].asset, hash(1));
     assert_eq!(regions[0].song_start_frame, 0);
@@ -950,7 +955,15 @@ fn the_frozen_playback_of_a_track_is_one_audio_lane_with_the_render() {
     )
     .unwrap();
     let t = d.doc().song.tracks[0].frozen_playback(d.doc()).unwrap();
-    assert!(atomik_model::song::flatten_audio(&t, &d.doc().song, d.doc().sample_rate).is_empty());
+    assert!(
+        atomik_model::song::flatten_audio(
+            &t,
+            &d.doc().song,
+            d.doc().sample_rate,
+            &Default::default()
+        )
+        .is_empty()
+    );
 }
 
 #[test]
@@ -1268,7 +1281,8 @@ fn a_strip_bake_needs_the_whole_insert_chain_and_a_strip_that_can_go_silent() {
 
 fn playback_regions(d: &Document) -> usize {
     let t = d.doc().song.tracks[0].frozen_playback(d.doc()).unwrap();
-    atomik_model::song::flatten_audio(&t, &d.doc().song, d.doc().sample_rate).len()
+    atomik_model::song::flatten_audio(&t, &d.doc().song, d.doc().sample_rate, &Default::default())
+        .len()
 }
 
 #[test]
@@ -1396,7 +1410,12 @@ fn the_player_of_a_frozen_track_reports_the_delay_of_its_render() {
     assert_eq!(f.latency(), 240);
     // The player plays the file from its first frame (the delay is part of it) ...
     let t = d.doc().song.tracks[0].frozen_playback(d.doc()).unwrap();
-    let regions = atomik_model::song::flatten_audio(&t, &d.doc().song, d.doc().sample_rate);
+    let regions = atomik_model::song::flatten_audio(
+        &t,
+        &d.doc().song,
+        d.doc().sample_rate,
+        &Default::default(),
+    );
     assert_eq!(regions[0].source_offset, 0);
     // ... and tells the engine, which compensates the other tracks for it.
     let x = d.doc().expand(&reg);

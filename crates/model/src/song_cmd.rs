@@ -323,6 +323,25 @@ pub(crate) fn check_content(
 /// Checks audio clip content against the pool: the asset exists, the source offset is inside
 /// it, the gain is finite and in range, the fades are bounded.
 pub(crate) fn check_audio(doc: &RackDoc, a: &AudioClipContent) -> Result<(), ModelError> {
+    if let Some(id) = a.ara {
+        let edit = doc.ara.edits.get(&id).ok_or_else(|| {
+            ModelError::BadAra(format!(
+                "the clip names ARA edit {} that does not exist",
+                id.0
+            ))
+        })?;
+        if edit.asset != a.asset {
+            return Err(ModelError::BadAra(format!(
+                "the clip plays {} but ARA edit {} was made from {}",
+                a.asset, id.0, edit.asset
+            )));
+        }
+        if !a.pitch_edits.is_empty() {
+            return Err(ModelError::BadAra(
+                "a clip edited with an ARA plugin takes no pitch edits".into(),
+            ));
+        }
+    }
     let meta = doc
         .assets
         .get(&a.asset)
@@ -1714,6 +1733,7 @@ pub(crate) fn plan(
             let lane = audio_lane(doc, &device)?;
             check_geometry(start, length, 0, None).map_err(range)?;
             let content = AudioClipContent {
+                ara: None,
                 asset,
                 source_offset,
                 gain_db,
@@ -1869,6 +1889,12 @@ pub(crate) fn plan(
             }
             let mut content = a.clone();
             content.pitch_edits = edits;
+            if content.ara.is_some() && !content.pitch_edits.is_empty() {
+                return Err(ModelError::BadAra(format!(
+                    "clip {} is edited with an ARA plugin: remove the ARA edit before editing its pitch",
+                    id.0
+                )));
+            }
             check_audio(doc, &content)?;
             Edit::Clip {
                 device,

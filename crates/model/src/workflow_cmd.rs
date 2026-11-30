@@ -1775,6 +1775,9 @@ fn paste_tracks(
         for lane in &mut track.lanes {
             let mut renumbered: BTreeMap<ClipId, ClipId> = BTreeMap::new();
             for c in &mut lane.clips {
+                if let ClipContent::Audio(a) = &mut c.content {
+                    crate::ara_cmd::localise(p.doc(), a, snapshot.plain.get(&c.id));
+                }
                 renumbered.insert(c.id, ClipId(next));
                 c.id = ClipId(next);
                 next = next
@@ -1796,6 +1799,9 @@ fn paste_tracks(
                     next = next
                         .checked_add(1)
                         .ok_or_else(|| bad_song("clip ids are exhausted"))?;
+                    if let ClipContent::Audio(a) = &mut take.content {
+                        crate::ara_cmd::localise(p.doc(), a, None);
+                    }
                     if let ClipContent::Audio(a) = &take.content {
                         check_audio(p.doc(), a)?;
                     }
@@ -2073,6 +2079,10 @@ fn paste_clips(
             .ok_or_else(|| bad_song("clip ids are exhausted"))?;
         check_geometry(clip.start, clip.length, clip.offset, clip.loop_length)
             .map_err(ModelError::OutOfRange)?;
+        // An edit the song does not have (a clip from another song) leaves the plain clip.
+        if let ClipContent::Audio(a) = &mut clip.content {
+            crate::ara_cmd::localise(doc, a, e.plain.as_ref());
+        }
         clip.content = check_content(doc, clip.content, &t.lanes[lane].kind, desc)?;
         p.push(Edit::Clip {
             device: device.clone(),

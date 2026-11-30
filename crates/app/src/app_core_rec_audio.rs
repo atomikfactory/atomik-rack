@@ -647,6 +647,7 @@ impl<S: EngineSink> AppCore<S> {
     /// and the old clips everywhere else. Every case is one undo step.
     fn add_lap_clips(&mut self, device: DeviceKey, laps: Vec<PlacedLap>) {
         let content = |asset: String, source_offset: u64| AudioClipContent {
+            ara: None,
             asset,
             source_offset,
             gain_db: 0.0,

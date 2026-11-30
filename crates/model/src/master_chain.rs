@@ -108,6 +108,7 @@ pub fn capture_master_chain(doc: &RackDoc, registry: &Registry) -> Result<Master
             devices: Vec::new(),
             cables: Vec::new(),
             tracks: Vec::new(),
+            plain: BTreeMap::new(),
             assets: BTreeMap::new(),
         }
     } else {

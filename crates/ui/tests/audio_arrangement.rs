@@ -250,6 +250,7 @@ fn content10(
     fade_out: u64,
 ) -> atomik_model::AudioClipContent {
     atomik_model::AudioClipContent {
+        ara: None,
         asset: HASH_A.into(),
         source_offset,
         gain_db,

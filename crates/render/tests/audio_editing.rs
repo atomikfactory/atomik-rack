@@ -185,7 +185,12 @@ fn console_gain() -> f32 {
 /// What the model says plays, summed over the regions, times the console gain.
 fn expected(s: &Song, planes: &AudioData, frames: usize, c: f32) -> Vec<f32> {
     let song = &s.doc.song;
-    let regions = flatten_audio(&song.tracks[0], song, s.doc.sample_rate);
+    let regions = flatten_audio(
+        &song.tracks[0],
+        song,
+        s.doc.sample_rate,
+        &Default::default(),
+    );
     let mut out = vec![0.0f32; frames];
     for r in &regions {
         let asset_frames = planes.frames() as u64;
@@ -519,11 +524,11 @@ fn a_version_22_project_loads_with_hard_cuts_and_bounces_the_same_as_before() {
     assert_eq!(r.channels[0].len(), 240_000);
     // Saved by the new version it says so, loads again, and bounces the same bytes.
     let resaved = save_project(&doc);
-    assert!(resaved.contains("\"version\": 46") && resaved.contains("\"xfade\": \"off\""));
+    assert!(resaved.contains("\"version\": 47") && resaved.contains("\"xfade\": \"off\""));
     assert!(bits(&bounce_text(&resaved, &bundle, 64)) == bits(&r));
     // The same file with the version bumped and no "xfade" keys crossfades instead: only the
     // overlap (beats 2..3) differs.
-    let bumped = V22_PROJECT.replace("\"version\": 22", "\"version\": 46");
+    let bumped = V22_PROJECT.replace("\"version\": 22", "\"version\": 47");
     let x = bounce_text(&bumped, &bundle, 512);
     let beat = 24_000;
     for ch in 0..2 {

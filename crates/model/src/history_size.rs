@@ -122,6 +122,7 @@ impl Edit {
                 Edit::PluginState { old, new, .. } => {
                     old.as_ref().map_or(0, |b| b.0.len()) + new.as_ref().map_or(0, |b| b.0.len())
                 }
+                Edit::Ara(change) => change.approx_bytes(),
                 Edit::Compound(edits) => edits.iter().map(Edit::approx_bytes).sum(),
                 _ => 0,
             }

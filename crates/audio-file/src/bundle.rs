@@ -15,18 +15,22 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use crate::data::AudioData;
 use crate::decode::{ImportLimits, decode_file_for_import};
 use crate::error::{AudioFileError, Result};
-use crate::hash::{ContentHasher, content_hash};
+use crate::hash::{ContentHasher, bytes_hash, content_hash};
 use crate::peaks::{PeakBuilder, PeakPyramid};
 use crate::resample::resample_owned;
 use crate::wav::{WavStreamReader, read_wav_f32, write_wav_f32, write_wav_f32_blocks};
 
 const AUDIO_DIR: &str = "Audio";
 const PEAKS_DIR: &str = ".peaks";
+const ARA_DIR: &str = "Ara";
 const TEMP_SUFFIX: &str = ".tmp~";
 /// File name returned by [`Bundle::asset_path`] for a malformed hash (never exists).
 const INVALID_NAME: &str = "_invalid-hash.wav";
 /// Frames a block-wise store holds per channel at a time.
 const STORE_BLOCK_FRAMES: usize = 8192;
+
+/// Largest blob (a plugin's archive) the bundle stores or reads, in bytes.
+pub const MAX_BLOB_BYTES: u64 = 256 * 1024 * 1024;
 
 /// What the model stores about an asset in the sample pool.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -267,6 +271,69 @@ impl Bundle {
         } else {
             self.peaks_dir().join("_invalid-hash.peaks")
         }
+    }
+
+    /// `root/Ara`: the plugin archives of ARA edits, one file per archive.
+    pub fn ara_dir(&self) -> PathBuf {
+        self.root.join(ARA_DIR)
+    }
+
+    /// `root/Ara/<hash>.ara`. A malformed hash maps to a fixed non-existent name inside `Ara/`,
+    /// so a hostile project file cannot point outside the bundle.
+    pub fn blob_path(&self, hash: &str) -> PathBuf {
+        if is_valid_hash(hash) {
+            self.ara_dir().join(format!("{hash}.ara"))
+        } else {
+            self.ara_dir().join("_invalid-hash.ara")
+        }
+    }
+
+    /// Whether the blob file is present.
+    pub fn blob_exists(&self, hash: &str) -> bool {
+        is_valid_hash(hash) && self.blob_path(hash).is_file()
+    }
+
+    /// Stores `bytes` as `Ara/<sha256 of the bytes>.ara` (atomically, like an asset) unless a file
+    /// of that name and size is there, and returns the hash. Empty bytes and more than
+    /// [`MAX_BLOB_BYTES`] are refused.
+    pub fn write_blob(&self, bytes: &[u8]) -> Result<String> {
+        if bytes.is_empty() || bytes.len() as u64 > MAX_BLOB_BYTES {
+            return Err(AudioFileError::InvalidData(format!(
+                "a blob holds 1..={MAX_BLOB_BYTES} bytes, not {}",
+                bytes.len()
+            )));
+        }
+        let hash = bytes_hash(bytes);
+        let path = self.blob_path(&hash);
+        if fs::metadata(&path).is_ok_and(|m| m.len() == bytes.len() as u64) {
+            return Ok(hash);
+        }
+        fs::create_dir_all(self.ara_dir())?;
+        write_atomic(&path, |tmp| {
+            fs::write(tmp, bytes)?;
+            Ok(())
+        })?;
+        Ok(hash)
+    }
+
+    /// The bytes of blob `hash`. A file larger than [`MAX_BLOB_BYTES`] is refused before it is
+    /// read, and one whose content does not hash to its name is refused after.
+    pub fn read_blob(&self, hash: &str) -> Result<Vec<u8>> {
+        check_hash(hash)?;
+        let path = self.blob_path(hash);
+        let size = fs::metadata(&path)?.len();
+        if size > MAX_BLOB_BYTES {
+            return Err(AudioFileError::InvalidData(format!(
+                "blob {hash} is {size} bytes, above the {MAX_BLOB_BYTES} allowed"
+            )));
+        }
+        let bytes = fs::read(&path)?;
+        if bytes_hash(&bytes) != hash {
+            return Err(AudioFileError::InvalidData(format!(
+                "blob {hash} does not match its name"
+            )));
+        }
+        Ok(bytes)
     }
 
     /// Whether the asset file is present.
@@ -535,13 +602,16 @@ impl Bundle {
         Ok(pyramid)
     }
 
-    /// Copies the `Audio/` tree (assets and peak caches) of `from_root` into `to_root`, for
-    /// Save As. Files already present with the same size are kept (assets are immutable). The
+    /// Copies the `Audio/` tree (assets and peak caches) and the `Ara/` folder (plugin
+    /// archives) of `from_root` into `to_root`, for Save As. Files already present with the same size are kept (assets are immutable). The
     /// project file itself is the caller's to write with [`save_text_atomic`].
     pub fn copy_bundle(from_root: &Path, to_root: &Path) -> Result<Bundle> {
         let from = Bundle::open(from_root)?;
         let to = Bundle::create(to_root)?;
         copy_dir(&from.audio_dir(), &to.audio_dir())?;
+        if from.ara_dir().is_dir() {
+            copy_dir(&from.ara_dir(), &to.ara_dir())?;
+        }
         Ok(to)
     }
 
@@ -688,6 +758,62 @@ impl Bundle {
         found.into_iter().collect()
     }
 
+    /// Blob hashes present in `Ara/` that are not in `referenced`, sorted.
+    pub fn blob_orphans(&self, referenced: &BTreeSet<String>) -> Vec<String> {
+        let mut found = BTreeSet::new();
+        if let Ok(entries) = fs::read_dir(self.ara_dir()) {
+            for path in entries.flatten().map(|e| e.path()) {
+                if path.is_file()
+                    && path.extension().is_some_and(|e| e == "ara")
+                    && let Some(stem) = path.file_stem().and_then(|s| s.to_str())
+                    && is_valid_hash(stem)
+                    && !referenced.contains(stem)
+                {
+                    found.insert(stem.to_owned());
+                }
+            }
+        }
+        found.into_iter().collect()
+    }
+
+    /// Deletes the blobs `Ara/` holds that `referenced` does not list; returns their hashes,
+    /// sorted. Other files in `Ara/` are never touched.
+    pub fn remove_blob_orphans(&mut self, referenced: &BTreeSet<String>) -> Result<Vec<String>> {
+        let orphans = self.blob_orphans(referenced);
+        for hash in &orphans {
+            remove_if_present(&self.blob_path(hash))?;
+        }
+        Ok(orphans)
+    }
+
+    /// Brings the blobs `wanted` into this bundle from the first of `sources` that holds each
+    /// (see [`Self::collect_from`]); nothing in a source changes.
+    pub fn collect_blobs_from(
+        &self,
+        sources: &[PathBuf],
+        wanted: &BTreeSet<String>,
+    ) -> Result<CollectReport> {
+        let mut report = CollectReport::default();
+        let sources = self.readable_sources(sources);
+        for hash in wanted {
+            if self.blob_exists(hash) {
+                report.present.push(hash.clone());
+            } else if let Some(source) = sources.iter().find(|s| s.blob_exists(hash)) {
+                fs::create_dir_all(self.ara_dir())?;
+                let from = source.blob_path(hash);
+                write_atomic(&self.blob_path(hash), |tmp| {
+                    fs::copy(&from, tmp)?;
+                    Ok(())
+                })?;
+                report.bytes += fs::metadata(self.blob_path(hash)).map_or(0, |m| m.len());
+                report.copied.push(hash.clone());
+            } else {
+                report.missing.push(hash.clone());
+            }
+        }
+        Ok(report)
+    }
+
     /// Deletes the orphans (and their peak caches) plus stale `*.tmp~` leftovers from crashed
     /// writes. Returns the removed hashes, sorted. Other files in `Audio/` are never touched.
     pub fn remove_orphans(&mut self, referenced: &BTreeSet<String>) -> Result<Vec<String>> {
@@ -696,7 +822,7 @@ impl Bundle {
             remove_if_present(&self.asset_path(hash))?;
             remove_if_present(&self.peaks_path(hash))?;
         }
-        for dir in [self.audio_dir(), self.peaks_dir()] {
+        for dir in [self.audio_dir(), self.peaks_dir(), self.ara_dir()] {
             if let Ok(entries) = fs::read_dir(dir) {
                 for entry in entries.flatten() {
                     let path = entry.path();

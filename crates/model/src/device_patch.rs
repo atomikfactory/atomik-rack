@@ -57,6 +57,7 @@ impl DeviceSnapshot {
             )],
             cables: Vec::new(),
             tracks: Vec::new(),
+            plain: Default::default(),
             assets: Default::default(),
         })
     }

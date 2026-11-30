@@ -514,6 +514,7 @@ fn shared(d: &Path) -> (PathBuf, ArchiveExtras) {
         credits: Some("Title: Night\nAuthor: Zoe\n".to_owned()),
         preview: Some(preview),
         stems: vec![a, b],
+        blobs: Vec::new(),
     };
     (d.join("song.atomikz"), extras)
 }
@@ -735,4 +736,109 @@ fn the_writer_refuses_bad_extras_and_a_cancel_leaves_no_file() {
     assert!(matches!(write(&good, &stop), Err(ArchiveError::Cancelled)));
     assert!(!target.exists());
     no_part_left(&d);
+}
+
+// ----------------------------------------------------------------------- plugin archives (Ara/)
+
+#[test]
+fn ara_entry_names_are_classified_by_shape() {
+    let ok = |name: &str| classify(name, &mut None);
+    assert_eq!(ok("song/Ara/"), Ok(Kind::Folder));
+    assert_eq!(
+        ok(&format!("song/Ara/{}.ara", hash(7))),
+        Ok(Kind::Blob(hash(7)))
+    );
+    for bad in [
+        "song/Ara/../x.ara".to_owned(),
+        "song/Ara/state.ara".to_owned(),
+        format!("song/Ara/{}.wav", hash(1)),
+        format!("song/Ara/{}.ARA", hash(1)),
+        format!("song/Ara/{}.ara.exe", hash(1)),
+        format!("song/Ara/sub/{}.ara", hash(1)),
+        format!("song/ara/{}.ara", hash(1)),
+        format!("song/Ara/{}.ara/", hash(1)),
+        format!("../Ara/{}.ara", hash(1)),
+        format!("song/Ara/{}.ara{}x", hash(1), char::from(92)),
+    ] {
+        assert!(
+            classify(&bad, &mut None).is_err(),
+            "{bad:?} must be refused"
+        );
+    }
+}
+
+#[test]
+fn a_hostile_or_malformed_ara_entry_is_refused_before_a_byte_is_written() {
+    let d = dir("ara-hostile");
+    for name in [
+        "song/Ara/../../evil.ara".to_owned(),
+        "song/Ara/nothex.ara".to_owned(),
+        format!("song/Ara/{}.bin", hash(1)),
+        format!("song/Ara/x/{}.ara", hash(1)),
+    ] {
+        let file = raw_file(&d, &[("song/song.atomik", b"{}"), (&name, b"x")]);
+        let out = d.join("out");
+        let e = unpack(&file, &out).unwrap_err();
+        assert!(matches!(e, ArchiveError::Unsafe(_)), "{name}: {e}");
+        assert!(!out.exists(), "{name}");
+        no_part_left(&d);
+    }
+}
+
+#[test]
+fn plugin_archives_round_trip_and_an_oversize_one_is_refused() {
+    let d = dir("ara-round");
+    let blob = d.join("state.bin");
+    fs::write(&blob, vec![7u8; 5000]).unwrap();
+    let archive = d.join("song.atomikz");
+    let extras = ArchiveExtras {
+        blobs: vec![(hash(5), blob.clone())],
+        ..ArchiveExtras::default()
+    };
+    let report = write_archive_with(
+        &archive,
+        "song",
+        (b"{}", &[]),
+        &extras,
+        &no_cancel(),
+        &AtomicU64::new(0),
+    )
+    .unwrap();
+    assert_eq!(report.extra_files, 1);
+    let out = d.join("unpacked");
+    unpack(&archive, &out).unwrap();
+    assert_eq!(
+        fs::read(out.join("Ara").join(format!("{}.ara", hash(5)))).unwrap(),
+        vec![7u8; 5000]
+    );
+    // The limits apply to the entry size.
+    let small = ArchiveLimits {
+        max_entry_bytes: 1000,
+        ..ArchiveLimits::default()
+    };
+    let out2 = d.join("small");
+    let e = extract_archive(&archive, &out2, &small, &no_cancel(), &AtomicU64::new(0)).unwrap_err();
+    assert!(matches!(e, ArchiveError::TooLarge(_)), "{e}");
+    assert!(!out2.exists());
+    // The writer refuses a bad or repeated archive id.
+    for blobs in [
+        vec![("nothex".to_owned(), blob.clone())],
+        vec![(hash(5), blob.clone()), (hash(5), blob.clone())],
+    ] {
+        let bad = ArchiveExtras {
+            blobs,
+            ..ArchiveExtras::default()
+        };
+        let e = write_archive_with(
+            &d.join("bad.atomikz"),
+            "song",
+            (b"{}", &[]),
+            &bad,
+            &no_cancel(),
+            &AtomicU64::new(0),
+        )
+        .unwrap_err();
+        assert!(matches!(e, ArchiveError::Unsafe(_)), "{e}");
+    }
+    assert!(!d.join("bad.atomikz").exists());
 }

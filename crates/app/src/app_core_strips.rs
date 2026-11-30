@@ -56,6 +56,7 @@ impl<S: EngineSink> AppCore<S> {
         };
         let devices = if sources.is_empty() {
             DeviceSnapshot {
+                plain: Default::default(),
                 devices: Vec::new(),
                 cables: Vec::new(),
                 tracks: Vec::new(),

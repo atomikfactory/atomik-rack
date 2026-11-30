@@ -442,6 +442,7 @@ impl<S: EngineSink> AppCore<S> {
         let span = file.clip.length;
         let clips = ClipSnapshot {
             entries: vec![ClipEntry {
+                plain: Default::default(),
                 device: track.clone(),
                 lane: LaneKind::Notes,
                 note_lane: lane,

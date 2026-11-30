@@ -217,6 +217,10 @@ pub struct AudioClipContent {
     /// Per-note pitch edits of the Vocal mode, sorted and disjoint, in asset frames (see
     /// [`crate::pitch_edit`]); empty for none. A clip with edits is always rendered.
     pub pitch_edits: Vec<crate::PitchEdit>,
+    /// The ARA edit the clip plays through (see [`crate::ara`]); `None` for a plain clip. Clips
+    /// that point at the same edit share it. What the clip plays is [`crate::RackDoc::playing_source`],
+    /// not always [`AudioClipContent::asset`].
+    pub ara: Option<crate::ara::AraEditId>,
 }
 
 impl AudioClipContent {
@@ -236,6 +240,7 @@ impl AudioClipContent {
             xfade: Some(FadeCurve::EqualPower),
             warp: WarpSettings::default(),
             pitch_edits: Vec::new(),
+            ara: None,
         }
     }
 

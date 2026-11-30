@@ -71,8 +71,14 @@ pub fn clips_to_text(s: &ClipSnapshot) -> String {
             let _ = write!(w, "\"param\": {}, ", json_str(p));
         }
         let _ = write!(w, "\"note_lane\": {}, \"clip\": ", e.note_lane);
+        // A clip with an ARA edit goes out as the plain clip it plays: the text is read in a
+        // project that has no edit.
+        let mut shown = e.clip.clone();
+        if let (ClipContent::Audio(_), Some(plain)) = (&shown.content, &e.plain) {
+            shown.content = ClipContent::Audio(plain.clone());
+        }
         let mut clip = String::new();
-        write_clip(&mut clip, &e.clip, "");
+        write_clip(&mut clip, &shown, "");
         w.push_str(clip.trim());
         w.push('}');
     }
@@ -147,6 +153,7 @@ pub fn clips_from_text(text: &str) -> Result<ClipSnapshot, ModelError> {
             lane,
             note_lane,
             clip,
+            plain: None,
         });
     }
     Ok(ClipSnapshot {
@@ -271,6 +278,15 @@ pub fn devices_to_text(s: &DeviceSnapshot, rate: u32, tempo: f64) -> String {
                 .chain(lane.take_groups.iter_mut().flat_map(|g| g.takes.iter_mut()))
             {
                 c.groove = None;
+                // The text is read in a project that has no ARA edit: the clip goes out plain.
+                if let ClipContent::Audio(a) = &mut c.content
+                    && a.ara.is_some()
+                {
+                    match s.plain.get(&c.id) {
+                        Some(p) => *a = p.clone(),
+                        None => a.ara = None,
+                    }
+                }
             }
         }
     }
@@ -298,6 +314,7 @@ pub fn devices_from_text(text: &str, registry: &Registry) -> Result<DeviceSnapsh
         devices: doc.devices,
         cables: doc.cables,
         tracks: doc.song.tracks.clone(),
+        plain: Default::default(),
         assets: doc.assets,
     })
 }

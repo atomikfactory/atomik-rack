@@ -112,6 +112,7 @@ fn audio_take(asset: &str) -> Clip {
         name: None,
         color: None,
         content: ClipContent::Audio(atomik_model::AudioClipContent {
+            ara: None,
             asset: asset.to_owned(),
             source_offset: 0,
             gain_db: 0.0,

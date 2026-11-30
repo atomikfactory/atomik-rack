@@ -220,7 +220,8 @@ impl<S: EngineSink> AppCore<S> {
                         continue;
                     };
                     let length = clip.loop_length.map_or(clip.length, |n| n.min(clip.length));
-                    let job = warp_job(&doc.song, doc.sample_rate, clip.start, length, a);
+                    let played = doc.playing_source(clip, a).played(a);
+                    let job = warp_job(&doc.song, doc.sample_rate, clip.start, length, &played);
                     if job.is_some_and(|j| pending(j.key())) {
                         out.push(clip.id);
                     }

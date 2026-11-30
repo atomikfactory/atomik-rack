@@ -88,6 +88,12 @@ pub(crate) enum Obj {
     KeyChange,
     Chord,
     SongScale,
+    Ara,
+    AraPlugin,
+    AraBlob,
+    AraSession,
+    AraEdit,
+    AraRender,
 }
 
 impl Obj {
@@ -162,7 +168,13 @@ impl Obj {
             | Obj::CurvePattern
             | Obj::CurveStep
             | Obj::DrumPattern
-            | Obj::DrumLane => &[],
+            | Obj::DrumLane
+            | Obj::Ara
+            | Obj::AraPlugin
+            | Obj::AraBlob
+            | Obj::AraSession
+            | Obj::AraEdit
+            | Obj::AraRender => &[],
         }
     }
 }
@@ -180,6 +192,11 @@ pub(crate) struct FieldSpec {
     pub(crate) required: bool,
     /// A reader older than `since` may drop the field with a warning (see the module docs).
     pub(crate) ignorable: bool,
+    /// An older reader cannot skip the field, but only a file that has it needs a newer reader:
+    /// [`compat_version`] does not count it, and the writer raises `"compat"` for a document that
+    /// uses it (see the module docs). A project that does not use the feature differs from the
+    /// file the older version wrote in the version line alone.
+    pub(crate) opt_in: bool,
 }
 
 /// `until` of a field that is still current.
@@ -193,6 +210,7 @@ const fn field(object: Obj, name: &'static str, since: u32) -> FieldSpec {
         until: NEVER,
         required: false,
         ignorable: false,
+        opt_in: false,
     }
 }
 
@@ -205,6 +223,12 @@ impl FieldSpec {
     /// Marks the field as droppable by an older reader.
     const fn ignorable(mut self) -> Self {
         self.ignorable = true;
+        self
+    }
+
+    /// Marks the field as one that only a document using it needs a newer reader for.
+    const fn opt_in(mut self) -> Self {
+        self.opt_in = true;
         self
     }
 
@@ -251,6 +275,7 @@ pub(crate) static SPECS: &[FieldSpec] = &[
     field(Root, "spectrum_curves", 45).ignorable(),
     field(Root, "headphone", 45).ignorable(),
     field(Root, "assets", 3),
+    field(Root, "ara", 47).opt_in(),
     field(Root, "song", 1).req(),
     // A device (the fields shared with the patch format come first).
     field(Device, "id", 1),
@@ -566,6 +591,7 @@ pub(crate) static SPECS: &[FieldSpec] = &[
     field(Audio, "xfade", 23),
     field(Audio, "warp", 24),
     field(Audio, "pitch_edits", 45).ignorable(),
+    field(Audio, "ara", 47).opt_in(),
     field(Warp, "mode", 1).req(),
     field(Warp, "bpm", 1).req(),
     field(Warp, "enabled", 1),
@@ -574,6 +600,32 @@ pub(crate) static SPECS: &[FieldSpec] = &[
     field(Warp, "keep_formants", 45).ignorable(),
     field(Warp, "formant", 45).ignorable(),
     field(Warp, "link_stereo", 45).ignorable(),
+    field(Ara, "next_edit", 47).opt_in().req(),
+    field(Ara, "sessions", 47).opt_in().req(),
+    field(Ara, "edits", 47).opt_in().req(),
+    field(AraSession, "plugin", 47).opt_in().req(),
+    field(AraSession, "name", 47).opt_in().req(),
+    field(AraSession, "vendor", 47).opt_in().req(),
+    field(AraSession, "version", 47).opt_in().req(),
+    field(AraSession, "url", 47).opt_in().req(),
+    field(AraSession, "archive_id", 47).opt_in().req(),
+    field(AraSession, "archive", 47).opt_in(),
+    field(AraSession, "view_state", 47).opt_in(),
+    field(AraPlugin, "format", 47).opt_in().req(),
+    field(AraPlugin, "id", 47).opt_in().req(),
+    field(AraBlob, "hash", 47).opt_in().req(),
+    field(AraBlob, "bytes", 47).opt_in().req(),
+    field(AraEdit, "id", 47).opt_in().req(),
+    field(AraEdit, "plugin", 47).opt_in().req(),
+    field(AraEdit, "asset", 47).opt_in().req(),
+    field(AraEdit, "source", 47).opt_in().req(),
+    field(AraEdit, "name", 47).opt_in(),
+    field(AraEdit, "gen", 47).opt_in().req(),
+    field(AraEdit, "render", 47).opt_in(),
+    field(AraRender, "asset", 47).opt_in().req(),
+    field(AraRender, "start", 47).opt_in().req(),
+    field(AraRender, "frames", 47).opt_in().req(),
+    field(AraRender, "gen", 47).opt_in().req(),
 ];
 
 /// The names of an object's fields at `version`, and the ones a file must have, in table order.
@@ -651,7 +703,7 @@ pub(crate) fn current<'v>(
 pub(crate) fn compat_version(specs: &[FieldSpec], version: u32) -> u32 {
     let added = specs
         .iter()
-        .filter(|s| s.since <= version && !s.ignorable)
+        .filter(|s| s.since <= version && !s.ignorable && !s.opt_in)
         .map(|s| s.since);
     let removed = specs.iter().filter(|s| s.until <= version).map(|s| s.until);
     let breaking = BREAKING_VERSIONS.iter().copied().filter(|v| *v <= version);

@@ -76,6 +76,7 @@ impl Command {
             Command::SetInsertsFolded(_) => "Fold Inserts",
             Command::SetSpectrumCurves(_) => "Set Spectrum Curve",
             Command::Video(c) => crate::video::label(c),
+            Command::Ara(c) => crate::ara_cmd::label(c),
             Command::ConvertSampleRate { .. } => "Convert Sample Rate",
             Command::Console(c) => console_label(c),
             Command::Container(c) => container_label(c),

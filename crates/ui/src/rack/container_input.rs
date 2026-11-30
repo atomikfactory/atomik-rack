@@ -308,6 +308,7 @@ impl RackView {
             camera: None,
             folded_inserts: Vec::new(),
             spectrum_curves: Vec::new(),
+            ara: Default::default(),
         }))
     }
 

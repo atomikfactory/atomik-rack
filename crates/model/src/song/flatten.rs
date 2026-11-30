@@ -69,6 +69,7 @@ use super::{
     Song, Track, TrackGroove,
 };
 use crate::DeviceKey;
+use crate::ara::AraDoc;
 use crate::controller::{ControllerKind, value_at as lane_value_at};
 use crate::warp::{WarpJob, warp_job};
 use std::collections::BTreeMap;
@@ -845,7 +846,12 @@ pub fn crossfades(lane: &Lane) -> Vec<Crossfade> {
 ///   repetition is cut by a later clip like any span: it gives several regions. A looped clip
 ///   crossfades with the clip before it only when the whole overlap lies inside its first
 ///   repetition, and a looped clip never fades out under a later clip's crossfade (hard cut).
-pub fn flatten_audio(track: &Track, song: &Song, sample_rate: u32) -> Vec<AudioRegion> {
+pub fn flatten_audio(
+    track: &Track,
+    song: &Song,
+    sample_rate: u32,
+    ara: &AraDoc,
+) -> Vec<AudioRegion> {
     if !effective_tracks(song)
         .iter()
         .any(|t| t.device == track.device)
@@ -863,17 +869,21 @@ pub fn flatten_audio(track: &Track, song: &Song, sample_rate: u32) -> Vec<AudioR
     let mut out = Vec::new();
     // The region of `clip` over the song frames `[start, end)`, `start` at or after the start of
     // `pass`, the ticks `(start, end)` of the clip or of the repetition the region lies in.
-    let region = |audio: &AudioClipContent, pass: (i64, i64), start: u64, end: u64| {
+    let region = |clip: &Clip, audio: &AudioClipContent, pass: (i64, i64), start: u64, end: u64| {
+        // What the clip plays: its own asset, or the saved render of its ARA edit.
+        let played = ara
+            .playing_source(song, sample_rate, clip, audio)
+            .played(audio);
         let clip_start = map.song_frame(pass.0, sr);
         let clip_frames = map.song_frame(pass.1, sr) - clip_start;
         let clip_pos = start - clip_start;
         let source_offset = if audio.reverse {
-            audio.source_offset + clip_frames.saturating_sub(1 + clip_pos)
+            played.source_offset + clip_frames.saturating_sub(1 + clip_pos)
         } else {
-            audio.source_offset + clip_pos
+            played.source_offset + clip_pos
         };
         AudioRegion {
-            asset: audio.asset.clone(),
+            asset: played.asset.clone(),
             song_start_frame: start,
             source_offset,
             frames: end - start,
@@ -889,7 +899,7 @@ pub fn flatten_audio(track: &Track, song: &Song, sample_rate: u32) -> Vec<AudioR
             x_in: 0,
             x_out: 0,
             x_curve: FadeCurve::EqualPower,
-            warp: warp_job(song, sample_rate, pass.0, pass.1 - pass.0, audio).map(Arc::new),
+            warp: warp_job(song, sample_rate, pass.0, pass.1 - pass.0, &played).map(Arc::new),
         }
     };
     let zones = crossfades(lane);
@@ -903,7 +913,7 @@ pub fn flatten_audio(track: &Track, song: &Song, sample_rate: u32) -> Vec<AudioR
             if end <= start {
                 continue;
             }
-            let mut here = region(audio, pass, start, end);
+            let mut here = region(clip, audio, pass, start, end);
             if let Some(x) = zones.iter().find(|x| x.later == id && x.start == s) {
                 let prev = by_id[&x.earlier];
                 if let ClipContent::Audio(prev_audio) = &prev.content {
@@ -911,7 +921,7 @@ pub fn flatten_audio(track: &Track, song: &Song, sample_rate: u32) -> Vec<AudioR
                     if zone_end > start {
                         let z = zone_end - start;
                         let mut tail =
-                            region(prev_audio, (prev.start, prev.end()), start, zone_end);
+                            region(prev, prev_audio, (prev.start, prev.end()), start, zone_end);
                         tail.x_out = z;
                         tail.x_curve = x.curve;
                         here.x_in = z;

@@ -8,6 +8,12 @@ may break APIs and the patch and project formats.
 
 ## [Unreleased]
 
+### Changed
+- **Project format 47.** A project saved by this version says version 47. It opens in 0.5.0-rc.4 (format 46) exactly as
+  before unless it uses ARA edits, which are stored in a new root field that older versions do not read: they refuse
+  such a file with "unsupported version 47" instead of dropping the edits. A project without ARA edits differs from its
+  version 46 file in the version line alone, and every older project opens and plays as before.
+
 ## [0.5.0-rc.4] - 2026-11-29
 
 ### Added
