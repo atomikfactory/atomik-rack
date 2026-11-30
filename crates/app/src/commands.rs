@@ -16,10 +16,10 @@ use atomik_model::{FadeCurve, ThinLevel, WarpMode};
 use atomik_ui::arrangement::{AudioMenu, HeightPreset, LaneMenu, OrgMenu};
 use atomik_ui::big_meter::MeterMode;
 use atomik_ui::keymap::{
-    APP_ZOOM_ARGS, EXPORT_FOR_ARGS, INPUT_CHANNEL_ARGS, Keymap, MAP_COMMAND_ARGS, MORPH_TIME_ARGS,
-    OUTPUT_CHANNEL_ARGS, PRACTICE_COUNT_IN_ARGS, PRACTICE_SPEED_ARGS, RATE_ARGS, RECENT_ARGS,
-    REFERENCE_BAND_ARGS, REFERENCE_CUE_ARGS, REFERENCE_SELECT_ARGS, REFERENCE_SOLO_ARGS, SONG_ARGS,
-    TEMPLATE_ARGS,
+    APP_ZOOM_ARGS, ARA_EDIT_ARGS, EXPORT_FOR_ARGS, INPUT_CHANNEL_ARGS, Keymap, MAP_COMMAND_ARGS,
+    MORPH_TIME_ARGS, OUTPUT_CHANNEL_ARGS, PRACTICE_COUNT_IN_ARGS, PRACTICE_SPEED_ARGS, RATE_ARGS,
+    RECENT_ARGS, REFERENCE_BAND_ARGS, REFERENCE_CUE_ARGS, REFERENCE_SELECT_ARGS,
+    REFERENCE_SOLO_ARGS, SONG_ARGS, TEMPLATE_ARGS,
 };
 use atomik_ui::{CableVisibility, Flip, ThemeChoice, TrainerValue, TransportAction};
 use std::borrow::Cow;
@@ -722,6 +722,23 @@ pub enum AppCommand {
     /// Edit ▸ Reverse Audio: the selected audio clips play backwards (forwards again when they
     /// all do).
     AudioReverse,
+    /// Audio ▸ Edit with ARA Plugin: the selected audio clips get an ARA edit made by
+    /// the plugin at this place of the list of installed ARA plugins (sorted by name, 0 the
+    /// first), and its editor opens.
+    AraEdit(usize),
+    /// Audio ▸ Open ARA Editor: the editor of the edit the selected clip points at.
+    AraOpen,
+    /// Audio ▸ Detach ARA Edit (Keep the Sound): the selected clips become plain
+    /// clips on the audio the plugin made.
+    AraRemoveKeep,
+    /// Audio ▸ Detach ARA Edit (Restore the Original): the selected clips play their
+    /// own file again.
+    AraRemove,
+    /// Audio ▸ Make ARA Edit Unique: the selected clips get an edit of their own.
+    AraMakeUnique,
+    /// Audio ▸ Reload ARA Plugin: starts the plugin of the selected clips again
+    /// after it failed or crashed.
+    AraReload,
     /// Edit ▸ Insert Bars at Locators: opens the loop range's length of empty time at the left
     /// locator, moving everything after it (one undo step).
     InsertBars,
@@ -1352,6 +1369,12 @@ impl AppCommand {
             AppCommand::FoldLanes(false) => ("sequencer.fold_lanes", Some("unfold")),
             AppCommand::TrackHeight(p) => ("sequencer.track_height", Some(p.arg())),
             AppCommand::AudioReverse => ("sequencer.audio_reverse", None),
+            AppCommand::AraEdit(i) => ("sequencer.ara_edit", Some(ARA_EDIT_ARGS.get(*i)?)),
+            AppCommand::AraOpen => ("sequencer.ara_open", None),
+            AppCommand::AraRemoveKeep => ("sequencer.ara_remove_keep", None),
+            AppCommand::AraRemove => ("sequencer.ara_remove", None),
+            AppCommand::AraMakeUnique => ("sequencer.ara_make_unique", None),
+            AppCommand::AraReload => ("sequencer.ara_reload", None),
             AppCommand::InsertBars => ("sequencer.insert_bars", None),
             AppCommand::RemoveBars => ("sequencer.remove_bars", None),
             AppCommand::ReverseClipsDefault => ("sequencer.reverse_clips", Some("default")),
@@ -1876,6 +1899,15 @@ impl AppCommand {
                 return HeightPreset::from_arg(arg).map(AppCommand::TrackHeight);
             }
             ("sequencer.audio_reverse", None) => AppCommand::AudioReverse,
+            ("sequencer.ara_edit", None) => AppCommand::AraEdit(0),
+            ("sequencer.ara_edit", Some(a)) => {
+                AppCommand::AraEdit(ARA_EDIT_ARGS.iter().position(|x| *x == a)?)
+            }
+            ("sequencer.ara_open", None) => AppCommand::AraOpen,
+            ("sequencer.ara_remove_keep", None) => AppCommand::AraRemoveKeep,
+            ("sequencer.ara_remove", None) => AppCommand::AraRemove,
+            ("sequencer.ara_make_unique", None) => AppCommand::AraMakeUnique,
+            ("sequencer.ara_reload", None) => AppCommand::AraReload,
             ("sequencer.insert_bars", None) => AppCommand::InsertBars,
             ("sequencer.remove_bars", None) => AppCommand::RemoveBars,
             ("sequencer.reverse_clips", None | Some("default")) => AppCommand::ReverseClipsDefault,
@@ -2963,6 +2995,9 @@ pub struct SongList<'a> {
     /// name (at most [`MAX_NAMED_VCAS`] are listed), for the Mixer menu's Route Folder to Bus
     /// submenu.
     pub buses: &'a [(u32, String)],
+    /// The installed ARA plugins the Edit with ARA Plugin submenu lists, by name (at most
+    /// [`ARA_EDIT_ARGS`]'s length are listed). Empty leaves a dimmed item.
+    pub ara_plugins: &'a [String],
     /// The export presets of the File menu's Export for submenu: the label of each and whether it
     /// can be used now (a preset that needs FFmpeg cannot without it); at most
     /// [`EXPORT_FOR_ARGS`]'s length are listed. Empty lists the built-in presets.
@@ -4848,6 +4883,29 @@ fn menus_in_english(
                     AppCommand::AudioToNotes,
                     state.audio.can_edit,
                 ),
+                MenuEntry::Separator,
+                ara_edit_entry(state, songs.ara_plugins),
+                enabled("Open ARA Editor", AppCommand::AraOpen, state.audio.ara_clip),
+                enabled(
+                    "Detach ARA Edit (Keep the Sound)",
+                    AppCommand::AraRemoveKeep,
+                    state.audio.ara_clip,
+                ),
+                enabled(
+                    "Detach ARA Edit (Restore the Original)",
+                    AppCommand::AraRemove,
+                    state.audio.ara_clip,
+                ),
+                enabled(
+                    "Make ARA Edit Unique",
+                    AppCommand::AraMakeUnique,
+                    state.audio.ara_clip,
+                ),
+                enabled(
+                    "Reload ARA Plugin",
+                    AppCommand::AraReload,
+                    state.audio.ara_clip,
+                ),
             ],
         },
         // The playback and recording settings, gathered: each entry is the command it already
@@ -4999,6 +5057,37 @@ fn menus_in_english(
     name_vca_items(&mut menus, state, songs.vcas);
     name_bus_items(&mut menus, state, songs.buses);
     menus
+}
+
+/// The Edit with ARA Plugin entry of the Audio menu: a row per installed ARA plugin, or
+/// one dimmed item when there is none (an audio clip must be selected for a row to work).
+fn ara_edit_entry(state: &MenuState, plugins: &[String]) -> MenuEntry {
+    if plugins.is_empty() {
+        return MenuEntry::Item(MenuItem {
+            label: Cow::Borrowed("Edit with ARA Plugin"),
+            command: AppCommand::AraEdit(0),
+            shortcut: None,
+            checked: None,
+            enabled: false,
+        });
+    }
+    MenuEntry::Submenu(Submenu {
+        label: "Edit with ARA Plugin",
+        entries: plugins
+            .iter()
+            .take(ARA_EDIT_ARGS.len())
+            .enumerate()
+            .map(|(i, name)| {
+                MenuEntry::Item(MenuItem {
+                    label: Cow::Owned(name.clone()),
+                    command: AppCommand::AraEdit(i),
+                    shortcut: None,
+                    checked: None,
+                    enabled: state.audio.can_edit,
+                })
+            })
+            .collect(),
+    })
 }
 
 /// The Mixer menu's Route Folder to Bus submenu (in Groups and VCAs), with a row per output bus,
@@ -5601,6 +5690,14 @@ mod tests {
         for step in [GainStep::Up, GainStep::Down, GainStep::Reset] {
             v.push(AppCommand::AudioGain(step));
         }
+        for i in [0, 1, ARA_EDIT_ARGS.len() - 1] {
+            v.push(AppCommand::AraEdit(i));
+        }
+        v.push(AppCommand::AraOpen);
+        v.push(AppCommand::AraRemoveKeep);
+        v.push(AppCommand::AraRemove);
+        v.push(AppCommand::AraMakeUnique);
+        v.push(AppCommand::AraReload);
         for mode in WarpMode::ALL {
             v.push(AppCommand::AudioWarpMode(mode));
         }
@@ -5778,6 +5875,7 @@ mod tests {
             current: 0,
             vcas: &[],
             buses: &[],
+            ara_plugins: &[],
             presets: &[],
         };
         let model = menus_with_songs(&state(), &keymap, &recent, &templates, &list);
@@ -6154,6 +6252,7 @@ mod tests {
             current: 1,
             vcas: &[],
             buses: &[],
+            ara_plugins: &[],
             presets: &[],
         };
         let m = menus_with_songs(&state(), &legacy(Os::Windows), &[], &[], &songs);
@@ -6188,6 +6287,7 @@ mod tests {
             current: 0,
             vcas: &[],
             buses: &[],
+            ara_plugins: &[],
             presets: &[],
         };
         let m = menus_with_songs(&state(), &legacy(Os::Windows), &[], &[], &songs);

@@ -22,7 +22,7 @@ use atomik_ui::{
 use support::container::check;
 use support::*;
 
-const BOUNDS: Rect = Rect::new(0.0, 0.0, 760.0, 600.0);
+const BOUNDS: Rect = Rect::new(0.0, 0.0, 760.0, 640.0);
 
 fn plugin_row(id: &str, name: &str, status: PluginEntryStatus) -> SettingsPluginRow {
     SettingsPluginRow {
@@ -76,6 +76,7 @@ fn on_data() -> PluginSettingsData {
         process: PluginProcessMode::PerPlugin,
         editor_home: PluginEditorHome::OwnWindow,
         docking_available: true,
+        ara_transport: true,
     }
 }
 

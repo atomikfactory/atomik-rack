@@ -724,6 +724,36 @@ plugins on, the scan folders and the sandbox stay in Audio > Plugins.
   `plugins_user.json` beside the settings file, so they stay with a plugin that moved to another folder. A missing or
   damaged file reads as empty.
 
+## ARA plugins
+
+ARA (Audio Random Access) is a way for a plugin to work on the audio of your clips: it reads the clip's audio, keeps
+its own edit of it and gives back the edited sound. Atomik supports it for VST3 plugins, which run in the sandbox like
+any other plugin. A plugin that has an ARA side reads `VST3 ARA` in the device browser and in the Plugin Manager.
+
+- **Edit a clip.** Select one or more audio clips, then choose Audio > Edit with ARA Plugin and the plugin
+  (the same list is in the right-click menu of a clip). Clips that play one file share one edit, each as a region of
+  it. The plugin's editor opens with the clips selected: what you select in the arrangement is what the plugin sees
+  as its selection. The audio must be at the project's sample rate, a clip with pitch edits cannot be edited, and one
+  clip belongs to one ARA plugin; the message says which is the case.
+- **The sound.** The plugin's sound is rendered ahead of time and the clip plays that render instead of its file. Gain,
+  fades, the envelope, crossfades, reverse, looping and warp apply to it after, as to any file, and the waveform shows
+  what is played. While a render is being made the clip shows CALC and plays the render so far.
+- **Saved in the project.** The renders are kept in the project as ordinary audio, and the plugin's own data beside
+  them, so the project plays and bounces without the plugin. A plugin that is not installed shows MISSING and the
+  clips play their saved renders. A save waits for the renders that are still being made, in the background: a notice
+  shows how far they are, and SAVE NOW saves with the renders as they are (the ones not done are saved as out of date
+  and are made again when the project opens).
+- **What the chips say.** An audio clip edited by an ARA plugin carries a small ARA marker. OUT OF DATE means the clip
+  plays an earlier render; MISSING that the plugin is not installed or is turned off; FAILED that it could not follow
+  the song; CRASHED that its process ended (the clips play their last renders); NOT RESPONDING that it is alive and
+  does not answer. Point at a chip for the plugin's name and the reason it gave.
+- **More commands.** Open ARA Editor opens the editor of the selected clip's edit. Detach ARA Edit (Keep the Sound)
+  turns the clips into plain clips on the sound the plugin made; Detach ARA Edit (Restore the Original) makes them
+  play their own file again. Make ARA Edit Unique gives clips that share an edit an edit each. Reload ARA Plugin starts
+  a plugin again after it failed or crashed. Each is one undo step; the last four are in the same menus.
+- **The transport.** A plugin can ask to start, stop and move the playhead and to set the loop. Audio > Plugins has the
+  switch ARA plugins may control the transport (on by default).
+
 ## Windows
 
 The rack and the mixer can leave the main window (View > Panels > Detach Rack and Detach Mixer, or by closing their

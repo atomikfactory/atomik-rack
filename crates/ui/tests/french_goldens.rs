@@ -637,6 +637,7 @@ fn the_plugin_manager_with_its_process_column_and_a_quarantine_reason_in_french(
         name: name.to_owned(),
         vendor: "Vendor 1".to_owned(),
         format: PluginFormat::Clap,
+        ara: false,
         category: "Effect".to_owned(),
         status,
         process,

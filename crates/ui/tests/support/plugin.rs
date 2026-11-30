@@ -201,6 +201,7 @@ pub fn entry(p: PluginRef, layout: PluginLayout, status: PluginEntryStatus) -> P
         path: Some("C:/Plugins/test.clap".into()),
         layout: layout.into(),
         marks: Default::default(),
+        ara: false,
     }
 }
 

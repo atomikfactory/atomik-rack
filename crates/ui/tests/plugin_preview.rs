@@ -149,6 +149,7 @@ fn preview_settings_and_banner() {
         process: Default::default(),
         editor_home: Default::default(),
         docking_available: true,
+        ara_transport: true,
     };
     let bounds = Rect::new(0.0, 0.0, 760.0, 520.0);
     let (pw, ph) = (

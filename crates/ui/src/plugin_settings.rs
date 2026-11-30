@@ -31,6 +31,8 @@
 //! * **Process.** The check under the header (always shown) emits
 //!   [`PluginSettingsAction::SetSandbox`]; the note under it says the change applies at the next
 //!   start.
+//! * **ARA.** The check under the editors row emits [`PluginSettingsAction::SetAraTransport`]:
+//!   whether an ARA plugin may start, stop and move the transport and set the loop.
 //! * **Scanning.** `SCAN`, `FULL RESCAN` and `RESCAN FAILED` emit [`PluginSettingsAction::Scan`]
 //!   with the matching [`crate::plugin_data::PluginRescan`]; while a scan runs they are dim and
 //!   the progress bar and `CANCEL` show. The timeout steps by 5 s (Shift: 30 s) within 5 to 300.
@@ -73,6 +75,7 @@ enum Item {
     Header,
     Sandbox,
     Editors,
+    AraTransport,
     OffHint,
     NoScanner,
     ScanSummary,
@@ -100,7 +103,7 @@ impl Item {
     fn height(self) -> f64 {
         match self {
             Item::Header => HEADER_H,
-            Item::Sandbox | Item::Editors => SANDBOX_H,
+            Item::Sandbox | Item::Editors | Item::AraTransport => SANDBOX_H,
             Item::OffHint | Item::NoScanner | Item::ScanSummary => HINT_H,
             Item::Heading(_) => HEADING_H,
             Item::Folder(_) => FOLDER_H,
@@ -213,6 +216,7 @@ impl PluginSettingsView {
         let mut items = vec![Item::Header];
         items.push(Item::Sandbox);
         items.push(Item::Editors);
+        items.push(Item::AraTransport);
         if !d.enabled {
             items.push(Item::OffHint);
         } else {
@@ -370,6 +374,12 @@ impl PluginSettingsView {
         Some(Rect::new(r.x0 + 2.0, r.y0 + 4.0, r.x0 + 16.0, r.y0 + 18.0))
     }
 
+    /// The check of the ARA transport row.
+    pub fn ara_transport_rect(&self) -> Option<Rect> {
+        let (_, r) = self.find(Item::AraTransport)?;
+        Some(Rect::new(r.x0 + 2.0, r.y0 + 4.0, r.x0 + 16.0, r.y0 + 18.0))
+    }
+
     /// The button, at the right of the separate-process row, that steps through how plugins
     /// share processes.
     pub fn process_button_rect(&self) -> Option<Rect> {
@@ -444,6 +454,12 @@ impl PluginSettingsView {
             }
         }
         let fixed = [
+            (
+                Item::AraTransport,
+                self.ara_transport_rect(),
+                "Let a plugin that edits audio start, stop and move the playhead and set the loop",
+                "modal.plugin_settings.ara_transport",
+            ),
             (
                 Item::Sandbox,
                 self.sandbox_toggle_rect(),
@@ -607,6 +623,16 @@ impl PluginSettingsView {
             Self::emit(
                 out,
                 PluginSettingsAction::SetProcessMode(self.data.process.next()),
+            );
+            return;
+        }
+        if self
+            .ara_transport_rect()
+            .is_some_and(|r| r.inflate(4.0, 4.0).contains(pos))
+        {
+            Self::emit(
+                out,
+                PluginSettingsAction::SetAraTransport(!self.data.ara_transport),
             );
             return;
         }
@@ -779,6 +805,40 @@ impl PluginSettingsView {
                     &fit_label(
                         &format!("{now}. Applies after restarting Atomik"),
                         r.width() - 226.0,
+                        9.0,
+                    ),
+                    r.x0 + 26.0,
+                    r.y0 + 30.0,
+                    9.0,
+                    t.text_muted,
+                    Align::Start,
+                );
+            }
+            Item::AraTransport => {
+                if let Some(tg) = self.ara_transport_rect() {
+                    c.stroke_with(RoundedRect::from_rect(tg, 2.0), 1.0, t.text_muted);
+                    if d.ara_transport {
+                        c.fill_with(RoundedRect::from_rect(tg.inset(-3.0), 1.0), accent);
+                    }
+                }
+                label(
+                    c,
+                    &fit_label(
+                        "ARA plugins may control the transport",
+                        r.width() - 40.0,
+                        10.0,
+                    ),
+                    r.x0 + 26.0,
+                    r.y0 + 15.0,
+                    10.0,
+                    t.text,
+                    Align::Start,
+                );
+                label(
+                    c,
+                    &fit_label(
+                        "A plugin that edits audio can start, stop and move the playhead and set the loop",
+                        r.width() - 40.0,
                         9.0,
                     ),
                     r.x0 + 26.0,

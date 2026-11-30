@@ -610,6 +610,13 @@ Audio
     Transposer : réinitialiser
   ---
   Audio vers notes…
+  ---
+  Éditer avec un plugin ARA
+  Ouvrir l'éditeur ARA
+  Détacher l'édition ARA (garder le son)
+  Détacher l'édition ARA (rétablir l'original)
+  Rendre l'édition ARA unique
+  Recharger le plugin ARA
 Options
   Clic [C]
   Décompte [Ctrl+P]

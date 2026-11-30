@@ -39,7 +39,9 @@ use crate::canvas::{Align, Canvas, CanvasExt};
 use crate::event::{Key, PointerButton, UiEvent};
 use crate::paint::fit_label;
 use crate::pick_list::{PAD as LIST_PAD, PickList, ROW_HEIGHT};
-use crate::plugin_data::{PluginEntryStatus, PluginProcessChoice, ScanProgressInfo, format_badge};
+use crate::plugin_data::{
+    PluginEntryStatus, PluginProcessChoice, ScanProgressInfo, badge_with_ara, format_badge,
+};
 use crate::seq_paint::{self as sp, SeqTheme};
 use crate::text_field::{FieldColors, TextField};
 use crate::theme::{Theme, mix};
@@ -75,6 +77,8 @@ pub struct PluginManagerRow {
     pub vendor: String,
     /// VST3 or CLAP.
     pub format: PluginFormat,
+    /// The plugin has an ARA side (the Format column adds ARA).
+    pub ara: bool,
     /// What the plugin says it is (instrument, effect, note effect).
     pub category: String,
     /// Usable, or why not.
@@ -1624,7 +1628,7 @@ impl PluginManagerView {
                     }
                     Column::Name => row.name.clone(),
                     Column::Vendor => row.vendor.clone(),
-                    Column::Format => format_badge(row.format).to_owned(),
+                    Column::Format => badge_with_ara(row.format, row.ara),
                     Column::Category => row.category.clone(),
                     Column::Status => {
                         sp::label(

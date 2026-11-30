@@ -610,6 +610,13 @@ Audio
     Transpose: Reset
   ---
   Audio to Notes…
+  ---
+  Edit with ARA Plugin
+  Open ARA Editor
+  Detach ARA Edit (Keep the Sound)
+  Detach ARA Edit (Restore the Original)
+  Make ARA Edit Unique
+  Reload ARA Plugin
 Options
   Click
   Pre-count

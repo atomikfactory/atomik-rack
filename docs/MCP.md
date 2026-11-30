@@ -400,6 +400,36 @@ For a change to a tab reader or writer, the Tab Editor, the practice tools or th
 
 The whole path of step 1 to 4 is the automated test `crates/mcp/tests/session_tab.rs`; the readers' limits are `crates/tab/tests/` (`gp_robust.rs`, `musicxml_robust.rs`), and the technique-to-sound contract is `crates/app/src/app_core_tab_sound_tests.rs`. Reading real files from other programs is a hand check: the tests only read files this program wrote.
 
+### Recipe: edit a clip with an ARA plugin
+
+For a change to ARA support (the guide for users is the ARA plugins section of the manual). A headless session loads no
+plugin, so it can check the commands and the refusals; a real edit needs a session of the app, or the automated tests.
+
+1. `list_plugins` shows each scanned plugin with `ara` true or false (the scan cache is the app's; scan with the app
+   first). The in-repo test plugin is built with `cargo build -p atomik-test-vst3-ara` and found by the scanner like
+   any VST3 plugin.
+2. `session_open` a project with audio clips and `session_commands` with `menu` `audio`: the six ARA commands
+   (`sequencer.ara_edit`, `ara_open`, `ara_remove_keep`, `ara_remove`, `ara_make_unique`, `ara_reload`) are listed, and
+   disabled until an audio clip (and for the last five, an ARA clip) is selected. `sequencer.ara_edit` takes the place
+   of the plugin in the list the Edit with ARA Plugin submenu shows (`0` the first; the list is the plugins that
+   `list_plugins` marks `ara`, by name, without the disabled and quarantined ones); with none installed the command is
+   disabled and `session_command` says so with its label.
+3. In a session that has the plugin: select the clip with `session_pointer`, then `session_command` `sequencer.ara_edit`
+   with `arg` `0`. `session_status` shows the clip with its ARA edit; `session_texts` finds the `ARA` marker on the clip
+   and, while a render is made, `CALC`; the state chips are `OUT OF DATE`, `MISSING`, `FAILED`, `CRASHED` and
+   `NOT RESPONDING`. Two clips of one file make one edit and two regions.
+4. Make an edit in the plugin's window (hand check), then `session_bounce` while the clip shows no `CALC`: the sound is
+   the render. `session_save`, then `bounce` the saved project (a stateless tool, no plugin involved): the two bounces
+   are `bit_identical`, which proves the project plays without the plugin. Save while a render is calculating: the
+   notice with SAVE NOW is in `session_texts`.
+5. `sequencer.ara_remove_keep` and `sequencer.ara_remove` each undo with `edit.undo` in one step; a `session_bounce`
+   after Keep the Sound is `bit_identical` to the one before, after Restore the Original it is the unedited sound.
+
+The rules are checked in `crates/app/src/app_core_ara_commands_tests.rs`, `app_core_ara_tests.rs` and
+`app_core_ara_editor_tests.rs` (the plugin is the in-repo test plugin, in this process), the chips in
+`crates/ui/tests/ara_chips.rs`, and the commands' refusals in `crates/mcp/tests/session.rs`. A real third-party ARA
+plugin is a hand check.
+
 ## Limits and notes
 
 - **No live audio.** The session opens no stream, so Play moves nothing audible and the engine telemetry of a live run (xruns, meters under load) is not available. The bounce is the sound check; the live twins are covered by the `app_core_*_tests`.

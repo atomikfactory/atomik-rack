@@ -24,6 +24,7 @@ fn model_in(lang: Lang) -> Vec<Menu> {
             current: 0,
             vcas: &vcas,
             buses: &buses,
+            ara_plugins: &[],
             presets: &[],
         };
         menus_with_songs(&state(), &keymap, &recent, &templates, &list)
