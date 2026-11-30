@@ -7,6 +7,7 @@
 //! [`run`] is the whole program; the `atomik-plugin-host` binary and `atomik --plugin-host`
 //! both call it. The contract is `not-for-git/plan/sandbox/03-interfaces.md`, section D.
 
+mod ara;
 mod args;
 mod audio;
 mod builtin;
