@@ -8,7 +8,10 @@
 //!   called with [`PluginIo`], a format-neutral view of one 64-frame block.
 //! * [`NullBackend`] is an in-repo implementation for tests: it needs no plugin file.
 
-use crate::ara::{AraFactoryHandle, AraInfo, AraRegionRef, AraRoles, InstantiateOptions};
+use crate::ara::{
+    AraFactoryHandle, AraInfo, AraRegionRef, AraRoles, AraSelection, AraSequenceRef,
+    InstantiateOptions,
+};
 use crate::scan::ScanEvent;
 use crate::slot::HostMessenger;
 use crate::soft::{SoftAnswer, SoftBudget};
@@ -487,6 +490,30 @@ pub trait PluginInstance {
     /// The instance has no playback renderer role, is active, or the plugin failed.
     fn ara_set_playback_regions(&mut self, regions: &[AraRegionRef]) -> Result<(), BackendError> {
         let _ = regions;
+        Err(BackendError::Unsupported(
+            "the instance is not bound to an ARA document".to_string(),
+        ))
+    }
+    /// Editor renderer: tells the instance which region sequences it may preview (the ones it
+    /// holds and are not in `sequences` are let go, the others are added). Sequences only: the
+    /// interface asks a host not to mix region calls and sequence calls on one editor renderer.
+    /// Allowed at any time, active or not. The default refuses.
+    ///
+    /// # Errors
+    /// The instance has no editor renderer role, or the plugin failed.
+    fn ara_set_editor_scope(&mut self, sequences: &[AraSequenceRef]) -> Result<(), BackendError> {
+        let _ = sequences;
+        Err(BackendError::Unsupported(
+            "the instance is not bound to an ARA document".to_string(),
+        ))
+    }
+    /// Editor view: tells the instance what the host has selected. Each call replaces the
+    /// selection; an empty one is valid. The default refuses.
+    ///
+    /// # Errors
+    /// The instance has no editor view role, or the plugin failed.
+    fn ara_select(&mut self, selection: &AraSelection) -> Result<(), BackendError> {
+        let _ = selection;
         Err(BackendError::Unsupported(
             "the instance is not bound to an ARA document".to_string(),
         ))

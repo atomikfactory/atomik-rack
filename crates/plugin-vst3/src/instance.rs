@@ -33,9 +33,9 @@ use crate::util::utf16_text;
 use crate::values;
 use atomik_device_sdk::{LayoutChange, PluginLayout, PluginStateBlob, RunMode};
 use atomik_plugin_host::{
-    ActivateConfig, AraBinding, AraRegionRef, AraRoles, BackendError, LogLevel, NativeParent,
-    PluginInstance as HostInstance, PluginMessage, PluginProcessor, PresetInfo, PresetLister,
-    assert_main_thread, is_main_thread,
+    ActivateConfig, AraBinding, AraRegionRef, AraRoles, AraSelection, AraSequenceRef, BackendError,
+    LogLevel, NativeParent, PluginInstance as HostInstance, PluginMessage, PluginProcessor,
+    PresetInfo, PresetLister, assert_main_thread, is_main_thread,
 };
 use std::ffi::{c_char, c_void};
 use std::sync::Arc;
@@ -552,6 +552,22 @@ impl HostInstance for Vst3Instance {
         })?;
         let raw: Vec<usize> = regions.iter().map(|r| r.0).collect();
         bound.set_playback_regions(&raw)
+    }
+
+    fn ara_set_editor_scope(&mut self, sequences: &[AraSequenceRef]) -> Result<(), BackendError> {
+        assert_main_thread("setting the sequences of an ARA editor renderer");
+        let bound = self.ara.as_mut().ok_or_else(|| {
+            BackendError::Unsupported("the instance is not bound to an ARA document".to_string())
+        })?;
+        bound.set_editor_scope(sequences)
+    }
+
+    fn ara_select(&mut self, selection: &AraSelection) -> Result<(), BackendError> {
+        assert_main_thread("telling an ARA editor view the selection");
+        let bound = self.ara.as_mut().ok_or_else(|| {
+            BackendError::Unsupported("the instance is not bound to an ARA document".to_string())
+        })?;
+        bound.select(selection)
     }
 
     fn activate(&mut self, cfg: &ActivateConfig) -> Result<Box<dyn PluginProcessor>, BackendError> {

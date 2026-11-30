@@ -9,10 +9,10 @@ mod support;
 use atomik_core::{BATCH, Batch};
 use atomik_device_sdk::{PluginFormat, PluginRef, RunMode};
 use atomik_plugin_host::{
-    AraBinding, AraDocumentId, AraRoles, DetachedHandle, EventList, InstanceId, InstantiateOptions,
-    InstantiateRequest, LogLevel, ManagerError, ManagerEvent, NullBackend, NullBehavior,
-    NullPlugin, NullStats, ParamPhase, PluginIo, PluginManager, PluginMessage, PluginProcessor,
-    PluginTransport, ProcessStatus, mark_main_thread,
+    AraBinding, AraDocumentId, AraRoles, AraSelection, DetachedHandle, EventList, InstanceId,
+    InstantiateOptions, InstantiateRequest, LogLevel, ManagerError, ManagerEvent, NullBackend,
+    NullBehavior, NullPlugin, NullStats, ParamPhase, PluginIo, PluginManager, PluginMessage,
+    PluginProcessor, PluginTransport, ProcessStatus, mark_main_thread,
 };
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -279,6 +279,8 @@ fn a_lost_detached_instance_is_reported_and_every_call_on_it_fails() {
     assert!(m.is_lost(h.id));
     assert!(m.activate_detached(h.id, RunMode::Offline).is_err());
     assert!(m.ara_set_playback_regions(h.id, &[]).is_err());
+    assert!(m.ara_set_editor_scope(h.id, &[]).is_err());
+    assert!(m.ara_select(h.id, &AraSelection::default()).is_err());
     // Its slot reports the end of its process like any other instance's.
     let messenger = m.slot(h.id).unwrap().messenger();
     messenger.post(PluginMessage::ProcessExited {
@@ -371,4 +373,39 @@ fn the_exit_wait_covers_detached_instances() {
         "every detached instance was destroyed"
     );
     let _ = InstanceId(0);
+}
+
+#[test]
+fn the_editor_calls_reach_the_instance_while_it_runs_and_an_unbound_one_refuses() {
+    let (mut m, _stats) = manager();
+    let h = detached(&mut m);
+    let mut p = m.activate_detached(h.id, RunMode::Offline).unwrap();
+    // An editor renderer's scope and an editor view's selection are not like a playback
+    // renderer's regions: the active instance is asked, and a plugin that is not bound to an
+    // ARA document answers that itself, not that the instance is in use.
+    for result in [
+        m.ara_set_editor_scope(h.id, &[]),
+        m.ara_select(h.id, &AraSelection::default()),
+    ] {
+        match result {
+            Err(ManagerError::Backend(e)) => {
+                assert!(
+                    e.to_string().contains("not bound to an ARA document"),
+                    "{e}"
+                )
+            }
+            other => panic!("expected the plugin's refusal, got {other:?}"),
+        }
+    }
+    assert!(matches!(
+        m.ara_set_playback_regions(h.id, &[]),
+        Err(ManagerError::InUse(_))
+    ));
+    p.stop_processing();
+    m.deactivate_detached(h.id, p).unwrap();
+    // An unknown instance is refused as well.
+    assert!(
+        m.ara_select(InstanceId(u64::MAX), &AraSelection::default())
+            .is_err()
+    );
 }

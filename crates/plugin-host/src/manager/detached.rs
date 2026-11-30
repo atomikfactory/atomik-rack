@@ -25,7 +25,7 @@ use super::{
     CaptureSlot, InstantiateRequest, Leave, Leaver, Leaving, Managed, ManagerError, ManagerEvent,
     PendingInstance, Phase, PluginInstance, PluginManager, Storm,
 };
-use crate::ara::{AraRegionRef, InstantiateOptions};
+use crate::ara::{AraRegionRef, AraSelection, AraSequenceRef, InstantiateOptions};
 use crate::backend::{
     ActivateConfig, BackendError, HostHandle, PluginIo, PluginProcessor, ProcessStatus, SleepRule,
     TailLength,
@@ -403,6 +403,43 @@ impl PluginManager {
             return Err(BackendError::Failed(super::LOST.to_string()).into());
         }
         m.instance.ara_set_playback_regions(regions)?;
+        Ok(())
+    }
+
+    /// Tells an ARA editor renderer which region sequences it may preview. Allowed while the
+    /// instance runs: the editor renderer's scope may change at any time.
+    ///
+    /// # Errors
+    /// Not a detached instance, lost, not bound as an editor renderer, or what the plugin said.
+    pub fn ara_set_editor_scope(
+        &mut self,
+        id: InstanceId,
+        sequences: &[AraSequenceRef],
+    ) -> Result<(), ManagerError> {
+        assert_main_thread("PluginManager::ara_set_editor_scope");
+        let m = self.detached(id)?;
+        if m.instance.is_lost() {
+            return Err(BackendError::Failed(super::LOST.to_string()).into());
+        }
+        m.instance.ara_set_editor_scope(sequences)?;
+        Ok(())
+    }
+
+    /// Tells an ARA editor view what the host has selected (an empty selection included).
+    ///
+    /// # Errors
+    /// Not a detached instance, lost, not bound as an editor view, or what the plugin said.
+    pub fn ara_select(
+        &mut self,
+        id: InstanceId,
+        selection: &AraSelection,
+    ) -> Result<(), ManagerError> {
+        assert_main_thread("PluginManager::ara_select");
+        let m = self.detached(id)?;
+        if m.instance.is_lost() {
+            return Err(BackendError::Failed(super::LOST.to_string()).into());
+        }
+        m.instance.ara_select(selection)?;
         Ok(())
     }
 

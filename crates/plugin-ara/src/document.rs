@@ -18,9 +18,9 @@ use crate::access::SourceOpener;
 use crate::controller::{ApplyOutcome, DocumentController};
 use crate::error::AraError;
 use crate::events::AraEvent;
-use crate::graph::{GraphOp, GraphSpec, ModificationId, RegionId, SourceId};
+use crate::graph::{GraphOp, GraphSpec, ModificationId, RegionId, SequenceId, SourceId};
 use crate::host::{AraHost, DocumentConfig};
-use atomik_plugin_host::{AraDocumentId, AraFactoryHandle, AraInfo, AraRegionRef};
+use atomik_plugin_host::{AraDocumentId, AraFactoryHandle, AraInfo, AraRegionRef, AraSequenceRef};
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
@@ -55,6 +55,8 @@ pub trait AraDocument {
     fn graph(&self) -> &GraphSpec;
     /// The handle an instance of this document is told to render a region by.
     fn region_handle(&self, region: RegionId) -> Option<AraRegionRef>;
+    /// The handle an editor instance of this document is told a track (region sequence) by.
+    fn sequence_handle(&self, sequence: SequenceId) -> Option<AraSequenceRef>;
 
     /// Sends `ops` as one edit cycle.
     fn begin_apply(&mut self, ops: Vec<GraphOp>) -> CallId;
@@ -157,6 +159,10 @@ impl AraDocument for LocalAraDocument {
 
     fn region_handle(&self, region: RegionId) -> Option<AraRegionRef> {
         self.controller.region_handle(region)
+    }
+
+    fn sequence_handle(&self, sequence: SequenceId) -> Option<AraSequenceRef> {
+        self.controller.sequence_handle(sequence)
     }
 
     fn begin_apply(&mut self, ops: Vec<GraphOp>) -> CallId {
