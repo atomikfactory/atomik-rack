@@ -409,6 +409,121 @@ fn a_save_waits_for_the_render_writes_it_once_and_a_second_save_writes_no_file()
     editor.close(&mut core);
 }
 
+/// An edit the plugin reported and has not rendered: a session with one clip, the editor open.
+fn pending_render(tag: &str) -> (Tmp, AppCore<OfflineSink>, AraEditId, Editor) {
+    let t = Tmp::new(tag);
+    let mut core = ara_core();
+    let clips = song(&mut core, &t, &["a.wav"]);
+    let plugin = ara_plugin(&core);
+    attach(&mut core, &clips, &plugin);
+    ready(&mut core, &plugin);
+    let edit = edit_of(&core, clips[0]);
+    let mut editor = Editor::open(&mut core, &plugin);
+    editor.edit(&mut core, (100, 5_000), 500, false);
+    wait_touched(&mut core, edit);
+    assert!(buffer_of(&core, edit).is_none(), "nothing is rendered yet");
+    (t, core, edit, editor)
+}
+
+#[test]
+fn a_save_of_the_window_waits_for_the_renders_without_freezing_the_frames_and_shows_a_notice() {
+    let (t, mut core, edit, editor) = pending_render("flush-live");
+    core.set_background_save(true);
+    core.save_as_interactive(&t.path("song.atomik")).unwrap();
+    // The call came back with the save waiting: a blocking wait would have ended before it.
+    assert!(core.save_waiting(), "the save waits for the render");
+    assert!(
+        matches!(
+            core.plugin_banner(),
+            Some(atomik_ui::BannerKind::RendersPending { edits: 1, .. })
+        ),
+        "{:?}",
+        core.plugin_banner()
+    );
+    assert!(!core.saving(), "nothing is written yet");
+
+    // The frames go on meanwhile: each returns, and the save starts by itself when the render
+    // is done.
+    let mut frames_during_the_wait = 0;
+    until(&mut core, "the waiting save to start", |c| {
+        if c.save_waiting() {
+            frames_during_the_wait += 1;
+        }
+        !c.save_waiting()
+    });
+    assert!(frames_during_the_wait >= 1);
+    assert!(core.plugin_banner().is_none(), "the notice goes");
+    core.settle_save();
+    assert!(
+        core.last_rejection().is_none(),
+        "the render finished: nothing to tell, {:?}",
+        core.last_rejection()
+    );
+    let saved = core.doc().ara.edits[&edit].clone();
+    assert!(
+        saved.render.is_some(),
+        "the render is in the project: {saved:?} dirty {:?} log {:?}",
+        core.ara_dirty_renders(),
+        core.plugin_log()
+    );
+    assert!(!saved.render_out_of_date(), "and it is up to date");
+    assert!(
+        core.file.as_ref().is_some_and(|f| f.exists()),
+        "{:?}",
+        core.file
+    );
+    editor.close(&mut core);
+}
+
+#[test]
+fn save_now_ends_the_wait_and_the_save_goes_on_with_the_renders_as_they_are() {
+    let (t, mut core, edit, editor) = pending_render("flush-skip");
+    core.set_background_save(true);
+    core.save_as_interactive(&t.path("song.atomik")).unwrap();
+    assert!(core.save_waiting());
+    // The notice's SAVE NOW.
+    core.handle_action(atomik_ui::UiAction::PluginBanner(
+        atomik_ui::plugin_data::PluginBannerAction::SaveNow,
+    ));
+    // A second save asked for meanwhile does not start another wait.
+    core.save_as_interactive(&t.path("song.atomik")).unwrap();
+    until(&mut core, "the save to start", |c| !c.save_waiting());
+    core.settle_save();
+    assert!(
+        core.file.as_ref().is_some_and(|f| f.exists()),
+        "the project was saved: {:?}",
+        core.file
+    );
+    assert!(core.plugin_banner().is_none());
+    // What was not done is saved as out of date and said once; what was done is as it is.
+    match core.last_rejection() {
+        None => assert!(core.doc().ara.edits[&edit].render.is_some()),
+        Some(text) => assert!(text.contains("still rendering"), "{text}"),
+    }
+    editor.close(&mut core);
+}
+
+#[test]
+fn opening_another_project_while_a_save_waits_finishes_the_save_first() {
+    let (t, mut core, edit, editor) = pending_render("flush-settle");
+    core.set_background_save(true);
+    core.save_as_interactive(&t.path("song.atomik")).unwrap();
+    assert!(core.save_waiting());
+    // Whatever replaces the project settles the save first: it runs the way a script's does.
+    core.settle_save();
+    assert!(!core.save_waiting() && !core.saving());
+    assert!(
+        core.file.as_ref().is_some_and(|f| f.exists()),
+        "{:?}",
+        core.file
+    );
+    assert!(
+        core.doc().ara.edits[&edit].render.is_some(),
+        "the blocking path waited for the render"
+    );
+    editor.close(&mut core);
+}
+
 #[test]
 fn a_render_that_cannot_be_made_is_saved_as_out_of_date_and_listed_once() {
     let t = Tmp::new("late");

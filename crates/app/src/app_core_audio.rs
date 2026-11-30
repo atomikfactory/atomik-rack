@@ -234,6 +234,9 @@ pub(super) struct AudioState {
     recovered_files: Vec<PathBuf>,
     /// The save a worker is running ([`AppCore::save_in_background`]).
     saving: Option<save::Flight>,
+    /// A save of the window that waits for ARA renders before it starts (see
+    /// [`AppCore::save_waiting`]).
+    deferred_save: Option<save::Deferred>,
     /// The window saves on a worker (see [`AppCore::set_background_save`]).
     background_save: bool,
     /// What the last save did with the files plugin states name, until its toast says so.
@@ -299,6 +302,7 @@ impl AudioState {
             recovered: BTreeSet::new(),
             recovered_files: Vec::new(),
             saving: None,
+            deferred_save: None,
             background_save: false,
             externals: None,
             externals_text: None,

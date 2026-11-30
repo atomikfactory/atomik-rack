@@ -29,6 +29,12 @@ use std::time::Instant;
 /// The longest a render job is waited for without any progress, wall clock.
 const JOB_WAIT: Duration = Duration::from_secs(30);
 
+/// A save of the window that waits for renders: what it watches for progress.
+pub(super) struct SaveWait {
+    last: (u64, u64, usize),
+    moved: Instant,
+}
+
 /// The notice after a save when renders were still running (`names`: the edits, once each).
 pub(crate) fn ara_unfinished_notice(names: &[String]) -> String {
     match names {
@@ -65,31 +71,109 @@ impl<S: EngineSink> AppCore<S> {
         if self.ara.sessions.is_empty() && self.ara.store.is_empty() {
             return Vec::new();
         }
-        self.ara.skip.store(false, Ordering::Relaxed);
-        self.ara.flushing = true;
-        let (mut last, mut moved) = (self.ara_render_stamp(), stamp());
-        loop {
-            self.ara_drive_all();
-            self.plugins_poll_events();
-            if self.ara.calc.values().all(BTreeSet::is_empty)
-                || self.ara.skip.load(Ordering::Relaxed)
-            {
-                break;
+        // A save of the window waited already, frame by frame, and does not wait again.
+        if !self.ara.waited {
+            self.ara.skip.store(false, Ordering::Relaxed);
+            self.ara.flushing = true;
+            let (mut last, mut moved) = (self.ara_render_stamp(), stamp());
+            loop {
+                self.ara_drive_all();
+                self.plugins_poll_events();
+                if self.ara.calc.values().all(BTreeSet::is_empty)
+                    || self.ara.skip.load(Ordering::Relaxed)
+                {
+                    break;
+                }
+                let now = self.ara_render_stamp();
+                if now != last {
+                    (last, moved) = (now, stamp());
+                } else if moved.elapsed() >= JOB_WAIT {
+                    break;
+                }
+                std::thread::sleep(Duration::from_millis(1));
             }
-            let now = self.ara_render_stamp();
-            if now != last {
-                (last, moved) = (now, stamp());
-            } else if moved.elapsed() >= JOB_WAIT {
-                break;
-            }
-            std::thread::sleep(Duration::from_millis(1));
+            self.ara.flushing = false;
         }
-        self.ara.flushing = false;
         let unfinished = self.ara_unfinished();
         for edit in self.ara.store.dirty() {
             self.ara_write_render(edit);
         }
         unfinished
+    }
+
+    /// A save of the window asks for the renders without waiting for them here: true when some
+    /// are running or planned, in which case the jobs start without the quiet time and a notice
+    /// with SAVE NOW is up. [`AppCore::ara_save_wait_over`] says when to go on.
+    pub(crate) fn ara_begin_save_wait(&mut self) -> bool {
+        if self.ara.calc.values().all(BTreeSet::is_empty) {
+            return false;
+        }
+        self.ara.skip.store(false, Ordering::Relaxed);
+        self.ara.flushing = true;
+        self.ara.wait = Some(SaveWait {
+            last: self.ara_render_stamp(),
+            moved: stamp(),
+        });
+        self.ara_show_wait();
+        // The jobs start now, without the quiet time.
+        self.ara_drive_all();
+        true
+    }
+
+    /// Whether a save that waits for renders can go on: nothing is calculating, the user chose
+    /// SAVE NOW, or the running jobs made no progress for [`JOB_WAIT`]. Keeps the notice's
+    /// numbers current while it waits.
+    pub(crate) fn ara_save_wait_over(&mut self) -> bool {
+        let Some(mut wait) = self.ara.wait.take() else {
+            return true;
+        };
+        let busy = self.ara.calc.values().any(|s| !s.is_empty());
+        let skipped = self.ara.skip.load(Ordering::Relaxed);
+        let now = self.ara_render_stamp();
+        if now != wait.last {
+            (wait.last, wait.moved) = (now, stamp());
+        }
+        let over = !busy || skipped || wait.moved.elapsed() >= JOB_WAIT;
+        if !over {
+            self.ara.wait = Some(wait);
+            self.ara_show_wait();
+        }
+        over
+    }
+
+    /// Ends the wait of a save of the window: the notice goes, the jobs go back to waiting for
+    /// the quiet time. With `waited` the flush that follows does not wait again (see
+    /// [`AppCore::ara_save_wait_used`]).
+    pub(crate) fn ara_end_save_wait(&mut self, waited: bool) {
+        self.ara.wait = None;
+        self.ara.flushing = false;
+        self.ara.waited = waited;
+        self.ara_wait_banner(None);
+    }
+
+    /// The save that waited has started: the next flush waits for itself again.
+    pub(crate) fn ara_save_wait_used(&mut self) {
+        self.ara.waited = false;
+    }
+
+    /// Shows how far the renders a save waits for are.
+    fn ara_show_wait(&mut self) {
+        let edits = self.ara.calc.values().map(BTreeSet::len).sum();
+        let (mut done, mut total) = (0u64, 0u64);
+        for run in self
+            .ara
+            .sessions
+            .values()
+            .filter_map(|s| s.jobs.run.as_ref())
+        {
+            done += run.progress();
+            total += run.job.range.end.saturating_sub(run.job.range.start);
+        }
+        let percent = (done.min(total) * 100).checked_div(total).unwrap_or(0) as u8;
+        self.ara_wait_banner(Some(atomik_ui::BannerKind::RendersPending {
+            edits,
+            percent,
+        }));
     }
 
     /// What the wait watches for progress: the frames done by the running jobs and what the store

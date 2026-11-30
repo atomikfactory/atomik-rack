@@ -346,6 +346,16 @@ impl Job {
     }
 }
 
+/// A save of the window that waits for ARA renders: what it was asked to do, kept until the
+/// renders are done (or the user says SAVE NOW), when it goes on as if it had just been asked.
+pub(super) struct Deferred {
+    file: PathBuf,
+    root: Option<PathBuf>,
+    note_recent: bool,
+    collect: bool,
+    relocate: Option<Relocate>,
+}
+
 /// A save a worker is running.
 pub(super) struct Flight {
     file: PathBuf,
@@ -891,17 +901,71 @@ impl<S: EngineSink> AppCore<S> {
         collect: bool,
         relocate: Option<Relocate>,
     ) -> Result<(), AppError> {
+        let request = Deferred {
+            file: file.to_path_buf(),
+            root,
+            note_recent,
+            collect,
+            relocate,
+        };
+        // A save that already waits for renders takes the newest request and goes on waiting.
+        if self.audio.deferred_save.is_some() {
+            self.audio.deferred_save = Some(request);
+            return Ok(());
+        }
+        self.settle_save();
+        // The window does not wait for renders: the save starts when they are done, and a notice
+        // with SAVE NOW says so meanwhile. (A save that has to run on this thread anyway, because
+        // audio is being loaded, waits like a script's.)
+        if !self.audio_work_running() && self.ara_begin_save_wait() {
+            self.audio.deferred_save = Some(request);
+            return Ok(());
+        }
+        self.start_save(request)
+    }
+
+    /// Runs a save that was asked for (see [`AppCore::save_later`]).
+    fn start_save(&mut self, request: Deferred) -> Result<(), AppError> {
+        let Deferred {
+            file,
+            root,
+            note_recent,
+            collect,
+            relocate,
+        } = request;
         self.settle_save();
         if self.audio_work_running() {
-            self.save_now_with(file, root, collect, relocate)?;
+            self.save_now_with(&file, root, collect, relocate)?;
             if note_recent {
                 self.note_recent();
             }
             return Ok(());
         }
-        let mut job = self.prepare_save(file, root, collect);
+        let mut job = self.prepare_save(&file, root, collect);
         job.relocate = relocate;
         self.launch(job, note_recent, collect)
+    }
+
+    /// True while a save of the window waits for ARA renders (a notice with SAVE NOW is up).
+    pub fn save_waiting(&self) -> bool {
+        self.audio.deferred_save.is_some()
+    }
+
+    /// Starts the save that waited for ARA renders once they are done, skipped or stalled (called
+    /// every frame).
+    fn poll_deferred_save(&mut self) {
+        if self.audio.deferred_save.is_none() || !self.ara_save_wait_over() {
+            return;
+        }
+        let Some(request) = self.audio.deferred_save.take() else {
+            return;
+        };
+        self.ara_end_save_wait(true);
+        if let Err(e) = self.start_save(request) {
+            self.reject(e.to_string());
+        }
+        // Whatever the save did, the next one waits for itself.
+        self.ara_save_wait_used();
     }
 
     /// Runs `job` on its worker; the result is applied by [`AppCore::poll_save`].
@@ -1223,12 +1287,24 @@ impl<S: EngineSink> AppCore<S> {
 
     /// Applies a save that finished meanwhile (called every frame).
     pub(super) fn poll_save(&mut self) -> bool {
+        self.poll_deferred_save();
         self.collect_save(false)
     }
 
     /// Waits for the running save, if any, and applies it. Anything that replaces the project
     /// or touches its bundle calls this first.
     pub fn settle_save(&mut self) {
+        // A save that waits for ARA renders stops waiting on the UI's behalf and runs the way a
+        // script's does: it waits for the renders here, bounded, then writes.
+        // (Not from inside the sessions' own step: they are out of their place then.)
+        if !self.ara_driving()
+            && let Some(request) = self.audio.deferred_save.take()
+        {
+            self.ara_end_save_wait(false);
+            if let Err(e) = self.start_save(request) {
+                self.reject(e.to_string());
+            }
+        }
         self.collect_save(true);
     }
 
