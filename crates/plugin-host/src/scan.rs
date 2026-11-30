@@ -108,6 +108,9 @@ impl ScanResult {
 
 /// One line the scanner prints before its final result line, so that the parent keeps what a
 /// scan found even when the scanner is killed half way through a file.
+// Justification: an event is made once per class of a scanned file and consumed at once; boxing the
+// plugin would only add an allocation per class.
+#[allow(clippy::large_enum_variant)]
 #[derive(Debug, Clone, PartialEq)]
 pub enum ScanEvent {
     /// The classes the scanner is about to visit, in order, as the file declares them (each
