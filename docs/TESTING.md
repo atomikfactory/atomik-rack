@@ -766,7 +766,16 @@ libraries.
   that ends early and an old generation refused), `tests/leak.rs` (a document dropped under a bound instance is kept
   alive on purpose, in a binary of its own), `tests/access.rs` (reads exact inside, across and outside the file
   as 32-bit and 64-bit samples from two threads at once, while the plug-in's own analysis reads the same source) and
-  the unit tests of the interface tables (a model update from the wrong thread, a panic in a read, bad requests).
+  the unit tests of the interface tables (a model update from the wrong thread, a panic in a read, bad requests, the
+  archive being restored, the musical context's content), `tests/archive.rs` (store, destroy, create, restore renders
+  the same bits; an older archive kind the plug-in lists restores and an unlisted one is refused before anything is
+  sent; a damaged archive fails the restore inside the edit cycle, which still ends, and leaves the document failed),
+  `tests/context.rs` (every bar line the plug-in derives from the tempo entries and bar signatures it read lands within
+  one frame of the song's own frame, through tempo steps and a steep ramp, and again after the map changes) and
+  `tests/render.rs` (a bound playback renderer driven by `render_patch`: with no edit a forced render is the asset bit
+  for bit for a clip at frame 0, at an odd frame, after a tempo step, inside a ramp and for a mono source; with edits
+  made in the plug-in's editor it is the plug-in model's reference bit for bit, and a patch of a sub-range leaves
+  every sample outside it as it was).
 - **One suite, two formats.** `plugin-vst3/tests/{process,lifecycle,state,engine,leak}.rs` loop over
   `[Clap, Vst3]` with one `Kit` that maps the CLAP plain values the tests think in to each format's
   host values, so the host contract is checked against both backends through the same traits;

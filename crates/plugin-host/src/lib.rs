@@ -41,7 +41,7 @@ mod threads;
 mod wire;
 
 pub use ara::{
-    AraBinding, AraDocumentId, AraInfo, AraRoles, InstantiateOptions, ara_controller,
+    AraBinding, AraDocumentId, AraInfo, AraRegionRef, AraRoles, InstantiateOptions, ara_controller,
     forget_ara_controller, register_ara_controller,
 };
 pub use backend::{

@@ -28,6 +28,8 @@ use std::sync::{Arc, Mutex, PoisonError};
 const MAX_TEXT: usize = 1024;
 /// The most content types read from the factory.
 const MAX_CONTENT_TYPES: usize = 256;
+/// The most older archive ids read from the factory.
+const MAX_COMPATIBLE_IDS: usize = 64;
 /// The most asserts kept; later ones are dropped.
 const MAX_ASSERTS: usize = 256;
 
@@ -47,6 +49,22 @@ static ASSERTS: Mutex<Vec<AraAssert>> = Mutex::new(Vec::new());
 /// list is process-wide: the assert function is one for every document of every plug-in.
 pub fn take_asserts() -> Vec<AraAssert> {
     std::mem::take(&mut *ASSERTS.lock().unwrap_or_else(PoisonError::into_inner))
+}
+
+/// How many asserts the list holds now: a mark for [`asserts_since`].
+pub(crate) fn asserts_mark() -> usize {
+    ASSERTS.lock().unwrap_or_else(PoisonError::into_inner).len()
+}
+
+/// The diagnoses the plug-in reported after `mark` (a best effort: a call of [`take_asserts`]
+/// in between moves the mark, and then fewer are found).
+pub(crate) fn asserts_since(mark: usize) -> Vec<String> {
+    ASSERTS
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .get(mark..)
+        .map(|list| list.iter().map(|a| a.text.clone()).collect())
+        .unwrap_or_default()
 }
 
 // SAFETY: the assert function the plug-in may call from any thread; the diagnosis is a
@@ -100,6 +118,7 @@ pub struct AraHost {
     name: String,
     factory_id: String,
     archive_id: String,
+    compatible_ids: Vec<String>,
     generation: ARAAPIGeneration,
     content_types: Vec<ARAContentType>,
 }
@@ -193,6 +212,21 @@ impl AraHost {
                 "the factory has no id or no archive id".to_string(),
             ));
         }
+        // SAFETY: as above for the list of older archive ids, bounded by its count.
+        let compatible_ids = unsafe {
+            let count = read_member!(factory, ARAFactory, compatibleDocumentArchiveIDsCount);
+            let ids = read_member!(factory, ARAFactory, compatibleDocumentArchiveIDs);
+            if count > MAX_COMPATIBLE_IDS || (count > 0 && ids.is_null()) {
+                return Err(AraError::Refused(
+                    "the factory's list of older archive ids is not valid".to_string(),
+                ));
+            }
+            let mut out = Vec::with_capacity(count);
+            for i in 0..count {
+                out.push(text(ids.add(i).read_unaligned(), "an older archive id")?);
+            }
+            out
+        };
         // SAFETY: as above for the content type table, bounded by its count.
         let content_types = unsafe {
             let count = read_member!(factory, ARAFactory, analyzeableContentTypesCount);
@@ -229,6 +263,7 @@ impl AraHost {
             name,
             factory_id,
             archive_id,
+            compatible_ids,
             generation: desired,
             content_types,
         }))
@@ -247,6 +282,17 @@ impl AraHost {
     /// The id the plug-in writes in the archives of its documents.
     pub fn archive_id(&self) -> &str {
         &self.archive_id
+    }
+
+    /// The older archive ids the plug-in lists as ones it can still read.
+    pub fn compatible_archive_ids(&self) -> &[String] {
+        &self.compatible_ids
+    }
+
+    /// True when the plug-in reads archives written under `id`: its own archive id or one it
+    /// lists as readable.
+    pub fn accepts_archive_id(&self, id: &str) -> bool {
+        self.archive_id == id || self.compatible_ids.iter().any(|c| c == id)
     }
 
     /// The API generation agreed with the plug-in (the interface's `kARAAPIGeneration_...`).
@@ -302,5 +348,34 @@ impl Drop for AraHost {
                 }
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn what_the_plugin_reports_after_a_mark_is_found_without_taking_it() {
+        // The assert list is process-wide and this is the only test of the library that fills it.
+        let _ = take_asserts();
+        // SAFETY: the diagnoses are NUL-terminated strings that live for the calls.
+        unsafe {
+            on_assert(-1, std::ptr::null(), c"before".as_ptr());
+        }
+        let mark = asserts_mark();
+        assert_eq!(mark, 1);
+        // SAFETY: as above.
+        unsafe {
+            on_assert(-2, std::ptr::null(), c"first".as_ptr());
+            on_assert(-3, std::ptr::null(), std::ptr::null());
+        }
+        assert_eq!(asserts_since(mark), ["first", ""]);
+        assert_eq!(asserts_since(0).len(), 3);
+        assert!(asserts_since(99).is_empty());
+        let taken = take_asserts();
+        assert_eq!(taken.len(), 3, "looking took nothing");
+        assert_eq!(taken[0].category, -1);
+        assert!(asserts_since(mark).is_empty(), "and a take moves the mark");
     }
 }

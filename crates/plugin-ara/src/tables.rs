@@ -1,5 +1,5 @@
-//! The interface tables the host gives the plug-in: audio access, archiving, model updates and
-//! playback requests. (The host offers no content access yet: that interface is optional.)
+//! The interface tables the host gives the plug-in: audio access, archiving, content access (the
+//! musical context's tempo entries and bar signatures), model updates and playback requests.
 //!
 //! Every entry is an `extern "C"` function the plug-in calls with the host reference it was given,
 //! which is the address of the document's shared state. An entry never lets a panic unwind into
@@ -190,25 +190,78 @@ pub(crate) static AUDIO: ARAAudioAccessControllerInterface = ARAAudioAccessContr
 
 // ----- archiving ---------------------------------------------------------------------------------------
 
-// SAFETY: the host function the plug-in calls for the size of an archive it reads; this host
-// reads none yet.
+// SAFETY: the host function the plug-in calls for the size of the archive it restores from; the
+// reader reference is the one the restore passed, valid for the duration of that call.
 unsafe extern "C" fn archive_size(
-    _controller: ARAArchivingControllerHostRef,
-    _reader: ARAArchiveReaderHostRef,
+    controller: ARAArchivingControllerHostRef,
+    reader: ARAArchiveReaderHostRef,
 ) -> ARASize {
-    0
+    guarded(controller.0, 0, "getArchiveSize", |st| {
+        match st.archive_in(reader.0 as usize) {
+            Some(archive) => archive.bytes.len(),
+            None => {
+                st.log("getArchiveSize: not an archive being restored");
+                0
+            }
+        }
+    })
 }
 
-// SAFETY: the host function the plug-in calls to read archive bytes; this host reads none yet, so
-// the read fails and writes nothing.
+// SAFETY: the host function the plug-in calls to read archive bytes; `buffer` has room for
+// `length` bytes. A request outside the archive fails and writes nothing.
 unsafe extern "C" fn archive_read(
-    _controller: ARAArchivingControllerHostRef,
-    _reader: ARAArchiveReaderHostRef,
-    _position: ARASize,
-    _length: ARASize,
-    _buffer: *mut ARAByte,
+    controller: ARAArchivingControllerHostRef,
+    reader: ARAArchiveReaderHostRef,
+    position: ARASize,
+    length: ARASize,
+    buffer: *mut ARAByte,
 ) -> ARABool {
-    kARAFalse
+    guarded(controller.0, kARAFalse, "readBytesFromArchive", |st| {
+        if std::thread::current().id() != st.model_thread {
+            st.log("readBytesFromArchive was called from a thread other than the model thread");
+            return kARAFalse;
+        }
+        let Some(archive) = st.archive_in(reader.0 as usize) else {
+            st.log("readBytesFromArchive: not an archive being restored");
+            return kARAFalse;
+        };
+        let Some(end) = position.checked_add(length) else {
+            return kARAFalse;
+        };
+        let Some(from) = archive.bytes.get(position..end) else {
+            return kARAFalse;
+        };
+        if length == 0 {
+            return kARATrue;
+        }
+        if buffer.is_null() {
+            return kARAFalse;
+        }
+        // SAFETY: the plug-in passes room for `length` bytes, and `from` is exactly that long.
+        unsafe { std::ptr::copy_nonoverlapping(from.as_ptr(), buffer, length) };
+        kARATrue
+    })
+}
+
+// SAFETY: the host function the plug-in calls for the archive id stored with the archive it
+// restores from; the string lives as long as the restore.
+unsafe extern "C" fn archive_id(
+    controller: ARAArchivingControllerHostRef,
+    reader: ARAArchiveReaderHostRef,
+) -> ARAPersistentID {
+    guarded(
+        controller.0,
+        std::ptr::null(),
+        "getDocumentArchiveID",
+        |st| match st.archive_in(reader.0 as usize) {
+            // The string belongs to the archive, which the state keeps until the restore ends.
+            Some(archive) => archive.id.as_ptr(),
+            None => {
+                st.log("getDocumentArchiveID: not an archive being restored");
+                std::ptr::null()
+            }
+        },
+    )
 }
 
 // SAFETY: the host function the plug-in calls to write archive bytes; the writer reference is
@@ -253,16 +306,162 @@ unsafe extern "C" fn archiving_progress(controller: ARAArchivingControllerHostRe
 unsafe extern "C" fn unarchiving_progress(_controller: ARAArchivingControllerHostRef, _value: f32) {
 }
 
-/// The archiving table: the plug-in may write an archive; reading one comes later.
+/// The archiving table: the plug-in may write an archive while it stores and read one, with the
+/// id it was stored under, while it restores. The id function belongs to API generation 2.0
+/// final, which every host this core talks to speaks.
 pub(crate) static ARCHIVING: ARAArchivingControllerInterface = ARAArchivingControllerInterface {
-    structSize: kARAArchivingControllerInterfaceMinSize,
+    structSize: implemented_struct_size!(ARAArchivingControllerInterface, getDocumentArchiveID),
     getArchiveSize: Some(archive_size),
     readBytesFromArchive: Some(archive_read),
     writeBytesToArchive: Some(archive_write),
     notifyDocumentArchivingProgress: Some(archiving_progress),
     notifyDocumentUnarchivingProgress: Some(unarchiving_progress),
-    getDocumentArchiveID: None,
+    getDocumentArchiveID: Some(archive_id),
 };
+
+// ----- content access ----------------------------------------------------------------------------------
+
+// SAFETY: the host function the plug-in calls to ask whether a musical context has content of a
+// type; the references are the ones the host gave the plug-in.
+unsafe extern "C" fn context_available(
+    controller: ARAContentAccessControllerHostRef,
+    context: ARAMusicalContextHostRef,
+    kind: ARAContentType,
+) -> ARABool {
+    guarded(
+        controller.0,
+        kARAFalse,
+        "isMusicalContextContentAvailable",
+        |st| boolean(st.context_content_available(context.0 as usize, kind)),
+    )
+}
+
+// SAFETY: the host function the plug-in calls for the grade of a musical context's content: the
+// song's own tempo and meter are what the user has set, so the grade is the highest.
+unsafe extern "C" fn context_grade(
+    controller: ARAContentAccessControllerHostRef,
+    context: ARAMusicalContextHostRef,
+    kind: ARAContentType,
+) -> ARAContentGrade {
+    guarded(
+        controller.0,
+        kARAContentGradeInitial,
+        "getMusicalContextContentGrade",
+        |st| {
+            if st.context_content_available(context.0 as usize, kind) {
+                kARAContentGradeApproved
+            } else {
+                kARAContentGradeInitial
+            }
+        },
+    )
+}
+
+// SAFETY: the host function the plug-in calls to open a content reader on a musical context. The
+// range is ignored: a reader gives the whole map, which contains any range.
+unsafe extern "C" fn create_context_reader(
+    controller: ARAContentAccessControllerHostRef,
+    context: ARAMusicalContextHostRef,
+    kind: ARAContentType,
+    _range: *const ARAContentTimeRange,
+) -> ARAContentReaderHostRef {
+    guarded(
+        controller.0,
+        ARAContentReaderHostRef::NULL,
+        "createMusicalContextContentReader",
+        |st| match st.create_content_reader(context.0 as usize, kind) {
+            Some(token) => ARAContentReaderHostRef(token as *mut c_void),
+            None => ARAContentReaderHostRef::NULL,
+        },
+    )
+}
+
+// SAFETY: the host function the plug-in calls to ask whether an audio source has content of a
+// type; the host has no analysis of its own.
+unsafe extern "C" fn source_available(
+    _controller: ARAContentAccessControllerHostRef,
+    _source: ARAAudioSourceHostRef,
+    _kind: ARAContentType,
+) -> ARABool {
+    kARAFalse
+}
+
+// SAFETY: the host function the plug-in calls for the grade of an audio source's content.
+unsafe extern "C" fn source_grade(
+    _controller: ARAContentAccessControllerHostRef,
+    _source: ARAAudioSourceHostRef,
+    _kind: ARAContentType,
+) -> ARAContentGrade {
+    kARAContentGradeInitial
+}
+
+// SAFETY: the host function the plug-in calls to open a content reader on an audio source: there
+// is none to read.
+unsafe extern "C" fn create_source_reader(
+    _controller: ARAContentAccessControllerHostRef,
+    _source: ARAAudioSourceHostRef,
+    _kind: ARAContentType,
+    _range: *const ARAContentTimeRange,
+) -> ARAContentReaderHostRef {
+    ARAContentReaderHostRef::NULL
+}
+
+// SAFETY: the host function the plug-in calls for the number of events of a content reader.
+unsafe extern "C" fn reader_event_count(
+    controller: ARAContentAccessControllerHostRef,
+    reader: ARAContentReaderHostRef,
+) -> ARAInt32 {
+    guarded(controller.0, 0, "getContentReaderEventCount", |st| {
+        st.content_reader(reader.0 as usize)
+            .map_or(0, |r| ARAInt32::try_from(r.len()).unwrap_or(ARAInt32::MAX))
+    })
+}
+
+// SAFETY: the host function the plug-in calls for one event of a content reader; the pointer it
+// gets stays valid until the reader is destroyed, which the interface allows.
+unsafe extern "C" fn reader_event_data(
+    controller: ARAContentAccessControllerHostRef,
+    reader: ARAContentReaderHostRef,
+    index: ARAInt32,
+) -> *const c_void {
+    guarded(
+        controller.0,
+        std::ptr::null(),
+        "getContentReaderDataForEvent",
+        |st| match (st.content_reader(reader.0 as usize), usize::try_from(index)) {
+            (Some(r), Ok(i)) => r.event(i),
+            _ => std::ptr::null(),
+        },
+    )
+}
+
+// SAFETY: the host function the plug-in calls to close a content reader.
+unsafe extern "C" fn destroy_reader(
+    controller: ARAContentAccessControllerHostRef,
+    reader: ARAContentReaderHostRef,
+) {
+    guarded(controller.0, (), "destroyContentReader", |st| {
+        if !st.destroy_content_reader(reader.0 as usize) {
+            st.log("destroyContentReader: not a content reader of the document");
+        }
+    });
+}
+
+/// The content access table: the musical context's tempo entries and bar signatures. Nothing is
+/// offered for audio sources.
+pub(crate) static CONTENT: ARAContentAccessControllerInterface =
+    ARAContentAccessControllerInterface {
+        structSize: kARAContentAccessControllerInterfaceMinSize,
+        isMusicalContextContentAvailable: Some(context_available),
+        getMusicalContextContentGrade: Some(context_grade),
+        createMusicalContextContentReader: Some(create_context_reader),
+        isAudioSourceContentAvailable: Some(source_available),
+        getAudioSourceContentGrade: Some(source_grade),
+        createAudioSourceContentReader: Some(create_source_reader),
+        getContentReaderEventCount: Some(reader_event_count),
+        getContentReaderDataForEvent: Some(reader_event_data),
+        destroyContentReader: Some(destroy_reader),
+    };
 
 // ----- model updates ---------------------------------------------------------------------------------
 
@@ -482,6 +681,14 @@ mod tests {
     use std::sync::Arc;
     use std::sync::atomic::Ordering;
 
+    /// A pointer a test is about to read through: a null one fails the test here.
+    fn live<T>(p: *const T) -> *const T {
+        std::ptr::NonNull::new(p.cast_mut())
+            .expect("a live object, not null")
+            .as_ptr()
+            .cast_const()
+    }
+
     fn spec() -> SourceSpec {
         SourceSpec {
             persistent: "s".into(),
@@ -613,6 +820,191 @@ mod tests {
                 .iter()
                 .any(|e| matches!(e, AraEvent::ReadErrors { count: 1, .. }))
         );
+    }
+
+    #[test]
+    fn the_archive_being_restored_is_read_by_size_range_and_id_until_the_restore_ends() {
+        let (state, _) = rig(Arc::new(MemoryOpener::new()));
+        let h = host_ref(&state);
+        let c = ARAArchivingControllerHostRef(h);
+        let bytes: Vec<u8> = (0..100u8).collect();
+        let token = state.begin_archive_read(bytes.clone(), "kind.2").unwrap();
+        assert!(
+            state.begin_archive_read(vec![], "again").is_err(),
+            "one archive at a time"
+        );
+        let reader = ARAArchiveReaderHostRef(token as *mut c_void);
+        // SAFETY: the host reference is the state's address, alive for the test; the buffers hold
+        // what each call says.
+        unsafe {
+            assert_eq!(archive_size(c, reader), 100);
+            let mut out = [0u8; 10];
+            assert_eq!(archive_read(c, reader, 90, 10, out.as_mut_ptr()), kARATrue);
+            assert_eq!(out.to_vec(), bytes[90..].to_vec());
+            assert_eq!(
+                archive_read(c, reader, 0, 0, std::ptr::null_mut()),
+                kARATrue
+            );
+            // Past the end, an overflowing range, a missing buffer: refused, nothing written.
+            let mut keep = [7u8; 4];
+            assert_eq!(archive_read(c, reader, 98, 4, keep.as_mut_ptr()), kARAFalse);
+            assert_eq!(
+                archive_read(c, reader, usize::MAX, 2, keep.as_mut_ptr()),
+                kARAFalse
+            );
+            assert_eq!(
+                archive_read(c, reader, 0, 4, std::ptr::null_mut()),
+                kARAFalse
+            );
+            assert_eq!(keep, [7; 4]);
+            let id = archive_id(c, reader);
+            assert_eq!(std::ffi::CStr::from_ptr(id).to_str().unwrap(), "kind.2");
+        }
+        // From another thread a read is refused.
+        let addr = h as usize;
+        let reader_value = token;
+        let refused = std::thread::spawn(move || {
+            let mut out = [0u8; 4];
+            // SAFETY: the state outlives the joined thread; the buffer holds four bytes.
+            unsafe {
+                archive_read(
+                    ARAArchivingControllerHostRef(addr as *mut c_void),
+                    ARAArchiveReaderHostRef(reader_value as *mut c_void),
+                    0,
+                    4,
+                    out.as_mut_ptr(),
+                )
+            }
+        })
+        .join()
+        .unwrap();
+        assert_eq!(refused, kARAFalse);
+        // Once the restore ends the reader is gone: size 0, reads and id refused, each noted.
+        state.take_events();
+        state.end_archive_read();
+        // SAFETY: as above.
+        unsafe {
+            assert_eq!(archive_size(c, reader), 0);
+            let mut out = [0u8; 4];
+            assert_eq!(archive_read(c, reader, 0, 4, out.as_mut_ptr()), kARAFalse);
+            assert!(archive_id(c, reader).is_null());
+        }
+        let notes = state
+            .take_events()
+            .into_iter()
+            .filter(
+                |e| matches!(e, AraEvent::Log(t) if t.contains("not an archive being restored")),
+            )
+            .count();
+        assert_eq!(notes, 3);
+    }
+
+    #[test]
+    fn the_musical_context_is_read_as_tempo_entries_and_bar_signatures_and_nothing_else_is_offered()
+    {
+        use crate::graph::{BarPoint, ContextSpec, TempoPoint};
+        let (state, source) = rig(Arc::new(MemoryOpener::new()));
+        state.set_rate(48_000);
+        let c = ARAContentAccessControllerHostRef(host_ref(&state));
+        let context = ARAMusicalContextHostRef(7 as *mut c_void);
+        // SAFETY: the host reference is the state's address, alive for the test.
+        unsafe {
+            assert_eq!(
+                context_available(c, context, kARAContentTypeTempoEntries),
+                kARAFalse,
+                "no context yet"
+            );
+            state.set_context(Some((
+                ContextSpec {
+                    name: "Song".into(),
+                    tempo: vec![
+                        TempoPoint {
+                            frame: 0,
+                            quarter: 0.0,
+                        },
+                        TempoPoint {
+                            frame: 48_000,
+                            quarter: 2.0,
+                        },
+                    ],
+                    bars: vec![BarPoint {
+                        quarter: 0.0,
+                        numerator: 3,
+                        denominator: 8,
+                    }],
+                },
+                7,
+            )));
+            assert_eq!(
+                context_available(c, context, kARAContentTypeTempoEntries),
+                kARATrue
+            );
+            assert_eq!(
+                context_available(c, context, kARAContentTypeBarSignatures),
+                kARATrue
+            );
+            assert_eq!(
+                context_available(c, context, kARAContentTypeNotes),
+                kARAFalse
+            );
+            assert_eq!(
+                context_available(
+                    c,
+                    ARAMusicalContextHostRef(8 as *mut c_void),
+                    kARAContentTypeTempoEntries
+                ),
+                kARAFalse,
+                "another context"
+            );
+            assert_eq!(
+                context_grade(c, context, kARAContentTypeTempoEntries),
+                kARAContentGradeApproved
+            );
+            let tempo =
+                create_context_reader(c, context, kARAContentTypeTempoEntries, std::ptr::null());
+            assert_eq!(reader_event_count(c, tempo), 2);
+            let second = live(reader_event_data(c, tempo, 1)).cast::<ARAContentTempoEntry>();
+            assert_eq!(
+                read_member!(second, ARAContentTempoEntry, timePosition).to_bits(),
+                1.0f64.to_bits()
+            );
+            assert_eq!(
+                read_member!(second, ARAContentTempoEntry, quarterPosition).to_bits(),
+                2.0f64.to_bits()
+            );
+            assert!(
+                reader_event_data(c, tempo, 2).is_null()
+                    && reader_event_data(c, tempo, -1).is_null()
+            );
+            let bars =
+                create_context_reader(c, context, kARAContentTypeBarSignatures, std::ptr::null());
+            assert_eq!(reader_event_count(c, bars), 1);
+            let bar = live(reader_event_data(c, bars, 0)).cast::<ARAContentBarSignature>();
+            assert_eq!(read_member!(bar, ARAContentBarSignature, numerator), 3);
+            assert_eq!(read_member!(bar, ARAContentBarSignature, denominator), 8);
+            assert!(
+                create_context_reader(c, context, kARAContentTypeNotes, std::ptr::null()).is_null()
+            );
+            destroy_reader(c, tempo);
+            assert_eq!(
+                reader_event_count(c, tempo),
+                0,
+                "a destroyed reader holds nothing"
+            );
+            destroy_reader(c, bars);
+            // The audio sources have no content.
+            let s = ARAAudioSourceHostRef(source as *mut c_void);
+            assert_eq!(source_available(c, s, kARAContentTypeNotes), kARAFalse);
+            assert!(create_source_reader(c, s, kARAContentTypeNotes, std::ptr::null()).is_null());
+        }
+        state.set_context(None);
+        // SAFETY: as above.
+        unsafe {
+            assert_eq!(
+                context_available(c, context, kARAContentTypeTempoEntries),
+                kARAFalse
+            );
+        }
     }
 
     #[test]

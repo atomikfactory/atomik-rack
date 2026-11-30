@@ -8,7 +8,7 @@
 //!   called with [`PluginIo`], a format-neutral view of one 64-frame block.
 //! * [`NullBackend`] is an in-repo implementation for tests: it needs no plugin file.
 
-use crate::ara::{AraInfo, AraRoles, InstantiateOptions};
+use crate::ara::{AraInfo, AraRegionRef, AraRoles, InstantiateOptions};
 use crate::scan::ScanEvent;
 use crate::slot::HostMessenger;
 use crate::soft::{SoftAnswer, SoftBudget};
@@ -477,6 +477,19 @@ pub trait PluginInstance {
     /// an ARA document (the default).
     fn ara_roles(&self) -> Option<AraRoles> {
         None
+    }
+    /// Playback renderer: tells the instance which regions of its ARA document to render (the
+    /// ones it holds and are not in `regions` are let go, the others are added). Only while the
+    /// instance is not active. The default refuses: the instance is not bound to an ARA document
+    /// or its format has no ARA.
+    ///
+    /// # Errors
+    /// The instance has no playback renderer role, is active, or the plugin failed.
+    fn ara_set_playback_regions(&mut self, regions: &[AraRegionRef]) -> Result<(), BackendError> {
+        let _ = regions;
+        Err(BackendError::Unsupported(
+            "the instance is not bound to an ARA document".to_string(),
+        ))
     }
     /// Activates at `cfg` and returns the audio half.
     fn activate(&mut self, cfg: &ActivateConfig) -> Result<Box<dyn PluginProcessor>, BackendError>;

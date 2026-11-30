@@ -24,6 +24,9 @@ pub enum AraError {
     Invalid(String),
     /// The plug-in does not implement what was asked (an optional function).
     Unsupported(&'static str),
+    /// The archive was written by a plug-in whose archive id this one neither has nor lists as
+    /// one it can read: nothing was sent to the plug-in.
+    ArchiveId(String),
 }
 
 impl fmt::Display for AraError {
@@ -41,6 +44,11 @@ impl fmt::Display for AraError {
             }
             AraError::Invalid(t) => write!(f, "invalid ARA call: {t}"),
             AraError::Unsupported(t) => write!(f, "the ARA plug-in does not implement {t}"),
+            AraError::ArchiveId(id) => write!(
+                f,
+                "the ARA plug-in cannot read an archive of kind {id}: it is neither its own \
+                 archive id nor one it lists as readable"
+            ),
         }
     }
 }
