@@ -2196,13 +2196,13 @@ fn bounce(server: &mut Server, args: &Args) -> Result<ToolOutput, String> {
         .transpose()?;
     let session = server.require_session()?;
     let core = session.shell().core();
-    let b = tier1::render_doc_checked(
+    // What the session plays: the renders the plugins made since the last save count.
+    let b = tier1::render_doc_live_checked(
         core.doc(),
         core.registry(),
-        block as usize,
-        workers,
-        loop_count,
+        (block as usize, workers, loop_count),
         core.bundle_root(),
+        &core.ara_live(),
     )?;
     write_wav_file(&out, &b.channels, b.sample_rate, format).map_err(|e| e.to_string())?;
     let window_s = args.opt_f64("window_s")?.unwrap_or(0.5);
