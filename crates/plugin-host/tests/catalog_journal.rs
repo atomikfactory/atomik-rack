@@ -55,6 +55,8 @@ fn plugin(id: &str, name: &str, kind: PluginKindHint) -> ScannedPlugin {
         category: PluginCategory::from_kind(kind),
         unsupported: None,
         params_truncated: false,
+        ara: None,
+        ara_note: None,
     }
 }
 

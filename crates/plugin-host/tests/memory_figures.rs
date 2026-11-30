@@ -64,6 +64,8 @@ fn scanned(tag: &str, file: usize, params: usize) -> CachedFile {
             layout,
             unsupported: None,
             params_truncated: false,
+            ara: None,
+            ara_note: None,
         }],
     }
 }

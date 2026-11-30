@@ -165,6 +165,9 @@ fn the_transport_fields_follow_the_batch_time_info() {
     {
         let t = h.time_mut();
         t.tick = 2.0 * PPQ as f64;
+        // A position that the tempo at this batch alone would not give (the song had other tempos
+        // before): the plugin gets the exact frame, not one derived from the tick.
+        t.song_frame = 100_001;
         t.loop_ticks = Some((PPQ as f64, 8.0 * PPQ as f64));
         t.time_signature = (7, 8);
         t.playing = true;
@@ -174,6 +177,7 @@ fn the_transport_fields_follow_the_batch_time_info() {
     {
         let t = h.time_mut();
         t.tick = 0.5 * PPQ as f64;
+        t.song_frame = 12_345;
         t.playing = false;
         t.loop_ticks = None;
     }
@@ -188,6 +192,7 @@ fn the_transport_fields_follow_the_batch_time_info() {
         "{}",
         a.song_pos_seconds
     );
+    assert_eq!(a.song_pos_frames, 100_001);
     assert_eq!(a.steady_frames, 0);
     assert_eq!(a.time_signature, (7, 8));
     assert!(a.loop_active);
@@ -196,6 +201,7 @@ fn the_transport_fields_follow_the_batch_time_info() {
     let b = log.transports[1];
     assert!(!b.playing);
     assert_eq!(b.song_pos_beats, 0.5);
+    assert_eq!(b.song_pos_frames, 12_345);
     assert_eq!(b.steady_frames, BATCH as u64);
     assert!(!b.loop_active);
 }

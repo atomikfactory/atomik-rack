@@ -84,6 +84,8 @@ impl ClapBackend {
             layout,
             unsupported: Some("not scanned".to_string()),
             params_truncated: false,
+            ara: None,
+            ara_note: None,
         })
     }
 
@@ -274,6 +276,8 @@ impl PluginBackend for ClapBackend {
                 category,
                 unsupported,
                 params_truncated: truncated,
+                ara: None,
+                ara_note: None,
             }));
         }
         Ok(())

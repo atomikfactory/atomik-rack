@@ -1,6 +1,7 @@
 //! The JSON shape of scan results and cache entries. Private: the public types are the plain
 //! data of the SDK and the host; this module is the only place that knows the text format.
 
+use crate::ara::AraInfo;
 use crate::backend::ScannedPlugin;
 use atomik_device_sdk::{
     Channels, PluginCategory, PluginFormat, PluginKindHint, PluginLayout, PluginParamInfo,
@@ -21,6 +22,56 @@ pub(crate) struct ParamDto {
     stepped: bool,
     #[serde(default)]
     steps: u32,
+}
+
+/// The ARA side of a plugin as the scan cache keeps it.
+#[derive(Serialize, Deserialize)]
+pub(crate) struct AraDto {
+    factory_id: String,
+    name: String,
+    vendor: String,
+    version: String,
+    url: String,
+    generation: [u32; 2],
+    archive_id: String,
+    #[serde(default)]
+    compatible_archive_ids: Vec<String>,
+    #[serde(default)]
+    transformations: u32,
+    #[serde(default)]
+    content_types: Vec<u32>,
+}
+
+impl AraDto {
+    fn from_info(a: &AraInfo) -> Self {
+        Self {
+            factory_id: a.factory_id.clone(),
+            name: a.name.clone(),
+            vendor: a.vendor.clone(),
+            version: a.version.clone(),
+            url: a.url.clone(),
+            generation: [a.generation.0, a.generation.1],
+            archive_id: a.archive_id.clone(),
+            compatible_archive_ids: a.compatible_archive_ids.clone(),
+            transformations: a.transformations,
+            content_types: a.content_types.clone(),
+        }
+    }
+
+    fn into_info(self) -> AraInfo {
+        AraInfo {
+            factory_id: self.factory_id,
+            name: self.name,
+            vendor: self.vendor,
+            version: self.version,
+            url: self.url,
+            generation: (self.generation[0], self.generation[1]),
+            archive_id: self.archive_id,
+            compatible_archive_ids: self.compatible_archive_ids,
+            transformations: self.transformations,
+            content_types: self.content_types,
+        }
+    }
 }
 
 #[derive(Serialize, Deserialize)]
@@ -45,6 +96,12 @@ pub(crate) struct PluginDto {
     /// The declared category (`effect:reverb`); absent in entries scanned before it was read.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     category: Option<String>,
+    /// The plugin's ARA side; absent for a plugin without one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    ara: Option<AraDto>,
+    /// Why a plugin that declares an ARA side is listed without one (a line for the scan log).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    ara_note: Option<String>,
 }
 
 fn finite(v: f64, fallback: f64) -> f64 {
@@ -119,6 +176,8 @@ impl PluginDto {
             unsupported: p.unsupported.clone(),
             params_truncated: p.params_truncated,
             category: Some(p.category.to_text()),
+            ara: p.ara.as_ref().map(AraDto::from_info),
+            ara_note: p.ara_note.clone(),
         }
     }
 
@@ -169,6 +228,8 @@ impl PluginDto {
                 .map_or(PluginCategory::UNKNOWN, PluginCategory::from_text),
             unsupported: self.unsupported,
             params_truncated: self.params_truncated,
+            ara: self.ara.map(AraDto::into_info),
+            ara_note: self.ara_note,
         })
     }
 }

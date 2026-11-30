@@ -4923,6 +4923,14 @@ fn scan_detail_lines(report: &ScanReport) -> Vec<String> {
             report.failures.len() - MAX_FAILURE_LINES
         ));
     }
+    for (path, note) in report.notes.iter().take(MAX_FAILURE_LINES) {
+        let name = path.file_name().unwrap_or(path.as_os_str());
+        lines.push(format!(
+            "note: {}: {}",
+            name.to_string_lossy(),
+            one_line(note)
+        ));
+    }
     for folder in &report.vst2_folders {
         lines.push(format!(
             "{} holds only VST2 plugins; VST2 is not supported (use their VST3 or CLAP versions)",

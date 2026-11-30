@@ -34,7 +34,7 @@ The picture shows the main arrows only; the table below is exact.
 
 | Crate | Path | Workspace dependencies | `unsafe` allowed in | What it is |
 |---|---|---|---|---|
-| `atomik-core` | [crates/core](../crates/core) | none | none | Batch constants, time (`SampleRate`, `Tempo`, ticks, `PPQ` = 15 360, `TimeInfo` with the transport position `tick`, `ticks_per_frame`, `loop_wrap`, `time_signature`), the tempo map (steps and linear ramps) and the meter map (`tempo_map.rs`, `meter_map.rs`), params, note events, the scales and chords of `theory.rs` (allocation-free, shared by the note editors and the note players), the published end of the audio callback's plugin budget (`callback_deadline.rs`) |
+| `atomik-core` | [crates/core](../crates/core) | none | none | Batch constants, time (`SampleRate`, `Tempo`, ticks, `PPQ` = 15 360, `TimeInfo` with the transport position `tick` and `song_frame`, `ticks_per_frame`, `loop_wrap`, `time_signature`), the tempo map (steps and linear ramps) and the meter map (`tempo_map.rs`, `meter_map.rs`), params, note events, the scales and chords of `theory.rs` (allocation-free, shared by the note editors and the note players), the published end of the audio callback's plugin budget (`callback_deadline.rs`) |
 | `atomik-device-sdk` | [crates/device-sdk](../crates/device-sdk) | core | none | `DeviceDescriptor`, the `Device` trait (with stages and `swap_samples`), `ProcessContext`, `Registry` (with `register_with_samples`), `SampleMap` and `Zone` with `reverse` (`samples.rs`), `PlayerData` (step sequencer patterns, `player.rs`), `Device::swap_player_data`, `Registry::register_with_player_data`, `ScopeTap` and `Device::scope_tap` (the ring of recent frames a metering device hands to the UI, with its live and observed flags, `scope.rs`) |
 | `atomik-dsp` | [crates/dsp](../crates/dsp) | core | none | Oscillators, the FM synth's routings and bandwidth limiter (`fm.rs`), the band-limited factory wavetables (`wavetable.rs`: twelve generated tables and a 32-wave additive bank, mip levels by FFT truncation), filters, the 24 dB ladder with an anti-aliased drive (`ladder.rs`), envelopes, delay line, dynamics, EQ, fader and pan laws, the Hermite sample reader and the loop and reverse playhead (`sample_read.rs`), the granular sampler's windows, grain pool, clock and anti-aliased read (`grain.rs`), offline onset detection (`onset.rs`), the streaming note tracker of the practice grader (`listen.rs`: onsets, pitch, chroma), the integer hash `rng::hash64` for position-derived randomness, the seeded requantiser with TPDF dither of an audio export (`dither`), the analyser display (`spectrum`: windowed FFT, one-third-octave bands, peak hold) and the stereo statistics (`stereo_meter`: correlation, balance, width) and the plucked string (`pluck`: a waveguide with a Lagrange-tuned loop, the pick and the instrument bodies) |
 | `atomik-devices` | [crates/devices](../crates/devices) | core, device-sdk, dsp | none | `poly-synth` (and the `mono-bass` and `dual-layer` built on its voice), the `organ`, `plucked` (plucked strings), `wavetable-synth`, `fm-synth`, `sampler`, `granular`, `drum-machine`, `loop-slicer`, `line-mixer`, `stereo-delay`, the `echo`, the six effects, the `guitar-amp`, `step-sequencer`, `arpeggiator`, `channel`, `master`, `audio-track`, the `spectrum` and `phase-meter` analysers (see [DEVICES.md](DEVICES.md)) |
@@ -5022,6 +5022,11 @@ trigger CV. Details, socket and param tables are in [DEVICES.md](DEVICES.md).
   `Player::run` returns a `BatchTime` and `run_batch` copies it into the `TimeInfo` of every device.
   Without a song the tick is a free-running accumulator at the engine tempo. A wrap exactly on a
   batch boundary is reported as a tick jump only. A device never reads wall time.
+  `TimeInfo::song_frame` is the same position as an exact frame count: the player's own frame
+  counter with a song, the frame the free tick stands at without one. A plugin that reads the
+  position in samples (`PluginTransport::song_pos_frames`, the VST3 `projectTimeSamples`) gets it;
+  the seconds a plugin is given (`song_pos_seconds`) are still the beats at the batch's tempo
+  alone, which differs from the song's real time after a tempo change.
 - **Note clock** ([devices/src/note_clock.rs](../crates/devices/src/note_clock.rs)). Both players
   share one clock. Step `k` of resolution `s` ticks starts at `k x s` plus, for odd `k`, the integer
   swing shift `(swing x s + 100) / 200`; its On is due at the first frame
@@ -5366,6 +5371,11 @@ take the app down; Settings > Plugins can switch back to running plugins inside 
   to one writer thread ([plugin_cache_writer.rs](../crates/app/src/plugin_cache_writer.rs)), which
   serialises and writes it; only the newest copy handed over is written, a failure is reported by the
   next frame, and the exit waits for it at most five seconds.
+  A scan also reads the ARA side of a plugin that has one (`ScannedPlugin::ara`, `AraInfo`: the
+  factory's static description, read without starting ARA and without creating a document; the
+  scanner version is 5 for it, so every file is scanned once more). A plugin whose ARA class
+  misbehaves in the scan is listed as a plain plugin and the reason is a line of the scan log
+  (`ScannedPlugin::ara_note`, `ScanReport::notes`). Nothing in the app creates an ARA binding yet.
   The parameter table of a plugin is held once per catalogue: the catalog entry owns the layout behind an `Arc`, and
   the table of interned descriptors (`descriptor_for_shared`) and the browser's rows share it instead of keeping their
   own copies; what remains per parameter is the scan cache's own copy, and the leaked descriptor (about 116 bytes)
@@ -5628,7 +5638,8 @@ take the app down; Settings > Plugins can switch back to running plugins inside 
   - *Audio.* One shared block per instance (a mapped file of 54 528 bytes: header, one request area,
     one response area with the main and the aux output channels, raw `f32` bits and fixed-capacity
     events), exchanged by sequence numbers; the header also holds the child's `pulse` (the protocol
-    version is 3).
+    version is 4: the transport of a request carries the exact song frame beside the beats and the
+    seconds).
     `RemoteProcessor::process` copies the block in, rings the doorbell (Windows named event, Linux
     shared futex, macOS shared ulock; one atomic swap and no system call while the child is awake)
     and spins until the answer, the death flag or the deadline. Live, the deadline is one batch

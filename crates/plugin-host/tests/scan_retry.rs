@@ -35,6 +35,8 @@ fn plugin(id: &str, unsupported: Option<&str>) -> ScannedPlugin {
         category: PluginCategory::default(),
         unsupported: unsupported.map(str::to_string),
         params_truncated: false,
+        ara: None,
+        ara_note: None,
     }
 }
 
