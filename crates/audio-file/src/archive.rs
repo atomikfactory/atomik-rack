@@ -8,6 +8,7 @@
 //! ```text
 //! <name>/<name>.atomik          the project text, byte for byte
 //! <name>/Audio/<hash>.wav       one entry per audio asset the project uses
+//! <name>/Ara/<hash>.ara         one entry per plugin archive of an ARA edit (optional; 256 MiB at most)
 //! ```
 //!
 //! A shared archive ([`ArchiveExtras`]) holds up to three more kinds of entry, all optional:
@@ -53,6 +54,7 @@ pub const ARCHIVE_EXTENSION: &str = "atomikz";
 /// The extension of the project file inside an archive.
 const PROJECT_EXTENSION: &str = "atomik";
 const AUDIO_DIR: &str = "Audio";
+const ARA_DIR: &str = "Ara";
 const STEMS_DIR: &str = "stems";
 const CREDITS_FILE: &str = "credits.txt";
 /// The names a preview can have.
@@ -162,6 +164,9 @@ pub struct ArchiveExtras {
     pub preview: Option<PathBuf>,
     /// The stems: WAV files, stored under `stems/` with their own file names.
     pub stems: Vec<PathBuf>,
+    /// The plugin archives of ARA edits, each `(hash, path of its file)`, stored as
+    /// `Ara/<hash>.ara`.
+    pub blobs: Vec<(String, PathBuf)>,
 }
 
 impl ArchiveExtras {
@@ -181,6 +186,16 @@ impl ArchiveExtras {
                 )));
             }
             out.push((format!("{name}/{file}"), preview.as_path()));
+        }
+        let mut blobs: Vec<&str> = Vec::new();
+        for (hash, path) in &self.blobs {
+            if !is_valid_hash(hash) || blobs.contains(&hash.as_str()) {
+                return Err(ArchiveError::Unsafe(format!(
+                    "{hash:?} is not a usable archive id"
+                )));
+            }
+            out.push((format!("{name}/{ARA_DIR}/{hash}.ara"), path.as_path()));
+            blobs.push(hash);
         }
         let mut seen = Vec::new();
         for stem in &self.stems {
@@ -320,6 +335,8 @@ enum Kind {
     Preview(String),
     /// A stem, by its file name.
     Stem(String),
+    /// A plugin archive of an ARA edit, by its hash (`Ara/<hash>.ara`).
+    Blob(String),
 }
 
 /// Classifies the entry `name` of an archive whose root is `root` (`None` while the first
@@ -349,11 +366,17 @@ fn classify(name: &str, root: &mut Option<String>) -> Result<Kind, String> {
     }
     match (parts.as_slice(), folder) {
         ([_], true) => Ok(Kind::Folder),
-        ([_, AUDIO_DIR | STEMS_DIR], true) => Ok(Kind::Folder),
+        ([_, AUDIO_DIR | STEMS_DIR | ARA_DIR], true) => Ok(Kind::Folder),
         ([_, CREDITS_FILE], false) => Ok(Kind::Credits),
         ([_, file], false) if PREVIEW_FILES.contains(file) => Ok(Kind::Preview((*file).to_owned())),
         ([_, STEMS_DIR, file], false) if is_stem_file(file) => Ok(Kind::Stem((*file).to_owned())),
         ([r, file], false) if *file == format!("{r}.{PROJECT_EXTENSION}") => Ok(Kind::Project),
+        ([_, ARA_DIR, file], false) => match file.strip_suffix(".ara") {
+            Some(hash) if is_valid_hash(hash) => Ok(Kind::Blob(hash.to_owned())),
+            _ => Err(format!(
+                "the entry {name:?} is not a plugin archive of a project"
+            )),
+        },
         ([_, AUDIO_DIR, file], false) => match file.strip_suffix(".wav") {
             Some(hash) if is_valid_hash(hash) => Ok(Kind::Audio(hash.to_owned())),
             _ => Err(format!(
@@ -575,6 +598,7 @@ pub fn archive_work_with(project_bytes: u64, audio: &[PathBuf], extras: &Archive
     let audio: u64 = audio.iter().map(size).sum();
     let extra: u64 = extras.preview.iter().map(size).sum::<u64>()
         + extras.stems.iter().map(size).sum::<u64>()
+        + extras.blobs.iter().map(|(_, p)| size(p)).sum::<u64>()
         + extras.credits.as_ref().map_or(0, |c| c.len() as u64);
     2 * (project_bytes + audio + extra)
 }
@@ -944,6 +968,14 @@ fn read_directory<R: Read + Seek>(
                     )));
                 }
             }
+            Kind::Blob(_) => {
+                if size > crate::MAX_BLOB_BYTES.min(limits.max_entry_bytes) {
+                    return Err(ArchiveError::TooLarge(format!(
+                        "{name:?} is {size} bytes, at most {} are allowed",
+                        crate::MAX_BLOB_BYTES.min(limits.max_entry_bytes)
+                    )));
+                }
+            }
             Kind::Audio(_) | Kind::Preview(_) | Kind::Stem(_) => {
                 if size > limits.max_entry_bytes {
                     return Err(ArchiveError::TooLarge(format!(
@@ -1130,6 +1162,11 @@ fn extract_entries<R: Read + Seek>(
             Kind::Folder => continue,
             Kind::Project => part.join(project_name),
             Kind::Audio(hash) => part.join(AUDIO_DIR).join(format!("{hash}.wav")),
+            Kind::Blob(hash) => {
+                let folder = part.join(ARA_DIR);
+                fs::create_dir_all(&folder).map_err(io_at(&folder))?;
+                folder.join(format!("{hash}.ara"))
+            }
             Kind::Credits => part.join(CREDITS_FILE),
             Kind::Preview(file) => part.join(file),
             Kind::Stem(file) => {

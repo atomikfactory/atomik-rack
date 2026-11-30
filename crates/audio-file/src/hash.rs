@@ -22,6 +22,17 @@ pub fn content_hash(data: &AudioData) -> String {
     h.finish()
 }
 
+/// Lowercase SHA-256 hex of raw `bytes`: the name of a bundle blob (a plugin's archive).
+pub(crate) fn bytes_hash(bytes: &[u8]) -> String {
+    let digest = Sha256::digest(bytes);
+    let mut out = String::with_capacity(64);
+    for b in digest {
+        out.push(char::from_digit(u32::from(b >> 4), 16).unwrap_or('0'));
+        out.push(char::from_digit(u32::from(b & 15), 16).unwrap_or('0'));
+    }
+    out
+}
+
 /// [`content_hash`] fed piece by piece: the header, then the samples of channel 0 in order, then
 /// those of channel 1, and so on, in pieces of any size. Gives the value [`content_hash`] gives
 /// for the same audio.
