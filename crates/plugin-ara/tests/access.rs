@@ -48,16 +48,24 @@ struct Access {
     destroy: unsafe extern "C" fn(ARAAudioAccessControllerHostRef, ARAAudioReaderHostRef),
 }
 
+/// A pointer a test is about to read through: a null one fails the test here.
+fn live<T>(p: *const T) -> *const T {
+    std::ptr::NonNull::new(p.cast_mut())
+        .expect("a live object, not null")
+        .as_ptr()
+        .cast_const()
+}
+
 fn access_of(doc: &DocumentController) -> Access {
-    let instance = doc.host_instance();
+    let instance = live(doc.host_instance());
     // SAFETY: the host instance is the controller's, valid while it lives; its members are read
     // by value, as the plug-in reads them.
     unsafe {
-        let table = read_member!(
+        let table = live(read_member!(
             instance,
             ARADocumentControllerHostInstance,
             audioAccessControllerInterface
-        );
+        ));
         Access {
             controller: read_member!(
                 instance,
