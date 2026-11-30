@@ -1670,6 +1670,8 @@ impl<S: EngineSink> AppCore<S> {
                 .map(|(hash, meta)| (hash.clone(), meta.clone()))
                 .collect();
             self.adopt_assets(&from, &assets);
+            // The plugin archives the document names come the same way.
+            self.ara_adopt_blobs(&from);
             return;
         }
         let Some(bundle) = self.audio.bundle.as_ref().map(|b| b.bundle.clone()) else {

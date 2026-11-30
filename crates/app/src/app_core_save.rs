@@ -243,6 +243,8 @@ pub(super) struct Job {
     file: PathBuf,
     snapshot: RackDoc,
     keep: BTreeSet<String>,
+    /// The plugin archives (files of the bundle's `Ara/` folder) the project and its history need.
+    blobs: BTreeSet<String>,
     plan: BundlePlan,
     /// Bundle folders the audio the destination lacks is looked for in, in order.
     sources: Vec<PathBuf>,
@@ -286,6 +288,10 @@ impl Job {
             report = bundle
                 .collect_from_with(&self.sources, &self.keep, &self.progress)
                 .map_err(|e| io_error(bundle.root(), e))?;
+            // The plugins' archives travel with the audio.
+            bundle
+                .collect_blobs_from(&self.sources, &self.blobs)
+                .map_err(|e| io_error(bundle.root(), e))?;
             if report.cancelled {
                 // Nothing is written: the project and its old place stay as they were.
                 return Ok(Saved {
@@ -320,9 +326,15 @@ impl Job {
             && !bundle.shared_with_other_projects(&self.file)
         {
             let mut wanted = self.keep.clone();
+            // Any content hash a kept version names: its audio, and its plugin archives too.
+            let mut blobs = self.blobs.clone();
+            blobs.extend(version_assets.iter().cloned());
             wanted.extend(version_assets);
             bundle
                 .remove_orphans(&wanted)
+                .map_err(|e| io_error(bundle.root(), e))?;
+            bundle
+                .remove_blob_orphans(&blobs)
                 .map_err(|e| io_error(bundle.root(), e))?;
         }
         Ok(Saved {
@@ -945,6 +957,7 @@ impl<S: EngineSink> AppCore<S> {
         let keep = self.document.referenced_assets();
         let mut snapshot = self.doc().clone();
         snapshot.prune_unreferenced_assets();
+        let blobs = self.ara_blobs();
         let plan = match (&root, keep.is_empty(), &self.audio.bundle) {
             (Some(root), false, Some(b)) if b.bundle.root() == root.as_path() => {
                 BundlePlan::Existing(b.bundle.clone())
@@ -962,6 +975,7 @@ impl<S: EngineSink> AppCore<S> {
             file: file.to_path_buf(),
             snapshot,
             keep,
+            blobs,
             plan,
             sources,
             collect,

@@ -2818,9 +2818,22 @@ impl<S: EngineSink> AppCore<S> {
         self.plugins.not_handed.clear();
         self.plugins.too_large_hit.clear();
         self.plugins_capture_all();
+        // The ARA sessions hand over their archives the same way; a plugin that did not is named
+        // in the same notice.
+        let ara_text = {
+            let late = self.ara_capture_for_save();
+            let stored = late.iter().all(|(_, held)| *held);
+            let names: Vec<String> = late.into_iter().map(|(name, _)| name).collect();
+            (!names.is_empty()).then(|| super::ara_core::ara_not_handed_notice(&names, stored))
+        };
         let keys = std::mem::take(&mut self.plugins.not_handed);
         let large = std::mem::take(&mut self.plugins.too_large_hit);
         if keys.is_empty() && large.is_empty() {
+            if let Some(text) = ara_text {
+                log::warn!("{text}");
+                self.plugins.log(text.clone());
+                self.reject(text);
+            }
             return;
         }
         let holds_state = |core: &Self, k: &DeviceKey| {
@@ -2847,6 +2860,10 @@ impl<S: EngineSink> AppCore<S> {
             all.extend(large.iter().filter(|k| !keys.contains(k)).cloned());
             let names: Vec<String> = all.iter().map(|k| self.device_label(k)).collect();
             unsaved_settings_notice(&names)
+        };
+        let text = match ara_text {
+            Some(ara) => format!("{text} {ara}"),
+            None => text,
         };
         log::warn!("{text}");
         self.plugins.log(text.clone());
