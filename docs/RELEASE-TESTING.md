@@ -304,6 +304,26 @@ list for every release so that a result can be compared with the last one.
 - **Automated:** none
 - **Known bad:** an editor with no title bar that cannot be moved or closed.
 
+### HW-PLG-11 A real ARA plugin
+- **Applies to:** Windows, macOS, Linux
+- **Preconditions:** HW-PLG-01 passed; one VST3 plugin with an ARA side installed (it reads `VST3 ARA` in the
+  browser); a project with an audio clip at the project's sample rate.
+- **Steps:** run the ignored test with `ATOMIK_ARA_PLUGIN` set to the plugin's `.vst3` file (see the hardware section
+  of [TESTING.md](TESTING.md#hardware-and-manual-tests)). Then in the app select the clip, choose Audio > Edit with ARA
+  Plugin and the plugin, edit the sound in its editor, close the editor and open it again with Open ARA Editor, save,
+  close and reopen the project, and bounce it. Freeze the track once. End the plugin's sandbox process while editing
+  and wait for the reload; end it a second time within five minutes. Uninstall or disable the plugin, reopen the
+  project, then use Detach ARA Edit (Keep the Sound).
+- **Expected:** the test passes; the clip shows the ARA marker and CALC while it renders, then plays the edited sound;
+  the editor reopens with its zoom and scroll; the saved project plays and bounces the same without the plugin
+  (the clip says MISSING and plays its saved render); the freeze and the bounce carry the edit; the first crash is
+  followed by one reload by itself, the second leaves the clip CRASHED until Reload ARA Plugin; Detach ARA Edit (Keep
+  the Sound) leaves a plain clip with the plugin's sound; the app does not crash or freeze.
+- **Automated:** `crates/app/src/app_core_ara_jobs_tests.rs` (the ignored real-plugin test), and the live render tests
+  in `crates/render/tests/ara_live_renders.rs` (with the test plugin)
+- **Known bad:** a window that freezes while renders finish, a clip that plays silence after a crash, or a project
+  that plays differently without the plugin.
+
 ## Windows and displays
 
 ### HW-WIN-01 The detached windows

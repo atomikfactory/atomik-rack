@@ -169,7 +169,11 @@ two-hand pad for the last two clicked knobs or controllers 24 to 26, a fist, thu
 run commands from a table in Settings > Camera and arrive as notes 62 to 67, and camera settings kept per project) and stem separation (Separate Stems in the
 clip menu splits an audio clip into vocals, drums, bass and other, each on a new track under it: a recurrent network
 written in house, its four weight files downloaded once after a consent, on a worker with progress and cancel, one
-undo step).
+undo step) and ARA plugins (a VST3 plugin with an ARA side edits the audio of clips: Edit with ARA Plugin in the Audio
+menu and the clip menu, the plugin's sound rendered ahead of time and played in place of the file so every clip feature
+still works, the renders and the plugin's data saved in the project so it plays without the plugin, clip chips for the
+states, a single automatic reload after a crash, the editor that reopens with its view, and freeze, stems and export
+that use the edits).
 See [CHANGELOG.md](CHANGELOG.md) for the details.
 
 ## Phase 1: Stability and platforms
@@ -184,6 +188,10 @@ See [CHANGELOG.md](CHANGELOG.md) for the details.
   for the Flatpak (system-wide plugins are not visible in the sandbox), AppImage updates through its own update
   information, an ARM64 build, and an older build machine so the programs run on older distributions.
 - **macOS and wider Linux verification.** Ubuntu 26.04 is a main platform beside Windows; other distributions and audio setups still need checking. macOS is built, linted and tested only on GitHub Actions and has not been run on a Mac by hand. Verifying and fixing both is a priority.
+- **ARA follow-ups.** ARA hosting is done for VST3 (see the paragraph above and the ARA plugins section of the manual).
+  Still to come: a check by hand with real ARA plugins (HW-PLG-11 in [RELEASE-TESTING.md](docs/RELEASE-TESTING.md)),
+  ARA for CLAP plugins, live playback while a render is out of date, plugin-side time-stretch, tails, edits that
+  travel between songs and reading the plugin's analysis.
 - **VST3 on Wayland.** Plugin editor embedding on native Wayland (sandboxed editors already run through XWayland; in-process editors and sessions without `DISPLAY` fall back to the parameter pane). Editors that need file-descriptor handlers now run on Linux; they still need checking with more real plugins.
 - **Signed builds.** The pipeline is wired (Authenticode or Azure Trusted Signing, Developer ID signing with notarisation, a GPG signature of the checksums) and skips each step until its secrets exist; what is left is to obtain the certificates (a Windows code-signing certificate or an Azure signing account, an Apple Developer ID account, a GPG key), add them to the `release-signing` environment and confirm the first signed release on real machines. Until then the builds are unsigned.
 - **Update check follow-ups.** The check is done (see the paragraph above and the Privacy section of the README). Still to
