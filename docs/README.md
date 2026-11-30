@@ -737,7 +737,8 @@ any other plugin. A plugin that has an ARA side reads `VST3 ARA` in the device b
   clip belongs to one ARA plugin; the message says which is the case.
 - **The sound.** The plugin's sound is rendered ahead of time and the clip plays that render instead of its file. Gain,
   fades, the envelope, crossfades, reverse, looping and warp apply to it after, as to any file, and the waveform shows
-  what is played. While a render is being made the clip shows CALC and plays the render so far.
+  what is played. While a render is being made the clip shows CALC and plays the render so far. A bounce, Bounce in
+  Place, Freeze, Separate Stems, Export and the clip launcher all hear the edit, with no plugin needed.
 - **Saved in the project.** The renders are kept in the project as ordinary audio, and the plugin's own data beside
   them, so the project plays and bounces without the plugin. A plugin that is not installed shows MISSING and the
   clips play their saved renders. A save waits for the renders that are still being made, in the background: a notice

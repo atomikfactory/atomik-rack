@@ -838,7 +838,8 @@ et dans le gestionnaire de plugins.
 - **Le son.** Le son du plugin est rendu à l'avance et le clip joue ce rendu à la place de son fichier. Le gain, les
   fondus, l'enveloppe, les fondus enchaînés, l'inversion, la boucle et le warp s'y appliquent ensuite, comme à
   n'importe quel fichier, et la forme d'onde montre ce qui est joué. Pendant qu'un rendu se fait, le clip affiche CALC
-  et joue le rendu déjà fait.
+  et joue le rendu déjà fait. Le rendu, Rendre sur place, Geler, Séparer les stems, Exporter et le lanceur de clips
+  entendent l'édition, sans avoir besoin du plugin.
 - **Enregistré dans le projet.** Les rendus sont gardés dans le projet comme de l'audio ordinaire, avec les données du
   plugin à côté, si bien que le projet se joue et s'exporte sans le plugin. Un plugin qui n'est pas installé affiche
   MANQUANT et les clips jouent leurs rendus enregistrés. Un enregistrement attend en arrière-plan les rendus encore en
