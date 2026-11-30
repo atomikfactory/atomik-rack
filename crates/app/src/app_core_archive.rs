@@ -21,7 +21,7 @@
 use super::*;
 use crate::archive_worker::{self, Done, Job};
 use crate::audio_import::display_name;
-use atomik_audio_file::{archive_work, is_safe_component};
+use atomik_audio_file::{archive_work, is_safe_component, is_valid_hash};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
 /// The archive job that runs.
@@ -150,7 +150,11 @@ impl<S: EngineSink> AppCore<S> {
                 None => missing += 1,
             }
         }
-        let paths: Vec<PathBuf> = audio.iter().map(|(_, p)| p.clone()).collect();
+        let (blobs, lost) =
+            self.archive_blobs(&bundle.map_or_else(Vec::new, |b| vec![b.root().to_path_buf()]));
+        missing += lost;
+        let mut paths: Vec<PathBuf> = audio.iter().map(|(_, p)| p.clone()).collect();
+        paths.extend(blobs.iter().map(|(_, p)| p.clone()));
         let total = archive_work(text.len() as u64, &paths);
         let file = display_name(&dest);
         let job = Job::Pack {
@@ -158,8 +162,32 @@ impl<S: EngineSink> AppCore<S> {
             name: self.archive_name(),
             project: text.into_bytes(),
             audio,
+            blobs,
         };
         self.spawn_archive(job, What::Export, file, missing, total)
+    }
+
+    /// The plugin archives of the ARA edits the project and its history hold, as `(hash, file)`
+    /// of the first of the bundle folders `roots` that has each, and how many no folder has (left
+    /// out: the plugin starts that edit without its own data).
+    pub(super) fn archive_blobs(&self, roots: &[PathBuf]) -> (Vec<(String, PathBuf)>, usize) {
+        let mut out = Vec::new();
+        let mut missing = 0;
+        for hash in self.ara_blobs() {
+            let found = is_valid_hash(&hash)
+                .then(|| {
+                    roots
+                        .iter()
+                        .map(|r| r.join("Ara").join(format!("{hash}.ara")))
+                        .find(|p| p.is_file())
+                })
+                .flatten();
+            match found {
+                Some(path) => out.push((hash, path)),
+                None => missing += 1,
+            }
+        }
+        (out, missing)
     }
 
     /// Starts unpacking the archive `archive` into a new folder beside it (see the module docs);

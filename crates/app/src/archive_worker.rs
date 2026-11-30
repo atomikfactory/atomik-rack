@@ -11,7 +11,7 @@ use crate::audio_import::Msg;
 use crate::export_worker::{self, Work};
 use atomik_audio_file::{
     ArchiveError, ArchiveExtras, ArchiveLimits, ArchiveReport, Extracted, archive_size,
-    archive_work_with, extract_archive, is_stem_file, write_archive, write_archive_with,
+    archive_work_with, extract_archive, is_stem_file, write_archive_with,
 };
 use atomik_render::plugin_pass::RenderControl;
 use std::path::PathBuf;
@@ -34,6 +34,8 @@ pub(crate) enum Job {
         project: Vec<u8>,
         /// The audio files, `(asset hash, path)`.
         audio: Vec<(String, PathBuf)>,
+        /// The plugin archives of ARA edits, `(hash, path)`.
+        blobs: Vec<(String, PathBuf)>,
     },
     /// Share: render the preview and the stems, then pack everything.
     Share(Box<ShareJob>),
@@ -56,6 +58,8 @@ pub(crate) struct ShareJob {
     pub project: Vec<u8>,
     /// The audio files, `(asset hash, path)`.
     pub audio: Vec<(String, PathBuf)>,
+    /// The plugin archives of ARA edits, `(hash, path)`.
+    pub blobs: Vec<(String, PathBuf)>,
     /// The text of `credits.txt`.
     pub credits: String,
     /// The folder the renders go to; made here and removed when the job ends, whatever the end.
@@ -105,8 +109,22 @@ pub(crate) fn spawn(
                     name,
                     project,
                     audio,
-                } => write_archive(&dest, &name, &project, &audio, &cancel, &progress)
-                    .map(|report| Done::Packed { report }),
+                    blobs,
+                } => {
+                    let extras = ArchiveExtras {
+                        blobs,
+                        ..ArchiveExtras::default()
+                    };
+                    write_archive_with(
+                        &dest,
+                        &name,
+                        (&project, &audio),
+                        &extras,
+                        &cancel,
+                        &progress,
+                    )
+                    .map(|report| Done::Packed { report })
+                }
                 Job::Share(job) => run_share(*job, &cancel, &progress, &total)
                     .map(|report| Done::Packed { report }),
                 Job::Unpack { archive, dest } => archive_size(&archive, &limits)
@@ -166,6 +184,7 @@ fn run_share(
         name,
         project,
         audio,
+        blobs,
         credits,
         temp,
         preview,
@@ -178,6 +197,7 @@ fn run_share(
     let _temp = TempFolder(temp);
     let mut extras = ArchiveExtras {
         credits: Some(credits),
+        blobs,
         ..ArchiveExtras::default()
     };
     let mut base = 0u64;
@@ -283,6 +303,7 @@ mod tests {
             name: name.to_owned(),
             project: b"{}".to_vec(),
             audio: Vec::new(),
+            blobs: Vec::new(),
             credits: "Title: x\n".to_owned(),
             temp: dir.join("work"),
             preview: None,

@@ -354,6 +354,10 @@ impl<S: EngineSink> AppCore<S> {
         bundle
             .remove_orphans(&keep)
             .map_err(|e| audio_error(&root, e))?;
+        // Likewise the plugin archives of ARA edits: the ones the song and its history use.
+        bundle
+            .remove_blob_orphans(&self.ara_blobs())
+            .map_err(|e| audio_error(&root, e))?;
         save_text_atomic(&file, &text).map_err(|e| audio_error(&file, e))?;
         Ok(file)
     }
