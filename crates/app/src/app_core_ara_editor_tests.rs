@@ -501,7 +501,14 @@ fn the_plugins_audition_reaches_the_preview_voice_while_stopped_and_a_bounce_nev
         engine_peak(c, 64);
         !c.sink().preview_active()
     });
+    // What was left in the stream fades out; then nothing more comes, and no second stream began.
+    engine_peak(&mut core, 4_800);
     assert_eq!(engine_peak(&mut core, 4_800), 0.0, "and silence follows");
+    assert_eq!(
+        core.ara_stats(&plugin).unwrap().voices,
+        1,
+        "one stream carried it"
+    );
 }
 
 #[test]

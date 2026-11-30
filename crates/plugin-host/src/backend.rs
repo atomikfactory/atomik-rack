@@ -1619,7 +1619,12 @@ impl PluginInstance for NullInstance {
     }
 
     fn ara_set_editor_scope(&mut self, sequences: &[AraSequenceRef]) -> Result<(), BackendError> {
-        if !self.ara.is_some_and(|r| r.contains(AraRoles::EDITOR_RENDERER)) {
+        let Some(roles) = self.ara else {
+            return Err(BackendError::Unsupported(
+                "the instance is not bound to an ARA document".to_string(),
+            ));
+        };
+        if !roles.contains(AraRoles::EDITOR_RENDERER) {
             return Err(BackendError::Unsupported(
                 "the instance has no ARA editor renderer role".to_string(),
             ));
@@ -1633,7 +1638,12 @@ impl PluginInstance for NullInstance {
     }
 
     fn ara_select(&mut self, selection: &AraSelection) -> Result<(), BackendError> {
-        if !self.ara.is_some_and(|r| r.contains(AraRoles::EDITOR_VIEW)) {
+        let Some(roles) = self.ara else {
+            return Err(BackendError::Unsupported(
+                "the instance is not bound to an ARA document".to_string(),
+            ));
+        };
+        if !roles.contains(AraRoles::EDITOR_VIEW) {
             return Err(BackendError::Unsupported(
                 "the instance has no ARA editor view role".to_string(),
             ));
