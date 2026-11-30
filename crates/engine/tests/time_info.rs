@@ -538,3 +538,36 @@ fn devices_see_the_named_scales_of_the_song_in_every_batch_and_an_edit_replaces_
     assert_eq!(last.harmony.scale_mask(4), Some(0b111));
     assert_eq!(last.harmony.scale_mask(9), None, "a deleted scale is gone");
 }
+
+#[test]
+fn the_song_frame_is_exact_where_the_seconds_at_the_batch_tempo_are_not() {
+    // 60 BPM for the first bar, 120 BPM after it: at beat 8 the song has played 4 s + 2 s = 6 s,
+    // while the beats at the batch's tempo alone read 8 beats at 120 BPM = 4 s.
+    let (mut e, mut h, log) = rig();
+    h.submit_song(song(Vec::new(), &[(0, 60.0), (4 * PPQ, 120.0)]))
+        .unwrap();
+    h.transport(TransportCommand::Play).unwrap();
+    // The probe's log is preallocated for 2000 batches: look at it after each thousand.
+    let mut found = None;
+    for _ in 0..6 {
+        batches(&mut e, 1_000);
+        let mut log = log.lock().unwrap();
+        found = log.iter().find(|t| t.tick >= 8.0 * PPQ as f64).copied();
+        if found.is_some() {
+            break;
+        }
+        log.clear();
+    }
+    let t = found.expect("beat 8 is reached");
+    // The batch that first stands at or past beat 8 starts within one batch of the 6 s mark.
+    assert!(
+        (288_000..288_000 + 64).contains(&t.song_frame),
+        "{}",
+        t.song_frame
+    );
+    let from_seconds = t.tick / PPQ as f64 * 60.0 / t.tempo.bpm() * 48_000.0;
+    assert!(
+        (t.song_frame as f64 - from_seconds).abs() > 90_000.0,
+        "the seconds at the batch tempo are 2 s short: {from_seconds}"
+    );
+}
