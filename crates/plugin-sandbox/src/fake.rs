@@ -16,9 +16,10 @@ use atomik_plugin_host::{
     plugin_channel,
 };
 use atomik_plugin_ipc::{
-    AudioOp, Before, ChildPort, Doorbell, DoorbellName, FromChild, PROTOCOL_VERSION, ParentPort,
-    ProcessorInfo, SharedBlock, ToChild, WireChannels, WireKind, WireLayout, WireParam, WirePreset,
-    block_file_name, default_block_dir, read_frame, write_frame,
+    AudioOp, Before, ChildPort, Doorbell, DoorbellName, FromChild, FromGroup, GROUP_SLOT,
+    PROTOCOL_VERSION, ParentPort, ProcessorInfo, SharedBlock, ToChild, ToGroup, WireChannels,
+    WireKind, WireLayout, WireParam, WirePreset, block_file_name, default_block_dir,
+    from_group_frame, read_frame, read_slot_frame, read_to_group, write_frame,
 };
 use std::io::{PipeReader, PipeWriter, Write};
 use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU64, AtomicUsize, Ordering};
@@ -166,6 +167,14 @@ impl Control {
     pub fn send(&self, msg: &FromChild, blob: Option<&[u8]>) {
         if let Some(w) = lock(&self.out).as_mut() {
             let _ = write_frame(w, msg, blob);
+        }
+    }
+
+    /// Writes bytes to the parent as they are (a whole slot frame of an ARA child).
+    pub fn write_raw(&self, bytes: &[u8]) {
+        if let Some(w) = lock(&self.out).as_mut() {
+            let _ = w.write_all(bytes);
+            let _ = w.flush();
         }
     }
 
@@ -352,7 +361,9 @@ fn default_script(ctl: &Control, req: &ToChild, blob: Option<&[u8]>) -> Action {
             id: *id,
             latency: 9,
         }),
-        ToChild::Deactivate { id } | ToChild::CloseGui { id } => reply(FromChild::Ok { id: *id }),
+        ToChild::Deactivate { id }
+        | ToChild::CloseGui { id }
+        | ToChild::AraSetPlaybackRegions { id, .. } => reply(FromChild::Ok { id: *id }),
         ToChild::CaptureState { id } => Action::Reply(vec![(
             FromChild::State { id: *id },
             Some(b"fake state".to_vec()),
@@ -702,6 +713,62 @@ pub(crate) fn idle_transport() -> (Transport, Fake) {
         child: Box::new(FakeProcess(Arc::clone(&ctl))),
     };
     (transport, Fake { ctl })
+}
+
+/// A fake ARA child: what the parent writes on slot 0 is read into messages the test takes one by
+/// one, and the test answers with whole slot frames.
+pub(crate) struct AraFake {
+    pub fake: Fake,
+    requests: Mutex<std::sync::mpsc::Receiver<(ToGroup, Option<Vec<u8>>)>>,
+}
+
+impl AraFake {
+    /// Sends a message of the child on slot 0.
+    pub fn say(&self, msg: &FromGroup, blob: Option<&[u8]>) {
+        let frame = from_group_frame(msg, blob).expect("a frame within the bounds");
+        self.fake.ctl.write_raw(&frame);
+    }
+
+    /// The next request the parent sent, waiting for it (the bound is generous).
+    pub fn next(&self) -> (ToGroup, Option<Vec<u8>>) {
+        lock(&self.requests)
+            .recv_timeout(Duration::from_secs(30))
+            .expect("the parent sent a request")
+    }
+}
+
+/// The transport of a fake ARA child (see [`AraFake`]).
+pub(crate) fn ara_transport() -> (Transport, AraFake) {
+    let (to_child_r, to_child_w) = std::io::pipe().expect("pipe");
+    let (from_child_r, from_child_w) = std::io::pipe().expect("pipe");
+    let (_err_r, err_w) = std::io::pipe().expect("pipe");
+    let ctl = Arc::new(Control::new(from_child_w, err_w));
+    let (tx, rx) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let mut input = to_child_r;
+        while let Ok((slot, inner)) = read_slot_frame(&mut input) {
+            assert_eq!(slot, GROUP_SLOT, "an ARA child is spoken to on slot 0 here");
+            let Ok(message) = read_to_group(inner) else {
+                break;
+            };
+            if tx.send(message).is_err() {
+                break;
+            }
+        }
+    });
+    let transport = Transport {
+        writer: Box::new(to_child_w),
+        reader: Box::new(from_child_r),
+        stderr: None,
+        child: Box::new(FakeProcess(Arc::clone(&ctl))),
+    };
+    (
+        transport,
+        AraFake {
+            fake: Fake { ctl },
+            requests: Mutex::new(rx),
+        },
+    )
 }
 
 /// Starts an instance over a fake child with the test timeouts.

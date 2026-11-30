@@ -8,9 +8,11 @@
 //! * The control channel: length-prefixed JSON frames with an optional binary payload, and the
 //!   messages in both directions.
 //! * The group envelope: slot frames that let one child host several instances (see [`group`]).
+//! * The ARA messages of a child that holds an ARA document, and their bounds (see [`ara`]).
 //!
 //! The contract is `not-for-git/plan/sandbox/03-interfaces.md`, section B.
 
+pub mod ara;
 pub mod block;
 pub mod child;
 pub mod codec;
@@ -31,8 +33,8 @@ pub use deadline::Deadline;
 pub use doorbell::{Doorbell, DoorbellName};
 pub use frame::{read_frame, read_frame_filtered, read_frame_with, write_frame, write_frame_with};
 pub use group::{
-    FromGroup, GROUP_SLOT, MAX_GROUP_INSTANCES, SlotWriter, ToGroup, read_slot_frame,
-    write_slot_frame,
+    FromGroup, GROUP_SLOT, MAX_GROUP_INSTANCES, SlotWriter, ToGroup, WireRoles, from_group_frame,
+    read_from_group, read_slot_frame, read_to_group, to_group_frame, write_slot_frame,
 };
 pub use layout::{
     BLOCK_SIZE, MAGIC, MAX_CHANNELS, MAX_EVENTS_IN, MAX_EVENTS_OUT, MAX_FRAME_BYTES,

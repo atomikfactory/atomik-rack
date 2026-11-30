@@ -130,6 +130,15 @@ pub enum ToChild {
         /// Request id.
         id: u64,
     },
+    /// ARA playback renderer: the regions of the child's ARA document the instance renders
+    /// (the ids the parent made them with), while the instance is inactive. Only an instance of
+    /// an ARA child bound with the playback role takes it; the answer is `Ok`.
+    AraSetPlaybackRegions {
+        /// Request id.
+        id: u64,
+        /// The region ids, at most [`crate::ara::MAX_ARA_OPS`].
+        regions: Vec<u64>,
+    },
     /// Ends the child.
     Shutdown,
 }
@@ -795,6 +804,13 @@ mod tests {
             ),
             (ToChild::CloseGui { id: 3 }, None),
             (ToChild::Flush { id: 3 }, None),
+            (
+                ToChild::AraSetPlaybackRegions {
+                    id: 3,
+                    regions: vec![1, 2, 9],
+                },
+                None,
+            ),
             (ToChild::Shutdown, None),
         ]
     }

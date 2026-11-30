@@ -13,6 +13,7 @@ publish = false
 atomik-ara-api.workspace = true
 atomik-core.workspace = true
 atomik-plugin-host.workspace = true
+serde.workspace = true
 
 [dev-dependencies]
 atomik-device-sdk.workspace = true

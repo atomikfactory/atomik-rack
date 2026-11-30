@@ -15,9 +15,9 @@ use crate::transport::Transport;
 use atomik_core::{BATCH, CallbackDeadline};
 use atomik_device_sdk::{PluginLayout, PluginStateBlob, RunMode};
 use atomik_plugin_host::{
-    ActivateConfig, BackendError, EditorKind, HostMessenger, LogLevel, NativeParent,
-    PendingInstance, PluginInstance, PluginMessage, PluginProcessor, PresetInfo, SoftAnswer,
-    SoftBudget, warmed,
+    ActivateConfig, AraRegionRef, AraRoles, BackendError, EditorKind, HostMessenger, LogLevel,
+    NativeParent, PendingInstance, PluginInstance, PluginMessage, PluginProcessor, PresetInfo,
+    SoftAnswer, SoftBudget, warmed,
 };
 use atomik_plugin_ipc::{FromChild, ParentPort, ToChild, WireParent};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -75,6 +75,8 @@ pub(crate) struct RemoteInstance {
     restoring_since: Option<std::time::Instant>,
     /// When a [`PluginInstance::begin_load_preset`] went out and has no answer yet.
     loading_since: Option<std::time::Instant>,
+    /// The ARA roles the child bound the instance with (an instance of an ARA child).
+    ara: Option<AraRoles>,
 }
 
 /// The name of the editor request, in errors and the held-call guard.
@@ -99,6 +101,17 @@ pub(crate) struct PendingRemote {
     stage: Stage,
     /// When the request of this stage went out.
     since: std::time::Instant,
+    /// The ARA roles the child binds the instance with.
+    ara: Option<AraRoles>,
+}
+
+impl PendingRemote {
+    /// The instance is bound to the child's ARA document with these roles.
+    #[must_use]
+    pub fn with_ara(mut self, roles: Option<AraRoles>) -> Self {
+        self.ara = roles;
+        self
+    }
 }
 
 impl PendingInstance for PendingRemote {
@@ -133,7 +146,13 @@ impl PendingInstance for PendingRemote {
                     Err(e) => return Some(Err(link.explain(e))),
                 };
                 let (link, port) = (self.link.take()?, self.port.take()?);
-                Some(RemoteInstance::instantiated(link, port, reply).map(|i| Box::new(i) as _))
+                let ara = self.ara;
+                Some(
+                    RemoteInstance::instantiated(link, port, reply).map(|mut i| {
+                        i.ara = ara;
+                        Box::new(i) as _
+                    }),
+                )
             }
         }
     }
@@ -214,6 +233,7 @@ impl RemoteInstance {
             warn,
             stage: Stage::Greeting,
             since: crate::clock::now(),
+            ara: None,
         })
     }
 
@@ -247,7 +267,15 @@ impl RemoteInstance {
             activating: None,
             restoring_since: None,
             loading_since: None,
+            ara: None,
         })
+    }
+
+    /// The instance is bound to the child's ARA document with these roles.
+    #[must_use]
+    pub fn with_ara(mut self, roles: Option<AraRoles>) -> Self {
+        self.ara = roles;
+        self
     }
 
     /// The block file is no longer needed once the child has greeted (it has mapped the block)
@@ -715,6 +743,39 @@ impl PluginInstance for RemoteInstance {
                 ..
             }) => presets.into_iter().map(Into::into).collect(),
             _ => Vec::new(),
+        }
+    }
+
+    fn ara_roles(&self) -> Option<AraRoles> {
+        self.ara
+    }
+
+    fn ara_set_playback_regions(&mut self, regions: &[AraRegionRef]) -> Result<(), BackendError> {
+        if self.ara.is_none() {
+            return Err(BackendError::Unsupported(
+                "the instance is not bound to an ARA document".to_string(),
+            ));
+        }
+        // The child knows regions by the ids the parent made them with: a handle of a remote
+        // document carries its id.
+        let regions: Vec<u64> = regions.iter().map(|r| r.0 as u64).collect();
+        if regions.len() > atomik_plugin_ipc::ara::MAX_ARA_OPS {
+            return Err(BackendError::Failed(format!(
+                "{} regions, over the limit of {}",
+                regions.len(),
+                atomik_plugin_ipc::ara::MAX_ARA_OPS
+            )));
+        }
+        let reply = self.link.call(
+            "AraSetPlaybackRegions",
+            self.timeouts().create,
+            |id| ToChild::AraSetPlaybackRegions { id, regions },
+            None,
+        )?;
+        if Self::is_ok(&reply) {
+            Ok(())
+        } else {
+            Err(self.link.unexpected("AraSetPlaybackRegions", &reply.msg))
         }
     }
 

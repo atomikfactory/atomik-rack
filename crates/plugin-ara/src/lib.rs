@@ -14,6 +14,8 @@
 //!   cycles, sample access, notifications and the guard that keeps it alive longer than every
 //!   instance bound to it. It registers itself with the plugin seam, so a format backend can bind
 //!   an instance to it by id.
+//! * [`AraDocument`]: the seam the owner of a document calls (begin and poll), over a
+//!   [`LocalAraDocument`] in this process or the sandbox's remote one.
 //! * The interface tables the plug-in calls: audio access over a [`SourceOpener`] (reads on the
 //!   plug-in's threads, exact, silent outside the file, 32 or 64 bit), the musical context's
 //!   content (tempo entries and bar signatures, built from the song's tempo map through a
@@ -30,6 +32,7 @@
 mod access;
 mod context;
 mod controller;
+mod document;
 mod error;
 mod events;
 pub mod graph;
@@ -42,6 +45,7 @@ mod tables;
 pub use access::{MemoryOpener, SourceOpener, SourceRead};
 pub use context::{TempoLookup, musical_context};
 pub use controller::{ApplyOutcome, BindGuard, DocumentController};
+pub use document::{AraAnswer, AraDocument, CallId, LocalAraDocument};
 pub use error::AraError;
 pub use events::{AnalysisState, AraEvent, PlaybackRequest};
 pub use graph::{

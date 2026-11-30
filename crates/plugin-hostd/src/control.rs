@@ -13,8 +13,8 @@ use crate::notify::to_wire;
 use atomik_device_sdk::{MAX_PLUGIN_PARAMS, PluginFormat, PluginRef, PluginStateBlob, RunMode};
 use atomik_plugin_clap::ClapBackend;
 use atomik_plugin_host::{
-    ActivateConfig, BackendError, HostHandle, InstanceId, ManagerEnd, PluginBackend,
-    PluginInstance, PluginMessage, plugin_channel,
+    ActivateConfig, AraBinding, AraRegionRef, BackendError, HostHandle, InstanceId,
+    InstantiateOptions, ManagerEnd, PluginBackend, PluginInstance, PluginMessage, plugin_channel,
 };
 use atomik_plugin_ipc::{
     FromChild, MAX_FRAME_BYTES, MAX_PRESETS, MAX_REPLY_JSON_BYTES, PROTOCOL_VERSION, ToChild,
@@ -94,6 +94,9 @@ pub struct Control {
     tick_vote: TickVote,
     /// `forward` passed something on since the tick began.
     forwarded: bool,
+    /// The ARA document the instance is bound to when it is created (an instance of an ARA
+    /// child), with the roles it is given.
+    ara: Option<AraBinding>,
 }
 
 impl Control {
@@ -122,7 +125,36 @@ impl Control {
             editor: Editor::default(),
             tick_vote: TickVote::new(),
             forwarded: false,
+            ara: None,
         }
+    }
+
+    /// The instance is bound to an ARA document when `Instantiate` creates it.
+    pub fn bind_ara(&mut self, binding: AraBinding) {
+        self.ara = Some(binding);
+    }
+
+    /// Answers `AraSetPlaybackRegions`: the regions are already the plugin's own handles (the
+    /// group maps the parent's ids), or the text says why they are not. The reply follows what
+    /// the plugin posted meanwhile, like every reply.
+    pub fn set_playback_regions(
+        &mut self,
+        id: u64,
+        regions: Result<Vec<AraRegionRef>, String>,
+        windows: &mut dyn WindowSystem,
+    ) -> Option<u8> {
+        self.tick_vote.set(true);
+        let outcome = match (regions, self.instance.as_mut()) {
+            (Err(text), _) => Err(failed(&text)),
+            (Ok(_), None) => Err(failed(
+                "the plugin is not instantiated yet (send Instantiate first)",
+            )),
+            (Ok(handles), Some(instance)) => instance
+                .ara_set_playback_regions(&handles)
+                .map(|()| FromChild::Ok { id }),
+        };
+        let reply = outcome.unwrap_or_else(|e| err(id, &e));
+        self.reply(&reply, None, windows)
     }
 
     /// Writes the child's Hello. False when the parent is gone.
@@ -485,7 +517,10 @@ impl Control {
                 self.editor.close(instance.as_mut(), windows);
                 FromChild::Ok { id }
             }
-            ToChild::Hello { .. } | ToChild::Shutdown | ToChild::Instantiate { .. } => {
+            ToChild::Hello { .. }
+            | ToChild::Shutdown
+            | ToChild::Instantiate { .. }
+            | ToChild::AraSetPlaybackRegions { .. } => {
                 return Err(failed("not a request for an instance"));
             }
         };
@@ -525,7 +560,14 @@ impl Control {
         }
         let (_device_end, manager) = plugin_channel(InstanceId(id));
         let host = HostHandle::new(manager.messenger());
-        let instance = self.backend.instantiate(&self.plugin, host)?;
+        let instance = match self.ara {
+            None => self.backend.instantiate(&self.plugin, host)?,
+            Some(binding) => self.backend.instantiate_with(
+                &self.plugin,
+                host,
+                InstantiateOptions { ara: Some(binding) },
+            )?,
+        };
         let reply = FromChild::Instantiated {
             id,
             layout: WireLayout::from(instance.layout()),
@@ -633,6 +675,7 @@ fn request_id(msg: &ToChild) -> u64 {
         | ToChild::OpenGui { id, .. }
         | ToChild::ResizeGui { id, .. }
         | ToChild::CloseGui { id }
+        | ToChild::AraSetPlaybackRegions { id, .. }
         | ToChild::Flush { id } => *id,
         ToChild::Hello { .. } | ToChild::Shutdown => 0,
     }

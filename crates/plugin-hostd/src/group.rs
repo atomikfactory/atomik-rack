@@ -11,22 +11,43 @@
 //! The main thread is the main thread of every plugin in the group (control channel, timers,
 //! editor windows). A crash, an abort or a hang of one plugin ends or stalls the whole process:
 //! that is the group's crash domain, and the parent treats every instance of the group alike.
+//!
+//! **An ARA child** is a group whose first slot-0 message is `AraOpen` (see [`crate::ara`]): it
+//! holds the plugin's ARA document and only instances bound to it. The two kinds never mix:
+//! `AraOpen` is refused once an ordinary instance was attached, an `Attach` without ARA roles is
+//! refused in an ARA child, and one with roles is refused anywhere else.
 
+use crate::ara::{self, AraChild, FolderOpener, Frames, Guard};
 use crate::args::{Args, Format};
 use crate::audio::AudioThread;
 use crate::control::{self, Control, Event, WindowInput};
 use crate::editor::WindowSystem;
-use atomik_plugin_host::mark_main_thread;
+use atomik_device_sdk::{PluginFormat, PluginRef};
+use atomik_plugin_ara::{AraError, LocalAraDocument};
+use atomik_plugin_host::{PluginBackend, mark_main_thread};
 use atomik_plugin_ipc::lifetime::exit_after;
 use atomik_plugin_ipc::{
     ChildPort, Doorbell, DoorbellName, FromGroup, GROUP_SLOT, MAX_GROUP_INSTANCES, SharedBlock,
-    SlotWriter, ToChild, ToGroup, read_frame, read_slot_frame, write_frame, write_slot_frame,
+    SlotWriter, ToChild, ToGroup, WireRoles, from_group_frame, read_frame, read_slot_frame,
+    read_to_group,
 };
+use atomik_plugin_vst3::Vst3Backend;
 use std::collections::BTreeMap;
 use std::io::{Cursor, ErrorKind, Write};
 use std::path::PathBuf;
 use std::sync::mpsc;
 use std::sync::{Arc, Mutex, PoisonError};
+
+/// What the first slot-0 message made of the child.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Kind {
+    /// Nothing yet: either message may come.
+    Fresh,
+    /// A group of ordinary instances.
+    Ordinary,
+    /// A child that holds an ARA document.
+    Ara,
+}
 
 /// What happened that the group has to react to.
 #[derive(Debug)]
@@ -38,8 +59,9 @@ pub enum GroupEvent {
         /// The request.
         frame: Box<(ToChild, Option<Vec<u8>>)>,
     },
-    /// The parent adds an instance.
-    Attach(Box<ToGroup>),
+    /// A message of the group itself (slot 0), with its blob: adds an instance, or a request of
+    /// the ARA document.
+    Group(Box<(ToGroup, Option<Vec<u8>>)>),
     /// A frame on a slot could not be read: that instance is dropped.
     Broken {
         /// The slot.
@@ -115,7 +137,12 @@ pub struct GroupHost {
     parent_pid: u32,
     format_override: Option<String>,
     out: SharedOut,
+    // Declaration order is drop order: the instances go first, then what holds the document up
+    // for them, then the document itself.
     slots: BTreeMap<u32, Control>,
+    guards: BTreeMap<u32, Guard>,
+    ara: Option<AraChild>,
+    kind: Kind,
 }
 
 impl GroupHost {
@@ -132,14 +159,28 @@ impl GroupHost {
             format_override,
             out: SharedOut(Arc::new(Mutex::new(out))),
             slots: BTreeMap::new(),
+            guards: BTreeMap::new(),
+            ara: None,
+            kind: Kind::Fresh,
         }
     }
 
     fn say(&mut self, msg: &FromGroup) {
-        let mut inner = Vec::new();
-        if write_frame(&mut inner, msg, None).is_ok() {
-            // A broken pipe here shows as EOF on stdin, which ends the process.
-            let _ = write_slot_frame(&mut self.out, GROUP_SLOT, &inner);
+        self.say_with(msg, None);
+    }
+
+    fn say_with(&mut self, msg: &FromGroup, blob: Option<&[u8]>) {
+        // A frame that is over a bound is not sent (the parent's reader would refuse it); a
+        // broken pipe shows as EOF on stdin, which ends the process.
+        if let Ok(frame) = from_group_frame(msg, blob) {
+            let _ = self.out.write_all(&frame);
+            let _ = self.out.flush();
+        }
+    }
+
+    fn say_all(&mut self, frames: Frames) {
+        for (msg, blob) in frames {
+            self.say_with(&msg, blob.as_deref());
         }
     }
 
@@ -151,19 +192,12 @@ impl GroupHost {
                     control.shutdown(systems.select(*slot));
                 }
                 self.slots.clear();
+                self.guards.clear();
+                self.ara = None;
                 Some(0)
             }
-            GroupEvent::Attach(attach) => {
-                let ToGroup::Attach {
-                    slot,
-                    plugin_file,
-                    plugin_id,
-                    block,
-                    doorbell,
-                } = *attach;
-                if let Err(text) = self.attach(slot, plugin_file, plugin_id, block, doorbell) {
-                    self.say(&FromGroup::AttachFailed { slot, text });
-                }
+            GroupEvent::Group(message) => {
+                self.on_group(message.0, message.1);
                 None
             }
             GroupEvent::Broken { slot, text } => {
@@ -172,6 +206,13 @@ impl GroupHost {
                 None
             }
             GroupEvent::Frame { slot, frame } => {
+                if let (ToChild::AraSetPlaybackRegions { id, regions }, _) = &*frame {
+                    let code = self.set_regions(slot, *id, regions, systems);
+                    if code.is_some() {
+                        self.detach(slot, systems);
+                    }
+                    return None;
+                }
                 let control = self.slots.get_mut(&slot)?;
                 let code = control.on_event(Event::Frame(frame), systems.select(slot));
                 if code.is_some() {
@@ -192,9 +233,144 @@ impl GroupHost {
                 for slot in gone {
                     self.detach(slot, systems);
                 }
+                // The plugin's own threads report only from inside `notifyModelUpdates`: the
+                // tick is what lets it. Progress is thinned there.
+                if let Some(ara) = self.ara.as_mut() {
+                    let notes = ara.notes(true);
+                    self.say_all(notes);
+                }
                 None
             }
         }
+    }
+
+    /// Reacts to a message of the group itself.
+    fn on_group(&mut self, msg: ToGroup, blob: Option<Vec<u8>>) {
+        match msg {
+            ToGroup::Attach {
+                slot,
+                plugin_file,
+                plugin_id,
+                block,
+                doorbell,
+                ara,
+            } => {
+                if let Err(text) = self.attach(slot, plugin_file, plugin_id, block, doorbell, ara) {
+                    self.say(&FromGroup::AttachFailed { slot, text });
+                }
+            }
+            ToGroup::AraOpen {
+                id,
+                plugin_file,
+                plugin_id,
+                name,
+                rate,
+                folders,
+            } => {
+                let reply = match self.ara_open(plugin_file, plugin_id, &name, rate, &folders) {
+                    Ok(reply) => reply(id),
+                    Err(e) => ara::error_frame(id, &e).0,
+                };
+                self.say(&reply);
+            }
+            request => {
+                let id = match &request {
+                    ToGroup::AraApply { id, .. }
+                    | ToGroup::AraSetAccess { id, .. }
+                    | ToGroup::AraStore { id }
+                    | ToGroup::AraRestore { id, .. }
+                    | ToGroup::AraBlobPart { id, .. }
+                    | ToGroup::AraPreserving { id, .. }
+                    | ToGroup::AraRequestAnalysis { id, .. }
+                    | ToGroup::AraClose { id } => *id,
+                    ToGroup::Attach { .. } | ToGroup::AraOpen { .. } => 0,
+                };
+                let frames = match self.ara.as_mut() {
+                    Some(child) => child.handle(request, blob),
+                    None => vec![ara::error_frame(
+                        id,
+                        &AraError::Invalid("no ARA document is open in this process".into()),
+                    )],
+                };
+                self.say_all(frames);
+            }
+        }
+    }
+
+    /// Opens the ARA document: the first message of an ARA child. Refused once an ordinary
+    /// instance was attached, or for a format other than VST3.
+    #[allow(clippy::type_complexity)]
+    // Justification: the answer is built once the document is open, from its numbers.
+    fn ara_open(
+        &mut self,
+        plugin_file: String,
+        plugin_id: String,
+        name: &str,
+        rate: u32,
+        folders: &[String],
+    ) -> Result<Box<dyn FnOnce(u64) -> FromGroup>, AraError> {
+        if self.kind != Kind::Fresh {
+            return Err(AraError::Invalid(
+                "AraOpen must be the first message of an ARA child and one only".to_string(),
+            ));
+        }
+        if self.format != Format::Vst3 || self.format_override.as_deref() == Some("null") {
+            return Err(AraError::Refused(
+                "an ARA child hosts a VST3 plugin".to_string(),
+            ));
+        }
+        ara::check_open(&plugin_file, &plugin_id, name, folders).map_err(AraError::Invalid)?;
+        let backend = Vst3Backend::new();
+        let file = PathBuf::from(&plugin_file);
+        backend.register_plugin_file(&plugin_id, &file);
+        let plugin = PluginRef {
+            format: PluginFormat::Vst3,
+            id: plugin_id,
+        };
+        let handle = backend
+            .open_ara_factory(&plugin)
+            .map_err(|e| AraError::Refused(e.to_string()))?;
+        let folders: Vec<PathBuf> = folders.iter().map(PathBuf::from).collect();
+        let doc =
+            LocalAraDocument::open(handle, name, rate, Arc::new(FolderOpener::new(&folders)))?;
+        let child = AraChild::new(doc);
+        let (info, generation) = (child.info().clone(), child.generation());
+        self.ara = Some(child);
+        self.kind = Kind::Ara;
+        Ok(Box::new(move |id| FromGroup::AraOpened {
+            id,
+            info,
+            generation,
+        }))
+    }
+
+    /// Answers `AraSetPlaybackRegions` of the instance in `slot`: the parent's region ids become
+    /// the plugin's own handles.
+    fn set_regions(
+        &mut self,
+        slot: u32,
+        id: u64,
+        regions: &[u64],
+        systems: &mut dyn SlotSystems,
+    ) -> Option<u8> {
+        let handles = match self.ara.as_ref() {
+            None => Err("the child holds no ARA document".to_string()),
+            Some(_) if regions.len() > atomik_plugin_ipc::ara::MAX_ARA_OPS => Err(format!(
+                "{} regions, over the limit of {}",
+                regions.len(),
+                atomik_plugin_ipc::ara::MAX_ARA_OPS
+            )),
+            Some(child) => regions
+                .iter()
+                .map(|r| {
+                    child
+                        .region_handle(*r)
+                        .ok_or_else(|| format!("region {r} is not in the document"))
+                })
+                .collect(),
+        };
+        let control = self.slots.get_mut(&slot)?;
+        control.set_playback_regions(id, handles, systems.select(slot))
     }
 
     /// Reacts to what the user did to the editor window of `slot`.
@@ -211,7 +387,8 @@ impl GroupHost {
         None
     }
 
-    /// Makes the instance of `slot`: block, doorbell, audio thread, control; then it greets.
+    /// Makes the instance of `slot`: block, doorbell, audio thread, control; then it greets. In
+    /// an ARA child the instance is bound to the document with `roles` when it is created.
     fn attach(
         &mut self,
         slot: u32,
@@ -219,7 +396,17 @@ impl GroupHost {
         plugin_id: String,
         block: String,
         doorbell: String,
+        roles: Option<WireRoles>,
     ) -> Result<(), String> {
+        match (self.kind, roles) {
+            (Kind::Ara, None) => {
+                return Err("an ARA child takes only instances bound to its document".to_string());
+            }
+            (Kind::Fresh | Kind::Ordinary, Some(_)) => {
+                return Err("this child holds no ARA document to bind an instance to".to_string());
+            }
+            _ => {}
+        }
         if slot == GROUP_SLOT || self.slots.contains_key(&slot) {
             return Err(format!("slot {slot} cannot be attached"));
         }
@@ -228,6 +415,10 @@ impl GroupHost {
                 "a group holds at most {MAX_GROUP_INSTANCES} instances"
             ));
         }
+        let binding = match (roles, self.ara.as_ref()) {
+            (Some(roles), Some(child)) => Some(child.binding(roles)?),
+            _ => None,
+        };
         let block_path = PathBuf::from(block);
         let shared = SharedBlock::open(&block_path)
             .map_err(|e| format!("cannot open the plugin block {}: {e}", block_path.display()))?;
@@ -249,8 +440,19 @@ impl GroupHost {
         let backend = control::make_backend(&args);
         let writer = SlotWriter::new(slot, self.out.clone());
         let mut control = Control::new(&args, backend, audio, Box::new(writer));
+        if let Some(binding) = binding {
+            control.bind_ara(binding);
+        }
         if !control.greet() {
             return Err("the control channel is closed".to_string());
+        }
+        if self.kind == Kind::Fresh {
+            self.kind = Kind::Ordinary;
+        }
+        // The document refuses to be destroyed while the guard is held: the guard goes after
+        // the instance (see `detach`).
+        if let Some(child) = self.ara.as_mut() {
+            self.guards.insert(slot, child.guard());
         }
         self.slots.insert(slot, control);
         Ok(())
@@ -261,6 +463,8 @@ impl GroupHost {
         if let Some(mut control) = self.slots.remove(&slot) {
             control.shutdown(systems.select(slot));
             drop(control);
+            // The instance is gone: its hold on the document ends with it.
+            self.guards.remove(&slot);
             systems.forget(slot);
             self.say(&FromGroup::Detached { slot });
         }
@@ -288,8 +492,8 @@ pub fn spawn_reader<P: PostGroup>(post: P) {
                     }
                 };
                 let event = if slot == GROUP_SLOT {
-                    match read_frame::<ToGroup>(&mut Cursor::new(inner)) {
-                        Ok((msg, _)) => GroupEvent::Attach(Box::new(msg)),
+                    match read_to_group(inner) {
+                        Ok(message) => GroupEvent::Group(Box::new(message)),
                         Err(e) => {
                             eprintln!("atomik-plugin-host: a group message is unreadable: {e}");
                             continue;
@@ -360,5 +564,240 @@ pub fn run(host: GroupHost) -> u8 {
     match crate::winit_driver::run_group(host) {
         Ok(code) => code,
         Err(host) => run_plain(*host),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use atomik_plugin_ipc::ara::WireAraErrorKind;
+    use atomik_plugin_ipc::read_from_group;
+
+    /// What the group wrote, shared with the test.
+    #[derive(Clone, Default)]
+    struct Wire(Arc<Mutex<Vec<u8>>>);
+
+    impl Write for Wire {
+        fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+            self.0
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .extend_from_slice(buf);
+            Ok(buf.len())
+        }
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+
+    fn host(kind: Kind) -> (GroupHost, Wire) {
+        let wire = Wire::default();
+        let mut host = GroupHost::new(Format::Vst3, 1, None, Box::new(wire.clone()));
+        host.kind = kind;
+        (host, wire)
+    }
+
+    /// The slot-0 messages written so far.
+    fn said(wire: &Wire) -> Vec<FromGroup> {
+        let bytes = std::mem::take(&mut *wire.0.lock().unwrap_or_else(PoisonError::into_inner));
+        let mut cursor = Cursor::new(bytes);
+        let mut out = Vec::new();
+        while let Ok((slot, inner)) = read_slot_frame(&mut cursor) {
+            assert_eq!(slot, GROUP_SLOT);
+            out.push(read_from_group(inner).expect("a group message").0);
+        }
+        out
+    }
+
+    fn open(id: u64) -> ToGroup {
+        ToGroup::AraOpen {
+            id,
+            plugin_file: "p.vst3".into(),
+            plugin_id: "abc".into(),
+            name: "Song".into(),
+            rate: 48_000,
+            folders: Vec::new(),
+        }
+    }
+
+    fn attach(ara: Option<WireRoles>) -> ToGroup {
+        ToGroup::Attach {
+            slot: 1,
+            plugin_file: "p.vst3".into(),
+            plugin_id: "abc".into(),
+            block: "no-such-block".into(),
+            doorbell: "no-such-bell".into(),
+            ara,
+        }
+    }
+
+    fn roles() -> WireRoles {
+        WireRoles {
+            known: 7,
+            assigned: 1,
+        }
+    }
+
+    #[test]
+    fn an_ordinary_group_refuses_ara_open_and_stays_ordinary() {
+        let (mut h, wire) = host(Kind::Ordinary);
+        h.on_group(open(1), None);
+        match &said(&wire)[..] {
+            [
+                FromGroup::AraErr {
+                    id: 1, kind, text, ..
+                },
+            ] => {
+                assert_eq!(*kind, WireAraErrorKind::Invalid);
+                assert!(text.contains("first message"), "{text}");
+            }
+            other => panic!("{other:?}"),
+        }
+        assert_eq!(h.kind, Kind::Ordinary);
+        assert!(h.ara.is_none());
+    }
+
+    #[test]
+    fn an_ara_child_refuses_an_instance_without_roles_and_a_second_open() {
+        let (mut h, wire) = host(Kind::Ara);
+        h.on_group(attach(None), None);
+        match &said(&wire)[..] {
+            [FromGroup::AttachFailed { slot: 1, text }] => {
+                assert!(text.contains("bound to its document"), "{text}");
+            }
+            other => panic!("{other:?}"),
+        }
+        h.on_group(open(2), None);
+        match &said(&wire)[..] {
+            [FromGroup::AraErr { id: 2, kind, .. }] => {
+                assert_eq!(*kind, WireAraErrorKind::Invalid);
+            }
+            other => panic!("{other:?}"),
+        }
+        assert!(h.slots.is_empty());
+    }
+
+    #[test]
+    fn a_child_with_no_document_refuses_an_instance_with_roles() {
+        for kind in [Kind::Fresh, Kind::Ordinary] {
+            let (mut h, wire) = host(kind);
+            h.on_group(attach(Some(roles())), None);
+            match &said(&wire)[..] {
+                [FromGroup::AttachFailed { slot: 1, text }] => {
+                    assert!(text.contains("no ARA document"), "{text}");
+                }
+                other => panic!("{other:?}"),
+            }
+            assert_eq!(h.kind, kind, "a refusal changes nothing");
+        }
+    }
+
+    #[test]
+    fn a_request_before_the_document_is_open_is_refused_with_its_id() {
+        let (mut h, wire) = host(Kind::Fresh);
+        for (request, id) in [
+            (
+                ToGroup::AraApply {
+                    id: 5,
+                    ops: Vec::new(),
+                },
+                5,
+            ),
+            (ToGroup::AraStore { id: 6 }, 6),
+            (ToGroup::AraClose { id: 7 }, 7),
+        ] {
+            h.on_group(request, None);
+            match &said(&wire)[..] {
+                [FromGroup::AraErr { id: got, kind, .. }] => {
+                    assert_eq!(*got, id);
+                    assert_eq!(*kind, WireAraErrorKind::Invalid);
+                }
+                other => panic!("{other:?}"),
+            }
+        }
+    }
+
+    #[test]
+    fn a_child_that_would_not_host_vst3_refuses_to_open_a_document() {
+        let wire = Wire::default();
+        let mut h = GroupHost::new(Format::Clap, 1, None, Box::new(wire.clone()));
+        h.on_group(open(1), None);
+        match &said(&wire)[..] {
+            [FromGroup::AraErr { kind, .. }] => assert_eq!(*kind, WireAraErrorKind::Refused),
+            other => panic!("{other:?}"),
+        }
+        assert_eq!(
+            h.kind,
+            Kind::Fresh,
+            "a failed open leaves the child as it was"
+        );
+    }
+
+    #[test]
+    fn a_document_whose_plugin_is_unknown_fails_to_open_and_the_child_lives() {
+        mark_main_thread();
+        let (mut h, wire) = host(Kind::Fresh);
+        h.on_group(open(1), None);
+        match &said(&wire)[..] {
+            [FromGroup::AraErr { id: 1, kind, .. }] => {
+                assert_eq!(*kind, WireAraErrorKind::Refused);
+            }
+            other => panic!("{other:?}"),
+        }
+        assert_eq!(h.kind, Kind::Fresh);
+    }
+
+    #[test]
+    fn the_arguments_of_an_open_are_held_to_the_bounds() {
+        let long = "x".repeat(atomik_plugin_ipc::ara::MAX_ARA_TEXT + 1);
+        assert!(ara::check_open("p", &long, "n", &[]).is_err());
+        assert!(ara::check_open("p", "i", &long, &[]).is_err());
+        let many = vec!["f".to_string(); atomik_plugin_ipc::ara::MAX_ARA_FOLDERS + 1];
+        assert!(ara::check_open("p", "i", "n", &many).is_err());
+        assert!(ara::check_open("p", "i", "n", &["f".to_string()]).is_ok());
+    }
+
+    #[test]
+    fn the_folder_opener_refuses_a_path_outside_its_folders() {
+        use atomik_audio_file::{AudioData, write_wav_f32};
+        use atomik_plugin_ara::{SourceOpener, SourceSpec};
+        let root = std::env::temp_dir().join(format!("atomik-hostd-ara-{}", std::process::id()));
+        let inside = root.join("inside");
+        let outside = root.join("outside");
+        std::fs::create_dir_all(&inside).unwrap();
+        std::fs::create_dir_all(&outside).unwrap();
+        let audio = AudioData::new(48_000, vec![vec![0.25; 100], vec![0.5; 100]]).unwrap();
+        for dir in [&inside, &outside] {
+            write_wav_f32(&dir.join("a.wav"), &audio).unwrap();
+        }
+        let spec = |path: PathBuf, channels: u16| SourceSpec {
+            persistent: "s".into(),
+            name: "s".into(),
+            path,
+            frames: 100,
+            rate: 48_000,
+            channels,
+            dormant: false,
+        };
+        let opener = ara::FolderOpener::new(std::slice::from_ref(&inside));
+        // Inside: read exactly.
+        let mut r = opener.open(&spec(inside.join("a.wav"), 2)).expect("opens");
+        let (mut l, mut rr) = (vec![0.0f32; 4], vec![0.0f32; 4]);
+        r.read(10, &mut [&mut l[..], &mut rr[..]]).expect("reads");
+        assert_eq!((l, rr), (vec![0.25; 4], vec![0.5; 4]));
+        // Outside, through a `..`, and a file that does not exist: refused.
+        for path in [
+            outside.join("a.wav"),
+            inside.join("..").join("outside").join("a.wav"),
+            inside.join("missing.wav"),
+        ] {
+            assert!(opener.open(&spec(path.clone(), 2)).is_err(), "{path:?}");
+        }
+        // A file whose channels are not the source's.
+        assert!(opener.open(&spec(inside.join("a.wav"), 1)).is_err());
+        // A folder that does not exist allows nothing.
+        let none = ara::FolderOpener::new(&[root.join("nowhere")]);
+        assert!(none.open(&spec(inside.join("a.wav"), 2)).is_err());
+        let _ = std::fs::remove_dir_all(&root);
     }
 }

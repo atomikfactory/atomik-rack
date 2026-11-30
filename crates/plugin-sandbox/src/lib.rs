@@ -16,6 +16,7 @@ mod group;
 mod instance;
 mod link;
 mod processor;
+mod remote_ara;
 mod transport;
 
 #[cfg(test)]
@@ -26,15 +27,18 @@ mod tests;
 use crate::group::{Attach, Hub};
 use crate::instance::RemoteInstance;
 use crate::link::{LiveGuard, Timeouts};
+pub use crate::remote_ara::{PendingAraDocument, RemoteAraDocument};
 use crate::transport::Transport;
 use atomik_device_sdk::{PluginFormat, PluginRef};
+use atomik_plugin_ara::AraError;
 use atomik_plugin_host::{
-    BackendError, HostHandle, PendingInstance, PluginBackend, PluginInstance, ProcessChoice,
-    ProcessMode, ScannedPlugin,
+    AraBinding, AraDocumentId, BackendError, HostHandle, InstantiateOptions, PendingInstance,
+    PluginBackend, PluginInstance, ProcessChoice, ProcessMode, ScannedPlugin,
+    forget_ara_controller, register_ara_controller,
 };
 use atomik_plugin_ipc::{
-    Doorbell, DoorbellName, ParentPort, SharedBlock, block_file_name, default_block_dir,
-    sweep_stale_blocks,
+    Doorbell, DoorbellName, ParentPort, SharedBlock, ToGroup, WireRoles, block_file_name,
+    default_block_dir, sweep_stale_blocks,
 };
 use std::collections::BTreeMap;
 use std::ffi::OsString;
@@ -140,10 +144,24 @@ pub struct SandboxBackend {
     grouping: Mutex<Grouping>,
     /// The group children by what their instances share.
     hubs: Arc<Hubs>,
+    /// The ARA children by the document each holds, for the instances that bind to it.
+    ara_hubs: Mutex<BTreeMap<AraDocumentId, Weak<Hub>>>,
 }
 
 /// The group children by what their instances share.
 type Hubs = Mutex<BTreeMap<String, Vec<Weak<Hub>>>>;
+
+/// What a document of an ARA plugin is opened with.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AraOpenConfig {
+    /// The document's name.
+    pub name: String,
+    /// The sample rate of the song and of every source, in hertz.
+    pub rate: u32,
+    /// The folders the plugin may read the audio of its sources from. A path outside them is
+    /// refused by the child.
+    pub folders: Vec<PathBuf>,
+}
 
 /// The sharing rule: the setting and what single plugins ask for.
 #[derive(Debug, Default)]
@@ -195,7 +213,129 @@ impl SandboxBackend {
             members: Arc::new(AtomicUsize::new(0)),
             grouping: Mutex::new(Grouping::default()),
             hubs: Arc::new(Mutex::new(BTreeMap::new())),
+            ara_hubs: Mutex::new(BTreeMap::new()),
         }
+    }
+
+    /// Starts a child for the ARA document of `plugin` and sends it `AraOpen`; returns at once.
+    /// The child is its own: it holds the document and every instance bound to it (create them
+    /// with [`PluginBackend::instantiate_with`] and the document's id), is shared with no other
+    /// plugin, song or ordinary instance, and ignores the sharing setting. The plugin file is
+    /// loaded by the child, never by this process.
+    ///
+    /// # Errors
+    /// The plugin is unknown, or its child cannot be started.
+    pub fn begin_open_ara_document(
+        &self,
+        plugin: &PluginRef,
+        config: &AraOpenConfig,
+    ) -> Result<PendingAraDocument, AraError> {
+        let refuse = AraError::Refused;
+        let launch = self.prepare(plugin).map_err(|e| refuse(e.to_string()))?;
+        let (Some(file), true) = (launch.file.to_str(), launch.format == PluginFormat::Vst3) else {
+            return Err(refuse(
+                "an ARA document needs a VST3 plugin whose path is text".to_string(),
+            ));
+        };
+        let mut folders = Vec::new();
+        for folder in &config.folders {
+            folders.push(
+                folder
+                    .to_str()
+                    .ok_or_else(|| refuse("a folder whose path is not text".to_string()))?
+                    .to_string(),
+            );
+        }
+        let command = &launch.command;
+        let mut args = command.args.clone();
+        args.push("--group".into());
+        args.push(launch.format.name().into());
+        args.push("--parent-pid".into());
+        args.push(launch.pid.to_string().into());
+        let transport =
+            transport::spawn_process(&command.program, &args, &command.envs).map_err(|e| {
+                refuse(format!(
+                    "cannot start {} for an ARA document: {e}",
+                    command.program.display()
+                ))
+            })?;
+        let hub = Hub::start(transport, LiveGuard::new(&self.live));
+        let id = register_ara_controller(Arc::as_ptr(&hub) as usize);
+        {
+            let mut hubs = self.ara_hubs.lock().unwrap_or_else(PoisonError::into_inner);
+            hubs.retain(|_, w| w.upgrade().is_some_and(|h| h.alive()));
+            hubs.insert(id, Arc::downgrade(&hub));
+        }
+        let request = 1;
+        let open = ToGroup::AraOpen {
+            id: request,
+            plugin_file: file.to_string(),
+            plugin_id: plugin.id.clone(),
+            name: config.name.clone(),
+            rate: config.rate,
+            folders,
+        };
+        if !hub.send_group_with(&open, None) {
+            forget_ara_controller(id);
+            return Err(refuse(
+                "the ARA document's request is over a bound or its process ended".to_string(),
+            ));
+        }
+        Ok(PendingAraDocument::new(
+            hub,
+            id,
+            request,
+            self.config.load_timeout,
+            self.config.call_timeout,
+        ))
+    }
+
+    /// [`SandboxBackend::begin_open_ara_document`], waited for (up to the load timeout).
+    ///
+    /// # Errors
+    /// The child could not be started or the plugin refused to open its document.
+    pub fn open_ara_document(
+        &self,
+        plugin: &PluginRef,
+        config: &AraOpenConfig,
+    ) -> Result<RemoteAraDocument, AraError> {
+        self.begin_open_ara_document(plugin, config)?.wait()
+    }
+
+    /// The ARA child that holds the document a binding names, and the roles to bind with.
+    fn ara_launch(&self, binding: &AraBinding) -> Result<AraLaunch, BackendError> {
+        if let Some(problem) = binding.problem() {
+            return Err(BackendError::Failed(problem.to_string()));
+        }
+        let hub = self
+            .ara_hubs
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .get(&binding.document)
+            .and_then(Weak::upgrade)
+            .filter(|h| h.alive())
+            .ok_or_else(|| {
+                BackendError::Failed("the ARA document's process is gone".to_string())
+            })?;
+        Ok(AraLaunch {
+            hub,
+            roles: WireRoles {
+                known: binding.known.bits(),
+                assigned: binding.assigned.bits(),
+            },
+        })
+    }
+
+    /// The launch of an instance bound to an ARA document.
+    fn prepare_ara(
+        &self,
+        plugin: &PluginRef,
+        binding: &AraBinding,
+    ) -> Result<Launch, BackendError> {
+        let ara = self.ara_launch(binding)?;
+        let mut launch = self.prepare(plugin)?;
+        launch.ara = Some(ara);
+        Ok(launch)
     }
 
     /// Sets how the instances created from now on share child processes: the `mode` for every
@@ -256,6 +396,7 @@ impl SandboxBackend {
             live: Arc::clone(&self.live),
             members: Arc::clone(&self.members),
             hubs: Arc::clone(&self.hubs),
+            ara: None,
         })
     }
 
@@ -298,6 +439,14 @@ struct Launch {
     live: Arc<AtomicUsize>,
     members: Arc<AtomicUsize>,
     hubs: Arc<Hubs>,
+    /// The instance joins the ARA child that holds its document, bound with these roles.
+    ara: Option<AraLaunch>,
+}
+
+/// The ARA child an instance joins and the roles it is bound with.
+struct AraLaunch {
+    hub: Arc<Hub>,
+    roles: WireRoles,
 }
 
 impl Launch {
@@ -312,6 +461,28 @@ impl Launch {
             Doorbell::create(&doorbell_name, &block).map_err(|e| io_error("doorbell", e))?;
         let port = ParentPort::new(block, doorbell);
 
+        // An instance of an ARA document joins the child that holds it.
+        if let Some(ara) = &self.ara {
+            let (Some(plugin_file), Some(block)) = (self.file.to_str(), block_path.to_str()) else {
+                return Err(BackendError::Spawn(
+                    "an ARA instance's paths must be text".to_string(),
+                ));
+            };
+            let attach = Attach {
+                plugin_file: plugin_file.to_string(),
+                plugin_id: self.plugin_id.clone(),
+                block: block.to_string(),
+                doorbell: doorbell_name.0.clone(),
+                ara: Some(ara.roles),
+            };
+            let transport = ara.hub.join(attach).ok_or_else(|| {
+                BackendError::Spawn(
+                    "the ARA document's process is gone or holds no more instances".to_string(),
+                )
+            })?;
+            return Ok((transport, port, LiveGuard::new(&self.members)));
+        }
+
         // A path that is not text cannot travel over the control channel: that instance gets a
         // child of its own.
         if let (Some(key), Some(plugin_file), Some(block)) =
@@ -322,6 +493,7 @@ impl Launch {
                 plugin_id: self.plugin_id.clone(),
                 block: block.to_string(),
                 doorbell: doorbell_name.0.clone(),
+                ara: None,
             };
             let transport = self.join_group(key, attach)?;
             return Ok((transport, port, LiveGuard::new(&self.members)));
@@ -456,6 +628,41 @@ impl PluginBackend for SandboxBackend {
         self.format
     }
 
+    fn instantiate_with(
+        &self,
+        plugin: &PluginRef,
+        host: HostHandle,
+        options: InstantiateOptions,
+    ) -> Result<Box<dyn PluginInstance>, BackendError> {
+        let Some(binding) = options.ara else {
+            return self.instantiate(plugin, host);
+        };
+        let (transport, port, live) = self.prepare_ara(plugin, &binding)?.run()?;
+        let instance = RemoteInstance::start(
+            transport,
+            port,
+            self.timeouts(),
+            host.messenger().clone(),
+            live,
+            host.budget().clone(),
+        )?
+        .with_ara(Some(binding.assigned));
+        Ok(Box::new(instance))
+    }
+
+    fn begin_instantiate_with(
+        &self,
+        plugin: &PluginRef,
+        host: HostHandle,
+        options: InstantiateOptions,
+    ) -> Result<Option<Box<dyn PendingInstance>>, BackendError> {
+        let Some(binding) = options.ara else {
+            return self.begin_instantiate(plugin, host);
+        };
+        let launch = self.prepare_ara(plugin, &binding)?;
+        self.begin_launch(launch, host, Some(binding.assigned))
+    }
+
     fn scan_file(&self, _path: &Path) -> Result<Vec<ScannedPlugin>, BackendError> {
         Err(BackendError::Unsupported(
             "the sandbox does not scan: the scanner does".to_string(),
@@ -485,6 +692,18 @@ impl PluginBackend for SandboxBackend {
         host: HostHandle,
     ) -> Result<Option<Box<dyn PendingInstance>>, BackendError> {
         let launch = self.prepare(plugin)?;
+        self.begin_launch(launch, host, None)
+    }
+}
+
+impl SandboxBackend {
+    /// Starts the instance of `launch` on a helper thread (see [`Launch`]).
+    fn begin_launch(
+        &self,
+        launch: Launch,
+        host: HostHandle,
+        ara: Option<atomik_plugin_host::AraRoles>,
+    ) -> Result<Option<Box<dyn PendingInstance>>, BackendError> {
         let (timeouts, messenger, budget) = (
             self.timeouts(),
             host.messenger().clone(),
@@ -496,6 +715,7 @@ impl PluginBackend for SandboxBackend {
             .spawn(move || {
                 let begun = launch.run().and_then(|(transport, port, live)| {
                     RemoteInstance::begin(transport, port, timeouts, messenger, live, budget)
+                        .map(|pending| pending.with_ara(ara))
                 });
                 // The receiver is gone when the start was dropped: the child ends with it.
                 let _ = to.send(begun);

@@ -23,13 +23,14 @@
 //! it applies the edits to a graph and refuses any that the interface would refuse, so the order
 //! of a plan is checked by applying it. No `unsafe`, no plug-in.
 
+use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 
 macro_rules! id_type {
     ($(#[$m:meta])* $name:ident) => {
         $(#[$m])*
-        #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+        #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
         pub struct $name(pub u64);
     };
 }
@@ -58,7 +59,7 @@ pub type Color = [u8; 3];
 pub const MAX_PERSISTENT_ID: usize = 1024;
 
 /// One point of the tempo map: the quarter note position reached at a frame of the song.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct TempoPoint {
     /// The frame, at the document's rate.
     pub frame: i64,
@@ -67,7 +68,7 @@ pub struct TempoPoint {
 }
 
 /// A time signature from a quarter note position on.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct BarPoint {
     /// Where it starts, in quarter notes.
     pub quarter: f64,
@@ -78,7 +79,7 @@ pub struct BarPoint {
 }
 
 /// The song's musical context: its tempo and meter.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ContextSpec {
     /// The context's name.
     pub name: String,
@@ -89,7 +90,7 @@ pub struct ContextSpec {
 }
 
 /// A region sequence: an ordered group of regions, a track of the song.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct SequenceSpec {
     /// The sequence's name.
     pub name: String,
@@ -100,7 +101,7 @@ pub struct SequenceSpec {
 }
 
 /// An audio source: one audio file the plug-in may read.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct SourceSpec {
     /// The id that stays the same across saves: 7-bit ASCII, unique among the sources.
     pub persistent: String,
@@ -119,7 +120,7 @@ pub struct SourceSpec {
 }
 
 /// An audio modification: the plug-in's edit state of one source.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ModificationSpec {
     /// The source it edits.
     pub source: SourceId,
@@ -135,7 +136,7 @@ pub struct ModificationSpec {
 }
 
 /// A playback region: a span of a modification placed on a sequence.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct RegionSpec {
     /// The modification it plays.
     pub modification: ModificationId,
@@ -171,7 +172,7 @@ pub struct GraphSpec {
 }
 
 /// One edit of the document, in the order the interface needs.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub enum GraphOp {
     /// Renames the document.
     SetDocument {

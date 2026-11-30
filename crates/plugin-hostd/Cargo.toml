@@ -18,8 +18,10 @@ name = "atomik-plugin-host"
 path = "src/main.rs"
 
 [dependencies]
+atomik-audio-file.workspace = true
 atomik-core.workspace = true
 atomik-device-sdk.workspace = true
+atomik-plugin-ara.workspace = true
 atomik-plugin-host.workspace = true
 atomik-plugin-ipc.workspace = true
 atomik-plugin-clap.workspace = true
@@ -32,6 +34,7 @@ atomik-plugin-sandbox.workspace = true
 atomik-engine.workspace = true
 atomik-testkit.workspace = true
 atomik-test-plugin-core.workspace = true
+atomik-test-ara-core.workspace = true
 
 [target.'cfg(windows)'.dev-dependencies]
 windows-sys = { workspace = true, features = ["Win32_Foundation", "Win32_UI_WindowsAndMessaging"] }

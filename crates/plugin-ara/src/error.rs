@@ -27,6 +27,8 @@ pub enum AraError {
     /// The archive was written by a plug-in whose archive id this one neither has nor lists as
     /// one it can read: nothing was sent to the plug-in.
     ArchiveId(String),
+    /// The plug-in's process is gone; the text says why. Every later call fails the same way.
+    Lost(String),
 }
 
 impl fmt::Display for AraError {
@@ -44,6 +46,7 @@ impl fmt::Display for AraError {
             }
             AraError::Invalid(t) => write!(f, "invalid ARA call: {t}"),
             AraError::Unsupported(t) => write!(f, "the ARA plug-in does not implement {t}"),
+            AraError::Lost(t) => write!(f, "the ARA plug-in's process is gone: {t}"),
             AraError::ArchiveId(id) => write!(
                 f,
                 "the ARA plug-in cannot read an archive of kind {id}: it is neither its own \

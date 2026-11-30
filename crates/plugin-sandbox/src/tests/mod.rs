@@ -10,6 +10,7 @@ mod notifications;
 mod policy;
 mod polled;
 mod processor;
+mod remote_ara;
 mod rpc;
 mod soft;
 mod start;

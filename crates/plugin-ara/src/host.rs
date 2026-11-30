@@ -17,6 +17,7 @@ use atomik_ara_api::{
     ARAInterfaceConfiguration, implemented_struct_size, kARAAPIGeneration_2_0_Final,
     kARAAPIGeneration_2_3_Final, kARAFactoryMinSize, read_member,
 };
+use atomik_plugin_host::AraFactoryHandle;
 use std::cell::UnsafeCell;
 use std::collections::BTreeMap;
 use std::ffi::{CStr, c_char, c_void};
@@ -121,6 +122,10 @@ pub struct AraHost {
     compatible_ids: Vec<String>,
     generation: ARAAPIGeneration,
     content_types: Vec<ARAContentType>,
+    /// What keeps the plug-in's library loaded, when the host was opened from a
+    /// [`AraFactoryHandle`]. Declared last: it is dropped after the host's own `Drop` has
+    /// uninitialised the plug-in.
+    keeper: Option<Box<dyn std::any::Any>>,
 }
 
 /// The bounded text behind a string of the plug-in's static description.
@@ -266,7 +271,29 @@ impl AraHost {
             compatible_ids,
             generation: desired,
             content_types,
+            keeper: None,
         }))
+    }
+
+    /// Opens the host of a factory a format backend found and keeps loaded: as [`AraHost::open`],
+    /// with the handle's keeper held until the host is gone, so no `unsafe` is needed where the
+    /// plug-in is hosted.
+    ///
+    /// # Errors
+    /// As [`AraHost::open`].
+    pub fn open_handle(handle: AraFactoryHandle) -> Result<Rc<AraHost>, AraError> {
+        let (address, _info, keeper) = handle.into_parts();
+        // SAFETY: the backend that made the handle promised the address is the plug-in's
+        // factory, valid while the keeper lives; the keeper is stored in the host, which is
+        // dropped before the library goes.
+        let host = unsafe { Self::open(address as *const ARAFactory) }?;
+        // The host was just made: nobody else holds it yet.
+        let mut host = host;
+        match Rc::get_mut(&mut host) {
+            Some(h) => h.keeper = Some(keeper),
+            None => std::mem::forget(keeper),
+        }
+        Ok(host)
     }
 
     /// The plug-in's name as the factory states it.
