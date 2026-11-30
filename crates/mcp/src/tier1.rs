@@ -8,7 +8,8 @@ use atomik_model::{
     ClipContent, ControllerKind, ItemKind, Lane, LaneKind, RackDoc, insert_bypass_states,
     inserts_bypassed, summarize_item,
 };
-use atomik_render::project::{ProjectOptions, is_project, render_doc_in};
+use atomik_render::ara_live::AraLive;
+use atomik_render::project::{ProjectOptions, is_project, render_doc_ara};
 use atomik_render::wav::{SampleFormat, read_wav_file, write_wav_file};
 use atomik_render::{default_registry, patch::Patch, render_built};
 use serde_json::{Value, json};
@@ -1100,6 +1101,27 @@ pub fn render_doc_checked(
     loop_count: Option<u32>,
     bundle_root: Option<&Path>,
 ) -> Result<Bounced, String> {
+    render_doc_live_checked(
+        doc,
+        registry,
+        (block, workers, loop_count),
+        bundle_root,
+        &AraLive::new(),
+    )
+}
+
+/// [`render_doc_checked`] with the ARA edits' renders that are newer than the saved ones (what a
+/// running session plays), so that a session bounce is what is heard.
+///
+/// # Errors
+/// The renderer's message, or the plugins refusal.
+pub fn render_doc_live_checked(
+    doc: &RackDoc,
+    registry: &atomik_device_sdk::Registry,
+    (block, workers, loop_count): (usize, u16, Option<u32>),
+    bundle_root: Option<&Path>,
+    live: &AraLive,
+) -> Result<Bounced, String> {
     let block = NonZeroUsize::new(block).ok_or("block must be at least 1")?;
     let used = doc.plugin_devices();
     if !used.is_empty() {
@@ -1120,7 +1142,8 @@ pub fn render_doc_checked(
     #[allow(clippy::disallowed_methods)]
     // Justification: wall time is only reported; it never influences a sample.
     let started = std::time::Instant::now();
-    let mut r = render_doc_in(doc, registry, &options, bundle_root).map_err(|e| e.to_string())?;
+    let mut r =
+        render_doc_ara(doc, registry, &options, bundle_root, live).map_err(|e| e.to_string())?;
     Ok(Bounced {
         warnings: r.warnings.drain(..).map(|w| w.to_string()).collect(),
         channels: r.channels,

@@ -4,7 +4,7 @@
 //! frame `start + n` of the edit's asset. The store keeps one [`EditBuffer`] per edit. A buffer
 //! is filled from the saved render when the project loads (it shares the saved render's
 //! allocation, so it costs nothing) and patched as renders finish ([`RenderStore::patch`]; the
-//! render worker of the next stage produces the patches).
+//! render workers of `app_core_ara_jobs.rs` produce the patches).
 //!
 //! # What a buffer knows
 //!
@@ -42,7 +42,7 @@
 //! asset cache already holds them. Over the budget, [`RenderStore::enforce`] lets go of clean
 //! buffers first, least recently used first: they are read from the saved render again. A dirty
 //! buffer cannot be let go of before it is saved: the store names the ones to write early (the
-//! save flush of the next stage does it).
+//! flush writes them, `app_core_ara_flush.rs`).
 
 use super::AppCore;
 use crate::sink::EngineSink;
@@ -313,11 +313,53 @@ impl RenderStore {
         })
     }
 
-    /// The buffer of `edit` was saved as a render that holds exactly its frames: it is clean, and
-    /// the saved render plays through the model's rule from now on.
+    /// Lets go of the buffer of `edit` (it was made from other audio).
+    pub fn forget(&mut self, edit: AraEditId) {
+        self.buffers.remove(&edit);
+    }
+
+    /// What a save writes of `edit`'s buffer: the source frame of its first sample, the
+    /// generation and the samples of its first held range (up to the first gap, so that no hole of
+    /// silence is saved as sound).
+    pub fn save_part(&self, edit: AraEditId) -> Option<(u64, u64, Vec<Vec<f32>>)> {
+        let b = self.buffers.get(&edit)?;
+        let keep = usize::try_from(b.held.first()?.end.checked_sub(b.start)?).ok()?;
+        if keep == 0 {
+            return None;
+        }
+        Some((
+            b.start,
+            b.generation,
+            b.data
+                .iter()
+                .map(|c| c[..keep.min(c.len())].to_vec())
+                .collect(),
+        ))
+    }
+
+    /// The sum of the buffers' revisions: moves whenever a patch lands.
+    pub fn revisions(&self) -> u64 {
+        self.buffers.values().map(|b| b.revision).sum()
+    }
+
+    /// The buffer of `edit` was saved as the render [`RenderStore::save_part`] gave: it is clean,
+    /// and the saved render plays through the model's rule from now on. What lay beyond the first
+    /// gap was not saved and is let go of with its coverage.
     pub fn mark_saved(&mut self, edit: AraEditId) {
-        if let Some(b) = self.buffers.get_mut(&edit) {
-            b.dirty = false;
+        let Some(b) = self.buffers.get_mut(&edit) else {
+            return;
+        };
+        b.dirty = false;
+        let Some(first) = b.held.first().cloned() else {
+            return;
+        };
+        let keep = usize::try_from(first.end - b.start).unwrap_or(usize::MAX);
+        if keep < b.frames() as usize {
+            let data: Vec<Vec<f32>> = b.data.iter().map(|c| c[..keep].to_vec()).collect();
+            b.data = data.into();
+            b.held.truncate(1);
+            b.valid.retain(|r| r.end <= first.end);
+            b.revision += 1;
         }
     }
 
@@ -484,7 +526,7 @@ impl<S: EngineSink> AppCore<S> {
     }
 
     /// The buffers the song plays now (see [`RenderStore::live`]).
-    pub(super) fn ara_live(&self) -> AraLive {
+    pub fn ara_live(&self) -> AraLive {
         self.ara.store.live()
     }
 
@@ -511,7 +553,8 @@ impl<S: EngineSink> AppCore<S> {
             }
         }
         let budget = self.audio_budget();
-        let _ = self.ara.store.enforce(budget);
+        let eviction = self.ara.store.enforce(budget);
+        self.ara.early.extend(eviction.to_save);
     }
 
     /// A render finished: writes `patch`, made at `generation`, into the buffer of `edit` and
@@ -524,7 +567,8 @@ impl<S: EngineSink> AppCore<S> {
         match self.ara.store.patch(edit, own, generation, patch) {
             Ok(PatchOutcome::Applied) => {
                 let budget = self.audio_budget();
-                let _ = self.ara.store.enforce(budget);
+                let eviction = self.ara.store.enforce(budget);
+                self.ara.early.extend(eviction.to_save);
                 self.submit_song(false);
                 true
             }
@@ -536,15 +580,27 @@ impl<S: EngineSink> AppCore<S> {
         }
     }
 
-    // The seam of the render scheduler and the save flush (the next stage).
+    // The seam of the render scheduler (`ara_sched.rs`, `app_core_ara_jobs.rs`) and the save flush
+    // (`app_core_ara_flush.rs`).
 
     /// The source frames of `edit` whose buffer holds sound made at the edit's current
-    /// generation: what the scheduler does not have to render again.
+    /// generation: what the scheduler does not have to render again. An edit with no buffer
+    /// (its saved render is not loaded, or too large to be) is valid where its saved render is,
+    /// when that was made at the edit's generation.
+    #[allow(clippy::single_range_in_vec_init)]
     pub fn ara_valid_ranges(&self, edit: AraEditId) -> Vec<Range<u64>> {
-        let own = self.doc().ara.edits.get(&edit).map(|e| e.generation);
-        match (own, self.ara.store.generation(edit)) {
-            (Some(own), Some(buffer)) if own == buffer => self.ara.store.valid(edit).to_vec(),
-            _ => Vec::new(),
+        let Some(own) = self.doc().ara.edits.get(&edit) else {
+            return Vec::new();
+        };
+        match self.ara.store.generation(edit) {
+            Some(buffer) if buffer == own.generation => self.ara.store.valid(edit).to_vec(),
+            Some(_) => Vec::new(),
+            None => own
+                .render
+                .as_ref()
+                .filter(|r| r.generation == own.generation)
+                .map(|r| vec![r.start..r.start.saturating_add(r.frames)])
+                .unwrap_or_default(),
         }
     }
 

@@ -70,6 +70,13 @@
 //! the folder the audio lives in for a plugin in its own process, starts the session again
 //! from a freshly captured archive. What the plugin reports (its modification changed) raises
 //! the edit's generation ([`AraCommand::Touch`]), which marks its saved render out of date.
+//!
+//! # Renders
+//!
+//! The plugin's reports also feed the render scheduler: the jobs it plans run on a render
+//! instance of the session (`app_core_ara_jobs.rs`), their patches go to the render store
+//! (`app_core_ara_render.rs`), and the store is written into the project by the flush
+//! (`app_core_ara_flush.rs`).
 
 use super::AppCore;
 use crate::sink::EngineSink;
@@ -89,8 +96,12 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
+#[path = "app_core_ara_flush.rs"]
+mod flush;
 #[path = "app_core_ara_graph.rs"]
 mod graph;
+#[path = "app_core_ara_jobs.rs"]
+mod jobs;
 
 /// How long the plugin is quiet after a change before the archive is asked for.
 pub const ARA_QUIET_SECS: f64 = 1.0;
@@ -151,6 +162,10 @@ pub struct AraStats {
     pub access_changes: u64,
     /// Sources the plugin was told changed.
     pub source_updates: u64,
+    /// Render jobs started.
+    pub renders: u64,
+    /// The source frames `(first, end)` of the last render job started.
+    pub last_render: Option<(u64, u64)>,
 }
 
 /// The call a session has out.
@@ -212,6 +227,8 @@ struct Session {
     /// The session starts again once the archive is in.
     restart: bool,
     stats: AraStats,
+    /// The render jobs of the session (see `app_core_ara_jobs.rs`).
+    jobs: jobs::Jobs,
 }
 
 impl Session {
@@ -236,6 +253,7 @@ impl Session {
             progress: BTreeMap::new(),
             restart: false,
             stats: AraStats::default(),
+            jobs: jobs::Jobs::default(),
         }
     }
 
@@ -253,6 +271,7 @@ impl Session {
         self.not_responding = None;
         self.progress.clear();
         self.restart = false;
+        self.jobs.forget();
     }
 }
 
@@ -268,6 +287,14 @@ pub(super) struct AraSessions {
     clones: BTreeMap<AraEditId, AraEditId>,
     /// What the edits sound like now (see `app_core_ara_render.rs`).
     pub(super) store: super::ara_render::RenderStore,
+    /// The edits each session is calculating (a job running, or waiting for the quiet time).
+    pub(super) calc: BTreeMap<PluginRef, BTreeSet<AraEditId>>,
+    /// A save is waiting for the renders: jobs start without the quiet wait.
+    pub(super) flushing: bool,
+    /// Set by whoever ends the save's wait for renders.
+    pub(super) skip: Arc<std::sync::atomic::AtomicBool>,
+    /// Edits whose buffers the store could not keep in memory: written at the next frame.
+    pub(super) early: BTreeSet<AraEditId>,
     /// Opens the document of a plugin in a test.
     #[cfg(test)]
     pub(super) open_with: Option<TestOpen>,
@@ -486,6 +513,7 @@ impl<S: EngineSink> AppCore<S> {
                     let _ = self.ara_store_now(&plugin, &mut s);
                 }
                 let before = s.state.clone();
+                self.ara_release_render(&mut s);
                 s.forget_plugin();
                 s.resolved = resolved;
                 s.state = if s.resolved.is_some() {
@@ -560,6 +588,7 @@ impl<S: EngineSink> AppCore<S> {
             .collect();
         for plugin in gone {
             if let Some(s) = self.ara.sessions.remove(&plugin) {
+                self.ara.calc.remove(&plugin);
                 self.ara_close(s);
             }
         }
@@ -652,6 +681,7 @@ impl<S: EngineSink> AppCore<S> {
         } else {
             self.ara_drive_all();
         }
+        self.ara_write_early();
     }
 
     /// Takes the frame clock the quiet period counts on.
@@ -672,12 +702,14 @@ impl<S: EngineSink> AppCore<S> {
                     break;
                 }
             }
+            self.ara_jobs(&plugin, &mut s);
             self.ara.sessions.insert(plugin, s);
         }
     }
 
     /// Ends the session of a plugin the song no longer needs: the document is closed.
     fn ara_close(&mut self, mut s: Session) {
+        self.ara_release_render(&mut s);
         if let Some(doc) = s.doc.as_mut() {
             let _ = doc.begin_close();
         }
@@ -693,6 +725,8 @@ impl<S: EngineSink> AppCore<S> {
         self.ara.synced = None;
         self.ara.clones.clear();
         self.ara.store.clear();
+        self.ara.calc.clear();
+        self.ara.early.clear();
     }
 
     // ------------------------------------------------------------------ the plugin's reports
@@ -727,10 +761,14 @@ impl<S: EngineSink> AppCore<S> {
                 },
                 AraEvent::ModificationChanged {
                     modification,
+                    range,
                     flags,
-                    ..
-                } => self.ara_changed(plugin, s, vec![AraEditId(modification.0)], flags),
-                AraEvent::SourceContentChanged { source, flags, .. } => {
+                } => self.ara_changed(plugin, s, vec![AraEditId(modification.0)], flags, range),
+                AraEvent::SourceContentChanged {
+                    source,
+                    range,
+                    flags,
+                } => {
                     let edits: Vec<AraEditId> = self
                         .doc()
                         .ara
@@ -739,7 +777,7 @@ impl<S: EngineSink> AppCore<S> {
                         .filter(|(_, e)| &e.plugin == plugin && e.source == source.0)
                         .map(|(id, _)| *id)
                         .collect();
-                    self.ara_changed(plugin, s, edits, flags);
+                    self.ara_changed(plugin, s, edits, flags, range);
                 }
                 AraEvent::RegionChanged { region, flags, .. } => {
                     let edit =
@@ -750,7 +788,7 @@ impl<S: EngineSink> AppCore<S> {
                                 atomik_model::ClipContent::Audio(a) => a.ara,
                                 _ => None,
                             });
-                    self.ara_changed(plugin, s, edit.into_iter().collect(), flags);
+                    self.ara_changed(plugin, s, edit.into_iter().collect(), flags, None);
                 }
                 AraEvent::DocumentDataChanged => {
                     s.dirty_since.get_or_insert(self.ara.clock);
@@ -776,11 +814,17 @@ impl<S: EngineSink> AppCore<S> {
         s: &mut Session,
         edits: Vec<AraEditId>,
         flags: i32,
+        range: Option<(f64, f64)>,
     ) {
         s.dirty_since.get_or_insert(self.ara.clock);
         if flags & SIGNAL_UNCHANGED != 0 {
             return;
         }
+        // The scheduler learns of the report in source frames; a region's range is in playback
+        // time and is taken as the whole edit.
+        let rate = f64::from(self.doc().sample_rate);
+        let frames = range
+            .map(|(a, b)| (a * rate).floor().max(0.0) as u64..(b * rate).ceil().max(0.0) as u64);
         for edit in edits {
             if self
                 .doc()
@@ -789,6 +833,11 @@ impl<S: EngineSink> AppCore<S> {
                 .get(&edit)
                 .is_some_and(|e| &e.plugin == plugin)
             {
+                s.jobs.triggers.push(crate::ara_sched::Trigger {
+                    edit,
+                    range: frames.clone(),
+                    at: self.ara.clock,
+                });
                 self.ara_data_sync(AraCommand::Touch { edit });
             }
         }
@@ -884,6 +933,23 @@ impl<S: EngineSink> AppCore<S> {
         }
         if s.restart {
             return self.ara_start_store(s, AfterStore::Restart);
+        }
+        // The plugin must not lose a region that a render instance holds, nor a source it reads:
+        // the render side is parked before the graph or a source's audio changes.
+        if self.ara_render_to_park(s) {
+            let replaced = desired.sources.iter().any(|(id, src)| {
+                !src.dormant
+                    && s.told
+                        .get(id)
+                        .is_some_and(|before| *before != file_name(src))
+            });
+            let graph_changes = s
+                .doc
+                .as_ref()
+                .is_some_and(|d| !plan(d.graph(), &desired).is_empty());
+            if replaced || graph_changes {
+                self.ara_park_render(s);
+            }
         }
         let Some(doc) = s.doc.as_mut() else {
             return false;
@@ -1064,6 +1130,7 @@ impl<S: EngineSink> AppCore<S> {
     /// The plugin cannot go on (it refused to start, to restore or an edit cycle): the archive of
     /// the project stays, nothing is captured over it, RELOAD tries again.
     fn ara_failed(&mut self, plugin: &PluginRef, s: &mut Session, reason: String) {
+        self.ara_release_render(s);
         s.forget_plugin();
         s.state = AraSessionState::Failed(reason.clone());
         self.ara_log(plugin, &s.state);
@@ -1079,6 +1146,7 @@ impl<S: EngineSink> AppCore<S> {
             s.state,
             AraSessionState::Starting | AraSessionState::Restoring
         );
+        self.ara_release_render(s);
         s.forget_plugin();
         if starting {
             s.state = AraSessionState::Failed(reason.clone());
@@ -1138,6 +1206,7 @@ impl<S: EngineSink> AppCore<S> {
     /// Ends the plugin's side of the session and starts it again from the archive the project
     /// holds.
     fn ara_restart(&mut self, plugin: &PluginRef, s: &mut Session) {
+        self.ara_release_render(s);
         if let Some(doc) = s.doc.as_mut() {
             let _ = doc.begin_close();
         }
@@ -1332,6 +1401,35 @@ impl<S: EngineSink> AppCore<S> {
                 return false;
             }
             std::thread::sleep(Duration::from_millis(1));
+        }
+    }
+
+    /// Whether a render job is running or waiting for its instance (a headless wait for the
+    /// background work goes on while it is).
+    pub(super) fn ara_jobs_active(&self) -> bool {
+        self.ara.sessions.values().any(|s| s.jobs.active())
+    }
+
+    /// Takes the results of the render jobs and starts the next ones: the part of a frame a
+    /// headless wait for the background work repeats.
+    pub(super) fn ara_poll_jobs(&mut self) {
+        self.ara_drive_all();
+    }
+
+    /// What a save, an archive, a share, a template and a version ask of the ARA sessions: the
+    /// renders are flushed into the project first (see `app_core_ara_flush.rs`), then the archives
+    /// are captured. The text of the one notice for what did not finish or was not handed over,
+    /// if there is one.
+    pub(super) fn ara_save_notice(&mut self) -> Option<String> {
+        let unfinished = self.ara_flush_for_save();
+        let late = self.ara_capture_for_save();
+        let stored = late.iter().all(|(_, held)| *held);
+        let names: Vec<String> = late.into_iter().map(|(name, _)| name).collect();
+        let archives = (!names.is_empty()).then(|| ara_not_handed_notice(&names, stored));
+        let renders = (!unfinished.is_empty()).then(|| flush::ara_unfinished_notice(&unfinished));
+        match (renders, archives) {
+            (Some(r), Some(a)) => Some(format!("{r} {a}")),
+            (r, a) => r.or(a),
         }
     }
 

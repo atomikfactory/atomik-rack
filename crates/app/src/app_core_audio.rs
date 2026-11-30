@@ -565,6 +565,16 @@ impl<S: EngineSink> AppCore<S> {
         self.settle_save();
         self.settle_backup();
         self.drain(true);
+        // An ARA render job has a thread each: its result is taken like a warp buffer's, and the
+        // next job the scheduler plans for the song starts and is waited for too.
+        for _ in 0..60_000 {
+            if !self.ara_jobs_active() {
+                break;
+            }
+            self.drain(true);
+            self.ara_poll_jobs();
+            std::thread::sleep(Duration::from_millis(1));
+        }
         for writer in self.audio.cancelled.drain(..) {
             let _ = writer.join();
         }

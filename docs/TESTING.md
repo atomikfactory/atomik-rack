@@ -802,6 +802,19 @@ libraries.
   in place, the memory budget and the order buffers go in) and its tests in `app_core_ara_render_tests.rs` (the
   next song plays a patch, an edit's buffer follows it through undo, the warp job of an ARA clip follows the
   buffer, the readers of a clip's sound hear the render in the frames of the clip's own file).
+- **ARA render jobs.** `app/src/ara_sched.rs` is the render scheduler, a pure function of the edits, what their clips
+  read, what is valid, the plug-in's reports and a time the test passes in (`ara_sched_tests.rs`: twenty reports
+  within a hundred milliseconds give one job after the quiet wait, a report over a running job cancels it, only what
+  is read and not valid renders, a move, a loop or a warp renders nothing, the clip under the playhead goes first,
+  a failed job is not retried until the edit changes). `app/src/app_core_ara_jobs_tests.rs` runs the whole pipeline
+  against the ARA test plugin in this process: an edit made in the editor instance while the song plays shows CALC
+  and then plays the new buffer with the transport never stopped, the buffer and the session bounce equal the
+  plug-in model's reference bit for bit, twenty reports start one job, a report during a long job ends in the
+  reference of every edit, trimming outward renders the missing blocks only, a save waits for the render and writes
+  it once (a second save writes no file), a render that cannot be made is saved as out of date and listed once, a
+  buffer the store cannot keep is written at the next frame, a recovery snapshot renders again by itself, and a
+  relinked source renders again from the new audio. Tests that wait for a worker thread do so on conditions with a
+  generous bound and move the frame clock by hand.
 - **One suite, two formats.** `plugin-vst3/tests/{process,lifecycle,state,engine,leak}.rs` loop over
   `[Clap, Vst3]` with one `Kit` that maps the CLAP plain values the tests think in to each format's
   host values, so the host contract is checked against both backends through the same traits;
