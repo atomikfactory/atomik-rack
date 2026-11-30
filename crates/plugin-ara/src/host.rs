@@ -350,3 +350,32 @@ impl Drop for AraHost {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn what_the_plugin_reports_after_a_mark_is_found_without_taking_it() {
+        // The assert list is process-wide and this is the only test of the library that fills it.
+        let _ = take_asserts();
+        // SAFETY: the diagnoses are NUL-terminated strings that live for the calls.
+        unsafe {
+            on_assert(-1, std::ptr::null(), c"before".as_ptr());
+        }
+        let mark = asserts_mark();
+        assert_eq!(mark, 1);
+        // SAFETY: as above.
+        unsafe {
+            on_assert(-2, std::ptr::null(), c"first".as_ptr());
+            on_assert(-3, std::ptr::null(), std::ptr::null());
+        }
+        assert_eq!(asserts_since(mark), ["first", ""]);
+        assert_eq!(asserts_since(0).len(), 3);
+        assert!(asserts_since(99).is_empty());
+        let taken = take_asserts();
+        assert_eq!(taken.len(), 3, "looking took nothing");
+        assert_eq!(taken[0].category, -1);
+        assert!(asserts_since(mark).is_empty(), "and a take moves the mark");
+    }
+}

@@ -277,3 +277,398 @@ pub fn files() -> Arc<MemoryOpener> {
     opener.insert("source-1-long.wav", ramp(26_000, 2));
     opener
 }
+
+// ----- the song's tempo, the renderer and the editor -------------------------------------------
+
+use atomik_core::{BATCH, Batch, PPQ, TempoPoint as CoreTempoPoint, TempoTable};
+use atomik_device_sdk::RunMode;
+use atomik_plugin_host::{
+    ActivateConfig, EventList, PluginEvent, PluginEventKind, PluginIo, PluginProcessor,
+    PluginTransport, ProcessStatus,
+};
+use atomik_test_ara_core::instance::params;
+
+/// The song's tempo map, the one the engine uses, behind the host core's view of it.
+pub struct Song {
+    pub table: TempoTable,
+    pub bars: Vec<BarPoint>,
+}
+
+impl Song {
+    /// Events are `(quarter, bpm, ramps to the next)`.
+    pub fn new(events: &[(i64, f64, bool)], bars: Vec<BarPoint>) -> Self {
+        let points: Vec<CoreTempoPoint> = events
+            .iter()
+            .map(|&(quarters, bpm, ramp)| CoreTempoPoint {
+                tick: quarters * PPQ,
+                bpm,
+                ramp,
+            })
+            .collect();
+        Self {
+            table: TempoTable::new(&points).expect("a valid tempo map"),
+            bars,
+        }
+    }
+
+    /// Steps at quarter 16 and 32, a ramp from 100 to 200 BPM over quarters 32 to 48, then 200;
+    /// eight bars of 4/4, four of 3/4, then 7/8.
+    pub fn stepped_and_ramped() -> Self {
+        Self::new(
+            &[
+                (0, 120.0, false),
+                (16, 90.0, false),
+                (32, 100.0, true),
+                (48, 200.0, false),
+            ],
+            vec![bar(0.0, 4, 4), bar(32.0, 3, 4), bar(44.0, 7, 8)],
+        )
+    }
+
+    pub fn rate() -> f64 {
+        f64::from(RATE)
+    }
+
+    /// The song frame of a quarter note position, as the song rounds it.
+    pub fn frame_of_quarter(&self, quarter: f64) -> u64 {
+        self.table
+            .map()
+            .song_frame((quarter * PPQ as f64).round() as i64, Self::rate())
+    }
+
+    pub fn context(&self, end_frame: u64) -> ContextSpec {
+        musical_context("Song", self, end_frame)
+    }
+}
+
+impl TempoLookup for Song {
+    fn quarter_at(&self, frame: f64) -> f64 {
+        self.table.map().tick(frame, Self::rate()) / PPQ as f64
+    }
+    fn frame_at(&self, quarter: f64) -> f64 {
+        self.table.map().frame(quarter * PPQ as f64, Self::rate())
+    }
+    fn bpm_at(&self, frame: f64) -> f64 {
+        let tick = self.table.map().tick(frame, Self::rate());
+        self.table.map().bpm(tick)
+    }
+    fn knots(&self) -> Vec<f64> {
+        self.table
+            .segments()
+            .iter()
+            .filter(|s| s.tick > 0)
+            .map(|s| self.table.map().frame(s.tick as f64, Self::rate()))
+            .collect()
+    }
+    fn bars(&self) -> Vec<BarPoint> {
+        self.bars.clone()
+    }
+}
+
+pub fn bar(quarter: f64, numerator: u32, denominator: u32) -> BarPoint {
+    BarPoint {
+        quarter,
+        numerator,
+        denominator,
+    }
+}
+
+pub fn offline() -> ActivateConfig {
+    ActivateConfig {
+        sample_rate: f64::from(RATE),
+        frames: 64,
+        mode: RunMode::Offline,
+    }
+}
+
+/// An instance bound to the document that the test drives: the playback renderer, or the editor
+/// with every role. Dropped before the document.
+pub struct Bound {
+    pub instance: Box<dyn PluginInstance>,
+    processor: Option<Box<dyn PluginProcessor>>,
+    _manager: ManagerEnd,
+    _guard: BindGuard,
+}
+
+impl Bound {
+    pub fn new(rig: &Rig, doc: &DocumentController, assigned: AraRoles) -> Self {
+        let (instance, manager, guard) = instance(rig, doc, assigned);
+        Self {
+            instance,
+            processor: None,
+            _manager: manager,
+            _guard: guard,
+        }
+    }
+
+    /// Makes the renderer render exactly one region of the document, activates the instance for
+    /// offline processing, renders the job, and deactivates it again.
+    pub fn render(
+        &mut self,
+        doc: &DocumentController,
+        region: RegionId,
+        job: &RenderJob<'_>,
+    ) -> Result<Patch, RenderError> {
+        let handle = doc.region_handle(region).expect("a region of the document");
+        self.instance
+            .ara_set_playback_regions(&[handle])
+            .expect("the renderer takes its region");
+        let mut processor = self.instance.activate(&offline()).expect("activates");
+        let patch = render_patch(&mut *processor, job, &mut |_, _| true);
+        self.instance.deactivate(processor);
+        patch
+    }
+
+    /// Activates the instance and keeps its processor, for `edit`.
+    pub fn activate(&mut self) {
+        self.processor = Some(self.instance.activate(&offline()).expect("activates"));
+    }
+
+    /// Processes one block of silence with the events given.
+    pub fn block(&mut self, events: &[PluginEvent]) {
+        let p = self.processor.as_mut().expect("an active instance");
+        let silent: [Batch; 2] = [[0.0; BATCH]; 2];
+        let mut out: [Batch; 2] = [[0.0; BATCH]; 2];
+        let mut events_out = EventList::with_capacity(16);
+        let mut io = PluginIo {
+            frames: BATCH,
+            main_in: &silent,
+            main_in_silent: true,
+            sidechain: &[],
+            sidechain_silent: true,
+            main_out: &mut out,
+            aux_out: &mut [],
+            events_in: events,
+            events_out: &mut events_out,
+            transport: PluginTransport::default(),
+            dropped: 0,
+        };
+        let status = p.process(&mut io);
+        assert!(matches!(
+            status,
+            ProcessStatus::Continue | ProcessStatus::ContinueIfNotQuiet | ProcessStatus::Tail
+        ));
+    }
+
+    /// Makes an edit in the plug-in the way its editor does: the span, the gain (in thousandths)
+    /// and the inversion are set, then the trigger rises. Returns once the plug-in has told the
+    /// document, from `notifyModelUpdates`, which modifications changed.
+    pub fn edit(
+        &mut self,
+        doc: &mut DocumentController,
+        span: (u64, u64),
+        gain_milli: u32,
+        flip: bool,
+        modifications: &[u64],
+    ) -> Vec<AraEvent> {
+        let param = |id: u32, value: f64| PluginEvent {
+            offset: 0,
+            kind: PluginEventKind::Param { id, value },
+        };
+        self.block(&[
+            param(params::SEL_START, span.0 as f64),
+            param(params::SEL_END, span.1 as f64),
+            param(params::GAIN, f64::from(gain_milli)),
+            param(params::FLIP, if flip { 1.0 } else { 0.0 }),
+            param(params::APPLY_ALL, 0.0),
+        ]);
+        self.block(&[param(params::APPLY_ALL, 1.0)]);
+        poll_until(doc, "the plug-in to report the edit", |events| {
+            modifications.iter().all(|m| {
+                events.iter().any(|e| {
+                    matches!(e, AraEvent::ModificationChanged { modification, .. } if modification.0 == *m)
+                })
+            })
+        })
+    }
+}
+
+impl Drop for Bound {
+    fn drop(&mut self) {
+        if let Some(p) = self.processor.take() {
+            self.instance.deactivate(p);
+        }
+    }
+}
+
+/// The samples of a source file, a stretch of every channel.
+pub fn span(file: &[Vec<f32>], range: std::ops::Range<usize>) -> Vec<Vec<f32>> {
+    file.iter().map(|c| c[range.clone()].to_vec()).collect()
+}
+
+/// True when two sets of channels are the same bits.
+pub fn same_bits(a: &[Vec<f32>], b: &[Vec<f32>]) -> bool {
+    a.len() == b.len()
+        && a.iter().zip(b).all(|(x, y)| {
+            x.len() == y.len() && x.iter().zip(y).all(|(p, q)| p.to_bits() == q.to_bits())
+        })
+}
+
+// ----- a document with clips: the bed of the render and archive tests ----------------------------
+
+use atomik_test_ara_core::{Edit, UNITY_Q15, reference};
+use std::ops::Range;
+
+/// The regions of the bed: `(id, modification, sequence, source start, frames, song frame)`.
+/// Region 1 starts at frame 0, 2 at an odd frame, 3 after the tempo step, 4 inside the ramp (at
+/// an odd frame too), 5 is the mono one.
+pub fn bed_regions(song: &Song) -> Vec<(u64, u64, u64, u64, u64, u64)> {
+    vec![
+        (1, 1, 1, 0, 6_000, 0),
+        (2, 1, 1, 6_001, 5_000, 10_001),
+        (3, 1, 1, 11_001, 4_000, song.frame_of_quarter(20.0) + 1),
+        (4, 1, 1, 15_001, 4_000, song.frame_of_quarter(40.0) + 7),
+        (5, 2, 2, 0, 12_000, 123_457),
+    ]
+}
+
+/// How a bed starts: a graph made from nothing, or one restored from an archive.
+pub enum Start<'a> {
+    Fresh,
+    Restore { archive: &'a [u8], id: &'a str },
+}
+
+/// One document of the ARA test plugin with the clips of [`bed_regions`], an editor instance
+/// and a playback renderer, all bound to it. Fields drop in the order the interface needs: the
+/// instances first, then the document, then the host.
+pub struct Bed {
+    pub editor: Bound,
+    pub renderer: Bound,
+    pub doc: DocumentController,
+    pub host: Rc<AraHost>,
+    pub song: Song,
+    pub graph: GraphSpec,
+}
+
+impl Bed {
+    pub fn graph_for(song: &Song) -> GraphSpec {
+        let end = song.frame_of_quarter(64.0);
+        let mut g = GraphSpec {
+            name: "Song".into(),
+            context: Some(song.context(end)),
+            ..GraphSpec::default()
+        };
+        g.sequences.insert(SequenceId(1), sequence(1));
+        g.sequences.insert(SequenceId(2), sequence(2));
+        g.sources.insert(SourceId(1), source(1, 20_000, 2));
+        g.sources.insert(SourceId(2), source(2, 12_000, 1));
+        g.modifications
+            .insert(ModificationId(1), modification(1, 1));
+        g.modifications
+            .insert(ModificationId(2), modification(2, 2));
+        for (id, m, s, start, frames, at) in bed_regions(song) {
+            g.regions.insert(
+                RegionId(id),
+                RegionSpec {
+                    modification: ModificationId(m),
+                    sequence: SequenceId(s),
+                    mod_start: start,
+                    frames,
+                    play_start: at,
+                    name: format!("Clip {id}"),
+                    color: None,
+                },
+            );
+        }
+        g
+    }
+
+    pub fn open(rig: &Rig, song: Song, start: Start<'_>) -> Self {
+        let (host, mut doc) = open_document(rig, "Atomik Test ARA", files());
+        let graph = Self::graph_for(&song);
+        match start {
+            Start::Fresh => {
+                go(&mut doc, &graph);
+            }
+            Start::Restore { archive, id } => {
+                let ops = plan(doc.graph(), &graph);
+                doc.restore(&ops, archive, id)
+                    .unwrap_or_else(|e| panic!("the restore: {e}"));
+            }
+        }
+        doc.set_access(SourceId(1), true).unwrap();
+        doc.set_access(SourceId(2), true).unwrap();
+        let renderer = Bound::new(rig, &doc, AraRoles::PLAYBACK);
+        let mut editor = Bound::new(rig, &doc, AraRoles::ALL);
+        editor.activate();
+        Self {
+            editor,
+            renderer,
+            doc,
+            host,
+            song,
+            graph,
+        }
+    }
+
+    /// The job that renders a range (the whole span by default) of a region.
+    pub fn job<'a>(
+        graph: &GraphSpec,
+        song: &'a Song,
+        region: u64,
+        range: Option<Range<u64>>,
+    ) -> RenderJob<'a> {
+        let r = &graph.regions[&RegionId(region)];
+        let source = graph.modifications[&r.modification].source;
+        RenderJob {
+            song_start: r.play_start,
+            source_offset: r.mod_start,
+            range: range.unwrap_or(r.mod_start..r.mod_start + r.frames),
+            channels: usize::from(graph.sources[&source].channels),
+            rate: RATE,
+            tempo: song,
+        }
+    }
+
+    pub fn render(&mut self, region: u64, range: Option<Range<u64>>) -> Patch {
+        let job = Self::job(&self.graph, &self.song, region, range);
+        self.renderer
+            .render(&self.doc, RegionId(region), &job)
+            .expect("the render")
+    }
+
+    /// The edit the editor makes: the span, the gain in thousandths and the inversion, on every
+    /// modification.
+    pub fn edit(&mut self, span: (u64, u64), gain_milli: u32, flip: bool) {
+        self.editor
+            .edit(&mut self.doc, span, gain_milli, flip, &[1, 2]);
+    }
+
+    /// What the plug-in must render for a region with `edits`: the reference over the whole
+    /// source, cut to the range (one channel for the mono source). The plug-in adds the output
+    /// of each region into a silent block, so a negative zero (an inverted zero sample) leaves it
+    /// as a positive zero; the reference is given the same sign.
+    pub fn expected(
+        &self,
+        region: u64,
+        range: Option<Range<u64>>,
+        edits: &[Edit],
+    ) -> Vec<Vec<f32>> {
+        let r = &self.graph.regions[&RegionId(region)];
+        let range = range.unwrap_or(r.mod_start..r.mod_start + r.frames);
+        let mono = self.graph.modifications[&r.modification].source == SourceId(2);
+        let file = if mono {
+            ramp(12_000, 1)
+        } else {
+            ramp(20_000, 2)
+        };
+        file.iter()
+            .map(|c| {
+                reference(edits, c)[range.start as usize..range.end as usize]
+                    .iter()
+                    .map(|s| s + 0.0)
+                    .collect()
+            })
+            .collect()
+    }
+}
+
+/// The edit a bed test makes with `Bed::edit`, as the plug-in holds it.
+pub fn edit_of(span: (u64, u64), gain_milli: u32, flip: bool) -> Edit {
+    Edit {
+        start: span.0,
+        end: span.1,
+        gain_q15: gain_milli * UNITY_Q15 / 1000,
+        flip,
+    }
+}
