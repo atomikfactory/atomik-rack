@@ -10,10 +10,11 @@ use crate::host::HostSide;
 use crate::instance::InstanceCore;
 use crate::model::{Edit, preserves_signal};
 use atomik_ara_api::*;
+use std::cell::Cell;
 use std::collections::BTreeMap;
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
-use std::thread::{JoinHandle, ThreadId};
+use std::thread::JoinHandle;
 use std::time::Duration;
 
 /// Which behaviour a factory of the test plug-in library has: the normal plug-in, the older
@@ -193,12 +194,32 @@ pub(crate) struct Progress {
     pub value: f32,
 }
 
+/// A number that names the calling thread, from the plug-in's own counter.
+///
+/// The standard library's current-thread handle is not used on the host's threads: the first
+/// use on a thread makes the library's copy of the standard library register a clean-up for that
+/// thread's exit with the operating system, and on Linux nothing removes it when the library is
+/// unloaded, so a host thread that outlives the library crashes when it ends. A `Cell` of a plain
+/// integer with a constant initialiser needs no clean-up at all.
+pub(crate) fn thread_number() -> u64 {
+    static NEXT: AtomicU64 = AtomicU64::new(1);
+    thread_local! {
+        static NUMBER: Cell<u64> = const { Cell::new(0) };
+    }
+    NUMBER.with(|n| {
+        if n.get() == 0 {
+            n.set(NEXT.fetch_add(1, Ordering::Relaxed));
+        }
+        n.get()
+    })
+}
+
 /// The document controller's own object.
 pub(crate) struct Doc {
     pub flavor: Flavor,
     pub host: HostSide,
     pub generation: i32,
-    pub thread: ThreadId,
+    pub thread: u64,
     pub state: Mutex<State>,
     pub destroyed: AtomicBool,
     pub instances: Mutex<Vec<Weak<InstanceCore>>>,
@@ -220,7 +241,7 @@ impl Doc {
             flavor,
             host,
             generation,
-            thread: std::thread::current().id(),
+            thread: thread_number(),
             state: Mutex::new(State {
                 name,
                 ..State::default()
@@ -236,7 +257,7 @@ impl Doc {
 
     /// Reports a call from a thread other than the one the document was created on.
     pub(crate) fn check_thread(&self, call: &str) {
-        if std::thread::current().id() != self.thread {
+        if thread_number() != self.thread {
             report(
                 kARAAssertInvalidThread,
                 format!("{call} called from a thread other than the document's"),
@@ -643,5 +664,39 @@ fn pause() {
     let ms = ANALYSIS_DELAY_MS.load(Ordering::SeqCst);
     if ms > 0 {
         std::thread::sleep(Duration::from_millis(u64::from(ms)));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::thread_number;
+
+    #[test]
+    fn a_thread_keeps_its_number_and_no_two_threads_share_one() {
+        let mine = thread_number();
+        assert_eq!(thread_number(), mine);
+        let other = std::thread::spawn(thread_number).join().expect("joins");
+        assert_ne!(other, mine);
+        assert_ne!(mine, 0);
+    }
+
+    /// The plug-in libraries are unloaded while the host's threads live on: no source of the
+    /// plug-in may ask for the current thread (see [`thread_number`]).
+    #[test]
+    fn the_plugin_never_asks_for_the_current_thread() {
+        let needle = ["thread", "::", "current", "("].concat();
+        for (name, text) in [
+            ("controller.rs", include_str!("controller.rs")),
+            ("doc.rs", include_str!("doc.rs")),
+            ("factory.rs", include_str!("factory.rs")),
+            ("host.rs", include_str!("host.rs")),
+            ("instance.rs", include_str!("instance.rs")),
+            ("archive.rs", include_str!("archive.rs")),
+        ] {
+            assert!(
+                !text.contains(&needle),
+                "{name} asks for the current thread"
+            );
+        }
     }
 }
