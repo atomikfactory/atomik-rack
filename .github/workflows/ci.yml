@@ -154,6 +154,11 @@ jobs:
             && 'false' || needs.changes.outputs.code }}
       # `--workspace`, or the affected packages as `-p name ...` on a pull request.
       PACKAGES: ${{ needs.changes.outputs.packages }}
+      # The Linux release leg builds without debug info: with it, the optimised test programs (each
+      # links the whole workspace) no longer fit on the runner's disk even after the clean-up
+      # below. Debug info does not change the generated code; every other leg keeps the profile's 1.
+      CARGO_PROFILE_RELEASE_DEBUG: >-
+        ${{ (matrix.os == 'ubuntu-latest' && matrix.profile == 'release') && '0' || '1' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
