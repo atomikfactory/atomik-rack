@@ -305,7 +305,7 @@ fn waveform(v: &AudioEditorView, c: &mut dyn Canvas) {
             st.record,
             Align::Center,
         );
-    } else if let Some(peaks) = v.peaks.get(asset) {
+    } else if let Some(peaks) = v.played_peaks().or_else(|| v.peaks.get(asset)) {
         segments(v, c, peaks, asset);
         if vocal {
             // The waveform stays behind the notes, dimmed.
@@ -363,7 +363,12 @@ fn segments(
     };
     let w = v.layout().wave;
     let offset = info.content.source_offset as f64;
-    let samples = v.samples.get(asset).map(|s| &s[..]);
+    // The render of an ARA edit holds source frames from its base on.
+    let played = v.played.as_ref().filter(|p| v.peaks.contains_key(&p.key));
+    let (key, shift, limit) = played.map_or((asset, 0.0, meta.frames), |p| {
+        (p.key.as_str(), p.base as f64, p.frames)
+    });
+    let samples = v.samples.get(key).map(|s| &s[..]);
     let wave = v.st.audio_wave(v.accent, info.muted);
     for pair in v.curve.windows(2) {
         let ((t0, s0), (t1, s1)) = (pair[0], pair[1]);
@@ -380,8 +385,8 @@ fn segments(
         let detail = WaveDetail::pick(peaks, samples, slope.abs());
         let bands = audio::channel_bands(w.y0 + 4.0, w.y1 - 4.0, detail.channels());
         let columns = ((vx1 - vx0) as usize).min(MAX_COLUMNS);
-        let source = |x: f64| offset + s0 + (x - xa) * slope;
-        let frame_x = |f: f64| xa + (f - offset - s0) / slope;
+        let source = |x: f64| offset + s0 + (x - xa) * slope - shift;
+        let frame_x = |f: f64| xa + (f + shift - offset - s0) / slope;
         c.push_clip(&Rect::new(vx0, w.y0, vx1, w.y1).into());
         for (ch, (cy, half)) in bands.into_iter().enumerate() {
             let channel = WaveChannel {
@@ -394,7 +399,7 @@ fn segments(
                 x_start: vx0,
                 columns,
                 line_x: (vx0, vx1),
-                limit: meta.frames,
+                limit,
                 frames_per_pixel: slope.abs(),
             };
             paint_channel(c, &channel, &source, &frame_x);

@@ -394,6 +394,8 @@ pub struct AudioEditorView {
     scroll: f64,
     peaks: BTreeMap<String, Arc<PeakPyramid>>,
     samples: BTreeMap<String, Arc<[Vec<f32>]>>,
+    /// The sound the open clip plays when it is the render of its ARA edit.
+    played: Option<crate::wave_paint::PlayedWave>,
     missing: BTreeSet<String>,
     /// Detected transients as asset frames, drawn on the ruler when the host supplies them.
     transients: Vec<u64>,
@@ -452,6 +454,7 @@ impl AudioEditorView {
             scroll: 0.0,
             peaks: BTreeMap::new(),
             samples: BTreeMap::new(),
+            played: None,
             missing: BTreeSet::new(),
             transients: Vec::new(),
             sensitivity: DEFAULT_SENSITIVITY,
@@ -600,6 +603,20 @@ impl AudioEditorView {
     pub fn set_peaks(&mut self, asset: &str, peaks: Arc<PeakPyramid>) {
         self.peaks.insert(asset.to_string(), peaks);
         self.repaint = true;
+    }
+
+    /// The peaks of the render the open clip plays, when it plays one and they are held.
+    pub(crate) fn played_peaks(&self) -> Option<&Arc<PeakPyramid>> {
+        self.played.as_ref().and_then(|p| self.peaks.get(&p.key))
+    }
+
+    /// Sets the sound the open clip plays when it is the render of its ARA edit (see
+    /// [`crate::wave_paint::PlayedWave`]); `None` draws the clip's own asset.
+    pub fn set_played(&mut self, played: Option<crate::wave_paint::PlayedWave>) {
+        if self.played != played {
+            self.played = played;
+            self.repaint = true;
+        }
     }
 
     /// Sets the samples of an asset held in RAM, which the waveform reads below the finest peak

@@ -116,6 +116,10 @@ impl EditBuffer {
     }
 }
 
+/// What the views draw for an edit: the buffer's revision, its start source frame, the frames from
+/// there up to the first gap, and its shared samples.
+pub(super) type WaveView = (u64, u64, u64, Arc<[Vec<f32>]>);
+
 /// What [`RenderStore::enforce`] did and what it could not do.
 #[derive(Debug, Default, PartialEq, Eq)]
 pub(super) struct Eviction {
@@ -401,6 +405,16 @@ impl RenderStore {
             }
         }
         out
+    }
+
+    /// What the views draw for `edit`: the buffer's revision, the source frame it starts at, the
+    /// frames from there up to the first gap in what it holds, and its samples (shared, not
+    /// copied). `None` without a buffer or while it holds nothing.
+    pub fn wave(&self, edit: AraEditId) -> Option<WaveView> {
+        let b = self.buffers.get(&edit)?;
+        let first = b.held.first()?;
+        let frames = first.end.checked_sub(b.start)?;
+        (frames > 0).then(|| (b.revision, b.start, frames, Arc::clone(&b.data)))
     }
 
     /// The buffers the song plays: every dirty one, as far as its first held range reaches.

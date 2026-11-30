@@ -20,6 +20,21 @@ use atomik_audio_file::{FINEST_PEAK_FRAMES, PeakPyramid, Peaks, raw_min_max};
 use vello::kurbo::{BezPath, Circle};
 use vello::peniko::Color;
 
+/// The sound a clip plays when it is not its own file: the render of an ARA edit. The app hands
+/// the views the key its peaks (and samples) are stored under and where the render sits in the
+/// clip's own source: source frame `n` of the clip is frame `n - base` of the render, and the
+/// render holds `frames` frames. A clip without one draws its own asset.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PlayedWave {
+    /// The key of the peaks and samples of the played sound (a pool asset's hash, or a key the
+    /// app made for a live render).
+    pub key: String,
+    /// The source frame of the clip's own asset that frame 0 of the played sound stands for.
+    pub base: u64,
+    /// Frames the played sound holds.
+    pub frames: u64,
+}
+
 /// The most pixel columns a waveform paints.
 pub const MAX_COLUMNS: usize = 4096;
 /// A frame this many pixels wide or wider gets a dot.
