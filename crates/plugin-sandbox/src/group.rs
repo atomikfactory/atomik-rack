@@ -21,12 +21,13 @@
 use crate::clock::now;
 use crate::link::LiveGuard;
 use crate::transport::{ChildProcess, Transport};
+use atomik_plugin_ara::AraEvent;
 use atomik_plugin_ipc::{
-    FromGroup, GROUP_SLOT, MAX_GROUP_INSTANCES, SlotWriter, ToGroup, read_frame, read_slot_frame,
-    write_frame, write_slot_frame,
+    FromGroup, GROUP_SLOT, MAX_GROUP_INSTANCES, SlotWriter, ToGroup, WireRoles, read_from_group,
+    read_slot_frame, to_group_frame,
 };
-use std::collections::BTreeMap;
-use std::io::{self, Cursor, Read, Write};
+use std::collections::{BTreeMap, VecDeque};
+use std::io::{self, Read, Write};
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -46,6 +47,46 @@ pub(crate) struct Attach {
     pub plugin_id: String,
     pub block: String,
     pub doorbell: String,
+    /// The instance is bound to the child's ARA document with these roles.
+    pub ara: Option<WireRoles>,
+}
+
+/// The most notes of an ARA child that wait for the owner of the document to poll; the newest
+/// ones past that are dropped and counted.
+const MAX_NOTES: usize = 8192;
+
+/// What an ARA child sent on slot 0, in the order it came.
+pub(crate) enum Incoming {
+    /// Something happened in the plugin.
+    Note(AraEvent),
+    /// The answer of a request (or a part of it).
+    Reply(Box<(FromGroup, Option<Vec<u8>>)>),
+}
+
+/// The messages of an ARA child that wait for the owner of its document. The reader thread
+/// pushes them in the order they arrive; the owner takes them in that order, so a note is always
+/// seen before the answer that follows it.
+#[derive(Default)]
+pub(crate) struct AraInbox {
+    queue: Mutex<(VecDeque<Incoming>, u64)>,
+}
+
+impl AraInbox {
+    fn push(&self, item: Incoming) {
+        let mut q = lock(&self.queue);
+        if matches!(item, Incoming::Note(_)) && q.0.len() >= MAX_NOTES {
+            q.1 += 1;
+            return;
+        }
+        q.0.push_back(item);
+    }
+
+    /// Takes everything that arrived, oldest first, and how many notes were dropped meanwhile.
+    pub fn take(&self) -> (Vec<Incoming>, u64) {
+        let mut q = lock(&self.queue);
+        let dropped = std::mem::take(&mut q.1);
+        (q.0.drain(..).collect(), dropped)
+    }
 }
 
 /// Why a member's channel closed.
@@ -99,6 +140,8 @@ pub(crate) struct Hub {
     child: Mutex<Option<Box<dyn ChildProcess>>>,
     exit: Mutex<Option<String>>,
     live: Mutex<Option<LiveGuard>>,
+    /// What the child says on slot 0 about its ARA document.
+    ara: AraInbox,
 }
 
 impl Hub {
@@ -122,6 +165,7 @@ impl Hub {
             child: Mutex::new(Some(child)),
             exit: Mutex::new(None),
             live: Mutex::new(Some(live)),
+            ara: AraInbox::default(),
         });
         let _ = std::thread::Builder::new()
             .name("sandbox-group-writer".to_string())
@@ -188,6 +232,7 @@ impl Hub {
             plugin_id: attach.plugin_id,
             block: attach.block,
             doorbell: attach.doorbell,
+            ara: attach.ara,
         });
         if !attached {
             self.drop_member(slot, Gone::Left);
@@ -210,16 +255,39 @@ impl Hub {
     }
 
     fn send_group(&self, msg: &ToGroup) -> bool {
-        let mut inner = Vec::new();
-        let mut outer = Vec::new();
-        if write_frame(&mut inner, msg, None).is_err()
-            || write_slot_frame(&mut outer, GROUP_SLOT, &inner).is_err()
-        {
+        self.send_group_with(msg, None)
+    }
+
+    /// Sends a slot-0 message with its blob. False when it is over a bound (nothing is sent) or
+    /// the child is gone.
+    pub fn send_group_with(&self, msg: &ToGroup, blob: Option<&[u8]>) -> bool {
+        let Ok(outer) = to_group_frame(msg, blob) else {
             return false;
-        }
+        };
+        self.send_frame(outer)
+    }
+
+    /// Queues a whole slot frame for the child. False when the child is gone.
+    pub fn send_frame(&self, outer: Vec<u8>) -> bool {
         lock(&self.out)
             .as_ref()
             .is_some_and(|out| out.send(outer).is_ok())
+    }
+
+    /// What the child said about its ARA document since the last call.
+    pub fn take_ara(&self) -> (Vec<Incoming>, u64) {
+        self.ara.take()
+    }
+
+    /// Why the process ended, once it has: how it ended. `None` while it lives.
+    pub fn lost_reason(&self) -> Option<String> {
+        if self.alive() {
+            return None;
+        }
+        Some(
+            self.try_wait()
+                .unwrap_or_else(|| "the process stopped".to_string()),
+        )
     }
 
     /// Takes the instance of `slot` out of the group: its channels close, so its link ends. Its
@@ -233,7 +301,7 @@ impl Hub {
     }
 
     /// Ends the process now. Does not wait for it.
-    fn kill(&self) {
+    pub fn kill(&self) {
         if let Some(child) = lock(&self.child).as_mut() {
             child.kill();
         }
@@ -327,11 +395,13 @@ fn run_reader(hub: &std::sync::Weak<Hub>, mut reader: Box<dyn Read + Send>) {
             continue;
         };
         if slot == GROUP_SLOT {
-            match read_frame::<FromGroup>(&mut Cursor::new(inner)) {
+            match read_from_group(inner) {
                 Ok((FromGroup::AttachFailed { slot, text }, _)) => {
                     hub.drop_member(slot, Gone::Failed(text));
                 }
                 Ok((FromGroup::Detached { slot }, _)) => hub.drop_member(slot, Gone::Left),
+                Ok((FromGroup::AraNote { event }, _)) => hub.ara.push(Incoming::Note(event)),
+                Ok((reply, blob)) => hub.ara.push(Incoming::Reply(Box::new((reply, blob)))),
                 Err(_) => {}
             }
         } else if let Some(member) = lock(&hub.members).get(&slot) {

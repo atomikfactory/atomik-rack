@@ -100,6 +100,7 @@ fn a_group_whose_process_ends_with_its_pipes_open_loses_every_member() {
         plugin_id: format!("plugin.{n}"),
         block: format!("block-{n}"),
         doorbell: format!("bell-{n}"),
+        ara: None,
     };
     let mut members: Vec<_> = (0..3)
         .map(|n| hub.join(attach(n)).expect("a member joins"))
@@ -170,6 +171,7 @@ fn dropping_a_group_whose_pipes_a_helper_still_holds_does_not_wait_for_the_helpe
             plugin_id: "plugin.0".to_string(),
             block: "block-0".to_string(),
             doorbell: "bell-0".to_string(),
+            ara: None,
         })
         .expect("a member joins");
     fake.ctl

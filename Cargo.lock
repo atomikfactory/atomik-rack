@@ -486,6 +486,7 @@ dependencies = [
  "atomik-test-ara-core",
  "libloading 0.9.1",
  "proptest",
+ "serde",
  "vst3",
 ]
 
@@ -528,14 +529,17 @@ dependencies = [
 name = "atomik-plugin-hostd"
 version = "0.5.0-rc.4"
 dependencies = [
+ "atomik-audio-file",
  "atomik-core",
  "atomik-device-sdk",
  "atomik-engine",
+ "atomik-plugin-ara",
  "atomik-plugin-clap",
  "atomik-plugin-host",
  "atomik-plugin-ipc",
  "atomik-plugin-sandbox",
  "atomik-plugin-vst3",
+ "atomik-test-ara-core",
  "atomik-test-plugin-core",
  "atomik-testkit",
  "thread-priority",
@@ -549,6 +553,7 @@ version = "0.5.0-rc.4"
 dependencies = [
  "atomik-core",
  "atomik-device-sdk",
+ "atomik-plugin-ara",
  "atomik-plugin-host",
  "atomik-testkit",
  "libc",
@@ -566,6 +571,7 @@ dependencies = [
  "atomik-core",
  "atomik-device-sdk",
  "atomik-engine",
+ "atomik-plugin-ara",
  "atomik-plugin-host",
  "atomik-plugin-ipc",
  "atomik-testkit",
