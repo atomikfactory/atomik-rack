@@ -33,6 +33,7 @@
 //! ```
 
 pub mod aiff;
+pub mod ara_live;
 pub mod build;
 pub mod bundle;
 pub mod cli;

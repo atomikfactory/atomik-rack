@@ -31,6 +31,7 @@
 //! The output depends only on the project: not on the host block size (the loop drives the engine
 //! in batches) or the worker count.
 
+use crate::ara_live::AraLive;
 use crate::build::{BuildOptions, SuppliedDevices, build_with_devices};
 use crate::patch::Warning;
 use crate::plugins::{MissingPlugins, PluginHost};
@@ -358,7 +359,7 @@ pub fn song_input_with_warps(
     assets: &BTreeMap<String, SongAsset>,
     warps: &WarpStore,
 ) -> SongInput {
-    song_input_inner(doc, registry, id_of, assets, warps, false)
+    song_input_inner(doc, registry, id_of, assets, warps, &AraLive::new(), false)
 }
 
 /// [`song_input_with_warps`] for the live song: a warped clip of a memory asset whose buffer is
@@ -372,18 +373,34 @@ pub fn song_input_live(
     assets: &BTreeMap<String, SongAsset>,
     warps: &WarpStore,
 ) -> SongInput {
-    song_input_inner(doc, registry, id_of, assets, warps, true)
+    song_input_live_ara(doc, registry, id_of, assets, warps, &AraLive::new())
 }
 
+/// [`song_input_live`] with the buffers of the ARA edits that were rendered after the last
+/// save (see [`AraLive`]): a clip of such an edit plays the live buffer when it covers the span
+/// the clip reads, else the saved render, else its own asset, and a warp job of the clip reads
+/// the same audio. With `live` empty this is [`song_input_live`].
+pub fn song_input_live_ara(
+    doc: &RackDoc,
+    registry: &Registry,
+    id_of: impl Fn(&DeviceKey) -> Option<DeviceInstanceId>,
+    assets: &BTreeMap<String, SongAsset>,
+    warps: &WarpStore,
+    live: &AraLive,
+) -> SongInput {
+    song_input_inner(doc, registry, id_of, assets, warps, live, true)
+}
 fn song_input_inner(
     doc: &RackDoc,
     registry: &Registry,
     id_of: impl Fn(&DeviceKey) -> Option<DeviceInstanceId>,
     assets: &BTreeMap<String, SongAsset>,
     warps: &WarpStore,
+    live: &AraLive,
     interim: bool,
 ) -> SongInput {
     let song = &doc.song;
+    let ara = live.overlay(&doc.ara);
     // Containers: a track on a container plays through its `~split` device, and a
     // lane on one of its `macroN` params expands into one engine lane per macro target.
     let expanded = doc.has_containers().then(|| doc.expand(registry));
@@ -613,92 +630,92 @@ fn song_input_inner(
             // The time maps of the interim warps, one per warp job.
             let mut warp_keys: Vec<u64> = Vec::new();
             let mut warp_maps: Vec<Arc<[Knot]>> = Vec::new();
-            let regions: Vec<SongAudioRegion> =
-                flatten_audio(track, song, doc.sample_rate, &doc.ara)
-                    .into_iter()
-                    .filter_map(|r| {
-                        // A warped clip plays its rendered buffer from the clip's own frame.
-                        let rendered = r
-                            .warp
-                            .as_ref()
-                            .and_then(|job| warps.get(&job.key()).map(|b| (job.key(), b)));
-                        let mut warp = None;
-                        let (mut warp_mode, mut warp_cents) = (SongWarpMode::Repitch, 0);
-                        // A buffer of a clip warped to the song's tempo is stretched on to a
-                        // followed clock's tempo by the engine (never in a bounce).
-                        let mut tempo_warp = None;
-                        let (key, asset, source_offset, reverse) = match rendered {
-                            Some((k, buffer)) => {
-                                tempo_warp = r
-                                    .warp
-                                    .as_ref()
-                                    .filter(|job| job.follows_tempo)
-                                    .map(|job| song_warp_mode(job.mode));
-                                (crate::warp::pool_key(k), buffer, r.clip_pos, false)
+            let regions: Vec<SongAudioRegion> = flatten_audio(track, song, doc.sample_rate, &ara)
+                .into_iter()
+                .filter_map(|r| {
+                    // A warped clip plays its rendered buffer from the clip's own frame.
+                    let rendered = r
+                        .warp
+                        .as_ref()
+                        .and_then(|job| warps.get(&job.key()).map(|b| (job.key(), b)));
+                    let mut warp = None;
+                    let (mut warp_mode, mut warp_cents) = (SongWarpMode::Repitch, 0);
+                    // A buffer of a clip warped to the song's tempo is stretched on to a
+                    // followed clock's tempo by the engine (never in a bounce).
+                    let mut tempo_warp = None;
+                    let (key, asset, source_offset, reverse) = match rendered {
+                        Some((k, buffer)) => {
+                            tempo_warp = r
+                                .warp
+                                .as_ref()
+                                .filter(|job| job.follows_tempo)
+                                .map(|job| song_warp_mode(job.mode));
+                            (crate::warp::pool_key(k), buffer, r.clip_pos, false)
+                        }
+                        None => {
+                            let (key, asset) = assets
+                                .get_key_value(r.asset.as_str())
+                                .or_else(|| live.asset(&r.asset))?;
+                            // Streamed assets keep playing unwarped until the buffer is ready.
+                            // A reversed clip plays its asset backwards, unwarped, meanwhile.
+                            if let (true, Some(job), false, false) =
+                                (interim, &r.warp, asset.is_stream(), r.reverse)
+                            {
+                                let k = job.key();
+                                let at =
+                                    warp_keys.iter().position(|w| *w == k).unwrap_or_else(|| {
+                                        warp_keys.push(k);
+                                        warp_maps.push(job.knots.as_slice().into());
+                                        warp_keys.len() - 1
+                                    });
+                                warp = Some(u32::try_from(at).unwrap_or(u32::MAX));
+                                // The interim read keeps the pitch the buffer will have.
+                                warp_mode = song_warp_mode(job.mode);
+                                warp_cents = job.transpose_cents;
                             }
-                            None => {
-                                let (key, asset) = assets.get_key_value(r.asset.as_str())?;
-                                // Streamed assets keep playing unwarped until the buffer is ready.
-                                // A reversed clip plays its asset backwards, unwarped, meanwhile.
-                                if let (true, Some(job), false, false) =
-                                    (interim, &r.warp, asset.is_stream(), r.reverse)
-                                {
-                                    let k = job.key();
-                                    let at = warp_keys.iter().position(|w| *w == k).unwrap_or_else(
-                                        || {
-                                            warp_keys.push(k);
-                                            warp_maps.push(job.knots.as_slice().into());
-                                            warp_keys.len() - 1
-                                        },
-                                    );
-                                    warp = Some(u32::try_from(at).unwrap_or(u32::MAX));
-                                    // The interim read keeps the pitch the buffer will have.
-                                    warp_mode = song_warp_mode(job.mode);
-                                    warp_cents = job.transpose_cents;
-                                }
-                                (key.clone(), asset, r.source_offset, r.reverse)
-                            }
-                        };
-                        let asset_id = *used.entry(key).or_insert_with(|| {
-                            pool.push(asset.clone());
-                            AssetId(u32::try_from(pool.len() - 1).unwrap_or(u32::MAX))
-                        });
-                        let env = if r.envelope.is_empty() {
-                            None
-                        } else {
-                            let k = envelopes
-                                .iter()
-                                .position(|e| *e == r.envelope)
-                                .unwrap_or_else(|| {
-                                    envelopes.push(r.envelope.clone());
-                                    envelopes.len() - 1
-                                });
-                            Some(u32::try_from(k).unwrap_or(u32::MAX))
-                        };
-                        Some(SongAudioRegion {
-                            asset: asset_id,
-                            song_start_frame: r.song_start_frame,
-                            source_offset,
-                            frames: r.frames,
-                            gain: r.gain,
-                            fade_in: r.fade_in,
-                            fade_out: r.fade_out,
-                            fade_curve: song_fade_curve(r.fade_curve),
-                            fade_out_curve: song_fade_curve(r.fade_out_curve),
-                            clip_pos: r.clip_pos,
-                            clip_frames: r.clip_frames,
-                            reverse,
-                            env,
-                            x_in: r.x_in,
-                            x_out: r.x_out,
-                            x_curve: song_fade_curve(r.x_curve),
-                            warp,
-                            warp_mode,
-                            warp_cents,
-                            tempo_warp,
-                        })
+                            (key.clone(), asset, r.source_offset, r.reverse)
+                        }
+                    };
+                    let asset_id = *used.entry(key).or_insert_with(|| {
+                        pool.push(asset.clone());
+                        AssetId(u32::try_from(pool.len() - 1).unwrap_or(u32::MAX))
+                    });
+                    let env = if r.envelope.is_empty() {
+                        None
+                    } else {
+                        let k = envelopes
+                            .iter()
+                            .position(|e| *e == r.envelope)
+                            .unwrap_or_else(|| {
+                                envelopes.push(r.envelope.clone());
+                                envelopes.len() - 1
+                            });
+                        Some(u32::try_from(k).unwrap_or(u32::MAX))
+                    };
+                    Some(SongAudioRegion {
+                        asset: asset_id,
+                        song_start_frame: r.song_start_frame,
+                        source_offset,
+                        frames: r.frames,
+                        gain: r.gain,
+                        fade_in: r.fade_in,
+                        fade_out: r.fade_out,
+                        fade_curve: song_fade_curve(r.fade_curve),
+                        fade_out_curve: song_fade_curve(r.fade_out_curve),
+                        clip_pos: r.clip_pos,
+                        clip_frames: r.clip_frames,
+                        reverse,
+                        env,
+                        x_in: r.x_in,
+                        x_out: r.x_out,
+                        x_curve: song_fade_curve(r.x_curve),
+                        warp,
+                        warp_mode,
+                        warp_cents,
+                        tempo_warp,
                     })
-                    .collect();
+                })
+                .collect();
             (!regions.is_empty()).then_some(SongAudioTrack {
                 device,
                 regions,
@@ -1024,10 +1041,37 @@ pub fn render_doc_with(
         .ok_or_else(|| RenderError::Project("the render was cancelled".to_string()))
 }
 
+/// [`render_doc_in`] with the buffers of ARA edits rendered after the last save (see
+/// [`AraLive`]): the bounce plays the audio the live song plays, so a session bounce and a bounce
+/// of the saved project agree once the renders are saved.
+pub fn render_doc_ara(
+    doc: &RackDoc,
+    registry: &Registry,
+    options: &ProjectOptions,
+    bundle_root: Option<&Path>,
+    live: &AraLive,
+) -> Result<Rendered, RenderError> {
+    let extra = Extra {
+        ara_live: live.clone(),
+        ..Extra::default()
+    };
+    render_core(
+        doc,
+        registry,
+        (options, bundle_root),
+        &mut PluginBounce::default(),
+        &extra,
+    )?
+    .map(|core| core.rendered)
+    .ok_or_else(|| RenderError::Project("the render was cancelled".to_string()))
+}
+
 /// What a render adds to a project bounce: taps on the flat rack, a length of its own and a
 /// control (the freeze render, [`crate::freeze`]).
 #[derive(Debug, Default)]
 pub(crate) struct Extra<'a> {
+    /// ARA buffers newer than the saved renders (empty for a bounce of a saved project).
+    pub ara_live: AraLive,
     /// Outputs of the flat rack to capture, each as a stereo pair: tap `k` is cabled to the
     /// interface outputs `n + 2k + 1` and `n + 2k + 2`, where `n` is the document's
     /// `output_channels`, and comes back as those channels of the result.
@@ -1130,7 +1174,13 @@ pub(crate) fn render_core(
         .map_err(RenderError::Project)?;
     // Warped clips: every buffer is rendered before the song is built, so a bounce never plays
     // a clip dry and its bits do not depend on timing.
-    let warps = crate::warp::render_warps(doc, &assets);
+    // The live ARA buffers join the assets under their own keys; the saved renders stay.
+    let ara = extra.ara_live.overlay(&doc.ara);
+    let mut assets = assets;
+    for (key, buffer) in extra.ara_live.assets() {
+        assets.insert(key.clone(), buffer.clone());
+    }
+    let warps = crate::warp::render_warps_with(doc, &ara, &assets);
     // Containers are compiled away first: the engine graph is the expanded rack.
     let mut expanded = doc.expand(registry);
     let output_channels = tap_cables(doc, &mut expanded, &extra.taps);
@@ -1169,7 +1219,15 @@ pub(crate) fn render_core(
     warnings.extend(asset_warnings);
     warnings.extend(sampler_warnings);
     let ids = expanded_ids(&expanded);
-    let input = song_input_with_warps(doc, registry, |k| ids.get(k).copied(), &assets, &warps);
+    let input = song_input_inner(
+        doc,
+        registry,
+        |k| ids.get(k).copied(),
+        &assets,
+        &warps,
+        &extra.ara_live,
+        false,
+    );
     let snapshot = compile_song(&input).map_err(|e| RenderError::Project(e.to_string()))?;
     let mut plan = bounce_plan(doc, &snapshot, options.loop_count);
     if let Some(frames) = extra.frames {

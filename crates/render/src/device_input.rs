@@ -157,6 +157,7 @@ fn render_tap(
         probes: Vec::new(),
         meter_probes: Vec::new(),
         note_taps: Vec::new(),
+        ara_live: crate::ara_live::AraLive::new(),
         control,
     };
     let Some(Core {

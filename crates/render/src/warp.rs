@@ -19,7 +19,7 @@
 use atomik_dsp::stretch::psola::{NoteShift, shift_notes};
 use atomik_dsp::stretch::{StretchMode, StretchParams, TimeMap, pitch_ratio_for_cents, stretch};
 use atomik_engine::SongAsset;
-use atomik_model::{RackDoc, WarpJob, WarpMode, warp_jobs};
+use atomik_model::{RackDoc, WarpJob, WarpMode};
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
@@ -144,12 +144,22 @@ pub fn render_warp(
     Some(SongAsset::memory(data))
 }
 
-/// Renders every warp job of `doc` (see [`warp_jobs`]) whose asset is in `assets`. A job whose
+/// Renders every warp job of `doc` (see [`atomik_model::warp_jobs`]) whose asset is in `assets`. A job whose
 /// asset is missing is left out (its clip plays what a missing asset plays: nothing). Blocks
 /// until all are done: the bounce path.
 pub fn render_warps(doc: &RackDoc, assets: &BTreeMap<String, SongAsset>) -> WarpStore {
+    render_warps_with(doc, &doc.ara, assets)
+}
+
+/// [`render_warps`] for the ARA data `ara` in place of the document's (see
+/// [`crate::ara_live::AraLive::overlay`]); `assets` then holds the live buffers too.
+pub fn render_warps_with(
+    doc: &RackDoc,
+    ara: &atomik_model::AraDoc,
+    assets: &BTreeMap<String, SongAsset>,
+) -> WarpStore {
     let mut store = WarpStore::new();
-    for (key, job) in warp_jobs(doc) {
+    for (key, job) in atomik_model::warp_jobs_with(doc, ara) {
         let Some(asset) = assets.get(&job.asset) else {
             continue;
         };
