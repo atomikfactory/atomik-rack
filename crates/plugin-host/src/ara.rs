@@ -95,6 +95,12 @@ impl BitOr for AraRoles {
     }
 }
 
+/// A playback region of an ARA document, as the owner of the document knows it: an opaque value
+/// (the address of the plug-in's region) that only a format backend turns back into a
+/// reference. Instances are told which regions to render by these.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct AraRegionRef(pub usize);
+
 /// Names an ARA document whose controller was registered with [`register_ara_controller`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct AraDocumentId(pub u64);

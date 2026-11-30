@@ -23,9 +23,9 @@
 
 use atomik_ara_api::vst3 as ids;
 use atomik_ara_api::{
-    ARAFactory, ARAPlugInExtensionInstance, implements_field, kARAAPIGeneration_2_0_Final,
-    kARAAPIGeneration_2_3_Final, kARAFactoryMinSize, kARAPlugInExtensionInstanceMinSize,
-    read_member,
+    ARAFactory, ARAPlaybackRegionRef, ARAPlaybackRendererInterface, ARAPlugInExtensionInstance,
+    implements_field, kARAAPIGeneration_2_0_Final, kARAAPIGeneration_2_3_Final, kARAFactoryMinSize,
+    kARAPlaybackRendererInterfaceMinSize, kARAPlugInExtensionInstanceMinSize, read_member,
 };
 use atomik_plugin_host::{
     AraBinding, AraInfo, AraRoles, BackendError, ara_controller, assert_main_thread,
@@ -325,18 +325,92 @@ unsafe fn info_of(factory: *const ARAFactory) -> Result<AraInfo, String> {
 /// extension instance the plugin returned. The extension instance is the plugin's: it is valid
 /// while the component lives and is never used after the component is terminated, so the
 /// instance drops this before it terminates.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug)]
 pub(crate) struct Bound {
     roles: AraRoles,
-    #[allow(dead_code)]
-    // Justification: the renderers of the host core use it from the next phase.
     extension: *const ARAPlugInExtensionInstance,
+    /// The regions the playback renderer holds now (the plugin's region references).
+    playback: Vec<usize>,
 }
 
 impl Bound {
     /// The roles the plugin reports: one for each renderer or view it gave a reference for.
     pub(crate) fn roles(&self) -> AraRoles {
         self.roles
+    }
+
+    /// Makes the playback renderer hold exactly `regions`: the ones it holds that are not wanted
+    /// are removed first, then the new ones are added. The caller checks the instance is not
+    /// active (the interface allows these calls only then) and is on the main thread.
+    ///
+    /// # Errors
+    /// The instance has no playback renderer role, or the plugin's extension instance does not
+    /// reach the playback renderer's functions.
+    pub(crate) fn set_playback_regions(&mut self, regions: &[usize]) -> Result<(), BackendError> {
+        if !self.roles.contains(AraRoles::PLAYBACK) {
+            return Err(BackendError::Unsupported(
+                "the instance has no ARA playback renderer role".to_string(),
+            ));
+        }
+        // SAFETY: the extension instance is the plugin's, valid while the component lives (the
+        // instance drops this binding before it terminates the component) and for reads of its
+        // `structSize`, which the binding checked reaches the first version; the renderer's table
+        // is read the same way, by value.
+        let (renderer, add, remove) = unsafe {
+            let size = read_member!(self.extension, ARAPlugInExtensionInstance, structSize);
+            if !implements_field!(size, ARAPlugInExtensionInstance, playbackRendererInterface) {
+                return Err(BackendError::Failed(
+                    "the extension instance has no playback renderer".to_string(),
+                ));
+            }
+            let renderer = read_member!(
+                self.extension,
+                ARAPlugInExtensionInstance,
+                playbackRendererRef
+            );
+            let table = read_member!(
+                self.extension,
+                ARAPlugInExtensionInstance,
+                playbackRendererInterface
+            );
+            if renderer.is_null() || table.is_null() {
+                return Err(BackendError::Failed(
+                    "the plugin gave no playback renderer".to_string(),
+                ));
+            }
+            let table_size = read_member!(table, ARAPlaybackRendererInterface, structSize);
+            if table_size < kARAPlaybackRendererInterfaceMinSize {
+                return Err(BackendError::Failed(
+                    "the playback renderer's table is shorter than its first version".to_string(),
+                ));
+            }
+            (
+                renderer,
+                read_member!(table, ARAPlaybackRendererInterface, addPlaybackRegion),
+                read_member!(table, ARAPlaybackRendererInterface, removePlaybackRegion),
+            )
+        };
+        let (Some(add), Some(remove)) = (add, remove) else {
+            return Err(BackendError::Failed(
+                "the playback renderer lacks its region functions".to_string(),
+            ));
+        };
+        let held = std::mem::take(&mut self.playback);
+        for region in held.iter().filter(|r| !regions.contains(r)) {
+            // SAFETY: the plugin's own function with its renderer and a region it was given and
+            // still holds; the instance is inactive, on the main thread.
+            unsafe { remove(renderer, ARAPlaybackRegionRef(*region as *mut c_void)) };
+        }
+        let mut now: Vec<usize> = held.into_iter().filter(|r| regions.contains(r)).collect();
+        for region in regions {
+            if !now.contains(region) {
+                // SAFETY: as above, for a region of the document the instance is bound to.
+                unsafe { add(renderer, ARAPlaybackRegionRef(*region as *mut c_void)) };
+                now.push(*region);
+            }
+        }
+        self.playback = now;
+        Ok(())
     }
 }
 
@@ -451,6 +525,7 @@ pub(crate) fn bind<I: vst3::Interface>(
     Ok(Bound {
         roles,
         extension: block,
+        playback: Vec::new(),
     })
 }
 

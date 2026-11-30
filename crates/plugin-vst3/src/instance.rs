@@ -33,7 +33,7 @@ use crate::util::utf16_text;
 use crate::values;
 use atomik_device_sdk::{LayoutChange, PluginLayout, PluginStateBlob, RunMode};
 use atomik_plugin_host::{
-    ActivateConfig, AraBinding, AraRoles, BackendError, LogLevel, NativeParent,
+    ActivateConfig, AraBinding, AraRegionRef, AraRoles, BackendError, LogLevel, NativeParent,
     PluginInstance as HostInstance, PluginMessage, PluginProcessor, PresetInfo, PresetLister,
     assert_main_thread, is_main_thread,
 };
@@ -537,6 +537,21 @@ impl HostInstance for Vst3Instance {
 
     fn ara_roles(&self) -> Option<AraRoles> {
         self.ara.as_ref().map(ara::Bound::roles)
+    }
+
+    fn ara_set_playback_regions(&mut self, regions: &[AraRegionRef]) -> Result<(), BackendError> {
+        assert_main_thread("setting the regions of an ARA playback renderer");
+        if self.active {
+            return Err(BackendError::Failed(
+                "a playback renderer's regions change only while the instance is inactive"
+                    .to_string(),
+            ));
+        }
+        let bound = self.ara.as_mut().ok_or_else(|| {
+            BackendError::Unsupported("the instance is not bound to an ARA document".to_string())
+        })?;
+        let raw: Vec<usize> = regions.iter().map(|r| r.0).collect();
+        bound.set_playback_regions(&raw)
     }
 
     fn activate(&mut self, cfg: &ActivateConfig) -> Result<Box<dyn PluginProcessor>, BackendError> {
