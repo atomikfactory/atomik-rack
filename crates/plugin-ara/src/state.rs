@@ -11,8 +11,13 @@
 use crate::access::{SourceOpener, SourceRead};
 use crate::events::{AnalysisState, AraEvent};
 use crate::graph::{ContextSpec, ModificationId, RegionId, SourceId, SourceSpec};
+use atomik_ara_api::{
+    ARAContentBarSignature, ARAContentTempoEntry, ARAContentType, kARAContentTypeBarSignatures,
+    kARAContentTypeTempoEntries,
+};
 use std::collections::BTreeMap;
 use std::ffi::CString;
+use std::ffi::c_void;
 use std::io;
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -146,6 +151,40 @@ pub(crate) struct ArchiveRead {
     pub id: CString,
 }
 
+/// The musical context the plug-in reads: the entries and signatures as the interface has them,
+/// made once when the context is set, with the reference the plug-in knows the context by.
+struct ContextSlot {
+    token: usize,
+    spec: ContextSpec,
+    tempo: Arc<Vec<ARAContentTempoEntry>>,
+    bars: Arc<Vec<ARAContentBarSignature>>,
+}
+
+/// A content reader the plug-in opened on the musical context: the events of one kind, as the
+/// interface lays them out. Its pointers stay valid until the reader is destroyed.
+pub(crate) enum ContentReader {
+    Tempo(Arc<Vec<ARAContentTempoEntry>>),
+    Bars(Arc<Vec<ARAContentBarSignature>>),
+}
+
+impl ContentReader {
+    pub fn len(&self) -> usize {
+        match self {
+            ContentReader::Tempo(v) => v.len(),
+            ContentReader::Bars(v) => v.len(),
+        }
+    }
+
+    /// The event at `index`, or null past the end.
+    pub fn event(&self, index: usize) -> *const c_void {
+        match self {
+            ContentReader::Tempo(v) => v.get(index).map(|e| std::ptr::from_ref(e).cast()),
+            ContentReader::Bars(v) => v.get(index).map(|e| std::ptr::from_ref(e).cast()),
+        }
+        .unwrap_or(std::ptr::null())
+    }
+}
+
 /// The bytes of an archive being written.
 pub(crate) struct ArchiveBuffer {
     pub data: Vec<u8>,
@@ -196,8 +235,11 @@ pub(crate) struct HostState {
     events: Mutex<Events>,
     /// The archive being restored, and the reference the plug-in reads it by.
     archive_in: Mutex<Option<(usize, Arc<ArchiveRead>)>>,
+    /// The sample rate of the document, for the times of the tempo entries.
+    rate: AtomicU32,
     /// The song's tempo and meter, kept for the content readers of the host.
-    context: Mutex<Option<ContextSpec>>,
+    context: Mutex<Option<ContextSlot>>,
+    content_readers: Mutex<BTreeMap<usize, Arc<ContentReader>>>,
 }
 
 impl HostState {
@@ -212,7 +254,9 @@ impl HostState {
             ids: Mutex::new(Ids::default()),
             events: Mutex::new(Events::default()),
             archive_in: Mutex::new(None),
+            rate: AtomicU32::new(0),
             context: Mutex::new(None),
+            content_readers: Mutex::new(BTreeMap::new()),
         }
     }
 
@@ -320,15 +364,86 @@ impl HostState {
         self.source(token).map(|s| s.id)
     }
 
-    pub fn set_context(&self, context: Option<ContextSpec>) {
-        *lock(&self.context) = context;
+    /// The rate of the document: seconds of a tempo entry are frames over it.
+    pub fn set_rate(&self, rate: u32) {
+        self.rate.store(rate, Ordering::Relaxed);
+    }
+
+    /// Sets the song's tempo and meter, known to the plug-in by `token`, or none. The entries
+    /// and signatures the content readers hand out are made here, once.
+    pub fn set_context(&self, context: Option<(ContextSpec, usize)>) {
+        let slot = context.map(|(spec, token)| {
+            let rate = f64::from(self.rate.load(Ordering::Relaxed).max(1));
+            let tempo = spec
+                .tempo
+                .iter()
+                .map(|p| ARAContentTempoEntry {
+                    timePosition: p.frame as f64 / rate,
+                    quarterPosition: p.quarter,
+                })
+                .collect();
+            let bars = spec
+                .bars
+                .iter()
+                .map(|b| ARAContentBarSignature {
+                    numerator: i32::try_from(b.numerator).unwrap_or(i32::MAX),
+                    denominator: i32::try_from(b.denominator).unwrap_or(i32::MAX),
+                    position: b.quarter,
+                })
+                .collect();
+            ContextSlot {
+                token,
+                spec,
+                tempo: Arc::new(tempo),
+                bars: Arc::new(bars),
+            }
+        });
+        *lock(&self.context) = slot;
     }
 
     /// The song's tempo and meter as the plug-in was last told.
     #[allow(dead_code)]
-    // Justification: the content readers of the host (tempo entries, bar signatures) use it.
+    // Justification: kept for the tests and the callers that compare with what the plug-in read.
     pub fn context(&self) -> Option<ContextSpec> {
-        lock(&self.context).clone()
+        lock(&self.context).as_ref().map(|c| c.spec.clone())
+    }
+
+    // ----- content the host offers ------------------------------------------------------------
+
+    /// True when the reference is the musical context and the host has content of that type: the
+    /// tempo entries and the bar signatures.
+    pub fn context_content_available(&self, context: usize, kind: ARAContentType) -> bool {
+        (kind == kARAContentTypeTempoEntries || kind == kARAContentTypeBarSignatures)
+            && lock(&self.context)
+                .as_ref()
+                .is_some_and(|c| c.token == context)
+    }
+
+    /// Opens a reader on the content of the musical context, over all of it (a range is answered
+    /// with the whole map, which contains it).
+    pub fn create_content_reader(&self, context: usize, kind: ARAContentType) -> Option<usize> {
+        let reader = {
+            let slot = lock(&self.context);
+            let c = slot.as_ref().filter(|c| c.token == context)?;
+            if kind == kARAContentTypeTempoEntries {
+                ContentReader::Tempo(Arc::clone(&c.tempo))
+            } else if kind == kARAContentTypeBarSignatures {
+                ContentReader::Bars(Arc::clone(&c.bars))
+            } else {
+                return None;
+            }
+        };
+        let token = self.token();
+        lock(&self.content_readers).insert(token, Arc::new(reader));
+        Some(token)
+    }
+
+    pub fn content_reader(&self, token: usize) -> Option<Arc<ContentReader>> {
+        lock(&self.content_readers).get(&token).cloned()
+    }
+
+    pub fn destroy_content_reader(&self, token: usize) -> bool {
+        lock(&self.content_readers).remove(&token).is_some()
     }
 
     // ----- the archive being restored -----------------------------------------------------

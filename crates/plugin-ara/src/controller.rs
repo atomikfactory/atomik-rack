@@ -222,6 +222,7 @@ impl DocumentController {
             ));
         }
         let state = Arc::new(HostState::new(config.opener));
+        state.set_rate(config.rate);
         let state_ref = Arc::as_ptr(&state).cast_mut().cast::<c_void>();
         let instance = Box::new(ARADocumentControllerHostInstance {
             structSize: kARADocumentControllerHostInstanceMinSize,
@@ -229,8 +230,8 @@ impl DocumentController {
             audioAccessControllerInterface: &raw const tables::AUDIO,
             archivingControllerHostRef: ARAArchivingControllerHostRef(state_ref),
             archivingControllerInterface: &raw const tables::ARCHIVING,
-            contentAccessControllerHostRef: ARAContentAccessControllerHostRef::NULL,
-            contentAccessControllerInterface: std::ptr::null(),
+            contentAccessControllerHostRef: ARAContentAccessControllerHostRef(state_ref),
+            contentAccessControllerInterface: &raw const tables::CONTENT,
             modelUpdateControllerHostRef: ARAModelUpdateControllerHostRef(state_ref),
             modelUpdateControllerInterface: &raw const tables::MODEL_UPDATE,
             playbackControllerHostRef: ARAPlaybackControllerHostRef(state_ref),
@@ -494,6 +495,13 @@ impl DocumentController {
         self.objects.modifications.get(&modification).map(|r| r.0)
     }
 
+    /// The plug-in's own reference of its document controller, for a test that looks into a
+    /// plug-in linked into the test binary.
+    #[doc(hidden)]
+    pub fn controller_ref(&self) -> ARADocumentControllerRef {
+        self.controller
+    }
+
     /// The tables the plug-in was given, for a test that stands in for the plug-in and calls the
     /// host's functions itself. Valid while the controller lives.
     #[doc(hidden)]
@@ -704,10 +712,10 @@ impl DocumentController {
             }
             GraphOp::PutContext { spec } => {
                 // The content of a new context is readable from the moment it is created.
-                self.state.set_context(Some(spec.clone()));
                 match self.objects.context {
                     None => {
                         let token = self.state.token();
+                        self.state.set_context(Some((spec.clone(), token)));
                         let props = ContextProps::new(&spec.name);
                         let made = call!(
                             self,
@@ -718,7 +726,8 @@ impl DocumentController {
                         }
                         self.objects.context = Some((made, token));
                     }
-                    Some((plugin, _)) => {
+                    Some((plugin, token)) => {
+                        self.state.set_context(Some((spec.clone(), token)));
                         let before = self.graph.context.clone().unwrap_or_else(|| spec.clone());
                         if before.name != spec.name {
                             let props = ContextProps::new(&spec.name);
