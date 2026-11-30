@@ -236,19 +236,6 @@ impl ArrangementView {
         };
         Some(Help::new(rect, text).id(help_id))
     }
-
-    /// The chips of a clip header and where each sits (tests).
-    #[cfg(test)]
-    pub(super) fn chips_of(&self, id: ClipId) -> Vec<(Rect, HeaderChip)> {
-        let Some((_, _, clip)) = self.find_clip(id) else {
-            return Vec::new();
-        };
-        let Some(r) = self.clip_rect(id) else {
-            return Vec::new();
-        };
-        let room = self.header_room(clip, r, self.timeline_rect());
-        self.header_chips(clip, &room).0
-    }
 }
 
 /// What the chip of `state` says in its tooltip.
