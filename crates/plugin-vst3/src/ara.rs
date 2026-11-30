@@ -31,6 +31,7 @@ use atomik_plugin_host::{
     AraBinding, AraInfo, AraRoles, BackendError, ara_controller, assert_main_thread,
 };
 use std::ffi::{c_char, c_void};
+use std::ptr::NonNull;
 use vst3::Steinberg::{
     FUnknown, FUnknownVtbl, IPluginFactory, IPluginFactoryTrait, PClassInfo, TUID, kResultOk,
 };
@@ -140,25 +141,44 @@ fn read_class(factory: &ComPtr<IPluginFactory>, class: &AraClass) -> Result<AraI
             &mut obj,
         )
     };
-    if made != kResultOk || obj.is_null() {
+    let Some(obj) = answered(made, obj) else {
         return Err("the class cannot be created as the ARA main factory".to_string());
-    }
+    };
     // SAFETY: `obj` answered `ARA::IMainFactory`, whose table is `FUnknown` and `getFactory`;
     // the table of a live object is valid for reads.
     let ara_factory = unsafe {
-        let table = *obj.cast::<*const MainFactoryVtbl>();
-        ((*table).get_factory)(obj)
+        let table = obj.cast::<*const MainFactoryVtbl>().read();
+        ((*table).get_factory)(obj.as_ptr())
     }
     .cast::<ARAFactory>();
     // SAFETY: the factory is the plugin's static description, valid while its module is loaded,
     // and it is read before the object that gave it is released.
     let info = unsafe { info_of(ara_factory) };
     // SAFETY: the one reference `createInstance` gave.
-    unsafe {
-        let unknown = obj.cast::<FUnknown>();
-        ((*(*unknown).vtbl).release)(unknown);
-    }
+    unsafe { release(obj) };
     info
+}
+
+/// The object a COM call wrote into its out pointer, when the call succeeded and the pointer is
+/// not null: past this check the pointer is typed as non-null.
+fn answered(result: vst3::Steinberg::tresult, out: *mut c_void) -> Option<NonNull<c_void>> {
+    if result == kResultOk {
+        NonNull::new(out)
+    } else {
+        None
+    }
+}
+
+/// Lets go of one reference of a live COM object.
+///
+/// # Safety
+/// `obj` is a live COM object and the caller owns the reference it gives up.
+unsafe fn release(obj: NonNull<c_void>) {
+    // SAFETY: a live COM object starts with its `FUnknown` table (the caller's contract).
+    unsafe {
+        let table = obj.cast::<*const FUnknownVtbl>().read();
+        ((*table).release)(obj.as_ptr().cast::<FUnknown>());
+    }
 }
 
 /// The text behind a persistent id or UTF-8 string of the plugin's static description, at most
@@ -406,22 +426,22 @@ pub(crate) fn bind<I: vst3::Interface>(
     );
     let mut entry: *mut c_void = std::ptr::null_mut();
     // SAFETY: a live component; the id is 16 bytes; the out pointer is valid.
-    let answered = unsafe {
+    let asked = unsafe {
         let raw = unknown.as_ptr();
         ((*(*raw).vtbl).queryInterface)(raw, &iid, &mut entry)
     };
-    if answered != kResultOk || entry.is_null() {
+    let Some(entry) = answered(asked, entry) else {
         return Err(BackendError::Unsupported(
             "the plugin has no ARA entry point".to_string(),
         ));
-    }
+    };
     // SAFETY: `entry` answered `ARA::IPlugInEntryPoint2`, whose table is `FUnknown` and
     // `bindToDocumentControllerWithRoles`; the controller is the one the document's owner
     // registered and keeps alive longer than this instance.
     let block = unsafe {
-        let table = *entry.cast::<*const EntryPoint2Vtbl>();
+        let table = entry.cast::<*const EntryPoint2Vtbl>().read();
         ((*table).bind_with_roles)(
-            entry,
+            entry.as_ptr(),
             controller as *mut c_void,
             binding.known.bits() as i32,
             binding.assigned.bits() as i32,
@@ -430,10 +450,7 @@ pub(crate) fn bind<I: vst3::Interface>(
     .cast::<ARAPlugInExtensionInstance>();
     // SAFETY: the reference `queryInterface` gave; the extension instance belongs to the
     // component, not to this interface reference.
-    unsafe {
-        let e = entry.cast::<FUnknown>();
-        ((*(*e).vtbl).release)(e);
-    }
+    unsafe { release(entry) };
     if block.is_null() {
         return Err(BackendError::Failed(
             "the plugin refused to bind to the ARA document".to_string(),
