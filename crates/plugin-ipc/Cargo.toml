@@ -12,6 +12,7 @@ publish = false
 [dependencies]
 atomik-core.workspace = true
 atomik-device-sdk.workspace = true
+atomik-plugin-ara.workspace = true
 atomik-plugin-host.workspace = true
 memmap2.workspace = true
 serde.workspace = true
