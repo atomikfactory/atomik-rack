@@ -195,6 +195,7 @@ pub fn run(args: &Args, stdout: &mut dyn Write, stderr: &mut dyn Write) -> Resul
     // influences the rendered samples.
     let clock = std::time::Instant::now;
     let mut plugins_used = 0;
+    let mut ara_line: Option<String> = None;
     let (channels, sample_rate, wall) = if is_project(&text) {
         // With --allow-plugins the installed plugins are device types before the project loads, so
         // their real descriptors win over the project's saved layouts (no plugin is loaded yet).
@@ -276,6 +277,7 @@ pub fn run(args: &Args, stdout: &mut dyn Write, stderr: &mut dyn Write) -> Resul
         };
         let started = clock();
         let root = crate::bundle::existing_bundle_root(&input);
+        ara_line = crate::plugins::ara_note(&doc);
         let mut bounce = PluginBounce {
             host: host.as_mut(),
             mode: args.plugin_mode.run_mode(),
@@ -332,11 +334,17 @@ pub fn run(args: &Args, stdout: &mut dyn Write, stderr: &mut dyn Write) -> Resul
     if plugins_used > 0 {
         let _ = writeln!(stderr, "atomik-render: {}", determinism_note(plugins_used));
     }
+    if let Some(line) = &ara_line {
+        let _ = writeln!(stderr, "atomik-render: {line}");
+    }
     if args.stats {
         let stats = Stats::measure(&channels, sample_rate, wall);
         let _ = write!(stdout, "{stats}");
         if plugins_used > 0 {
             let _ = writeln!(stdout, "{}", determinism_note(plugins_used));
+        }
+        if let Some(line) = &ara_line {
+            let _ = writeln!(stdout, "{line}");
         }
     }
     Ok(())

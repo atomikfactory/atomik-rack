@@ -1,0 +1,151 @@
+{
+  "format": "atomik-project",
+  "version": 47,
+  "sample_rate": 48000,
+  "tempo_bpm": 120,
+  "seed": 0,
+  "output_channels": 2,
+  "input_channels": 2,
+  "devices": [
+    {
+      "id": "audio-track", "type": "atomik.audio-track",
+      "name": "Audio Track", "folded": false
+    },
+    {
+      "id": "channel", "type": "atomik.channel",
+      "name": "Console Channel", "folded": false
+    },
+    {
+      "id": "master", "type": "atomik.master",
+      "name": "Console Master", "folded": false
+    },
+    {
+      "id": "audio-track-2", "type": "atomik.audio-track",
+      "name": "Audio Track 2", "folded": false
+    },
+    {
+      "id": "channel-2", "type": "atomik.channel",
+      "name": "Console Channel 2", "folded": false
+    }
+  ],
+  "cables": [
+    {"from": "audio-track:out_l", "to": "channel:in_l"},
+    {"from": "audio-track:out_r", "to": "channel:in_r"},
+    {"from": "audio-track-2:out_l", "to": "channel-2:in_l"},
+    {"from": "audio-track-2:out_r", "to": "channel-2:in_r"},
+    {"from": "channel:out_l", "to": "master:bus_l"},
+    {"from": "channel:out_r", "to": "master:bus_r"},
+    {"from": "channel:send1_l", "to": "master:send_bus1_l"},
+    {"from": "channel:send1_r", "to": "master:send_bus1_r"},
+    {"from": "channel:send2_l", "to": "master:send_bus2_l"},
+    {"from": "channel:send2_r", "to": "master:send_bus2_r"},
+    {"from": "channel:send3_l", "to": "master:send_bus3_l"},
+    {"from": "channel:send3_r", "to": "master:send_bus3_r"},
+    {"from": "channel:send4_l", "to": "master:send_bus4_l"},
+    {"from": "channel:send4_r", "to": "master:send_bus4_r"},
+    {"from": "channel:send5_l", "to": "master:send_bus5_l"},
+    {"from": "channel:send5_r", "to": "master:send_bus5_r"},
+    {"from": "channel:send6_l", "to": "master:send_bus6_l"},
+    {"from": "channel:send6_r", "to": "master:send_bus6_r"},
+    {"from": "channel:send7_l", "to": "master:send_bus7_l"},
+    {"from": "channel:send7_r", "to": "master:send_bus7_r"},
+    {"from": "channel:send8_l", "to": "master:send_bus8_l"},
+    {"from": "channel:send8_r", "to": "master:send_bus8_r"},
+    {"from": "channel-2:out_l", "to": "master:bus_l"},
+    {"from": "channel-2:out_r", "to": "master:bus_r"},
+    {"from": "channel-2:send1_l", "to": "master:send_bus1_l"},
+    {"from": "channel-2:send1_r", "to": "master:send_bus1_r"},
+    {"from": "channel-2:send2_l", "to": "master:send_bus2_l"},
+    {"from": "channel-2:send2_r", "to": "master:send_bus2_r"},
+    {"from": "channel-2:send3_l", "to": "master:send_bus3_l"},
+    {"from": "channel-2:send3_r", "to": "master:send_bus3_r"},
+    {"from": "channel-2:send4_l", "to": "master:send_bus4_l"},
+    {"from": "channel-2:send4_r", "to": "master:send_bus4_r"},
+    {"from": "channel-2:send5_l", "to": "master:send_bus5_l"},
+    {"from": "channel-2:send5_r", "to": "master:send_bus5_r"},
+    {"from": "channel-2:send6_l", "to": "master:send_bus6_l"},
+    {"from": "channel-2:send6_r", "to": "master:send_bus6_r"},
+    {"from": "channel-2:send7_l", "to": "master:send_bus7_l"},
+    {"from": "channel-2:send7_r", "to": "master:send_bus7_r"},
+    {"from": "channel-2:send8_l", "to": "master:send_bus8_l"},
+    {"from": "channel-2:send8_r", "to": "master:send_bus8_r"},
+    {"from": "interface:in_1", "to": "audio-track:in_l"},
+    {"from": "interface:in_1", "to": "audio-track-2:in_l"},
+    {"from": "interface:in_2", "to": "audio-track:in_r"},
+    {"from": "interface:in_2", "to": "audio-track-2:in_r"},
+    {"from": "master:main_l", "to": "interface:out_1"},
+    {"from": "master:main_r", "to": "interface:out_2"}
+  ],
+  "console": {
+    "channels": [
+      {"channel": "channel", "source": "audio-track"},
+      {"channel": "channel-2", "source": "audio-track-2"}
+    ],
+    "master": "master",
+    "returns": [null, null, null, null, null, null, null, null],
+    "compensation": true
+  },
+  "assets": {
+    "32e398747771828178317f14ff179a225926c8673be1b99bd3605254c66108df": {"channels": 2, "sample_rate": 48000, "frames": 96000, "name": "ara-lead.wav"},
+    "8b4129603f269ddbe81683495149ac4bfd6a2b726a40b170a05850a933bd884a": {"channels": 2, "sample_rate": 48000, "frames": 96000, "name": "ara-pad.wav"},
+    "a617961a7e8c5c52cfa816c97aa079c8ee70ff38ec35490a6437695165ec4acc": {"channels": 2, "sample_rate": 48000, "frames": 96000, "name": "ara-render-1.wav"},
+    "a87cf3ad31e71f136d06e9b98b40cb1b8957e1df92fb6356bbdea587cf9fad68": {"channels": 2, "sample_rate": 48000, "frames": 96000, "name": "ara-render-0.wav"},
+    "d7f3e11a8a13f395d9110fcca5abf17f415e0f64d4aec9e0978245ec0b5339df": {"channels": 2, "sample_rate": 48000, "frames": 96000, "name": "ara-bass.wav"}
+  },
+  "ara": {"next_edit": 3, "sessions": [
+    {"plugin": {"format": "vst3", "id": "00112233445566778899aabbccddeeff"}, "name": "Test ARA Plugin", "vendor": "Atomik Rack", "version": "1.0", "url": "", "archive_id": "atomik.test.ara.archive.2", "archive": {"hash": "56896acad0b299176fcb1d143a5199cfe8e4b288ae6bcaf09a6f83aa311415f7", "bytes": 156}}
+  ], "edits": [
+    {"id": 0, "plugin": 0, "asset": "32e398747771828178317f14ff179a225926c8673be1b99bd3605254c66108df", "source": 0, "gen": 0, "render": {"asset": "a87cf3ad31e71f136d06e9b98b40cb1b8957e1df92fb6356bbdea587cf9fad68", "start": 0, "frames": 96000, "gen": 0}},
+    {"id": 1, "plugin": 0, "asset": "d7f3e11a8a13f395d9110fcca5abf17f415e0f64d4aec9e0978245ec0b5339df", "source": 1, "gen": 0, "render": {"asset": "a617961a7e8c5c52cfa816c97aa079c8ee70ff38ec35490a6437695165ec4acc", "start": 0, "frames": 96000, "gen": 0}},
+    {"id": 2, "plugin": 0, "asset": "8b4129603f269ddbe81683495149ac4bfd6a2b726a40b170a05850a933bd884a", "source": 2, "gen": 0}
+  ]},
+  "song": {
+    "tempo": [
+      {"tick": 0, "bpm": 120}
+    ],
+    "meter": [
+      {"bar": 1, "num": 4, "den": 4}
+    ],
+    "loop": {"start": 0, "end": 245760, "enabled": false},
+    "end": 368640,
+    "next_clip_id": 5,
+    "tracks": [
+      {
+        "device": "audio-track", "muted": false, "solo": false, "armed": false,
+        "lanes": [
+          {
+            "kind": "audio",
+            "clips": [
+              {
+                "id": 1, "start": 0, "length": 61440, "offset": 0, "loop_length": null, "muted": false,
+                "audio": {"asset": "32e398747771828178317f14ff179a225926c8673be1b99bd3605254c66108df", "offset": 0, "gain_db": 0, "fade_in": 0, "fade_out": 0, "fade_curve": "linear", "ara": 0}
+              },
+              {
+                "id": 2, "start": 61440, "length": 61440, "offset": 0, "loop_length": null, "muted": false,
+                "audio": {"asset": "32e398747771828178317f14ff179a225926c8673be1b99bd3605254c66108df", "offset": 0, "gain_db": 0, "fade_in": 0, "fade_out": 0, "fade_curve": "linear", "ara": 0}
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "device": "audio-track-2", "muted": false, "solo": false, "armed": false,
+        "lanes": [
+          {
+            "kind": "audio",
+            "clips": [
+              {
+                "id": 3, "start": 0, "length": 61440, "offset": 0, "loop_length": null, "muted": false,
+                "audio": {"asset": "d7f3e11a8a13f395d9110fcca5abf17f415e0f64d4aec9e0978245ec0b5339df", "offset": 0, "gain_db": 0, "fade_in": 0, "fade_out": 0, "fade_curve": "linear", "ara": 1}
+              },
+              {
+                "id": 4, "start": 61440, "length": 61440, "offset": 0, "loop_length": null, "muted": false,
+                "audio": {"asset": "8b4129603f269ddbe81683495149ac4bfd6a2b726a40b170a05850a933bd884a", "offset": 0, "gain_db": 0, "fade_in": 0, "fade_out": 0, "fade_curve": "linear", "ara": 2}
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}
