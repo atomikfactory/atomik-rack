@@ -20,6 +20,10 @@
 //!   [`TempoLookup`] by [`musical_context`]), model updates, transport requests, and the archive
 //!   writer and reader.
 //!
+//! * [`render_patch`]: what a bound playback renderer makes of a stretch of one source, driven
+//!   block by block with the song's transport, as a [`Patch`] in source time that is copied into
+//!   the buffer of its edit without touching what lies outside its range.
+//!
 //! Nothing here runs on an audio thread. Every `extern "C"` entry catches panics. The crate is
 //! the only one of the host that holds `unsafe`; each block says why it is sound.
 
@@ -31,6 +35,7 @@ mod events;
 pub mod graph;
 mod host;
 mod props;
+mod render;
 mod state;
 mod tables;
 
@@ -45,3 +50,4 @@ pub use graph::{
     SourceSpec, TempoPoint, apply_op, apply_ops, plan, plan_teardown, valid_persistent,
 };
 pub use host::{AraAssert, AraHost, DocumentConfig, take_asserts};
+pub use render::{MAX_PATCH_FRAMES, Patch, RenderError, RenderJob, render_patch};

@@ -47,7 +47,9 @@ use crate::props::{
 use crate::state::{ArchiveBuffer, HostState, MAX_ARCHIVE_BYTES};
 use crate::tables;
 use atomik_ara_api::*;
-use atomik_plugin_host::{AraDocumentId, forget_ara_controller, register_ara_controller};
+use atomik_plugin_host::{
+    AraDocumentId, AraRegionRef, forget_ara_controller, register_ara_controller,
+};
 use std::collections::BTreeMap;
 use std::ffi::c_void;
 use std::rc::Rc;
@@ -480,6 +482,13 @@ impl DocumentController {
     /// The plug-in's reference of a region, for the renderers that are told what to render.
     pub fn region_ref(&self, region: RegionId) -> Option<ARAPlaybackRegionRef> {
         self.objects.regions.get(&region).map(|r| r.0)
+    }
+
+    /// The handle of a region for the plugin seam: what
+    /// [`atomik_plugin_host::PluginInstance::ara_set_playback_regions`] takes to tell a bound
+    /// renderer which regions to render.
+    pub fn region_handle(&self, region: RegionId) -> Option<AraRegionRef> {
+        self.region_ref(region).map(|r| AraRegionRef(r.0 as usize))
     }
 
     /// The plug-in's reference of a region sequence, for the editor renderer and the selection.
