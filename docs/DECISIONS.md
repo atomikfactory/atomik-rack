@@ -2503,3 +2503,36 @@ of what the shared block does without a copy); handles that are addresses of the
 to the parent).
 
 **Status.** Chosen by the implementing agent for review.
+
+## CD. The ARA editor: an instance with a thread of the app, a voice it only borrows, and a window under a key of its own
+
+**Question.** What runs the plugin's editor instance while its window is open, how does the sound it makes reach the
+speakers, and how does its window fit the machinery that plugin devices' editors use?
+
+**Decision.** The editor instance is a detached instance bound with the editor renderer and editor view roles. While
+its window is open a thread of the app (`atomik-ara-monitor`) calls its processor 64 frames at a time at the pace of
+the wall clock with silence as input and the transport the app last published (the song position moves on by a block
+between two publications). Its output reaches the preview voice only while the song is stopped (a song that plays is
+heard through the clips, and the plugin's preview of the same audio would double it), and only when the voice is free:
+the thread keeps its last three seconds of sound, the app starts a preview stream and hands over the feed, and the
+buffered sound goes first. Two seconds of silence end the stream; a stream another preview took is dropped, and the
+thread asks again when it makes sound. A bounce never starts the thread and the voice never reaches an offline
+render. The editor renderer is told sequences only (the tracks of the plugin's graph), the editor view the
+arrangement's selection when it changes (at most once a frame, and again each time the editor opens), and an edit
+cycle that destroys a track or a clip is preceded by the editor letting go of it. The plugin's requests to start,
+stop and move the transport are carried out after the sessions are polled and obey a setting (on by default).
+The editor's window uses the plugin devices' window, dock and resize paths under a key of its own
+(`ara-editor:<plugin id>`), with the manager's events for the instance routed to the editor first, so none of a
+device's state (captures, reloads, quarantine) applies to it.
+
+**Why.** A plugin's editor expects an audio thread, but a second audio engine for one window would be far more than
+the plugin needs; a thread that paces itself and hands its sound to the one existing voice keeps the engine as it
+is and makes the newest-user-wins rule of the file browser the rule here too. Selecting through the window machinery
+that exists means a docked editor, an own window and a window of the app behave as every other editor does.
+
+**Rejected.** A second preview voice (two sounds on the interface outputs with no rule for who wins); holding the
+voice for as long as the editor is open (every browser preview would have to take it back); running the instance in
+the engine (the plugin's output would be in every bounce); a synthetic device in the rack for the editor (every walk
+of the rack, every capture and every reload would meet something that is not a device).
+
+**Status.** Chosen by the implementing agent for review.

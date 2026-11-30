@@ -13,19 +13,15 @@ use super::*;
 use crate::offline_sink::OfflineSink;
 use crate::plugin_test_support::*;
 use atomik_audio_file::{AudioData, write_wav_f32};
-use atomik_core::{BATCH, PPQ};
-use atomik_device_sdk::{PluginRef, RunMode};
+use atomik_core::PPQ;
+use atomik_device_sdk::PluginRef;
 use atomik_model::ara::AraSessionInfo;
 use atomik_model::{AraCommand, ClipContent, ClipId, Command, SongCommand, empty_doc};
 use atomik_plugin_ara::{
     ApplyOutcome, AraAnswer, AraDocument, AraError, AraEvent, CallId, GraphOp, GraphSpec,
     ModificationId, RegionId, apply_ops,
 };
-use atomik_plugin_host::{
-    AraBinding, AraDocumentId, AraInfo, AraRoles, EventList, InstanceId, InstantiateOptions,
-    InstantiateRequest, PluginEvent, PluginEventKind, PluginIo, PluginProcessor, PluginTransport,
-    ProcessStatus,
-};
+use atomik_plugin_host::{AraDocumentId, AraInfo, PluginEvent, PluginEventKind};
 use atomik_test_ara_core::instance::params;
 use atomik_ui::ImportTarget;
 use std::cell::RefCell;
@@ -210,98 +206,95 @@ fn save_as(core: &mut AppCore<OfflineSink>, file: &Path) -> PathBuf {
 
 // ------------------------------------------------------------------ the editor of the plugin
 
-/// An instance bound to the document with the editor's roles, driven by hand: what the interface
-/// stage does with a worker, here a block at a time.
+/// The plugin's editor, opened through the app core as the menu command will: the editor
+/// instance bound to the document, run by the monitor thread. A test makes the edit the editor
+/// would make by queueing its parameter changes, one list for each block.
 struct Editor {
-    id: InstanceId,
-    processor: Option<atomik_plugin_host::DetachedProcessor>,
+    plugin: PluginRef,
 }
 
 impl Editor {
     fn open(core: &mut AppCore<OfflineSink>, plugin: &PluginRef) -> Self {
-        let document = core.ara_document_id(plugin).expect("an open document");
-        let resolved = core.ara_resolved(plugin).expect("a resolved plugin");
-        let request = InstantiateRequest {
-            plugin: resolved,
-            state: None,
-            sample_rate: f64::from(RATE),
-            mode: RunMode::Offline,
-            pinned: false,
-            powered: true,
-        };
-        let manager = core.plugin_host().manager();
-        let handle = manager
-            .instantiate_detached(
-                &request,
-                InstantiateOptions {
-                    ara: Some(AraBinding {
-                        document,
-                        known: AraRoles::ALL,
-                        assigned: AraRoles::EDITOR_RENDERER | AraRoles::EDITOR_VIEW,
-                    }),
-                },
-            )
-            .expect("the editor instance is made");
-        let processor = manager
-            .activate_detached(handle.id, RunMode::Offline)
-            .expect("the editor instance activates");
+        let edit = core
+            .doc()
+            .ara
+            .edits
+            .iter()
+            .find(|(_, e)| &e.plugin == plugin)
+            .map(|(id, _)| *id)
+            .expect("the plugin has an edit");
+        assert!(core.ara_open_editor(AraEditorTarget::Edit(edit)));
+        let started = Instant::now();
+        while !core.ara_monitor_running(plugin) {
+            assert!(started.elapsed() < BOUND, "the editor never ran");
+            tick(core, 0.01);
+            core.frame();
+            std::thread::sleep(Duration::from_millis(1));
+        }
         Self {
-            id: handle.id,
-            processor: Some(processor),
+            plugin: plugin.clone(),
         }
     }
 
-    fn block(&mut self, events: &[PluginEvent]) {
-        let p = self.processor.as_mut().expect("an active editor");
-        let silent = [[0.0; BATCH]; 2];
-        let mut out = [[0.0; BATCH]; 2];
-        let mut events_out = EventList::with_capacity(16);
-        let mut io = PluginIo {
-            frames: BATCH,
-            main_in: &silent,
-            main_in_silent: true,
-            sidechain: &[],
-            sidechain_silent: true,
-            main_out: &mut out,
-            aux_out: &mut [],
-            events_in: events,
-            events_out: &mut events_out,
-            transport: PluginTransport::default(),
-            dropped: 0,
-        };
-        let status = p.process(&mut io);
-        assert!(
-            matches!(
-                status,
-                ProcessStatus::Continue | ProcessStatus::ContinueIfNotQuiet | ProcessStatus::Tail
-            ),
-            "a block of the editor: {status:?}"
-        );
-    }
-
     /// The edit the plugin's editor makes: the span, the gain in thousandths and the inversion
-    /// are set, then the trigger rises.
-    fn edit(&mut self, span: (u64, u64), gain_milli: u32, flip: bool) {
+    /// are set, then the trigger rises. Returns when the editor's thread has taken it, so that
+    /// the plugin reports it at the next poll (the frame clock is the test's own).
+    fn edit(
+        &mut self,
+        core: &mut AppCore<OfflineSink>,
+        span: (u64, u64),
+        gain_milli: u32,
+        flip: bool,
+    ) {
         let param = |id: u32, value: f64| PluginEvent {
             offset: 0,
             kind: PluginEventKind::Param { id, value },
         };
-        self.block(&[
-            param(params::SEL_START, span.0 as f64),
-            param(params::SEL_END, span.1 as f64),
-            param(params::GAIN, f64::from(gain_milli)),
-            param(params::FLIP, if flip { 1.0 } else { 0.0 }),
-            param(params::APPLY_ALL, 0.0),
-        ]);
-        self.block(&[param(params::APPLY_ALL, 1.0)]);
+        self.send(
+            core,
+            vec![
+                param(params::SEL_START, span.0 as f64),
+                param(params::SEL_END, span.1 as f64),
+                param(params::GAIN, f64::from(gain_milli)),
+                param(params::FLIP, if flip { 1.0 } else { 0.0 }),
+                param(params::APPLY_ALL, 0.0),
+            ],
+        );
+        self.send(core, vec![param(params::APPLY_ALL, 1.0)]);
+        self.settle(core);
     }
 
-    /// The editor goes: its processor is dropped and the instance leaves with the next polls.
-    fn close(mut self, core: &mut AppCore<OfflineSink>) {
-        self.processor = None;
-        let _ = self.id;
-        for _ in 0..8 {
+    /// Queues the events of one block.
+    fn send(&mut self, core: &mut AppCore<OfflineSink>, block: Vec<PluginEvent>) {
+        assert!(core.ara_editor_send(&self.plugin, block), "the editor runs");
+    }
+
+    /// Waits (the wall clock, no frames) until the editor's thread has processed what was queued.
+    fn settle(&mut self, core: &AppCore<OfflineSink>) {
+        let started = Instant::now();
+        while core.ara_editor_pending(&self.plugin) > 0 {
+            assert!(
+                started.elapsed() < BOUND,
+                "the editor never took its events"
+            );
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        let seen = core.ara_monitor_blocks(&self.plugin).unwrap_or(0);
+        while core.ara_monitor_blocks(&self.plugin).unwrap_or(0) <= seen {
+            assert!(started.elapsed() < BOUND, "the editor stopped");
+            std::thread::sleep(Duration::from_millis(1));
+        }
+    }
+
+    /// The editor closes: the window, the thread and the sound go; the instance stays idle.
+    fn close(self, core: &mut AppCore<OfflineSink>) {
+        core.ara_close_editor(&self.plugin);
+        let started = Instant::now();
+        while core.ara_monitor_running(&self.plugin) {
+            assert!(started.elapsed() < BOUND, "the editor never stopped");
+            tick(core, 0.01);
             core.frame();
+            std::thread::sleep(Duration::from_millis(1));
         }
     }
 }
@@ -328,6 +321,9 @@ struct Script {
     applies: Vec<Vec<GraphOp>>,
     access: Vec<(u64, bool)>,
     closed: bool,
+    /// The document hands out handles for the regions and sequences of its graph, as a document
+    /// in another process does (the default: none, so no render job can start).
+    handles: bool,
 }
 
 type Shared = Rc<RefCell<Script>>;
@@ -382,8 +378,16 @@ impl AraDocument for Fake {
     fn graph(&self) -> &GraphSpec {
         &self.graph
     }
-    fn region_handle(&self, _: RegionId) -> Option<atomik_plugin_host::AraRegionRef> {
-        None
+    fn region_handle(&self, region: RegionId) -> Option<atomik_plugin_host::AraRegionRef> {
+        (self.script.borrow().handles && self.graph.regions.contains_key(&region))
+            .then_some(atomik_plugin_host::AraRegionRef(region.0 as usize))
+    }
+    fn sequence_handle(
+        &self,
+        sequence: atomik_plugin_ara::SequenceId,
+    ) -> Option<atomik_plugin_host::AraSequenceRef> {
+        (self.script.borrow().handles && self.graph.sequences.contains_key(&sequence))
+            .then_some(atomik_plugin_host::AraSequenceRef(sequence.0 as usize))
     }
     fn begin_apply(&mut self, ops: Vec<GraphOp>) -> CallId {
         let answer = if let Some(e) = self.lost_error() {
@@ -954,7 +958,7 @@ fn an_edit_in_the_plugin_raises_the_generation_and_the_archive_follows_after_a_q
     assert!(!core.doc().ara.edits[&edit].render_out_of_date());
 
     let mut editor = Editor::open(&mut core, &plugin);
-    editor.edit((100, 5_000), 500, false);
+    editor.edit(&mut core, (100, 5_000), 500, false);
     wait_touched(&mut core, edit);
     assert!(
         core.doc().ara.edits[&edit].render_out_of_date(),
@@ -1039,7 +1043,7 @@ fn a_detach_keeps_the_edit_in_the_plugin_for_undo_and_the_history_letting_go_des
     attach(&mut core, &clips, &plugin);
     ready(&mut core, &plugin);
     let mut editor = Editor::open(&mut core, &plugin);
-    editor.edit((100, 5_000), 500, false);
+    editor.edit(&mut core, (100, 5_000), 500, false);
     let first = edit_of(&core, clips[0]);
     wait_touched(&mut core, first);
     editor.close(&mut core);
@@ -1504,7 +1508,7 @@ fn a_snapshot_taken_after_an_edit_in_the_plugin_opens_with_the_render_out_of_dat
 
     // The plugin edits; the project has not been saved since.
     let mut editor = Editor::open(&mut core, &plugin);
-    editor.edit((100, 5_000), 500, false);
+    editor.edit(&mut core, (100, 5_000), 500, false);
     wait_touched(&mut core, edit);
     editor.close(&mut core);
     core.request_recovery_snapshot();
@@ -1604,5 +1608,7 @@ fn a_slow_analysis_does_not_hold_the_frames_or_a_save_up() {
     assert!(core.doc().ara.session(&plugin).unwrap().archive.is_some());
 }
 
+#[path = "app_core_ara_editor_tests.rs"]
+mod editor_tests;
 #[path = "app_core_ara_jobs_tests.rs"]
 mod jobs;

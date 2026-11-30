@@ -792,6 +792,19 @@ libraries.
   relinked source and a changed project rate, a recovery snapshot taken after an edit in the plugin (opens with the
   render out of date) and a slow analysis (frames stay under the UI's stall bound and a save does not wait for it;
   `plugin-vst3`'s `call_test_hook` sets the knob inside the library).
+- **The ARA editor.** `app/src/app_core_ara_editor_tests.rs` opens the plugin's editor through the app core against
+  the ARA test plugin in this process (the instance bound with the editor roles, the thread that runs it, one thread
+  per open editor and none in a bounce), against a scripted document where the plugin's requests are the test's,
+  and against the null backend with an editor window of its own (the plugin's own window owned by the app window,
+  a slow plugin, the frame inside the app window). It pins the scope (every track of the graph, and a track
+  leaving it before it leaves the plugin), the selection (clips as regions, tracks and the tracks of a lane range as
+  sequences, the lane range as seconds; sent when it changes, at most once a frame, only while the editor is open,
+  an empty one included; an edit made for the selection goes to the selected clip's edit only), the transport
+  requests of the plugin (start, stop, locate, cycle; none of them with the setting off) and the audition (the
+  plugin's tick reaches the preview voice while the song is stopped, not while it plays, not while another preview
+  owns the voice; a bounce made at that moment has none of it). `plugin-ara/tests/editor.rs` and
+  `plugin-hostd/tests/e2e_ara.rs` pin the scope and the selection against the plugin itself, in process and through
+  the wire.
 - **ARA renders live.** `render/tests/ara_live.rs` bounces a song of every clip feature (gain, fades, an
   envelope, a crossfade into the next clip, reverse, a loop, a warp) on an ARA edit twice, once from the live
   buffers the app holds and once from the saved render, and requires both to equal, bit for bit and at several

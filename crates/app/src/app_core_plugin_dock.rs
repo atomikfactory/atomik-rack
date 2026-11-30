@@ -221,7 +221,7 @@ impl<S: EngineSink> AppCore<S> {
         if !waiting {
             return;
         }
-        let Some(id) = self.plugins.instances.get(device).copied() else {
+        let Some(id) = self.window_instance(device) else {
             self.plugin_dock_failed(device, "the plugin is not loaded");
             return;
         };
@@ -285,7 +285,7 @@ impl<S: EngineSink> AppCore<S> {
         if frame.waiting || frame.stopped {
             return;
         }
-        let Some(id) = self.plugins.instances.get(device).copied() else {
+        let Some(id) = self.window_instance(device) else {
             return;
         };
         let (aw, ah) = match self.plugins.host.manager().request_resize_gui(id, w, h) {

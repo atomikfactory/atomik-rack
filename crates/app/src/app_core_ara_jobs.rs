@@ -47,11 +47,11 @@ use atomik_plugin_host::{
 use std::time::Instant;
 
 /// How long a worker is given to stop when its instance has to go.
-const STOP_WAIT: Duration = Duration::from_secs(5);
+pub(super) const STOP_WAIT: Duration = Duration::from_secs(5);
 /// How long a destroyed instance is waited for before its document closes.
 const LEAVE_WAIT: Duration = Duration::from_secs(5);
 /// The same when the plugin's process is gone: nothing answers, the manager reaps what it can.
-const LEAVE_WAIT_LOST: Duration = Duration::from_millis(500);
+pub(super) const LEAVE_WAIT_LOST: Duration = Duration::from_millis(500);
 
 /// The render instance of a session.
 #[derive(Default)]
@@ -126,7 +126,7 @@ impl Jobs {
     clippy::disallowed_methods,
     reason = "a wall-clock bound on a wait for a worker thread; nothing here is audio"
 )]
-fn now_wall() -> Instant {
+pub(super) fn now_wall() -> Instant {
     Instant::now()
 }
 
@@ -527,14 +527,16 @@ impl<S: EngineSink> AppCore<S> {
     /// for (the document cannot close before it), and the scheduler forgets its jobs.
     pub(super) fn ara_release_render(&mut self, s: &mut Session) {
         let lost = s.doc.as_ref().is_some_and(|d| d.is_lost());
+        // The editor goes first: its instance is bound to the same document.
+        let editor_gone = self.ara_release_editor(s);
         let mut processor = None;
         if let Some(mut run) = s.jobs.run.take() {
             processor = stop(&mut run.worker).map(|d| d.processor);
         }
-        let mut gone = None;
+        let mut gone: Vec<InstanceId> = editor_gone.into_iter().collect();
         match std::mem::take(&mut s.jobs.slot) {
             Slot::Ready(inst) => {
-                gone = Some(inst.id);
+                gone.push(inst.id);
                 match inst.processor.or(processor.take()) {
                     Some(p) => drop(p),
                     None => {
@@ -546,10 +548,12 @@ impl<S: EngineSink> AppCore<S> {
             Slot::None | Slot::Failed(_) => {}
         }
         drop(processor);
-        if let Some(id) = gone {
+        if !gone.is_empty() {
             let started = now_wall();
             self.plugins_poll_events();
-            while self.plugins.host.manager().is_detached(id)
+            while gone
+                .iter()
+                .any(|id| self.plugins.host.manager().is_detached(*id))
                 && started.elapsed() < if lost { LEAVE_WAIT_LOST } else { LEAVE_WAIT }
             {
                 std::thread::sleep(Duration::from_millis(1));

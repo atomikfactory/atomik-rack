@@ -1380,6 +1380,7 @@ mod tests {
                 sandbox: false,
                 process: atomik_plugin_host::ProcessMode::PerFile,
                 editors: atomik_plugin_host::EditorHome::InApp,
+                ara_transport: false,
             },
             surfaces: vec![SurfaceSettings {
                 name: "Desk".into(),

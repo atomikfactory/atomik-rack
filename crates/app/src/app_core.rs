@@ -4607,7 +4607,7 @@ mod plugins;
 mod ara_core;
 #[path = "app_core_ara_render.rs"]
 mod ara_render;
-pub use ara_core::{ARA_QUIET_SECS, AraSessionState, AraStats};
+pub use ara_core::{ARA_QUIET_SECS, AraEditorState, AraEditorTarget, AraSessionState, AraStats};
 
 #[path = "app_core_workflow.rs"]
 mod workflow;
