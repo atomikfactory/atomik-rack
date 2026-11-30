@@ -90,12 +90,15 @@ use atomik_plugin_ara::{
 };
 use atomik_plugin_host::{AraDocumentId, AraInfo, PluginBackend};
 use atomik_plugin_sandbox::{AraOpenConfig, PendingAraDocument};
+pub use editor::{AraEditorState, AraEditorTarget};
 use std::collections::{BTreeMap, BTreeSet};
 use std::io;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
+#[path = "app_core_ara_editor.rs"]
+mod editor;
 #[path = "app_core_ara_flush.rs"]
 mod flush;
 #[path = "app_core_ara_graph.rs"]
@@ -166,6 +169,14 @@ pub struct AraStats {
     pub renders: u64,
     /// The source frames `(first, end)` of the last render job started.
     pub last_render: Option<(u64, u64)>,
+    /// Times the editor's monitor thread was started.
+    pub monitors: u64,
+    /// Times the editor renderer was told its sequences.
+    pub scopes: u64,
+    /// Times the editor view was told the selection.
+    pub selections: u64,
+    /// Times the preview voice was handed to the editor's sound.
+    pub voices: u64,
 }
 
 /// The call a session has out.
@@ -229,6 +240,8 @@ struct Session {
     stats: AraStats,
     /// The render jobs of the session (see `app_core_ara_jobs.rs`).
     jobs: jobs::Jobs,
+    /// The plugin's editor (see `app_core_ara_editor.rs`).
+    editor: editor::Editor,
 }
 
 impl Session {
@@ -254,6 +267,7 @@ impl Session {
             restart: false,
             stats: AraStats::default(),
             jobs: jobs::Jobs::default(),
+            editor: editor::Editor::default(),
         }
     }
 
@@ -272,6 +286,7 @@ impl Session {
         self.progress.clear();
         self.restart = false;
         self.jobs.forget();
+        self.editor = editor::Editor::default();
     }
 }
 
@@ -295,9 +310,41 @@ pub(super) struct AraSessions {
     pub(super) skip: Arc<std::sync::atomic::AtomicBool>,
     /// Edits whose buffers the store could not keep in memory: written at the next frame.
     pub(super) early: BTreeSet<AraEditId>,
+    /// The windows of the editors, by the key their window state is kept under: the plugin and
+    /// the editor instance.
+    pub(super) editor_keys:
+        BTreeMap<atomik_model::DeviceKey, (PluginRef, atomik_plugin_host::InstanceId)>,
+    /// The frame count of the app (the editor's selection is sent at most once in a frame).
+    pub(super) frame: u64,
+    /// The plugins' requests for the transport, to be carried out when the sessions are back.
+    pub(super) requests: Vec<atomik_plugin_ara::PlaybackRequest>,
+    /// Requests that moved the transport, and requests the setting turned away.
+    pub(super) transport_moves: u64,
+    pub(super) transport_refused: u64,
     /// Opens the document of a plugin in a test.
     #[cfg(test)]
     pub(super) open_with: Option<TestOpen>,
+}
+
+impl AraSessions {
+    /// The instance of the editor whose window state is kept under `key`.
+    pub(super) fn editor_instance_of(
+        &self,
+        key: &atomik_model::DeviceKey,
+    ) -> Option<atomik_plugin_host::InstanceId> {
+        self.editor_keys.get(key).map(|(_, id)| *id)
+    }
+
+    /// The key the window state of the editor instance `id` is kept under.
+    pub(super) fn editor_key_of(
+        &self,
+        id: atomik_plugin_host::InstanceId,
+    ) -> Option<atomik_model::DeviceKey> {
+        self.editor_keys
+            .iter()
+            .find(|(_, (_, i))| *i == id)
+            .map(|(k, _)| k.clone())
+    }
 }
 
 /// What a test gives the app instead of a plugin (`None`: open it for real).
@@ -703,8 +750,10 @@ impl<S: EngineSink> AppCore<S> {
                 }
             }
             self.ara_jobs(&plugin, &mut s);
+            self.ara_editor(&plugin, &mut s);
             self.ara.sessions.insert(plugin, s);
         }
+        self.ara_run_requests();
     }
 
     /// Ends the session of a plugin the song no longer needs: the document is closed.
@@ -800,8 +849,8 @@ impl<S: EngineSink> AppCore<S> {
                     ));
                 }
                 AraEvent::Log(text) => self.plugins.log(format!("ARA [{}] {text}", plugin.id)),
-                // The plugin's requests for the transport belong to the interface stage.
-                AraEvent::Playback(_) | AraEvent::ArchiveProgress(_) => {}
+                AraEvent::Playback(request) => self.ara_queue_request(request),
+                AraEvent::ArchiveProgress(_) => {}
             }
         }
     }
@@ -913,11 +962,11 @@ impl<S: EngineSink> AppCore<S> {
         if s.state != AraSessionState::Ready {
             return false;
         }
-        self.ara_next_call(s)
+        self.ara_next_call(plugin, s)
     }
 
     /// Starts what is due next on a Ready session with no call out; true when a call went out.
-    fn ara_next_call(&mut self, s: &mut Session) -> bool {
+    fn ara_next_call(&mut self, plugin: &PluginRef, s: &mut Session) -> bool {
         let Some(desired) = s.desired.clone() else {
             return false;
         };
@@ -950,6 +999,14 @@ impl<S: EngineSink> AppCore<S> {
             if replaced || graph_changes {
                 self.ara_park_render(s);
             }
+        }
+        // The editor lets go of what the next edit cycle destroys before it is sent.
+        if s.editor.is_ready()
+            && s.doc
+                .as_ref()
+                .is_some_and(|d| !plan(d.graph(), &desired).is_empty())
+        {
+            self.ara_editor_before_apply(plugin, s, &desired);
         }
         let Some(doc) = s.doc.as_mut() else {
             return false;

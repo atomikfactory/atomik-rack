@@ -41,8 +41,9 @@ mod threads;
 mod wire;
 
 pub use ara::{
-    AraBinding, AraDocumentId, AraFactoryHandle, AraInfo, AraRegionRef, AraRoles,
-    InstantiateOptions, ara_controller, forget_ara_controller, register_ara_controller,
+    AraBinding, AraDocumentId, AraFactoryHandle, AraInfo, AraRegionRef, AraRoles, AraSelection,
+    AraSequenceRef, InstantiateOptions, ara_controller, forget_ara_controller,
+    register_ara_controller,
 };
 pub use backend::{
     ActivateConfig, BackendError, EditorKind, EventList, HostHandle, NULL_PRESETS, NativeParent,

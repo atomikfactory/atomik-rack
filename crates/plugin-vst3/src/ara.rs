@@ -23,12 +23,16 @@
 
 use atomik_ara_api::vst3 as ids;
 use atomik_ara_api::{
-    ARAFactory, ARAPlaybackRegionRef, ARAPlaybackRendererInterface, ARAPlugInExtensionInstance,
-    implements_field, kARAAPIGeneration_2_0_Final, kARAAPIGeneration_2_3_Final, kARAFactoryMinSize,
-    kARAPlaybackRendererInterfaceMinSize, kARAPlugInExtensionInstanceMinSize, read_member,
+    ARAContentTimeRange, ARAEditorRendererInterface, ARAEditorViewInterface, ARAFactory,
+    ARAPlaybackRegionRef, ARAPlaybackRendererInterface, ARAPlugInExtensionInstance,
+    ARARegionSequenceRef, ARAViewSelection, implements_field, kARAAPIGeneration_2_0_Final,
+    kARAAPIGeneration_2_3_Final, kARAEditorRendererInterfaceMinSize,
+    kARAEditorViewInterfaceMinSize, kARAFactoryMinSize, kARAPlaybackRendererInterfaceMinSize,
+    kARAPlugInExtensionInstanceMinSize, kARAViewSelectionMinSize, read_member,
 };
 use atomik_plugin_host::{
-    AraBinding, AraInfo, AraRoles, BackendError, ara_controller, assert_main_thread,
+    AraBinding, AraInfo, AraRoles, AraSelection, AraSequenceRef, BackendError, ara_controller,
+    assert_main_thread,
 };
 use std::ffi::{c_char, c_void};
 use std::ptr::NonNull;
@@ -396,6 +400,8 @@ pub(crate) struct Bound {
     extension: *const ARAPlugInExtensionInstance,
     /// The regions the playback renderer holds now (the plugin's region references).
     playback: Vec<usize>,
+    /// The region sequences the editor renderer holds now (the plugin's sequence references).
+    editor_sequences: Vec<usize>,
 }
 
 impl Bound {
@@ -475,6 +481,157 @@ impl Bound {
             }
         }
         self.playback = now;
+        Ok(())
+    }
+
+    /// Makes the editor renderer hold exactly `sequences` (sequences only: the interface asks a
+    /// host not to mix region calls and sequence calls on one editor renderer). Allowed at any
+    /// time; the caller is on the main thread.
+    ///
+    /// # Errors
+    /// The instance has no editor renderer role, or the plugin's extension instance does not
+    /// reach the editor renderer's functions.
+    pub(crate) fn set_editor_scope(
+        &mut self,
+        sequences: &[AraSequenceRef],
+    ) -> Result<(), BackendError> {
+        if !self.roles.contains(AraRoles::EDITOR_RENDERER) {
+            return Err(BackendError::Unsupported(
+                "the instance has no ARA editor renderer role".to_string(),
+            ));
+        }
+        // SAFETY: the extension instance is the plugin's, valid while the component lives and for
+        // reads of its `structSize`; the renderer's table is read the same way, by value.
+        let (renderer, add, remove) = unsafe {
+            let size = read_member!(self.extension, ARAPlugInExtensionInstance, structSize);
+            if !implements_field!(size, ARAPlugInExtensionInstance, editorRendererInterface) {
+                return Err(BackendError::Failed(
+                    "the extension instance has no editor renderer".to_string(),
+                ));
+            }
+            let renderer = read_member!(
+                self.extension,
+                ARAPlugInExtensionInstance,
+                editorRendererRef
+            );
+            let table = read_member!(
+                self.extension,
+                ARAPlugInExtensionInstance,
+                editorRendererInterface
+            );
+            if renderer.is_null() || table.is_null() {
+                return Err(BackendError::Failed(
+                    "the plugin gave no editor renderer".to_string(),
+                ));
+            }
+            let table_size = read_member!(table, ARAEditorRendererInterface, structSize);
+            if table_size < kARAEditorRendererInterfaceMinSize {
+                return Err(BackendError::Failed(
+                    "the editor renderer's table is shorter than its first version".to_string(),
+                ));
+            }
+            (
+                renderer,
+                read_member!(table, ARAEditorRendererInterface, addRegionSequence),
+                read_member!(table, ARAEditorRendererInterface, removeRegionSequence),
+            )
+        };
+        let (Some(add), Some(remove)) = (add, remove) else {
+            return Err(BackendError::Failed(
+                "the editor renderer lacks its sequence functions".to_string(),
+            ));
+        };
+        let wanted: Vec<usize> = sequences.iter().map(|s| s.0).collect();
+        let held = std::mem::take(&mut self.editor_sequences);
+        for sequence in held.iter().filter(|s| !wanted.contains(s)) {
+            // SAFETY: the plugin's own function with its renderer and a sequence it was given and
+            // still holds; on the main thread.
+            unsafe { remove(renderer, ARARegionSequenceRef(*sequence as *mut c_void)) };
+        }
+        let mut now: Vec<usize> = held.into_iter().filter(|s| wanted.contains(s)).collect();
+        for sequence in wanted {
+            if !now.contains(&sequence) {
+                // SAFETY: as above, for a sequence of the document the instance is bound to.
+                unsafe { add(renderer, ARARegionSequenceRef(sequence as *mut c_void)) };
+                now.push(sequence);
+            }
+        }
+        self.editor_sequences = now;
+        Ok(())
+    }
+
+    /// Tells the editor view what is selected (`notifySelection`): the selection replaces the
+    /// last one, an empty one included. The caller is on the main thread.
+    ///
+    /// # Errors
+    /// The instance has no editor view role, or the plugin's extension instance does not reach
+    /// the editor view's function.
+    pub(crate) fn select(&mut self, selection: &AraSelection) -> Result<(), BackendError> {
+        if !self.roles.contains(AraRoles::EDITOR_VIEW) {
+            return Err(BackendError::Unsupported(
+                "the instance has no ARA editor view role".to_string(),
+            ));
+        }
+        // SAFETY: as in `set_editor_scope`, for the editor view's reference and table.
+        let (view, notify) = unsafe {
+            let size = read_member!(self.extension, ARAPlugInExtensionInstance, structSize);
+            if !implements_field!(size, ARAPlugInExtensionInstance, editorViewInterface) {
+                return Err(BackendError::Failed(
+                    "the extension instance has no editor view".to_string(),
+                ));
+            }
+            let view = read_member!(self.extension, ARAPlugInExtensionInstance, editorViewRef);
+            let table = read_member!(
+                self.extension,
+                ARAPlugInExtensionInstance,
+                editorViewInterface
+            );
+            if view.is_null() || table.is_null() {
+                return Err(BackendError::Failed(
+                    "the plugin gave no editor view".to_string(),
+                ));
+            }
+            let table_size = read_member!(table, ARAEditorViewInterface, structSize);
+            if table_size < kARAEditorViewInterfaceMinSize {
+                return Err(BackendError::Failed(
+                    "the editor view's table is shorter than its first version".to_string(),
+                ));
+            }
+            (
+                view,
+                read_member!(table, ARAEditorViewInterface, notifySelection),
+            )
+        };
+        let Some(notify) = notify else {
+            return Err(BackendError::Failed(
+                "the editor view lacks notifySelection".to_string(),
+            ));
+        };
+        let regions: Vec<ARAPlaybackRegionRef> = selection
+            .regions
+            .iter()
+            .map(|r| ARAPlaybackRegionRef(r.0 as *mut c_void))
+            .collect();
+        let sequences: Vec<ARARegionSequenceRef> = selection
+            .sequences
+            .iter()
+            .map(|s| ARARegionSequenceRef(s.0 as *mut c_void))
+            .collect();
+        let range = selection
+            .range
+            .map(|(start, duration)| ARAContentTimeRange { start, duration });
+        let block = ARAViewSelection {
+            structSize: kARAViewSelectionMinSize,
+            playbackRegionRefsCount: regions.len(),
+            playbackRegionRefs: regions.as_ptr(),
+            regionSequenceRefsCount: sequences.len(),
+            regionSequenceRefs: sequences.as_ptr(),
+            timeRange: range.as_ref().map_or(std::ptr::null(), std::ptr::from_ref),
+        };
+        // SAFETY: the plugin's own function with its view and a selection struct that, with the
+        // arrays and the range it points at, lives until the call returns; the plugin copies what
+        // it keeps.
+        unsafe { notify(view, &raw const block) };
         Ok(())
     }
 }
@@ -588,6 +745,7 @@ pub(crate) fn bind<I: vst3::Interface>(
         roles,
         extension: block,
         playback: Vec::new(),
+        editor_sequences: Vec::new(),
     })
 }
 

@@ -22,9 +22,9 @@ use crate::driver::TickVote;
 use atomik_audio_file::WavStreamReader;
 use atomik_plugin_ara::{
     AnalysisState, AraAnswer, AraDocument, AraError, AraEvent, GraphOp, LocalAraDocument,
-    ModificationId, RegionId, SourceId, SourceOpener, SourceRead, SourceSpec,
+    ModificationId, RegionId, SequenceId, SourceId, SourceOpener, SourceRead, SourceSpec,
 };
-use atomik_plugin_host::{AraBinding, AraDocumentId, AraRegionRef, AraRoles};
+use atomik_plugin_host::{AraBinding, AraDocumentId, AraRegionRef, AraRoles, AraSequenceRef};
 use atomik_plugin_ipc::ara::{
     BlobAssembler, MAX_ARA_ARCHIVE, MAX_ARA_FOLDERS, check_ops, check_path, check_text, part_count,
     parts_of, wire_ara_error,
@@ -166,6 +166,11 @@ impl AraChild {
     /// The handle of a region for an instance.
     pub fn region_handle(&self, region: u64) -> Option<AraRegionRef> {
         self.doc.region_handle(RegionId(region))
+    }
+
+    /// The handle of a region sequence (a track) for an instance.
+    pub fn sequence_handle(&self, sequence: u64) -> Option<AraSequenceRef> {
+        self.doc.sequence_handle(SequenceId(sequence))
     }
 
     /// The binding of an instance with `roles`, or why it cannot be made.

@@ -13,8 +13,9 @@ use crate::notify::to_wire;
 use atomik_device_sdk::{MAX_PLUGIN_PARAMS, PluginFormat, PluginRef, PluginStateBlob, RunMode};
 use atomik_plugin_clap::ClapBackend;
 use atomik_plugin_host::{
-    ActivateConfig, AraBinding, AraRegionRef, BackendError, HostHandle, InstanceId,
-    InstantiateOptions, ManagerEnd, PluginBackend, PluginInstance, PluginMessage, plugin_channel,
+    ActivateConfig, AraBinding, AraRegionRef, AraSelection, AraSequenceRef, BackendError,
+    HostHandle, InstanceId, InstantiateOptions, ManagerEnd, PluginBackend, PluginInstance,
+    PluginMessage, plugin_channel,
 };
 use atomik_plugin_ipc::{
     FromChild, MAX_FRAME_BYTES, MAX_PRESETS, MAX_REPLY_JSON_BYTES, PROTOCOL_VERSION, ToChild,
@@ -151,6 +152,50 @@ impl Control {
             )),
             (Ok(handles), Some(instance)) => instance
                 .ara_set_playback_regions(&handles)
+                .map(|()| FromChild::Ok { id }),
+        };
+        let reply = outcome.unwrap_or_else(|e| err(id, &e));
+        self.reply(&reply, None, windows)
+    }
+
+    /// Answers `AraSetEditorScope`: the sequences are already the plugin's own handles (the
+    /// group maps the parent's ids), or the text says why they are not.
+    pub fn set_editor_scope(
+        &mut self,
+        id: u64,
+        sequences: Result<Vec<AraSequenceRef>, String>,
+        windows: &mut dyn WindowSystem,
+    ) -> Option<u8> {
+        self.tick_vote.set(true);
+        let outcome = match (sequences, self.instance.as_mut()) {
+            (Err(text), _) => Err(failed(&text)),
+            (Ok(_), None) => Err(failed(
+                "the plugin is not instantiated yet (send Instantiate first)",
+            )),
+            (Ok(handles), Some(instance)) => instance
+                .ara_set_editor_scope(&handles)
+                .map(|()| FromChild::Ok { id }),
+        };
+        let reply = outcome.unwrap_or_else(|e| err(id, &e));
+        self.reply(&reply, None, windows)
+    }
+
+    /// Answers `AraSelect`: the selection is already made of the plugin's own handles, or the
+    /// text says why it is not.
+    pub fn select(
+        &mut self,
+        id: u64,
+        selection: Result<AraSelection, String>,
+        windows: &mut dyn WindowSystem,
+    ) -> Option<u8> {
+        self.tick_vote.set(true);
+        let outcome = match (selection, self.instance.as_mut()) {
+            (Err(text), _) => Err(failed(&text)),
+            (Ok(_), None) => Err(failed(
+                "the plugin is not instantiated yet (send Instantiate first)",
+            )),
+            (Ok(selection), Some(instance)) => instance
+                .ara_select(&selection)
                 .map(|()| FromChild::Ok { id }),
         };
         let reply = outcome.unwrap_or_else(|e| err(id, &e));
@@ -520,7 +565,9 @@ impl Control {
             ToChild::Hello { .. }
             | ToChild::Shutdown
             | ToChild::Instantiate { .. }
-            | ToChild::AraSetPlaybackRegions { .. } => {
+            | ToChild::AraSetPlaybackRegions { .. }
+            | ToChild::AraSetEditorScope { .. }
+            | ToChild::AraSelect { .. } => {
                 return Err(failed("not a request for an instance"));
             }
         };
@@ -676,6 +723,8 @@ fn request_id(msg: &ToChild) -> u64 {
         | ToChild::ResizeGui { id, .. }
         | ToChild::CloseGui { id }
         | ToChild::AraSetPlaybackRegions { id, .. }
+        | ToChild::AraSetEditorScope { id, .. }
+        | ToChild::AraSelect { id, .. }
         | ToChild::Flush { id } => *id,
         ToChild::Hello { .. } | ToChild::Shutdown => 0,
     }

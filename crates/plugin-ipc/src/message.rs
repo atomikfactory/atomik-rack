@@ -139,6 +139,29 @@ pub enum ToChild {
         /// The region ids, at most [`crate::ara::MAX_ARA_OPS`].
         regions: Vec<u64>,
     },
+    /// ARA editor renderer: the region sequences (tracks, by the ids the parent made them with)
+    /// the editor instance may preview. Allowed at any time. Only an instance of an ARA child
+    /// bound with the editor renderer role takes it; the answer is `Ok`.
+    AraSetEditorScope {
+        /// Request id.
+        id: u64,
+        /// The sequence ids, at most [`crate::ara::MAX_ARA_OPS`].
+        sequences: Vec<u64>,
+    },
+    /// ARA editor view: what the host has selected, by the ids the parent made the objects with,
+    /// the focused one first. Each message replaces the selection; an empty one is valid. Only an
+    /// instance bound with the editor view role takes it; the answer is `Ok`.
+    AraSelect {
+        /// Request id.
+        id: u64,
+        /// The selected regions (clips), at most [`crate::ara::MAX_ARA_OPS`].
+        regions: Vec<u64>,
+        /// The selected sequences (tracks), at most [`crate::ara::MAX_ARA_OPS`].
+        sequences: Vec<u64>,
+        /// A selected time range `(start, duration)` in seconds, none for a selection of
+        /// objects.
+        range: Option<(f64, f64)>,
+    },
     /// Ends the child.
     Shutdown,
 }
@@ -808,6 +831,31 @@ mod tests {
                 ToChild::AraSetPlaybackRegions {
                     id: 3,
                     regions: vec![1, 2, 9],
+                },
+                None,
+            ),
+            (
+                ToChild::AraSetEditorScope {
+                    id: 3,
+                    sequences: vec![4, 5],
+                },
+                None,
+            ),
+            (
+                ToChild::AraSelect {
+                    id: 3,
+                    regions: vec![7, 8],
+                    sequences: vec![4],
+                    range: Some((1.5, 0.25)),
+                },
+                None,
+            ),
+            (
+                ToChild::AraSelect {
+                    id: 3,
+                    regions: vec![],
+                    sequences: vec![],
+                    range: None,
                 },
                 None,
             ),

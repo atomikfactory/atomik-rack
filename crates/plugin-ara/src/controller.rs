@@ -48,7 +48,7 @@ use crate::state::{ArchiveBuffer, HostState, MAX_ARCHIVE_BYTES};
 use crate::tables;
 use atomik_ara_api::*;
 use atomik_plugin_host::{
-    AraDocumentId, AraRegionRef, forget_ara_controller, register_ara_controller,
+    AraDocumentId, AraRegionRef, AraSequenceRef, forget_ara_controller, register_ara_controller,
 };
 use std::collections::BTreeMap;
 use std::ffi::c_void;
@@ -496,6 +496,13 @@ impl DocumentController {
         self.objects.sequences.get(&sequence).map(|r| r.0)
     }
 
+    /// The handle of a region sequence for the plugin seam: what
+    /// [`atomik_plugin_host::PluginInstance::ara_set_editor_scope`] and `ara_select` take to
+    /// name a track to a bound editor.
+    pub fn sequence_handle(&self, sequence: SequenceId) -> Option<AraSequenceRef> {
+        self.sequence_ref(sequence)
+            .map(|r| AraSequenceRef(r.0 as usize))
+    }
     /// The plug-in's reference of an audio modification.
     pub fn modification_ref(
         &self,

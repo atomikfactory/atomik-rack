@@ -113,6 +113,9 @@ use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+#[path = "app_core_plugin_ara_window.rs"]
+mod ara_window;
+pub(crate) use ara_window::WindowState;
 #[path = "app_core_plugin_dock.rs"]
 mod dock;
 pub use dock::{DockRequest, DockedEditor, EditorPlacement};
@@ -1491,6 +1494,7 @@ impl<S: EngineSink> AppCore<S> {
         self.plugins_poll_events();
         self.apply_soft_answers();
         self.plugins_poll_captures();
+        self.ara.frame += 1;
         self.ara_frame();
         self.plugins_poll_preset_loads();
         self.instantiate_one();
@@ -1675,6 +1679,10 @@ impl<S: EngineSink> AppCore<S> {
     }
 
     pub(super) fn plugin_event(&mut self, event: ManagerEvent) {
+        // The editor of an ARA plugin is no device of the rack: its events are its own.
+        if self.ara_editor_event(&event) {
+            return;
+        }
         match event {
             ManagerEvent::ParamEdit {
                 instance,
@@ -4586,7 +4594,7 @@ impl<S: EngineSink> AppCore<S> {
         if self.plugins.windows.get(device) != Some(&EditorWindow::Opening) {
             return;
         }
-        let Some(id) = self.plugins.instances.get(device).copied() else {
+        let Some(id) = self.window_instance(device) else {
             self.plugins.windows.remove(device);
             self.plugins
                 .window_requests
@@ -4700,7 +4708,7 @@ impl<S: EngineSink> AppCore<S> {
         if self.plugins.windows.get(device) != Some(&EditorWindow::Open) {
             return;
         }
-        let Some(id) = self.plugins.instances.get(device).copied() else {
+        let Some(id) = self.window_instance(device) else {
             return;
         };
         match self.plugins.host.manager().request_resize_gui(id, w, h) {
@@ -4770,7 +4778,10 @@ impl<S: EngineSink> AppCore<S> {
                 editor_closed_line(&device.0, self.plugins.instances.get(device).copied())
             );
         }
-        if let Some(id) = self.plugins.instances.get(device).copied()
+        if let Some(id) = self.ara.editor_instance_of(device) {
+            // An ARA editor has no state of its own to capture: the plugin's window closes.
+            let _ = self.plugins.host.manager().close_editor(id);
+        } else if let Some(id) = self.plugins.instances.get(device).copied()
             && self.plugins.host.manager().close_editor(id).is_ok()
         {
             // The user closing the window ends a patch change made in it: its own undo step

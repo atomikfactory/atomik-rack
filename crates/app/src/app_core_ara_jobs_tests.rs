@@ -103,7 +103,7 @@ fn an_edit_made_while_the_song_plays_shows_calc_then_plays_the_new_buffer_and_th
     assert!(core.is_playing());
 
     let mut editor = Editor::open(&mut core, &plugin);
-    editor.edit((100, 5_000), 500, false);
+    editor.edit(&mut core, (100, 5_000), 500, false);
     wait_touched(&mut core, edit);
     assert!(
         core.calculating_clips().contains(&clips[0]),
@@ -173,7 +173,7 @@ fn twenty_reports_within_a_hundred_milliseconds_start_one_job_and_the_buffer_is_
     for i in 0..20u64 {
         let span = (i * 400, i * 400 + 700);
         let (gain, flip) = (900 - 10 * i as u32, i % 3 == 0);
-        editor.edit(span, gain, flip);
+        editor.edit(&mut core, span, gain, flip);
         edits.push(edit_of_gain(span, gain, flip));
         // The frame clock moves four milliseconds: the twenty reports fit in 80.
         tick(&mut core, 0.004);
@@ -210,13 +210,13 @@ fn a_report_while_a_job_runs_ends_in_the_reference_of_all_the_edits() {
     let edit = edit_of(&core, clips[0]);
 
     let mut editor = Editor::open(&mut core, &plugin);
-    editor.edit((100, 5_000), 500, false);
+    editor.edit(&mut core, (100, 5_000), 500, false);
     wait_touched(&mut core, edit);
     until(&mut core, "the first job to start", |c| {
         c.ara_stats(&plugin).unwrap().renders >= 1
     });
     // The plugin reports again over the range the job renders.
-    editor.edit((2_000, 9_000), 300, true);
+    editor.edit(&mut core, (2_000, 9_000), 300, true);
     rendered(&mut core, edit, 959_990);
     assert_eq!(core.ara_stats(&plugin).unwrap().renders, 2);
     let source = source_of(&mut core, edit);
@@ -287,7 +287,7 @@ fn trimming_a_clip_outward_renders_the_missing_part_and_moving_looping_and_warpi
     ready(&mut core, &plugin);
     let edit = edit_of(&core, clip);
     let mut editor = Editor::open(&mut core, &plugin);
-    editor.edit((100, 5_000), 500, false);
+    editor.edit(&mut core, (100, 5_000), 500, false);
     wait_touched(&mut core, edit);
     rendered(&mut core, edit, 9_990);
     let first = core.ara_stats(&plugin).unwrap();
@@ -353,7 +353,7 @@ fn a_save_waits_for_the_render_writes_it_once_and_a_second_save_writes_no_file()
     ready(&mut core, &plugin);
     let edit = edit_of(&core, clips[0]);
     let mut editor = Editor::open(&mut core, &plugin);
-    editor.edit((100, 5_000), 500, false);
+    editor.edit(&mut core, (100, 5_000), 500, false);
     wait_touched(&mut core, edit);
     // The save does not wait for the quiet time: it asks for the render and waits for it.
     assert!(buffer_of(&core, edit).is_none());
@@ -420,7 +420,7 @@ fn a_render_that_cannot_be_made_is_saved_as_out_of_date_and_listed_once() {
     let edit = edit_of(&core, clips[0]);
     save_render(&mut core, clips[0], 0.5, 0);
     let mut editor = Editor::open(&mut core, &plugin);
-    editor.edit((100, 5_000), 500, false);
+    editor.edit(&mut core, (100, 5_000), 500, false);
     wait_touched(&mut core, edit);
     // The plugin's render instance does not start: no render can be made.
     core.ara_fail_render_instances();
@@ -482,7 +482,7 @@ fn a_snapshot_after_an_edit_opens_and_renders_the_edit_again_by_itself() {
     save_render(&mut core, clips[0], 1.0, 0);
     let edit = edit_of(&core, clips[0]);
     let mut editor = Editor::open(&mut core, &plugin);
-    editor.edit((100, 5_000), 500, false);
+    editor.edit(&mut core, (100, 5_000), 500, false);
     wait_touched(&mut core, edit);
     // The archive follows after a quiet second; the snapshot carries it.
     tick(&mut core, 2.0);
@@ -520,7 +520,7 @@ fn relinking_the_source_renders_the_edit_again_from_the_new_audio() {
     ready(&mut core, &plugin);
     let edit = edit_of(&core, clips[0]);
     let mut editor = Editor::open(&mut core, &plugin);
-    editor.edit((100, 5_000), 500, false);
+    editor.edit(&mut core, (100, 5_000), 500, false);
     wait_touched(&mut core, edit);
     rendered(&mut core, edit, 19_990);
     let generation = core.doc().ara.edits[&edit].generation;

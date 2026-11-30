@@ -8,7 +8,10 @@
 //!   called with [`PluginIo`], a format-neutral view of one 64-frame block.
 //! * [`NullBackend`] is an in-repo implementation for tests: it needs no plugin file.
 
-use crate::ara::{AraFactoryHandle, AraInfo, AraRegionRef, AraRoles, InstantiateOptions};
+use crate::ara::{
+    AraFactoryHandle, AraInfo, AraRegionRef, AraRoles, AraSelection, AraSequenceRef,
+    InstantiateOptions,
+};
 use crate::scan::ScanEvent;
 use crate::slot::HostMessenger;
 use crate::soft::{SoftAnswer, SoftBudget};
@@ -487,6 +490,30 @@ pub trait PluginInstance {
     /// The instance has no playback renderer role, is active, or the plugin failed.
     fn ara_set_playback_regions(&mut self, regions: &[AraRegionRef]) -> Result<(), BackendError> {
         let _ = regions;
+        Err(BackendError::Unsupported(
+            "the instance is not bound to an ARA document".to_string(),
+        ))
+    }
+    /// Editor renderer: tells the instance which region sequences it may preview (the ones it
+    /// holds and are not in `sequences` are let go, the others are added). Sequences only: the
+    /// interface asks a host not to mix region calls and sequence calls on one editor renderer.
+    /// Allowed at any time, active or not. The default refuses.
+    ///
+    /// # Errors
+    /// The instance has no editor renderer role, or the plugin failed.
+    fn ara_set_editor_scope(&mut self, sequences: &[AraSequenceRef]) -> Result<(), BackendError> {
+        let _ = sequences;
+        Err(BackendError::Unsupported(
+            "the instance is not bound to an ARA document".to_string(),
+        ))
+    }
+    /// Editor view: tells the instance what the host has selected. Each call replaces the
+    /// selection; an empty one is valid. The default refuses.
+    ///
+    /// # Errors
+    /// The instance has no editor view role, or the plugin failed.
+    fn ara_select(&mut self, selection: &AraSelection) -> Result<(), BackendError> {
+        let _ = selection;
         Err(BackendError::Unsupported(
             "the instance is not bound to an ARA document".to_string(),
         ))
@@ -1005,9 +1032,28 @@ pub struct NullStats {
     /// Preset lists asked for and param reads asked for through the live-app calls.
     preset_lists: AtomicUsize,
     param_reads: AtomicUsize,
+    /// The sequences each call of an editor renderer was told, in order.
+    ara_scopes: Mutex<Vec<Vec<AraSequenceRef>>>,
+    /// The selections an editor view was told, in order.
+    ara_selections: Mutex<Vec<AraSelection>>,
 }
 
 impl NullStats {
+    /// What the editor renderers of the null instances were told, call by call (see
+    /// [`NullBackend::with_ara`]).
+    pub fn ara_scopes(&self) -> Vec<Vec<AraSequenceRef>> {
+        self.ara_scopes
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
+    }
+    /// What the editor views of the null instances were told, call by call.
+    pub fn ara_selections(&self) -> Vec<AraSelection> {
+        self.ara_selections
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
+    }
     /// Makes a preset load take `polls` polls of the instance (a sampler reading its library):
     /// [`PluginInstance::begin_load_preset`] answers "not yet" and
     /// [`PluginInstance::poll_load_preset`] says when it is done.
@@ -1238,6 +1284,8 @@ impl NullStats {
 pub struct NullBackend {
     plugins: Vec<NullPlugin>,
     stats: Arc<NullStats>,
+    /// Instances may be bound to an ARA document (see [`NullBackend::with_ara`]).
+    ara: bool,
 }
 
 impl NullBackend {
@@ -1251,6 +1299,53 @@ impl NullBackend {
     pub fn with_plugin(mut self, plugin: NullPlugin) -> Self {
         self.plugins.push(plugin);
         self
+    }
+
+    /// Lets the instances be bound to an ARA document: the null plugin takes the binding, keeps
+    /// the roles and records what its editor renderer and editor view are told (see
+    /// [`NullStats::ara_scopes`] and [`NullStats::ara_selections`]).
+    #[must_use]
+    pub fn with_ara(mut self) -> Self {
+        self.ara = true;
+        self
+    }
+
+    /// A null instance of `plugin` (not yet bound to anything).
+    fn make_instance(&self, plugin: &PluginRef) -> Result<NullInstance, BackendError> {
+        let p = self
+            .plugins
+            .iter()
+            .find(|p| &p.plugin == plugin)
+            .ok_or_else(|| BackendError::UnknownPlugin(plugin.id.clone()))?;
+        let ordinal = self.stats.created.fetch_add(1, Ordering::Relaxed);
+        let changed = self
+            .stats
+            .changed_layout
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone();
+        Ok(NullInstance {
+            layout: changed.unwrap_or_else(|| p.layout.clone()),
+            behavior: p.behavior,
+            latency: p.latency,
+            state: PluginStateBlob::default(),
+            held: BTreeMap::new(),
+            stats: Arc::clone(&self.stats),
+            ordinal,
+            capture_out: false,
+            opening: None,
+            opening_in: None,
+            deactivating: None,
+            restoring: None,
+            activating: None,
+            ending: None,
+            texts_asked: Vec::new(),
+            resize_asked: None,
+            presets_asked: false,
+            params_asked: false,
+            loading: None,
+            ara: None,
+        })
     }
 
     /// The lifecycle counters.
@@ -1293,39 +1388,41 @@ impl PluginBackend for NullBackend {
         plugin: &PluginRef,
         _host: HostHandle,
     ) -> Result<Box<dyn PluginInstance>, BackendError> {
-        let p = self
-            .plugins
-            .iter()
-            .find(|p| &p.plugin == plugin)
-            .ok_or_else(|| BackendError::UnknownPlugin(plugin.id.clone()))?;
-        let ordinal = self.stats.created.fetch_add(1, Ordering::Relaxed);
-        let changed = self
-            .stats
-            .changed_layout
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .clone();
-        Ok(Box::new(NullInstance {
-            layout: changed.unwrap_or_else(|| p.layout.clone()),
-            behavior: p.behavior,
-            latency: p.latency,
-            state: PluginStateBlob::default(),
-            held: BTreeMap::new(),
-            stats: Arc::clone(&self.stats),
-            ordinal,
-            capture_out: false,
-            opening: None,
-            opening_in: None,
-            deactivating: None,
-            restoring: None,
-            activating: None,
-            ending: None,
-            texts_asked: Vec::new(),
-            resize_asked: None,
-            presets_asked: false,
-            params_asked: false,
-            loading: None,
-        }))
+        Ok(Box::new(self.make_instance(plugin)?))
+    }
+
+    fn instantiate_with(
+        &self,
+        plugin: &PluginRef,
+        host: HostHandle,
+        options: InstantiateOptions,
+    ) -> Result<Box<dyn PluginInstance>, BackendError> {
+        match options.ara {
+            None => self.instantiate(plugin, host),
+            Some(binding) if self.ara => {
+                let mut instance = self.make_instance(plugin)?;
+                instance.ara = Some(binding.assigned);
+                Ok(Box::new(instance))
+            }
+            Some(_) => Err(BackendError::Unsupported(
+                "this plugin format has no ARA support".to_string(),
+            )),
+        }
+    }
+
+    fn begin_instantiate_with(
+        &self,
+        plugin: &PluginRef,
+        host: HostHandle,
+        options: InstantiateOptions,
+    ) -> Result<Option<Box<dyn PendingInstance>>, BackendError> {
+        match options.ara {
+            None => self.begin_instantiate(plugin, host),
+            Some(_) if self.ara => Ok(None),
+            Some(_) => Err(BackendError::Unsupported(
+                "this plugin format has no ARA support".to_string(),
+            )),
+        }
     }
 
     fn begin_instantiate(
@@ -1428,6 +1525,8 @@ struct NullInstance {
     params_asked: bool,
     /// A slow preset load: the polls left and what it ends with.
     loading: Option<(usize, Result<(), BackendError>)>,
+    /// The ARA roles the instance was bound with.
+    ara: Option<AraRoles>,
 }
 
 impl Drop for NullInstance {
@@ -1513,6 +1612,48 @@ impl NullInstance {
 impl PluginInstance for NullInstance {
     fn layout(&self) -> &PluginLayout {
         &self.layout
+    }
+
+    fn ara_roles(&self) -> Option<AraRoles> {
+        self.ara
+    }
+
+    fn ara_set_editor_scope(&mut self, sequences: &[AraSequenceRef]) -> Result<(), BackendError> {
+        let Some(roles) = self.ara else {
+            return Err(BackendError::Unsupported(
+                "the instance is not bound to an ARA document".to_string(),
+            ));
+        };
+        if !roles.contains(AraRoles::EDITOR_RENDERER) {
+            return Err(BackendError::Unsupported(
+                "the instance has no ARA editor renderer role".to_string(),
+            ));
+        }
+        self.stats
+            .ara_scopes
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push(sequences.to_vec());
+        Ok(())
+    }
+
+    fn ara_select(&mut self, selection: &AraSelection) -> Result<(), BackendError> {
+        let Some(roles) = self.ara else {
+            return Err(BackendError::Unsupported(
+                "the instance is not bound to an ARA document".to_string(),
+            ));
+        };
+        if !roles.contains(AraRoles::EDITOR_VIEW) {
+            return Err(BackendError::Unsupported(
+                "the instance has no ARA editor view role".to_string(),
+            ));
+        }
+        self.stats
+            .ara_selections
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push(selection.clone());
+        Ok(())
     }
 
     fn activate(&mut self, cfg: &ActivateConfig) -> Result<Box<dyn PluginProcessor>, BackendError> {

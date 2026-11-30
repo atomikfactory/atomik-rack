@@ -363,7 +363,9 @@ fn default_script(ctl: &Control, req: &ToChild, blob: Option<&[u8]>) -> Action {
         }),
         ToChild::Deactivate { id }
         | ToChild::CloseGui { id }
-        | ToChild::AraSetPlaybackRegions { id, .. } => reply(FromChild::Ok { id: *id }),
+        | ToChild::AraSetPlaybackRegions { id, .. }
+        | ToChild::AraSetEditorScope { id, .. }
+        | ToChild::AraSelect { id, .. } => reply(FromChild::Ok { id: *id }),
         ToChild::CaptureState { id } => Action::Reply(vec![(
             FromChild::State { id: *id },
             Some(b"fake state".to_vec()),

@@ -15,9 +15,9 @@ use crate::transport::Transport;
 use atomik_core::{BATCH, CallbackDeadline};
 use atomik_device_sdk::{PluginLayout, PluginStateBlob, RunMode};
 use atomik_plugin_host::{
-    ActivateConfig, AraRegionRef, AraRoles, BackendError, EditorKind, HostMessenger, LogLevel,
-    NativeParent, PendingInstance, PluginInstance, PluginMessage, PluginProcessor, PresetInfo,
-    SoftAnswer, SoftBudget, warmed,
+    ActivateConfig, AraRegionRef, AraRoles, AraSelection, AraSequenceRef, BackendError, EditorKind,
+    HostMessenger, LogLevel, NativeParent, PendingInstance, PluginInstance, PluginMessage,
+    PluginProcessor, PresetInfo, SoftAnswer, SoftBudget, warmed,
 };
 use atomik_plugin_ipc::{FromChild, ParentPort, ToChild, WireParent};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -779,6 +779,55 @@ impl PluginInstance for RemoteInstance {
         }
     }
 
+    fn ara_set_editor_scope(&mut self, sequences: &[AraSequenceRef]) -> Result<(), BackendError> {
+        if self.ara.is_none() {
+            return Err(BackendError::Unsupported(
+                "the instance is not bound to an ARA document".to_string(),
+            ));
+        }
+        // The child knows sequences by the ids the parent made them with: a handle of a remote
+        // document carries its id.
+        let sequences = wire_ids(sequences.iter().map(|s| s.0), "sequences")?;
+        let reply = self.link.call(
+            "AraSetEditorScope",
+            self.timeouts().create,
+            |id| ToChild::AraSetEditorScope { id, sequences },
+            None,
+        )?;
+        if Self::is_ok(&reply) {
+            Ok(())
+        } else {
+            Err(self.link.unexpected("AraSetEditorScope", &reply.msg))
+        }
+    }
+
+    fn ara_select(&mut self, selection: &AraSelection) -> Result<(), BackendError> {
+        if self.ara.is_none() {
+            return Err(BackendError::Unsupported(
+                "the instance is not bound to an ARA document".to_string(),
+            ));
+        }
+        let regions = wire_ids(selection.regions.iter().map(|r| r.0), "regions")?;
+        let sequences = wire_ids(selection.sequences.iter().map(|s| s.0), "sequences")?;
+        let range = selection.range;
+        let reply = self.link.call(
+            "AraSelect",
+            self.timeouts().create,
+            |id| ToChild::AraSelect {
+                id,
+                regions,
+                sequences,
+                range,
+            },
+            None,
+        )?;
+        if Self::is_ok(&reply) {
+            Ok(())
+        } else {
+            Err(self.link.unexpected("AraSelect", &reply.msg))
+        }
+    }
+
     fn load_preset(&mut self, preset: &str) -> Result<(), BackendError> {
         let reply = self.link.call(
             "LoadPreset",
@@ -1140,4 +1189,19 @@ impl RemoteInstance {
     pub(crate) fn budget(&self) -> atomik_plugin_host::SoftBudget {
         self.link.budget().clone()
     }
+}
+
+/// Object handles of a remote document as the wire's ids, within the bound a message has.
+fn wire_ids(
+    handles: impl ExactSizeIterator<Item = usize>,
+    what: &str,
+) -> Result<Vec<u64>, BackendError> {
+    if handles.len() > atomik_plugin_ipc::ara::MAX_ARA_OPS {
+        return Err(BackendError::Failed(format!(
+            "{} {what}, over the limit of {}",
+            handles.len(),
+            atomik_plugin_ipc::ara::MAX_ARA_OPS
+        )));
+    }
+    Ok(handles.map(|h| h as u64).collect())
 }

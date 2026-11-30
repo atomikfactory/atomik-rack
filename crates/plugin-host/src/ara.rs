@@ -103,6 +103,25 @@ impl BitOr for AraRoles {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct AraRegionRef(pub usize);
 
+/// A region sequence of an ARA document (one track of the song), as the owner of the document
+/// knows it: an opaque value like [`AraRegionRef`]. The editor's renderer is told which sequences
+/// it may preview, and the editor's view which are selected, by these.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct AraSequenceRef(pub usize);
+
+/// What the host has selected, for the editor's view: ordered by importance, the focused object
+/// first. An empty selection is valid and is sent as well.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct AraSelection {
+    /// The selected playback regions (clips).
+    pub regions: Vec<AraRegionRef>,
+    /// The selected region sequences (tracks).
+    pub sequences: Vec<AraSequenceRef>,
+    /// A selected time range `(start, duration)` in seconds of song time; `None` for a selection
+    /// of objects.
+    pub range: Option<(f64, f64)>,
+}
+
 /// Names an ARA document whose controller was registered with [`register_ara_controller`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct AraDocumentId(pub u64);

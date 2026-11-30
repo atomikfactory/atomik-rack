@@ -11,6 +11,7 @@
 pub mod about_box;
 pub mod app_core;
 pub mod app_icon;
+pub mod ara_monitor;
 pub mod ara_sched;
 pub mod ara_worker;
 pub mod archive_worker;

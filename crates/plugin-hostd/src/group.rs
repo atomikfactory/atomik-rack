@@ -24,7 +24,7 @@ use crate::control::{self, Control, Event, WindowInput};
 use crate::editor::WindowSystem;
 use atomik_device_sdk::{PluginFormat, PluginRef};
 use atomik_plugin_ara::{AraError, LocalAraDocument};
-use atomik_plugin_host::{PluginBackend, mark_main_thread};
+use atomik_plugin_host::{AraSelection, AraSequenceRef, PluginBackend, mark_main_thread};
 use atomik_plugin_ipc::lifetime::exit_after;
 use atomik_plugin_ipc::{
     ChildPort, Doorbell, DoorbellName, FromGroup, GROUP_SLOT, MAX_GROUP_INSTANCES, SharedBlock,
@@ -213,6 +213,29 @@ impl GroupHost {
                     }
                     return None;
                 }
+                if let (ToChild::AraSetEditorScope { id, sequences }, _) = &*frame {
+                    let code = self.set_scope(slot, *id, sequences, systems);
+                    if code.is_some() {
+                        self.detach(slot, systems);
+                    }
+                    return None;
+                }
+                if let (
+                    ToChild::AraSelect {
+                        id,
+                        regions,
+                        sequences,
+                        range,
+                    },
+                    _,
+                ) = &*frame
+                {
+                    let code = self.select(slot, *id, (regions, sequences, *range), systems);
+                    if code.is_some() {
+                        self.detach(slot, systems);
+                    }
+                    return None;
+                }
                 let control = self.slots.get_mut(&slot)?;
                 let code = control.on_event(Event::Frame(frame), systems.select(slot));
                 if code.is_some() {
@@ -371,6 +394,78 @@ impl GroupHost {
         };
         let control = self.slots.get_mut(&slot)?;
         control.set_playback_regions(id, handles, systems.select(slot))
+    }
+
+    /// The plugin's handles of the parent's sequence ids, or why one is not in the document.
+    fn sequence_handles(&self, sequences: &[u64]) -> Result<Vec<AraSequenceRef>, String> {
+        let Some(child) = self.ara.as_ref() else {
+            return Err("the child holds no ARA document".to_string());
+        };
+        if sequences.len() > atomik_plugin_ipc::ara::MAX_ARA_OPS {
+            return Err(format!(
+                "{} sequences, over the limit of {}",
+                sequences.len(),
+                atomik_plugin_ipc::ara::MAX_ARA_OPS
+            ));
+        }
+        sequences
+            .iter()
+            .map(|s| {
+                child
+                    .sequence_handle(*s)
+                    .ok_or_else(|| format!("sequence {s} is not in the document"))
+            })
+            .collect()
+    }
+
+    /// Answers `AraSetEditorScope` of the instance in `slot`: the parent's sequence ids become
+    /// the plugin's own handles.
+    fn set_scope(
+        &mut self,
+        slot: u32,
+        id: u64,
+        sequences: &[u64],
+        systems: &mut dyn SlotSystems,
+    ) -> Option<u8> {
+        let handles = self.sequence_handles(sequences);
+        let control = self.slots.get_mut(&slot)?;
+        control.set_editor_scope(id, handles, systems.select(slot))
+    }
+
+    /// Answers `AraSelect` of the instance in `slot`: the parent's ids become the plugin's own
+    /// handles.
+    fn select(
+        &mut self,
+        slot: u32,
+        id: u64,
+        (regions, sequences, range): (&[u64], &[u64], Option<(f64, f64)>),
+        systems: &mut dyn SlotSystems,
+    ) -> Option<u8> {
+        let selection = self.sequence_handles(sequences).and_then(|sequences| {
+            if regions.len() > atomik_plugin_ipc::ara::MAX_ARA_OPS {
+                return Err(format!(
+                    "{} regions, over the limit of {}",
+                    regions.len(),
+                    atomik_plugin_ipc::ara::MAX_ARA_OPS
+                ));
+            }
+            let child = self.ara.as_ref().ok_or("the child holds no ARA document")?;
+            let regions = regions
+                .iter()
+                .map(|r| {
+                    child
+                        .region_handle(*r)
+                        .ok_or_else(|| format!("region {r} is not in the document"))
+                })
+                .collect::<Result<Vec<_>, String>>()?;
+            Ok(AraSelection {
+                regions,
+                sequences,
+                range,
+            })
+        });
+        let control = self.slots.get_mut(&slot)?;
+        control.select(id, selection, systems.select(slot))
     }
 
     /// Reacts to what the user did to the editor window of `slot`.
