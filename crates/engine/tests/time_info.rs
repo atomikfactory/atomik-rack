@@ -89,6 +89,10 @@ fn without_a_song_the_tick_follows_the_engine_frames() {
     assert_eq!(log.len(), 20);
     for (n, t) in log.iter().enumerate() {
         assert_eq!(t.frame, 64 * n as u64);
+        assert_eq!(
+            t.song_frame, t.frame,
+            "no song: the frame the free tick stands at"
+        );
         assert!(
             (t.tick - 64.0 * n as f64 * TPF_120).abs() < 1e-9,
             "{n}: {}",
@@ -142,6 +146,10 @@ fn with_a_song_the_tick_is_the_players_tick_through_play_locate_stop_and_tempo_c
     // Play lands at batch 3 (position 0) and advances by 64 * tpf within a tempo segment.
     assert!(log[3].playing && log[3].tick == 0.0);
     assert!((log[4].tick - 64.0 * TPF_120).abs() < 1e-9);
+    // The song frame counts the played frames exactly, through both tempo steps.
+    for n in 3..803 {
+        assert_eq!(log[n].song_frame, 64 * (n as u64 - 3), "batch {n}");
+    }
     // Past tick PPQ the tempo is 240 BPM, past 3 * PPQ it is 90.
     let fast = log
         .iter()
@@ -309,6 +317,11 @@ fn the_tempo_follows_a_ramp_and_the_tick_matches_the_closed_form() {
     for (n, t) in log.iter().enumerate() {
         assert!(t.playing);
         let p = 64.0 * n as f64; // song frame at the batch start
+        assert_eq!(
+            t.song_frame,
+            64 * n as u64,
+            "batch {n}: the exact song frame"
+        );
         // seconds(tick) = 60 / PPQ * L / (b1 - b0) * ln(b(tick) / b0), then the tempo holds.
         let b = if t.tick < len as f64 {
             60.0 + 120.0 * t.tick / len as f64

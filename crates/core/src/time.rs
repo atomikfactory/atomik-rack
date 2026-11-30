@@ -78,6 +78,10 @@ pub struct TimeInfo {
     /// (fractional). While stopped it stays at the playhead; without a song it advances with
     /// the engine at the engine tempo.
     pub tick: f64,
+    /// Transport position in sample frames at the first frame of the batch, exact: the song's
+    /// frame counter while a song stands, else (no song) the frame the free-running `tick`
+    /// stands at for the batch tempo. A plugin that reads the position in samples gets this.
+    pub song_frame: u64,
     /// Ticks per sample frame in this batch (constant inside a batch; the tempo map's tempo at its first frame).
     pub ticks_per_frame: f64,
     /// Set when the transport jumps back to the loop start inside this batch.
@@ -115,6 +119,7 @@ impl TimeInfo {
             tempo,
             playing,
             tick: frame as f64 * ticks_per_frame,
+            song_frame: frame,
             ticks_per_frame,
             loop_wrap: None,
             loop_ticks: None,

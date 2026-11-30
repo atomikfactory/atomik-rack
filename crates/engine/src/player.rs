@@ -627,6 +627,9 @@ pub(crate) struct BatchTime {
     pub(crate) tempo: Tempo,
     /// Transport tick at the first frame of the batch.
     pub(crate) tick: f64,
+    /// Transport position in frames at the first frame of the batch (see
+    /// `atomik_core::TimeInfo::song_frame`).
+    pub(crate) song_frame: u64,
     /// Ticks per frame at `tempo`.
     pub(crate) ticks_per_frame: f64,
     /// The loop wrap inside the batch, if any (the first one).
@@ -1524,9 +1527,16 @@ impl Player {
         if parts.is_none() {
             *free_tick += BATCH as f64 * ticks_per_frame;
         }
+        // With a song the player's own frame; without one the frame the free tick stands at.
+        let song_frame = if parts.is_some() {
+            *pos
+        } else {
+            (tick / ticks_per_frame).round() as u64
+        };
         let mut time = BatchTime {
             tempo,
             tick,
+            song_frame,
             ticks_per_frame,
             loop_wrap: None,
             loop_ticks: (lp.is_some() && parts.is_some())
