@@ -289,11 +289,13 @@ mod tests {
         assert_eq!(MAX_ARA_TEXT, 1024);
         assert_eq!(MAX_ARA_PATH, 32 * 1024);
         assert_eq!(MAX_ARA_ARCHIVE, 256 << 20);
-        assert!(MAX_ARA_PART <= 64 << 20, "a part is at most 64 MiB");
-        assert!(
-            MAX_ARA_PART + MAX_ARA_JSON < crate::group::MAX_SLOT_PAYLOAD,
-            "a part and the JSON of its message fit one slot frame"
-        );
+        const {
+            assert!(MAX_ARA_PART <= 64 << 20, "a part is at most 64 MiB");
+            assert!(
+                MAX_ARA_PART + MAX_ARA_JSON < crate::group::MAX_SLOT_PAYLOAD,
+                "a part and the JSON of its message fit one slot frame"
+            );
+        }
     }
 
     #[test]

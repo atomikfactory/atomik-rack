@@ -794,6 +794,17 @@ libraries.
   engine one batch per frame (`stepped`), the cadence of the bounce.
   `app_core_plugins_latency_tests.rs` has the twins of a saved latency and of a latency a container
   macro moves mid-song, in both formats.
+- **The ARA child.** `plugin-hostd/tests/e2e_ara.rs` runs the real child with the strict ARA test plugin and its
+  variants through `SandboxBackend` and `RemoteAraDocument`: one child per song and plugin holds the document and
+  every instance and the app process never loads the plugin's library (a process listing on Windows and Linux),
+  two documents are two children, the same render job gives the same bits in process and in the child (and the bits
+  of `ara_core::reference`), an edit's report comes before the answer that follows it, an archive stored in one
+  child restores in another, a document whose child is ended is lost with a reason and a new child restores the kept
+  archive, a crash inside the restore and a crash on a reader thread are the child's end, and an `endEditing` that
+  never returns leaves the document NOT RESPONDING while the test goes on. Every wait is on a condition with a bound
+  of a minute. `plugin-sandbox/src/tests/remote_ara.rs` runs `RemoteAraDocument` against a fake child (answers by
+  id, the order of notes and answers, late answers, the end of the process, archives in parts, every bound), and
+  `plugin-host/tests/manager_detached.rs` the detached instances of the manager over the null backend.
 - **The live deadline test.** `plugin-hostd/tests/e2e_chain.rs` renders sandboxed plugins against a real-time
   deadline. Off CI the first render must be on time; with `CI=true` a shared runner may miss a deadline and the
   render is repeated up to three times, so a sandbox that cannot keep up still fails. Every run prints which

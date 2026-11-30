@@ -779,7 +779,7 @@ mod tests {
             channels,
             dormant: false,
         };
-        let opener = ara::FolderOpener::new(&[inside.clone()]);
+        let opener = ara::FolderOpener::new(std::slice::from_ref(&inside));
         // Inside: read exactly.
         let mut r = opener.open(&spec(inside.join("a.wav"), 2)).expect("opens");
         let (mut l, mut rr) = (vec![0.0f32; 4], vec![0.0f32; 4]);

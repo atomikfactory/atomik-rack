@@ -2474,3 +2474,32 @@ links through renames and edits.
 separate song command for scales (more plumbing for the same undo behaviour); a format bump (the field is ignorable).
 
 **Status.** Chosen by the implementing agent for review.
+
+## CC. The ARA child: a document in its own process, silence is not a crash, and a render is not on its wire
+
+**Question.** How does an ARA plugin's document live in the sandbox, what does the app do when it goes quiet or goes
+away, and what crosses the process boundary?
+
+**Decision.** One group child per song and plugin holds the document and every instance bound to it (the editor
+instance and up to two render instances). It is a child of its own: the sharing setting does not apply, and an
+ordinary instance never joins it. `AraOpen` is its first slot-0 message, and the two kinds of child refuse each
+other's messages. The parent half is `RemoteAraDocument`, the same seam as the in-process document, so the app has one
+code path. A document whose live process leaves a call unanswered past the call timeout is NOT RESPONDING and is never
+stopped by a timeout (the owner may stop it); a document whose process ended is lost, every call fails with the
+process's own reason, and the owner restores the archive it kept into a new child. A change the plugin reports is sent
+before the answer of the request that caused it, and the parent hands it out first. An archive crosses in parts of at
+most 32 MiB under a bound of 256 MiB and every bound is checked before anything is allocated. A render does not cross
+this wire: a render instance's processor is served over its own shared block, like any sandboxed plugin's, and the
+worker that drives it keeps the patch. A region is known to the child by the id the parent made it with, so the
+handle a remote document gives is that id.
+
+**Why.** A plugin that edits audio in its own thread must not take the app down, and a long analysis or a big restore
+is not a hang. One seam keeps the app free of the sandbox switch; the order of notes and answers is what lets the
+owner decide whether an archive it just stored is current.
+
+**Rejected.** Sharing the child with ordinary instances or other songs (one crash would cost every song's edits); a
+hard timeout on document calls (a restore can take minutes); sending renders over the control channel (a second copy
+of what the shared block does without a copy); handles that are addresses of the plugin's objects (they mean nothing
+to the parent).
+
+**Status.** Chosen by the implementing agent for review.

@@ -331,12 +331,11 @@ impl RemoteAraDocument {
                     }) => slot.take(),
                     _ => None,
                 };
-                match taken {
-                    Some(mut assembler) => match assembler.push(index, &blob.unwrap_or_default()) {
+                if let Some(mut assembler) = taken {
+                    match assembler.push(index, &blob.unwrap_or_default()) {
                         Ok(()) => self.archive_part(id, assembler),
                         Err(text) => self.complete(id, Err(AraError::Invalid(text))),
-                    },
-                    None => {}
+                    }
                 }
             }
             FromGroup::AraErr { id, kind, at, text } => {
