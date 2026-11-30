@@ -252,7 +252,12 @@ fn audio_takes_paste_into_another_song_only_with_their_assets() {
     let g = group_of(&to, 1);
     assert_eq!(g.takes.len(), 1);
     assert_eq!(g.range(), (BAR, 3 * BAR));
-    let regions = flatten_audio(&to.doc().song.tracks[0], &to.doc().song, 48_000);
+    let regions = flatten_audio(
+        &to.doc().song.tracks[0],
+        &to.doc().song,
+        48_000,
+        &Default::default(),
+    );
     assert_eq!(regions.len(), 1);
 }
 

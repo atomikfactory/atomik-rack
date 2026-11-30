@@ -778,7 +778,7 @@ pub fn warp_jobs(doc: &crate::RackDoc) -> BTreeMap<u64, WarpJob> {
         if track.frozen.is_some() {
             continue;
         }
-        for region in crate::song::flatten_audio(track, &doc.song, doc.sample_rate) {
+        for region in crate::song::flatten_audio(track, &doc.song, doc.sample_rate, &doc.ara) {
             if let Some(job) = region.warp {
                 out.insert(job.key(), (*job).clone());
             }

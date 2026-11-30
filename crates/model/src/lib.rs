@@ -6,6 +6,8 @@
 //!
 //! Public signatures are a stable contract: changes need review.
 
+pub mod ara;
+mod ara_cmd;
 mod asset_usage;
 mod audio_edit;
 mod audio_join;
@@ -142,6 +144,12 @@ pub use rec_source::{RecSource, rec_source, source_label, source_options, source
 pub mod console;
 pub mod song;
 
+pub use ara::{
+    AraBlob, AraDoc, AraEdit, AraEditId, AraRender, AraSessionDoc, AraSessionInfo,
+    MAX_ARA_ARCHIVE_BYTES, MAX_ARA_EDITS, MAX_ARA_SESSIONS, MAX_ARA_TEXT, PlayingSource,
+    clip_source_span,
+};
+pub use ara_cmd::AraCommand;
 pub use audio_join::{JoinRender, join_render};
 pub use camera_override::{
     CAMERA_MODES, CameraOverride, GestureHand, GestureRow, MAX_COMMAND_CHARS, MAX_GESTURE_ROWS,
@@ -533,6 +541,10 @@ pub struct RackDoc {
     /// What each Spectrum device draws as its second curve (see [`crate::meter_view`]), sorted
     /// by device; empty for a new project. View data with no part in the sound.
     pub spectrum_curves: Vec<SpectrumCurve>,
+    /// The ARA edits of audio clips and the plugin sessions they belong to (see [`crate::ara`]);
+    /// empty for a project that never used one. Project data: the saved render of an edit is
+    /// what its clips play.
+    pub ara: ara::AraDoc,
 }
 
 /// An edit. Every command is undoable.
@@ -726,6 +738,10 @@ pub enum Command {
     /// Edits the song's video (see [`VideoCommand`]), one undo step; a command that changes
     /// nothing is rejected. Reports [`SyncOp::ViewChanged`]. Not accepted by [`Command::Batch`].
     Video(VideoCommand),
+    /// Edits the song's ARA data (see [`AraCommand`]): attaching a plugin's edit to audio clips, taking
+    /// it off, making it unique (one undo step each), and the three data syncs, which are not
+    /// undo steps. Not accepted by [`Command::Batch`].
+    Ara(AraCommand),
     /// Moves the project to another sample rate (one of [`SAMPLE_RATES`], not the current one)
     /// in one undo step. The app has already resampled the assets the song uses and registered
     /// the copies ([`Command::RegisterAsset`]); `assets` pairs each used asset id with its copy,
@@ -1180,6 +1196,9 @@ pub enum ModelError {
     /// pins, an incompatible relink...).
     #[error("plugin: {0}")]
     BadPlugin(String),
+    /// An ARA command was refused (see [`crate::ara_cmd`]); the message says why.
+    #[error("ARA: {0}")]
+    BadAra(String),
     /// A frozen track, or a device it freezes, was asked to change (see [`crate::freeze`]): the
     /// message names the track and says to unfreeze it.
     #[error("{0}")]
@@ -1552,6 +1571,19 @@ impl Document {
             self.dropped_assets.remove(&hash);
             return rules::register_asset(&mut self.doc, hash, meta).map(|()| Vec::new());
         }
+        // Nor are the ARA data syncs.
+        if let Command::Ara(
+            command @ (AraCommand::SyncArchive { .. }
+            | AraCommand::SyncRender { .. }
+            | AraCommand::Touch { .. }),
+        ) = command
+        {
+            return Ok(if ara_cmd::sync(&mut self.doc, command)? {
+                vec![SyncOp::SongChanged]
+            } else {
+                Vec::new()
+            });
+        }
         // The plugin data syncs are not undo steps either.
         let command = match command {
             Command::Plugin(PluginCommand::SyncState { device, state }) => {
@@ -1751,6 +1783,23 @@ impl Document {
         };
         // Folders routed to a bus keep their channels on it in the same step.
         let edit = match console_folder::sync(&self.doc, registry) {
+            Some(sync) => match sync.perform(&mut self.doc) {
+                Ok(more) => {
+                    ops.extend(more);
+                    Edit::Compound(vec![edit, sync])
+                }
+                Err(fault) => {
+                    let mut back = edit;
+                    back.invert();
+                    back.perform(&mut self.doc)?;
+                    return Err(fault.into());
+                }
+            },
+            None => edit,
+        };
+        // An ARA edit that no clip points at any more goes with the command that dropped its last
+        // reference, and the plugin's session with its last edit.
+        let edit = match ara_cmd::drop_unused(&self.doc) {
             Some(sync) => match sync.perform(&mut self.doc) {
                 Ok(more) => {
                     ops.extend(more);
@@ -2587,6 +2636,7 @@ impl Document {
             Command::SetInsertsFolded(keys) => meter_view::plan_folds(doc, &keys)?,
             Command::SetSpectrumCurves(rows) => meter_view::plan_curves(doc, &rows)?,
             Command::Video(c) => video::plan(doc, registry, &c)?,
+            Command::Ara(c) => ara_cmd::plan(doc, c)?,
             Command::ConvertSampleRate { rate, assets } => rate_convert::plan(doc, rate, &assets)?,
             Command::SetTempo(bpm) => {
                 if !(TEMPO_MIN..=TEMPO_MAX).contains(&bpm) {
@@ -2743,6 +2793,8 @@ impl RackDoc {
                         _ => None,
                     }),
             )
+            // The source assets and the saved renders of ARA edits.
+            .chain(self.ara.assets().map(str::to_owned))
             .collect::<BTreeSet<String>>()
             .into_iter()
             .chain({
@@ -2794,6 +2846,7 @@ pub fn empty_doc() -> RackDoc {
         camera: None,
         folded_inserts: Vec::new(),
         spectrum_curves: Vec::new(),
+        ara: Default::default(),
     }
 }
 

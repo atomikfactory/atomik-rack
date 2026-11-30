@@ -1001,6 +1001,7 @@ impl<S: EngineSink> AppCore<S> {
             name: Some(info.original_name.clone()).filter(|n| atomik_model::clip_name_ok(n)),
             color: None,
             content: atomik_model::ClipContent::Audio(atomik_model::AudioClipContent {
+                ara: None,
                 asset: info.hash,
                 source_offset: 0,
                 gain_db: 0.0,
@@ -1069,6 +1070,7 @@ impl<S: EngineSink> AppCore<S> {
             name: None,
             color: None,
             content: atomik_model::ClipContent::Audio(atomik_model::AudioClipContent {
+                ara: None,
                 asset: info.hash,
                 source_offset: 0,
                 gain_db: 0.0,

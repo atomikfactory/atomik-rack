@@ -328,6 +328,7 @@ mod tests {
             camera: None,
             folded_inserts: Vec::new(),
             spectrum_curves: Vec::new(),
+            ara: Default::default(),
         };
         let mut v = RackView::new(Theme::dark());
         let _ = v.handle(&UiEvent::Resize(Size::new(1200.0, 200.0)), &doc, &reg);

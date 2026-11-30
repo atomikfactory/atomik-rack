@@ -46,6 +46,7 @@ pub(super) fn keeps_plugins(command: &Command) -> bool {
         | Command::SetInsertsFolded { .. }
         | Command::SetSpectrumCurves { .. }
         | Command::Video { .. }
+        | Command::Ara { .. }
         | Command::ConvertSampleRate { .. }
         | Command::MidiMap { .. }
         | Command::Macro { .. }

@@ -126,6 +126,7 @@ pub fn register(n: u8, frames: u64) -> Command {
 
 pub fn audio(n: u8) -> AudioClipContent {
     AudioClipContent {
+        ara: None,
         asset: hash(n),
         source_offset: 0,
         gain_db: 0.0,
@@ -240,6 +241,7 @@ pub struct ClipSpec {
 impl ClipSpec {
     pub fn content(&self) -> AudioClipContent {
         AudioClipContent {
+            ara: None,
             asset: hash(if self.bad_asset { 99 } else { self.asset }),
             source_offset: self.source_offset,
             gain_db: self.gain_db,

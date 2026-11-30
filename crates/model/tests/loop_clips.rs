@@ -558,7 +558,12 @@ fn audio_loops_convert_to_separate_clips_but_not_to_one() {
     )
     .unwrap();
     let song = d.doc().song.clone();
-    let before = flatten_audio(song.track(&key("audio-track")).unwrap(), &song, 48_000);
+    let before = flatten_audio(
+        song.track(&key("audio-track")).unwrap(),
+        &song,
+        48_000,
+        &Default::default(),
+    );
     assert_eq!(before.len(), 4);
     let e = rejected(
         &mut d,
@@ -580,7 +585,12 @@ fn audio_loops_convert_to_separate_clips_but_not_to_one() {
     let song = d.doc().song.clone();
     assert_eq!(song.tracks[0].lanes[0].clips.len(), 4);
     assert_eq!(
-        flatten_audio(song.track(&key("audio-track")).unwrap(), &song, 48_000),
+        flatten_audio(
+            song.track(&key("audio-track")).unwrap(),
+            &song,
+            48_000,
+            &Default::default()
+        ),
         before
     );
 }
@@ -606,7 +616,12 @@ fn a_looped_audio_clip_splits_only_on_a_repetition_boundary() {
     )
     .unwrap();
     let song = d.doc().song.clone();
-    let before = flatten_audio(song.track(&key("audio-track")).unwrap(), &song, 48_000);
+    let before = flatten_audio(
+        song.track(&key("audio-track")).unwrap(),
+        &song,
+        48_000,
+        &Default::default(),
+    );
     let e = rejected(&mut d, &reg, sc(SongCommand::SplitClip { id, at: BAR + 5 }));
     assert!(matches!(e, ModelError::OutOfRange(m) if m.contains("repetition")));
     one_step(&mut d, &reg, sc(SongCommand::SplitClip { id, at: 2 * BAR }));
@@ -618,7 +633,12 @@ fn a_looped_audio_clip_splits_only_on_a_repetition_boundary() {
             .all(|c| c.loop_length == Some(BAR) && c.offset == 0)
     );
     assert_eq!(
-        flatten_audio(song.track(&key("audio-track")).unwrap(), &song, 48_000),
+        flatten_audio(
+            song.track(&key("audio-track")).unwrap(),
+            &song,
+            48_000,
+            &Default::default()
+        ),
         before
     );
 }
@@ -644,7 +664,12 @@ fn a_looped_audio_clip_becomes_a_take_that_plays_the_same() {
     )
     .unwrap();
     let song = d.doc().song.clone();
-    let before = flatten_audio(song.track(&key("audio-track")).unwrap(), &song, 48_000);
+    let before = flatten_audio(
+        song.track(&key("audio-track")).unwrap(),
+        &song,
+        48_000,
+        &Default::default(),
+    );
     one_step(
         &mut d,
         &reg,
@@ -663,7 +688,12 @@ fn a_looped_audio_clip_becomes_a_take_that_plays_the_same() {
             .all(|c| c.loop_length.is_none())
     );
     assert_eq!(
-        flatten_audio(song.track(&key("audio-track")).unwrap(), &song, 48_000),
+        flatten_audio(
+            song.track(&key("audio-track")).unwrap(),
+            &song,
+            48_000,
+            &Default::default()
+        ),
         before
     );
 }

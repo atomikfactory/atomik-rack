@@ -68,7 +68,12 @@ fn silence(start: i64, end: i64) -> Command {
 
 fn regions(d: &Document) -> Vec<atomik_model::song::AudioRegion> {
     let song = d.doc().song.clone();
-    flatten_audio(song.track(&key("audio-track")).unwrap(), &song, 48_000)
+    flatten_audio(
+        song.track(&key("audio-track")).unwrap(),
+        &song,
+        48_000,
+        &Default::default(),
+    )
 }
 
 #[test]

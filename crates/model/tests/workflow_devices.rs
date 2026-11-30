@@ -571,6 +571,7 @@ fn an_empty_snapshot_and_a_console_device_in_a_snapshot_are_rejected() {
     let mut d = Document::new(empty_doc());
     d.apply(add(0, SYNTH, Some("synth")), &r).unwrap();
     let s = DeviceSnapshot {
+        plain: Default::default(),
         devices: Vec::new(),
         cables: Vec::new(),
         tracks: Vec::new(),
@@ -590,6 +591,7 @@ fn an_empty_snapshot_and_a_console_device_in_a_snapshot_are_rejected() {
     let channel = d.doc().devices[1].clone();
     assert_eq!(channel.type_id, CHANNEL);
     let s = DeviceSnapshot {
+        plain: Default::default(),
         devices: vec![channel],
         cables: Vec::new(),
         tracks: Vec::new(),

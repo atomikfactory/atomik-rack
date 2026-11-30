@@ -703,7 +703,18 @@ pub(super) fn load_audio(
         None => Vec::new(),
         Some(v) => load_pitch_edits(v, &path.field("pitch_edits"))?,
     };
+    let ara = match a.get("ara") {
+        Some(v) => Some(super::ara_io::check_clip_edit(
+            v,
+            &path.field("ara"),
+            doc,
+            asset,
+            !pitch_edits.is_empty(),
+        )?),
+        None => None,
+    };
     Ok(AudioClipContent {
+        ara,
         asset: asset.to_owned(),
         source_offset,
         gain_db,

@@ -325,6 +325,7 @@ fn kinds_that_stay_in_one_instance_do_not_resurrect_an_older_foreign_copy() {
     b.set_clipboard(crate::clipboard::ClipboardData::Strips(
         crate::clipboard::StripSnapshot {
             devices: atomik_model::DeviceSnapshot {
+                plain: Default::default(),
                 devices: Vec::new(),
                 cables: Vec::new(),
                 tracks: Vec::new(),

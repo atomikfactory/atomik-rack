@@ -329,6 +329,7 @@ mod tests {
         });
         assert_eq!(encode(&takes, &source()), Err(Skipped::Local));
         let settings = ClipboardData::Settings(DeviceSnapshot {
+            plain: Default::default(),
             devices: Vec::new(),
             cables: Vec::new(),
             tracks: Vec::new(),

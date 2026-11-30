@@ -638,6 +638,11 @@ pub(crate) fn guard(doc: &RackDoc, command: &Command) -> Result<(), ModelError> 
                 SongCommand::SetClipMeta { ids, .. } => ids.iter().find_map(clip_frozen),
                 _ => None,
             },
+            Command::Ara(
+                crate::AraCommand::Attach { clips, .. }
+                | crate::AraCommand::Detach { clips, .. }
+                | crate::AraCommand::MakeUnique { clips },
+            ) => clips.iter().find_map(clip_frozen),
             Command::Workflow(w) => match w {
                 WorkflowCommand::RemoveClips { ids }
                 | WorkflowCommand::DuplicateClips { ids }

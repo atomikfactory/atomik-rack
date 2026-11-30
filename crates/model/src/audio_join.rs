@@ -183,6 +183,12 @@ pub(crate) fn join_audio(
                 file_name(doc, &b.asset)
             )));
         }
+        if b.ara != acc.ara {
+            return Err(bad(format!(
+                "clips {} and {} have different ARA edits: only pieces of one edit join",
+                run.id.0, next.id.0
+            )));
+        }
         if next.start > end {
             return Err(bad(format!(
                 "clip {} does not touch the clip before it: pieces join as they are only when they touch;                  clips with a gap between them join by rendering them, with silence in the gap",

@@ -13,7 +13,13 @@ pub(crate) fn save(doc: &RackDoc) -> String {
     let _ = writeln!(w, "  \"version\": {PROJECT_VERSION},");
     // A format whose newest change an older reader can skip says so (see `schema`); today none
     // is, so no file carries these.
-    let compat = schema::compat_version(schema::SPECS, PROJECT_VERSION);
+    // A project that uses ARA edits (format 47) can be read by this version only: no older reader
+    // may drop them.
+    let compat = if doc.ara.has_data() {
+        PROJECT_VERSION
+    } else {
+        schema::compat_version(schema::SPECS, PROJECT_VERSION)
+    };
     if compat < PROJECT_VERSION {
         let _ = writeln!(w, "  \"compat\": {compat},");
         let ignorable = schema::ignorable_paths(schema::SPECS, compat, PROJECT_VERSION);
@@ -48,6 +54,7 @@ pub(crate) fn save(doc: &RackDoc) -> String {
     crate::meter_view::write_curves(w, doc);
     crate::headphone::write_all(w, doc);
     write_assets(w, &doc.assets);
+    super::ara_io::write_ara(w, &doc.ara);
     write_song(w, &doc.song);
     let _ = writeln!(w, "}}");
     out

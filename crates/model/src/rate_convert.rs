@@ -246,6 +246,27 @@ pub(crate) fn plan(
         }
     }
     edits.extend(zone_edits);
+    // The ARA edits follow their source to the converted copy; a render made at the old rate is
+    // dropped and the generation goes up, so the app renders again.
+    let mut change = crate::ara_cmd::AraChange {
+        next_edit: doc.ara.next_edit,
+        ..Default::default()
+    };
+    for (id, edit) in &doc.ara.edits {
+        let Some((to, _, _)) = cx.target(&edit.asset)? else {
+            continue;
+        };
+        let mut new = edit.clone();
+        new.asset = to;
+        new.render = None;
+        new.generation = new.generation.saturating_add(1);
+        if new != *edit {
+            change.edits.push((*id, Some(edit.clone()), Some(new)));
+        }
+    }
+    if !change.edits.is_empty() {
+        edits.push(Edit::Ara(Box::new(change)));
+    }
     Ok(Edit::Compound(edits))
 }
 
@@ -372,6 +393,11 @@ impl DeviceSnapshot {
                 .iter()
                 .map(|t| cx.track(t))
                 .collect::<Result<_, _>>()?,
+            plain: self
+                .plain
+                .iter()
+                .map(|(id, p)| Ok((*id, cx.audio(p)?)))
+                .collect::<Result<_, ModelError>>()?,
             assets: pool_after(&self.assets, copies),
         })
     }
@@ -387,6 +413,9 @@ impl ClipSnapshot {
         for e in &mut entries {
             if let Some(new) = cx.clip(&e.clip)? {
                 e.clip = new;
+            }
+            if let Some(p) = &e.plain {
+                e.plain = Some(cx.audio(p)?);
             }
         }
         Ok(Self {

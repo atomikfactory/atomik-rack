@@ -328,6 +328,7 @@ pub(crate) fn load_rack(
         camera: None,
         folded_inserts: Vec::new(),
         spectrum_curves: Vec::new(),
+        ara: Default::default(),
     };
     let (v, p) = field("devices");
     let mut first_use: BTreeMap<String, JsonPath> = BTreeMap::new();

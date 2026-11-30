@@ -30,6 +30,7 @@ fn notes_take(start: i64, length: i64) -> Clip {
 fn audio_take(start: i64, length: i64, asset: &str, offset: u64) -> Clip {
     Clip {
         content: ClipContent::Audio(AudioClipContent {
+            ara: None,
             asset: asset.to_owned(),
             source_offset: offset,
             gain_db: 0.0,

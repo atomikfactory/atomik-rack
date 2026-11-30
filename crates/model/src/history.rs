@@ -134,6 +134,8 @@ pub(crate) enum Edit {
         old: Vec<TakeGroup>,
         new: Vec<TakeGroup>,
     },
+    /// What an ARA command did to the song's edits and sessions (see [`crate::ara_cmd`]).
+    Ara(Box<crate::ara_cmd::AraChange>),
     /// The song's next clip id.
     NextClipId {
         old: u64,
@@ -550,6 +552,12 @@ impl Edit {
                     clip(&s.clip, out);
                 }
             }
+            Edit::Ara(change) => {
+                for e in change.edits.iter().flat_map(|(_, a, b)| a.iter().chain(b)) {
+                    out.insert(e.asset.clone());
+                    out.extend(e.render.iter().map(|r| r.asset.clone()));
+                }
+            }
             Edit::Compound(edits) => edits.iter().for_each(|e| e.collect_assets(out)),
             Edit::Swap(Swap::AssetName { asset, .. }) => {
                 out.insert(asset.clone());
@@ -715,6 +723,7 @@ impl Edit {
                 old: new,
                 new: old,
             },
+            Edit::Ara(change) => Edit::Ara(Box::new(change.inverse())),
             Edit::NextClipId { old, new } => Edit::NextClipId { old: new, new: old },
             Edit::TempoMap { old, new } => Edit::TempoMap { old: new, new: old },
             Edit::MeterMap { old, new } => Edit::MeterMap { old: new, new: old },
@@ -1139,6 +1148,10 @@ impl Edit {
             } => {
                 lane_mut(doc, device, *lane)?.take_groups.clone_from(new);
                 vec![SyncOp::ViewChanged]
+            }
+            Edit::Ara(change) => {
+                change.perform(&mut doc.ara);
+                vec![SyncOp::SongChanged]
             }
             Edit::NextClipId { new, .. } => {
                 doc.song_mut().next_clip_id = *new;

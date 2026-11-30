@@ -286,7 +286,12 @@ fn xfade(at: i64, ticks: u64) -> SongCommand {
 }
 
 fn regions(d: &Document) -> Vec<atomik_model::song::AudioRegion> {
-    flatten_audio(&d.doc().song.tracks[0], &d.doc().song, 48_000)
+    flatten_audio(
+        &d.doc().song.tracks[0],
+        &d.doc().song,
+        48_000,
+        &Default::default(),
+    )
 }
 
 #[test]
