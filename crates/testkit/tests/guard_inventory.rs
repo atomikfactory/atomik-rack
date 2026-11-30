@@ -49,6 +49,7 @@ const WITHOUT_GUARD: &[(&str, &str)] = &[
     ("mcp/session.rs", why::SERVER),
     ("mcp/session_tab.rs", why::SERVER),
     ("mcp/stateless.rs", why::SERVER),
+    ("render/ara_live_renders.rs", why::ENTRY),
     ("render/audio_demo.rs", why::DEMO),
     ("render/audio_editing.rs", why::ENTRY),
     ("render/audio_nan.rs", why::ENTRY),
