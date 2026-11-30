@@ -2,7 +2,11 @@
 //! component and controller classes, over the cores of `component` and `controller`, plus the
 //! factory that creates them.
 
-use crate::api::{LibraryDef, PluginDef};
+use crate::api::{AraClass, LibraryDef, PluginDef};
+use crate::ara::{
+    IMainFactory, IMainFactoryTrait, IPlugInEntryPoint, IPlugInEntryPoint2,
+    IPlugInEntryPoint2Trait, IPlugInEntryPointTrait,
+};
 use crate::component::ComponentCore;
 use crate::controller::ControllerCore;
 use crate::hooks::{self, Shared, bump, counter, set_counter, stamp};
@@ -366,6 +370,94 @@ impl IPluginBaseTrait for Both {
 impl_component!(Both);
 impl_controller!(Both);
 
+// ----- a single-component plugin that is also an ARA plugin -------------------------------------
+
+/// `Both` plus the two ARA entry point interfaces: the component of a plugin with an ARA class.
+pub(crate) struct AraBoth {
+    comp: ComponentCore,
+    ctrl: ControllerCore,
+    factory: fn() -> *const c_void,
+}
+
+impl Class for AraBoth {
+    type Interfaces = (
+        IComponent,
+        IAudioProcessor,
+        IProcessContextRequirements,
+        IEditController,
+        IMidiMapping,
+        IUnitInfo,
+        INoteExpressionController,
+        IPlugInEntryPoint,
+        IPlugInEntryPoint2,
+    );
+}
+
+impl IPluginBaseTrait for AraBoth {
+    unsafe fn initialize(&self, context: *mut FUnknown) -> tresult {
+        bump(counter::COMPONENT_INITS);
+        // SAFETY: forwarded from the host.
+        let (a, b) = unsafe { (self.comp.initialize(context), self.ctrl.initialize(context)) };
+        if a == kResultOk { b } else { a }
+    }
+
+    unsafe fn terminate(&self) -> tresult {
+        bump(counter::COMPONENT_TERMS);
+        stamp(counter::SEQ_TERMINATE_COMPONENT);
+        self.ctrl.terminate();
+        self.comp.terminate()
+    }
+}
+
+impl_component!(AraBoth);
+impl_controller!(AraBoth);
+
+impl IPlugInEntryPointTrait for AraBoth {
+    unsafe fn getFactory(&self) -> *const c_void {
+        (self.factory)()
+    }
+
+    unsafe fn bindToDocumentController(&self, controller: *mut c_void) -> *const c_void {
+        // The deprecated call: every role.
+        self.comp.ara_bind(controller, 7, 7)
+    }
+}
+
+impl IPlugInEntryPoint2Trait for AraBoth {
+    unsafe fn bindToDocumentControllerWithRoles(
+        &self,
+        controller: *mut c_void,
+        known: i32,
+        assigned: i32,
+    ) -> *const c_void {
+        self.comp.ara_bind(controller, known, assigned)
+    }
+}
+
+/// The object the factory makes for an ARA class: answers `ARA::IMainFactory`.
+pub(crate) struct AraMain {
+    factory: fn() -> *const c_void,
+}
+
+impl Class for AraMain {
+    type Interfaces = (IMainFactory,);
+}
+
+impl IMainFactoryTrait for AraMain {
+    unsafe fn getFactory(&self) -> *const c_void {
+        (self.factory)()
+    }
+}
+
+/// The ARA class of a plugin of the library, when it has one.
+fn ara_class_of(lib: &'static LibraryDef, def: &PluginDef) -> Option<&'static AraClass> {
+    lib.ara.iter().find(|a| {
+        lib.plugins
+            .get(a.plugin)
+            .is_some_and(|p| std::ptr::eq(p, def))
+    })
+}
+
 // ----- a component that is not an audio processor ---------------------------------------------
 
 pub(crate) struct NotProc {
@@ -537,22 +629,53 @@ impl Drop for Factory {
     }
 }
 
-/// One factory class: which plugin and whether it is the controller class.
-fn class_at(lib: &LibraryDef, index: i32) -> Option<(&'static PluginDef, bool)> {
+/// What a factory class is.
+#[derive(Clone, Copy)]
+enum Kind {
+    /// The audio class.
+    Audio,
+    /// The controller class of a split plugin.
+    Controller,
+    /// The ARA main factory class of the plugin.
+    Ara(&'static AraClass),
+}
+
+/// One factory class: which plugin and what kind of class. The classes of a plugin come together:
+/// the audio class, its controller class when it has one, and its ARA class when it has one.
+fn class_at(lib: &'static LibraryDef, index: i32) -> Option<(&'static PluginDef, Kind)> {
     let mut n = 0;
-    for def in lib.plugins {
+    for (i, def) in lib.plugins.iter().enumerate() {
         if n == index {
-            return Some((def, false));
+            return Some((def, Kind::Audio));
         }
         n += 1;
         if def.info.controller_cid.is_some() {
             if n == index {
-                return Some((def, true));
+                return Some((def, Kind::Controller));
+            }
+            n += 1;
+        }
+        for ara in lib.ara.iter().filter(|a| a.plugin == i) {
+            if n == index {
+                return Some((def, Kind::Ara(ara)));
             }
             n += 1;
         }
     }
     None
+}
+
+/// The class id, category and sub categories a factory class reports.
+fn class_fields(def: &PluginDef, kind: Kind) -> ([u32; 4], &'static str, &'static str) {
+    match kind {
+        Kind::Audio => (def.info.cid, "Audio Module Class", def.info.sub_categories),
+        Kind::Controller => (
+            def.info.controller_cid.unwrap_or(def.info.cid),
+            "Component Controller Class",
+            "",
+        ),
+        Kind::Ara(a) => (a.cid, "ARA Main Factory Class", ""),
+    }
 }
 
 fn tuid_of(words: [u32; 4]) -> TUID {
@@ -571,33 +694,25 @@ impl IPluginFactoryTrait for Factory {
     }
 
     unsafe fn countClasses(&self) -> i32 {
-        self.lib
+        let plugins: i32 = self
+            .lib
             .plugins
             .iter()
             .map(|d| 1 + i32::from(d.info.controller_cid.is_some()))
-            .sum()
+            .sum();
+        plugins + i32::try_from(self.lib.ara.len()).unwrap_or(0)
     }
 
     unsafe fn getClassInfo(&self, index: i32, info: *mut PClassInfo) -> tresult {
-        let Some((def, controller)) = class_at(self.lib, index) else {
+        let Some((def, kind)) = class_at(self.lib, index) else {
             return kInvalidArgument;
         };
+        let (cid, category, _) = class_fields(def, kind);
         // SAFETY: the host passes a valid struct.
         let info = unsafe { &mut *info };
-        info.cid = tuid_of(if controller {
-            def.info.controller_cid.unwrap_or(def.info.cid)
-        } else {
-            def.info.cid
-        });
+        info.cid = tuid_of(cid);
         info.cardinality = PClassInfo_::ClassCardinality_::kManyInstances as i32;
-        copy_cstr(
-            if controller {
-                "Component Controller Class"
-            } else {
-                "Audio Module Class"
-            },
-            &mut info.category,
-        );
+        copy_cstr(category, &mut info.category);
         copy_cstr(def.info.name, &mut info.name);
         kResultOk
     }
@@ -613,6 +728,18 @@ impl IPluginFactoryTrait for Factory {
         }
         // SAFETY: the host passes a 16 byte class id.
         let want: TUID = unsafe { *cid.cast::<TUID>() };
+        if let Some(ara) = self.lib.ara.iter().find(|a| tuid_of(a.cid) == want) {
+            // The ARA main factory class: an object that gives the `ARAFactory`.
+            let main = ComWrapper::new(AraMain {
+                factory: ara.factory,
+            });
+            let Some(unknown) = main.to_com_ptr::<FUnknown>() else {
+                return kInternalError;
+            };
+            let ptr = unknown.as_ptr();
+            // SAFETY: a valid object; the query adds the reference the host receives.
+            return unsafe { ((*(*ptr).vtbl).queryInterface)(ptr, iid.cast::<TUID>(), obj) };
+        }
         for def in self.lib.plugins {
             let make: Option<vst3::ComPtr<FUnknown>> = if tuid_of(def.info.cid) == want {
                 let number = NEXT_NUMBER.fetch_add(1, Ordering::Relaxed);
@@ -626,6 +753,18 @@ impl IPluginFactoryTrait for Factory {
                 } else if def.info.controller_cid.is_some() && !quirks.controller_is_component {
                     let w = ComWrapper::new(Comp { comp });
                     register(&w, shared);
+                    w.to_com_ptr::<FUnknown>()
+                } else if let Some(ara) = ara_class_of(self.lib, def) {
+                    // A single-component plugin that is also an ARA plugin: its component
+                    // answers the ARA entry point interfaces.
+                    let w = ComWrapper::new(AraBoth {
+                        comp,
+                        ctrl: ControllerCore::new(def, shared.clone()),
+                        factory: ara.factory,
+                    });
+                    if let Some(p) = w.as_com_ref::<IComponent>() {
+                        hooks::register(p.as_ptr() as usize, shared);
+                    }
                     w.to_com_ptr::<FUnknown>()
                 } else {
                     let w = ComWrapper::new(Both {
@@ -700,35 +839,18 @@ fn register_not_proc(w: &ComWrapper<NotProc>, shared: std::sync::Arc<Shared>) {
 
 impl IPluginFactory2Trait for Factory {
     unsafe fn getClassInfo2(&self, index: i32, info: *mut PClassInfo2) -> tresult {
-        let Some((def, controller)) = class_at(self.lib, index) else {
+        let Some((def, kind)) = class_at(self.lib, index) else {
             return kInvalidArgument;
         };
+        let (cid, category, sub_categories) = class_fields(def, kind);
         // SAFETY: the host passes a valid struct.
         let info = unsafe { &mut *info };
-        info.cid = tuid_of(if controller {
-            def.info.controller_cid.unwrap_or(def.info.cid)
-        } else {
-            def.info.cid
-        });
+        info.cid = tuid_of(cid);
         info.cardinality = PClassInfo_::ClassCardinality_::kManyInstances as i32;
-        copy_cstr(
-            if controller {
-                "Component Controller Class"
-            } else {
-                "Audio Module Class"
-            },
-            &mut info.category,
-        );
+        copy_cstr(category, &mut info.category);
         copy_cstr(def.info.name, &mut info.name);
         info.classFlags = 0;
-        copy_cstr(
-            if controller {
-                ""
-            } else {
-                def.info.sub_categories
-            },
-            &mut info.subCategories,
-        );
+        copy_cstr(sub_categories, &mut info.subCategories);
         copy_cstr("Atomik", &mut info.vendor);
         copy_cstr("1.0.0", &mut info.version);
         copy_cstr("VST 3.8.0", &mut info.sdkVersion);
@@ -738,35 +860,18 @@ impl IPluginFactory2Trait for Factory {
 
 impl IPluginFactory3Trait for Factory {
     unsafe fn getClassInfoUnicode(&self, index: i32, info: *mut PClassInfoW) -> tresult {
-        let Some((def, controller)) = class_at(self.lib, index) else {
+        let Some((def, kind)) = class_at(self.lib, index) else {
             return kInvalidArgument;
         };
+        let (cid, category, sub_categories) = class_fields(def, kind);
         // SAFETY: the host passes a valid struct.
         let info = unsafe { &mut *info };
-        info.cid = tuid_of(if controller {
-            def.info.controller_cid.unwrap_or(def.info.cid)
-        } else {
-            def.info.cid
-        });
+        info.cid = tuid_of(cid);
         info.cardinality = PClassInfo_::ClassCardinality_::kManyInstances as i32;
-        copy_cstr(
-            if controller {
-                "Component Controller Class"
-            } else {
-                "Audio Module Class"
-            },
-            &mut info.category,
-        );
+        copy_cstr(category, &mut info.category);
         copy_wstr(def.info.name, &mut info.name);
         info.classFlags = 0;
-        copy_cstr(
-            if controller {
-                ""
-            } else {
-                def.info.sub_categories
-            },
-            &mut info.subCategories,
-        );
+        copy_cstr(sub_categories, &mut info.subCategories);
         copy_wstr("Atomik", &mut info.vendor);
         copy_wstr("1.0.0", &mut info.version);
         copy_wstr("VST 3.8.0", &mut info.sdkVersion);

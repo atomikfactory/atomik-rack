@@ -305,6 +305,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomik-ara-api"
+version = "0.5.0-rc.3"
+
+[[package]]
 name = "atomik-audio-file"
 version = "0.5.0-rc.4"
 dependencies = [
@@ -568,6 +572,7 @@ dependencies = [
 name = "atomik-plugin-vst3"
 version = "0.5.0-rc.4"
 dependencies = [
+ "atomik-ara-api",
  "atomik-core",
  "atomik-device-sdk",
  "atomik-engine",
@@ -624,6 +629,13 @@ dependencies = [
  "proptest",
  "quick-xml 0.42.0",
  "thiserror 2.0.21",
+]
+
+[[package]]
+name = "atomik-test-ara-core"
+version = "0.5.0-rc.3"
+dependencies = [
+ "atomik-ara-api",
 ]
 
 [[package]]
@@ -698,6 +710,26 @@ version = "0.5.0-rc.4"
 name = "atomik-test-vst3"
 version = "0.5.0-rc.4"
 dependencies = [
+ "atomik-test-plugin-core",
+ "atomik-test-vst3-shell",
+]
+
+[[package]]
+name = "atomik-test-vst3-ara"
+version = "0.5.0-rc.3"
+dependencies = [
+ "atomik-ara-api",
+ "atomik-test-ara-core",
+ "atomik-test-plugin-core",
+ "atomik-test-vst3-shell",
+]
+
+[[package]]
+name = "atomik-test-vst3-ara-bad"
+version = "0.5.0-rc.3"
+dependencies = [
+ "atomik-ara-api",
+ "atomik-test-ara-core",
  "atomik-test-plugin-core",
  "atomik-test-vst3-shell",
 ]

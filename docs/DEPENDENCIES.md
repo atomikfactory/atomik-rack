@@ -189,6 +189,12 @@ duplicate warns:
 When a bump removes the cause, delete its entry in `deny.toml`. A duplicate that is not in the list is
 a new one: look at who pulls it before adding a skip.
 
+The ARA plug-in interface (`crates/ara-api`) adds no dependency and downloads nothing. It is a hand translation of the
+interface's types and function tables into Rust, written in our own words, and the size and offset of every member are
+typed into `crates/ara-api/tests/layout.rs` as data. No build step, test or script fetches, builds or reads the interface's
+own sources; a change of the interface is a change of that translation and of those tables, made by hand. The ARA test
+plugin crates under `crates/testplugins` use the `vst3` crate already pinned above and nothing else.
+
 ## Advisory ignores
 
 An advisory is ignored in `deny.toml` only with a reason and a review date (`review-by YYYY-MM-DD` in

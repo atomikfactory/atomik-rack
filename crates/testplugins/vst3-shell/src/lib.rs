@@ -19,6 +19,7 @@
 #![allow(clippy::unnecessary_cast)]
 
 mod api;
+mod ara;
 mod classes;
 mod component;
 mod controller;
@@ -26,8 +27,8 @@ mod hooks;
 mod util;
 
 pub use api::{
-    Arrangement, Dsp, Info, Io, LibraryDef, ParamSpec, Passthrough, PluginDef, Ports, Quirks,
-    Status,
+    AraClass, Arrangement, Dsp, Info, Io, LibraryDef, ParamSpec, Passthrough, PluginDef, Ports,
+    Quirks, Status, Transport,
 };
 pub use classes::make_factory;
 pub use component::{MIDI_ALL_OFF, MIDI_BEND, MIDI_MOD, MIDI_PRESSURE};

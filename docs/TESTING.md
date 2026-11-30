@@ -732,6 +732,21 @@ libraries.
   and installs it as a `.vst3` **bundle** with the layout of the running OS. The shell announces a
   latency change itself (`restartComponent(kLatencyChanged)`), like the CLAP effect asks for a
   restart, so a test must not announce it by hand.
+- **The ARA test plugin.** `crates/testplugins/ara-core` is the plug-in side of ARA, written over
+  `atomik-ara-api` as a real ARA plug-in (the factory, the whole document controller table, readers, the
+  three instance interfaces, an analysis thread, an archive) and strict about the host: it records every misuse
+  of the interface (the thread of a call, graph changes outside an edit cycle, storing inside one, binding
+  twice or after activation, regions of a playback renderer while it is active, an editor renderer given regions
+  and sequences, a struct shorter than its first version, children destroyed after their parents) as a violation
+  with its assert category and reports it through the host's assert function. `ara_core::reference` is the pure twin
+  of its edits that renders are compared with, bit for bit. Its own tests (`ara-core/tests/lifecycle.rs`, `strict.rs`)
+  drive it through its C tables with a fake host. `vst3-ara` wraps it over `vst3-shell` as two VST3 effects with an
+  ARA class beside each audio class (the second writes the older archive format) and `vst3-ara-bad` as five that
+  misbehave (aborts in restore or on a reader thread, never leaves `endEditing`, reports API generation 1.0 only,
+  returns a short table); the libraries export test hooks (`atomik_ara_violation_count`, `atomik_ara_set_analysis_delay_ms`).
+  `plugin-vst3/tests/ara_plain.rs` loads them as plain effects in the existing host and `ara_entry.rs` walks the COM
+  wiring (the class listing, `IMainFactory`, both entry points, a binding). `ara-api/tests/layout.rs` pins the size
+  and offset of every struct of the interface per architecture family.
 - **One suite, two formats.** `plugin-vst3/tests/{process,lifecycle,state,engine,leak}.rs` loop over
   `[Clap, Vst3]` with one `Kit` that maps the CLAP plain values the tests think in to each format's
   host values, so the host contract is checked against both backends through the same traits;
