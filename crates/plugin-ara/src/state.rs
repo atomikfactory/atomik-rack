@@ -12,6 +12,7 @@ use crate::access::{SourceOpener, SourceRead};
 use crate::events::{AnalysisState, AraEvent};
 use crate::graph::{ContextSpec, ModificationId, RegionId, SourceId, SourceSpec};
 use std::collections::BTreeMap;
+use std::ffi::CString;
 use std::io;
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -137,6 +138,14 @@ fn read_span(
     read.read(lo as u64, &mut inside)
 }
 
+/// An archive the plug-in is reading while it restores: the bytes the host holds, and the id the
+/// archive was stored under (the plug-in asks for it as a C string that stays valid until the
+/// archive reader is gone).
+pub(crate) struct ArchiveRead {
+    pub bytes: Vec<u8>,
+    pub id: CString,
+}
+
 /// The bytes of an archive being written.
 pub(crate) struct ArchiveBuffer {
     pub data: Vec<u8>,
@@ -185,6 +194,8 @@ pub(crate) struct HostState {
     readers: Mutex<BTreeMap<usize, Arc<ReaderEntry>>>,
     ids: Mutex<Ids>,
     events: Mutex<Events>,
+    /// The archive being restored, and the reference the plug-in reads it by.
+    archive_in: Mutex<Option<(usize, Arc<ArchiveRead>)>>,
     /// The song's tempo and meter, kept for the content readers of the host.
     context: Mutex<Option<ContextSpec>>,
 }
@@ -200,6 +211,7 @@ impl HostState {
             readers: Mutex::new(BTreeMap::new()),
             ids: Mutex::new(Ids::default()),
             events: Mutex::new(Events::default()),
+            archive_in: Mutex::new(None),
             context: Mutex::new(None),
         }
     }
@@ -317,6 +329,34 @@ impl HostState {
     // Justification: the content readers of the host (tempo entries, bar signatures) use it.
     pub fn context(&self) -> Option<ContextSpec> {
         lock(&self.context).clone()
+    }
+
+    // ----- the archive being restored -----------------------------------------------------
+
+    /// Makes `bytes`, stored under `id`, readable by the plug-in; returns the reference it reads
+    /// them by. One archive at a time: the restore that made it ends it.
+    pub fn begin_archive_read(&self, bytes: Vec<u8>, id: &str) -> Result<usize, String> {
+        let id = CString::new(id).map_err(|_| "the archive id has a NUL in it".to_string())?;
+        let mut slot = lock(&self.archive_in);
+        if slot.is_some() {
+            return Err("an archive is already being read".to_string());
+        }
+        let token = self.token();
+        *slot = Some((token, Arc::new(ArchiveRead { bytes, id })));
+        Ok(token)
+    }
+
+    /// The archive behind a reference, while it is being restored.
+    pub fn archive_in(&self, token: usize) -> Option<Arc<ArchiveRead>> {
+        match &*lock(&self.archive_in) {
+            Some((t, a)) if *t == token => Some(Arc::clone(a)),
+            _ => None,
+        }
+    }
+
+    /// The restore is over: the plug-in may read the archive no more.
+    pub fn end_archive_read(&self) {
+        *lock(&self.archive_in) = None;
     }
 
     // ----- events -------------------------------------------------------------------------------

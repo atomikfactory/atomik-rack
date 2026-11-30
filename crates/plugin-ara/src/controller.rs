@@ -24,8 +24,10 @@
 //!   switch the survivors on again.
 //! * [`DocumentController::poll`] calls `notifyModelUpdates` and returns what the plug-in told
 //!   the host meanwhile.
-//! * [`DocumentController::store`] stores the whole document into bytes. Restoring, the archive
-//!   id check, the musical context content and the render helper are not part of this layer.
+//! * [`DocumentController::store`] stores the whole document into bytes, and
+//!   [`DocumentController::restore`] makes the graph and restores the plug-in's state from such
+//!   bytes in one edit cycle, after checking the archive id against the plug-in's own and its
+//!   list of older ones.
 //! * [`DocumentController::destroy`] (or dropping the controller) switches access off, destroys
 //!   the graph in one edit cycle and the plug-in's controller, and forgets the registration.
 //!   Dropping a controller while an instance is bound deliberately leaks it: destroying the
@@ -37,12 +39,12 @@ use crate::graph::{
     GraphOp, GraphSpec, ModificationId, RegionId, SequenceId, SourceId, apply_op, apply_ops,
     plan_teardown,
 };
-use crate::host::{AraHost, DocumentConfig};
+use crate::host::{AraHost, DocumentConfig, asserts_mark, asserts_since};
 use crate::props::{
     ContextProps, DocumentProps, ModificationProps, RegionProps, SequenceProps, SourceProps,
     context_host_ref,
 };
-use crate::state::{ArchiveBuffer, HostState};
+use crate::state::{ArchiveBuffer, HostState, MAX_ARCHIVE_BYTES};
 use crate::tables;
 use atomik_ara_api::*;
 use atomik_plugin_host::{AraDocumentId, forget_ara_controller, register_ara_controller};
@@ -119,6 +121,8 @@ struct Fns {
     )),
     destroy_sequence: ara_fn!((ARADocumentControllerRef, ARARegionSequenceRef)),
     store: ara_fn!((ARADocumentControllerRef, ARAArchiveWriterHostRef, *const ARAStoreObjectsFilter) -> ARABool),
+    /// Optional: after the part of the table the host requires.
+    restore: ara_fn!((ARADocumentControllerRef, ARAArchiveReaderHostRef, *const ARARestoreObjectsFilter) -> ARABool),
     /// Optional: after the part of the table the host requires.
     preserving: ara_fn!((ARADocumentControllerRef, ARAAudioModificationRef) -> ARABool),
 }
@@ -327,6 +331,7 @@ impl DocumentController {
             update_sequence: load!(table, size, updateRegionSequenceProperties),
             destroy_sequence: load!(table, size, destroyRegionSequence),
             store: load!(table, size, storeObjectsToArchive),
+            restore: load!(table, size, restoreObjectsFromArchive),
             preserving: load!(table, size, isAudioModificationPreservingAudioSourceSignal),
         };
         let missing = [
@@ -538,12 +543,82 @@ impl DocumentController {
             return Ok(ApplyOutcome::default());
         }
         let access_off = self.switch_off_where_needed(ops)?;
-        self.cycle(ops)?;
+        self.cycle(ops, None)?;
         let access_off = access_off
             .into_iter()
             .filter(|s| self.graph.sources.get(s).is_some_and(|g| !g.dormant))
             .collect();
         Ok(ApplyOutcome { access_off })
+    }
+
+    /// Sends `ops` as one edit cycle and restores the plug-in's state from `archive` inside it: the
+    /// graph is made first (the archive holds states by persistent id, and only objects the
+    /// graph has get theirs), then `restoreObjectsFromArchive` with no filter, then the cycle
+    /// ends. `archive_id` is the id the archive was stored under; the plug-in must have it as its
+    /// own archive id or among the older ones it lists, or nothing is sent. The plug-in reports
+    /// no change after a restore, so the caller decides what to render again from its own
+    /// records; sample access is switched on afterwards (outside the cycle), as after `apply`.
+    ///
+    /// A restore that fails (the plug-in answers false: a damaged archive) fails the document,
+    /// like any failure inside an edit cycle; the text carries what the plug-in reported to the
+    /// assert function meanwhile.
+    ///
+    /// # Errors
+    /// [`AraError::ArchiveId`] for an id the plug-in does not read, [`AraError::Graph`] for a list
+    /// the interface would refuse, [`AraError::Unsupported`] when the plug-in has no restore,
+    /// [`AraError::Invalid`] for an archive past its bound, [`AraError::Plugin`] when the plug-in
+    /// fails a call or the restore, [`AraError::Failed`] after an earlier failure.
+    pub fn restore(
+        &mut self,
+        ops: &[GraphOp],
+        archive: &[u8],
+        archive_id: &str,
+    ) -> Result<ApplyOutcome, AraError> {
+        self.usable()?;
+        if self.fns.restore.is_none() {
+            return Err(AraError::Unsupported("restoreObjectsFromArchive"));
+        }
+        if !self.host.accepts_archive_id(archive_id) {
+            return Err(AraError::ArchiveId(archive_id.to_string()));
+        }
+        if archive.len() > MAX_ARCHIVE_BYTES {
+            return Err(AraError::Invalid(format!(
+                "an archive of {} bytes is past the bound of {MAX_ARCHIVE_BYTES}",
+                archive.len()
+            )));
+        }
+        apply_ops(&self.graph, ops)?;
+        let access_off = self.switch_off_where_needed(ops)?;
+        self.cycle(ops, Some((archive.to_vec(), archive_id)))?;
+        let access_off = access_off
+            .into_iter()
+            .filter(|s| self.graph.sources.get(s).is_some_and(|g| !g.dormant))
+            .collect();
+        Ok(ApplyOutcome { access_off })
+    }
+
+    /// `restoreObjectsFromArchive` with no filter, inside the cycle the caller opened.
+    fn restore_step(&mut self, bytes: Vec<u8>, id: &str) -> Result<(), String> {
+        let token = self.state.begin_archive_read(bytes, id)?;
+        let mark = asserts_mark();
+        let reader = ARAArchiveReaderHostRef(token as *mut c_void);
+        let answer = call!(self, restore(reader, std::ptr::null()));
+        self.state.end_archive_read();
+        match answer {
+            Ok(ok) if ok != kARAFalse => Ok(()),
+            Ok(_) => {
+                let words = asserts_since(mark);
+                if words.is_empty() {
+                    Err("restoreObjectsFromArchive failed".to_string())
+                } else {
+                    Err(format!(
+                        "restoreObjectsFromArchive failed: {}",
+                        words.join("; ")
+                    ))
+                }
+            }
+            Err(text) => Err(text),
+        }
     }
 
     /// Switches sample access off for the sources the edits destroy, deactivate or change in
@@ -577,8 +652,9 @@ impl DocumentController {
         Ok(off)
     }
 
-    /// One edit cycle: begin, the edits, end, then the model update the plug-in may report in.
-    fn cycle(&mut self, ops: &[GraphOp]) -> Result<(), AraError> {
+    /// One edit cycle: begin, the edits, the restore from an archive when there is one, end, then
+    /// the model update the plug-in may report in.
+    fn cycle(&mut self, ops: &[GraphOp], archive: Option<(Vec<u8>, &str)>) -> Result<(), AraError> {
         let begin = call!(self, begin_editing());
         if let Err(text) = begin {
             return self.fail(text);
@@ -590,6 +666,9 @@ impl DocumentController {
                 result = Err(format!("edit {index}: {text}"));
                 break;
             }
+        }
+        if let (Ok(()), Some((bytes, id))) = (&result, archive) {
+            result = self.restore_step(bytes, id);
         }
         let end = call!(self, end_editing());
         self.notify();
@@ -1029,7 +1108,7 @@ impl DocumentController {
         if self.failed.is_none() {
             let teardown = plan_teardown(&self.graph);
             if !teardown.is_empty() {
-                outcome = self.cycle(&teardown);
+                outcome = self.cycle(&teardown, None);
             }
         }
         let _ = call!(self, destroy());

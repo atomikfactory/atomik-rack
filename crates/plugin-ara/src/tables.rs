@@ -190,25 +190,78 @@ pub(crate) static AUDIO: ARAAudioAccessControllerInterface = ARAAudioAccessContr
 
 // ----- archiving ---------------------------------------------------------------------------------------
 
-// SAFETY: the host function the plug-in calls for the size of an archive it reads; this host
-// reads none yet.
+// SAFETY: the host function the plug-in calls for the size of the archive it restores from; the
+// reader reference is the one the restore passed, valid for the duration of that call.
 unsafe extern "C" fn archive_size(
-    _controller: ARAArchivingControllerHostRef,
-    _reader: ARAArchiveReaderHostRef,
+    controller: ARAArchivingControllerHostRef,
+    reader: ARAArchiveReaderHostRef,
 ) -> ARASize {
-    0
+    guarded(controller.0, 0, "getArchiveSize", |st| {
+        match st.archive_in(reader.0 as usize) {
+            Some(archive) => archive.bytes.len(),
+            None => {
+                st.log("getArchiveSize: not an archive being restored");
+                0
+            }
+        }
+    })
 }
 
-// SAFETY: the host function the plug-in calls to read archive bytes; this host reads none yet, so
-// the read fails and writes nothing.
+// SAFETY: the host function the plug-in calls to read archive bytes; `buffer` has room for
+// `length` bytes. A request outside the archive fails and writes nothing.
 unsafe extern "C" fn archive_read(
-    _controller: ARAArchivingControllerHostRef,
-    _reader: ARAArchiveReaderHostRef,
-    _position: ARASize,
-    _length: ARASize,
-    _buffer: *mut ARAByte,
+    controller: ARAArchivingControllerHostRef,
+    reader: ARAArchiveReaderHostRef,
+    position: ARASize,
+    length: ARASize,
+    buffer: *mut ARAByte,
 ) -> ARABool {
-    kARAFalse
+    guarded(controller.0, kARAFalse, "readBytesFromArchive", |st| {
+        if std::thread::current().id() != st.model_thread {
+            st.log("readBytesFromArchive was called from a thread other than the model thread");
+            return kARAFalse;
+        }
+        let Some(archive) = st.archive_in(reader.0 as usize) else {
+            st.log("readBytesFromArchive: not an archive being restored");
+            return kARAFalse;
+        };
+        let Some(end) = position.checked_add(length) else {
+            return kARAFalse;
+        };
+        let Some(from) = archive.bytes.get(position..end) else {
+            return kARAFalse;
+        };
+        if length == 0 {
+            return kARATrue;
+        }
+        if buffer.is_null() {
+            return kARAFalse;
+        }
+        // SAFETY: the plug-in passes room for `length` bytes, and `from` is exactly that long.
+        unsafe { std::ptr::copy_nonoverlapping(from.as_ptr(), buffer, length) };
+        kARATrue
+    })
+}
+
+// SAFETY: the host function the plug-in calls for the archive id stored with the archive it
+// restores from; the string lives as long as the restore.
+unsafe extern "C" fn archive_id(
+    controller: ARAArchivingControllerHostRef,
+    reader: ARAArchiveReaderHostRef,
+) -> ARAPersistentID {
+    guarded(
+        controller.0,
+        std::ptr::null(),
+        "getDocumentArchiveID",
+        |st| match st.archive_in(reader.0 as usize) {
+            // The string belongs to the archive, which the state keeps until the restore ends.
+            Some(archive) => archive.id.as_ptr(),
+            None => {
+                st.log("getDocumentArchiveID: not an archive being restored");
+                std::ptr::null()
+            }
+        },
+    )
 }
 
 // SAFETY: the host function the plug-in calls to write archive bytes; the writer reference is
@@ -253,15 +306,17 @@ unsafe extern "C" fn archiving_progress(controller: ARAArchivingControllerHostRe
 unsafe extern "C" fn unarchiving_progress(_controller: ARAArchivingControllerHostRef, _value: f32) {
 }
 
-/// The archiving table: the plug-in may write an archive; reading one comes later.
+/// The archiving table: the plug-in may write an archive while it stores and read one, with the
+/// id it was stored under, while it restores. The id function belongs to API generation 2.0
+/// final, which every host this core talks to speaks.
 pub(crate) static ARCHIVING: ARAArchivingControllerInterface = ARAArchivingControllerInterface {
-    structSize: kARAArchivingControllerInterfaceMinSize,
+    structSize: implemented_struct_size!(ARAArchivingControllerInterface, getDocumentArchiveID),
     getArchiveSize: Some(archive_size),
     readBytesFromArchive: Some(archive_read),
     writeBytesToArchive: Some(archive_write),
     notifyDocumentArchivingProgress: Some(archiving_progress),
     notifyDocumentUnarchivingProgress: Some(unarchiving_progress),
-    getDocumentArchiveID: None,
+    getDocumentArchiveID: Some(archive_id),
 };
 
 // ----- model updates ---------------------------------------------------------------------------------
@@ -613,6 +668,83 @@ mod tests {
                 .iter()
                 .any(|e| matches!(e, AraEvent::ReadErrors { count: 1, .. }))
         );
+    }
+
+    #[test]
+    fn the_archive_being_restored_is_read_by_size_range_and_id_until_the_restore_ends() {
+        let (state, _) = rig(Arc::new(MemoryOpener::new()));
+        let h = host_ref(&state);
+        let c = ARAArchivingControllerHostRef(h);
+        let bytes: Vec<u8> = (0..100u8).collect();
+        let token = state.begin_archive_read(bytes.clone(), "kind.2").unwrap();
+        assert!(
+            state.begin_archive_read(vec![], "again").is_err(),
+            "one archive at a time"
+        );
+        let reader = ARAArchiveReaderHostRef(token as *mut c_void);
+        // SAFETY: the host reference is the state's address, alive for the test; the buffers hold
+        // what each call says.
+        unsafe {
+            assert_eq!(archive_size(c, reader), 100);
+            let mut out = [0u8; 10];
+            assert_eq!(archive_read(c, reader, 90, 10, out.as_mut_ptr()), kARATrue);
+            assert_eq!(out.to_vec(), bytes[90..].to_vec());
+            assert_eq!(
+                archive_read(c, reader, 0, 0, std::ptr::null_mut()),
+                kARATrue
+            );
+            // Past the end, an overflowing range, a missing buffer: refused, nothing written.
+            let mut keep = [7u8; 4];
+            assert_eq!(archive_read(c, reader, 98, 4, keep.as_mut_ptr()), kARAFalse);
+            assert_eq!(
+                archive_read(c, reader, usize::MAX, 2, keep.as_mut_ptr()),
+                kARAFalse
+            );
+            assert_eq!(
+                archive_read(c, reader, 0, 4, std::ptr::null_mut()),
+                kARAFalse
+            );
+            assert_eq!(keep, [7; 4]);
+            let id = archive_id(c, reader);
+            assert_eq!(std::ffi::CStr::from_ptr(id).to_str().unwrap(), "kind.2");
+        }
+        // From another thread a read is refused.
+        let addr = h as usize;
+        let reader_value = token;
+        let refused = std::thread::spawn(move || {
+            let mut out = [0u8; 4];
+            // SAFETY: the state outlives the joined thread; the buffer holds four bytes.
+            unsafe {
+                archive_read(
+                    ARAArchivingControllerHostRef(addr as *mut c_void),
+                    ARAArchiveReaderHostRef(reader_value as *mut c_void),
+                    0,
+                    4,
+                    out.as_mut_ptr(),
+                )
+            }
+        })
+        .join()
+        .unwrap();
+        assert_eq!(refused, kARAFalse);
+        // Once the restore ends the reader is gone: size 0, reads and id refused, each noted.
+        state.take_events();
+        state.end_archive_read();
+        // SAFETY: as above.
+        unsafe {
+            assert_eq!(archive_size(c, reader), 0);
+            let mut out = [0u8; 4];
+            assert_eq!(archive_read(c, reader, 0, 4, out.as_mut_ptr()), kARAFalse);
+            assert!(archive_id(c, reader).is_null());
+        }
+        let notes = state
+            .take_events()
+            .into_iter()
+            .filter(
+                |e| matches!(e, AraEvent::Log(t) if t.contains("not an archive being restored")),
+            )
+            .count();
+        assert_eq!(notes, 3);
     }
 
     #[test]
