@@ -575,7 +575,7 @@ impl Drop for RecDoneGuard {
 }
 
 /// Sends a message when dropped (the completion of a worker, panic or not).
-struct DoneGuard(Sender<Msg>, Option<Msg>);
+pub(crate) struct DoneGuard(pub(crate) Sender<Msg>, pub(crate) Option<Msg>);
 
 impl Drop for DoneGuard {
     fn drop(&mut self) {

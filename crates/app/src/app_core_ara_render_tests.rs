@@ -2,6 +2,8 @@
 //! immutability of what the song holds, the memory budget, and the song and warp jobs that follow
 //! a patch.
 
+#![allow(clippy::single_range_in_vec_init)]
+
 use super::*;
 use crate::import_warp::WarpImports;
 use crate::sink::{RecordingSink, SinkCall};
@@ -136,7 +138,8 @@ fn only_dirty_buffers_play_and_a_saved_one_plays_through_the_model_rule() {
     s.mark_saved(id(1));
     assert!(s.live().is_empty());
     assert!(s.dirty().is_empty());
-    assert!(s.valid(id(1)).len() == 2, "the coverage stays");
+    // What was not saved (the part after the first gap) is let go of with its coverage.
+    assert_eq!(s.valid(id(1)), &[0..100], "only what was saved stays valid");
 }
 
 #[test]

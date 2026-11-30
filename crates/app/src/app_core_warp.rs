@@ -221,7 +221,8 @@ impl<S: EngineSink> AppCore<S> {
     /// repetition.
     pub fn calculating_clips(&self) -> Vec<ClipId> {
         let work = &self.audio.warp_work;
-        if work.busy() == 0 {
+        let ara = self.ara_calculating();
+        if work.busy() == 0 && ara.is_empty() {
             return Vec::new();
         }
         let doc = self.doc();
@@ -238,10 +239,12 @@ impl<S: EngineSink> AppCore<S> {
                     let ClipContent::Audio(a) = &clip.content else {
                         continue;
                     };
+                    // An ARA clip whose edit is being rendered shows it too.
+                    let rendering = a.ara.is_some_and(|e| ara.contains(&e));
                     let length = clip.loop_length.map_or(clip.length, |n| n.min(clip.length));
                     let played = doc.playing_source(clip, a).played(a);
                     let job = warp_job(&doc.song, doc.sample_rate, clip.start, length, &played);
-                    if job.is_some_and(|j| pending(j.key())) {
+                    if rendering || job.is_some_and(|j| pending(j.key())) {
                         out.push(clip.id);
                     }
                 }

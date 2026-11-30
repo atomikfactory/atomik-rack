@@ -1603,3 +1603,6 @@ fn a_slow_analysis_does_not_hold_the_frames_or_a_save_up() {
     );
     assert!(core.doc().ara.session(&plugin).unwrap().archive.is_some());
 }
+
+#[path = "app_core_ara_jobs_tests.rs"]
+mod jobs;

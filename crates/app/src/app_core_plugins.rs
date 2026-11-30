@@ -1649,7 +1649,7 @@ impl<S: EngineSink> AppCore<S> {
         self.feed_plugin_views();
     }
 
-    fn plugins_poll_events(&mut self) {
+    pub(super) fn plugins_poll_events(&mut self) {
         let events = self.plugins.host.poll();
         // Before the events: a destroyed instance still has its key until its Destroyed event.
         self.plugin_stalls();
@@ -2820,12 +2820,7 @@ impl<S: EngineSink> AppCore<S> {
         self.plugins_capture_all();
         // The ARA sessions hand over their archives the same way; a plugin that did not is named
         // in the same notice.
-        let ara_text = {
-            let late = self.ara_capture_for_save();
-            let stored = late.iter().all(|(_, held)| *held);
-            let names: Vec<String> = late.into_iter().map(|(name, _)| name).collect();
-            (!names.is_empty()).then(|| super::ara_core::ara_not_handed_notice(&names, stored))
-        };
+        let ara_text = self.ara_save_notice();
         let keys = std::mem::take(&mut self.plugins.not_handed);
         let large = std::mem::take(&mut self.plugins.too_large_hit);
         if keys.is_empty() && large.is_empty() {

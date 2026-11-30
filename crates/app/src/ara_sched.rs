@@ -238,6 +238,12 @@ impl Scheduler {
     }
 }
 
+/// Whether `view` still needs something rendered: a clip reads frames the buffer does not hold
+/// at the edit's generation. An edit that never changed the sound needs nothing.
+pub fn pending(view: &EditView) -> bool {
+    view.generation > 0 && !need(view, &[]).is_empty()
+}
+
 /// The stretches `view` still needs, one per clip and gap, widened to whole blocks inside the
 /// clip's span, without what `running` already renders.
 fn need(view: &EditView, running: &[Range<u64>]) -> Vec<(ClipId, Range<u64>)> {

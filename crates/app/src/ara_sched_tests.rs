@@ -1,5 +1,7 @@
 //! The render scheduler (see `ara_sched.rs`), with the time moved by hand.
 
+#![allow(clippy::single_range_in_vec_init)]
+
 use super::*;
 
 fn edit(id: u64) -> AraEditId {
