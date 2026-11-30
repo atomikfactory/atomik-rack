@@ -29,6 +29,9 @@ const ALLOWED_DIRS: &[&str] = &[
     // The ARA interface: the `unsafe extern "C" fn` types of its function tables (no unsafe block
     // in the library; the layout test reads packed structs through raw pointers).
     "crates/ara-api/",
+    // The host side of ARA: the host's interface tables and its calls through the plug-in's function
+    // tables.
+    "crates/plugin-ara/",
     // The ARA test plugin and its VST3 libraries: the plug-in side of a C interface.
     "crates/testplugins/ara-core/",
     "crates/testplugins/vst3-ara/",
