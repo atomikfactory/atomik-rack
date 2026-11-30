@@ -1351,8 +1351,8 @@ fn list_plugins_def() -> Value {
     definition(
         "list_plugins",
         "The third-party plugins the app has scanned (read from its scan cache, plugins.json in \
-the app's config folder): type id, name, vendor, format, file, and the blacklist. Scan with the \
-app first; this tool never loads a plugin.",
+the app's config folder): type id, name, vendor, format, file, whether it has an ARA side, and the \
+blacklist. Scan with the app first; this tool never loads a plugin.",
         &[(
             "cache",
             "string",
@@ -1378,6 +1378,7 @@ fn list_plugins(server: &mut Server, args: &Args) -> Result<ToolOutput, String> 
                 "file": file.path.to_string_lossy(),
                 "params": p.layout.params.len(),
                 "unsupported": p.unsupported,
+                "ara": p.ara.is_some(),
             }));
         }
     }

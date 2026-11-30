@@ -214,6 +214,21 @@
     "text": "When it is on, selecting a track no longer arms it. Arm tracks yourself with their R buttons.",
     "more": "The main window"
   },
+  "arrangement.chip_calc": {
+    "title": "Calculating",
+    "text": "The sound of this clip is being calculated: an ARA plugin's render, or a warp. The clip plays an interim sound until it is done.",
+    "more": "The main window"
+  },
+  "arrangement.chip_ara": {
+    "title": "ARA clip",
+    "text": "This clip is edited by an ARA plugin. The plugin reads the clip's audio and its edits replace the sound. The render is saved in the project, so the clip plays without the plugin.",
+    "more": "ARA plugins"
+  },
+  "arrangement.chip_ara_state": {
+    "title": "ARA plugin state",
+    "text": "The chip says what is wrong: OUT OF DATE (the clip plays an earlier render), MISSING (the plugin is not installed or is turned off), FAILED or CRASHED (Reload ARA Plugin starts it again) or NOT RESPONDING. The clip keeps playing its saved render.",
+    "more": "ARA plugins"
+  },
   "arrangement.snap": {
     "title": "Snap grid",
     "text": "The grid that clips and points snap to while you draw and move them. Click to step to the next value, or drag or scroll to choose.",
@@ -1525,6 +1540,11 @@
   "modal.plugin_settings.enable": {
     "title": "Third-party plugins",
     "text": "Turns third-party plugins on or off. When off, no plugin is scanned or loaded.",
+    "more": "Plugins"
+  },
+  "modal.plugin_settings.ara_transport": {
+    "title": "ARA plugins may control the transport",
+    "text": "A plugin that edits audio with ARA can ask Atomik to start, stop and move the playhead and to set the loop, as its own transport buttons do. Turn this off to keep the transport yours.",
     "more": "Plugins"
   },
   "modal.plugin_settings.editors": {

@@ -897,6 +897,7 @@ fn entry_infos(catalog: &PluginCatalog, user: &PluginsUser) -> Vec<PluginEntryIn
                     favourite: user.is_favourite(&id),
                     tags: user.tags_of(&id).to_vec(),
                 },
+                ara: e.ara.is_some(),
             }
         })
         .collect()
@@ -3964,6 +3965,7 @@ impl<S: EngineSink> AppCore<S> {
                 atomik_plugin_host::EditorHome::InApp => PluginEditorHome::InApp,
             },
             docking_available: self.plugin_docking_available(),
+            ara_transport: self.ara_transport_enabled(),
         }
     }
 
@@ -4010,6 +4012,7 @@ impl<S: EngineSink> AppCore<S> {
                 // Plugins loaded from now on follow it; running ones keep their process.
                 self.apply_process_grouping();
             }
+            PluginSettingsAction::SetAraTransport(on) => self.set_ara_transport_enabled(*on),
             PluginSettingsAction::SetEditorHome(home) => self.set_editor_home(match home {
                 PluginEditorHome::OwnWindow => atomik_plugin_host::EditorHome::OwnWindow,
                 PluginEditorHome::InApp => atomik_plugin_host::EditorHome::InApp,
@@ -4253,6 +4256,20 @@ impl<S: EngineSink> AppCore<S> {
         }
     }
 
+    /// Shows the notice of a save that waits for ARA renders, or takes it away (`None`); nothing
+    /// changes, and nothing is repainted, when it already says the same.
+    pub(super) fn ara_wait_banner(&mut self, kind: Option<BannerKind>) {
+        match kind {
+            Some(kind) if self.plugins.banner.as_ref() != Some(&kind) => {
+                self.plugins.show_banner(kind);
+            }
+            None if matches!(self.plugins.banner, Some(BannerKind::RendersPending { .. })) => {
+                self.plugins.hide_banner();
+            }
+            _ => {}
+        }
+    }
+
     /// The banner to show now, once per change (`Some(None)` hides it).
     pub fn take_plugin_banner_change(&mut self) -> Option<Option<BannerKind>> {
         std::mem::take(&mut self.plugins.banner_changed).then(|| self.plugins.banner.clone())
@@ -4289,6 +4306,10 @@ impl<S: EngineSink> AppCore<S> {
             }
             // The internal-error notice belongs to the shell: it saves, and hides its own strip.
             PluginBannerAction::SaveProject | PluginBannerAction::DismissError => {}
+            // The save that waits for ARA renders stops waiting.
+            PluginBannerAction::SaveNow => self
+                .ara_skip_render_wait()
+                .store(true, std::sync::atomic::Ordering::Relaxed),
         }
     }
 

@@ -276,8 +276,9 @@ impl<S: EngineSink> AppCore<S> {
     // ------------------------------------------------------------------ opening and closing
 
     /// Opens the plugin's editor for an edit, or for the edit a clip points at (the clip is
-    /// selected there); asking again raises the window. False, with the reason told to the user,
-    /// when there is nothing to open: the clip has no edit or the session is not ready.
+    /// selected there); asking again raises the window. A plugin that is still starting opens it
+    /// when it is ready. False, with the reason told to the user, when there is nothing to open:
+    /// the clip has no edit or the plugin is not running.
     pub fn ara_open_editor(&mut self, target: AraEditorTarget) -> bool {
         let edit = match target {
             AraEditorTarget::Edit(id) => Some(id),
@@ -297,7 +298,12 @@ impl<S: EngineSink> AppCore<S> {
             return false;
         };
         let state = self.ara_session_state(&plugin);
-        if state != Some(AraSessionState::Ready) {
+        // A plugin that is still starting opens its editor as soon as it is ready.
+        let waiting = matches!(
+            state,
+            Some(AraSessionState::Starting | AraSessionState::Restoring)
+        );
+        if state != Some(AraSessionState::Ready) && !waiting {
             let name = self.ara_name(&plugin);
             let why = match state {
                 Some(AraSessionState::Failed(why) | AraSessionState::Crashed(why)) => {

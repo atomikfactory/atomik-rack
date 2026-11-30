@@ -32,6 +32,16 @@ pub fn format_badge(format: PluginFormat) -> &'static str {
     }
 }
 
+/// The badge of a format with the ARA mark after it for a plugin that has an ARA side
+/// (`VST3 ARA`): what the plugin lists show where they show a format.
+pub fn badge_with_ara(format: PluginFormat, ara: bool) -> String {
+    if ara {
+        format!("{} ARA", format_badge(format))
+    } else {
+        format_badge(format).to_owned()
+    }
+}
+
 /// Whether a plugin can be used (mirror of the host's `PluginStatus`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum PluginEntryStatus {
@@ -117,6 +127,8 @@ pub struct PluginEntryInfo {
     pub layout: std::sync::Arc<PluginLayout>,
     /// The user's star and tags.
     pub marks: PluginMarks,
+    /// The plugin has an ARA side: its clips can be edited from the audio clip menus.
+    pub ara: bool,
 }
 
 impl PluginEntryInfo {
@@ -134,7 +146,8 @@ impl PluginEntryInfo {
         }
     }
 
-    /// Case-insensitive match on name, vendor, format badge (`clap`, `vst3`) and tags; an empty
+    /// Case-insensitive match on name, vendor, format badge (`clap`, `vst3`), `ara` for a plugin
+    /// with an ARA side, and tags; an empty
     /// query matches everything. A query that starts with `#` is a tag filter: it matches the
     /// plugins that have a tag starting with the rest.
     pub fn matches(&self, query: &str) -> bool {
@@ -146,6 +159,7 @@ impl PluginEntryInfo {
             || self.name.to_lowercase().contains(&q)
             || self.vendor.to_lowercase().contains(&q)
             || format_badge(self.plugin.format).to_lowercase().contains(&q)
+            || (self.ara && q == "ara")
             || self
                 .marks
                 .tags
@@ -263,6 +277,8 @@ pub struct PluginSettingsData {
     pub editor_home: PluginEditorHome,
     /// Editors can be shown inside the app window here (Windows and X11, not macOS or Wayland).
     pub docking_available: bool,
+    /// An ARA plugin may start, stop and move the transport.
+    pub ara_transport: bool,
 }
 
 impl Default for PluginSettingsData {
@@ -282,6 +298,7 @@ impl Default for PluginSettingsData {
             process: PluginProcessMode::default(),
             editor_home: PluginEditorHome::default(),
             docking_available: true,
+            ara_transport: true,
         }
     }
 }
@@ -316,6 +333,8 @@ pub enum PluginSettingsAction {
     /// Choose where sandboxed plugin editors open (the choice is kept where the editors cannot
     /// be docked, and has no effect there).
     SetEditorHome(PluginEditorHome),
+    /// Let ARA plugins control the transport, or not.
+    SetAraTransport(bool),
     /// Disable or enable one plugin (type id).
     SetPluginDisabled {
         /// The type id (`clap.<id>`).
@@ -415,6 +434,8 @@ pub enum PluginBannerAction {
     SaveProject,
     /// After a contained internal error: DISMISS the notice.
     DismissError,
+    /// While a save waits for ARA renders: SAVE NOW, with the renders as they are.
+    SaveNow,
 }
 
 /// One preset of a plugin as the parameter pane lists it.

@@ -199,6 +199,12 @@ pub const LOOP_MOVE_ARGS: &[&str] = &["bar:-1", "bar:+1", "length:-1", "length:+
 pub const LOCATOR_ARGS: &[&str] = &["left", "right"];
 /// The values of `file.open_recent`: the place in the recent list, 0 the newest song.
 pub const RECENT_ARGS: &[&str] = &["0", "1", "2", "3", "4", "5", "6", "7"];
+/// The values of `sequencer.ara_edit`: the place of the plugin in the list the Edit with ARA
+/// Plugin menu shows (the installed ARA plugins sorted by name), 0 the first.
+pub const ARA_EDIT_ARGS: &[&str] = &[
+    "0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16",
+    "17", "18", "19", "20", "21", "22", "23", "24", "25", "26", "27", "28", "29", "30", "31",
+];
 /// The values of `file.new_template`: the place in the list of the template folder, 0 the first.
 pub const TEMPLATE_ARGS: &[&str] = &[
     "0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15",
@@ -2421,6 +2427,55 @@ const COMMANDS: &[CommandDef] = &[
         C::Sequencer,
     )
     .arg(ADD_TRANSITION_ARGS)
+    .menu()
+    .decline(),
+    cmd(
+        "sequencer.ara_edit",
+        "Edit with ARA Plugin",
+        G::Sequencer,
+        C::Sequencer,
+    )
+    .arg(ARA_EDIT_ARGS)
+    .menu()
+    .decline(),
+    cmd(
+        "sequencer.ara_make_unique",
+        "Make ARA Edit Unique",
+        G::Sequencer,
+        C::Sequencer,
+    )
+    .menu()
+    .decline(),
+    cmd(
+        "sequencer.ara_open",
+        "Open ARA Editor",
+        G::Sequencer,
+        C::Sequencer,
+    )
+    .menu()
+    .decline(),
+    cmd(
+        "sequencer.ara_reload",
+        "Reload ARA Plugin",
+        G::Sequencer,
+        C::Sequencer,
+    )
+    .menu()
+    .decline(),
+    cmd(
+        "sequencer.ara_remove",
+        "Detach ARA Edit (Restore the Original)",
+        G::Sequencer,
+        C::Sequencer,
+    )
+    .menu()
+    .decline(),
+    cmd(
+        "sequencer.ara_remove_keep",
+        "Detach ARA Edit (Keep the Sound)",
+        G::Sequencer,
+        C::Sequencer,
+    )
     .menu()
     .decline(),
     cmd(

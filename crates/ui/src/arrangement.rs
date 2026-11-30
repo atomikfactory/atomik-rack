@@ -57,6 +57,7 @@ use std::sync::Arc;
 use vello::kurbo::{Affine, BezPath, Circle, Point, Rect, RoundedRect, Stroke};
 use vello::peniko::Color;
 
+mod ara_chips;
 mod audio_edit;
 mod crossfade_drag;
 mod draw_series;
@@ -91,6 +92,8 @@ mod tempo;
 mod track_move;
 mod video_row;
 
+pub use crate::wave_paint::PlayedWave;
+pub use ara_chips::{AraClipState, AraMark};
 pub use audio_edit::AudioMenu;
 pub use energy_lane::ENERGY_LANE_HEIGHT;
 pub use ghost::TakeGhost;
@@ -135,8 +138,6 @@ const CLIP_HEADER: f64 = 12.0;
 /// A clip rectangle shorter than this (a track under 32 px) has no header: a note clip is drawn
 /// as stacked bars over its whole height, and the mute button is left out.
 const STACKED_BELOW: f64 = 26.0;
-/// Width of the CALC chip in a clip header.
-const CALC_CHIP_WIDTH: f64 = 26.0;
 /// Side of the mute button at the right end of a clip header.
 const MUTE_BUTTON: f64 = 10.0;
 /// Space the fade-out handle of an audio clip takes at the right end of the header.
@@ -968,6 +969,12 @@ pub struct ArrangementView {
     /// The warped audio clips whose finished buffer is still rendering (fed by the app): their
     /// header shows the CALC chip.
     calculating: BTreeSet<ClipId>,
+    /// The audio clips an ARA plugin edits and where the plugin is (fed by the app): their
+    /// header shows the ARA marker and the state chip.
+    ara_marks: BTreeMap<ClipId, AraMark>,
+    /// The clips whose waveform is not their own file's: the render of their ARA edit (fed by
+    /// the app, see [`PlayedWave`]).
+    played: BTreeMap<ClipId, PlayedWave>,
     /// The mixer snapshots by id, name and colour, for the snapshot lane (see `pattern_lane`).
     snapshot_names: Vec<(u32, String, Option<[u8; 3]>)>,
     focused: bool,
@@ -1118,6 +1125,8 @@ impl ArrangementView {
             thinning: 0.005,
             tempo_armed: false,
             calculating: BTreeSet::new(),
+            ara_marks: BTreeMap::new(),
+            played: BTreeMap::new(),
             snapshot_names: Vec::new(),
             focused: false,
             repaint: true,
@@ -1924,6 +1933,16 @@ impl ArrangementView {
     pub fn set_samples(&mut self, asset: &str, samples: Arc<[Vec<f32>]>) {
         self.samples.insert(asset.to_string(), samples);
         self.repaint = true;
+    }
+
+    /// Sets the clips whose waveform is the render of their ARA edit instead of their own file:
+    /// each is drawn from the peaks and samples stored under its [`PlayedWave::key`], shifted by
+    /// its base. A clip with no entry, or whose key has no peaks yet, draws its own asset.
+    pub fn set_played(&mut self, played: BTreeMap<ClipId, PlayedWave>) {
+        if self.played != played {
+            self.played = played;
+            self.repaint = true;
+        }
     }
 
     /// Whether the samples of an asset are held (see [`Self::set_samples`]).
@@ -7249,10 +7268,20 @@ impl ArrangementView {
                     c.fill_with(empty, st.outside);
                 }
             }
-            if let Some(peaks) = self.peaks.get(&a.asset) {
+            // The sound the clip plays: its own file, or the render of its ARA edit, which holds
+            // source frames from `base` on.
+            let played = self
+                .played
+                .get(&clip.id)
+                .filter(|p| self.peaks.contains_key(&p.key));
+            let (key, base, limit) = played.map_or((a.asset.as_str(), 0u64, meta.frames), |p| {
+                (p.key.as_str(), p.base, p.frames)
+            });
+            let shift = base as f64;
+            if let Some(peaks) = self.peaks.get(key) {
                 let mid = (x_start + x_end) / 2.0;
                 let fpp = (source(mid + 1.0) - source(mid)).abs().max(1e-4);
-                let samples = self.samples.get(&a.asset).map(|s| &s[..]);
+                let samples = self.samples.get(key).map(|s| &s[..]);
                 let detail = WaveDetail::pick(peaks, samples, fpp);
                 let gain = 10f64.powf(f64::from(a.gain_db) / 20.0);
                 let wave = st.audio_wave(accent, muted);
@@ -7276,6 +7305,9 @@ impl ArrangementView {
                     };
                     self.x_of_tick(self.tempo.tick_at_frame(g.start_frame + elapsed, g.rate))
                 };
+                // The frames of the played sound: the source frames less where it starts.
+                let source_played = |x: f64| source(x) - shift;
+                let frame_x_played = |f: f64| frame_x(f + shift);
                 for (ch, (cy, half)) in bands.into_iter().enumerate() {
                     let channel = WaveChannel {
                         detail,
@@ -7287,10 +7319,10 @@ impl ArrangementView {
                         x_start,
                         columns,
                         line_x: (vis.x0, vis.x1),
-                        limit: meta.frames,
+                        limit,
                         frames_per_pixel: fpp,
                     };
-                    paint_channel(c, &channel, &source, &frame_x);
+                    paint_channel(c, &channel, &source_played, &frame_x_played);
                 }
             } else {
                 let text =
@@ -7499,27 +7531,10 @@ impl ArrangementView {
                 }
                 ClipContent::Notes(_) | ClipContent::Audio(_) => name,
             };
-            let mut right = button.map_or(vis.x1, |b| b.x0);
-            // The CALC chip: the finished warp is rendering, the clip plays an interim read.
-            if self.calculating.contains(&clip.id) && right - x > CALC_CHIP_WIDTH * 2.5 {
-                let chip = Rect::new(
-                    right - 3.0 - CALC_CHIP_WIDTH,
-                    vis.y0 + 2.0,
-                    right - 3.0,
-                    vis.y0 + CLIP_HEADER - 2.0,
-                );
-                c.fill_with(RoundedRect::from_rect(chip, 2.0), st.base.plate);
-                sp::label(
-                    c,
-                    "CALC",
-                    chip.center().x,
-                    chip.y1 - 1.5,
-                    6.5,
-                    st.base.on_accent,
-                    Align::Center,
-                );
-                right = chip.x0;
-            }
+            // The chips: CALC while a render runs, the ARA marker and the plugin's state.
+            let room = self.header_room(clip, r, tl);
+            let (chips, right) = self.header_chips(clip, &room);
+            self.paint_header_chips(c, clip, &chips);
             let text = fit_label(label, right - x - 4.0, 8.0);
             if stacked {
                 // The name sits on the bars: small, with the plate colour behind it.

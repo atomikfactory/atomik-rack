@@ -21,6 +21,11 @@
 //!   hides it. When the errors repeat ([`BannerKind::InternalError::halted`]) the window is
 //!   paused and only `SAVE` is offered.
 //!
+//! * [`BannerKind::RendersPending`]: a save waits for the renders of ARA edits (the window stays
+//!   alive meanwhile). `SAVE NOW` emits [`PluginBannerAction::SaveNow`]: the save goes on with
+//!   the renders as they are, and the edits not rendered yet are saved as out of date. The app
+//!   hides the strip when the save starts.
+//!
 //! Hosting: `set_bounds` (only the width and the top-left matter), `show`, `handle`, `paint`,
 //! `height` (0 while hidden, else the strip, so lay the rack out below it).
 
@@ -59,6 +64,13 @@ pub enum BannerKind {
     InternalError {
         /// The errors repeat: the window's content is paused and only SAVE is offered.
         halted: bool,
+    },
+    /// A save waits for the renders of ARA edits.
+    RendersPending {
+        /// How many edits still have a render to make.
+        edits: usize,
+        /// How far the render that runs is, in percent.
+        percent: u8,
     },
 }
 
@@ -234,6 +246,16 @@ impl PluginBannerView {
         self.error_buttons().and_then(|b| b.1)
     }
 
+    fn wait_button(&self) -> Option<Rect> {
+        matches!(self.kind, Some(BannerKind::RendersPending { .. }))
+            .then(|| self.right_buttons(&[110.0])[0])
+    }
+
+    /// The SAVE NOW button of the notice a save shows while it waits for ARA renders.
+    pub fn save_now_rect(&self) -> Option<Rect> {
+        self.wait_button()
+    }
+
     /// What the button under `pos` does, for its tooltip.
     pub fn help_at(&self, pos: Point) -> Option<Help> {
         let text = |label: &str| match label {
@@ -244,6 +266,9 @@ impl PluginBannerView {
             "DISABLE" => "Disable the plugins that were loaded when Atomik ended",
             "KEEP" => "Keep those plugins enabled",
             "SAVE" => "Save the project now",
+            "SAVE NOW" => {
+                "Save now with the renders as they are: the edits not rendered yet are saved as out of date"
+            }
             "DISMISS" => "Hide this notice",
             _ => "Open the recovery copy saved before Atomik ended",
         };
@@ -295,6 +320,8 @@ impl PluginBannerView {
             self.hide();
         } else if self.recovery_rect().is_some_and(|r| r.contains(pos)) {
             emit(out, PluginBannerAction::OpenRecovery);
+        } else if self.save_now_rect().is_some_and(|r| r.contains(pos)) {
+            emit(out, PluginBannerAction::SaveNow);
         } else if self.save_rect().is_some_and(|r| r.contains(pos)) {
             emit(out, PluginBannerAction::SaveProject);
         } else if self.dismiss_rect().is_some_and(|r| r.contains(pos)) {
@@ -343,6 +370,10 @@ impl PluginBannerView {
                 "Repeated internal errors: this window is paused. Save your work and restart Atomik"
                     .to_string()
             }
+            BannerKind::RendersPending { edits, percent } => crate::i18n::tf(
+                "The save waits for the ARA renders ({n} to go, {p}%)",
+                &[("n", &edits.to_string()), ("p", &percent.to_string())],
+            ),
         };
         let leftmost = self
             .button_list()
@@ -378,6 +409,9 @@ impl PluginBannerView {
             if let Some(r) = r {
                 v.push((r, "OPEN RECOVERY", false));
             }
+        }
+        if let Some(r) = self.save_now_rect() {
+            v.push((r, "SAVE NOW", true));
         }
         if let Some((save, dismiss)) = self.error_buttons() {
             v.push((save, "SAVE", false));

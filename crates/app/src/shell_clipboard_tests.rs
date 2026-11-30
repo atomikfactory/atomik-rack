@@ -782,10 +782,20 @@ fn right_click_on_a_clip_opens_the_clip_menu() {
             "audio.separate_stems",
             "sequencer.audio_transpose",
             "sequencer.audio_transpose",
+            "sequencer.ara_edit",
+            "sequencer.ara_open",
+            "sequencer.ara_remove_keep",
+            "sequencer.ara_remove",
+            "sequencer.ara_make_unique",
+            "sequencer.ara_reload",
         ]
     );
     let enabled = |id: &str| items.iter().find(|(c, _, _)| c == id).unwrap().2;
     assert!(enabled("sequencer.open_clip"), "a note clip");
+    assert!(
+        !enabled("sequencer.ara_edit"),
+        "no ARA plugin, no audio clip"
+    );
     assert!(!enabled("sequencer.join"), "one clip");
     assert!(
         !enabled("sequencer.audio_reverse") && !enabled("sequencer.audio_normalise"),

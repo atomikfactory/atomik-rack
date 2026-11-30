@@ -90,6 +90,7 @@ use atomik_plugin_ara::{
 };
 use atomik_plugin_host::{AraDocumentId, AraInfo, PluginBackend};
 use atomik_plugin_sandbox::{AraOpenConfig, PendingAraDocument};
+use atomik_ui::arrangement::{AraClipState, AraMark};
 pub use editor::{AraEditorState, AraEditorTarget};
 use std::collections::{BTreeMap, BTreeSet};
 use std::io;
@@ -97,6 +98,8 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
+#[path = "app_core_ara_commands.rs"]
+mod commands;
 #[path = "app_core_ara_editor.rs"]
 mod editor;
 #[path = "app_core_ara_flush.rs"]
@@ -105,6 +108,8 @@ mod flush;
 mod graph;
 #[path = "app_core_ara_jobs.rs"]
 mod jobs;
+#[path = "app_core_ara_waves.rs"]
+mod waves;
 
 /// How long the plugin is quiet after a change before the archive is asked for.
 pub const ARA_QUIET_SECS: f64 = 1.0;
@@ -306,6 +311,12 @@ pub(super) struct AraSessions {
     pub(super) calc: BTreeMap<PluginRef, BTreeSet<AraEditId>>,
     /// A save is waiting for the renders: jobs start without the quiet wait.
     pub(super) flushing: bool,
+    /// The wait of a save of the window (see `app_core_ara_flush.rs`).
+    wait: Option<flush::SaveWait>,
+    /// The sessions are being stepped by `ara_drive_all`.
+    driving: bool,
+    /// The wait of the save that is starting is over: the flush does not wait again.
+    pub(super) waited: bool,
     /// Set by whoever ends the save's wait for renders.
     pub(super) skip: Arc<std::sync::atomic::AtomicBool>,
     /// Edits whose buffers the store could not keep in memory: written at the next frame.
@@ -314,6 +325,10 @@ pub(super) struct AraSessions {
     /// the editor instance.
     pub(super) editor_keys:
         BTreeMap<atomik_model::DeviceKey, (PluginRef, atomik_plugin_host::InstanceId)>,
+    /// The arrangement shows ARA marks (so a song without ARA clips clears them once).
+    pub(super) marked: bool,
+    /// The peaks the views were given for each edit's buffer (see `app_core_ara_waves.rs`).
+    shown: BTreeMap<AraEditId, waves::Shown>,
     /// The frame count of the app (the editor's selection is sent at most once in a frame).
     pub(super) frame: u64,
     /// The plugins' requests for the transport, to be carried out when the sessions are back.
@@ -721,6 +736,9 @@ impl<S: EngineSink> AppCore<S> {
     /// send what is due.
     pub(super) fn ara_frame(&mut self) {
         if self.ara.sessions.is_empty() && self.doc().ara.sessions.is_empty() {
+            if self.ara.marked || !self.ara.shown.is_empty() {
+                self.show_ara_marks();
+            }
             return;
         }
         if self.ara.synced != Some(self.document.revision()) {
@@ -729,6 +747,61 @@ impl<S: EngineSink> AppCore<S> {
             self.ara_drive_all();
         }
         self.ara_write_early();
+        self.show_ara_marks();
+    }
+
+    /// Tells the arrangement which clips an ARA plugin edits and where each plugin is: the ARA
+    /// marker, and the chip of a plugin that is missing, failed, ended or does not answer, or
+    /// whose render is out of date (a render being calculated shows CALC instead).
+    pub(super) fn show_ara_marks(&mut self) {
+        let mut marks = BTreeMap::new();
+        let doc = self.doc();
+        if !doc.ara.edits.is_empty() {
+            let calculating = self.ara_calculating();
+            let clips = doc.song.tracks.iter().flat_map(|t| {
+                t.lanes
+                    .iter()
+                    .flat_map(|l| l.clips.iter())
+                    .filter_map(|c| match &c.content {
+                        atomik_model::ClipContent::Audio(a) => a.ara.map(|e| (c.id, e)),
+                        _ => None,
+                    })
+            });
+            for (clip, edit_id) in clips {
+                let Some(edit) = doc.ara.edits.get(&edit_id) else {
+                    continue;
+                };
+                let plugin = &edit.plugin;
+                let outdated = edit.generation > 0
+                    && !calculating.contains(&edit_id)
+                    && (edit.render_out_of_date()
+                        || self
+                            .ara
+                            .store
+                            .generation(edit_id)
+                            .is_some_and(|g| g != edit.generation));
+                let state = match self.ara_session_state(plugin) {
+                    Some(AraSessionState::Missing) => AraClipState::Missing,
+                    Some(AraSessionState::Failed(why)) => AraClipState::Failed(why),
+                    Some(AraSessionState::Crashed(why)) => AraClipState::Crashed(why),
+                    _ => match self.ara_not_responding(plugin) {
+                        Some(why) => AraClipState::NotResponding(why),
+                        None if outdated => AraClipState::OutOfDate,
+                        None => AraClipState::Ready,
+                    },
+                };
+                marks.insert(
+                    clip,
+                    AraMark {
+                        plugin: self.ara_name(plugin),
+                        state,
+                    },
+                );
+            }
+        }
+        self.ara.marked = !marks.is_empty();
+        self.arrangement.set_ara_clips(marks);
+        self.show_ara_waves();
     }
 
     /// Takes the frame clock the quiet period counts on.
@@ -737,7 +810,19 @@ impl<S: EngineSink> AppCore<S> {
         self.ara_frame();
     }
 
+    /// Whether the sessions are being stepped (each is out of its place meanwhile).
+    pub(crate) fn ara_driving(&self) -> bool {
+        self.ara.driving
+    }
+
     fn ara_drive_all(&mut self) {
+        self.ara.driving = true;
+        self.ara_drive_sessions();
+        self.ara.driving = false;
+        self.ara_run_requests();
+    }
+
+    fn ara_drive_sessions(&mut self) {
         let plugins: Vec<PluginRef> = self.ara.sessions.keys().cloned().collect();
         for plugin in plugins {
             let Some(mut s) = self.ara.sessions.remove(&plugin) else {
@@ -753,7 +838,6 @@ impl<S: EngineSink> AppCore<S> {
             self.ara_editor(&plugin, &mut s);
             self.ara.sessions.insert(plugin, s);
         }
-        self.ara_run_requests();
     }
 
     /// Ends the session of a plugin the song no longer needs: the document is closed.
@@ -767,6 +851,9 @@ impl<S: EngineSink> AppCore<S> {
 
     /// Ends every session (a new project, exit).
     pub(super) fn ara_discard(&mut self) {
+        self.ara.wait = None;
+        self.ara.flushing = false;
+        self.ara_wait_banner(None);
         let sessions = std::mem::take(&mut self.ara.sessions);
         for (_, s) in sessions {
             self.ara_close(s);

@@ -117,7 +117,7 @@ macro_rules! docs {
 /// The manual sections the help text links to, with the address that opens each in the browser
 /// (the same way Help > Documentation opens the project page). The built-in manual holds all of
 /// them; the address is where a section would open if it did not.
-const SECTIONS: [(&str, &str); 18] = [
+const SECTIONS: [(&str, &str); 19] = [
     ("The main window", docs!("README.md#the-main-window")),
     ("CPU use", docs!("README.md#cpu-use")),
     ("Launcher", docs!("README.md#launcher")),
@@ -135,6 +135,7 @@ const SECTIONS: [(&str, &str); 18] = [
     ("Share a project", docs!("README.md#share-a-project")),
     ("Backup copies", docs!("README.md#backup-copies")),
     ("Plugins", docs!("README.md#plugins")),
+    ("ARA plugins", docs!("README.md#ara-plugins")),
     ("Meter panels", docs!("README.md#meter-panels")),
 ];
 

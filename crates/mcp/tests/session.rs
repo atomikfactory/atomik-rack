@@ -1209,7 +1209,7 @@ fn the_audio_editing_commands_are_menu_commands_that_need_an_audio_clip() {
     let row = |id: &str| {
         rows.iter()
             .find(|c| c["id"] == id)
-            .unwrap_or_else(|| panic!("{id} in the Edit menu"))
+            .unwrap_or_else(|| panic!("{id} in the Audio menu"))
     };
     for id in [
         "sequencer.audio_reverse",
@@ -1241,6 +1241,45 @@ fn the_audio_editing_commands_are_menu_commands_that_need_an_audio_clip() {
         json!({"id": "sequencer.audio_reverse"}),
     );
     assert!(r.is_error && r.first_text().contains("Reverse Audio"));
+}
+
+#[test]
+fn the_ara_commands_are_menu_commands_that_wait_for_a_clip_and_a_plugin() {
+    let mut s = server();
+    ok(&mut s, "session_open", json!({}));
+    let edit = ok(&mut s, "session_commands", json!({"menu": "audio"}));
+    let rows = edit["commands"].as_array().unwrap();
+    for (id, label) in [
+        ("sequencer.ara_edit", "Edit with ARA Plugin"),
+        ("sequencer.ara_open", "Open ARA Editor"),
+        (
+            "sequencer.ara_remove_keep",
+            "Detach ARA Edit (Keep the Sound)",
+        ),
+        (
+            "sequencer.ara_remove",
+            "Detach ARA Edit (Restore the Original)",
+        ),
+        ("sequencer.ara_make_unique", "Make ARA Edit Unique"),
+        ("sequencer.ara_reload", "Reload ARA Plugin"),
+    ] {
+        let row = rows
+            .iter()
+            .find(|c| {
+                c["id"]
+                    .as_str()
+                    .is_some_and(|i| i == id || i.starts_with(&format!("{id}:")))
+            })
+            .unwrap_or_else(|| panic!("{id} in the Audio menu"));
+        assert_eq!(row["enabled"], false, "{id}: nothing is selected");
+        // A disabled command is refused with its label.
+        let r = call(&mut s, "session_command", json!({"id": row["id"]}));
+        assert!(
+            r.is_error && r.first_text().contains(label),
+            "{id}: {}",
+            r.first_text()
+        );
+    }
 }
 
 #[test]

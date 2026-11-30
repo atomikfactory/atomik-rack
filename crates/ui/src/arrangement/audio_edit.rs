@@ -61,6 +61,8 @@ pub struct AudioMenu {
     pub warped: bool,
     /// An audio clip is selected, so it can be warped or transposed.
     pub can_warp: bool,
+    /// A selected audio clip has an ARA edit (the Open, Detach, Make Unique and Reload items).
+    pub ara_clip: bool,
 }
 
 /// The view state of audio editing.
@@ -165,6 +167,7 @@ impl ArrangementView {
             envelope: clips.iter().any(|(_, a)| !a.envelope.is_empty()),
             warped: !clips.is_empty() && clips.iter().all(|(_, a)| a.warp.enabled),
             can_warp: !clips.is_empty(),
+            ara_clip: clips.iter().any(|(_, a)| a.ara.is_some()),
         }
     }
 

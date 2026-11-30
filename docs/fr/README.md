@@ -822,6 +822,40 @@ L'activation des plugins, les dossiers d'analyse et le bac à sable restent dans
   du plugin dans `plugins_user.json` à côté du fichier de réglages, ils restent donc avec un plugin déplacé vers un
   autre dossier. Un fichier manquant ou endommagé se lit comme vide.
 
+## Plugins ARA {#ara-plugins}
+
+L'ARA (Audio Random Access) est un moyen pour un plugin de travailler sur l'audio de vos clips : il lit l'audio du clip,
+garde sa propre édition et rend le son édité. Atomik le prend en charge pour les plugins VST3, qui tournent dans le
+bac à sable comme les autres plugins. Un plugin qui a un volet ARA s'affiche `VST3 ARA` dans le navigateur d'appareils
+et dans le gestionnaire de plugins.
+
+- **Éditer un clip.** Sélectionnez un ou plusieurs clips audio, puis choisissez Audio > Éditer avec
+  un plugin ARA et le plugin (la même liste est dans le menu contextuel d'un clip). Les clips qui jouent un même
+  fichier partagent une édition, chacun comme une région. L'éditeur du plugin s'ouvre avec les clips sélectionnés : ce
+  que vous sélectionnez dans l'arrangement est la sélection que voit le plugin. L'audio doit être à la fréquence
+  d'échantillonnage du projet, un clip qui a des éditions de hauteur ne peut pas être édité et un clip appartient à un
+  seul plugin ARA ; le message dit quel est le cas.
+- **Le son.** Le son du plugin est rendu à l'avance et le clip joue ce rendu à la place de son fichier. Le gain, les
+  fondus, l'enveloppe, les fondus enchaînés, l'inversion, la boucle et le warp s'y appliquent ensuite, comme à
+  n'importe quel fichier, et la forme d'onde montre ce qui est joué. Pendant qu'un rendu se fait, le clip affiche CALC
+  et joue le rendu déjà fait.
+- **Enregistré dans le projet.** Les rendus sont gardés dans le projet comme de l'audio ordinaire, avec les données du
+  plugin à côté, si bien que le projet se joue et s'exporte sans le plugin. Un plugin qui n'est pas installé affiche
+  MANQUANT et les clips jouent leurs rendus enregistrés. Un enregistrement attend en arrière-plan les rendus encore en
+  cours : un avis montre où ils en sont, et ENREGISTRER enregistre avec les rendus tels quels (ceux qui ne sont pas
+  finis sont enregistrés périmés et refaits à l'ouverture du projet).
+- **Ce que disent les pastilles.** Un clip audio édité par un plugin ARA porte un petit repère ARA. PÉRIMÉ veut dire
+  que le clip joue un rendu précédent ; MANQUANT que le plugin n'est pas installé ou est désactivé ; ÉCHEC qu'il n'a pas
+  pu suivre le morceau ; PLANTÉ que son processus s'est arrêté (les clips jouent leurs derniers rendus) ; NE RÉPOND PLUS
+  qu'il est vivant et ne répond pas. Pointez une pastille pour voir le nom du plugin et la raison qu'il a donnée.
+- **Autres commandes.** Ouvrir l'éditeur ARA ouvre l'éditeur de l'édition du clip sélectionné. Détacher l'édition ARA
+  (garder le son) transforme les clips en clips ordinaires sur le son qu'a fait le plugin ; Détacher l'édition ARA
+  (rétablir l'original) leur fait rejouer leur propre fichier. Rendre l'édition ARA unique donne une édition à chacun
+  des clips qui en partagent une. Recharger le plugin ARA relance un plugin après un échec ou un plantage. Chacune est
+  une étape d'annulation ; les quatre dernières sont dans les mêmes menus.
+- **Le transport.** Un plugin peut demander de lancer, d'arrêter et de déplacer la tête de lecture et de régler la
+  boucle. Audio > Plugins a l'interrupteur Les plugins ARA peuvent commander le transport (activé par défaut).
+
 ## Fenêtres {#windows}
 
 Le rack et la table de mixage peuvent quitter la fenêtre principale (Affichage > Panneaux > Détacher le rack et

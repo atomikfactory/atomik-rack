@@ -8,6 +8,21 @@ may break APIs and the patch and project formats.
 
 ## [Unreleased]
 
+### Added
+- **ARA plugins.** A plugin can now work on the audio of your clips through ARA (Audio Random Access): select audio
+  clips, choose Audio > Edit with ARA Plugin (or the same item in the clip's right-click menu) and a
+  plugin, and its editor opens with the clips selected. Clips of one file share one edit. This version supports VST3
+  plugins, which run in the sandbox like any other plugin. The plugin's sound is rendered ahead of time and the clip
+  plays that render in place of its file, so gain, fades, envelope, crossfades, reverse, looping and warp work on it as
+  on any audio, and the waveform shows what is played. The renders are saved in the project with the plugin's own data
+  (project format 47), so the project plays and bounces without the plugin, and a plugin that is not installed leaves
+  the clips playing their saved renders. Clips carry an ARA marker and, when something is wrong, a chip (OUT OF DATE,
+  MISSING, FAILED, CRASHED or NOT RESPONDING) whose tooltip says why. New commands: Open ARA Editor, Detach ARA Edit
+  (keep the sound or restore the original), Make ARA Edit Unique and Reload ARA Plugin. A save no longer freezes the
+  window while renders finish: a notice shows how far they are and SAVE NOW saves with them as they are. Plugins with
+  an ARA side read `VST3 ARA` in the browser and the Plugin Manager, and Audio > Plugins has a switch for whether ARA
+  plugins may control the transport. The manual has an ARA plugins section, in English and French.
+
 ### Changed
 - **Project format 47.** A project saved by this version says version 47. It opens in 0.5.0-rc.4 (format 46) exactly as
   before unless it uses ARA edits, which are stored in a new root field that older versions do not read: they refuse

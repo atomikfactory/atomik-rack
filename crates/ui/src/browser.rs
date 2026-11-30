@@ -1,7 +1,7 @@
 //! The device browser side panel: registered device types with search-as-you-type.
 
 use crate::canvas::{Align, Canvas, CanvasExt, TextRun, pt};
-use crate::plugin_data::{FailedFileInfo, PluginEntryInfo, PluginEntryStatus, format_badge};
+use crate::plugin_data::{FailedFileInfo, PluginEntryInfo, PluginEntryStatus, badge_with_ara};
 use crate::search_field::SearchField;
 use crate::text_field::FieldColors;
 use crate::theme::Theme;
@@ -910,7 +910,7 @@ impl Browser {
                     ));
                     c.text(
                         &TextRun::new(
-                            format_badge(e.plugin.format),
+                            badge_with_ara(e.plugin.format, e.ara),
                             pt(r.x1 - 8.0, r.y0 + 26.0),
                             7.0,
                             accent,
@@ -1263,6 +1263,7 @@ mod tests {
                 params: Vec::new(),
             }),
             marks: crate::plugin_data::PluginMarks::default(),
+            ara: false,
         }
     }
 

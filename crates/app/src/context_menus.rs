@@ -754,6 +754,62 @@ pub fn with_duck_menus(target: ContextTarget, specs: Vec<Spec>, menu: &DuckMenu)
     out
 }
 
+/// The `specs` of a clip menu with the Edit with ARA Plugin item turned into a submenu that lists
+/// `plugins` (by name, in the order of the list the command's argument counts in): the item stays
+/// dimmed, as it is, when no ARA plugin is installed. Nothing is changed in other menus.
+pub fn with_ara_menu(specs: Vec<Spec>, plugins: &[String]) -> Vec<Spec> {
+    if plugins.is_empty() {
+        return specs
+            .into_iter()
+            .map(|spec| match spec {
+                Spec::Item {
+                    command: "sequencer.ara_edit",
+                    arg,
+                    label,
+                    checked,
+                    ..
+                } => Spec::Item {
+                    command: "sequencer.ara_edit",
+                    arg,
+                    label,
+                    enabled: false,
+                    checked,
+                },
+                other => other,
+            })
+            .collect();
+    }
+    specs
+        .into_iter()
+        .map(|spec| match spec {
+            Spec::Item {
+                command: "sequencer.ara_edit",
+                enabled,
+                ..
+            } => {
+                let rows = plugins
+                    .iter()
+                    .take(atomik_ui::keymap::ARA_EDIT_ARGS.len())
+                    .zip(atomik_ui::keymap::ARA_EDIT_ARGS)
+                    .map(|(name, arg)| {
+                        Entry::Item(MenuItemDef {
+                            command: "sequencer.ara_edit".to_string(),
+                            arg: Some((*arg).to_string()),
+                            label: name.clone(),
+                            shortcut: None,
+                            enabled,
+                            checked: None,
+                            swatch: None,
+                        })
+                    })
+                    .collect();
+                Spec::submenu("Edit with ARA Plugin", vec![Spec::Rows(rows)]).enabled(enabled)
+            }
+            other => other,
+        })
+        .collect()
+}
+
 /// The menu of a text field: its own Undo, Redo, Cut, Copy, Paste, Delete and Select All, each
 /// dimmed when it has nothing to work on.
 pub fn field_specs(s: atomik_ui::FieldMenuState) -> Vec<Spec> {
@@ -1114,6 +1170,13 @@ pub fn specs(target: ContextTarget, e: &MenuEnable) -> Vec<Spec> {
                         })
                         .collect(),
                 ),
+                Spec::Separator,
+                item("sequencer.ara_edit", e.audio.can_edit),
+                item("sequencer.ara_open", e.audio.ara_clip),
+                item("sequencer.ara_remove_keep", e.audio.ara_clip),
+                item("sequencer.ara_remove", e.audio.ara_clip),
+                item("sequencer.ara_make_unique", e.audio.ara_clip),
+                item("sequencer.ara_reload", e.audio.ara_clip),
             ]);
             v
         }

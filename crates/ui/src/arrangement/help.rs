@@ -145,7 +145,11 @@ impl ArrangementView {
         let rect_of =
             |track: usize, lane: usize| self.row_of(track, lane).map(|r| self.row_rect(r));
         let help = |rect: Rect, text: &'static str| Some(Help::new(rect, text));
-        match self.hit_base(pos) {
+        let hit = self.hit_base(pos);
+        if let Some(h) = self.chip_help(&hit, pos) {
+            return Some(h);
+        }
+        match hit {
             Hit::Snap => Some(
                 Help::new(
                     self.snap_rect(),

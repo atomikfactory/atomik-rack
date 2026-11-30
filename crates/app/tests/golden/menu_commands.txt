@@ -31,6 +31,12 @@ AppZoom(To(150)) | 150 %
 AppZoom(To(175)) | 175 %
 AppZoom(To(200)) | 200 %
 AppZoom(To(75)) | 75 %
+AraEdit(0) | Edit with ARA Plugin
+AraMakeUnique | Make ARA Edit Unique
+AraOpen | Open ARA Editor
+AraReload | Reload ARA Plugin
+AraRemove | Detach ARA Edit (Restore the Original)
+AraRemoveKeep | Detach ARA Edit (Keep the Sound)
 AudioClearEnvelope | Clear Gain Envelope
 AudioCrossfade(None) | Crossfade: Off
 AudioCrossfade(Some(EqualPower)) | Crossfade: Equal Power

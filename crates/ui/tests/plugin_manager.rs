@@ -52,6 +52,7 @@ fn row(
         name: name.to_owned(),
         vendor: "Example Vendor".to_owned(),
         format,
+        ara: false,
         category: category.to_owned(),
         status,
         process: match name {

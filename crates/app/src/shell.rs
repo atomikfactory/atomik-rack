@@ -4715,6 +4715,12 @@ impl<B: AudioBackend> Shell<B> {
             .map(|(i, b)| (i as u32 + 1, b.name.clone()))
             .collect();
         let presets = self.export_menu_rows();
+        let ara_plugins: Vec<String> = self
+            .core
+            .ara_plugin_list()
+            .into_iter()
+            .map(|(_, name)| name)
+            .collect();
         menus_with_songs(
             &self.menu_state(),
             self.router.keymap(),
@@ -4725,6 +4731,7 @@ impl<B: AudioBackend> Shell<B> {
                 current: self.song_at,
                 vcas: &vcas,
                 buses: &buses,
+                ara_plugins: &ara_plugins,
                 presets: &presets,
             },
         )
@@ -8374,6 +8381,16 @@ impl<B: AudioBackend> Shell<B> {
         if pane == Pane::Rack {
             specs = context_menus::with_device_menus(target, specs, &self.core.device_menus());
         }
+        // The clip menu lists the installed ARA plugins.
+        if target == ContextTarget::Clip {
+            let names: Vec<String> = self
+                .core
+                .ara_plugin_list()
+                .into_iter()
+                .map(|(_, name)| name)
+                .collect();
+            specs = context_menus::with_ara_menu(specs, &names);
+        }
         // The track and device menus list the tracks a track can duck from.
         let duck = match target {
             ContextTarget::TrackHeader => self.core.duck_arranged_target(),
@@ -9437,6 +9454,36 @@ impl<B: AudioBackend> Shell<B> {
             | AppCommand::AudioFades(_)
             | AppCommand::AudioClearEnvelope => {
                 self.audio_command(command);
+                self.close_menubars();
+                Vec::new()
+            }
+            AppCommand::AraEdit(index) => {
+                self.core.ara_edit_with(index);
+                self.close_menubars();
+                Vec::new()
+            }
+            AppCommand::AraOpen => {
+                self.core.ara_open_selected();
+                self.close_menubars();
+                Vec::new()
+            }
+            AppCommand::AraRemoveKeep => {
+                self.core.ara_detach_selected(true);
+                self.close_menubars();
+                Vec::new()
+            }
+            AppCommand::AraRemove => {
+                self.core.ara_detach_selected(false);
+                self.close_menubars();
+                Vec::new()
+            }
+            AppCommand::AraMakeUnique => {
+                self.core.ara_make_unique_selected();
+                self.close_menubars();
+                Vec::new()
+            }
+            AppCommand::AraReload => {
+                self.core.ara_reload_selected();
                 self.close_menubars();
                 Vec::new()
             }
