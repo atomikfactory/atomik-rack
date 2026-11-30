@@ -54,6 +54,20 @@ pub(crate) struct Loaded {
     pub meta: FileMeta,
 }
 
+/// The peaks a worker builds for one revision of an ARA edit's render buffer.
+pub(crate) struct AraPeaks {
+    pub edit: atomik_model::AraEditId,
+    pub revision: u64,
+    /// The source frame the buffer starts at.
+    pub base: u64,
+    /// The frames the peaks cover.
+    pub frames: u64,
+    /// The buffer's samples, shared with the render store.
+    pub data: Arc<[Vec<f32>]>,
+    /// The peaks, filled in by the worker.
+    pub peaks: Option<Arc<PeakPyramid>>,
+}
+
 /// What workers tell the UI thread.
 pub(crate) enum Msg {
     /// One file of an import batch finished (or failed).
@@ -143,6 +157,12 @@ pub(crate) enum Msg {
         generation: u64,
         key: u64,
         result: Option<SongAsset>,
+    },
+    /// The peaks of an ARA edit's render buffer were built (`peaks` is `None` when the samples
+    /// were not audio): see [`crate::AppCore`]'s ARA waveforms.
+    AraPeaks {
+        generation: u64,
+        built: Box<AraPeaks>,
     },
     /// A freeze or bounce render finished, stored in the bundle (`Ok(None)`: it was cancelled), or
     /// failed: see [`crate::freeze_worker`].
@@ -482,6 +502,36 @@ pub(crate) fn spawn_warp(
                 generation,
                 key: job.key(),
                 result,
+            });
+        })
+        .map(|_| ())
+}
+
+/// Starts a worker that builds the peak pyramid of the first `frames` frames of `built.data` (an
+/// ARA edit's render buffer at `rate`) and sends [`Msg::AraPeaks`], also when it finds no audio
+/// in it. The samples are only read; they stay shared with the render store.
+pub(crate) fn spawn_ara_peaks(
+    tx: Sender<Msg>,
+    generation: u64,
+    rate: u32,
+    mut built: AraPeaks,
+) -> std::io::Result<()> {
+    std::thread::Builder::new()
+        .name("atomik-ara-peaks".into())
+        .spawn(move || {
+            let _done = DoneGuard(tx.clone(), Some(Msg::LoadDone));
+            let planar: Vec<Vec<f32>> = built
+                .data
+                .iter()
+                .map(|c| c[..(built.frames as usize).min(c.len())].to_vec())
+                .collect();
+            built.peaks = atomik_audio_file::AudioData::new(rate, planar)
+                .ok()
+                .and_then(|d| PeakPyramid::build(&d).ok())
+                .map(Arc::new);
+            let _ = tx.send(Msg::AraPeaks {
+                generation,
+                built: Box::new(built),
             });
         })
         .map(|_| ())

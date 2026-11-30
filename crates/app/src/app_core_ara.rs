@@ -36,7 +36,9 @@
 //! * **Crashed(reason).** The plugin's process ended while the session was Ready: noticed by
 //!   the next poll. The clips go on playing their renders; RELOAD starts a new process and
 //!   restores the last captured archive (what the plugin held since is lost, and the notice
-//!   says so).
+//!   says so). A few seconds after the crash the session does that by itself, once: a crash
+//!   within five minutes of that reload stays crashed until RELOAD (which gives the allowance
+//!   back).
 //!
 //! A plugin that is alive but silent is **not responding**, not stopped: calls queue, a save
 //! keeps the last archive and says so, and the state clears by itself when it answers again.
@@ -104,6 +106,8 @@ mod commands;
 mod editor;
 #[path = "app_core_ara_flush.rs"]
 mod flush;
+#[cfg(test)]
+pub(crate) use flush::ara_unfinished_notice;
 #[path = "app_core_ara_graph.rs"]
 mod graph;
 #[path = "app_core_ara_jobs.rs"]
@@ -121,6 +125,11 @@ const MAX_STEPS: usize = 64;
 /// The content update flag that says the signal did not change: the plugin's report is not a
 /// change of sound. A copy of the interface's value, which this crate does not depend on.
 const SIGNAL_UNCHANGED: i32 = 1;
+
+/// How long a crashed session waits before it reloads by itself, in seconds of the frame clock.
+const AUTO_RELOAD_DELAY_SECS: f64 = 3.0;
+/// A crash this soon after a reload by itself stays crashed until RELOAD.
+const CRASH_RELOAD_WINDOW_SECS: f64 = 300.0;
 
 /// Where an ARA session is (see the module docs).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -242,6 +251,10 @@ struct Session {
     progress: BTreeMap<SourceId, f32>,
     /// The session starts again once the archive is in.
     restart: bool,
+    /// When a crashed session reloads by itself (the frame clock), if it is going to.
+    auto_due: Option<f64>,
+    /// When the session last reloaded by itself after a crash.
+    auto_reload: Option<f64>,
     stats: AraStats,
     /// The render jobs of the session (see `app_core_ara_jobs.rs`).
     jobs: jobs::Jobs,
@@ -270,6 +283,8 @@ impl Session {
             not_responding: None,
             progress: BTreeMap::new(),
             restart: false,
+            auto_due: None,
+            auto_reload: None,
             stats: AraStats::default(),
             jobs: jobs::Jobs::default(),
             editor: editor::Editor::default(),
@@ -329,6 +344,8 @@ pub(super) struct AraSessions {
     pub(super) marked: bool,
     /// The peaks the views were given for each edit's buffer (see `app_core_ara_waves.rs`).
     shown: BTreeMap<AraEditId, waves::Shown>,
+    /// The peak builds running on workers, one per edit.
+    building: BTreeMap<AraEditId, waves::Building>,
     /// The frame count of the app (the editor's selection is sent at most once in a frame).
     pub(super) frame: u64,
     /// The plugins' requests for the transport, to be carried out when the sessions are back.
@@ -381,6 +398,19 @@ pub(crate) fn ara_not_handed_notice(names: &[String], stored: bool) -> String {
             "{} did not hand over their current ARA edits; their last captured edits were saved.",
             many.join(", ")
         ),
+    }
+}
+
+/// The one notice of a save for the renders that did not finish and the archives that were not
+/// handed over: the two sentences, one after the other. The French catalogue holds an entry for
+/// each pair, so the whole text is translated (see `crates/ui/locales/fr.txt`).
+pub(crate) fn join_save_notices(
+    renders: Option<String>,
+    archives: Option<String>,
+) -> Option<String> {
+    match (renders, archives) {
+        (Some(r), Some(a)) => Some(format!("{r} {a}")),
+        (r, a) => r.or(a),
     }
 }
 
@@ -1022,7 +1052,7 @@ impl<S: EngineSink> AppCore<S> {
                     || s.doc.is_some()
                     || s.opening.is_some();
             }
-            return false;
+            return self.ara_reload_by_itself(plugin, s);
         }
         // A process that ended.
         let lost = s.doc.as_ref().is_some_and(|d| d.is_lost());
@@ -1300,10 +1330,23 @@ impl<S: EngineSink> AppCore<S> {
             ));
         } else {
             s.state = AraSessionState::Crashed(reason.clone());
-            self.report(format!(
-                "{} ended: {reason}. The clips play their last renders; RELOAD restores the last captured ARA edits (changes since then are lost).",
-                self.ara_name(plugin)
-            ));
+            // One reload by itself after a crash; one that follows within the window stays
+            // crashed until RELOAD, which gives the allowance back.
+            let now = self.ara.clock;
+            let again = s
+                .auto_reload
+                .is_some_and(|at| now - at < CRASH_RELOAD_WINDOW_SECS);
+            s.auto_due = (!again).then_some(now + AUTO_RELOAD_DELAY_SECS);
+            let name = self.ara_name(plugin);
+            if again {
+                self.report(format!(
+                    "{name} ended again: {reason}. The clips play their last renders; RELOAD restores the last captured ARA edits (changes since then are lost)."
+                ));
+            } else {
+                self.report(format!(
+                    "{name} ended: {reason}. The clips play their last renders; it reloads the last captured ARA edits by itself (changes since then are lost)."
+                ));
+            }
         }
         self.ara_log(plugin, &s.state);
     }
@@ -1331,20 +1374,45 @@ impl<S: EngineSink> AppCore<S> {
             AraSessionState::Failed(_) | AraSessionState::Crashed(_) | AraSessionState::Missing
         );
         if reloadable {
-            let info = self
-                .doc()
-                .ara
-                .session(plugin)
-                .map(|x| x.info.clone())
-                .unwrap_or_default();
-            s.resolved = self.ara_resolve(plugin, &info);
-            self.ara_restart(plugin, &mut s);
+            s.auto_due = None;
+            s.auto_reload = None;
+            self.ara_start_again(plugin, &mut s);
         }
         self.ara.sessions.insert(plugin.clone(), s);
         if reloadable {
             self.ara_drive_all();
         }
         reloadable
+    }
+
+    /// Resolves the plugin again and starts the session over from the archive the project holds.
+    fn ara_start_again(&mut self, plugin: &PluginRef, s: &mut Session) {
+        let info = self
+            .doc()
+            .ara
+            .session(plugin)
+            .map(|x| x.info.clone())
+            .unwrap_or_default();
+        s.resolved = self.ara_resolve(plugin, &info);
+        self.ara_restart(plugin, s);
+    }
+
+    /// A crashed session whose reload by itself is due (a few seconds after the crash: the chip
+    /// shows CRASHED meanwhile) starts again, once. True when it did.
+    fn ara_reload_by_itself(&mut self, plugin: &PluginRef, s: &mut Session) -> bool {
+        let due = matches!(s.state, AraSessionState::Crashed(_))
+            && s.auto_due.is_some_and(|at| self.ara.clock >= at);
+        if !due {
+            return false;
+        }
+        s.auto_due = None;
+        s.auto_reload = Some(self.ara.clock);
+        self.plugins.log(format!(
+            "ARA [{}] reloading it once from its last captured edits",
+            self.ara_name(plugin)
+        ));
+        self.ara_start_again(plugin, s);
+        true
     }
 
     /// Ends the plugin's side of the session and starts it again from the archive the project
@@ -1502,17 +1570,25 @@ impl<S: EngineSink> AppCore<S> {
                 return false;
             }
         };
-        if session.archive.as_ref().is_some_and(|a| a.hash == hash) {
+        // What the editor shows goes with the archive, when it is open.
+        let view = self
+            .ara_capture_view(plugin, s)
+            .or_else(|| session.view_state.clone());
+        if session.archive.as_ref().is_some_and(|a| a.hash == hash)
+            && session.view_state.as_deref() == view.as_deref()
+        {
             return true;
         }
-        s.stats.archives += 1;
+        if session.archive.as_ref().is_none_or(|a| a.hash != hash) {
+            s.stats.archives += 1;
+        }
         self.ara_data_sync(AraCommand::SyncArchive {
             plugin: plugin.clone(),
             archive: Some(AraBlob {
                 hash,
                 bytes: bytes.len() as u64,
             }),
-            view_state: session.view_state,
+            view_state: view,
         })
     }
 
@@ -1571,10 +1647,7 @@ impl<S: EngineSink> AppCore<S> {
         let names: Vec<String> = late.into_iter().map(|(name, _)| name).collect();
         let archives = (!names.is_empty()).then(|| ara_not_handed_notice(&names, stored));
         let renders = (!unfinished.is_empty()).then(|| flush::ara_unfinished_notice(&unfinished));
-        match (renders, archives) {
-            (Some(r), Some(a)) => Some(format!("{r} {a}")),
-            (r, a) => r.or(a),
-        }
+        join_save_notices(renders, archives)
     }
 
     /// Captures the archive of every session for a save, an archive, a share, a template or a

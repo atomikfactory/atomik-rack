@@ -605,6 +605,9 @@ struct OpenContextMenu {
     field: bool,
     /// The track the quick sidechain rows of the menu work on.
     duck: Option<DeviceKey>,
+    /// The ARA plugins the Edit with ARA Plugin rows of the menu were built from, in the order of
+    /// the rows: the command checks the plugin it finds at the row's place is still the same.
+    ara: Option<Vec<atomik_device_sdk::PluginRef>>,
 }
 
 /// What holds the pointer between a press and its release.
@@ -741,6 +744,8 @@ pub struct Shell<B: AudioBackend> {
     wheel_menu: Option<DeviceKey>,
     /// The track whose quick sidechain menu item is running (set while that command runs).
     duck_menu: Option<DeviceKey>,
+    /// The plugins behind the Edit with ARA Plugin rows of the context menu being run.
+    ara_menu: Option<Vec<atomik_device_sdk::PluginRef>>,
     /// The plugin banner above the rack: the project uses plugins, or the last run
     /// ended unexpectedly.
     banner: PluginBannerView,
@@ -1059,6 +1064,7 @@ impl<B: AudioBackend> Shell<B> {
             midi_out_menu: None,
             wheel_menu: None,
             duck_menu: None,
+            ara_menu: None,
             banner,
             ui_halted: false,
             plugin_settings: None,
@@ -8382,14 +8388,12 @@ impl<B: AudioBackend> Shell<B> {
             specs = context_menus::with_device_menus(target, specs, &self.core.device_menus());
         }
         // The clip menu lists the installed ARA plugins.
+        let mut ara_plugins = None;
         if target == ContextTarget::Clip {
-            let names: Vec<String> = self
-                .core
-                .ara_plugin_list()
-                .into_iter()
-                .map(|(_, name)| name)
-                .collect();
+            let (plugins, names): (Vec<atomik_device_sdk::PluginRef>, Vec<String>) =
+                self.core.ara_plugin_list().into_iter().unzip();
             specs = context_menus::with_ara_menu(specs, &names);
+            ara_plugins = Some(plugins);
         }
         // The track and device menus list the tracks a track can duck from.
         let duck = match target {
@@ -8412,6 +8416,7 @@ impl<B: AudioBackend> Shell<B> {
         self.show_context_menu(pane, window, menu);
         if let Some(open) = &mut self.context_menu {
             open.duck = duck;
+            open.ara = ara_plugins;
         }
     }
 
@@ -8507,6 +8512,7 @@ impl<B: AudioBackend> Shell<B> {
             window,
             field: false,
             duck: None,
+            ara: None,
         });
         // The pointer press that opened it must not keep a drag alive.
         self.capture = None;
@@ -8583,6 +8589,7 @@ impl<B: AudioBackend> Shell<B> {
             MenuOutcome::Run { command, arg } => {
                 let field = open.field;
                 self.duck_menu = open.duck.take();
+                self.ara_menu = open.ara.take();
                 self.context_menu = None;
                 self.repaint = true;
                 if field {
@@ -8592,6 +8599,7 @@ impl<B: AudioBackend> Shell<B> {
                 self.set_focus(pane);
                 let ran = self.run_command(&command, arg.as_deref());
                 self.duck_menu = None;
+                self.ara_menu = None;
                 self.forget_menu_place();
                 ran.unwrap_or_default()
             }
@@ -9458,7 +9466,11 @@ impl<B: AudioBackend> Shell<B> {
                 Vec::new()
             }
             AppCommand::AraEdit(index) => {
-                self.core.ara_edit_with(index);
+                // A row of a context menu names the plugin it was built with: the list may have
+                // changed since.
+                let built = self.ara_menu.take();
+                let expected = built.as_ref().and_then(|b| b.get(index));
+                self.core.ara_edit_with_expected(index, expected);
                 self.close_menubars();
                 Vec::new()
             }

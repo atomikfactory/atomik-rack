@@ -2536,3 +2536,156 @@ the engine (the plugin's output would be in every bounce); a synthetic device in
 of the rack, every capture and every reload would meet something that is not a device).
 
 **Status.** Chosen by the implementing agent for review.
+
+## CE. ARA is attached to clips, and copies inside one song share the edit
+
+**Question.** What does an ARA edit belong to, and what happens when a clip that has one is split, duplicated or
+copied?
+
+**Decision.** "Edit with ARA Plugin" works on the selected audio clips, one clip at a time: each clip points at an ARA
+edit, and clips of one file that go to the same plugin share one edit (one region of the document per clip). A split,
+a duplicate or a copy inside the song shares the edit; "Make ARA Edit Unique" clones it, in the plugin too. A clip
+that has an ARA edit takes no built-in vocal pitch edits and the other way round: the command that would add the
+second says so.
+
+**Why.** ARA describes the song as clips of audio files, so the clip is the unit the plugin knows; sharing on copy is
+what the plugin does with a region that is cut. Two systems that rewrite the same audio would make a result that
+neither shows.
+
+**Rejected.** Per track (it makes an edit out of a pile of unrelated clips); every copy independent (the cost of an
+archive for every split); pitch edits applied after the render (the clip would show two truths).
+
+**Status.** Chosen by the owner (2026-11-26), recorded as built.
+
+## CF. A plugin's archive is a file of the bundle, one per plugin and song, and edits stay inside the song
+
+**Question.** Where does the plugin's own data go, what does it cover, and does it travel?
+
+**Decision.** The plugin's archive is stored as `Ara/<sha256 of its bytes>.ara` in the project's bundle, like an asset;
+the project file holds the hash, the size, the factory's identity and the editor's view state. There is one ARA
+document per plugin and song, and it stores and restores everything (no filter). Save As, Collect Files, the project
+archive, a share, a template and a recovery snapshot carry `Ara/` with `Audio/`; an archive entry that leaves its
+folder or is not a hash with the `.ara` extension is refused before a byte is written. A clip pasted into another
+song, saved to the library or kept in a template keeps its sound and loses the edit: it points at the render as a
+plain clip.
+
+**Why.** Archives are large and change seldom: a content-named file is written once and shared by every autosave, and
+a second save without a change writes nothing. A whole-document archive is the one thing every plugin supports;
+partial archives need a plugin that handles them well.
+
+**Rejected.** Base64 in the project file (every autosave rewrites tens of megabytes); partial archives that follow a
+clip between songs (a later plan).
+
+**Status.** Chosen by the owner (2026-11-26), recorded as built.
+
+## CG. Edits made in the plugin window are not steps of the app's undo
+
+**Question.** Does an edit made inside the plugin's window join the app's undo history?
+
+**Decision.** No. The plugin keeps its own undo, as in other hosts. The app's undo covers what the app does: adding
+and removing an ARA edit, moving, splitting and making unique. A removed edit stays alive in the plugin, deactivated,
+while the history can bring it back.
+
+**Why.** A step per quiet period would hold an archive of tens of megabytes each against the undo budget, and two
+undo stacks that both claim the same edits would disagree.
+
+**Rejected.** An archive per quiet period as an undo step.
+
+**Status.** Chosen by the owner (2026-11-26), recorded as built.
+
+## CH. The host's warp stretches an ARA clip after the render, and a render has no tail
+
+**Question.** Who stretches an ARA clip to the tempo, and how long is a render?
+
+**Decision.** The host's warp, after the render: the plugin is never asked to stretch (it is told that nothing
+changes in time), so a warped clip shows in the plugin at its unstretched length. A render covers exactly the source
+span its clips use; the head and tail time the plugin reports is ignored.
+
+**Why.** Every feature a clip has (gain, fades, envelope, crossfade, reverse, loop, warp) then applies to the render
+exactly as it applies to a file, and the clip plays what a plain clip on the same audio plays.
+
+**Rejected.** Asking a plugin that can stretch to do it; rendering and storing head and tail.
+
+**Status.** Chosen by the owner (2026-11-26), recorded as built.
+
+## CI. VST3 first: ARA is hosted for VST3 plugins, and CLAP waits
+
+**Question.** Which plugin formats get ARA hosting first?
+
+**Decision.** VST3 only. The interface is translated for both formats, and a CLAP plugin with an ARA side is listed
+but not offered by Edit with ARA Plugin.
+
+**Why.** No shipping host or plugin uses ARA over CLAP yet, so there is nothing to check a CLAP path against.
+
+**Status.** Chosen by the owner (2026-11-26), recorded as built.
+
+## CJ. The render store is bounded by the audio budget
+
+**Question.** How much of the ARA renders does the session keep in memory?
+
+**Decision.** One bound, shared with the session's audio budget (decision BS). Over it, the oldest saved renders go
+back to being read from their file, and a render that was not saved yet is written to the scratch bundle early.
+
+**Why.** A render is the length of its source, a few hundred megabytes for a long song with several edits; a fixed
+figure would not follow the machine.
+
+**Rejected.** A fixed 512 MiB like the warp cache.
+
+**Status.** Chosen by the owner (2026-11-26), recorded as built.
+
+## CK. ARA plugins may start, stop and move the transport, with a setting
+
+**Question.** May a plugin that edits audio control the transport?
+
+**Decision.** Yes: its requests to start, stop, move the playhead and set the loop are carried out after the sessions
+are polled. Settings > Plugins has a switch for it, on by default.
+
+**Why.** Following the playhead and playing from the plugin's own ruler is what an ARA editor is for; a user who
+dislikes it turns it off.
+
+**Rejected.** Off by default.
+
+**Status.** Chosen by the owner (2026-11-26), recorded as built.
+
+## CL. A crashed ARA session reloads once by itself, a few seconds after the crash
+
+**Question.** After the plugin's process ends while editing, does the user have to press RELOAD?
+
+**Decision.** The clip shows CRASHED and plays its last render at once. Three seconds on, the session starts again by
+itself from the last captured archive, once; a crash within five minutes of that reload stays crashed until RELOAD,
+which gives the allowance back. A crash while the session starts or restores is a failure and never reloads by itself.
+
+**Why.** The same rule as the plugin devices (decision BF): one crash in a long session is often a fluke, and a plugin
+that dies on the same material every time must not loop. The pause keeps the crash visible.
+
+**Status.** Chosen by the implementing agent for review.
+
+## CM. A render that is not the live engine plays the live ARA buffers of the thread that starts it
+
+**Question.** A freeze, the stems and an audio export run on workers with a copy of the document; the ARA renders newer
+than the last save are only in memory. Which sound do they bounce?
+
+**Decision.** What the session plays. The app hands its live buffers to the worker, which runs the render inside
+`atomik_render::ara_live::with_live`; a render that was given no buffers of its own plays the ones of that scope. The
+clip launcher's audio slots take the buffers through `launch_input_ara`. A scope belongs to one thread, ends with the
+closure, and is empty everywhere else, so `atomik-render` and every bounce of a saved project are unchanged.
+
+**Why.** An export that equals what is heard live, not the last save. The
+scope avoids a new parameter in a dozen signatures and in every request that is compared and cloned.
+
+**Rejected.** The buffers in each request (a field in sixty literals, and requests are compared); writing the buffers
+into the project before the render (it changes the document the user did not save).
+
+**Status.** Chosen by the implementing agent for review.
+
+## CN. The editor's view is kept with the archive
+
+**Question.** Is the editor instance's own state (zoom, scroll, what is shown) saved?
+
+**Decision.** Yes, in the field the project already has for it, with no change of the format: it is captured when the
+editor closes and with every archive that is stored while it is open, and handed to the new editor instance when it is
+made. A plugin that refuses it is asked again without it.
+
+**Why.** Reopening the editor where the user left it costs one small state and nothing else.
+
+**Status.** Chosen by the implementing agent for review.

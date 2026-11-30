@@ -119,6 +119,11 @@ pub(super) struct Editor {
     window: Option<DeviceKey>,
     /// The tempo map the monitor reads, with the document revision it was made at.
     tempo: Option<(u64, Tempo)>,
+    /// The instance is being made with the view state the project holds (a plugin that cannot
+    /// restore it is asked again without it).
+    with_view: bool,
+    /// The view state the project holds is not used any more (the plugin refused it).
+    no_view: bool,
 }
 
 impl Editor {
@@ -382,6 +387,15 @@ impl<S: EngineSink> AppCore<S> {
                         s.editor.scope = None;
                         s.editor.selection = None;
                     }
+                    Some(Err(e)) if s.editor.with_view => {
+                        // The saved view is not restorable: open the editor without it.
+                        self.plugins.log(format!(
+                            "ARA [{}] the editor could not restore its view ({e}): opening it without",
+                            plugin.id
+                        ));
+                        s.editor.no_view = true;
+                        s.editor.with_view = false;
+                    }
                     Some(Err(e)) => {
                         let why = e.to_string();
                         self.plugins.log(format!(
@@ -410,9 +424,17 @@ impl<S: EngineSink> AppCore<S> {
         let (Some(resolved), Some(doc)) = (s.resolved.clone(), s.doc.as_ref()) else {
             return;
         };
+        // The view the editor had when it was last closed or saved: zoom, scroll, what is shown.
+        let view = self
+            .doc()
+            .ara
+            .session(plugin)
+            .and_then(|x| x.view_state.as_deref().cloned())
+            .filter(|_| !s.editor.no_view);
+        s.editor.with_view = view.is_some();
         let request = InstantiateRequest {
             plugin: resolved,
-            state: None,
+            state: view,
             sample_rate: f64::from(self.doc().sample_rate),
             mode: RunMode::Realtime,
             pinned: false,
@@ -593,7 +615,57 @@ impl<S: EngineSink> AppCore<S> {
                 "ARA [{}] the editor could not be deactivated: {e}",
                 plugin.id
             ));
+        } else {
+            // The editor is closed: what it showed goes with the project.
+            self.ara_keep_view(plugin, s);
         }
+    }
+
+    /// The editor instance's own state, which holds only its view settings (nothing when there
+    /// is no instance, it does not answer, or the state is empty or too large).
+    pub(super) fn ara_capture_view(
+        &mut self,
+        plugin: &PluginRef,
+        s: &Session,
+    ) -> Option<std::sync::Arc<atomik_device_sdk::PluginStateBlob>> {
+        let Slot::Ready(inst) = &s.editor.slot else {
+            return None;
+        };
+        match self.plugins.host.manager().capture_state(inst.id) {
+            Ok(blob)
+                if !blob.0.is_empty()
+                    && blob.0.len() as u64 <= atomik_model::MAX_PLUGIN_STATE_BYTES =>
+            {
+                Some(std::sync::Arc::new(blob))
+            }
+            Ok(_) => None,
+            Err(e) => {
+                self.plugins.log(format!(
+                    "ARA [{}] the editor's view could not be captured: {e}",
+                    plugin.id
+                ));
+                None
+            }
+        }
+    }
+
+    /// Records the editor's view in the project next to the archive it holds, when it changed.
+    fn ara_keep_view(&mut self, plugin: &PluginRef, s: &Session) {
+        let Some(view) = self.ara_capture_view(plugin, s) else {
+            return;
+        };
+        let Some(session) = self.doc().ara.session(plugin) else {
+            return;
+        };
+        if session.view_state.as_deref() == Some(&*view) {
+            return;
+        }
+        let command = AraCommand::SyncArchive {
+            plugin: plugin.clone(),
+            archive: session.archive.clone(),
+            view_state: Some(view),
+        };
+        self.ara_data_sync(command);
     }
 
     // ------------------------------------------------------------------ scope and selection

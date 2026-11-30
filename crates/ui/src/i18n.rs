@@ -260,7 +260,7 @@ impl Catalog {
     }
 
     fn matching(&self, text: &str) -> Option<String> {
-        if text.len() > 240 {
+        if text.len() > 480 {
             return None;
         }
         self.patterns.iter().find_map(|p| p.apply(text))

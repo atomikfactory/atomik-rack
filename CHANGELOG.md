@@ -22,6 +22,13 @@ may break APIs and the patch and project formats.
   window while renders finish: a notice shows how far they are and SAVE NOW saves with them as they are. Plugins with
   an ARA side read `VST3 ARA` in the browser and the Plugin Manager, and Audio > Plugins has a switch for whether ARA
   plugins may control the transport. The manual has an ARA plugins section, in English and French.
+  A plugin's process that ends while you edit is reloaded once by itself a few seconds later, from its last saved
+  edits (a second crash within five minutes waits for RELOAD). The plugin editor reopens with the zoom and scroll it
+  had. Export Project Archive, Share and Save as Template carry the plugin's data with the renders. Freeze, stems, audio
+  export and the clip launcher play the edits that are not saved yet, as the song does. The save notice that mixes
+  renders and plugin data is translated into French, and the Edit with ARA Plugin menu refuses, instead of using
+  another plugin, when the list of plugins changed since the menu opened. The waveform of a long ARA clip is
+  calculated off the main thread.
 
 ### Changed
 - **Project format 47.** A project saved by this version says version 47. It opens in 0.5.0-rc.4 (format 46) exactly as

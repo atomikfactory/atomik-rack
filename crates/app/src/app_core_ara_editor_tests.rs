@@ -776,3 +776,56 @@ fn a_crash_of_the_plugins_process_ends_the_editor_with_its_window_thread_and_ins
             .is_some_and(|r| r.contains("the process ended"))
     );
 }
+
+#[test]
+fn the_editor_view_is_kept_when_the_editor_closes_and_the_next_editor_opens_with_it() {
+    let (t, mut core, clips, plugin) = session("view", &["a.wav"]);
+    assert!(
+        core.doc()
+            .ara
+            .session(&plugin)
+            .unwrap()
+            .view_state
+            .is_none(),
+        "nothing before the editor was open"
+    );
+    assert!(core.ara_open_editor(AraEditorTarget::Clip(clips[0])));
+    until(&mut core, "the editor to run", |c| {
+        c.ara_monitor_running(&plugin)
+    });
+    core.ara_close_editor(&plugin);
+    until(&mut core, "the thread to end", |c| {
+        !c.ara_monitor_running(&plugin)
+    });
+    let view = core
+        .doc()
+        .ara
+        .session(&plugin)
+        .unwrap()
+        .view_state
+        .clone()
+        .expect("the view went into the project");
+    assert!(!view.0.is_empty());
+
+    // Saved with the archive, it comes back with the project and the next editor opens with it.
+    let file = save_as(&mut core, &t.path("song.atomik"));
+    let again = core.doc().ara.session(&plugin).unwrap().view_state.clone();
+    assert_eq!(again, Some(view.clone()), "a save keeps it");
+    drop(core);
+    let mut with = ara_core();
+    with.open(&file).unwrap();
+    with.wait_background();
+    ready(&mut with, &plugin);
+    assert_eq!(
+        with.doc().ara.session(&plugin).unwrap().view_state,
+        Some(view)
+    );
+    assert!(with.ara_open_editor(AraEditorTarget::Clip(clips[0])));
+    until(&mut with, "the editor to open with its view", |c| {
+        c.ara_editor_state(&plugin) == AraEditorState::Open
+    });
+    with.ara_close_editor(&plugin);
+    until(&mut with, "the thread to end", |c| {
+        !c.ara_monitor_running(&plugin)
+    });
+}
