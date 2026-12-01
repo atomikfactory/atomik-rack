@@ -9,6 +9,9 @@ may break APIs and the patch and project formats.
 ## [Unreleased]
 
 ### Added
+- **Crusher.** A new four-stage effect: a squashing compressor, one of five distortions (overdrive, fold, crush,
+  rectify, fuzz), a resonant multimode filter, and an envelope follower and an LFO that move the filter's cutoff.
+  It has CV inputs for the cutoff and the drive and CV outputs for the envelope and the LFO.
 - **Gated Filter.** A new effect that splits the sound into a low, a mid and a high band and gates each one with its
   own envelope follower, driven by the band itself or by a sidechain, with a range, attack, release and mix per band.
   Each band's envelope is also a CV output.

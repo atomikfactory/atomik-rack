@@ -1,14 +1,14 @@
 # Device reference
 
-Atomik Rack ships seventy-one original devices: the poly synth (with its mono bass and dual layer
+Atomik Rack ships seventy-two original devices: the poly synth (with its mono bass and dual layer
 variants), the semi-modular synth, the organ, the wavetable synth, the FM synth, the grain sampler, line mixer
 and stereo delay, the Mod Source (LFOs and envelope as CV), the Macro
 Bank (eight macro knobs that drive params of other devices), the MIDI Out (notes and controllers to
 a hardware synth or a virtual port), the effects (reverb, space reverb, convolution reverb, vocoder, compressor, EQ,
-distortion, clipper, saturation, bass amp, gated filter, headphone correction, modulation, mastering), the guitar amp
-(with its cabinet, effects and setups), the analysers (spectrum, phase meter, tonal balance and loudness meter), the
-Character effect, the audio track, the sampler, the drum machine and the loop slicer, the utility devices (gain tool,
-stereo tool,
+distortion, clipper, saturation, bass amp, gated filter, crusher, headphone correction, modulation, mastering), the
+guitar amp (with its cabinet, effects and setups), the analysers (spectrum, phase meter, tonal balance and loudness
+meter), the Character effect, the audio track, the sampler, the drum machine and the loop slicer, the utility devices
+(gain tool, stereo tool,
 gate, gate + compressor, sidechain tool, envelope filter, auto-filter, transient shaper, de-esser, dynamic EQ,
 tuner, pitch shifter, rotary speaker, the CV utilities (CV math, CV quantizer, sample and hold, slew limiter, gate
 processor and envelope follower) and the two spiders), the note players (step sequencer, arpeggiator, note filter,
@@ -5017,6 +5017,55 @@ Sockets: `in_l`, `in_r`, `sc_l`, `sc_r` (Audio in; the sidechain is `sc_l` and `
 - Tests: `crates/devices/src/gated_filter/tests.rs` (the flat sum, closing and opening, the other bands left alone,
   range, mix, sidechain and its fallback, attack, the envelope outputs, bounds, determinism, idle skip), a bounded
   property test, the bypass tests and the patch bounce in `crates/render/tests/utility_devices.rs`.
+
+## Crusher: `atomik.crusher` (Effect)
+
+A four-stage effect for hard, moving sounds: squash, distort, filter and follow. A squashing compressor, one of five
+distortions, a resonant multimode filter, and an envelope follower and an LFO that move the filter's cutoff.
+Source: [crates/devices/src/crusher.rs](../crates/devices/src/crusher.rs).
+
+Sockets: `in_l`, `in_r` (Audio in), `cutoff_cv_in`, `drive_cv_in` (CV in), `out_l`, `out_r` (Audio out), `env_cv_out`,
+`lfo_cv_out` (CV out). The panel is the device's generic one.
+
+| Key | Range | Default | Unit |
+|---|---|---|---|
+| `input` | -24 to 24 | 0 | dB |
+| `squash` | 0 to 1 | 0.4 | percent |
+| `distortion` | 0 to 4 (Overdrive, Fold, Crush, Rectify, Fuzz) | 0 | choice |
+| `drive` | 0 to 1 | 0.4 | percent |
+| `filter_type` | 0 to 3 (Lowpass, Bandpass, Highpass, Notch) | 0 | choice |
+| `cutoff` | 20 to 20000 | 2000 | Hz (exponential) |
+| `resonance` | 0 to 1 | 0.3 | percent |
+| `follow_amount` | -1 to 1 | 0 | percent |
+| `follow_attack` | 0.1 to 100 | 5 | ms (exponential) |
+| `follow_release` | 5 to 2000 | 150 | ms (exponential) |
+| `lfo_depth` | 0 to 1 | 0 | percent |
+| `lfo_rate` | 0.05 to 20 | 1 | Hz (exponential) |
+| `lfo_shape` | 0 to 3 (Sine, Triangle, Saw, Square) | 0 | choice |
+| `cutoff_cv_trim`, `drive_cv_trim` | -1 to 1 | 1 | percent |
+| `mix` | 0 to 1 | 1 | percent |
+| `output` | -24 to 12 | 0 | dB |
+| `bypass` | 0 or 1 | 0 | toggle |
+
+- **Squash.** A feed-forward compressor with one detector on the louder channel (attack 1 ms, release 120 ms). The
+  ratio rises from 1:1 to 20:1 and the threshold falls from -4 dB to -40 dB as `squash` rises, and half of the
+  reduction at a 0 dB peak is made up. At 0 the stage is skipped.
+- **Distortion and drive.** Overdrive is a soft odd clip, Fold a triangle folder, Crush a bit depth falling from 16 to
+  3 with a sample rate divided by up to 16, Rectify a blend from the signal to its absolute value (an octave up) and
+  Fuzz a hard asymmetric clip. `drive` (plus `drive_cv_in` times its trim) gives up to 36 dB of drive. The curves are
+  anti-aliased where they have an antiderivative; Crush aliases on purpose. A change of type crossfades over 64
+  samples, and a 20 Hz high-pass after the stage takes out the offset of the asymmetric curves.
+- **Filter.** A 12 dB per octave state-variable filter; `resonance` runs from no peak to a Q of 20 and never
+  self-oscillates; the bandpass has unity gain at its centre. The cutoff moves in octaves: `follow_amount` times four
+  times the follower's level (the follower reads the input with `follow_attack` and `follow_release`), `lfo_depth`
+  times three times the LFO, and `cutoff_cv_trim` times `cutoff_cv_in` times four (the batch mean). The cutoff is worked
+  out every sample.
+- **CV out.** `env_cv_out` is the follower's level limited to 0 to 1 and `lfo_cv_out` the LFO, one value per sample.
+- `mix` blends the input with the processed signal; at 0 the input passes bit for bit. Gains, squash, drive and mix are
+  smoothed per batch (10 ms). No latency; nothing allocates. The LFO runs free, so the device is never skipped as idle.
+- Tests: `crates/devices/src/crusher/tests.rs` (bit-exact mix 0, squash, every distortion, rectify, the four filter
+  types, resonance, follower, LFO, both CV inputs, the envelope output, the type crossfade, bounds, determinism), a
+  bounded property test, the bypass tests and the patch bounce in `crates/render/tests/utility_devices.rs`.
 
 ## Saturation: `atomik.saturation` (Effect)
 
