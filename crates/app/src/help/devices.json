@@ -11,6 +11,7 @@
   "atomik.compressor": "A stereo compressor with a sidechain input: set the threshold, ratio, attack, release and make-up gain.",
   "atomik.container": "A device whose inside is another rack: it has its own sockets and macro knobs and opens to show what it holds.",
   "atomik.convolver": "A reverb made from a recorded impulse. Drop a sample on it and the sound plays as if it were in that space.",
+  "atomik.crusher": "A four-stage effect: a squashing compressor, one of five distortions, a resonant multimode filter, and an envelope follower and an LFO that move the filter, with CV inputs and outputs.",
   "atomik.cv-math": "Arithmetic on two control voltages, with a scale and an offset on the result.",
   "atomik.cv-quantizer": "Snaps a pitch control voltage to the nearest note of a scale.",
   "atomik.cv-sequencer": "The step sequencer's note row plus two rows of control voltage, with patterns that can be chained.",
