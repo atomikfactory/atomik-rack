@@ -24,6 +24,7 @@
   "atomik.dynamic-eq": "A five-band equaliser whose bands move with the level of the signal, or of a key signal, in their own range: a resonance is cut only while it sounds.",
   "atomik.dynamics": "A gate followed by a compressor, with input gain, make-up and mix.",
   "atomik.echo": "A stereo echo whose repeats can be coloured, wobbled, diffused, crushed and ducked, with normal, triggered and roll modes.",
+  "atomik.ensemble": "A multi-voice chorus: up to eight voices read one modulated delay line, each with its own phase and a slightly different rate, spread across the stereo field, with a curve control for the shape of the modulation.",
   "atomik.env-filter": "A filter whose cutoff an envelope sweeps, started by a gate, by notes or by the input level.",
   "atomik.envelope-follower": "Turns the level of an audio signal into a control voltage and a gate, passing the audio through.",
   "atomik.eq": "A six-band stereo parametric equaliser with a live analyser. Drag the points on the curve to shape the tone.",
