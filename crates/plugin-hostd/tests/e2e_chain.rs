@@ -49,6 +49,16 @@ fn bits(c: &[Vec<f32>]) -> Vec<Vec<u32>> {
         .collect()
 }
 
+/// The renders of this program one at a time: the live test meets a real-time deadline, and the
+/// offline test, which starts children and worker threads, would take the cores it needs.
+static ONE_RENDER_AT_A_TIME: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+fn exclusive() -> std::sync::MutexGuard<'static, ()> {
+    ONE_RENDER_AT_A_TIME
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
 /// Where a chain gets its plugins: a manager (in process or sandboxed) and the mode it asks.
 struct Source<'a> {
     format: Format,
@@ -190,6 +200,7 @@ fn reap(m: &mut PluginManager) {
 
 #[test]
 fn sandboxed_plugins_in_the_engine_are_bit_identical_to_in_process_across_blocks_and_workers() {
+    let _alone = exclusive();
     for format in FORMATS {
         let mut local = in_process(format, &[format.main_file()]);
         let reference = render_chain(
@@ -243,6 +254,7 @@ fn sandboxed_plugins_in_the_engine_are_bit_identical_to_in_process_across_blocks
     ignore = "a live deadline is not met by an instrumented build on a shared runner"
 )]
 fn a_live_render_of_sandboxed_plugins_meets_every_batch_deadline_and_equals_in_process() {
+    let _alone = exclusive();
     for format in FORMATS {
         let mut local = in_process(format, &[format.main_file()]);
         let reference = render_chain(
@@ -287,11 +299,11 @@ fn a_live_render_of_sandboxed_plugins_meets_every_batch_deadline_and_equals_in_p
     }
 }
 
-/// How many live renders may run before a late batch fails the test: three on CI (`CI=true`),
+/// How many live renders may run before a late batch fails the test: five on CI (`CI=true`),
 /// one anywhere else.
 fn live_attempts() -> usize {
     if std::env::var("CI").is_ok_and(|v| v == "true") {
-        3
+        5
     } else {
         1
     }

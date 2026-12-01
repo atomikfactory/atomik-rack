@@ -35,7 +35,21 @@ pub(super) struct Rig {
 }
 
 pub(super) fn rig(options: FakeOptions) -> Rig {
-    let started = start(options);
+    rig_with(options, crate::fake::test_timeouts())
+}
+
+/// A rig whose stall threshold is the app's own: for the tests that are about stall records (the
+/// other rigs record none, whatever the machine's speed). Drain the records of the start (the
+/// Hello may be slow on a loaded machine) before the call under test, and read the ones of that
+/// call by name.
+pub(super) fn rig_noting_stalls(options: FakeOptions) -> Rig {
+    let mut timeouts = crate::fake::test_timeouts();
+    timeouts.stall = crate::fake::STALL_TEST;
+    rig_with(options, timeouts)
+}
+
+pub(super) fn rig_with(options: FakeOptions, timeouts: crate::link::Timeouts) -> Rig {
+    let started = crate::fake::start_with(options, timeouts);
     Rig {
         instance: started
             .instance

@@ -17,6 +17,8 @@ fn timeouts() -> Timeouts {
     t.create = Duration::from_millis(100);
     t.call = Duration::from_millis(100);
     t.load = Duration::from_secs(10);
+    // These tests read the stall records (by call name), so they keep the app's threshold.
+    t.stall = crate::fake::STALL_TEST;
     t
 }
 

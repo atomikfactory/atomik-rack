@@ -29,7 +29,7 @@ use crate::clock::now;
 use crate::transport::{ChildProcess, ExitWaiter, Transport};
 use atomik_plugin_host::{
     BackendError, HUNG, HostMessenger, LOST, LogLevel, NOT_RESPONDING, ParamPhase, PluginMessage,
-    STALL_THRESHOLD, SoftBudget, StallOutcome,
+    SoftBudget, StallOutcome,
 };
 use atomik_plugin_ipc::{
     DeathHandle, FromChild, MAX_FRAME_BYTES, MAX_GUI_DIMENSION, MAX_LOG_BYTES,
@@ -98,6 +98,10 @@ pub(crate) struct Timeouts {
     pub slow_window: Duration,
     /// A bounce: every batch waits for the child whatever mode the plugin is told.
     pub bounce: bool,
+    /// How long a blocking call may take before it is recorded as a stall (the app uses
+    /// [`atomik_plugin_host::STALL_THRESHOLD`]). Tests of other things raise it, so that a slow process start on a
+    /// loaded machine leaves no stall record in their way.
+    pub stall: Duration,
 }
 
 /// Counts the children that are alive; the link holds one guard per child until its end has
@@ -299,6 +303,8 @@ pub(crate) struct Shared {
     edits: Mutex<BTreeMap<u32, f64>>,
     /// Notifications refused because they were out of bounds.
     rejected: AtomicU64,
+    /// How long a blocking call may take before it is recorded as a stall.
+    stall: Duration,
 }
 
 impl Shared {
@@ -698,7 +704,7 @@ impl Shared {
         });
     }
 
-    /// Waits like [`Shared::wait`] and, when the wait took at least [`STALL_THRESHOLD`], tells
+    /// Waits like [`Shared::wait`] and, when the wait took at least [`atomik_plugin_host::STALL_THRESHOLD`], tells
     /// the app which call held the main thread up and how it ended. Only the main thread's
     /// blocking calls go through here.
     fn wait_noted(&self, what: &str, timeout: Duration) -> Waited {
@@ -714,7 +720,7 @@ impl Shared {
         let start = now();
         let waited = wait(self);
         let elapsed = now().saturating_duration_since(start);
-        if elapsed >= STALL_THRESHOLD {
+        if elapsed >= self.stall {
             let outcome = match waited {
                 Waited::Reply(_) => StallOutcome::Answered,
                 Waited::Ended => StallOutcome::ChildGone,
@@ -1166,6 +1172,7 @@ impl Link {
             late_layout: Mutex::new(None),
             edits: Mutex::new(BTreeMap::new()),
             rejected: AtomicU64::new(0),
+            stall: timeouts.stall,
         });
         let (tx, rx) = channel();
         let reader_handle = {
@@ -1683,7 +1690,7 @@ impl Link {
         let start = now();
         // A wait is a stall of the plugin only when it was asked to last that long: a short one
         // that the operating system woke late is not (it still eats the frame's allowance).
-        let waited = if wait >= STALL_THRESHOLD {
+        let waited = if wait >= self.timeouts.stall {
             self.shared.noted(what, |shared| shared.wait_soft(id, wait))
         } else {
             self.shared.wait_soft(id, wait)
