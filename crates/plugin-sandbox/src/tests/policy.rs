@@ -339,17 +339,28 @@ fn bufs_io(b: &mut super::processor::Bufs) -> PluginIo<'_> {
     b.io()
 }
 
+/// A sample rate at which one 64-frame batch lasts 50 ms, and the time that makes 20 of them: the
+/// tests below decide "on time" and "late" by what the child is told to do (answer, or stall),
+/// not by a race against a deadline of a millisecond, which a loaded runner loses.
+const SLOW_RATE: f64 = 1_280.0;
+const HUNG_AFTER_20: Duration = Duration::from_millis(975);
+
 #[test]
 fn late_batches_in_a_row_make_the_child_hung_and_the_main_thread_ends_it_within_a_frame() {
     let mut timeouts = test_timeouts();
-    timeouts.hung = Duration::from_millis(60);
+    timeouts.hung = HUNG_AFTER_20;
+    // A call that waited for the stalled child would run to this: the bound below is far under.
+    timeouts.call = Duration::from_secs(60);
     let mut r = started(FakeOptions::default(), timeouts);
     let mut p = r
         .instance
-        .activate(&cfg(48_000.0, RunMode::Realtime))
+        .activate(&cfg(SLOW_RATE, RunMode::Realtime))
         .expect("activation");
     let mut b = super::processor::Bufs::new();
-    assert_eq!(p.process(&mut bufs_io(&mut b)), ProcessStatus::Continue);
+    // The child answers within 50 ms, which it does unless the machine stands still.
+    eventually("an answered batch", || {
+        p.process(&mut bufs_io(&mut b)) == ProcessStatus::Continue
+    });
     r.fake.ctl.set_audio(AudioMode::Stall);
     let mut calls = 0;
     loop {
@@ -360,15 +371,15 @@ fn late_batches_in_a_row_make_the_child_hung_and_the_main_thread_ends_it_within_
             other => panic!("{other:?}"),
         }
     }
-    // 60 ms of 64-frame batches at 48 kHz is 45 of them.
-    assert!((40..=50).contains(&calls), "{calls}");
+    // The child completed nothing since the answered batch: the 20th late batch in a row ends it.
+    assert!((19..=21).contains(&calls), "{calls}");
     assert!(r.instance.is_lost(), "the block is dead");
     assert!(!r.fake.ctl.was_killed(), "the audio side never kills");
     let t = now();
     r.instance.poll();
     assert!(
-        now().saturating_duration_since(t) < Duration::from_millis(50),
-        "the main thread does not wait"
+        now().saturating_duration_since(t) < Duration::from_secs(20),
+        "the main thread does not wait for the child"
     );
     assert!(r.fake.ctl.was_killed());
     let reason = exit_reason(&r);
@@ -413,19 +424,25 @@ fn a_child_that_answers_every_batch_late_is_never_declared_hung() {
 #[test]
 fn late_batches_that_are_not_in_a_row_never_make_the_child_hung() {
     let mut timeouts = test_timeouts();
-    timeouts.hung = Duration::from_millis(60);
+    timeouts.hung = HUNG_AFTER_20;
     let mut r = started(FakeOptions::default(), timeouts);
     let mut p = r
         .instance
-        .activate(&cfg(48_000.0, RunMode::Realtime))
+        .activate(&cfg(SLOW_RATE, RunMode::Realtime))
         .expect("activation");
     let mut b = super::processor::Bufs::new();
     for _ in 0..3 {
         r.fake.ctl.set_audio(AudioMode::Stall);
-        for _ in 0..30 {
+        for _ in 0..8 {
             assert_eq!(p.process(&mut bufs_io(&mut b)), ProcessStatus::Late);
         }
+        // Let the child answer the request it held, and wait until it has: the batches counted
+        // while it wakes up are not what is under test.
+        let answered = r.fake.ctl.audio_ops().len();
         r.fake.ctl.set_audio(AudioMode::Echo);
+        eventually("the held request to be answered", || {
+            r.fake.ctl.audio_ops().len() > answered
+        });
         eventually("an answered batch", || {
             p.process(&mut bufs_io(&mut b)) == ProcessStatus::Continue
         });
