@@ -6326,6 +6326,7 @@ Make the keys taller => Agrandir les touches
 Make the keys shorter => Réduire les touches
 Show the notes of the other clips of this track faint behind the clip; they cannot be edited here => Afficher en filigrane les notes des autres clips de cette piste derrière le clip ; elles ne sont pas modifiables ici
 Song overview => Aperçu du morceau
+Neighbouring clips => Clips voisins
 The whole song in miniature, with a frame around what the timeline shows. Drag the frame to scroll, drag its edges to zoom, or click to jump there. => Le morceau entier en miniature, avec un cadre autour de ce que montre la ligne de temps. Faites glisser le cadre pour défiler, ses bords pour zoomer, ou cliquez pour y aller.
 Taller tracks => Pistes plus hautes
 Zooms the tracks in: every track gets taller, about the middle of the view. => Zoome sur les pistes : chaque piste devient plus haute, autour du milieu de la vue.
