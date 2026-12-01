@@ -14,6 +14,7 @@ mod error;
 mod external;
 mod hash;
 mod instrument;
+mod loop_tag;
 mod meta;
 mod overview;
 mod peaks;
@@ -52,6 +53,7 @@ pub use instrument::{
     MAX_SFZ_BYTES, RegionEnv, RegionFilter, SampleSource, instrument_kind, is_instrument_path,
     read_instrument,
 };
+pub use loop_tag::{LoopTag, TagMode, acid_chunk, aiff_chunks, tag_aiff_file, tag_wav_file};
 pub use meta::{FileMeta, parse_meta, read_file_meta};
 pub use overview::{overview_levels, overview_peaks};
 pub use peaks::{FINEST_PEAK_FRAMES, PEAK_LEVELS, PeakPyramid, Peaks, compute_peaks, raw_min_max};
