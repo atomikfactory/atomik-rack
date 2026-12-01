@@ -154,3 +154,66 @@ fn audio_clips_are_skipped_and_alone_are_an_error() {
     );
     assert_eq!(save_project(d.doc()), before_audio);
 }
+
+#[test]
+fn transpose_moves_a_whole_clip_and_keeps_its_shape_at_the_ends_of_the_keyboard() {
+    let reg = registry();
+    let mut d = doc(&reg);
+    let before = save_project(d.doc());
+    let keys = |d: &Document, id| notes_of(d, id).iter().map(|n| n.key).collect::<Vec<_>>();
+    let (a, b) = (keys(&d, 1), keys(&d, 2));
+    d.apply(tool(&[1, 2], None, NoteTool::Transpose(12)), &reg)
+        .unwrap();
+    assert_eq!(keys(&d, 1), a.iter().map(|k| k + 12).collect::<Vec<_>>());
+    assert_eq!(keys(&d, 2), b.iter().map(|k| k + 12).collect::<Vec<_>>());
+    assert_eq!(d.undo_label(), Some("Transpose Notes"));
+    // A move past the top is cut so the highest note stops at 127 and the shape stays.
+    d.apply(tool(&[2], None, NoteTool::Transpose(100)), &reg)
+        .unwrap();
+    assert_eq!(keys(&d, 2), vec![127 - 1, 127]);
+    d.apply(tool(&[2], None, NoteTool::Transpose(-127)), &reg)
+        .unwrap();
+    assert_eq!(keys(&d, 2), vec![0, 1]);
+    // Each tool is one undo step.
+    for _ in 0..3 {
+        assert!(d.undo().is_some());
+    }
+    assert_eq!(save_project(d.doc()), before);
+}
+
+#[test]
+fn legato_runs_each_note_to_the_next_start_and_a_gap_or_overlap_shifts_the_end() {
+    let reg = registry();
+    let mut d = doc(&reg);
+    // The notes of the clip already touch: a legato changes nothing and says so.
+    assert!(
+        d.apply(tool(&[1], None, NoteTool::Legato { overlap: 0 }), &reg)
+            .is_err()
+    );
+    // A gap opens a hole before each note but the last, which keeps its length.
+    d.apply(tool(&[1], None, NoteTool::Legato { overlap: -10 }), &reg)
+        .unwrap();
+    let l = notes_of(&d, 1);
+    assert!(
+        l.windows(2)
+            .all(|w| w[0].tick + w[0].length + 10 == w[1].tick)
+    );
+    assert_eq!(
+        l.last().unwrap().length,
+        S,
+        "the last note keeps its length"
+    );
+    // Legato closes the holes again.
+    d.apply(tool(&[1], None, NoteTool::Legato { overlap: 0 }), &reg)
+        .unwrap();
+    assert!(
+        notes_of(&d, 1)
+            .windows(2)
+            .all(|w| w[0].tick + w[0].length == w[1].tick)
+    );
+    assert_eq!(d.undo_label(), Some("Make Legato"));
+    let far = NoteTool::Legato {
+        overlap: i64::MAX / 4,
+    };
+    assert!(d.apply(tool(&[1], None, far), &reg).is_err());
+}
