@@ -4,20 +4,30 @@
 //! the app can also fill it from the scan cache with [`ClapBackend::register_plugin_file`]
 //! without loading anything (opening a project loads no plugin code).
 
+use crate::ara;
 use crate::hub::Hub;
 use crate::instance::ClapInstance;
 use crate::layout::DescInfo;
 use atomik_core::BATCH;
 use atomik_device_sdk::{PluginCategory, PluginFormat, PluginRef, RunMode};
 use atomik_plugin_host::{
-    ActivateConfig, BackendError, HostHandle, PluginBackend, PluginInstance as HostInstance,
-    ScanEvent, ScannedPlugin, assert_main_thread, plugin_channel,
+    ActivateConfig, AraFactoryHandle, BackendError, HostHandle, InstantiateOptions,
+    PendingInstance, PluginBackend, PluginInstance as HostInstance, ScanEvent, ScannedPlugin,
+    assert_main_thread, plugin_channel,
 };
 use clack_host::prelude::*;
 use std::collections::BTreeMap;
 use std::ffi::CString;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, PoisonError};
+
+/// What keeps an ARA factory valid: the library's entry (the factory is static data of the loaded
+/// library, valid until the entry is deinitialised, which happens when the last clone is gone).
+struct Keeper {
+    #[allow(dead_code)]
+    // Justification: held only to keep the library loaded and initialised.
+    entry: PluginEntry,
+}
 
 /// The CLAP backend.
 pub struct ClapBackend {
@@ -228,6 +238,8 @@ impl PluginBackend for ClapBackend {
                 })
             })
             .collect();
+        // The library's ARA factory: read only for the plugins that are scanned.
+        let ara_entries = ara::entries(&entry);
         emit(ScanEvent::Classes(
             descriptors
                 .iter()
@@ -247,7 +259,7 @@ impl PluginBackend for ClapBackend {
             let hub = Hub::new(manager.messenger());
             let mut layout_info = announced.layout;
             let (unsupported, truncated) =
-                match ClapInstance::create(&entry, &self.host_info, id, info, hub) {
+                match ClapInstance::create(&entry, &self.host_info, id, info, hub, None) {
                     Ok(mut instance) => {
                         let (layout, truncated) = instance.read();
                         layout_info = layout;
@@ -270,14 +282,17 @@ impl PluginBackend for ClapBackend {
                 };
             self.register_plugin_file(&plugin.id, path);
             let category = PluginCategory::from_clap_features(layout_info.kind_hint, &features);
+            // The plugin's ARA side: its static description only. An entry that misbehaves
+            // leaves the plugin listed as a plain one, with the reason for the scan log.
+            let (ara, ara_note) = ara::scan_plugin(&ara_entries, &plugin.id);
             emit(ScanEvent::Class(ScannedPlugin {
                 plugin,
                 layout: layout_info,
                 category,
                 unsupported,
                 params_truncated: truncated,
-                ara: None,
-                ara_note: None,
+                ara,
+                ara_note,
             }));
         }
         Ok(())
@@ -287,6 +302,15 @@ impl PluginBackend for ClapBackend {
         &self,
         plugin: &PluginRef,
         host: HostHandle,
+    ) -> Result<Box<dyn HostInstance>, BackendError> {
+        self.instantiate_with(plugin, host, InstantiateOptions::default())
+    }
+
+    fn instantiate_with(
+        &self,
+        plugin: &PluginRef,
+        host: HostHandle,
+        options: InstantiateOptions,
     ) -> Result<Box<dyn HostInstance>, BackendError> {
         assert_main_thread("creating a CLAP plugin");
         let path = self
@@ -308,7 +332,46 @@ impl PluginBackend for ClapBackend {
             .ok_or_else(|| BackendError::UnknownPlugin(plugin.id.clone()))?;
         let info = describe(descriptor);
         let hub = Hub::new(host.messenger().clone());
-        let instance = ClapInstance::create(&entry, &self.host_info, &id, info, hub)?;
+        let instance = ClapInstance::create(
+            &entry,
+            &self.host_info,
+            &id,
+            info,
+            hub,
+            options.ara.as_ref(),
+        )?;
         Ok(Box::new(instance))
+    }
+
+    fn begin_instantiate_with(
+        &self,
+        _plugin: &PluginRef,
+        _host: HostHandle,
+        _options: InstantiateOptions,
+    ) -> Result<Option<Box<dyn PendingInstance>>, BackendError> {
+        // A plugin in this process is created with `instantiate_with`, as with `instantiate`.
+        Ok(None)
+    }
+
+    fn open_ara_factory(&self, plugin: &PluginRef) -> Result<AraFactoryHandle, BackendError> {
+        assert_main_thread("opening the ARA factory of a CLAP plugin");
+        let path = self
+            .index
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .get(&plugin.id)
+            .cloned()
+            .ok_or_else(|| BackendError::UnknownPlugin(plugin.id.clone()))?;
+        let entry = self.load(&path)?;
+        let (address, info) =
+            ara::open_factory(&entry, &plugin.id).map_err(BackendError::Failed)?;
+        // `address` is the plugin's `ARAFactory`, static data of its library; the keeper holds a
+        // clone of the entry, so the library stays loaded and initialised for as long as the handle
+        // lives.
+        Ok(AraFactoryHandle::new(
+            address,
+            info,
+            Box::new(Keeper { entry }),
+        ))
     }
 }

@@ -1,14 +1,16 @@
 //! `ClapInstance`: the main-thread half of one CLAP plugin.
 //! Every method here is `[main-thread]`; each starts with `assert_main_thread`.
 
+use crate::ara;
 use crate::hub::{AudioHandle, ClapHost, Hub, MainHandle, SharedHandle, now};
 use crate::layout::{self, AudioPlan, DescInfo, NotePlan, Read};
 use crate::presets::{self, Catalog};
 use crate::processor::ClapProcessor;
 use atomik_device_sdk::{LayoutChange, PluginLayout, PluginStateBlob, RunMode};
 use atomik_plugin_host::{
-    ActivateConfig, BackendError, NativeParent, PluginInstance as HostInstance, PluginMessage,
-    PluginProcessor, PresetInfo, assert_main_thread,
+    ActivateConfig, AraBinding, AraRegionRef, AraRoles, AraSelection, AraSequenceRef, BackendError,
+    NativeParent, PluginInstance as HostInstance, PluginMessage, PluginProcessor, PresetInfo,
+    assert_main_thread,
 };
 use clack_extensions::gui::{GuiApiType, GuiConfiguration, GuiSize, PluginGui, Window};
 use clack_extensions::latency::PluginLatency;
@@ -58,6 +60,10 @@ impl std::io::Write for CappedWriter {
 
 /// The `PluginInstance` of a CLAP plugin.
 pub(crate) struct ClapInstance {
+    /// The ARA binding of the plugin, when it was created bound to a document. Declared before the
+    /// plugin so that it is let go of before the plugin is destroyed: the extension instance
+    /// belongs to the plugin and is never used after that.
+    ara: Option<ara::Bound>,
     plugin: PluginInstance<ClapHost>,
     hub: Arc<Hub>,
     desc: DescInfo,
@@ -86,13 +92,15 @@ fn failed(what: &str, e: impl std::fmt::Display) -> BackendError {
 }
 
 impl ClapInstance {
-    /// Creates (and initialises) the plugin `id` of `entry`.
+    /// Creates (and initialises) the plugin `id` of `entry`; with a `binding` the plugin is bound
+    /// to that ARA document right after it initialised, before anything else is asked of it.
     pub fn create(
         entry: &PluginEntry,
         info: &HostInfo,
         id: &CStr,
         desc: DescInfo,
         hub: Arc<Hub>,
+        binding: Option<&AraBinding>,
     ) -> Result<Self, BackendError> {
         assert_main_thread("creating a CLAP plugin");
         let shared_hub = Arc::clone(&hub);
@@ -105,6 +113,11 @@ impl ClapInstance {
             info,
         )
         .map_err(|e| failed("the plugin could not be created", e))?;
+        // The ARA binding comes before the port and parameter tables, the state and every other
+        // call: a failure drops the plugin, which destroys it.
+        let bound = binding
+            .map(|b| ara::bind(plugin.raw_instance(), b))
+            .transpose()?;
         let Read {
             layout,
             audio,
@@ -112,6 +125,7 @@ impl ClapInstance {
             params_truncated,
         } = layout::read(&mut plugin, &desc).map_err(BackendError::Unsupported)?;
         Ok(Self {
+            ara: bound,
             plugin,
             hub,
             desc,
@@ -222,6 +236,41 @@ impl ClapInstance {
 impl HostInstance for ClapInstance {
     fn layout(&self) -> &PluginLayout {
         &self.layout
+    }
+
+    fn ara_roles(&self) -> Option<AraRoles> {
+        self.ara.as_ref().map(ara::Bound::roles)
+    }
+
+    fn ara_set_playback_regions(&mut self, regions: &[AraRegionRef]) -> Result<(), BackendError> {
+        assert_main_thread("setting the regions of an ARA playback renderer");
+        if self.active {
+            return Err(BackendError::Failed(
+                "a playback renderer's regions change only while the instance is inactive"
+                    .to_string(),
+            ));
+        }
+        let bound = self.ara.as_mut().ok_or_else(|| {
+            BackendError::Unsupported("the instance is not bound to an ARA document".to_string())
+        })?;
+        let raw: Vec<usize> = regions.iter().map(|r| r.0).collect();
+        bound.set_playback_regions(&raw)
+    }
+
+    fn ara_set_editor_scope(&mut self, sequences: &[AraSequenceRef]) -> Result<(), BackendError> {
+        assert_main_thread("setting the sequences of an ARA editor renderer");
+        let bound = self.ara.as_mut().ok_or_else(|| {
+            BackendError::Unsupported("the instance is not bound to an ARA document".to_string())
+        })?;
+        bound.set_editor_scope(sequences)
+    }
+
+    fn ara_select(&mut self, selection: &AraSelection) -> Result<(), BackendError> {
+        assert_main_thread("telling an ARA editor view the selection");
+        let bound = self.ara.as_mut().ok_or_else(|| {
+            BackendError::Unsupported("the instance is not bound to an ARA document".to_string())
+        })?;
+        bound.select(selection)
     }
 
     fn activate(&mut self, cfg: &ActivateConfig) -> Result<Box<dyn PluginProcessor>, BackendError> {
