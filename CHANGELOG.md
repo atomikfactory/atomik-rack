@@ -9,6 +9,9 @@ may break APIs and the patch and project formats.
 ## [Unreleased]
 
 ### Added
+- **Bass Amp.** A new effect for bass: a pre-gain, a compressor stage, a Clean, Tube or Fuzz character with a drive, a
+  bass, sweepable mid and treble tone control, a cabinet you can switch out, and a blend between the clean direct
+  signal and the amp. It has no latency and no oversampling, and it can be bypassed like the other effects.
 - **ARA with CLAP plugins.** A CLAP plugin that offers ARA (through the library's ARA factory) works the same way as
   a VST3 one: it appears under Audio > Edit with ARA Plugin, reads `CLAP ARA` in the browser and the Plugin Manager,
   and runs in the sandbox. The plugin list is scanned once more after the update to find them.

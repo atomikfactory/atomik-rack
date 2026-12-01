@@ -18,6 +18,7 @@
 pub mod arpeggiator;
 pub mod audio_track;
 pub mod auto_filter;
+pub mod bass_amp;
 pub mod bus;
 pub mod bypass;
 mod chain_clock;
@@ -185,6 +186,7 @@ pub fn register_all(registry: &mut Registry) -> Result<(), RegistryError> {
     registry.register(vocoder::factory())?;
     registry.register_with_samples(convolver::factory())?;
     registry.register(auto_filter::factory())?;
+    registry.register(bass_amp::factory())?;
     registry.register(compressor::factory())?;
     registry.register(container::factory())?;
     registry.register(cv_math::factory())?;
@@ -243,10 +245,11 @@ mod tests {
     use atomik_testkit::harness::DeviceHarness;
     use atomik_testkit::no_alloc::assert_no_alloc;
 
-    const TYPE_IDS: [&str; 73] = [
+    const TYPE_IDS: [&str; 74] = [
         "atomik.arpeggiator",
         "atomik.audio-track",
         "atomik.auto-filter",
+        "atomik.bass-amp",
         "atomik.bus",
         "atomik.channel",
         "atomik.character",
@@ -320,7 +323,7 @@ mod tests {
     ];
 
     #[test]
-    // Name kept; it now covers all seventy-two devices.
+    // Name kept; it now covers all seventy-four devices.
     fn register_all_registers_nine_devices_in_sorted_order() {
         let mut r = Registry::new();
         register_all(&mut r).unwrap();
@@ -362,6 +365,7 @@ mod tests {
         let doc = include_str!("../../../docs/DEVICES.md");
         for id in [
             "atomik.auto-filter",
+            "atomik.bass-amp",
             "atomik.clipper",
             "atomik.cv-math",
             "atomik.cv-quantizer",

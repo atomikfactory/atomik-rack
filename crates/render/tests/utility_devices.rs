@@ -139,6 +139,10 @@ const EFFECTS: &[(&str, &str)] = &[
         r#"{"saturation": 0.6, "type": 2, "oversampling": 1}"#,
     ),
     (
+        "atomik.bass-amp",
+        r#"{"pre_gain": 6, "character": 1, "drive": 0.6, "bass": 4, "mid": -3, "compression": 0.6, "blend": 0.8}"#,
+    ),
+    (
         "atomik.de-esser",
         r#"{"freq": 1000, "q": 0.5, "threshold": -60, "ratio": 20, "range": 24, "mode": 1}"#,
     ),

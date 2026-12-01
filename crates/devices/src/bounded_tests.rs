@@ -282,6 +282,13 @@ proptest! {
         check_bounded("atomik.saturation", &s)?;
     }
 
+    /// The bass amp: any params and loud noise (the DI path at +24 dB pre-gain and +12 dB output
+    /// is the loudest thing it can say).
+    #[test]
+    fn qa_bass_amp_any_params_bounded_at_every_sample_rate(s in scene()) {
+        check_bounded_to("atomik.bass-amp", &s, 140.0)?;
+    }
+
     /// The loudness meter: any params, loud noise, every preset and rate.
     #[test]
     fn qa_loudness_meter_any_params_bounded_at_every_sample_rate(s in scene()) {

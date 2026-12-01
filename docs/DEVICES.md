@@ -1,12 +1,13 @@
 # Device reference
 
-Atomik Rack ships sixty-nine original devices: the poly synth (with its mono bass and dual layer
+Atomik Rack ships seventy original devices: the poly synth (with its mono bass and dual layer
 variants), the semi-modular synth, the organ, the wavetable synth, the FM synth, the grain sampler, line mixer
 and stereo delay, the Mod Source (LFOs and envelope as CV), the Macro
 Bank (eight macro knobs that drive params of other devices), the MIDI Out (notes and controllers to
 a hardware synth or a virtual port), the effects (reverb, space reverb, convolution reverb, vocoder, compressor, EQ,
-distortion, clipper, saturation, headphone correction, modulation, mastering), the guitar amp (with its cabinet,
-effects and setups), the analysers (spectrum, phase meter, tonal balance and loudness meter), the Character effect,
+distortion, clipper, saturation, bass amp, headphone correction, modulation, mastering), the guitar amp (with its
+cabinet, effects and setups), the analysers (spectrum, phase meter, tonal balance and loudness meter), the Character
+effect,
 the audio track, the sampler, the drum machine and the loop slicer, the utility devices (gain tool, stereo tool,
 gate, gate + compressor, sidechain tool, envelope filter, auto-filter, transient shaper, de-esser, dynamic EQ,
 tuner, pitch shifter, rotary speaker, the CV utilities (CV math, CV quantizer, sample and hold, slew limiter, gate
@@ -4933,6 +4934,49 @@ limiter) takes the short peaks that would make it pump. Chained clippers (a soft
 density, a hard one after to catch the peaks it raises), one per drum bus and one on the master
 are the classic ways to gain loudness in small steps. A little asymmetry on a bass or a drum adds
 even harmonics.
+
+## Bass Amp: `atomik.bass-amp` (Effect)
+
+A bass amplifier voicing: pre-gain, a compressor stage, a character stage with a drive, a three-band tone control with a
+sweepable mid, a cabinet that can be switched out, a blend between the clean direct signal and the amp, and an output
+level. Source: [crates/devices/src/bass_amp.rs](../crates/devices/src/bass_amp.rs).
+
+Sockets: `in_l`, `in_r` (Audio in), `out_l`, `out_r` (Audio out). The panel is the device's generic one.
+
+| Key | Range | Default | Unit |
+|---|---|---|---|
+| `pre_gain` | -12 to 24 | 0 | dB |
+| `character` | 0 to 2 (Clean, Tube, Fuzz) | 1 | choice |
+| `drive` | 0 to 1 | 0.3 | percent |
+| `bass` | -12 to 12 | 0 | dB |
+| `mid` | -12 to 12 | 0 | dB |
+| `mid_freq` | 200 to 2500 | 650 | Hz (exponential) |
+| `treble` | -12 to 12 | 0 | dB |
+| `compression` | 0 to 1 | 0.3 | percent |
+| `cabinet` | 0 or 1 | 1 | toggle |
+| `blend` | 0 to 1 | 1 | percent |
+| `output` | -24 to 12 | 0 | dB |
+| `bypass` | 0 or 1 | 0 | toggle |
+
+- **The two paths.** The pre-gained input is the DI signal. The amp path runs it through the compressor, the
+  character stage, a 30 Hz high-pass (it takes out the offset an asymmetric curve makes), the tone control and the
+  cabinet. `blend` 0 is the DI alone, bit for bit the pre-gained input; `blend` 1 is the amp alone.
+- **Compression.** A feed-forward compressor, ratio 4:1, with one detector on the louder of the two channels (attack
+  8 ms, release 150 ms). The threshold falls from -6 dB to -36 dB as `compression` rises and a make-up of up to
+  +8 dB follows it; at 0 the stage is skipped.
+- **Character and drive.** Clean is a gentle odd soft clip (0 to 12 dB of drive), Tube an asymmetric soft curve with
+  even harmonics (0 to 30 dB), Fuzz a hard asymmetric clip (6 to 36 dB). The curves are anti-aliased with a first-order
+  antiderivative method at the host rate: no oversampling and no latency, at the price of a gentle roll-off of the top
+  octave (about -2 dB at 10 kHz at 48 kHz). A change of character crossfades over 128 samples.
+- **Tone.** A low shelf at 100 Hz (`bass`), a bell (`mid`, centre `mid_freq`, Q 1) and a high shelf at 3.5 kHz
+  (`treble`), in series. A band at 0 dB is skipped, so a flat tone changes nothing.
+- **Cabinet.** A 40 Hz high-pass and a 4.2 kHz low-pass, two poles each. Switching it crossfades over 10 ms.
+- Gains, drive, tone, compression, the cabinet switch and the blend are smoothed per batch (10 ms). Non-finite input
+  samples count as 0, no latency is reported and nothing allocates. The device is idle (the engine skips it) once every
+  filter, the curve and the detector have run down to zero in silence.
+- Tests: `crates/devices/src/bass_amp/tests.rs` (tone bands and their centre, the mid sweep, the cabinet, harmonics,
+  compression, DI bit-exactness, bounds, determinism, idle skip), a bounded property test, the bypass tests and the
+  patch bounce in `crates/render/tests/utility_devices.rs` at three host block sizes.
 
 ## Saturation: `atomik.saturation` (Effect)
 
