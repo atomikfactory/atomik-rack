@@ -30,6 +30,7 @@
   "atomik.eq": "A six-band stereo parametric equaliser with a live analyser. Drag the points on the curve to shape the tone.",
   "atomik.feedback": "The supported way to send audio back on itself: a loop through it is allowed and is delayed by one batch.",
   "atomik.fm-synth": "A four-operator frequency modulation synthesiser. Choose an algorithm, shape each operator and the modulation between them, and play bells, keys and basses.",
+  "atomik.fm6-synth": "A six-operator frequency modulation synthesiser: twelve routings, a four-level four-time envelope per operator, key and rate scaling, feedback and a pitch envelope. It starts from an init patch. Send it notes from a track or a player.",
   "atomik.gain-tool": "Polarity, mono, dual pan with a pan law, width, gain (trim or VCA fader), balance and mute with an optional long fade, plus peak meters and an optional second stereo input.",
   "atomik.gate": "A stereo gate and downward expander with a sidechain key: it closes on quiet signals to remove noise and bleed.",
   "atomik.gated-filter": "A three-band filter whose bands are gated: each band has its own envelope follower and gate, driven by the band itself or by a sidechain, a range, attack and release, and a mix of the open and the gated sound.",
