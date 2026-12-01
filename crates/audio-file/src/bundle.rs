@@ -1,13 +1,15 @@
 //! The project folder bundle: `Audio/<sha256>.wav` (32-bit float) plus cached
 //! waveform peaks in `Audio/.peaks/<sha256>.peaks`. Assets are immutable and named by the
 //! content hash of their decoded samples, so importing the same audio twice stores it once.
+//! Two more folders hold files named by the hash of their bytes: `Ara/` (the plugin archives of ARA
+//! edits) and `PluginState/` (plugin states too large for the project text, project format 48).
 //!
 //! Every file is written to a temporary file in the same directory (`<name>.tmp~`), flushed,
 //! fsynced and renamed into place, so a crash never leaves a partial file under a real name.
 //! A temporary file a crash did leave is removed by [`Bundle::remove_orphans`].
 
 use std::collections::BTreeSet;
-use std::fs::{self, OpenOptions};
+use std::fs::{self, File, OpenOptions};
 use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -23,6 +25,7 @@ use crate::wav::{WavStreamReader, read_wav_f32, write_wav_f32, write_wav_f32_blo
 const AUDIO_DIR: &str = "Audio";
 const PEAKS_DIR: &str = ".peaks";
 const ARA_DIR: &str = "Ara";
+const STATE_DIR: &str = "PluginState";
 const TEMP_SUFFIX: &str = ".tmp~";
 /// File name returned by [`Bundle::asset_path`] for a malformed hash (never exists).
 const INVALID_NAME: &str = "_invalid-hash.wav";
@@ -31,6 +34,9 @@ const STORE_BLOCK_FRAMES: usize = 8192;
 
 /// Largest blob (a plugin's archive) the bundle stores or reads, in bytes.
 pub const MAX_BLOB_BYTES: u64 = 256 * 1024 * 1024;
+
+/// Largest plugin state file the bundle stores or reads, in bytes (the model's per-plugin cap).
+pub const MAX_STATE_FILE_BYTES: u64 = 2 * 1024 * 1024 * 1024;
 
 /// What the model stores about an asset in the sample pool.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -336,6 +342,114 @@ impl Bundle {
         Ok(bytes)
     }
 
+    /// `root/PluginState`: the plugin states too large for the project text, one file per state.
+    pub fn state_dir(&self) -> PathBuf {
+        self.root.join(STATE_DIR)
+    }
+
+    /// `root/PluginState/<hash>.state`. A malformed hash maps to a fixed non-existent name inside
+    /// `PluginState/`, so a hostile project file cannot point outside the bundle.
+    pub fn state_path(&self, hash: &str) -> PathBuf {
+        if is_valid_hash(hash) {
+            self.state_dir().join(format!("{hash}.state"))
+        } else {
+            self.state_dir().join("_invalid-hash.state")
+        }
+    }
+
+    /// Whether the state file is present.
+    pub fn state_exists(&self, hash: &str) -> bool {
+        is_valid_hash(hash) && self.state_path(hash).is_file()
+    }
+
+    /// Stores `bytes` as `PluginState/<hash>.state` (atomically) unless a file of that name and
+    /// size is there. `hash` is the SHA-256 of `bytes` that the caller already has (a state is
+    /// hashed once, see the model's `state_hash`); readers check it. Empty bytes and more than
+    /// [`MAX_STATE_FILE_BYTES`] are refused.
+    pub fn write_state_file(&self, hash: &str, bytes: &[u8]) -> Result<()> {
+        check_hash(hash)?;
+        if bytes.is_empty() || bytes.len() as u64 > MAX_STATE_FILE_BYTES {
+            return Err(AudioFileError::InvalidData(format!(
+                "a state file holds 1..={MAX_STATE_FILE_BYTES} bytes, not {}",
+                bytes.len()
+            )));
+        }
+        let path = self.state_path(hash);
+        if fs::metadata(&path).is_ok_and(|m| m.len() == bytes.len() as u64) {
+            return Ok(());
+        }
+        fs::create_dir_all(self.state_dir())?;
+        write_atomic(&path, |tmp| {
+            fs::write(tmp, bytes)?;
+            Ok(())
+        })
+    }
+
+    /// The bytes of state file `hash`, which the project says are `bytes` long. A file of another
+    /// size is refused before it is read, and one whose content does not hash to its name is
+    /// refused after. A file that is not there is an `Io` error of kind `NotFound`.
+    pub fn read_state_file(&self, hash: &str, bytes: u64) -> Result<Vec<u8>> {
+        check_hash(hash)?;
+        if bytes == 0 || bytes > MAX_STATE_FILE_BYTES {
+            return Err(AudioFileError::InvalidData(format!(
+                "a state file holds 1..={MAX_STATE_FILE_BYTES} bytes, not {bytes}"
+            )));
+        }
+        let path = self.state_path(hash);
+        let mut file = File::open(&path)?;
+        let size = file.metadata()?.len();
+        if size != bytes {
+            return Err(AudioFileError::InvalidData(format!(
+                "state file {hash} is {size} bytes, the project says {bytes}"
+            )));
+        }
+        let len = usize::try_from(bytes).map_err(|_| {
+            AudioFileError::InvalidData(format!("state file {hash} is too large for this system"))
+        })?;
+        let mut data = Vec::new();
+        data.try_reserve_exact(len).map_err(|_| {
+            AudioFileError::InvalidData(format!(
+                "no memory for the {bytes} bytes of state file {hash}"
+            ))
+        })?;
+        data.resize(len, 0);
+        io::Read::read_exact(&mut file, &mut data)?;
+        if bytes_hash(&data) != hash {
+            return Err(AudioFileError::InvalidData(format!(
+                "state file {hash} does not match its name"
+            )));
+        }
+        Ok(data)
+    }
+
+    /// State file hashes present in `PluginState/` that are not in `referenced`, sorted.
+    pub fn state_orphans(&self, referenced: &BTreeSet<String>) -> Vec<String> {
+        let mut found = BTreeSet::new();
+        if let Ok(entries) = fs::read_dir(self.state_dir()) {
+            for path in entries.flatten().map(|e| e.path()) {
+                if path.is_file()
+                    && path.extension().is_some_and(|e| e == "state")
+                    && let Some(stem) = path.file_stem().and_then(|s| s.to_str())
+                    && is_valid_hash(stem)
+                    && !referenced.contains(stem)
+                {
+                    found.insert(stem.to_owned());
+                }
+            }
+        }
+        found.into_iter().collect()
+    }
+
+    /// Deletes the state files `PluginState/` holds that `referenced` does not list; returns their
+    /// hashes, sorted. Other files in `PluginState/` are never touched.
+    pub fn remove_state_orphans(&mut self, referenced: &BTreeSet<String>) -> Result<Vec<String>> {
+        let orphans = self.state_orphans(referenced);
+        for hash in &orphans {
+            remove_if_present(&self.state_path(hash))?;
+        }
+        Ok(orphans)
+    }
+
     /// Whether the asset file is present.
     pub fn exists(&self, hash: &str) -> bool {
         is_valid_hash(hash) && self.asset_path(hash).is_file()
@@ -609,6 +723,9 @@ impl Bundle {
         let from = Bundle::open(from_root)?;
         let to = Bundle::create(to_root)?;
         copy_dir(&from.audio_dir(), &to.audio_dir())?;
+        if from.state_dir().is_dir() {
+            copy_dir(&from.state_dir(), &to.state_dir())?;
+        }
         if from.ara_dir().is_dir() {
             copy_dir(&from.ara_dir(), &to.ara_dir())?;
         }
@@ -822,7 +939,12 @@ impl Bundle {
             remove_if_present(&self.asset_path(hash))?;
             remove_if_present(&self.peaks_path(hash))?;
         }
-        for dir in [self.audio_dir(), self.peaks_dir(), self.ara_dir()] {
+        for dir in [
+            self.audio_dir(),
+            self.peaks_dir(),
+            self.ara_dir(),
+            self.state_dir(),
+        ] {
             if let Ok(entries) = fs::read_dir(dir) {
                 for entry in entries.flatten() {
                     let path = entry.path();

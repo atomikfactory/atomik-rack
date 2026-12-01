@@ -515,6 +515,7 @@ fn shared(d: &Path) -> (PathBuf, ArchiveExtras) {
         preview: Some(preview),
         stems: vec![a, b],
         blobs: Vec::new(),
+        states: Vec::new(),
     };
     (d.join("song.atomikz"), extras)
 }
@@ -827,6 +828,97 @@ fn plugin_archives_round_trip_and_an_oversize_one_is_refused() {
     ] {
         let bad = ArchiveExtras {
             blobs,
+            ..ArchiveExtras::default()
+        };
+        let e = write_archive_with(
+            &d.join("bad.atomikz"),
+            "song",
+            (b"{}", &[]),
+            &bad,
+            &no_cancel(),
+            &AtomicU64::new(0),
+        )
+        .unwrap_err();
+        assert!(matches!(e, ArchiveError::Unsafe(_)), "{e}");
+    }
+    assert!(!d.join("bad.atomikz").exists());
+}
+
+#[test]
+fn state_entry_names_are_classified_by_shape() {
+    let ok = |name: &str| classify(name, &mut None);
+    assert_eq!(ok("song/PluginState/"), Ok(Kind::Folder));
+    assert_eq!(
+        ok(&format!("song/PluginState/{}.state", hash(7))),
+        Ok(Kind::State(hash(7)))
+    );
+    for bad in [
+        "song/PluginState/../x.state".to_owned(),
+        "song/PluginState/state.state".to_owned(),
+        format!("song/PluginState/{}.ara", hash(1)),
+        format!("song/PluginState/{}.STATE", hash(1)),
+        format!("song/PluginState/sub/{}.state", hash(1)),
+        format!("song/pluginstate/{}.state", hash(1)),
+        format!("song/PluginState/{}.state/", hash(1)),
+        format!("../PluginState/{}.state", hash(1)),
+    ] {
+        assert!(
+            classify(&bad, &mut None).is_err(),
+            "{bad:?} must be refused"
+        );
+    }
+}
+
+#[test]
+fn a_hostile_or_malformed_state_entry_is_refused_before_a_byte_is_written() {
+    let d = dir("state-hostile");
+    for name in [
+        "song/PluginState/../../evil.state".to_owned(),
+        "song/PluginState/nothex.state".to_owned(),
+        format!("song/PluginState/{}.bin", hash(1)),
+        format!("song/PluginState/x/{}.state", hash(1)),
+    ] {
+        let file = raw_file(&d, &[("song/song.atomik", b"{}"), (&name, b"x")]);
+        let out = d.join("out");
+        let e = unpack(&file, &out).unwrap_err();
+        assert!(matches!(e, ArchiveError::Unsafe(_)), "{name}: {e}");
+        assert!(!out.exists(), "{name}");
+        no_part_left(&d);
+    }
+}
+
+#[test]
+fn plugin_states_round_trip_and_the_writer_refuses_a_bad_or_repeated_name() {
+    let d = dir("state-round");
+    let file = d.join("state.bin");
+    fs::write(&file, vec![9u8; 70_000]).unwrap();
+    let archive = d.join("song.atomikz");
+    let extras = ArchiveExtras {
+        states: vec![(hash(5), file.clone())],
+        ..ArchiveExtras::default()
+    };
+    let report = write_archive_with(
+        &archive,
+        "song",
+        (b"{}", &[]),
+        &extras,
+        &no_cancel(),
+        &AtomicU64::new(0),
+    )
+    .unwrap();
+    assert_eq!(report.extra_files, 1);
+    let out = d.join("unpacked");
+    unpack(&archive, &out).unwrap();
+    assert_eq!(
+        fs::read(out.join("PluginState").join(format!("{}.state", hash(5)))).unwrap(),
+        vec![9u8; 70_000]
+    );
+    for states in [
+        vec![("nothex".to_owned(), file.clone())],
+        vec![(hash(5), file.clone()), (hash(5), file.clone())],
+    ] {
+        let bad = ArchiveExtras {
+            states,
             ..ArchiveExtras::default()
         };
         let e = write_archive_with(
