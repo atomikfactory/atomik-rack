@@ -17,6 +17,8 @@ pub enum AudioFormat {
     Mp3,
     /// `.ogg`, `.oga`
     Ogg,
+    /// `.m4a` (AAC or Apple Lossless in an MP4 container)
+    M4a,
 }
 
 /// File extensions of a standard MIDI file (any case): the one list the browser's listing and
@@ -97,6 +99,8 @@ pub fn classify(path: &Path, is_dir: bool) -> Option<FileKind> {
         AudioFormat::Mp3
     } else if is(&["ogg", "oga"]) {
         AudioFormat::Ogg
+    } else if is(&["m4a"]) {
+        AudioFormat::M4a
     } else {
         return None;
     };
