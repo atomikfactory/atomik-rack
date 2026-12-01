@@ -2,6 +2,7 @@
   "atomik.arpeggiator": "Turns the notes you hold into a tempo-synced figure: pick an order, a rate and a number of octaves, and edit the step row for rests, ties and accents.",
   "atomik.audio-track": "The device behind an audio track: it plays the audio clips of its track and takes the audio input when the track records.",
   "atomik.auto-filter": "A filter whose cutoff an LFO and the input level sweep, so a sound opens and closes with the music.",
+  "atomik.bass-amp": "A bass amplifier: pre-gain, a compressor, a choice of clean, tube or fuzz character with drive, a bass, sweepable mid and treble tone control, a cabinet you can switch out and a blend with the clean direct signal.",
   "atomik.bus": "An output bus of the console. Channels and other buses route into it; it has its own fader, pan, inserts and sends.",
   "atomik.channel": "A console channel: the mixer strip of one instrument or audio track, with input trim, EQ, compressor, inserts, sends, pan and fader.",
   "atomik.character": "A stereo insert with sixteen character presets in a four by four matrix. The Transform knob morphs between them, with dry and wet and volume.",
