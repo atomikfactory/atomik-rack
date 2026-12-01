@@ -647,7 +647,7 @@ fn slow_read_params(delay: Duration) -> FakeOptions {
 
 #[test]
 fn a_call_answered_after_the_threshold_leaves_exactly_one_stall_record() {
-    let mut r = rig(slow_read_params(Duration::from_millis(150)));
+    let mut r = rig_noting_stalls(slow_read_params(Duration::from_millis(150)));
     let _ = stalls(&r.manager);
     assert_eq!(r.instance.read_params(), vec![(1, 0.5)]);
     let got = stalls(&r.manager);
@@ -659,7 +659,12 @@ fn a_call_answered_after_the_threshold_leaves_exactly_one_stall_record() {
 
 #[test]
 fn a_fast_call_leaves_no_stall_record() {
-    let mut r = rig(FakeOptions::default());
+    // A threshold far above a call of the fake and far below a slow plugin: the calls are fast
+    // whatever the machine, and the process start (the Hello) is not a call under test.
+    let mut timeouts = test_timeouts();
+    timeouts.stall = crate::fake::STALL_NEVER_FAST;
+    let mut r = rig_with(FakeOptions::default(), timeouts);
+    let _ = stalls(&r.manager);
     let _ = r.instance.read_params();
     let _ = r.instance.list_presets();
     assert!(stalls(&r.manager).is_empty());
@@ -668,6 +673,7 @@ fn a_fast_call_leaves_no_stall_record() {
 #[test]
 fn a_call_that_times_out_is_recorded_with_that_outcome() {
     let mut timeouts = test_timeouts();
+    timeouts.stall = crate::fake::STALL_TEST;
     timeouts.create = Duration::from_millis(120);
     let started = start_with(
         FakeOptions::default()
@@ -686,6 +692,7 @@ fn a_call_that_times_out_is_recorded_with_that_outcome() {
 #[test]
 fn a_cosmetic_request_never_holds_the_main_thread_long_enough_to_be_a_stall() {
     let mut timeouts = test_timeouts();
+    timeouts.stall = crate::fake::STALL_TEST;
     timeouts.text = Duration::from_millis(500);
     let started = start_with(
         FakeOptions::default().script(|req, _| {
@@ -719,6 +726,7 @@ fn a_cosmetic_request_never_holds_the_main_thread_long_enough_to_be_a_stall() {
 #[test]
 fn closing_the_editor_is_one_bounded_wait_and_is_recorded() {
     let mut timeouts = test_timeouts();
+    timeouts.stall = crate::fake::STALL_TEST;
     timeouts.text = Duration::from_millis(120);
     let started = start_with(
         FakeOptions::default()

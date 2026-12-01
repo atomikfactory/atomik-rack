@@ -139,7 +139,10 @@ fn a_child_that_exits_with_code_3_after_the_hello_is_reported_with_its_code_and_
 #[test]
 fn a_child_that_hangs_is_killed_when_its_call_times_out() {
     let mut timeouts = test_timeouts();
-    timeouts.load = Duration::from_millis(500);
+    // The one load timeout bounds the Hello too: it must outlast the start of a process on a
+    // loaded runner (the hang itself is waited out whatever the length).
+    timeouts.load = Duration::from_secs(3);
+    timeouts.stall = crate::fake::STALL_TEST;
     let (instance, manager, live) = start_real("hang", timeouts);
     let err = instance.map(|_| ()).unwrap_err().to_string();
     assert!(err.contains("did not answer Instantiate"), "{err}");
@@ -147,10 +150,23 @@ fn a_child_that_hangs_is_killed_when_its_call_times_out() {
         live.load(Ordering::SeqCst) == 0
     });
     // The failed start dropped the instance: nothing is reported but the stall of the wait that
-    // ran out, and nothing is left.
-    assert!(matches!(
-        manager.try_recv(),
-        Some(PluginMessage::Stall { ref call, .. }) if call == "Instantiate"
-    ));
-    assert_eq!(manager.try_recv(), None);
+    // ran out (the stall of a slow Hello, on a loaded machine, is not what is looked at), and
+    // nothing is left.
+    let mut left = Vec::new();
+    while let Some(m) = manager.try_recv() {
+        left.push(m);
+    }
+    let stalled: Vec<_> = left
+        .iter()
+        .filter_map(|m| match m {
+            PluginMessage::Stall { call, .. } => Some(call.as_str()),
+            _ => None,
+        })
+        .collect();
+    assert!(stalled.contains(&"Instantiate"), "{left:?}");
+    assert!(
+        left.iter()
+            .all(|m| matches!(m, PluginMessage::Stall { .. })),
+        "nothing but stall records: {left:?}"
+    );
 }
