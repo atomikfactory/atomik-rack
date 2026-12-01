@@ -564,7 +564,7 @@ pub(crate) fn sync(doc: &mut RackDoc, command: AraCommand) -> Result<bool, Model
                 return Err(bad(format!("{:?} is not a valid archive id", a.hash)));
             }
             if let Some(v) = &view_state
-                && v.0.len() as u64 > crate::MAX_PLUGIN_STATE_BYTES
+                && v.0.len() as u64 > crate::MAX_INLINE_STATE_BYTES
             {
                 return Err(bad("the editor's view state is too large"));
             }

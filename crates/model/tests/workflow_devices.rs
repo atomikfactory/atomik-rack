@@ -445,8 +445,8 @@ fn pasting_plugin_state_beyond_the_project_limit_is_rejected() {
             }),
         ],
     );
-    // The blob is shared, but each copy counts: 128 MiB holds eight of 16 MiB.
-    for n in 1..=7 {
+    // The blob is shared, but each copy counts: 8 GiB holds 512 of 16 MiB.
+    for n in 1..512 {
         d.apply(duplicate(&["fx"]), &r)
             .unwrap_or_else(|e| panic!("copy {n}: {e}"));
     }

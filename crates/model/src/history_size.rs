@@ -9,6 +9,7 @@ use crate::history::Edit;
 use crate::song::{Clip, ClipContent, Lane, Track};
 use crate::{Cable, RackDevice};
 use std::mem::size_of;
+use std::sync::Arc;
 
 /// What a map entry, a name or a small vector of a device costs, on average.
 const ENTRY_BYTES: usize = 64;
@@ -120,7 +121,16 @@ impl Edit {
                     (old.targets.len() + new.targets.len()) * ENTRY_BYTES
                 }
                 Edit::PluginState { old, new, .. } => {
-                    old.as_ref().map_or(0, |b| b.0.len()) + new.as_ref().map_or(0, |b| b.0.len())
+                    // A state the document (or another step) holds too costs the history nothing
+                    // more: the blob is shared, never copied.
+                    let owned = |b: &Arc<atomik_device_sdk::PluginStateBlob>| {
+                        if Arc::strong_count(b) > 1 {
+                            0
+                        } else {
+                            b.0.len()
+                        }
+                    };
+                    old.as_ref().map_or(0, owned) + new.as_ref().map_or(0, owned)
                 }
                 Edit::Ara(change) => change.approx_bytes(),
                 Edit::Compound(edits) => edits.iter().map(Edit::approx_bytes).sum(),

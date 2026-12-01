@@ -10,7 +10,7 @@ use std::io::{self, Read};
 use std::path::Path;
 
 /// The largest project or patch file that is read, in bytes: the project's plugin state ceiling
-/// ([`crate::MAX_PROJECT_PLUGIN_STATE_BYTES`], 128 MiB, which is a third larger as text) plus
+/// (128 MiB, the project total before format 48, which is a third larger as text; a state above 1 MiB is a file of its own now) plus
 /// room for the rest of the document.
 pub const MAX_DOCUMENT_BYTES: u64 = 256 * 1024 * 1024;
 

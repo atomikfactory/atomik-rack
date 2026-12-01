@@ -487,7 +487,13 @@
 //! dropped them would play the clips without their edits and save the project without them): a project that uses them
 //! is written without `"compat"`, so an older version refuses it, and a project that does not differs from its
 //! version 46 file in the version line alone.
-//! Saving always writes version 47, with `"compat": 44` and the `"ignorable"` list (see [`schema`]) when the project has no ARA data: a reader of 44 opens the file and drops the launcher, the per-note expression, the tab data, the sheets, the song harmony and the pitch edits, one warning each.
+//! Version 48 adds the plugin object's `"state_file"` (see [`crate::plugin_state_file`]): a plugin state above 1 MiB is a
+//! file of the bundle's `PluginState/` folder named by its SHA-256, and the object holds `{"hash", "bytes"}` in place of
+//! `"state"` (a state up to 1 MiB stays inline). A state may be as large as 2 GiB. The field is not ignorable (a reader
+//! that dropped it would load the plugin without its state and save the project that way): a project that uses it is
+//! written with `"compat"` 48, so an older version refuses it, and a project that does not differs from its version 47
+//! file in the version line alone.
+//! Saving always writes version 48, with `"compat": 44` and the `"ignorable"` list (see [`schema`]) when the project has no ARA data and no state file: a reader of 44 opens the file and drops the launcher, the per-note expression, the tab data, the sheets, the song harmony and the pitch edits, one warning each.
 
 use crate::console::{
     BUS_TYPE, CHANNEL_TYPE, Console, ConsoleBus, ConsoleChannel, FX_SLOTS, MASTER_TYPE,
@@ -599,8 +605,9 @@ pub const PROJECT_FORMAT: &str = "atomik-project";
 /// 34 (no note tails) and 35 (no lane holds) and 36 (no MIDI Out port) and 37 (no song
 /// information) and 39 (no send follow, no parallel channels) and 40 (no master tune) and 41 (no
 /// modulation slots) and 42 (no CV inputs, macro kinds or split pass flags on containers) and 43
-/// (no live track grooves) and 44 (no controller lanes outside note clips) and 46 (no ARA edits).
-pub const PROJECT_VERSION: u32 = 47;
+/// (no live track grooves) and 44 (no controller lanes outside note clips) and 46 (no ARA edits) and
+/// 47 (no plugin state files).
+pub const PROJECT_VERSION: u32 = 48;
 
 fn int(v: &Value, path: &JsonPath) -> Result<i64, ModelError> {
     v.as_i64()

@@ -32,7 +32,7 @@ use crate::ara::{
     AraBlob, AraDoc, AraEdit, AraEditId, AraRender, AraSessionDoc, AraSessionInfo,
     MAX_ARA_ARCHIVE_BYTES, MAX_ARA_EDITS, MAX_ARA_SESSIONS, MAX_ARA_TEXT,
 };
-use crate::plugin::MAX_PLUGIN_STATE_BYTES;
+use crate::plugin::MAX_INLINE_STATE_BYTES;
 use crate::plugin_io::{base64_decode, base64_encode};
 use atomik_device_sdk::{PluginFormat, PluginRef, PluginStateBlob};
 
@@ -209,9 +209,9 @@ fn load_session(v: &Value, path: &JsonPath) -> Result<AraSessionDoc, ModelError>
             let bytes = base64_decode(text).ok_or_else(|| {
                 sp.error("expected standard base64 with padding and no line breaks")
             })?;
-            if bytes.len() as u64 > MAX_PLUGIN_STATE_BYTES {
+            if bytes.len() as u64 > MAX_INLINE_STATE_BYTES {
                 return Err(sp.error(format!(
-                    "{} bytes is above the {MAX_PLUGIN_STATE_BYTES} allowed",
+                    "{} bytes is above the {MAX_INLINE_STATE_BYTES} allowed",
                     bytes.len()
                 )));
             }

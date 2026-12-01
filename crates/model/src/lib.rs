@@ -93,6 +93,7 @@ mod plugin;
 mod plugin_cmd;
 mod plugin_files;
 mod plugin_io;
+mod plugin_state_file;
 mod project;
 mod rack_columns;
 mod rack_groups;
@@ -216,11 +217,17 @@ pub use pitch_edit::{
     min_edit_frames, validate_pitch_edits,
 };
 pub use plugin::{
-    MAX_LAYOUT_PARAMS, MAX_PINNED_PARAMS, MAX_PLUGIN_STATE_BYTES, MAX_PROJECT_PLUGIN_STATE_BYTES,
-    PLUGIN_GESTURE_MERGE_BASE, PluginCommand, PluginDoc, StateRefusal, cables_off_layout,
-    map_plugin_layouts, register_stand_ins,
+    MAX_INLINE_STATE_BYTES, MAX_LAYOUT_PARAMS, MAX_PINNED_PARAMS, MAX_PLUGIN_STATE_BYTES,
+    MAX_PROJECT_PLUGIN_STATE_BYTES, PLUGIN_GESTURE_MERGE_BASE, PluginCommand, PluginDoc,
+    StateRefusal, cables_off_layout, map_plugin_layouts, register_stand_ins,
 };
 pub use plugin_files::{PluginFileRef, rewrite_paths};
+pub use plugin_state_file::{
+    INLINE_STATE_BYTES, STATE_FILE_DIR, StateFile, StateFileError, StateFileRead, StateFileRef,
+    StateFiles, bytes_hash as state_bytes_hash, is_file_sized, load_project_with_state_files,
+    load_project_without_state_files, save_project_checked_collecting, save_project_collecting,
+    state_hash,
+};
 pub use project::{
     PROJECT_FORMAT, PROJECT_VERSION, clips_from_text, clips_to_text, devices_from_text,
     devices_to_text, notes_from_text, notes_to_text, points_from_text, points_to_text,
