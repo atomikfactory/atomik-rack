@@ -1708,6 +1708,27 @@ const COMMANDS: &[CommandDef] = &[
     )
     .menu(),
     cmd(
+        "mixer.bounce_channels",
+        "Bounce Channels to Tracks",
+        G::Mixer,
+        C::Global,
+    )
+    .menu(),
+    cmd(
+        "mixer.bounce_channels_dry",
+        "Bounce Channels to Tracks (Dry)",
+        G::Mixer,
+        C::Global,
+    )
+    .menu(),
+    cmd(
+        "mixer.bounce_channels_pre_fader",
+        "Bounce Channels to Tracks (Before Fader)",
+        G::Mixer,
+        C::Global,
+    )
+    .menu(),
+    cmd(
         "mixer.bypass_all_inserts",
         "Bypass All Inserts",
         G::Mixer,
@@ -2634,6 +2655,22 @@ const COMMANDS: &[CommandDef] = &[
     cmd(
         "sequencer.bounce_clip_dry",
         "Bounce Clips to New Track (Dry)",
+        G::Sequencer,
+        C::Sequencer,
+    )
+    .menu()
+    .decline(),
+    cmd(
+        "sequencer.bounce_clip_to_file",
+        "Bounce Clip to WAV File\u{2026}",
+        G::Sequencer,
+        C::Sequencer,
+    )
+    .menu()
+    .decline(),
+    cmd(
+        "sequencer.bounce_clip_to_sampler",
+        "Bounce Clip to Sampler",
         G::Sequencer,
         C::Sequencer,
     )
