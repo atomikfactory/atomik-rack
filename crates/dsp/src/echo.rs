@@ -72,6 +72,16 @@ impl Echo {
         }
     }
 
+    /// Delay time as `ms` milliseconds less `shorter_by` samples (clamped to at least two samples
+    /// and to the line): the time of [`Echo::set_time_ms`] with a whole number of samples taken
+    /// off without the rounding of a trip through milliseconds.
+    pub fn set_time_ms_less(&mut self, ms: f32, shorter_by: f32) {
+        if !ms.is_nan() {
+            let samples = ms.max(0.0) * 0.001 * self.sample_rate;
+            self.target = (samples - shorter_by).clamp(2.0, self.max_samples);
+        }
+    }
+
     /// Jumps the sounding time to the target at once (no glide).
     pub fn snap_time(&mut self) {
         self.current = self.target;

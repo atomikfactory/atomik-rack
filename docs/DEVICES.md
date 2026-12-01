@@ -1410,6 +1410,8 @@ the delay line in [crates/dsp/src/echo.rs](../crates/dsp/src/echo.rs).
 | `in_l`, `in_r` | Audio | in | |
 | `out_l`, `out_r` | Audio | out | |
 | `trigger_in` | CV | in | Gate for the `triggered` mode (high above 0.5); unconnected, the repeats are always heard |
+| `loop_send_l`, `loop_send_r` | Audio | out | The repeats about to be fed back, after the loop's colour, crush and diffusion (stage 1) |
+| `loop_return_l`, `loop_return_r` | Audio | in | Takes the signal that is fed back instead (stage 2); patch a device between the sends and the returns to put it in the feedback loop |
 
 ### Params
 
@@ -1434,6 +1436,16 @@ the delay line in [crates/dsp/src/echo.rs](../crates/dsp/src/echo.rs).
 
 ### Behaviour (as built)
 
+- **Loop breakout.** A device cabled from `loop_send_l/r` to `loop_return_l/r` (a filter, a pitch shifter, a reverb)
+  sits in the feedback loop. The returns are the echo's second processing stage, so the engine runs the echo, then
+  the patched device, then the return, and the model does not see the cable as a loop. A device in the loop adds one
+  engine batch (64 frames) to the trip, so while a cable is in a return the line is 64 frames shorter and the input is
+  written one batch late: the repeats stay at exact multiples of the echo time (`feedback` to the power of the repeat,
+  times whatever the device does to each pass), and the time cannot be shorter than 66 frames. Connecting or
+  disconnecting a return glides the time like any other change of it. The sends are copies of the loop signal and
+  cost nothing unconnected; with nothing in the returns the echo is bit for bit what it was before the jacks
+  existed. An engaged bypass runs the effect's second stage as well while the effect runs, and stops it with the
+  rest of the effect.
 - **Time.** `time.ms`, or the `time.sync` note value at the patch tempo. A change glides by at most
   0.25 samples per sample, so a jump bends the pitch of the repeats by at most 25 %. The line holds
   4 s and is allocated in `prepare`. Latency is 0.

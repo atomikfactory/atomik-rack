@@ -390,7 +390,9 @@ fn every_effect_descriptor_ends_with_the_host_style_bypass_param() {
         for k in ["in_l", "in_r", "out_l", "out_r"] {
             assert!(d.socket_by_key(k).is_some(), "{id} {k}");
         }
-        assert!(d.stages.is_empty(), "{id}");
+        for k in ["in_l", "in_r", "out_l", "out_r"] {
+            assert_eq!(d.stage_of(d.socket_by_key(k).unwrap().id), 0, "{id} {k}");
+        }
         // The factory builds the wrapper: bypass takes effect.
         let mut h = wrapped(id);
         h.set_param("bypass", 1.0);

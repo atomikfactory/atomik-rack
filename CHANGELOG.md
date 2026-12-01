@@ -9,6 +9,9 @@ may break APIs and the patch and project formats.
 ## [Unreleased]
 
 ### Added
+- **Echo loop jacks.** The echo has a send and a return for its feedback loop: patch a filter, a pitch shifter or a
+  reverb between `loop_send` and `loop_return` and it works inside the repeats. The repeats stay at exact multiples of
+  the echo time. An echo with nothing cabled to the jacks sounds as it did.
 - **Ensemble.** A new multi-voice chorus: one to eight voices read one modulated delay line, each with its own phase
   and a slightly different rate, spread across the stereo field. Two curve controls bend the shape of the modulation
   from a sine to a triangle and from even to skewed, and a CV input adds to the depth.
