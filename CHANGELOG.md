@@ -13,6 +13,11 @@ may break APIs and the patch and project formats.
   a VST3 one: it appears under Audio > Edit with ARA Plugin, reads `CLAP ARA` in the browser and the Plugin Manager,
   and runs in the sandbox. The plugin list is scanned once more after the update to find them.
 
+### Changed
+- **CLAP plugins use about 10 MiB less memory each.** The buffer that carries a block's events to a CLAP plugin
+  reserved about sixteen times what its worst case needs; it now reserves that (about 0.5 MiB) and still never
+  allocates while playing.
+
 ## [0.5.0-rc.5] - 2026-12-01
 
 ### Added

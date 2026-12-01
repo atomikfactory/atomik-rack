@@ -1052,6 +1052,21 @@ None of the instance figures was changed. Sharing the manager's and the handle's
 parameter and the first touch arrives on the audio thread; the event lists could only be made smaller by proving a
 bound under the device's `4 * MAX_EVENTS_PER_BATCH + 256` events.
 
+The CLAP event buffer was then sized from its need (2026-12-01). The largest event the host pushes is a parameter value
+(56 bytes, 4 header units of 16 bytes), so the worst block of 6 656 events needs 6 656 x 4 x 16 = 416 KiB of headers and
+52 KiB of indexes, where the library's `with_capacity` reserved 11.1 MiB. The headers are sized from that need and the
+indexes are grown once by a warm-up pass at activation (the audio path still allocates nothing: a block of 6 656
+events of every kind the host pushes runs under the allocation guard). The same sweep, debug-optimised test profile,
+`ATOMIK_SWEEP_COUNTS=1,10`, in process, per instance:
+
+```text
+shell  where       N   MB/inst before   MB/inst after
+clap   in process  1   11.1             0.9
+clap   in process  10  11.1             0.9
+clap   child each  10  13.1             2.9
+clap   child per file 10  11.7          1.5
+```
+
 ## Performance setting: Full against Low power (2026-11-24)
 
 The running app on the reference machine above (graphics card: a discrete desktop GPU), release build of the
