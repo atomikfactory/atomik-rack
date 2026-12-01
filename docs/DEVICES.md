@@ -3804,6 +3804,7 @@ registered with `register_with_player_data`. Sources:
 | `velocity.scale` | 0 to 2 | 1 | none | Linear | no |
 | `gate.scale` | 0.25 to 2 | 1 | none | Linear | no |
 | `bypass` | 0 or 1 (see [Player bypass](#player-bypass)) | 0 | toggle | Linear | yes |
+| `step.offset` | 0 to 63 (steps) | 0 | none | Linear | yes |
 
 ### Behaviour (as built)
 
@@ -3814,6 +3815,11 @@ registered with `register_with_player_data`. Sources:
   (swing·*s* + 100) / 200 ticks (integer division). The pattern step is *k* mod length, so a loop
   whose length is a multiple of the pattern repeats it in phase and a locate lands on the step a
   continuous run would have reached. Without a song the transport always plays.
+- **Step offset.** `step.offset` (0 to 63, 0 by default) is added to *k* before the modulo: the pattern is
+  rotated, and with a pattern that starts on a bar line an offset of *n* plays step *n* first. The timing,
+  the swing and the probability hash stay those of *k*. An `at-end` pattern switch is adopted where *k* +
+  offset is a multiple of the pattern length. A pattern clip of the arrangement sets it for the time the
+  clip plays (the clip inspector's PATTERN OFFSET); with 0 everywhere nothing changes.
 - **Frames.** A step is due at the first frame ceil((start − batch tick) / ticks per frame); a value
   within 1e-6 frame above an integer counts as that integer (the f64 tick accumulates noise).
   Arithmetic is f64 `+ − × ÷`, `floor`, `ceil` only: bit-identical on every platform and independent
@@ -4510,9 +4516,13 @@ outputs of the two rows (-1 to 1 bipolar, 0 to 1 unipolar, times the amount).
 | `curve_b.amount` | 0 to 1 | 1 | percent | Linear | no |
 | `mute` | 0 to 1 | 0 | toggle | Linear | yes |
 | `bypass` | 0 or 1 (see [Player bypass](#player-bypass)) | 0 | toggle | Linear | yes |
+| `step.offset` | 0 to 63 (steps) | 0 | none | Linear | yes |
 
 ### Behaviour (as built)
 
+- **Step offset.** `step.offset` (0 to 63, 0 by default) rotates the chain: step *k* plays the notes and the
+  curves of chain step *k* + offset, with the timing of *k*. A chain of one pattern rotates like the step
+  sequencer's pattern; a chain of patterns with different step sizes keeps the timing of the unrotated chain.
 - **Notes.** Played by the step sequencer's rules (one shared function): gate, tie, probability,
   `transpose`, `follow`, `velocity.scale`, `gate.scale`, the same CV outputs. For a chain of one
   pattern with an even length the note row is the step sequencer's, event for event.
@@ -4601,6 +4611,7 @@ at every step that hits, pitch and velocity follow the loudest hit of that step.
 | `mirror` | 0 or 1 | 0 | toggle | Linear | yes |
 | `lock.kick`, `lock.snare`, `lock.clap`, `lock.closed-hat`, `lock.open-hat`, `lock.tom-low`, | 0 or 1 | 0 | toggle | Linear | yes |
 | `lock.tom-mid`, `lock.tom-high`, `lock.cymbal`, `lock.percussion` (ten params, in this order) | 0 or 1 | 0 | toggle | Linear | yes |
+| `step.offset` | 0 to 63 (steps) | 0 | none | Linear | yes |
 
 **Map mode** (`map.on`, off by default: the generator then plays the playing pattern as before). The
 first four patterns are the corners of an XY map: pattern 1 at the origin, 2 at x = 1, 3 at y = 1 and
@@ -4621,6 +4632,10 @@ of the step, so a locate or a different block size plays the same hits.
   pattern has its own length, resolution (1/4 to 1/32T) and swing. `pattern.switch` at-end adopts a
   changed `pattern` when the global step is a multiple of the playing pattern's length (at once when
   stopped or after a jump), `now` at the next batch.
+- **Step offset.** `step.offset` (0 to 63, 0 by default) rotates the pattern: what the generator plays at step
+  *k* is what it plays at *k* + offset (the position in the bar moves too, so the density weights, the
+  accents and the fills move with it), with the timing of *k*. An `at-end` switch is adopted where *k* +
+  offset is a multiple of the pattern length.
 - **Hits.** A lane hits at a step when its written velocity is above 0 and its probability passes,
   at that velocity (`velocity.scale` multiplies it, 1 to 127), for `gate` of a step (never past the
   next step). Every lane plays its own key; a muted lane plays nothing. Two lanes on one key close

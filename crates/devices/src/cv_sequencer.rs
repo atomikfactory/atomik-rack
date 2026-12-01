@@ -16,6 +16,10 @@
 //!   instead of continuing it. A change of `pattern` or `chain` with `pattern.switch = at-end`
 //!   is adopted at the start of the next pass of the running chain (at once after a jump or
 //!   while stopped); `now` adopts at the next batch.
+//! * **Offset.** `step.offset` (0 to 63, 0 by default) rotates the chain: the steps and the curves are
+//!   those of chain step `k + offset` while the timing stays that of step `k` (with patterns of one step
+//!   size, which is what a chain of one is, nothing else differs). A change of `pattern` or `chain` with `at-end`
+//!   waits for the start of a pass counted with the offset.
 //! * **Notes** are played by the step sequencer's rules (`crate::note_clock::play_step`):
 //!   monophonic steps with gate, tie, probability, `transpose`, `follow`, `velocity.scale` and
 //!   `gate.scale`. A legato or tied note ends at the next step of the chain.
@@ -91,8 +95,9 @@ const P_AMOUNT_A: u32 = 11;
 const P_AMOUNT_B: u32 = 12;
 const P_MUTE: u32 = 13;
 const P_BYPASS: u32 = 14;
+const P_OFFSET: u32 = 15;
 
-static PARAMS: [ParamDescriptor; 15] = [
+static PARAMS: [ParamDescriptor; 16] = [
     param(
         P_PATTERN,
         "pattern",
@@ -192,6 +197,14 @@ static PARAMS: [ParamDescriptor; 15] = [
     ),
     param(P_MUTE, "mute", "Mute", (0.0, 1.0, 0.0), Unit::Toggle, true),
     bypass_param(P_BYPASS),
+    param(
+        P_OFFSET,
+        "step.offset",
+        "Step offset",
+        (0.0, 63.0, 0.0),
+        Unit::None,
+        true,
+    ),
 ];
 
 /// Static description of the CV sequencer.
@@ -233,6 +246,8 @@ pub struct CvSequencer {
     mute: bool,
     vel_scale: f64,
     gate_scale: f64,
+    /// Steps the chain is rotated by (`step.offset`).
+    phase: i64,
     unipolar: [bool; CURVE_ROWS],
     amount: [f64; CURVE_ROWS],
     close_pending: bool,
@@ -276,6 +291,7 @@ impl CvSequencer {
             mute: false,
             vel_scale: 1.0,
             gate_scale: 1.0,
+            phase: 0,
             unipolar: [false; CURVE_ROWS],
             amount: [1.0; CURVE_ROWS],
             close_pending: false,
@@ -305,7 +321,7 @@ impl CvSequencer {
 
     /// Step data of chain step `k`.
     fn step_at(&self, k: i64) -> (Option<StepData>, ChainStep) {
-        let cs = self.chain.step(k);
+        let cs = self.chain.step(k + self.phase);
         let sd = self
             .data
             .as_deref()
@@ -316,7 +332,7 @@ impl CvSequencer {
 
     /// Curve step of row `row` at chain step `k` (a flat zero without curve data).
     fn curve_step(&self, k: i64, row: usize) -> CurveStep {
-        let cs = self.chain.step(k);
+        let cs = self.chain.step(k + self.phase);
         self.data
             .as_deref()
             .and_then(|d| d.curve(cs.pattern, row))
@@ -505,7 +521,7 @@ impl StepHost for Run<'_, '_> {
         s.apply_inputs(self.ctx, frame, true);
         // A queued pattern or chain is adopted at the start of a pass of the playing chain.
         let queued = s.queued != s.cur || s.queued_chain != s.cur_chain;
-        if !s.switch_now && queued && k.rem_euclid(s.chain.steps_per_pass()) == 0 {
+        if !s.switch_now && queued && (k + s.phase).rem_euclid(s.chain.steps_per_pass()) == 0 {
             s.adopt_queued();
             s.chain = s.build_chain();
             s.next_step = s.chain.first_at_or_after(tick, s.tpf);
@@ -582,6 +598,7 @@ impl Device for CvSequencer {
                 self.mute = m;
             }
             P_BYPASS => self.bypass.set_param(plain),
+            P_OFFSET => self.phase = i64::from((plain.round() as i32).clamp(0, 63)),
             _ => {}
         }
     }

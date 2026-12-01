@@ -210,8 +210,10 @@ fn the_layout_is_five_units_with_every_param_but_the_locks_placed_once() {
     let mut want: Vec<&str> = DRUM_GEN_PARAMS.to_vec();
     want.sort_unstable();
     assert_eq!(keys, want);
-    // Every param but the strip's bypass and the ten role locks is a knob of the panel.
-    assert_eq!(DRUM_GEN_PARAMS.len() + 1 + 10, desc.params.len());
+    // Every param but the strip's bypass, the ten role locks and the step offset (set by the pattern
+    // clips of the song) is a knob of the panel.
+    assert_eq!(DRUM_GEN_PARAMS.len() + 1 + 10 + 1, desc.params.len());
+    assert!(desc.params.iter().any(|p| p.key == "step.offset"));
     assert!(
         desc.params
             .iter()
