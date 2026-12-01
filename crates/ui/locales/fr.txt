@@ -6361,3 +6361,7 @@ Wave shape => Forme d'onde
 Skew => Asymétrie
 Depth CV => CV de profondeur
 A multi-voice chorus: up to eight voices read one modulated delay line, each with its own phase and a slightly different rate, spread across the stereo field, with a curve control for the shape of the modulation. => Un chorus multivoix : jusqu'à huit voix lisent une même ligne à retard modulée, chacune avec sa phase et une vitesse légèrement différente, réparties dans le champ stéréo, avec une commande de courbe pour la forme de la modulation.
+Loop send L => Envoi de boucle G
+Loop send R => Envoi de boucle D
+Loop return L => Retour de boucle G
+Loop return R => Retour de boucle D
