@@ -183,8 +183,10 @@ fn an_editor_that_never_opens_is_stopped_after_the_load_timeout() {
     let mut timeouts = slow_load_timeouts();
     // Longer than the sign-of-life window: a beat seen before the fake went silent (it takes a
     // moment to receive the request, longer on a loaded machine) must be too old to count when
-    // the load timeout ends, or the child is spared instead of stopped.
-    timeouts.load = ALIVE_WINDOW * 3;
+    // the load timeout ends, or the child is spared instead of stopped. The timeout runs from the
+    // request and the fake's last beat comes when it has read it: the margin is what a loaded
+    // runner may take to deliver the request, so it is seconds.
+    timeouts.load = ALIVE_WINDOW * 8;
     let started = start_with(
         FakeOptions::default()
             .script(|req, _| matches!(req, ToChild::OpenGui { .. }).then_some(Action::Silent)),
@@ -197,7 +199,7 @@ fn an_editor_that_never_opens_is_stopped_after_the_load_timeout() {
         if let Some(answer) = instance.poll_open_external_gui() {
             break answer;
         }
-        assert!(now().saturating_duration_since(t) < Duration::from_secs(8));
+        assert!(now().saturating_duration_since(t) < Duration::from_secs(60));
         std::thread::sleep(Duration::from_millis(5));
     };
     let err = answer.unwrap_err().to_string();
