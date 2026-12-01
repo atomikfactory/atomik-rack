@@ -54,6 +54,17 @@ controls in Help Mode, which links here.
   last settings), transpose by a semitone or an octave, make legato (with an overlap or a gap) and set or scale the
   velocity, on every note clip of the selected tracks at once, as one undo step. A transpose stops where the highest
   or the lowest note reaches the end of the keyboard, so the notes keep their shape.
+- **Parameter lanes in a note clip.** A note clip can carry lanes of device parameters (a filter sweep, a send level)
+  that play with it and move, duplicate, split and loop with it; a track's own automation lane of the same parameter
+  plays over them. Transport > Record Parameters into Clips makes a take on an armed note track write the parameters you
+  move (a knob, a plugin window, a mapped controller) into the clip it records instead of the track: Transport > Clip
+  Parameter Recording Mode picks how, as for automation lanes (Touch writes while the control is held and keeps the
+  value between two touches; Overwrite and Latch write from the first move of a parameter to the end of the pass). A
+  take of knob moves with no notes makes a clip with no notes. In the piano roll the PARAM chip of the lane area under
+  the velocity lane shows the open clip's lanes on the time axis, scaled by the parameter's own range: click to add a
+  point, drag to draw freehand, drag a point to move it, right-click or the eraser to delete it, Ctrl-click to switch
+  ramp and step, THIN to clean the lane up. The arrows of the lane chip step through the clip's lanes, and + LANE adds
+  a lane for the control you touched last.
 - **The expression strip.** A note can carry its own pitch, pressure and timbre curves (the three MPE dimensions,
   recorded from an MPE keyboard or drawn here). Select a note that has curves, or run Edit Note Expression from the
   command palette for any note (it also works with several notes selected), and a strip opens beside it with a tab for

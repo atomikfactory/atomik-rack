@@ -858,6 +858,19 @@ without them loads at 0 dB with clip-safe off).
   a scratch copy of the document that applies them first, a lane that cannot be added is dropped
   with its clips), so one undo removes lanes and clips. A parameter that already has a lane records
   only when that lane is armed.
+- **Recording into clip parameter lanes.** With `AppCore::set_clip_param_recording` on (Transport >
+  Record Parameters into Clips; session state, never saved) and a note track armed, a take also
+  keeps the parameter moves in `AutoTake::clip_lanes` (a `PassRecorder` per `(device, param)`, in the
+  mode of `AppCore::set_clip_param_mode`, Touch by default), for a parameter `lane_host` names itself
+  and that has no automation lane on a track (the track's lane plays over a clip's). A loop wrap ends
+  the pass and numbers the lap like the note take does. `finish_automation_take` returns the passes
+  as `ParamPass`es, `finish_take` hands them to `Take::with_param_passes`, and `Take::finish_all` writes
+  each lap's moves as `Clip::param_lanes` of that lap's first clip (`automation_rec::lane_points`:
+  clip ticks, thinned, the last point before another touch `Step`), or as a clip with no notes on the
+  first armed track when the lap has no notes. The clips go through `note_take_command` unchanged,
+  so a take is one undo step, loop passes are takes of one group and Layer recording merges the lanes
+  with `record_over::merge_param_lanes` (a lane replaces the old points between its own first and
+  last point). The lane being written is held in the engine like a track lane. No format change.
 - **Override.** A `SetParam` with a drag-merge id, while the song plays and no take runs, on a param
   that has a playing lane puts `(device, param)` in `AutoRec::overridden`. `update_automation_hold`
   sends the union of the lanes a take writes and the overridden ones to

@@ -9,6 +9,20 @@ may break APIs and the patch and project formats.
 ## [Unreleased]
 
 ### Added
+- **Record knob moves into a note clip.** Transport > Record Parameters into Clips makes a take on an armed note
+  track write the parameters you move (a knob, a plugin window, a mapped controller) as parameter lanes of the note
+  clip it records, not as lanes of the track: the clip then plays them again, and they move, duplicate, split and loop
+  with it. Transport > Clip Parameter Recording Mode picks Overwrite, Touch or Latch like the automation lanes: Touch
+  writes while the control is held and keeps the value between two touches, Overwrite and Latch write from the first
+  move of a parameter to the end of the pass. A take of knob moves with no notes makes a clip with no notes. A
+  parameter that has an automation lane of its own on a track is left to that lane. Loop passes stack as takes, each
+  with its own lanes, and Layer recording replaces only the stretch each lane wrote. One undo step per take. No project
+  format change.
+- **Parameter lanes in the piano roll.** The PARAM chip of the lane area under the velocity lane shows the open clip's
+  parameter lanes on the roll's time axis, scaled by the parameter's own range and taper. Click to add a point, drag to
+  draw freehand, drag a point to move it, right-click or the eraser to delete it, Ctrl-click to switch ramp and step,
+  and THIN to clean the lane up. The arrows of the lane chip step through the clip's lanes, and + LANE adds a lane for
+  the control you touched last.
 - **Several lanes in the piano roll.** When a track has two or more note lanes with clips, the piano roll shows a
   numbered, coloured chip for each lane: the other lanes' notes are layered behind the open clip in their lane's colour,
   a chip hides or shows a lane, and a click on another lane's note (Select tool) opens its clip for editing.

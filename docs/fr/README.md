@@ -60,6 +60,19 @@ fichiers. Chaque partie explique ses commandes dans le mode aide, qui renvoie ic
   legato (avec un chevauchement ou un espace) et fixer ou mettre à l'échelle la vélocité, sur tous les clips de notes
   des pistes sélectionnées à la fois, en une seule étape d'annulation. Une transposition s'arrête quand la note la plus
   haute ou la plus basse atteint le bout du clavier, de sorte que les notes gardent leur forme.
+- **Voies de paramètres dans un clip de notes.** Un clip de notes peut porter des voies de paramètres d'appareils (un
+  balayage de filtre, un niveau d'envoi) qui jouent avec lui et qui se déplacent, se dupliquent, se coupent et bouclent
+  avec lui ; la voie d'automation propre à la piste pour le même paramètre joue par-dessus. Transport > Enregistrer les
+  paramètres dans les clips fait qu'une prise sur une piste de notes armée écrit les paramètres que vous bougez (un
+  bouton, la fenêtre d'un plugin, un contrôleur assigné) dans le clip enregistré plutôt que dans la piste : Transport >
+  Mode d'enregistrement des paramètres du clip choisit comment, comme pour les voies d'automation (Touch écrit tant que
+  le contrôle est tenu et garde la valeur entre deux touches ; Écraser et Latch écrivent du premier mouvement d'un
+  paramètre à la fin de la passe). Une prise de mouvements de boutons sans notes fait un clip sans notes. Dans le piano
+  roll, la pastille PARAM de la zone sous la voie de vélocité montre les voies du clip ouvert sur l'axe du temps, à
+  l'échelle propre du paramètre : cliquez pour ajouter un point, glissez pour dessiner à main levée, glissez un point
+  pour le déplacer, clic droit ou gomme pour le supprimer, Ctrl-clic pour passer de la rampe au palier, ALLÉGER pour
+  nettoyer la voie. Les flèches de la pastille de voie parcourent les voies du clip, et + VOIE ajoute une voie pour le
+  dernier contrôle touché.
 - **Le bandeau d'expression.** Une note peut porter ses propres courbes de hauteur, de pression et de timbre (les
   trois dimensions du MPE, enregistrées depuis un clavier MPE ou dessinées ici). Sélectionnez une note qui a des
   courbes, ou lancez Éditer l'expression des notes depuis la palette de commandes pour n'importe quelle note (cela

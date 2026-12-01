@@ -501,8 +501,12 @@ TrackHeight(Large) | Track Height: Large
 TrackHeight(Medium) | Track Height: Medium
 TrackHeight(Minimise) | Track Height: Minimise / Restore
 TrackHeight(Small) | Track Height: Small
+Transport(ClipParamMode(Latch)) | Latch
+Transport(ClipParamMode(Overwrite)) | Overwrite
+Transport(ClipParamMode(Touch)) | Touch
 Transport(ReturnToZero) | Return to Zero
 Transport(ToggleAutoLanes) | Auto-create Lanes
+Transport(ToggleClipParams) | Record Parameters into Clips
 Transport(ToggleLoop) | Loop
 Transport(ToggleMetronome) | Click
 Transport(ToggleMetronome) | Metronome

@@ -16,10 +16,10 @@ use atomik_model::{FadeCurve, ThinLevel, WarpMode};
 use atomik_ui::arrangement::{AudioMenu, HeightPreset, LaneMenu, OrgMenu};
 use atomik_ui::big_meter::MeterMode;
 use atomik_ui::keymap::{
-    APP_ZOOM_ARGS, ARA_EDIT_ARGS, EXPORT_FOR_ARGS, INPUT_CHANNEL_ARGS, Keymap, MAP_COMMAND_ARGS,
-    MORPH_TIME_ARGS, OUTPUT_CHANNEL_ARGS, PRACTICE_COUNT_IN_ARGS, PRACTICE_SPEED_ARGS, RATE_ARGS,
-    RECENT_ARGS, REFERENCE_BAND_ARGS, REFERENCE_CUE_ARGS, REFERENCE_SELECT_ARGS,
-    REFERENCE_SOLO_ARGS, SONG_ARGS, TEMPLATE_ARGS,
+    APP_ZOOM_ARGS, ARA_EDIT_ARGS, CLIP_PARAM_MODE_ARGS, EXPORT_FOR_ARGS, INPUT_CHANNEL_ARGS,
+    Keymap, MAP_COMMAND_ARGS, MORPH_TIME_ARGS, OUTPUT_CHANNEL_ARGS, PRACTICE_COUNT_IN_ARGS,
+    PRACTICE_SPEED_ARGS, RATE_ARGS, RECENT_ARGS, REFERENCE_BAND_ARGS, REFERENCE_CUE_ARGS,
+    REFERENCE_SELECT_ARGS, REFERENCE_SOLO_ARGS, SONG_ARGS, TEMPLATE_ARGS,
 };
 use atomik_ui::{CableVisibility, Flip, ThemeChoice, TrainerValue, TransportAction};
 use std::borrow::Cow;
@@ -1109,6 +1109,12 @@ impl AppCommand {
             AppCommand::Transport(TransportAction::ClearOverride) => {
                 ("transport.clear_override", None)
             }
+            AppCommand::Transport(TransportAction::ToggleClipParams) => {
+                ("transport.clip_param_recording", None)
+            }
+            AppCommand::Transport(TransportAction::ClipParamMode(m)) => {
+                ("transport.clip_param_mode", Some(m.name()))
+            }
             AppCommand::Transport(
                 TransportAction::Locate(_)
                 | TransportAction::Bars(_)
@@ -1601,6 +1607,14 @@ impl AppCommand {
             }
             ("transport.clear_override", None) => {
                 AppCommand::Transport(TransportAction::ClearOverride)
+            }
+            ("transport.clip_param_recording", None) => {
+                AppCommand::Transport(TransportAction::ToggleClipParams)
+            }
+            ("transport.clip_param_mode", Some(a)) if CLIP_PARAM_MODE_ARGS.contains(&a) => {
+                AppCommand::Transport(TransportAction::ClipParamMode(
+                    atomik_model::WriteMode::from_name(a)?,
+                ))
             }
             ("practice.speed", Some(a)) => {
                 AppCommand::Practice(PracticeAction::Speed(num_arg(PRACTICE_SPEED_ARGS, a)?))
@@ -2487,6 +2501,10 @@ pub struct MenuState {
     pub metronome: bool,
     /// A take also creates the lanes of the parameters moved during it.
     pub auto_lanes: bool,
+    /// A take also records parameter moves into the parameter lanes of its clips.
+    pub clip_params: bool,
+    /// How those moves are written.
+    pub clip_param_mode: atomik_model::WriteMode,
     /// The pre-count (the count-in of a recording) is on.
     pub pre_count: bool,
     /// The practice speed in percent.
@@ -3893,6 +3911,28 @@ fn menus_in_english(
                     transport(TransportAction::ToggleAutoLanes),
                     state.auto_lanes,
                 ),
+                check(
+                    "Record Parameters into Clips",
+                    transport(TransportAction::ToggleClipParams),
+                    state.clip_params,
+                ),
+                MenuEntry::Submenu(Submenu {
+                    label: "Clip Parameter Recording Mode",
+                    entries: atomik_model::WriteMode::ALL
+                        .into_iter()
+                        .map(|m| {
+                            check(
+                                match m {
+                                    atomik_model::WriteMode::Overwrite => "Overwrite",
+                                    atomik_model::WriteMode::Touch => "Touch",
+                                    atomik_model::WriteMode::Latch => "Latch",
+                                },
+                                transport(TransportAction::ClipParamMode(m)),
+                                state.clip_param_mode == m,
+                            )
+                        })
+                        .collect(),
+                }),
                 MenuEntry::Separator,
                 MenuEntry::Submenu(Submenu {
                     label: "Practice",
@@ -5245,6 +5285,8 @@ mod tests {
             loop_enabled: false,
             metronome: false,
             auto_lanes: false,
+            clip_params: false,
+            clip_param_mode: atomik_model::WriteMode::Touch,
             pre_count: false,
             practice_speed: 100,
             practice_count_in: 0,
@@ -5783,6 +5825,10 @@ mod tests {
             TransportAction::ToggleRecord,
             TransportAction::ToggleMetronome,
             TransportAction::ToggleAutoLanes,
+            TransportAction::ToggleClipParams,
+            TransportAction::ClipParamMode(atomik_model::WriteMode::Overwrite),
+            TransportAction::ClipParamMode(atomik_model::WriteMode::Touch),
+            TransportAction::ClipParamMode(atomik_model::WriteMode::Latch),
             TransportAction::ClearOverride,
         ] {
             v.push(AppCommand::Transport(t));
@@ -6515,6 +6561,8 @@ mod tests {
                 loop_enabled: true,
                 metronome: false,
                 auto_lanes: false,
+                clip_params: false,
+                clip_param_mode: atomik_model::WriteMode::Touch,
                 pre_count: false,
                 practice_speed: 100,
                 practice_count_in: 0,

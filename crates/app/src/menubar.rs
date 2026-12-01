@@ -924,6 +924,8 @@ mod tests {
             loop_enabled: false,
             metronome: false,
             auto_lanes: false,
+            clip_params: false,
+            clip_param_mode: atomik_model::WriteMode::Touch,
             pre_count: false,
             practice_speed: 100,
             practice_count_in: 0,

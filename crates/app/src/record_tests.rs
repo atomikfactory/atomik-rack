@@ -906,3 +906,62 @@ fn a_loop_wrap_ends_the_expression_with_the_held_note() {
     assert_eq!(e.pitch.len(), 1);
     assert_eq!(e.pitch[0].value, 1.0);
 }
+
+fn pass(lap: u64, param: &str, points: &[(i64, f32)]) -> ParamPass {
+    ParamPass {
+        lap,
+        device: DeviceKey("filter".into()),
+        param: param.to_owned(),
+        segments: vec![atomik_model::automation_rec::Segment {
+            start: points[0].0,
+            end: points.last().map_or(0, |p| p.0) + 1,
+            points: points.to_vec(),
+        }],
+        tolerance: 0.0,
+    }
+}
+
+#[test]
+fn parameter_moves_become_lanes_of_the_clip_of_their_lap_in_clip_ticks() {
+    let snap = snapshot(120.0);
+    let st = state(None);
+    let mut t = take(None).with_param_passes(vec![pass(
+        0,
+        "filter.cutoff",
+        &[(PPQ, 200.0), (2 * PPQ, 900.0)],
+    )]);
+    feed(
+        &mut t,
+        &snap,
+        &st,
+        &[
+            on(60, frame_at(&snap, PPQ, 0, 0)),
+            off(60, frame_at(&snap, 2 * PPQ, 0, 0)),
+        ],
+    );
+    let clips = t.finish(
+        stop(&snap, &st, frame_at(&snap, BAR - 10, 0, 0)),
+        InputQuantize::OFF,
+    );
+    assert_eq!(clips.len(), 1, "the moves share the clip of the notes");
+    let lanes = &clips[0].1.param_lanes;
+    assert_eq!(lanes.len(), 1);
+    assert_eq!(lanes[0].param, "filter.cutoff");
+    let pts: Vec<_> = lanes[0].points.iter().map(|p| (p.tick, p.value)).collect();
+    assert_eq!(pts, [(PPQ, 200.0), (2 * PPQ, 900.0)]);
+}
+
+#[test]
+fn a_lap_of_moves_without_notes_makes_a_clip_with_no_notes() {
+    let snap = snapshot(120.0);
+    let st = state(None);
+    let mut t = take(None).with_param_passes(vec![pass(0, "filter.cutoff", &[(PPQ, 1.0)])]);
+    feed(&mut t, &snap, &st, &[]);
+    let clips = t.finish(
+        stop(&snap, &st, frame_at(&snap, BAR - 10, 0, 0)),
+        InputQuantize::OFF,
+    );
+    assert_eq!(clips.len(), 1);
+    assert!(notes(&clips[0].1).is_empty());
+    assert_eq!(clips[0].1.param_lanes.len(), 1);
+}

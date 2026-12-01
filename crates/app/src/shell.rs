@@ -4909,6 +4909,8 @@ impl<B: AudioBackend> Shell<B> {
             loop_enabled: song.loop_enabled,
             metronome: self.core.metronome(),
             auto_lanes: self.core.auto_create_lanes(),
+            clip_params: self.core.clip_param_recording(),
+            clip_param_mode: self.core.clip_param_mode(),
             pre_count: self.core.pre_count_bars() > 0,
             practice_speed: self.core.practice().speed(),
             practice_count_in: self.core.practice().count_in(),

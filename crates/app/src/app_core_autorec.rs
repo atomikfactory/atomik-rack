@@ -43,6 +43,11 @@
 //!   change is written on the next downbeat and as a `Step` point, so the clip it makes switches
 //!   the pattern on a bar line and never ramps through the numbers between two patterns. A
 //!   pattern lane that exists records when it is armed, like any lane.
+//! * **Clip parameter lanes.** With `AppCore::set_clip_param_recording` on and a note track armed, a
+//!   take also records the parameters moved during it that have no automation lane on a track, into
+//!   the parameter lanes of the note clips it writes (`AutoTake::clip_lanes`, written by
+//!   `finish_automation_take` as [`ParamPass`]es and by `Take::finish_all` as `Clip::param_lanes`).
+//!   They use the write mode of `AppCore::set_clip_param_mode` and the hold of a written lane.
 //! * **Override.** Moving a control with a gesture while the song plays and no take runs would
 //!   be undone at once by the lane that plays the parameter. The first such move puts the lane in
 //!   the *overridden* set, which joins the lanes a take writes in [`EngineSink::hold_automation`]
@@ -61,6 +66,7 @@
 //! * An engine restart cancels the take without a clip, like a MIDI take.
 
 use super::*;
+use crate::record::ParamPass;
 use atomik_engine::HOLD_CAPACITY;
 use atomik_model::automation_rec::{
     PassRecorder, Segment, WriteMode, downbeat_at_or_after, segment_clips_with, tempo_pass_map,
@@ -96,11 +102,20 @@ pub(super) struct AutoRec {
     pub(super) overridden: BTreeSet<LaneId>,
     /// The hold last sent to the engine.
     sent: Vec<(DeviceInstanceId, ParamId)>,
+    /// A note take also records the parameter moves into the parameter lanes of its clips.
+    pub(super) clip_params: bool,
+    /// How those moves are written.
+    pub(super) clip_mode: WriteMode,
+    /// The control touched last (what the piano roll's + LANE adds a lane for).
+    pub(super) last_param: Option<LaneId>,
 }
 
 impl AutoRec {
     pub(super) fn new() -> Self {
         Self {
+            clip_params: false,
+            clip_mode: WriteMode::Touch,
+            last_param: None,
             armed: BTreeSet::new(),
             tempo_armed: false,
             thinning: DEFAULT_AUTOMATION_THINNING,
@@ -122,6 +137,25 @@ struct AutoTake {
     refused: BTreeSet<LaneId>,
     /// The tempo pass, when the tempo lane was armed at the start.
     tempo: Option<TempoTake>,
+    /// The take records parameter moves into the parameter lanes of its note clips.
+    clip_rec: bool,
+    /// The parameters moved so far, which become lanes of the clips.
+    clip_lanes: BTreeMap<LaneId, ClipLaneTake>,
+    /// Loop wraps since the take began: the lap number of the current pass.
+    wraps: u64,
+}
+
+/// One parameter moved during a take that records into the clips.
+#[derive(Debug)]
+struct ClipLaneTake {
+    /// The current pass.
+    pass: PassRecorder,
+    /// What earlier passes wrote, by lap.
+    laps: Vec<(u64, Vec<Segment>)>,
+    /// The value the param had last.
+    value: f32,
+    /// The size of the param's range (the thinning tolerance is a fraction of it).
+    range: f32,
 }
 
 /// The tempo part of a running take.
@@ -166,6 +200,78 @@ impl<S: EngineSink> AppCore<S> {
     /// Whether the tempo lane is armed: the next take records tempo changes.
     pub fn tempo_armed(&self) -> bool {
         self.autorec.tempo_armed
+    }
+
+    /// Whether a note take also records the parameter moves into the parameter lanes of its
+    /// clips (session state).
+    pub fn clip_param_recording(&self) -> bool {
+        self.autorec.clip_params
+    }
+
+    /// Turns the recording of parameter moves into clip parameter lanes on or off (session
+    /// state, applied to the next take).
+    pub fn set_clip_param_recording(&mut self, on: bool) {
+        self.autorec.clip_params = on;
+        self.show_transport();
+    }
+
+    /// How parameter moves are written into the clips (see [`WriteMode`]).
+    pub fn clip_param_mode(&self) -> WriteMode {
+        self.autorec.clip_mode
+    }
+
+    /// Sets how parameter moves are written into the clips (session state).
+    pub fn set_clip_param_mode(&mut self, mode: WriteMode) {
+        self.autorec.clip_mode = mode;
+        self.show_transport();
+    }
+
+    /// Adds a parameter lane to note clip `clip` for the control touched last, holding the
+    /// value the control has now from the clip's start (the piano roll's + LANE chip): one undo
+    /// step. A control that is not on a device, or one the clip has a lane for, is refused with
+    /// a message.
+    pub(super) fn add_clip_param_lane(&mut self, clip: ClipId) {
+        let Some((device, param)) = self.autorec.last_param.clone() else {
+            self.reject("touch a control first, then add its lane".to_string());
+            return;
+        };
+        let Some(existing) = self
+            .doc()
+            .song
+            .clip(clip)
+            .filter(|(_, _, c)| c.content.is_notes())
+            .map(|(_, _, c)| c.param_lanes.clone())
+        else {
+            self.reject("only a note clip has parameter lanes".to_string());
+            return;
+        };
+        if existing
+            .iter()
+            .any(|l| l.device == device && l.param == param)
+        {
+            self.reject(format!("the clip already has a lane for {device} {param}"));
+            return;
+        }
+        let Some(value) = self.lane_value(&device, &param) else {
+            self.reject(format!("{device} {param} cannot have a lane"));
+            return;
+        };
+        let mut lanes = existing;
+        lanes.push(atomik_model::ParamLane::new(
+            device,
+            param,
+            vec![AutomationPoint {
+                tick: 0,
+                value,
+                curve: Curve::Linear,
+            }],
+        ));
+        // A rejection is already reported.
+        let _ = self.apply_command(Command::Song(SongCommand::SetClipParamLanes {
+            clip,
+            lanes,
+            merge: None,
+        }));
     }
 
     /// Arms or disarms the tempo lane (session state, applied to the next take).
@@ -500,8 +606,17 @@ impl<S: EngineSink> AppCore<S> {
             }
         });
         let writes = !map.is_empty() || self.autorec.auto_create || tempo.is_some();
+        // A note track is armed and the take records parameter moves into its clips.
+        let audio = self.armed_audio_tracks();
+        let clip_rec = self.autorec.clip_params
+            && self
+                .doc()
+                .song
+                .tracks
+                .iter()
+                .any(|t| t.armed && !audio.contains(&t.device));
         // A pattern device in the rack: its pattern changes are caught whatever else is armed.
-        if !writes && !self.has_pattern_device() {
+        if !writes && !clip_rec && !self.has_pattern_device() {
             return false;
         }
         let loop_count = self.sink.transport_state().loop_count;
@@ -510,6 +625,9 @@ impl<S: EngineSink> AppCore<S> {
             loop_count,
             refused: BTreeSet::new(),
             tempo,
+            clip_rec,
+            clip_lanes: BTreeMap::new(),
+            wraps: 0,
         });
         self.update_automation_hold();
         writes
@@ -573,6 +691,7 @@ impl<S: EngineSink> AppCore<S> {
         }
         let mut touched = false;
         let mut fresh = Vec::new();
+        let mut clip_moves = Vec::new();
         for op in ops {
             let SyncOp::ParamChanged { key, param, value } = op else {
                 continue;
@@ -588,7 +707,12 @@ impl<S: EngineSink> AppCore<S> {
                 touched = true;
             } else if create || param == PATTERN_PARAM {
                 fresh.push((key.clone(), param.clone(), *value, at));
+            } else if take.clip_rec {
+                clip_moves.push((key.clone(), param.clone(), *value, at));
             }
+        }
+        for (device, param, value, at) in clip_moves {
+            touched |= self.capture_clip_param(device, param, value, at, merge.is_some());
         }
         for (device, param, value, at) in fresh {
             touched |= self.start_created_lane(device, param, value, at, merge.is_some());
@@ -596,6 +720,52 @@ impl<S: EngineSink> AppCore<S> {
         if touched {
             self.update_automation_hold();
         }
+    }
+
+    /// A move of a parameter during a take that records into the clips: the parameter's moves
+    /// become a lane of the clip of the pass. A parameter that has a lane of its own on a track
+    /// is left to it (the track's lane plays over the clip's), and so is one that cannot have a
+    /// lane (internal, an audio track's, driven by a macro). True when the move was kept.
+    fn capture_clip_param(
+        &mut self,
+        device: DeviceKey,
+        param: String,
+        value: f32,
+        tick: i64,
+        held: bool,
+    ) -> bool {
+        let id = (device.clone(), param.clone());
+        if self
+            .doc()
+            .song
+            .track(&device)
+            .is_some_and(|t| t.automation_lane(&param).is_some())
+            || self.lane_host(&device, &param).as_ref() != Some(&id)
+        {
+            return false;
+        }
+        let known = self
+            .autorec
+            .take
+            .as_ref()
+            .is_some_and(|t| t.clip_lanes.contains_key(&id));
+        let range = self.lane_range(&device, &param);
+        let mode = self.autorec.clip_mode;
+        let Some(take) = self.autorec.take.as_mut() else {
+            return false;
+        };
+        if !known && take.clip_lanes.len() >= atomik_model::MAX_PARAM_LANES {
+            return false;
+        }
+        let lane = take.clip_lanes.entry(id).or_insert_with(|| ClipLaneTake {
+            pass: PassRecorder::new(mode, tick, value),
+            laps: Vec::new(),
+            value,
+            range,
+        });
+        lane.pass.change(tick, value, held);
+        lane.value = value;
+        true
     }
 
     /// The first move of a parameter that has no lane during a take with lane creation on:
@@ -716,6 +886,9 @@ impl<S: EngineSink> AppCore<S> {
         for lane in take.lanes.values_mut() {
             lane.pass.release(tick);
         }
+        for lane in take.clip_lanes.values_mut() {
+            lane.pass.release(tick);
+        }
         self.update_automation_hold();
     }
 
@@ -728,7 +901,17 @@ impl<S: EngineSink> AppCore<S> {
         if state.loop_count == take.loop_count {
             return;
         }
+        let lap = take.wraps;
+        take.wraps += state.loop_count.saturating_sub(take.loop_count).max(1);
         take.loop_count = state.loop_count;
+        for lane in take.clip_lanes.values_mut() {
+            let next = PassRecorder::new(self.autorec.clip_mode, state.loop_start, lane.value);
+            let ended = std::mem::replace(&mut lane.pass, next);
+            let wrote = ended.finish(state.loop_end);
+            if !wrote.is_empty() {
+                lane.laps.push((lap, wrote));
+            }
+        }
         for lane in take.lanes.values_mut() {
             let next = PassRecorder::new(lane.mode, state.loop_start, lane.value);
             let ended = std::mem::replace(&mut lane.pass, next);
@@ -761,6 +944,14 @@ impl<S: EngineSink> AppCore<S> {
                     .collect()
             })
             .unwrap_or_default();
+        if let Some(take) = &self.autorec.take {
+            lanes.extend(
+                take.clip_lanes
+                    .iter()
+                    .filter(|(_, l)| l.pass.is_writing())
+                    .map(|(id, _)| id.clone()),
+            );
+        }
         lanes.extend(self.autorec.overridden.iter().cloned());
         let mut held = Vec::new();
         for (device, param) in &lanes {
@@ -784,6 +975,14 @@ impl<S: EngineSink> AppCore<S> {
                 .map(|(id, _)| id.clone())
                 .collect()
         });
+        if let Some(take) = &self.autorec.take {
+            out.extend(
+                take.clip_lanes
+                    .iter()
+                    .filter(|(_, l)| l.pass.is_writing())
+                    .map(|(id, _)| id.clone()),
+            );
+        }
         out.extend(self.autorec.overridden.iter().cloned());
         out
     }
@@ -834,15 +1033,36 @@ impl<S: EngineSink> AppCore<S> {
     /// Ends the automation take at the transport position and writes it: one
     /// `Command::Batch` of `AddClip`s (one undo step). A take that wrote nothing changes
     /// nothing.
-    pub(super) fn finish_automation_take(&mut self, state: &TransportState) {
+    ///
+    /// Returns the parameter moves a take that records into the clips caught, one entry per
+    /// parameter and lap, for the note clips the take is about to write.
+    pub(super) fn finish_automation_take(&mut self, state: &TransportState) -> Vec<ParamPass> {
         self.advance_automation(state);
         let Some(take) = self.autorec.take.take() else {
-            return;
+            return Vec::new();
         };
         self.update_automation_hold();
         let end = self.automation_tick(state);
         if let Some(t) = take.tempo {
             self.finish_tempo_pass(t, end);
+        }
+        let mut passes = Vec::new();
+        for ((device, param), lane) in take.clip_lanes {
+            let mut laps = lane.laps;
+            let last = lane.pass.finish(end);
+            if !last.is_empty() {
+                laps.push((take.wraps, last));
+            }
+            let tolerance = self.autorec.thinning * lane.range;
+            for (lap, segments) in laps {
+                passes.push(ParamPass {
+                    lap,
+                    device: device.clone(),
+                    param: param.clone(),
+                    segments,
+                    tolerance,
+                });
+            }
         }
         let doc = self.document.doc();
         // The lanes the take adds come first, then every clip: one batch, one undo step. A
@@ -920,13 +1140,14 @@ impl<S: EngineSink> AppCore<S> {
             }
         }
         if commands.is_empty() {
-            return;
+            return passes;
         }
         adds.extend(commands);
         let commands = adds;
         // A rejection is already reported.
         let _ = self.apply_command(Command::Batch(commands));
         self.document.end_merge();
+        passes
     }
 
     /// Writes the tempo pass of a take that ends at `end`: the base map with the written
