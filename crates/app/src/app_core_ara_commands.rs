@@ -28,7 +28,6 @@ impl<S: EngineSink> AppCore<S> {
             .filter(|e| {
                 let id = e.plugin.type_id();
                 e.status == atomik_plugin_host::PluginStatus::Ok
-                    && e.plugin.format == PluginFormat::Vst3
                     && e.ara.is_some()
                     && !p.user.is_quarantined(&id)
                     && !p.user.is_disabled(&id)

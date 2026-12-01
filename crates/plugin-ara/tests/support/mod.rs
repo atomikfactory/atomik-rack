@@ -1,6 +1,6 @@
-//! Shared helpers of the end-to-end tests: the strict ARA test plugin loaded as a VST3 library
-//! in the test process, a document over it, the graph the tests build and the polling that waits
-//! for the plug-in's own threads.
+//! Shared helpers of the end-to-end tests: the strict ARA test plugin loaded as a VST3 or a CLAP
+//! library in the test process, a document over it, the graph the tests build and the polling that
+//! waits for the plug-in's own threads.
 #![allow(dead_code)] // Justification: each test binary uses a different subset of the helpers.
 
 #[path = "../../../plugin-vst3/tests/support/ara_host.rs"]
@@ -10,13 +10,15 @@ use ara_host::Module;
 use atomik_ara_api::{ARAFactory, vst3 as ids};
 use atomik_device_sdk::{PluginFormat, PluginRef};
 use atomik_plugin_ara::*;
-use atomik_plugin_host::testing::vst3_test_plugin;
+use atomik_plugin_clap::ClapBackend;
+use atomik_plugin_host::testing::{clap_test_plugin, vst3_test_plugin};
 use atomik_plugin_host::{
-    AraBinding, AraRoles, HostHandle, InstanceId, InstantiateOptions, ManagerEnd, PluginBackend,
-    PluginInstance, mark_main_thread, plugin_channel,
+    AraBinding, AraFactoryHandle, AraRoles, HostHandle, InstanceId, InstantiateOptions, ManagerEnd,
+    PluginBackend, PluginInstance, mark_main_thread, plugin_channel,
 };
 use atomik_plugin_vst3::Vst3Backend;
-use std::path::PathBuf;
+use std::cell::RefCell;
+use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
@@ -24,6 +26,7 @@ use std::time::Duration;
 
 pub const ARA: &str = "atomik-test-vst3-ara";
 pub const ARA_BAD: &str = "atomik-test-vst3-ara-bad";
+pub const ARA_CLAP: &str = "atomik-test-clap-ara";
 pub const RATE: u32 = 48_000;
 
 /// The library keeps process-wide records: the tests of this file take turns.
@@ -47,11 +50,51 @@ pub fn ara_plugin() -> PluginRef {
     }
 }
 
+/// The strict plug-in's records of what it found wrong in the host's calls, read through the test
+/// hooks of its library: the VST3 module, or the CLAP file loaded a second time (the operating
+/// system gives the same instance, so the records are shared).
+pub enum Records {
+    Vst3(Module),
+    Clap(libloading::Library),
+}
+
+impl Records {
+    fn hook(lib: &libloading::Library, name: &[u8]) -> u64 {
+        // SAFETY: the symbol is the library's test hook with this signature.
+        unsafe {
+            let f: libloading::Symbol<ara_host::HookFn> = lib.get(name).expect("hook");
+            f()
+        }
+    }
+
+    /// How many misuses of the ARA interface the plug-in has recorded.
+    pub fn violations(&self) -> u64 {
+        match self {
+            Self::Vst3(m) => m.violations(),
+            Self::Clap(l) => Self::hook(l, b"atomik_ara_violation_count\0"),
+        }
+    }
+
+    /// Calls of `initializeARA` not yet matched by `uninitializeARA`.
+    pub fn init_count(&self) -> u64 {
+        match self {
+            Self::Vst3(m) => m.init_count(),
+            Self::Clap(l) => Self::hook(l, b"atomik_ara_init_count\0"),
+        }
+    }
+}
+
 /// A library scanned by a backend of its own and loaded a second time, to read its strict
 /// plug-in's records.
 pub struct Rig {
-    pub backend: Vst3Backend,
-    pub module: Module,
+    pub backend: Box<dyn PluginBackend>,
+    pub module: Records,
+    /// The first plugin of the library (the normal one).
+    pub plugin: PluginRef,
+    /// The scanned plugins by name (CLAP: a factory is asked of the backend by plugin).
+    named: Vec<(String, PluginRef)>,
+    /// The factories the backend opened: they keep the library loaded and initialised.
+    factories: RefCell<Vec<AraFactoryHandle>>,
 }
 
 impl Rig {
@@ -62,18 +105,66 @@ impl Rig {
         backend.scan_file(&path).expect("the library scans");
         let module = Module::open_path(&path);
         assert_eq!(module.violations(), 0, "a clean start");
-        Self { backend, module }
+        Self {
+            backend: Box::new(backend),
+            module: Records::Vst3(module),
+            plugin: ara_plugin(),
+            named: Vec::new(),
+            factories: RefCell::new(Vec::new()),
+        }
     }
 
-    /// The `ARAFactory` of the ARA class named `name`.
-    pub fn factory(&self, name: &str) -> *const ARAFactory {
-        let index = self
-            .module
-            .classes()
+    /// As [`Rig::open`], for the CLAP library of `package`.
+    pub fn open_clap(package: &str) -> Self {
+        mark_main_thread();
+        let path: PathBuf = clap_test_plugin(package).expect("the test plugin builds");
+        let backend = ClapBackend::new();
+        let found = backend.scan_file(&path).expect("the library scans");
+        let named = found
             .iter()
-            .position(|c| c.1 == ids::MAIN_FACTORY_CLASS && c.2 == name)
-            .expect("an ARA class of that name");
-        self.module.ara_factory(index)
+            .map(|p| (p.layout.name.clone(), p.plugin.clone()))
+            .collect();
+        let module = Records::Clap(load(&path));
+        assert_eq!(module.violations(), 0, "a clean start");
+        Self {
+            backend: Box::new(backend),
+            module,
+            plugin: PluginRef {
+                format: PluginFormat::Clap,
+                id: "atomik.test.ara".to_string(),
+            },
+            named,
+            factories: RefCell::new(Vec::new()),
+        }
+    }
+
+    /// The `ARAFactory` of the plugin named `name` (VST3: the ARA class of that name).
+    pub fn factory(&self, name: &str) -> *const ARAFactory {
+        match &self.module {
+            Records::Vst3(module) => {
+                let index = module
+                    .classes()
+                    .iter()
+                    .position(|c| c.1 == ids::MAIN_FACTORY_CLASS && c.2 == name)
+                    .expect("an ARA class of that name");
+                module.ara_factory(index)
+            }
+            Records::Clap(_) => {
+                let plugin = &self
+                    .named
+                    .iter()
+                    .find(|(n, _)| n == name)
+                    .expect("a plugin of that name")
+                    .1;
+                let handle = self
+                    .backend
+                    .open_ara_factory(plugin)
+                    .expect("the plugin's ARA factory");
+                let address = handle.factory() as *const ARAFactory;
+                self.factories.borrow_mut().push(handle);
+                address
+            }
+        }
     }
 
     pub fn assert_clean(&self) {
@@ -88,6 +179,13 @@ impl Rig {
             "the host's assert function was called"
         );
     }
+}
+
+/// Loads the CLAP file a backend loaded: the operating system gives one instance of the library.
+fn load(path: &Path) -> libloading::Library {
+    // SAFETY: loading the test library runs its entry code; it is a test plugin of this
+    // repository.
+    unsafe { libloading::Library::new(path) }.expect("loads")
 }
 
 /// Creates an instance bound to a document; the channel end that keeps it alive comes back.
@@ -109,7 +207,7 @@ pub fn instance(
     };
     let instance = rig
         .backend
-        .instantiate_with(&ara_plugin(), HostHandle::new(manager.messenger()), options)
+        .instantiate_with(&rig.plugin, HostHandle::new(manager.messenger()), options)
         .expect("an instance bound to the document");
     (instance, manager, guard)
 }
@@ -421,7 +519,10 @@ impl Bound {
 
     /// Activates the instance and keeps its processor, for `edit`.
     pub fn activate(&mut self) {
-        self.processor = Some(self.instance.activate(&offline()).expect("activates"));
+        let mut processor = self.instance.activate(&offline()).expect("activates");
+        // A format that asks for it (CLAP) needs processing started before the first block.
+        assert!(processor.start_processing(), "processing starts");
+        self.processor = Some(processor);
     }
 
     /// Processes one block of silence with the events given.

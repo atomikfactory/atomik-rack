@@ -367,3 +367,37 @@ fn two_scanners_run_in_parallel_on_good_files() {
     assert_eq!(runner.spawned(), 4);
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn the_scanner_carries_the_ara_side_and_the_reason_of_a_clap_library_across_the_process_boundary() {
+    mark_main_thread();
+    let dir = temp("ara");
+    let file = install("atomik-test-clap-ara", &dir, "ara.clap");
+    let runner = ChildScanner::new(scanner_command());
+    let result = runner
+        .scan(
+            PluginFormat::Clap,
+            &file,
+            Duration::from_secs(60),
+            &AtomicBool::new(false),
+        )
+        .unwrap();
+    assert_eq!(result.error, None);
+    assert!(result.plugins.len() == 2 && result.plugins.iter().all(|p| p.ara.is_some()));
+    // What the child read is what this process reads from the same file.
+    let direct = atomik_plugin_host::PluginBackend::scan_file(&ClapBackend::new(), &file).unwrap();
+    assert_eq!(result.plugins, direct);
+
+    // A library with an entry that misbehaves: the scan log gets the reason, the plugin is listed.
+    let other = temp("ara-bad");
+    install("atomik-test-clap-ara-bad", &other, "bad.clap");
+    let mut cache = PluginCache::default();
+    let report = scan_dir(&other, &mut cache, &runner, RescanMode::Incremental);
+    assert_eq!(report.ok, 1, "{report:?}");
+    assert_eq!(report.notes.len(), 1, "{:?}", report.notes);
+    let note = &report.notes[0].1;
+    assert!(note.contains("generation 2 to 2"), "{note}");
+    assert_eq!(cache.files().map(|f| f.plugins.len()).sum::<usize>(), 5);
+    let _ = std::fs::remove_dir_all(&dir);
+    let _ = std::fs::remove_dir_all(&other);
+}

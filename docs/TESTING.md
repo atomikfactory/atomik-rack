@@ -756,7 +756,10 @@ libraries.
   recording no misuse through a whole life); `plugin-scan/tests/scanner_vst3.rs` carries the same across the
   scanner process. The CLAP backend has the same three suites in `plugin-clap/tests`: `ara_scan.rs`, `ara_bind.rs`
   and `ara_factory.rs` (the factory handle of each plugin, the library kept loaded), over the bare host of
-  `tests/support/ara_host.rs`; `ara-api/tests/clap.rs` pins the two CLAP tables. `ara-api/tests/layout.rs` pins the size and offset of every struct of the interface per
+  `tests/support/ara_host.rs`; `ara-api/tests/clap.rs` pins the two CLAP tables. The host
+  core's whole-life case (`plugin-ara/tests/lifecycle.rs`) and its identity and edited renders (`render.rs`) also run over
+  the CLAP library (`Rig::open_clap`), `plugin-hostd/tests/e2e_ara.rs` renders in process and in the sandbox for both
+  formats, and the app's graph, live-edit and plugin-list tests run over both. `ara-api/tests/layout.rs` pins the size and offset of every struct of the interface per
   architecture family. The exact frame position has its own cases: the engine's `time_info.rs` (the song frame
   through tempo steps and a ramp), `plugin-host/tests/device_io.rs` (the transport the plugin is given), the VST3
   transport case of `plugin-vst3/tests/process.rs` and the codec and layout tests of `plugin-ipc` (protocol 4).
@@ -816,7 +819,7 @@ libraries.
   reloads once by itself and a second crash waits for RELOAD (`app_core_ara_tests.rs`); the editor's view survives a
   close, a save and a reopen (`app_core_ara_editor_tests.rs`); `render/tests/ara_live_renders.rs` bounces a freeze, the
   stems, an export and a launcher slot of an ARA clip from the live buffers and requires the bits of a plain clip on
-  the same audio. `app_core_ara_jobs_tests.rs` has one `#[ignore]` test: with `ATOMIK_ARA_PLUGIN` set to a VST3 file it scans,
+  the same audio. `app_core_ara_jobs_tests.rs` has one `#[ignore]` test: with `ATOMIK_ARA_PLUGIN` set to a VST3 or CLAP file it scans,
   attaches, edits, renders, saves and reopens without the plugin (the hand-check kit of the owner uses it).
 - **ARA renders live.** `render/tests/ara_live.rs` bounces a song of every clip feature (gain, fades, an
   envelope, a crossfade into the next clip, reverse, a loop, a warp) on an ARA edit twice, once from the live

@@ -306,9 +306,9 @@ list for every release so that a result can be compared with the last one.
 
 ### HW-PLG-11 A real ARA plugin
 - **Applies to:** Windows, macOS, Linux
-- **Preconditions:** HW-PLG-01 passed; one VST3 plugin with an ARA side installed (it reads `VST3 ARA` in the
-  browser); a project with an audio clip at the project's sample rate.
-- **Steps:** run the ignored test with `ATOMIK_ARA_PLUGIN` set to the plugin's `.vst3` file (see the hardware section
+- **Preconditions:** HW-PLG-01 passed; one VST3 or CLAP plugin with an ARA side installed (it reads `VST3 ARA` or
+  `CLAP ARA` in the browser); a project with an audio clip at the project's sample rate.
+- **Steps:** run the ignored test with `ATOMIK_ARA_PLUGIN` set to the plugin's `.vst3` or `.clap` file (see the hardware section
   of [TESTING.md](TESTING.md#hardware-and-manual-tests)). Then in the app select the clip, choose Audio > Edit with ARA
   Plugin and the plugin, edit the sound in its editor, close the editor and open it again with Open ARA Editor, save,
   close and reopen the project, and bounce it. Freeze the track once. End the plugin's sandbox process while editing

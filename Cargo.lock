@@ -484,6 +484,7 @@ dependencies = [
  "atomik-ara-api",
  "atomik-core",
  "atomik-device-sdk",
+ "atomik-plugin-clap",
  "atomik-plugin-host",
  "atomik-plugin-vst3",
  "atomik-test-ara-core",

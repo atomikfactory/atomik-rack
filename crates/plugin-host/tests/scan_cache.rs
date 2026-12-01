@@ -576,6 +576,30 @@ fn a_cache_file_of_scanner_version_4_is_scanned_again() {
 }
 
 #[test]
+fn a_cache_file_of_scanner_version_5_is_scanned_again() {
+    // Version 5 read the ARA side of VST3 plugins only: its entries are read, then every file is
+    // scanned again once, so that a CLAP plugin's ARA side is found.
+    const { assert!(SCANNER_VERSION > 5) };
+    let d = temp("ver5");
+    plugin_files(&d, &["a.clap"]);
+    let s = enabled(&d);
+    let mut cache = PluginCache::default();
+    let fake = Fake::ok();
+    run(&s, &mut cache, &fake, RescanMode::Incremental);
+    fake.take();
+    cache.set_scanner_version_for_test(5);
+    let file = d.join("plugins.json");
+    cache.save(&file).unwrap();
+    let (mut loaded, status) = PluginCache::load(&file);
+    assert_eq!(status, LoadStatus::Loaded);
+    assert!(loaded.files().all(|f| f.scanner_version == 5));
+    run(&s, &mut loaded, &fake, RescanMode::Incremental);
+    assert_eq!(fake.take(), ["a.clap"], "scanned again");
+    assert!(loaded.files().all(|f| f.scanner_version == SCANNER_VERSION));
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+#[test]
 fn a_scan_note_about_the_ara_side_reaches_the_report_and_the_cache_keeps_the_plugin() {
     let d = temp("ara-note");
     plugin_files(&d, &["a.clap"]);

@@ -83,14 +83,14 @@
 use super::AppCore;
 use crate::sink::EngineSink;
 use atomik_audio_file::WavStreamReader;
-use atomik_device_sdk::{PluginFormat, PluginRef};
+use atomik_device_sdk::PluginRef;
 use atomik_model::ara::{AraBlob, AraEdit, AraEditId};
 use atomik_model::{AraCommand, ClipId, Command};
 use atomik_plugin_ara::{
     AnalysisState, AraAnswer, AraDocument, AraError, AraEvent, CallId, GraphOp, GraphSpec,
     LocalAraDocument, SourceId, SourceOpener, SourceRead, SourceSpec, plan,
 };
-use atomik_plugin_host::{AraDocumentId, AraInfo, PluginBackend};
+use atomik_plugin_host::{AraDocumentId, AraInfo};
 use atomik_plugin_sandbox::{AraOpenConfig, PendingAraDocument};
 use atomik_ui::arrangement::{AraClipState, AraMark};
 pub use editor::{AraEditorState, AraEditorTarget};
@@ -557,7 +557,6 @@ impl<S: EngineSink> AppCore<S> {
         let usable = |e: &atomik_plugin_host::PluginEntry| {
             p.settings.enabled
                 && e.status == atomik_plugin_host::PluginStatus::Ok
-                && e.plugin.format == PluginFormat::Vst3
                 && e.ara.is_some()
                 && !p.user.is_quarantined(&e.plugin.type_id())
         };
@@ -1439,9 +1438,6 @@ impl<S: EngineSink> AppCore<S> {
             s.state = AraSessionState::Missing;
             return;
         };
-        if resolved.format != PluginFormat::Vst3 {
-            return self.ara_failed(plugin, s, "ARA needs a VST3 plugin".to_string());
-        }
         let name = {
             let title = self.doc().info.title.trim();
             if title.is_empty() {
@@ -1462,7 +1458,7 @@ impl<S: EngineSink> AppCore<S> {
                 Err(e) => self.ara_failed(plugin, s, e.to_string()),
             };
         }
-        if let Some(sandbox) = self.plugins.host.vst3_sandbox() {
+        if let Some(sandbox) = self.plugins.host.sandbox_backend(resolved.format) {
             let config = AraOpenConfig {
                 name,
                 rate,
@@ -1481,7 +1477,7 @@ impl<S: EngineSink> AppCore<S> {
             return;
         }
         s.folders.clear();
-        let opened = match self.plugins.host.vst3_backend() {
+        let opened = match self.plugins.host.in_process_backend(resolved.format) {
             Some(backend) => backend
                 .open_ara_factory(&resolved)
                 .map_err(|e| AraError::Refused(e.to_string()))

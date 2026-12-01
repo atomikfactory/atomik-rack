@@ -12,7 +12,7 @@ may break APIs and the patch and project formats.
 - **ARA plugins.** A plugin can now work on the audio of your clips through ARA (Audio Random Access): select audio
   clips, choose Audio > Edit with ARA Plugin (or the same item in the clip's right-click menu) and a
   plugin, and its editor opens with the clips selected. Clips of one file share one edit. This version supports VST3
-  plugins, which run in the sandbox like any other plugin. The plugin's sound is rendered ahead of time and the clip
+  and CLAP plugins, which run in the sandbox like any other plugin. The plugin's sound is rendered ahead of time and the clip
   plays that render in place of its file, so gain, fades, envelope, crossfades, reverse, looping and warp work on it as
   on any audio, and the waveform shows what is played. The renders are saved in the project with the plugin's own data
   (project format 47), so the project plays and bounces without the plugin, and a plugin that is not installed leaves
@@ -28,7 +28,9 @@ may break APIs and the patch and project formats.
   export and the clip launcher play the edits that are not saved yet, as the song does. The save notice that mixes
   renders and plugin data is translated into French, and the Edit with ARA Plugin menu refuses, instead of using
   another plugin, when the list of plugins changed since the menu opened. The waveform of a long ARA clip is
-  calculated off the main thread.
+  calculated off the main thread. A CLAP plugin that offers ARA (through the library's ARA factory) works the same way
+  and reads `CLAP ARA` in the browser and the Plugin Manager; the plugin list is scanned once more after the update
+  to find them.
 
 ### Changed
 - **Project format 47.** A project saved by this version says version 47. It opens in 0.5.0-rc.4 (format 46) exactly as

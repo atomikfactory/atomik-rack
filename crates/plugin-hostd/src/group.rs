@@ -24,6 +24,7 @@ use crate::control::{self, Control, Event, WindowInput};
 use crate::editor::WindowSystem;
 use atomik_device_sdk::{PluginFormat, PluginRef};
 use atomik_plugin_ara::{AraError, LocalAraDocument};
+use atomik_plugin_clap::ClapBackend;
 use atomik_plugin_host::{AraSelection, AraSequenceRef, PluginBackend, mark_main_thread};
 use atomik_plugin_ipc::lifetime::exit_after;
 use atomik_plugin_ipc::{
@@ -321,7 +322,7 @@ impl GroupHost {
     }
 
     /// Opens the ARA document: the first message of an ARA child. Refused once an ordinary
-    /// instance was attached, or for a format other than VST3.
+    /// instance was attached, or for the built-in test format.
     #[allow(clippy::type_complexity)]
     // Justification: the answer is built once the document is open, from its numbers.
     fn ara_open(
@@ -337,22 +338,34 @@ impl GroupHost {
                 "AraOpen must be the first message of an ARA child and one only".to_string(),
             ));
         }
-        if self.format != Format::Vst3 || self.format_override.as_deref() == Some("null") {
-            return Err(AraError::Refused(
-                "an ARA child hosts a VST3 plugin".to_string(),
-            ));
-        }
-        ara::check_open(&plugin_file, &plugin_id, name, folders).map_err(AraError::Invalid)?;
-        let backend = Vst3Backend::new();
-        let file = PathBuf::from(&plugin_file);
-        backend.register_plugin_file(&plugin_id, &file);
-        let plugin = PluginRef {
-            format: PluginFormat::Vst3,
-            id: plugin_id,
+        let format = match (self.format, self.format_override.as_deref()) {
+            (_, Some("null")) | (Format::Null, _) => {
+                return Err(AraError::Refused(
+                    "an ARA child hosts a VST3 or a CLAP plugin".to_string(),
+                ));
+            }
+            (Format::Vst3, _) => PluginFormat::Vst3,
+            (Format::Clap, _) => PluginFormat::Clap,
         };
-        let handle = backend
-            .open_ara_factory(&plugin)
-            .map_err(|e| AraError::Refused(e.to_string()))?;
+        ara::check_open(&plugin_file, &plugin_id, name, folders).map_err(AraError::Invalid)?;
+        let file = PathBuf::from(&plugin_file);
+        let plugin = PluginRef {
+            format,
+            id: plugin_id.clone(),
+        };
+        let handle = match format {
+            PluginFormat::Vst3 => {
+                let backend = Vst3Backend::new();
+                backend.register_plugin_file(&plugin_id, &file);
+                backend.open_ara_factory(&plugin)
+            }
+            PluginFormat::Clap => {
+                let backend = ClapBackend::new();
+                backend.register_plugin_file(&plugin_id, &file);
+                backend.open_ara_factory(&plugin)
+            }
+        }
+        .map_err(|e| AraError::Refused(e.to_string()))?;
         let folders: Vec<PathBuf> = folders.iter().map(PathBuf::from).collect();
         let doc =
             LocalAraDocument::open(handle, name, rate, Arc::new(FolderOpener::new(&folders)))?;
@@ -813,9 +826,9 @@ mod tests {
     }
 
     #[test]
-    fn a_child_that_would_not_host_vst3_refuses_to_open_a_document() {
+    fn a_child_of_the_built_in_test_format_refuses_to_open_a_document() {
         let wire = Wire::default();
-        let mut h = GroupHost::new(Format::Clap, 1, None, Box::new(wire.clone()));
+        let mut h = GroupHost::new(Format::Null, 1, None, Box::new(wire.clone()));
         h.on_group(open(1), None);
         match &said(&wire)[..] {
             [FromGroup::AraErr { kind, .. }] => assert_eq!(*kind, WireAraErrorKind::Refused),

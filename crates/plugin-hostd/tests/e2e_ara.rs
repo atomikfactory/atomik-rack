@@ -2,7 +2,7 @@
 //! test plugin and its variants, through `SandboxBackend` and `RemoteAraDocument`.
 //!
 //! * AC-11: the same render job, in this process and in the child, gives the same bits (and the
-//!   bits of the reference).
+//!   bits of the reference), for a VST3 and for a CLAP plugin.
 //! * AC-26: with the sandbox the parent never loads the plugin file; one child per song and
 //!   plugin holds the document and every instance of it; two documents of one plugin are two
 //!   children.
@@ -28,7 +28,8 @@ use atomik_audio_file::{AudioData, write_wav_f32};
 use atomik_core::{BATCH, Batch};
 use atomik_device_sdk::{PluginFormat, PluginRef, RunMode};
 use atomik_plugin_ara::*;
-use atomik_plugin_host::testing::vst3_test_plugin;
+use atomik_plugin_clap::ClapBackend;
+use atomik_plugin_host::testing::{clap_test_plugin, vst3_test_plugin};
 use atomik_plugin_host::{
     ActivateConfig, AraBinding, AraDocumentId, AraRegionRef, AraRoles, AraSelection, EventList,
     HostHandle, InstanceId, InstantiateOptions, ManagerEnd, PluginBackend, PluginEvent,
@@ -47,6 +48,7 @@ use std::time::{Duration, Instant};
 const RATE: u32 = 48_000;
 const GOOD: &str = "atomik-test-vst3-ara";
 const BAD: &str = "atomik-test-vst3-ara-bad";
+const GOOD_CLAP: &str = "atomik-test-clap-ara";
 /// The most a test waits for anything that depends on another process: generous, because a
 /// loaded runner is slow, and free when the machine is idle.
 const BOUND: Duration = Duration::from_secs(60);
@@ -284,6 +286,47 @@ fn backend(files: &[(&str, Vec<PluginRef>)]) -> SandboxBackend {
     b
 }
 
+/// The plugin format a test of both formats runs over.
+#[derive(Clone, Copy)]
+enum Fmt {
+    Vst3,
+    Clap,
+}
+
+impl Fmt {
+    fn package(self) -> &'static str {
+        match self {
+            Self::Vst3 => GOOD,
+            Self::Clap => GOOD_CLAP,
+        }
+    }
+
+    /// The first plugin of the ARA library of the format.
+    fn good(self) -> PluginRef {
+        match self {
+            Self::Vst3 => good(),
+            Self::Clap => PluginRef {
+                format: PluginFormat::Clap,
+                id: "atomik.test.ara".to_string(),
+            },
+        }
+    }
+
+    /// The backend that starts children for the plugin of the format.
+    fn sandbox(self) -> SandboxBackend {
+        match self {
+            Self::Vst3 => backend(&[(GOOD, vec![good()])]),
+            Self::Clap => {
+                mark_main_thread();
+                let b = SandboxBackend::new(PluginFormat::Clap, sandbox_support::config());
+                let file = clap_test_plugin(GOOD_CLAP).expect("the test plugin builds");
+                b.register_plugin_file(&file, &[self.good()]);
+                b
+            }
+        }
+    }
+}
+
 fn open_config(folder: &Folder, name: &str) -> AraOpenConfig {
     AraOpenConfig {
         name: name.to_string(),
@@ -330,15 +373,17 @@ impl Held {
     }
 
     fn activate(&mut self) {
-        self.processor = Some(
-            self.instance
-                .activate(&ActivateConfig {
-                    sample_rate: f64::from(RATE),
-                    frames: 64,
-                    mode: RunMode::Offline,
-                })
-                .expect("activates"),
-        );
+        let mut processor = self
+            .instance
+            .activate(&ActivateConfig {
+                sample_rate: f64::from(RATE),
+                frames: 64,
+                mode: RunMode::Offline,
+            })
+            .expect("activates");
+        // A format that asks for it (CLAP) needs processing started before the first block.
+        assert!(processor.start_processing(), "processing starts");
+        self.processor = Some(processor);
     }
 
     fn block(&mut self, events: &[PluginEvent]) {
@@ -599,27 +644,40 @@ fn an_instance_without_a_document_or_for_another_kind_of_child_is_refused() {
 // ----- AC-11: the same render in process and in the child -------------------------------------
 
 /// The render after the edit, made in this process.
-fn local_render(folder: &Folder, memory: MemoryOpener, with_edit: bool) -> Patch {
+fn local_render(fmt: Fmt, folder: &Folder, memory: MemoryOpener, with_edit: bool) -> Patch {
     mark_main_thread();
-    let file = vst3_test_plugin(GOOD).expect("builds");
-    let backend = Vst3Backend::new();
-    backend.register_plugin_file(&good().id, &file);
-    let handle = backend.open_ara_factory(&good()).expect("the factory");
+    let (backend, handle): (Box<dyn PluginBackend>, _) = match fmt {
+        Fmt::Vst3 => {
+            let file = vst3_test_plugin(GOOD).expect("builds");
+            let backend = Vst3Backend::new();
+            backend.register_plugin_file(&good().id, &file);
+            let handle = backend.open_ara_factory(&good());
+            (Box::new(backend), handle)
+        }
+        Fmt::Clap => {
+            let file = clap_test_plugin(GOOD_CLAP).expect("builds");
+            let backend = ClapBackend::new();
+            backend.register_plugin_file(&fmt.good().id, &file);
+            let handle = backend.open_ara_factory(&fmt.good());
+            (Box::new(backend), handle)
+        }
+    };
+    let handle = handle.expect("the factory");
     let mut doc =
         LocalAraDocument::open(handle, "Song", RATE, Arc::new(memory)).expect("a document");
     let g = graph(folder);
     go(&mut doc, &g);
     let mut editor = Held::bound(
-        &backend,
-        &good(),
+        &*backend,
+        &fmt.good(),
         doc.id(),
         AraRoles::ALL,
         Some(doc.controller().bind_guard()),
     )
     .expect("the editor");
     let mut renderer = Held::bound(
-        &backend,
-        &good(),
+        &*backend,
+        &fmt.good(),
         doc.id(),
         AraRoles::PLAYBACK,
         Some(doc.controller().bind_guard()),
@@ -645,24 +703,35 @@ fn local_render(folder: &Folder, memory: MemoryOpener, with_edit: bool) -> Patch
 #[test]
 fn the_same_render_in_process_and_in_the_sandbox_is_bit_identical() {
     let _t = turn();
+    same_render_in_process_and_in_the_sandbox(Fmt::Vst3);
+}
+
+#[test]
+fn the_same_render_in_process_and_in_the_sandbox_is_bit_identical_over_clap() {
+    let _t = turn();
+    same_render_in_process_and_in_the_sandbox(Fmt::Clap);
+}
+
+fn same_render_in_process_and_in_the_sandbox(fmt: Fmt) {
     let (folder, memory) = sources();
     // In this process.
-    let inner = local_render(&folder, memory, true);
+    let inner = local_render(fmt, &folder, memory, true);
     assert!(
         same_bits(&inner.channels, &expected(Some(the_edit()))),
         "the in-process render is the reference"
     );
 
     // In the child, the same steps.
-    let b = backend(&[(GOOD, vec![good()])]);
+    let b = fmt.sandbox();
     let mut doc = b
-        .open_ara_document(&good(), &open_config(&folder, "Song"))
+        .open_ara_document(&fmt.good(), &open_config(&folder, "Song"))
         .expect("the document opens");
     let g = graph(&folder);
     go(&mut doc, &g);
-    let mut editor = Held::bound(&b, &good(), doc.id(), AraRoles::ALL, None).expect("the editor");
+    let mut editor =
+        Held::bound(&b, &fmt.good(), doc.id(), AraRoles::ALL, None).expect("the editor");
     let mut renderer =
-        Held::bound(&b, &good(), doc.id(), AraRoles::PLAYBACK, None).expect("the renderer");
+        Held::bound(&b, &fmt.good(), doc.id(), AraRoles::PLAYBACK, None).expect("the renderer");
     editor.activate();
     editor.edit((1_000, 4_000), 500, true);
     // The plugin's report of the change reaches the parent before anything else is answered.
