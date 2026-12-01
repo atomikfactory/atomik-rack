@@ -1,14 +1,14 @@
 # Device reference
 
-Atomik Rack ships seventy original devices: the poly synth (with its mono bass and dual layer
+Atomik Rack ships seventy-one original devices: the poly synth (with its mono bass and dual layer
 variants), the semi-modular synth, the organ, the wavetable synth, the FM synth, the grain sampler, line mixer
 and stereo delay, the Mod Source (LFOs and envelope as CV), the Macro
 Bank (eight macro knobs that drive params of other devices), the MIDI Out (notes and controllers to
 a hardware synth or a virtual port), the effects (reverb, space reverb, convolution reverb, vocoder, compressor, EQ,
-distortion, clipper, saturation, bass amp, headphone correction, modulation, mastering), the guitar amp (with its
-cabinet, effects and setups), the analysers (spectrum, phase meter, tonal balance and loudness meter), the Character
-effect,
-the audio track, the sampler, the drum machine and the loop slicer, the utility devices (gain tool, stereo tool,
+distortion, clipper, saturation, bass amp, gated filter, headphone correction, modulation, mastering), the guitar amp
+(with its cabinet, effects and setups), the analysers (spectrum, phase meter, tonal balance and loudness meter), the
+Character effect, the audio track, the sampler, the drum machine and the loop slicer, the utility devices (gain tool,
+stereo tool,
 gate, gate + compressor, sidechain tool, envelope filter, auto-filter, transient shaper, de-esser, dynamic EQ,
 tuner, pitch shifter, rotary speaker, the CV utilities (CV math, CV quantizer, sample and hold, slew limiter, gate
 processor and envelope follower) and the two spiders), the note players (step sequencer, arpeggiator, note filter,
@@ -4977,6 +4977,46 @@ Sockets: `in_l`, `in_r` (Audio in), `out_l`, `out_r` (Audio out). The panel is t
 - Tests: `crates/devices/src/bass_amp/tests.rs` (tone bands and their centre, the mid sweep, the cabinet, harmonics,
   compression, DI bit-exactness, bounds, determinism, idle skip), a bounded property test, the bypass tests and the
   patch bounce in `crates/render/tests/utility_devices.rs` at three host block sizes.
+
+## Gated Filter: `atomik.gated-filter` (Effect)
+
+A three-band filter whose bands are gated: the input is split into a low, a mid and a high band, and each band has its
+own envelope follower and gate, driven by the band itself or by a sidechain, and its own mix between the open and the
+gated sound. Source: [crates/devices/src/gated_filter.rs](../crates/devices/src/gated_filter.rs).
+
+Sockets: `in_l`, `in_r`, `sc_l`, `sc_r` (Audio in; the sidechain is `sc_l` and `sc_r`), `out_l`, `out_r` (Audio out),
+`low_env_out`, `mid_env_out`, `high_env_out` (CV out). The panel is the device's generic one.
+
+| Key | Range | Default | Unit |
+|---|---|---|---|
+| `crossover.low` | 40 to 1000 | 200 | Hz (exponential) |
+| `crossover.high` | 600 to 12000 | 2500 | Hz (exponential) |
+| `low.threshold`, `mid.threshold`, `high.threshold` | -60 to 0 | -30 | dB |
+| `low.range`, `mid.range`, `high.range` | 0 to 60 | 40 | dB |
+| `low.attack`, `mid.attack`, `high.attack` | 0.1 to 200 | 2 | ms (exponential) |
+| `low.release`, `mid.release`, `high.release` | 5 to 2000 | 120 | ms (exponential) |
+| `low.source`, `mid.source`, `high.source` | 0 to 1 (Input, Sidechain) | 0 | choice |
+| `low.mix`, `mid.mix`, `high.mix` | 0 to 1 | 1 | percent |
+| `output` | -24 to 12 | 0 | dB |
+| `bypass` | 0 or 1 | 0 | toggle |
+
+- **Split.** Two 24 dB per octave crossovers. The low band also passes the upper crossover (both of its outputs
+  added), so the three bands add up to a flat magnitude: with every `mix` at 0 the device is a phase-shifted copy of the
+  input at the same level, not the input bit for bit. The upper corner is kept at least a quarter of an octave above
+  the lower one.
+- **Detector and gate.** A band with `source` Input follows the louder channel of that band; with `source` Sidechain
+  it follows the mono sum of `sc_l` and `sc_r` split at the same corners, and when no sidechain cable is connected it
+  follows the input. The follower rises at once and falls over 30 ms. The gate opens when the follower reaches
+  `threshold` and closes 3 dB below it. A closed gate lowers the band by `range` dB (0 never gates); `attack` is how
+  fast the gain opens and `release` how fast it closes. The two channels share one gate per band.
+- **Mix** blends the ungated band with the gated one (`band * (1 - mix * (1 - gain))`). Mix, output and the crossover
+  corners are smoothed per batch (10 ms).
+- **CV out.** Each band's follower level, limited to 0 to 1, one value per sample.
+- No latency; non-finite input samples count as 0; nothing allocates. The device is idle (the engine skips it) once
+  the filters have run down, the followers are empty, every gate is closed and the smoothers have arrived.
+- Tests: `crates/devices/src/gated_filter/tests.rs` (the flat sum, closing and opening, the other bands left alone,
+  range, mix, sidechain and its fallback, attack, the envelope outputs, bounds, determinism, idle skip), a bounded
+  property test, the bypass tests and the patch bounce in `crates/render/tests/utility_devices.rs`.
 
 ## Saturation: `atomik.saturation` (Effect)
 

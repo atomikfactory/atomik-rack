@@ -51,6 +51,7 @@ pub mod fm_synth;
 pub mod gain_tool;
 pub mod gate;
 pub mod gate_processor;
+pub mod gated_filter;
 pub mod granular;
 pub mod guitar_amp;
 pub mod headphone_correction;
@@ -204,6 +205,7 @@ pub fn register_all(registry: &mut Registry) -> Result<(), RegistryError> {
     registry.register(gain_tool::factory())?;
     registry.register(gate::factory())?;
     registry.register(gate_processor::factory())?;
+    registry.register(gated_filter::factory())?;
     registry.register(guitar_amp::factory())?;
     registry.register_with_headphone(headphone_correction::factory())?;
     registry.register(macro_bank::factory())?;
@@ -245,7 +247,7 @@ mod tests {
     use atomik_testkit::harness::DeviceHarness;
     use atomik_testkit::no_alloc::assert_no_alloc;
 
-    const TYPE_IDS: [&str; 74] = [
+    const TYPE_IDS: [&str; 75] = [
         "atomik.arpeggiator",
         "atomik.audio-track",
         "atomik.auto-filter",
@@ -278,6 +280,7 @@ mod tests {
         "atomik.gain-tool",
         "atomik.gate",
         "atomik.gate-processor",
+        "atomik.gated-filter",
         "atomik.granular",
         "atomik.guitar-amp",
         "atomik.headphone-correction",
@@ -323,7 +326,7 @@ mod tests {
     ];
 
     #[test]
-    // Name kept; it now covers all seventy-four devices.
+    // Name kept; it now covers all seventy-five devices.
     fn register_all_registers_nine_devices_in_sorted_order() {
         let mut r = Registry::new();
         register_all(&mut r).unwrap();
@@ -379,6 +382,7 @@ mod tests {
             "atomik.gain-tool",
             "atomik.gate",
             "atomik.gate-processor",
+            "atomik.gated-filter",
             "atomik.loudness-meter",
             "atomik.headphone-correction",
             "atomik.pitch-shifter",

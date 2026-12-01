@@ -9,6 +9,9 @@ may break APIs and the patch and project formats.
 ## [Unreleased]
 
 ### Added
+- **Gated Filter.** A new effect that splits the sound into a low, a mid and a high band and gates each one with its
+  own envelope follower, driven by the band itself or by a sidechain, with a range, attack, release and mix per band.
+  Each band's envelope is also a CV output.
 - **Bass Amp.** A new effect for bass: a pre-gain, a compressor stage, a Clean, Tube or Fuzz character with a drive, a
   bass, sweepable mid and treble tone control, a cabinet you can switch out, and a blend between the clean direct
   signal and the amp. It has no latency and no oversampling, and it can be bypassed like the other effects.

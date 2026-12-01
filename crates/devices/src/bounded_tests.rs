@@ -289,6 +289,12 @@ proptest! {
         check_bounded_to("atomik.bass-amp", &s, 140.0)?;
     }
 
+    /// The gated filter: any params, loud noise on the input and the sidechain.
+    #[test]
+    fn qa_gated_filter_any_params_bounded_at_every_sample_rate(s in scene()) {
+        check_bounded("atomik.gated-filter", &s)?;
+    }
+
     /// The loudness meter: any params, loud noise, every preset and rate.
     #[test]
     fn qa_loudness_meter_any_params_bounded_at_every_sample_rate(s in scene()) {

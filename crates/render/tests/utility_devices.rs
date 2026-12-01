@@ -143,6 +143,10 @@ const EFFECTS: &[(&str, &str)] = &[
         r#"{"pre_gain": 6, "character": 1, "drive": 0.6, "bass": 4, "mid": -3, "compression": 0.6, "blend": 0.8}"#,
     ),
     (
+        "atomik.gated-filter",
+        r#"{"low.threshold": -25, "low.range": 30, "mid.threshold": -20, "mid.release": 40, "high.threshold": -30, "high.range": 20, "crossover.low": 250}"#,
+    ),
+    (
         "atomik.de-esser",
         r#"{"freq": 1000, "q": 0.5, "threshold": -60, "ratio": 20, "range": 24, "mode": 1}"#,
     ),
