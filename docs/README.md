@@ -249,6 +249,31 @@ folder like any rendered audio.
   of the clip is separated, not just the part the clip plays. A mono file gives mono stems; with more than two channels
   the first two are used. A clip on a frozen track is refused, and so are several clips at once.
 
+## Bouncing channels and clips
+
+- **Bounce Channels to Tracks.** Select channels or buses in the mixer, then Mixer > Bounce Channels. Each selected
+  strip is rendered over the whole song (plus the tail while Freeze with Tail is on) into a clip on a **new audio
+  track** right after the strip's own track, named after it ("Lead (bounce)"); the originals stay. The three items
+  choose the signal: **Bounce Channels to Tracks** takes the strip as it sounds (fader and pan applied),
+  **(Before Fader)** takes everything the strip does except its fader and pan (its inserts, dynamics, EQ, parallel
+  compressor and width are in), and **(Dry)** takes the channel's source before the strip. A bus has only the first
+  signal. The render is the one of Export Stems, on a worker with progress in the status line and Cancel Freeze to stop
+  it, so a bounced strip is the same audio as its stem, to the bit, with the plugin sandbox on or off. A strip that
+  makes no sound is left out and named; all the new tracks are one undo step. A tempo or meter edit while it renders
+  throws the render away.
+- **Bounce a clip to a sample.** Track > Bounce > **Bounce Clip to Sampler** renders the selected clips of a track
+  through its instrument and inserts (as Bounce in Place does) into a sample: the selected sampler of the rack takes it
+  as a new zone, and with none selected a new sampler is added with the sample on its keyboard, in one undo step.
+- **Bounce a clip to a file.** Track > Bounce > **Bounce Clip to WAV File...** writes the same render to a 32-bit float
+  WAV file on disk (nothing is added to the song).
+- **The tempo in exported files.** A WAV file from Export Song, Export Loop or the stems carries the tempo at the
+  start of the range, the number of beats when the range is a whole number of them, the meter and the key in the `acid`
+  chunk; an AIFF file carries them in a `basc` chunk and a note such as `120 BPM`. A sampler or an editor that reads
+  those chunks offers the file at its tempo, and importing the file in Atomik Rack finds the tempo again (and warps the
+  loop to the song). FLAC files carry no tempo.
+- **M4A files.** An M4A file (AAC or Apple Lossless) imports like any other audio file, from the Import dialog, a drop
+  or the browser.
+
 ## Vocal mode
 
 The audio clip editor (double click an audio clip, or F8) has a Vocal mode for a clip of one voice at a time: a

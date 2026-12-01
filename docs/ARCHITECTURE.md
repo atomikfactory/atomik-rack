@@ -1258,6 +1258,20 @@ AIFF or FLAC only).
   bounce in place through zero insert effects: the freeze render with `effects: 0` taps the
   instrument's own output (an audio clip's gain, fades and warp included), so neither the inserts,
   the fader, the pan nor the sends are in it.
+- **Bounce Channels to Tracks, and the clip bounces.** Mixer > Bounce Channels
+  (`mixer.bounce_channels`, `mixer.bounce_channels_pre_fader`, `mixer.bounce_channels_dry`) is the stems render
+  ([stems.rs](../crates/render/src/stems.rs)) with a [`channels_worker`](../crates/app/src/channels_worker.rs) that
+  stores each stem in the bundle and the app core ([app_core_channels.rs](../crates/app/src/app_core_channels.rs))
+  adding one `AddRenderedTrack` per strip in one undo step. `StemStrip::PreFader` taps the channel's
+  `parallel_out` (everything but the fader and pan); `Dry` is the dry tap above. A tempo or meter edit during the
+  render throws it away. Bounce Clip to Sampler and to WAV File are two more kinds of the freeze job
+  ([app_core_freeze.rs](../crates/app/src/app_core_freeze.rs)): the render of Bounce in Place becomes a zone of a
+  sampler (`SetZones`, in the same step as a new sampler's creation) or, through `Post::File` on the worker, a WAV
+  file written under `<name>.partial` and renamed.
+- **Tempo in exported files.** `ExportRender::tag` (a [`LoopTag`](../crates/audio-file/src/loop_tag.rs): tempo at the
+  first tick of the range, beats when whole, meter, key) is appended to a finished WAV file as an `acid` chunk and to
+  an AIFF file as `basc` plus an `ANNO` note, after the samples were written: the audio and its headers are the
+  bytes they were. `read_file_meta` reads the same chunks, which is how the import finds the tempo. FLAC carries none.
 - **No partial file.** The file is written under `<name>.partial` next to the target and renamed
   when complete, and the render checks the cancel flag once per 64-frame batch: a cancelled or
   failed export removes the temporary file and leaves an existing target untouched.
@@ -5994,7 +6008,7 @@ the context menus in the **Clipboard, selection and context menus** bullet, and 
 creation chain in the **Creation chain** bullet.
 
 - **Registry and keymap data** ([ui/src/keymap](../crates/ui/src/keymap), pure, no window system).
-  `Registry::bundled()` lists every command (673) by a stable dotted id with label, group, default
+  `Registry::bundled()` lists every command (678) by a stable dotted id with label, group, default
   context, an optional choice argument, and the flags `repeatable`, `menu` and `can_decline`.
   `default_keymap.json` (embedded) holds two profiles, `standard` and `legacy` (the keys of earlier
   versions), as `{ command, arg?, context, chords, os? }`. `Cmd` in a chord is the logical primary

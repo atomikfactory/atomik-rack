@@ -81,7 +81,12 @@ AudioWarpPanel | Warp Settings…
 AudioWarpTempo | Warp to Song Tempo
 AutomationIntoClip | Move Automation into Note Clip
 BassRead | Will the Bass Read?…
+BounceChannels | Bounce Channels to Tracks
+BounceChannelsDry | Bounce Channels to Tracks (Dry)
+BounceChannelsPreFader | Bounce Channels to Tracks (Before Fader)
 BounceClipDry | Bounce Clips to New Track (Dry)
+BounceClipToFile | Bounce Clip to WAV File…
+BounceClipToSampler | Bounce Clip to Sampler
 BounceInPlace | Bounce in Place
 BounceInPlaceMute | Bounce in Place and Mute Originals
 BounceRange | Bounce Range in Place

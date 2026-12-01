@@ -9,6 +9,18 @@ may break APIs and the patch and project formats.
 ## [Unreleased]
 
 ### Added
+- **Bounce Channels to Tracks.** Select channels or buses in the mixer and use Mixer > Bounce Channels: each one is
+  rendered over the whole song onto a new audio track right after its own track. Three choices pick the signal: the
+  strip as it sounds, everything the strip does except its fader and pan, or the channel's source before the strip.
+  The audio is the same, to the bit, as the strip's stem, with the plugin sandbox on or off; all the tracks are one
+  undo step.
+- **Bounce a clip to a sampler or to a file.** Track > Bounce > Bounce Clip to Sampler renders the selected clips of a
+  track into a sample of the selected sampler (or of a new one), and Bounce Clip to WAV File... writes the render to a
+  WAV file on disk.
+- **The tempo in exported WAV and AIFF files.** Exported songs, loops, selections and stems carry the tempo, the number
+  of beats, the meter and the key as loop information (an `acid` chunk in WAV, a `basc` chunk and a note in AIFF), so
+  other programs offer the file at its tempo, and importing it again finds the tempo.
+- **M4A import.** M4A files (AAC and Apple Lossless) can be imported, dropped and browsed like other audio files.
 - **All Locations in the browser.** The top of the browser's tree has a new place, All Locations, that lists the files
   of your library folder and of every bookmarked folder at once, so one search (words, `#tag`, `kind:midi`, `fav`)
   finds a file wherever it is. The files are remembered in an index (`browser-index.json` next to the library file)

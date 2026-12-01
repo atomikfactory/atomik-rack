@@ -287,6 +287,10 @@ pub enum ShellRequest {
     /// Show a save dialog for a MIDI file (File > Export MIDI), then call
     /// [`Shell::export_midi_to`] with the scope and the path.
     PickExportMidi(MidiExport),
+    /// Show a save dialog for a WAV file (Track > Bounce > Bounce Clip to WAV File), named by
+    /// [`Shell::bounce_clip_file_name`], starting in [`Shell::export_audio_dir`], then call
+    /// [`Shell::bounce_clip_to`] with the path.
+    PickBounceClipFile,
     /// Show a multi-select open dialog for audio files (the sample editor's Load button), then
     /// call [`Shell::load_samples`] with the picked paths.
     PickLoadSamples,
@@ -9413,6 +9417,34 @@ impl<B: AudioBackend> Shell<B> {
                 self.close_menubars();
                 Vec::new()
             }
+            // Bounce Clip to a sampler or a file: the same worker, a sample or a file for result.
+            AppCommand::BounceClipToSampler => {
+                self.core.bounce_clips_to_sampler();
+                self.close_menubars();
+                Vec::new()
+            }
+            AppCommand::BounceClipToFile => {
+                self.close_menubars();
+                if self.core.freeze_menu().can_bounce {
+                    vec![ShellRequest::PickBounceClipFile]
+                } else {
+                    self.notify("Select the clips to bounce");
+                    Vec::new()
+                }
+            }
+            // Bounce Channels to Tracks: the strips selected in the mixer, one render.
+            AppCommand::BounceChannels
+            | AppCommand::BounceChannelsPreFader
+            | AppCommand::BounceChannelsDry => {
+                use atomik_render::stems::StemStrip;
+                self.core.bounce_channels(match command {
+                    AppCommand::BounceChannels => StemStrip::Full,
+                    AppCommand::BounceChannelsPreFader => StemStrip::PreFader,
+                    _ => StemStrip::Dry,
+                });
+                self.close_menubars();
+                Vec::new()
+            }
             // The player stack commands act on the selected tracks and are one undo step each.
             AppCommand::DirectRecord
             | AppCommand::SendPlayersToTrack
@@ -11135,6 +11167,18 @@ impl<B: AudioBackend> Shell<B> {
         } else {
             self.core.import_midi(path, as_song);
         }
+        self.repaint = true;
+    }
+
+    /// The file name (without extension) the Bounce Clip to WAV File dialog offers.
+    pub fn bounce_clip_file_name(&self) -> String {
+        self.core.bounce_clip_file_name()
+    }
+
+    /// Renders the selected clips to the WAV file at `path` (see
+    /// [`AppCore::bounce_clips_to_file`]).
+    pub fn bounce_clip_to(&mut self, path: &Path) {
+        self.core.bounce_clips_to_file(path);
         self.repaint = true;
     }
 

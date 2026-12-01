@@ -719,6 +719,19 @@ pub enum AppCommand {
     /// Track ▸ Bounce Clips to New Track (Dry): the selected clips as the instrument plays them,
     /// before the channel strip, on a new audio track.
     BounceClipDry,
+    /// Track ▸ Bounce ▸ Bounce Clip to Sampler: the selected clips of a track rendered through
+    /// its chain into a sample of the selected sampler (a new one when none is selected).
+    BounceClipToSampler,
+    /// Track ▸ Bounce ▸ Bounce Clip to WAV File...: the selected clips of a track rendered
+    /// through its chain into a WAV file on disk.
+    BounceClipToFile,
+    /// Mixer ▸ Bounce Channels to Tracks: each selected strip as it sounds, on a new audio track.
+    BounceChannels,
+    /// Mixer ▸ Bounce Channels to Tracks (Before Fader): each selected channel with all its strip
+    /// does but the fader and the pan.
+    BounceChannelsPreFader,
+    /// Mixer ▸ Bounce Channels to Tracks (Dry): each selected channel's source before the strip.
+    BounceChannelsDry,
     /// Edit ▸ Reverse Audio: the selected audio clips play backwards (forwards again when they
     /// all do).
     AudioReverse,
@@ -1365,6 +1378,11 @@ impl AppCommand {
             AppCommand::PatternLaneToNotes => ("sequencer.pattern_lane_to_notes", None),
             AppCommand::EditTrackControllers => ("sequencer.track_controllers", None),
             AppCommand::BounceClipDry => ("sequencer.bounce_clip_dry", None),
+            AppCommand::BounceClipToSampler => ("sequencer.bounce_clip_to_sampler", None),
+            AppCommand::BounceClipToFile => ("sequencer.bounce_clip_to_file", None),
+            AppCommand::BounceChannels => ("mixer.bounce_channels", None),
+            AppCommand::BounceChannelsPreFader => ("mixer.bounce_channels_pre_fader", None),
+            AppCommand::BounceChannelsDry => ("mixer.bounce_channels_dry", None),
             AppCommand::FoldLanes(true) => ("sequencer.fold_lanes", Some("fold")),
             AppCommand::FoldLanes(false) => ("sequencer.fold_lanes", Some("unfold")),
             AppCommand::TrackHeight(p) => ("sequencer.track_height", Some(p.arg())),
@@ -1893,6 +1911,11 @@ impl AppCommand {
             ("sequencer.pattern_lane_to_notes", None) => AppCommand::PatternLaneToNotes,
             ("sequencer.track_controllers", None) => AppCommand::EditTrackControllers,
             ("sequencer.bounce_clip_dry", None) => AppCommand::BounceClipDry,
+            ("sequencer.bounce_clip_to_sampler", None) => AppCommand::BounceClipToSampler,
+            ("sequencer.bounce_clip_to_file", None) => AppCommand::BounceClipToFile,
+            ("mixer.bounce_channels", None) => AppCommand::BounceChannels,
+            ("mixer.bounce_channels_pre_fader", None) => AppCommand::BounceChannelsPreFader,
+            ("mixer.bounce_channels_dry", None) => AppCommand::BounceChannelsDry,
             ("sequencer.fold_lanes", Some("fold")) => AppCommand::FoldLanes(true),
             ("sequencer.fold_lanes", Some("unfold")) => AppCommand::FoldLanes(false),
             ("sequencer.track_height", Some(arg)) => {
@@ -2853,6 +2876,8 @@ pub struct FreezeMenu {
     /// A selected clip can be bounced (a note or audio clip of an unfrozen track), and no render
     /// runs.
     pub can_bounce: bool,
+    /// Strips are selected in the mixer and no render runs (Bounce Channels to Tracks works).
+    pub can_bounce_channels: bool,
     /// A selected track plays something in the range to bounce (the range selected on a lane, or
     /// the one between the locators), and no render runs.
     pub can_bounce_range: bool,
@@ -4369,6 +4394,26 @@ fn menus_in_english(
                 item("Find Repetition\u{2026}", AppCommand::FindRepetition),
                 MenuEntry::Separator,
                 item("Delivery Targets\u{2026}", AppCommand::DeliveryTargets),
+                MenuEntry::Submenu(Submenu {
+                    label: "Bounce Channels",
+                    entries: vec![
+                        enabled(
+                            "Bounce Channels to Tracks",
+                            AppCommand::BounceChannels,
+                            state.freeze.can_bounce_channels,
+                        ),
+                        enabled(
+                            "Bounce Channels to Tracks (Before Fader)",
+                            AppCommand::BounceChannelsPreFader,
+                            state.freeze.can_bounce_channels,
+                        ),
+                        enabled(
+                            "Bounce Channels to Tracks (Dry)",
+                            AppCommand::BounceChannelsDry,
+                            state.freeze.can_bounce_channels,
+                        ),
+                    ],
+                }),
             ],
         },
         Menu {
@@ -4525,6 +4570,17 @@ fn menus_in_english(
                             "Bounce Range in Place",
                             AppCommand::BounceRange,
                             state.freeze.can_bounce_range,
+                        ),
+                        MenuEntry::Separator,
+                        enabled(
+                            "Bounce Clip to Sampler",
+                            AppCommand::BounceClipToSampler,
+                            state.freeze.can_bounce,
+                        ),
+                        enabled(
+                            "Bounce Clip to WAV File\u{2026}",
+                            AppCommand::BounceClipToFile,
+                            state.freeze.can_bounce,
                         ),
                     ],
                 }),
@@ -5569,6 +5625,11 @@ mod tests {
             AppCommand::WheelToChordLane,
             AppCommand::WheelToClip,
             AppCommand::BounceClipDry,
+            AppCommand::BounceClipToSampler,
+            AppCommand::BounceClipToFile,
+            AppCommand::BounceChannels,
+            AppCommand::BounceChannelsPreFader,
+            AppCommand::BounceChannelsDry,
             AppCommand::AddPatternLane,
             AppCommand::PatternLaneToNotes,
             AppCommand::EditTrackControllers,

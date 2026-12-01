@@ -30,6 +30,7 @@ pub mod camera_gestures;
 pub mod camera_gestures_tab;
 pub mod camera_midi;
 pub mod camera_tab;
+pub(crate) mod channels_worker;
 pub mod cli;
 pub mod clicks;
 pub mod clipboard;

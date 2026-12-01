@@ -458,6 +458,10 @@ Analyze
   Find Repetition…
   ---
   Delivery Targets…
+  Bounce Channels >
+    Bounce Channels to Tracks
+    Bounce Channels to Tracks (Before Fader)
+    Bounce Channels to Tracks (Dry)
 Create
   Create Instrument…
   Create Effect…
@@ -497,6 +501,9 @@ Track
     Bounce in Place and Mute Originals
     Bounce Clips to New Track (Dry)
     Bounce Range in Place
+    ---
+    Bounce Clip to Sampler
+    Bounce Clip to WAV File…
   Players >
     Send Players to Track
     Direct Record

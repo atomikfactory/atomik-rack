@@ -295,6 +295,33 @@ et les fichiers de stems vont dans le dossier audio du projet comme n'importe qu
   est séparé, pas seulement la partie que joue le clip. Un fichier mono donne des stems mono ; avec plus de deux canaux,
   les deux premiers sont utilisés. Un clip sur une piste gelée est refusé, ainsi que plusieurs clips à la fois.
 
+## Rendre des canaux et des clips {#bouncing-channels-and-clips}
+
+- **Rendre les canaux en pistes.** Sélectionnez des canaux ou des bus dans la table de mixage, puis Mixer > Rendre les
+  canaux. Chaque tranche sélectionnée est rendu sur tout le morceau (plus la queue tant que Geler avec la queue est
+  activé) dans un clip sur une **nouvelle piste audio** juste après la piste de la tranche, qui porte son nom (« Lead
+  (bounce) ») ; les originaux restent. Les trois entrées choisissent le signal : **Rendre les canaux en pistes** prend
+  la tranche telle qu'elle sonne (fader et panoramique appliqués), **(avant le fader)** prend tout ce que fait la tranche sauf
+  son fader et son panoramique (ses inserts, sa dynamique, son égaliseur, sa compression parallèle et sa largeur sont
+  pris en compte), et **(secs)** prend la source du canal avant la tranche. Un bus n'a que le premier signal. Le rendu
+  est celui de l'export des stems, sur un thread de travail avec la progression dans la barre d'état et Annuler le
+  gel pour l'arrêter : une tranche rendue est donc le même audio que son stem, au bit près, avec ou sans le bac à sable des
+  plugins. Une tranche muette est laissée de côté et nommé ; toutes les nouvelles pistes forment une seule étape d'annulation.
+  Une modification du tempo ou de la mesure pendant le rendu le jette.
+- **Rendre un clip en échantillon.** Piste > Rendre > **Rendre le clip dans un sampler** rend les clips sélectionnés
+  d'une piste à travers son instrument et ses inserts (comme Rendre sur place) en un échantillon : le sampler
+  sélectionné du rack le prend comme nouvelle zone, et sans sélection un nouveau sampler est ajouté avec l'échantillon
+  sur son clavier, en une seule étape d'annulation.
+- **Rendre un clip en fichier.** Piste > Rendre > **Rendre le clip en fichier WAV...** écrit le même rendu dans un
+  fichier WAV 32 bits flottant sur le disque (rien n'est ajouté au morceau).
+- **Le tempo dans les fichiers exportés.** Un fichier WAV issu de l'export du morceau, de la boucle ou des stems porte
+  le tempo au début de la plage, le nombre de temps quand la plage en fait un nombre entier, la mesure et la tonalité
+  dans le bloc `acid` ; un fichier AIFF les porte dans un bloc `basc` et une note comme `120 BPM`. Un sampler ou un
+  éditeur qui lit ces blocs propose le fichier à son tempo, et l'import du fichier dans Atomik Rack retrouve le tempo
+  (et cale la boucle sur le morceau). Les fichiers FLAC n'ont pas de tempo.
+- **Fichiers M4A.** Un fichier M4A (AAC ou Apple Lossless) s'importe comme tout autre fichier audio, depuis la boîte
+  d'import, un glisser-déposer ou le navigateur.
+
 ## Mode voix {#vocal-mode}
 
 L'éditeur de clip audio (double-clic sur un clip audio, ou F8) a un mode Voix pour un clip à une seule voix à la fois :

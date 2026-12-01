@@ -5022,6 +5022,10 @@ mod repetition_tests;
 mod freeze_tests;
 
 #[cfg(test)]
+#[path = "app_core_channels_tests.rs"]
+mod channels_tests;
+
+#[cfg(test)]
 #[path = "app_core_join_tests.rs"]
 mod join_tests;
 
