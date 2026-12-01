@@ -134,6 +134,27 @@ impl ArrangementView {
                 }
                 Some(CommandOutcome::Handled(actions))
             }
+            "sequencer.track_tool" => {
+                // Quantize needs the panel's settings: the shell runs it.
+                if arg? == "quantize" {
+                    return None;
+                }
+                let tool = crate::note_tool_args::parse_note_tool(arg?, self.tool_seed)?;
+                let clips = self.track_note_clips();
+                if clips.is_empty() {
+                    return Some(CommandOutcome::NotApplicable(
+                        "Select the tracks whose clips to edit".into(),
+                    ));
+                }
+                self.tool_seed = self.tool_seed.wrapping_add(1);
+                Some(CommandOutcome::Handled(vec![UiAction::Command(
+                    Command::Song(SongCommand::ApplyNoteTool {
+                        clips,
+                        selection: None,
+                        tool,
+                    }),
+                )]))
+            }
             "sequencer.note_tool" => {
                 let Some(tool) = crate::note_tool_args::parse_note_tool(arg?, self.tool_seed)
                 else {
@@ -160,6 +181,19 @@ impl ArrangementView {
 
     /// The automation clips Cleanup Automation works on: the selected ones, else every one on the
     /// automation lanes of the selected tracks.
+    /// Every note clip on the note lanes of the selected tracks, in song order.
+    pub fn track_note_clips(&self) -> Vec<ClipId> {
+        let tracks = self.selected_tracks();
+        self.song
+            .tracks
+            .iter()
+            .filter(|t| tracks.contains(&t.device))
+            .flat_map(|t| t.lanes.iter().flat_map(|l| l.clips.iter()))
+            .filter(|c| c.content.is_notes())
+            .map(|c| c.id)
+            .collect()
+    }
+
     fn cleanup_targets(&self) -> Vec<ClipId> {
         let selected: Vec<ClipId> = self
             .selected_in_order()

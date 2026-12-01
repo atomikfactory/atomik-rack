@@ -499,7 +499,7 @@ pub const AUDIO_FADES_ARGS: &[&str] = &["declick", "clear"];
 /// The values of `sequencer.meter_insert` and `sequencer.meter_set`.
 pub const METER_ARGS: &[&str] = &["2/4", "3/4", "4/4", "5/4", "6/8", "7/8", "12/8"];
 
-use crate::note_tool_args::{CHOP_NOTE_ARGS, LEGATO_ARGS, NOTE_TOOL_ARGS};
+use crate::note_tool_args::{CHOP_NOTE_ARGS, LEGATO_ARGS, NOTE_TOOL_ARGS, TRACK_TOOL_ARGS};
 use Context as C;
 use Group as G;
 
@@ -3466,6 +3466,14 @@ const COMMANDS: &[CommandDef] = &[
     )
     .arg(TRACK_HEIGHT_ARGS)
     .menu(),
+    cmd(
+        "sequencer.track_tool",
+        "Note Tool on Tracks",
+        G::Sequencer,
+        C::Sequencer,
+    )
+    .arg(TRACK_TOOL_ARGS)
+    .decline(),
     cmd(
         "sequencer.unfreeze_track",
         "Unfreeze Track",

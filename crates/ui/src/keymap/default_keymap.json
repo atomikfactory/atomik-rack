@@ -198,6 +198,7 @@
         { "command": "tool.eraser", "context": "editor", "chords": ["E"] },
         { "command": "tool.razor", "context": "editor", "chords": ["R"] },
         { "command": "tool.speaker", "context": "editor", "chords": ["T"] },
+        { "command": "tool.mute", "context": "editor", "chords": ["Y"] },
         { "command": "editor.quantize", "context": "editor", "chords": ["Cmd+K"] },
         { "command": "editor.audio_mode_overview", "context": "editor", "chords": ["1"] },
         { "command": "editor.audio_mode_slice", "context": "editor", "chords": ["2"] },

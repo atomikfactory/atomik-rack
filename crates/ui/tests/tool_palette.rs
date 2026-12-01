@@ -92,10 +92,12 @@ fn the_tool_keys_clash_with_no_standard_binding() {
     for os in Os::ALL {
         let map = Keymap::bundled(Profile::Standard, os);
         for id in ["tool.mute", "tool.magnifier", "tool.hand"] {
+            // Mute is a tool of the piano roll too: one key in each of the two contexts.
+            let keys = if id == "tool.mute" { 2 } else { 1 };
             assert_eq!(
                 map.chords_of(id, None).len(),
-                1,
-                "{id} has one standard key on {os:?}"
+                keys,
+                "{id} has {keys} standard key(s) on {os:?}"
             );
         }
         assert!(find_conflicts(&map).is_empty(), "no conflict on {os:?}");

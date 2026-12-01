@@ -108,6 +108,9 @@ enum TopItem {
     Controllers,
     /// Shows or hides the notes of the neighbouring clips of the track, drawn faint.
     Neighbours,
+    /// A chip of the lane list (the note lanes of the track): shows or hides the notes that
+    /// lane's clips draw behind the open clip.
+    Lane(u8),
 }
 
 impl TopItem {
@@ -193,6 +196,8 @@ enum Hit {
     Playhead,
     Keys(u8),
     Note(usize, SpanPart),
+    /// A note of another lane's clip, drawn behind the open one (an index into the ghosts).
+    Ghost(usize),
     Grid,
     Velocity(Option<usize>),
     /// A chip of the controller area's header row (with the stepper part under the pointer).
@@ -232,6 +237,20 @@ enum Drag {
         base: Vec<Note>,
         /// The notes being drawn: one, or the chord of the stamp (same start and length).
         notes: Vec<Note>,
+        merge: u64,
+        last: Vec<Note>,
+    },
+    /// The pencil with the constrain role held: a run of notes on the pressed row, one per grid
+    /// step the pointer crosses; the velocity follows the pointer's height from the press.
+    Paint {
+        origin: Point,
+        key: u8,
+        /// The length of each note and the distance between two.
+        stride: i64,
+        /// The step the pointer was last painted at.
+        from: i64,
+        base: Vec<Note>,
+        painted: Vec<Note>,
         merge: u64,
         last: Vec<Note>,
     },
@@ -428,6 +447,17 @@ pub struct PianoRollView {
     /// The notes of the other clips of the open clip's track, in the open clip's content ticks
     /// (see [`neighbour_notes`]): drawn faint, never edited.
     ghosts: Vec<Note>,
+    /// The clip and the lane (index in the track) each of [`Self::ghosts`] belongs to.
+    ghost_src: Vec<(ClipId, usize)>,
+    /// The note lanes of the open clip's track that hold note clips, when there are several:
+    /// the lane list of the multi-lane view.
+    lane_chips: Vec<LaneChip>,
+    /// The lane the open clip lies in.
+    active_lane: usize,
+    /// The lanes whose notes the roll does not draw behind the open clip.
+    hidden_lanes: BTreeSet<usize>,
+    /// The track [`Self::hidden_lanes`] belongs to.
+    lanes_of: Option<DeviceKey>,
     /// The neighbouring clips' notes are shown (default on).
     neighbours: bool,
     /// The revision of the document the host hands the next calls (see [`Self::set_doc_revision`]).
@@ -490,6 +520,9 @@ pub struct PianoRollView {
     repaint: bool,
 }
 
+/// The most notes one draw-many stroke paints.
+const MAX_PAINTED: usize = 2048;
+
 /// The most neighbouring notes the roll keeps and draws.
 const MAX_GHOSTS: usize = 4096;
 
@@ -497,18 +530,24 @@ const MAX_GHOSTS: usize = 4096;
 /// `id` (so they line up with the roll's own grid), for the faint drawing behind the notes.
 /// Only what lies within a window around the clip is kept; a looped clip shows its loop window,
 /// which the neighbours do not line up with, so it has none. A note is cut where its clip ends.
-fn neighbour_notes(song: &atomik_model::Song, id: ClipId) -> Vec<Note> {
+fn neighbour_notes(song: &atomik_model::Song, id: ClipId) -> (Vec<Note>, Vec<(ClipId, usize)>) {
     let Some((track, _, clip)) = song.clip(id) else {
-        return Vec::new();
+        return (Vec::new(), Vec::new());
     };
     if clip.loop_length.is_some_and(|n| n > 0) {
-        return Vec::new();
+        return (Vec::new(), Vec::new());
     }
     let reach = clip.length.max(16 * 4 * PPQ);
     let (lo, hi) = (clip.start - reach, clip.end() + reach);
     let shift = clip.offset - clip.start;
     let mut out = Vec::new();
-    for other in track.lanes.iter().flat_map(|l| l.clips.iter()) {
+    let mut src = Vec::new();
+    for (lane, other) in track
+        .lanes
+        .iter()
+        .enumerate()
+        .flat_map(|(i, l)| l.clips.iter().map(move |c| (i, c)))
+    {
         let ClipContent::Notes(notes) = &other.content else {
             continue;
         };
@@ -526,8 +565,9 @@ fn neighbour_notes(song: &atomik_model::Song, id: ClipId) -> Vec<Note> {
                         length: n.length.min(window.1 - u).max(1),
                         ..*n
                     });
+                    src.push((other.id, lane));
                     if out.len() >= MAX_GHOSTS {
-                        return out;
+                        return (out, src);
                     }
                 }
                 match period {
@@ -537,7 +577,47 @@ fn neighbour_notes(song: &atomik_model::Song, id: ClipId) -> Vec<Note> {
             }
         }
     }
-    out
+    (out, src)
+}
+
+/// One chip of the lane list.
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct LaneChip {
+    /// The lane's index in the track.
+    lane: usize,
+    colour: Color,
+}
+
+/// The colour a note lane's notes get in the multi-lane view: the lane's own colour, else a hue
+/// stepped round the wheel by its index.
+fn lane_colour(lane: &atomik_model::Lane, index: usize) -> Color {
+    match lane.color {
+        Some([r, g, b]) => Color::from_rgb8(r, g, b),
+        None => crate::theme::hsl(index as f32 * 67.0 + 20.0, 0.6, 0.62),
+    }
+}
+
+/// The lane list of clip `id`'s track: its note lanes that hold note clips, when there are at
+/// least two (one lane has nothing to layer).
+fn lane_chips(song: &atomik_model::Song, id: ClipId) -> (Vec<LaneChip>, usize) {
+    let Some((track, active, _)) = song.clip(id) else {
+        return (Vec::new(), 0);
+    };
+    let chips: Vec<LaneChip> = track
+        .lanes
+        .iter()
+        .enumerate()
+        .filter(|(_, l)| l.clips.iter().any(|c| c.content.is_notes()))
+        .map(|(i, l)| LaneChip {
+            lane: i,
+            colour: lane_colour(l, i),
+        })
+        .collect();
+    if chips.len() < 2 {
+        (Vec::new(), active)
+    } else {
+        (chips, active)
+    }
 }
 
 /// The parts of clip `id` that a later-starting clip of its lane hides, in content ticks (empty
@@ -670,6 +750,11 @@ impl PianoRollView {
             clip_rev: None,
             masked: Vec::new(),
             ghosts: Vec::new(),
+            ghost_src: Vec::new(),
+            lane_chips: Vec::new(),
+            active_lane: 0,
+            hidden_lanes: BTreeSet::new(),
+            lanes_of: None,
             neighbours: true,
             doc_rev: None,
             clip: None,
@@ -910,7 +995,7 @@ impl PianoRollView {
             Drag::Resize { .. } | Drag::ResizeStart { .. } => return CursorHint::ResizeHorizontal,
             Drag::Move { .. } => return CursorHint::Move,
             Drag::Playhead { .. } => return CursorHint::ResizeHorizontal,
-            Drag::Draw { .. } => return CursorHint::Pen,
+            Drag::Draw { .. } | Drag::Paint { .. } => return CursorHint::Pen,
             Drag::Band { .. } | Drag::CtlBand { .. } => return CursorHint::Crosshair,
             Drag::None => {}
             _ => return CursorHint::Default,
@@ -925,7 +1010,7 @@ impl PianoRollView {
             // The edit tools show their own cursor over the grid; a note edge resizes only
             // with Select, and the pencil does nothing on a note.
             Hit::Grid if tool != Tool::Select => CursorHint::of_tool(tool),
-            Hit::Note(..) if matches!(tool, Tool::Eraser | Tool::Razor) => {
+            Hit::Note(..) if matches!(tool, Tool::Eraser | Tool::Razor | Tool::Mute) => {
                 CursorHint::of_tool(tool)
             }
             _ => CursorHint::Default,
@@ -1562,13 +1647,25 @@ impl PianoRollView {
             self.masked = masked;
             self.repaint = true;
         }
-        let ghosts = if self.neighbours {
+        let (ghosts, ghost_src) = if self.neighbours {
             neighbour_notes(&doc.song, id)
         } else {
-            Vec::new()
+            (Vec::new(), Vec::new())
         };
-        if ghosts != self.ghosts {
+        if ghosts != self.ghosts || ghost_src != self.ghost_src {
             self.ghosts = ghosts;
+            self.ghost_src = ghost_src;
+            self.repaint = true;
+        }
+        let (chips, active) = lane_chips(&doc.song, id);
+        let of = doc.song.clip(id).map(|(t, _, _)| t.device.clone());
+        if of != self.lanes_of {
+            self.hidden_lanes.clear();
+            self.lanes_of = of;
+        }
+        if chips != self.lane_chips || active != self.active_lane {
+            self.lane_chips = chips;
+            self.active_lane = active;
             self.repaint = true;
         }
         // The clip grid counts content ticks from the clip start: the meter in effect there.
@@ -1954,6 +2051,53 @@ impl PianoRollView {
         self.scroll_y = self.scroll_y.clamp(0.0, max);
     }
 
+    /// The lane list's chips that fit in the bar (none in the track mode or with the
+    /// neighbours hidden).
+    fn chip_items(&self) -> impl Iterator<Item = TopItem> + '_ {
+        let shown = self.neighbours && self.track.is_none();
+        (0..self.lane_chips.len().min(8))
+            .map(|i| TopItem::Lane(i as u8))
+            .filter(move |i| shown && self.top_rect(*i).x1 <= self.bounds.x1 - 4.0)
+    }
+
+    /// Whether the notes of `lane` (its index in the track) are drawn behind the open clip.
+    pub fn lane_shown(&self, lane: usize) -> bool {
+        !self.hidden_lanes.contains(&lane)
+    }
+
+    /// How many chips the lane list has (none unless the track has two note lanes with clips).
+    pub fn lane_chip_count(&self) -> usize {
+        self.lane_chips.len()
+    }
+
+    /// The centre of chip `i` of the lane list (`None` when it is not drawn).
+    pub fn lane_chip_center(&self, i: usize) -> Option<Point> {
+        let item = TopItem::Lane(u8::try_from(i).ok()?);
+        self.chip_items()
+            .any(|c| c == item)
+            .then(|| self.top_rect(item).center())
+    }
+
+    /// The ghost under `pos`, if any: the topmost note of a shown lane that is not the open
+    /// clip's own.
+    fn ghost_at(&self, pos: Point) -> Option<usize> {
+        if !self.neighbours {
+            return None;
+        }
+        (0..self.ghosts.len()).rev().find(|&i| {
+            let n = &self.ghosts[i];
+            let shown = self
+                .ghost_src
+                .get(i)
+                .is_some_and(|(_, l)| self.lane_shown(*l));
+            if !shown || self.rows.row_of(n.key).is_none() {
+                return false;
+            }
+            let r = self.rect_of(n);
+            pos.y >= r.y0 && pos.y < r.y1 && pos.x >= r.x0 && pos.x < r.x1.max(r.x0 + 3.0)
+        })
+    }
+
     fn top_rect(&self, item: TopItem) -> Rect {
         let b = self.bounds;
         let y = b.y0 + 5.0;
@@ -1965,8 +2109,13 @@ impl PianoRollView {
             TopItem::Tool(t) => {
                 let i = Tool::NOTE.iter().position(|x| *x == t).unwrap_or(0) as f64;
                 // Left of the SNAP label (about 22 px wide, 6 px before the snap field).
-                let x = b.x1 - 324.0 + i * 25.0;
+                let x = b.x1 - 349.0 + i * 25.0;
                 Rect::new(x, y, x + 23.0, y + 18.0)
+            }
+            TopItem::Lane(i) => {
+                let y = b.y0 + TOP_BAR_HEIGHT + 3.0;
+                let x = b.x0 + 730.0 + f64::from(i) * 18.0;
+                Rect::new(x, y, x + 16.0, y + 16.0)
             }
             scale_bar => {
                 let (x0, x1) = match scale_bar {
@@ -2028,6 +2177,7 @@ impl PianoRollView {
             .filter(|i| !track || matches!(i, TopItem::Snap | TopItem::Close))
             .chain(Tool::NOTE.into_iter().map(TopItem::Tool))
             .chain(TopItem::SCALE_BAR.into_iter().filter(|_| !track))
+            .chain(self.chip_items())
             .find(|i| self.top_rect(*i).contains(pos));
             return Hit::Top(item);
         }
@@ -2087,6 +2237,9 @@ impl PianoRollView {
             })
         {
             return Hit::Playhead;
+        }
+        if let Some(i) = self.ghost_at(pos) {
+            return Hit::Ghost(i);
         }
         Hit::Grid
     }
@@ -2178,6 +2331,7 @@ impl PianoRollView {
             TopItem::Tool(Tool::Pencil) => "roll.tool_pencil",
             TopItem::Tool(Tool::Eraser) => "roll.tool_eraser",
             TopItem::Tool(Tool::Razor) => "roll.tool_razor",
+            TopItem::Tool(Tool::Mute) => "roll.tool_mute",
             TopItem::Tool(_) => "roll.tool_other",
             TopItem::ScaleRoot => "roll.scale_root",
             TopItem::ScaleKind => "roll.scale_kind",
@@ -2188,6 +2342,7 @@ impl PianoRollView {
             TopItem::Inversion => "roll.inversion",
             TopItem::Controllers => "roll.controllers",
             TopItem::Neighbours => "roll.neighbours",
+            TopItem::Lane(_) => "roll.lane_chip",
         };
         let help = |text: &'static str| Help::new(rect, text).id(id);
         match item {
@@ -2203,7 +2358,8 @@ impl PianoRollView {
                 Tool::Pencil => "Pencil tool: click to draw a note",
                 Tool::Eraser => "Eraser tool: click a note to delete it",
                 Tool::Razor => "Razor tool: click a note to split it at the snapped position",
-                Tool::Speaker | Tool::Mute | Tool::Magnifier | Tool::Hand => {
+                Tool::Mute => "Mute tool: click a note to mute or unmute it",
+                Tool::Speaker | Tool::Magnifier | Tool::Hand => {
                     "A tool of the arrangement"
                 }
             })
@@ -2223,9 +2379,12 @@ impl PianoRollView {
                 help("Show or hide the controller lanes under the velocity lane")
             }
             TopItem::Neighbours => help(
-                "Show the notes of the other clips of this track faint behind the clip; they cannot be edited here",
+                "Show the notes of the other clips of this track faint behind the clip; click one with the Select tool to edit its clip",
             )
             .with_command("editor.toggle_neighbour_clips"),
+            TopItem::Lane(_) => help(
+                "A note lane of this track: click to show or hide its notes behind the clip",
+            ),
         }
     }
 
@@ -2460,6 +2619,15 @@ impl PianoRollView {
             // The other buttons and the Shift and Ctrl gestures (band, toggle) reach the grid
             // under the line.
             Hit::Playhead if !primary || modifiers.shift || modifiers.command() => Hit::Grid,
+            // A note of another lane: Select opens its clip (it becomes the open one, the
+            // layer on top); the other tools treat it as the empty grid.
+            Hit::Ghost(i) if primary && tool == Tool::Select && !modifiers.shift => {
+                if let Some((clip, _)) = self.ghost_src.get(i) {
+                    out.push(UiAction::OpenPianoRoll(*clip));
+                }
+                return;
+            }
+            Hit::Ghost(_) => Hit::Grid,
             h => h,
         };
         // A press outside the controller area hands the clipboard keys back to the notes.
@@ -2506,6 +2674,14 @@ impl PianoRollView {
                 self.set_controllers_open(!self.ctl.open);
             }
             Hit::Top(Some(TopItem::Neighbours)) if primary => self.set_neighbours(!self.neighbours),
+            Hit::Top(Some(TopItem::Lane(i))) if primary => {
+                if let Some(chip) = self.lane_chips.get(usize::from(i)) {
+                    let lane = chip.lane;
+                    if lane != self.active_lane && !self.hidden_lanes.remove(&lane) {
+                        self.hidden_lanes.insert(lane);
+                    }
+                }
+            }
             Hit::CtlFold if primary => self.set_controllers_folded(!self.ctl.folded),
             // A press on the strip edits its curve; it neither selects nor draws notes.
             Hit::Expr(h) => self.expr_down(h, pos, button, modifiers, clicks, out),
@@ -2586,13 +2762,14 @@ impl PianoRollView {
                 at: pos,
             }),
             Hit::Note(i, _) if primary && tool == Tool::Eraser => self.remove_note(i, out),
+            Hit::Note(i, _) if primary && tool == Tool::Mute => self.toggle_mute_at(i, out),
             Hit::Note(i, _) if primary && tool == Tool::Razor => {
                 self.razor_split(i, pos.x, step, out);
             }
             // The pencil only draws: a click on a note neither selects nor moves it.
             Hit::Note(..) if primary && tool == Tool::Pencil => {}
             Hit::Note(i, part) if primary => self.note_down(i, part, pos, modifiers, out),
-            Hit::Grid if primary && matches!(tool, Tool::Razor | Tool::Eraser) => {}
+            Hit::Grid if primary && matches!(tool, Tool::Razor | Tool::Eraser | Tool::Mute) => {}
             // Select draws on a double-click only (the first press of it already cleared the
             // selection through the zero-size band below, which changes nothing else); the
             // press then drags the new note's length like the pencil.
@@ -2613,6 +2790,17 @@ impl PianoRollView {
                     pos,
                     base,
                 };
+            }
+            Hit::Grid
+                if primary
+                    && tool == Tool::Pencil
+                    && self.vp.roles().is_active(
+                        Role::Constrain,
+                        modifiers,
+                        GestureClass::DragItem,
+                    ) =>
+            {
+                self.paint_down(pos, step, out)
             }
             Hit::Grid if primary => self.draw_down(pos, step, out),
             Hit::Velocity(Some(i)) if primary => {
@@ -2697,12 +2885,60 @@ impl PianoRollView {
         };
     }
 
+    /// Draw many: the pencil with the constrain role starts a run on the pressed row. The first
+    /// note lands under the pointer; [`Drag::Paint`] adds one per grid step as it moves.
+    fn paint_down(&mut self, pos: Point, step: Option<i64>, out: &mut Vec<UiAction>) {
+        let stride = step.or(self.last_length).unwrap_or(OFF_LENGTH).max(1);
+        let from = snap_floor(self.axis.x_to_tick(pos.x), Some(stride)).max(0);
+        let key = self.drawn_key(self.key_at(pos.y));
+        let first = seq_edit::clamp_note(Note::new(from, stride, key, DEFAULT_VELOCITY));
+        let base = self.notes().to_vec();
+        let merge = self.merge_id();
+        let painted = vec![first];
+        let (list, sel) = with_notes(&base, &painted);
+        self.selection.set(sel);
+        out.extend(self.content(list.clone(), Some(merge)));
+        out.extend(self.note_audition(key, true));
+        self.drag = Drag::Paint {
+            origin: pos,
+            key,
+            stride,
+            from,
+            base,
+            painted,
+            merge,
+            last: list,
+        };
+    }
+
     fn remove_note(&mut self, i: usize, out: &mut Vec<UiAction>) {
         let mut notes = self.notes().to_vec();
         if i < notes.len() {
             notes.remove(i);
         }
         self.selection.clear();
+        out.extend(self.content(notes, None));
+    }
+
+    /// The Mute tool: flips the mute of note `i` (one undo step). A note of a selection of
+    /// several flips that whole selection to the opposite of the note's state.
+    fn toggle_mute_at(&mut self, i: usize, out: &mut Vec<UiAction>) {
+        let Some(now) = self.notes().get(i).map(|n| n.muted) else {
+            return;
+        };
+        let group = self.selection.contains(&i);
+        let notes: Vec<Note> = self
+            .notes()
+            .iter()
+            .enumerate()
+            .map(|(j, n)| {
+                if j == i || (group && self.selection.contains(&j)) {
+                    Note { muted: !now, ..*n }
+                } else {
+                    *n
+                }
+            })
+            .collect();
         out.extend(self.content(notes, None));
     }
 
@@ -3381,6 +3617,36 @@ impl PianoRollView {
                 }
                 self.last_length = Some(len);
             }
+            Drag::Paint {
+                origin,
+                key,
+                stride,
+                from,
+                base,
+                painted,
+                merge,
+                last,
+            } => {
+                let at = snap_floor(axis.x_to_tick(pos.x), Some(*stride)).max(0);
+                let velocity = (DEFAULT_VELOCITY + ((origin.y - pos.y) / 120.0) as f32)
+                    .clamp(1.0 / 127.0, 1.0);
+                if at != *from {
+                    let dir = if at > *from { *stride } else { -*stride };
+                    let mut t = *from;
+                    while t != at && painted.len() < MAX_PAINTED {
+                        t += dir;
+                        painted.push(seq_edit::clamp_note(Note::new(t, *stride, *key, velocity)));
+                    }
+                    *from = at;
+                }
+                let (list, sel) = with_notes(base, painted);
+                if list != *last {
+                    out.extend(content(list.clone(), *merge));
+                    *last = list;
+                    new_sel = Some(sel);
+                }
+                self.last_length = Some(*stride);
+            }
             Drag::Move {
                 start,
                 originals,
@@ -3565,6 +3831,10 @@ impl PianoRollView {
                 for n in &notes {
                     out.extend(self.note_audition(n.key, false));
                 }
+                out.push(UiAction::EndMerge);
+            }
+            Drag::Paint { key, .. } => {
+                out.extend(self.note_audition(key, false));
                 out.push(UiAction::EndMerge);
             }
             Drag::Move {
@@ -4518,6 +4788,14 @@ impl PianoRollView {
                 out.push(UiAction::EndMerge);
                 self.selection.clear();
             }
+            Drag::Paint {
+                key, base, merge, ..
+            } => {
+                out.extend(self.note_audition(key, false));
+                out.extend(self.content(base, Some(merge)));
+                out.push(UiAction::EndMerge);
+                self.selection.clear();
+            }
             Drag::Move {
                 originals,
                 sel,
@@ -4683,10 +4961,18 @@ impl PianoRollView {
             }
         }
         if self.neighbours {
-            for n in &self.ghosts {
+            for (gi, n) in self.ghosts.iter().enumerate() {
                 if self.rows.row_of(n.key).is_none() {
                     continue;
                 }
+                let lane = self.ghost_src.get(gi).map(|(_, l)| *l);
+                if lane.is_some_and(|l| !self.lane_shown(l)) {
+                    continue;
+                }
+                let tint = lane
+                    .filter(|_| !self.lane_chips.is_empty())
+                    .and_then(|l| self.lane_chips.iter().find(|ch| ch.lane == l))
+                    .map(|ch| ch.colour);
                 let r = self.rect_of(n);
                 if r.x1 < g.x0 || r.x0 > g.x1 || r.y1 < g.y0 || r.y0 > g.y1 {
                     continue;
@@ -4695,8 +4981,16 @@ impl PianoRollView {
                     Rect::new(r.x0, r.y0 + 1.0, r.x1.max(r.x0 + 2.0), r.y1 - 1.0),
                     2.0,
                 );
-                c.fill_with(rr, st.velocity_color(n.velocity).with_alpha(0.16));
-                c.stroke_with(rr, 1.0, st.base.text_muted.with_alpha(0.3));
+                match tint {
+                    Some(col) => {
+                        c.fill_with(rr, col.with_alpha(0.28));
+                        c.stroke_with(rr, 1.0, col.with_alpha(0.7));
+                    }
+                    None => {
+                        c.fill_with(rr, st.velocity_color(n.velocity).with_alpha(0.16));
+                        c.stroke_with(rr, 1.0, st.base.text_muted.with_alpha(0.3));
+                    }
+                }
             }
         }
         // Where the clip does not sound: before its first and after its last played tick, and
@@ -4808,6 +5102,7 @@ impl PianoRollView {
             Drag::Keys { key } => vec![*key],
             Drag::Move { sounding, .. } => vec![*sounding],
             Drag::Draw { notes, .. } => notes.iter().map(|n| n.key).collect(),
+            Drag::Paint { key, .. } => vec![*key],
             _ => Vec::new(),
         };
         let scale = self.scale().filter(|s| !s.is_chromatic());
@@ -5466,6 +5761,31 @@ impl PianoRollView {
             },
             self.neighbours,
         );
+        for item in self.chip_items() {
+            let TopItem::Lane(i) = item else { continue };
+            let Some(chip) = self.lane_chips.get(usize::from(i)) else {
+                continue;
+            };
+            let r = self.top_rect(item);
+            let active = chip.lane == self.active_lane;
+            let shown = active || self.lane_shown(chip.lane);
+            let rr = RoundedRect::from_rect(r, 3.0);
+            c.fill_with(rr, chip.colour.with_alpha(if shown { 0.85 } else { 0.18 }));
+            c.stroke_with(
+                rr,
+                if active { 2.0 } else { 1.0 },
+                if active { t.highlight } else { t.bevel_dark },
+            );
+            sp::label(
+                c,
+                &(chip.lane + 1).to_string(),
+                r.center().x,
+                r.center().y + 3.0,
+                8.5,
+                if shown { t.background } else { t.text_muted },
+                Align::Center,
+            );
+        }
         caption(c, TopItem::Chord, "CHORD");
         let stamped = self.stamp.is_active(self.scale());
         field(

@@ -222,6 +222,7 @@ tool.eraser | editor | E
 tool.hand | sequencer | I
 tool.magnifier | sequencer | U
 tool.mute | sequencer | Y
+tool.mute | editor | Y
 tool.pencil | sequencer | W
 tool.pencil | editor | W
 tool.razor | sequencer | R
