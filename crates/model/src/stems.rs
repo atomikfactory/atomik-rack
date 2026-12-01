@@ -6,7 +6,8 @@
 //! its output; the offline render cables every tap to its own pair of interface outputs, so all
 //! the stems are read in one deterministic pass of the same engine that plays the song.
 //!
-//! A channel also has a **dry** tap: the signal that enters the strip, the source's own output
+//! A channel also has a **pre-fader** tap, the channel's parallel output: everything the strip
+//! does except its fader and pan, and a **dry** tap: the signal that enters the strip, the source's own output
 //! with no fader, pan, insert or send applied ([`freeze_tap`]). A source that feeds a channel
 //! through a container has none.
 //!
@@ -14,7 +15,7 @@
 //! the FX returns by slot, then the master), so the stems of a project come out in the order the
 //! mixer shows them.
 
-use crate::console::{ConsoleBus, ConsoleChannel};
+use crate::console::{ConsoleBus, ConsoleChannel, PARALLEL_OUT};
 use crate::{DeviceKey, RackDoc, SocketRef, freeze_tap};
 use atomik_device_sdk::Registry;
 
@@ -56,6 +57,10 @@ pub struct StemSource {
     pub tap: [SocketRef; 2],
     /// The sockets that carry the signal entering the strip (channels only).
     pub dry: Option<[SocketRef; 2]>,
+    /// The sockets that carry the signal after everything the strip does but its fader and pan:
+    /// the inserts, dynamics, EQ, parallel compressor and width are applied (channels only, the
+    /// channel's `parallel_out`).
+    pub pre_fader: Option<[SocketRef; 2]>,
 }
 
 fn pair(key: &DeviceKey, left: &str, right: &str) -> [SocketRef; 2] {
@@ -91,6 +96,7 @@ pub fn stem_sources(doc: &RackDoc, registry: &Registry) -> Vec<StemSource> {
             name,
             tap: pair(channel, "out_l", "out_r"),
             dry: source.as_ref().and_then(|s| freeze_tap(&flat, s, &[])),
+            pre_fader: Some(pair(channel, PARALLEL_OUT[0], PARALLEL_OUT[1])),
         });
     }
     for ConsoleBus { bus, name } in &console.buses {
@@ -100,6 +106,7 @@ pub fn stem_sources(doc: &RackDoc, registry: &Registry) -> Vec<StemSource> {
             name: name.clone(),
             tap: pair(bus, "out_l", "out_r"),
             dry: None,
+            pre_fader: None,
         });
     }
     for effect in console.returns.iter().flatten() {
@@ -109,6 +116,7 @@ pub fn stem_sources(doc: &RackDoc, registry: &Registry) -> Vec<StemSource> {
             name: device_name(doc, effect),
             tap: pair(effect, "out_l", "out_r"),
             dry: None,
+            pre_fader: None,
         });
     }
     if let Some(master) = &console.master {
@@ -118,6 +126,7 @@ pub fn stem_sources(doc: &RackDoc, registry: &Registry) -> Vec<StemSource> {
             name: "Master".to_owned(),
             tap: pair(master, "main_l", "main_r"),
             dry: None,
+            pre_fader: None,
         });
     }
     out
@@ -173,6 +182,7 @@ mod tests {
             name: name.to_owned(),
             tap: pair(&DeviceKey("k".into()), "out_l", "out_r"),
             dry: None,
+            pre_fader: None,
         };
         let names = stem_file_names(&[source("Kick"), source("Kick"), source("a|b")]);
         assert_eq!(names, ["01 Kick", "02 Kick", "03 a-b"]);

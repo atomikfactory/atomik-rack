@@ -255,6 +255,7 @@ fn source(kind: StemKind, name: &str) -> StemSource {
         name: name.to_owned(),
         tap: [tap("out_l"), tap("out_r")],
         dry: None,
+        pre_fader: None,
     }
 }
 

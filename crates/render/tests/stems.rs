@@ -808,3 +808,56 @@ fn a_writer_that_stops_ends_the_export_with_nothing_written() {
     assert!(done.is_none());
     assert!(!folder.exists(), "the first stem and the folder are gone");
 }
+
+#[test]
+fn a_stem_before_the_fader_is_the_strip_without_its_fader() {
+    let registry = default_registry();
+    let original = clicks();
+    let first = stem_sources(&original, &registry)[0].key.clone();
+    let before = stems(
+        &original,
+        &request(&original, StemStrip::PreFader),
+        &options(512, 0),
+    );
+    // Pull the first channel's fader down: its strip changes, the tap before the fader does not.
+    let mut document = atomik_model::Document::new(original);
+    document
+        .apply(
+            atomik_model::Command::SetParam {
+                key: first.clone(),
+                param: "fader".into(),
+                value: 0.5,
+                merge: None,
+            },
+            &registry,
+        )
+        .unwrap();
+    let doc = document.doc().clone();
+    let pre = stems(&doc, &request(&doc, StemStrip::PreFader), &options(512, 0));
+    let full = stems(&doc, &request(&doc, StemStrip::Full), &options(512, 0));
+    // Only the channels have such a signal.
+    assert_eq!(pre.len(), 2);
+    assert!(pre.iter().all(|s| s.source.kind == StemKind::Channel));
+    assert_eq!(bits(&pre), bits(&before), "the fader does not move the tap");
+    // The channels are panned hard, so the fader is all the strip does after the tap.
+    let peak = |s: &Stem| {
+        s.audio
+            .channels
+            .iter()
+            .flatten()
+            .fold(0.0f32, |m, x| m.max(x.abs()))
+    };
+    let gain = atomik_dsp::fader_gain(0.5);
+    assert!(peak(&pre[0]) > 0.01, "a sound before the fader");
+    assert!((peak(&full[0]) - peak(&pre[0]) * gain).abs() < peak(&pre[0]) * 1e-3);
+    // The second channel's fader is where it was: the two taps agree.
+    assert!((peak(&full[1]) - peak(&pre[1])).abs() < peak(&pre[1]) * 1e-3);
+    // Where the strip delays the audio the tap is aligned like the others.
+    for (before, after) in pre.iter().zip(&full) {
+        assert_eq!(before.source.key, after.source.key);
+        assert_eq!(before.delay_frames, after.delay_frames);
+    }
+    // The same bits at every block size and worker count, like the other stems.
+    let again = stems(&doc, &request(&doc, StemStrip::PreFader), &options(64, 2));
+    assert_eq!(bits(&pre), bits(&again));
+}

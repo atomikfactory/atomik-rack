@@ -62,6 +62,20 @@ pub enum StemStrip {
     Full,
     /// The source's output before the strip (channels only).
     Dry,
+    /// The strip's output before its fader and pan: the inserts, dynamics, EQ, parallel
+    /// compressor and width applied (channels only).
+    PreFader,
+}
+
+impl StemStrip {
+    /// The sockets of `source` this choice reads (`None`: the strip has no such signal).
+    pub fn tap(self, source: &StemSource) -> Option<[atomik_model::SocketRef; 2]> {
+        match self {
+            Self::Full => Some(source.tap.clone()),
+            Self::Dry => source.dry.clone(),
+            Self::PreFader => source.pre_fader.clone(),
+        }
+    }
 }
 
 /// What to render.
@@ -184,10 +198,7 @@ pub fn render_stems(
         .iter()
         .enumerate()
         .filter_map(|(i, s)| {
-            let tap = match request.strip {
-                StemStrip::Full => Some(s.tap.clone()),
-                StemStrip::Dry => s.dry.clone(),
-            }?;
+            let tap = request.strip.tap(s)?;
             Some((i, s, through_exit(&flat, tap)))
         })
         .collect();
@@ -195,6 +206,7 @@ pub fn render_stems(
         return Err(fail(match request.strip {
             StemStrip::Full => "there is no strip to export".to_owned(),
             StemStrip::Dry => "there is no channel with a source to export dry".to_owned(),
+            StemStrip::PreFader => "there is no channel to export before its fader".to_owned(),
         }));
     }
     let (from, to) = span_frames(doc, request.span)?;

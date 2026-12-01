@@ -175,6 +175,7 @@ pub fn plan(doc: &RackDoc, registry: &Registry) -> Result<Plan, RenderError> {
                 name: device_label(doc, device),
                 tap: [at(left), at(right)],
                 dry: None,
+                pre_fader: None,
             });
             probes.push(Probe {
                 strip: strip.key.clone(),
