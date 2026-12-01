@@ -749,3 +749,43 @@ fn closing_the_editor_is_one_bounded_wait_and_is_recorded() {
         .count();
     assert_eq!(asked, 1, "one request, one wait");
 }
+
+// ----- a state larger than one frame travels in chunks, both ways ----------------------------------
+
+#[test]
+fn a_state_one_byte_over_a_frame_is_captured_and_restored_in_chunks_and_the_link_goes_on() {
+    use crate::fake::Control;
+    let len = atomik_plugin_ipc::MAX_FRAME_BYTES + 1;
+    let mut r = rig(FakeOptions::default());
+    r.fake.ctl.set_state_bytes(len);
+    let blob = r.instance.capture_state().unwrap();
+    assert_eq!(blob.0.len(), len);
+    assert!(
+        blob.0 == Control::pattern(len),
+        "the chunks came together as sent"
+    );
+    // And back: the fake puts the chunks together and sees the state whole, once.
+    r.instance.restore_state(&blob).unwrap();
+    let restored = r.fake.ctl.restored();
+    assert_eq!(restored.len(), 1);
+    assert!(restored[0] == blob.0, "the restore arrived whole");
+    // The link is fine: a request after it is answered.
+    assert_eq!(r.instance.default_pins(), vec![1, 2]);
+    assert!(!r.instance.is_lost());
+}
+
+#[test]
+fn a_state_of_exactly_one_frame_and_an_empty_one_travel_whole() {
+    use crate::fake::Control;
+    let mut r = rig(FakeOptions::default());
+    r.fake
+        .ctl
+        .set_state_bytes(atomik_plugin_ipc::MAX_FRAME_BYTES);
+    let blob = r.instance.capture_state().unwrap();
+    assert_eq!(blob.0.len(), atomik_plugin_ipc::MAX_FRAME_BYTES);
+    assert!(blob.0 == Control::pattern(blob.0.len()));
+    r.instance
+        .restore_state(&PluginStateBlob(Vec::new()))
+        .unwrap();
+    assert_eq!(r.fake.ctl.restored(), vec![Vec::<u8>::new()]);
+}

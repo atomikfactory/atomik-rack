@@ -28,9 +28,9 @@ use atomik_plugin_clap::ClapBackend;
 use atomik_plugin_host::{AraSelection, AraSequenceRef, PluginBackend, mark_main_thread};
 use atomik_plugin_ipc::lifetime::exit_after;
 use atomik_plugin_ipc::{
-    ChildPort, Doorbell, DoorbellName, FromGroup, GROUP_SLOT, MAX_GROUP_INSTANCES, SharedBlock,
-    SlotWriter, ToChild, ToGroup, WireRoles, from_group_frame, read_frame, read_slot_frame,
-    read_to_group,
+    ChildPort, Doorbell, DoorbellName, FromGroup, GROUP_SLOT, MAX_FRAME_BYTES, MAX_GROUP_INSTANCES,
+    SharedBlock, SlotWriter, StateAssembler, Step, ToChild, ToGroup, WireRoles, from_group_frame,
+    read_frame_with, read_slot_frame, read_to_group,
 };
 use atomik_plugin_vst3::Vst3Backend;
 use std::collections::BTreeMap;
@@ -585,6 +585,7 @@ pub fn spawn_reader<P: PostGroup>(post: P) {
         .name("host-stdin".to_string())
         .spawn(move || {
             let mut stdin = std::io::stdin().lock();
+            let mut assemblers: BTreeMap<u32, StateAssembler> = BTreeMap::new();
             loop {
                 let (slot, inner) = match read_slot_frame(&mut stdin) {
                     Ok(frame) => frame,
@@ -608,10 +609,26 @@ pub fn spawn_reader<P: PostGroup>(post: P) {
                         }
                     }
                 } else {
-                    match read_frame::<ToChild>(&mut Cursor::new(inner)) {
-                        Ok(frame) => GroupEvent::Frame {
-                            slot,
-                            frame: Box::new(frame),
+                    // One assembler per slot: each instance has its own state streams.
+                    let assembler = assemblers.entry(slot).or_default();
+                    match read_frame_with::<ToChild>(
+                        &mut Cursor::new(inner),
+                        MAX_FRAME_BYTES,
+                        ToChild::blob_limit,
+                    ) {
+                        Ok((msg, blob)) => match assembler.push(msg, blob) {
+                            Step::Message(msg, blob) => GroupEvent::Frame {
+                                slot,
+                                frame: Box::new((msg, blob)),
+                            },
+                            Step::Pending | Step::Ignored => continue,
+                            Step::Refused { id, why } => {
+                                eprintln!("atomik-plugin-host: a state stream was refused: {why}");
+                                GroupEvent::Frame {
+                                    slot,
+                                    frame: Box::new((ToChild::RestoreState { id }, None)),
+                                }
+                            }
                         },
                         Err(e) => GroupEvent::Broken {
                             slot,

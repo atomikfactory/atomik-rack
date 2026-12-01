@@ -569,19 +569,21 @@ fn the_state_of_a_busy_plugin_is_asked_for_in_the_background_without_a_stall_or_
 /// What one frame of the control channel carries (`MAX_FRAME_BYTES`).
 const FRAME_LIMIT: u64 = 64 << 20;
 
-#[test]
-fn a_state_over_the_frame_limit_is_an_error_not_a_dead_child() {
-    // The null plugin embeds 65 MiB of "samples" in its state: one more than a frame holds.
-    let mut sb = Sandbox::null(config_with_env("ATOMIK_NULL_STATE_BYTES", "68157440"));
+/// Captures the state of a null plugin that makes `bytes` of it, restores it to the same plugin,
+/// captures again, and checks the child lived through both and still processes audio. The state
+/// is longer than one frame holds when `bytes` is above [`FRAME_LIMIT`]: it travels in chunks,
+/// in both directions.
+fn chunked_state_round_trip(bytes: u64) {
+    let mut sb = Sandbox::null(config_with_env(
+        "ATOMIK_NULL_STATE_BYTES",
+        &bytes.to_string(),
+    ));
     let handle = instantiate_null(&mut sb, "null.gain", RunMode::Realtime);
     let id = handle.id;
     let mut device = effect(handle, 0.5);
-    // Every capture, in the foreground and in the background, gets the same answer; none of
-    // them ends the child.
-    for _ in 0..2 {
-        let e = sb.manager.capture_state(id).unwrap_err();
-        assert_eq!(e.state_too_large(), Some((68_157_440, FRAME_LIMIT)), "{e}");
-    }
+    // Foreground and background captures get the whole state, the same each time.
+    let first = sb.manager.capture_state(id).unwrap();
+    assert_eq!(first.0.len() as u64, bytes);
     sb.manager.request_capture(id).unwrap();
     let landed = loop {
         let _ = sb.manager.poll();
@@ -590,11 +592,14 @@ fn a_state_over_the_frame_limit_is_an_error_not_a_dead_child() {
         }
         std::thread::sleep(Duration::from_millis(5));
     };
-    assert_eq!(
-        landed.result.unwrap_err().state_too_large(),
-        Some((68_157_440, FRAME_LIMIT))
+    assert!(
+        landed.result.unwrap() == first,
+        "the background capture differs"
     );
-    // The plugin is alive and still processes audio.
+    // The state goes back the other way, in chunks as well.
+    sb.manager.restore_state(id, &first).unwrap();
+    let second = sb.manager.capture_state(id).unwrap();
+    assert!(second == first, "the state changed on the way");
     let events = sb.manager.poll();
     assert!(
         !events.iter().any(|e| matches!(
@@ -622,6 +627,16 @@ fn a_state_over_the_frame_limit_is_an_error_not_a_dead_child() {
     drop(device);
     let _ = sb.manager.poll();
     sb.finish();
+}
+
+#[test]
+fn a_state_one_byte_over_a_frame_travels_in_chunks_both_ways() {
+    chunked_state_round_trip(FRAME_LIMIT + 1);
+}
+
+#[test]
+fn a_state_of_over_a_hundred_megabytes_travels_in_chunks_both_ways() {
+    chunked_state_round_trip(112 << 20);
 }
 
 #[test]

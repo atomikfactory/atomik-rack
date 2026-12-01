@@ -32,9 +32,9 @@ use atomik_plugin_host::{
     SoftBudget, StallOutcome,
 };
 use atomik_plugin_ipc::{
-    DeathHandle, FromChild, MAX_FRAME_BYTES, MAX_GUI_DIMENSION, MAX_LOG_BYTES,
-    MAX_REPLY_JSON_BYTES, PANIC_LOG_PREFIX, PROTOCOL_VERSION, ToChild, WireLayout,
-    into_backend_error, read_frame_filtered, write_frame,
+    DeathHandle, FromChild, MAX_GUI_DIMENSION, MAX_LOG_BYTES, MAX_REPLY_JSON_BYTES,
+    PANIC_LOG_PREFIX, PROTOCOL_VERSION, StateAssembler, Step, ToChild, WireErrorKind, WireLayout,
+    into_backend_error, needs_stream, read_frame_filtered, restore_frames, write_frame,
 };
 use std::collections::{BTreeMap, VecDeque};
 use std::io::{ErrorKind, Read, Write};
@@ -890,6 +890,8 @@ impl Shared {
                 value,
                 phase,
             } => return self.param_edit(*param, *value, ParamPhase::from(*phase)),
+            // Parts of a state stream are put together before `route` (see `run_reader`).
+            FromChild::StateBegin { .. } | FromChild::StateChunk { .. } => return,
             FromChild::StateDirty => return post(PluginMessage::StateDirty),
             FromChild::LatencyChanged => return post(PluginMessage::LatencyChanged),
             FromChild::RescanParams => return post(PluginMessage::RescanParams),
@@ -963,30 +965,42 @@ impl Shared {
 }
 
 fn run_reader(shared: &Shared, mut reader: Box<dyn Read + Send>) {
+    // A state larger than one frame comes in chunks and is put together here, so `route` gets the
+    // `State` reply it always got.
+    let mut assembler = StateAssembler::new();
     let bad = loop {
-        // Replies are small and only the state has a blob: both limits are checked before
-        // anything is allocated, so a hostile child cannot make the app grow.
+        // Replies are small and only the state has a blob (whole, or in chunks): both limits are
+        // checked before anything is allocated, so a hostile child cannot make the app grow.
         // A state nobody is waiting for (its call gave up and the child is not stuck on it, or
         // the request was dropped) is read off the pipe without being kept.
         let read = read_frame_filtered::<FromChild>(
             &mut reader,
             MAX_REPLY_JSON_BYTES,
-            |m| {
-                if matches!(m, FromChild::State { .. }) {
-                    MAX_FRAME_BYTES
-                } else {
-                    0
-                }
-            },
+            FromChild::blob_limit,
             |m| match m {
-                FromChild::State { id } => shared.asked(*id),
+                FromChild::State { id } | FromChild::StateChunk { id, .. } => shared.asked(*id),
                 _ => true,
             },
         );
         match read {
             // The process has been seen to end by its watcher: what comes late is not routed.
             Ok(_) if shared.concluded.load(Ordering::SeqCst) => break None,
-            Ok((msg, blob)) => shared.route(msg, blob),
+            // The head of a stream nobody asked for: its chunks are ignored.
+            Ok((FromChild::StateBegin { id, .. }, _)) if !shared.asked(id) => {}
+            Ok((msg, blob)) => match assembler.push(msg, blob) {
+                Step::Message(msg, blob) => shared.route(msg, blob),
+                Step::Pending | Step::Ignored => {}
+                // The child's state stream broke a rule: the request is answered with an error
+                // and the link goes on.
+                Step::Refused { id, why } => shared.route(
+                    FromChild::Err {
+                        id,
+                        kind: WireErrorKind::Failed,
+                        text: format!("the plugin's state stream was refused: {why}"),
+                    },
+                    None,
+                ),
+            },
             Err(e) if e.kind() == ErrorKind::UnexpectedEof => break None,
             Err(e) => break Some(e),
         }
@@ -1002,13 +1016,12 @@ fn run_watcher(shared: &Shared, wait: ExitWaiter) {
     }
 }
 
-fn run_writer(rx: &Receiver<Vec<u8>>, mut writer: Box<dyn Write + Send>) {
+fn run_writer(rx: &Receiver<Vec<u8>>, mut writer: Box<dyn Write + Send>, queued: &AtomicUsize) {
     while let Ok(bytes) = rx.recv() {
-        if writer
-            .write_all(&bytes)
-            .and_then(|()| writer.flush())
-            .is_err()
-        {
+        let len = bytes.len();
+        let wrote = writer.write_all(&bytes).and_then(|()| writer.flush());
+        queued.fetch_sub(len, Ordering::Relaxed);
+        if wrote.is_err() {
             break;
         }
     }
@@ -1048,6 +1061,14 @@ pub(crate) fn with_stderr_tail(text: String, tail: &[u8]) -> String {
     format!("{text} [child stderr: {}]", lines[from..].join(" | "))
 }
 
+/// Bytes a state sent in chunks leaves queued for the writer thread: two chunks.
+const STREAM_QUEUE_BYTES: usize = 2 * atomik_plugin_ipc::STATE_CHUNK_BYTES;
+/// How long the sender of a state stream sleeps between looks at the queue.
+const STREAM_POLL: Duration = Duration::from_millis(1);
+/// Looks at the queue, for one frame, before the child is said not to take its state (30 s of
+/// sleeping, over and above the time the looks themselves take).
+const STREAM_MAX_POLLS: u32 = 30_000;
+
 fn lost() -> BackendError {
     BackendError::Failed(LOST.to_string())
 }
@@ -1064,6 +1085,9 @@ fn interpret(reply: Reply) -> Result<Reply, BackendError> {
 pub(crate) struct Link {
     shared: Arc<Shared>,
     tx: Option<Sender<Vec<u8>>>,
+    /// Bytes handed to the writer thread and not yet written: what a state sent in chunks waits
+    /// on, so that it never queues a second copy of itself.
+    queued: Arc<AtomicUsize>,
     reader: Option<JoinHandle<()>>,
     writer: Option<JoinHandle<()>>,
     /// The watcher of the process (none for a child that cannot be waited for apart from its
@@ -1188,9 +1212,11 @@ impl Link {
                 .spawn(move || run_watcher(&shared, wait))
                 .ok()
         });
+        let queued = Arc::new(AtomicUsize::new(0));
+        let writer_queued = Arc::clone(&queued);
         let writer_handle = std::thread::Builder::new()
             .name("sandbox-writer".to_string())
-            .spawn(move || run_writer(&rx, writer));
+            .spawn(move || run_writer(&rx, writer, &writer_queued));
         if let Some(stderr) = stderr {
             let shared = Arc::clone(&shared);
             // Not joined: a grandchild holding the pipe open must not stall a drop.
@@ -1201,6 +1227,7 @@ impl Link {
         let mut link = Self {
             shared,
             tx: Some(tx),
+            queued,
             reader: reader_handle.ok(),
             writer: writer_handle.ok(),
             watcher,
@@ -1411,16 +1438,71 @@ impl Link {
     }
 
     fn send(&mut self, msg: &ToChild, blob: Option<&[u8]>) -> Result<(), BackendError> {
+        // A state that does not fit one frame goes in chunks, each queued as the writer takes the
+        // one before.
+        if let (ToChild::RestoreState { id }, Some(state)) = (msg, blob)
+            && needs_stream(state.len())
+        {
+            return self.send_stream(*id, state);
+        }
         let mut bytes = Vec::new();
         write_frame(&mut bytes, msg, blob)
             .map_err(|e| BackendError::Failed(format!("cannot encode a request: {e}")))?;
-        let sent = self.tx.as_ref().is_some_and(|tx| tx.send(bytes).is_ok());
+        let sent = self.enqueue(bytes);
         if sent {
             Ok(())
         } else {
             self.shared
                 .kill("the plugin process closed its input".to_string());
             Err(lost())
+        }
+    }
+
+    fn enqueue(&self, bytes: Vec<u8>) -> bool {
+        let len = bytes.len();
+        self.queued.fetch_add(len, Ordering::Relaxed);
+        let sent = self.tx.as_ref().is_some_and(|tx| tx.send(bytes).is_ok());
+        if !sent {
+            self.queued.fetch_sub(len, Ordering::Relaxed);
+        }
+        sent
+    }
+
+    /// Sends `state` as the stream of the request `id`, never holding more than a few chunks in
+    /// the queue. The wait for the writer is counted in polls, not in time: a child that stops
+    /// reading is found by the link's own timeouts, and the wait here ends when the link is
+    /// lost.
+    fn send_stream(&mut self, id: u64, state: &[u8]) -> Result<(), BackendError> {
+        let mut polls = 0u32;
+        let outcome = restore_frames(id, state, |frame| {
+            polls = 0;
+            while self.queued.load(Ordering::Relaxed) > STREAM_QUEUE_BYTES {
+                polls += 1;
+                if self.shared.is_lost() || polls > STREAM_MAX_POLLS {
+                    return Err(std::io::Error::new(
+                        ErrorKind::TimedOut,
+                        "the plugin does not take its state",
+                    ));
+                }
+                std::thread::sleep(STREAM_POLL);
+            }
+            if self.enqueue(frame) {
+                Ok(())
+            } else {
+                Err(std::io::Error::new(
+                    ErrorKind::BrokenPipe,
+                    "the plugin process closed its input",
+                ))
+            }
+        });
+        match outcome {
+            Ok(()) => Ok(()),
+            Err(e) if e.kind() == ErrorKind::BrokenPipe => {
+                self.shared
+                    .kill("the plugin process closed its input".to_string());
+                Err(lost())
+            }
+            Err(e) => Err(BackendError::Failed(format!("cannot send the state: {e}"))),
         }
     }
 

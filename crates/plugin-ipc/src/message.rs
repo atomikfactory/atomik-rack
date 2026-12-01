@@ -50,6 +50,22 @@ pub enum ToChild {
         /// Request id.
         id: u64,
     },
+    /// The head of a restore whose state does not fit one frame: `total` bytes follow as
+    /// [`ToChild::StateChunk`] frames (see [`crate::state_stream`]). The child puts them together
+    /// and carries the restore out as if [`ToChild::RestoreState`] had come with the whole state.
+    RestoreStateBegin {
+        /// Request id.
+        id: u64,
+        /// The size of the state, in bytes.
+        total: u64,
+    },
+    /// One piece of a state stream; the bytes follow the frame.
+    StateChunk {
+        /// Request id of the stream.
+        id: u64,
+        /// Where the piece starts in the state.
+        offset: u64,
+    },
     /// Asks for the display text of a param value.
     ParamText {
         /// Request id.
@@ -213,6 +229,22 @@ pub enum FromChild {
     State {
         /// The request's id.
         id: u64,
+    },
+    /// The head of a state that does not fit one frame: `total` bytes follow as
+    /// [`FromChild::StateChunk`] frames (see [`crate::state_stream`]). The parent puts them
+    /// together and treats them as [`FromChild::State`] with the whole state.
+    StateBegin {
+        /// The request's id.
+        id: u64,
+        /// The size of the state, in bytes.
+        total: u64,
+    },
+    /// One piece of a state stream; the bytes follow the frame.
+    StateChunk {
+        /// The request's id.
+        id: u64,
+        /// Where the piece starts in the state.
+        offset: u64,
     },
     /// The display text of a param value.
     Text {
@@ -406,6 +438,29 @@ impl From<WireParent> for NativeParent {
             WireParent::Win32(h) => Self::Win32(h as usize),
             WireParent::Cocoa(h) => Self::Cocoa(h as usize),
             WireParent::X11(w) => Self::X11(w),
+        }
+    }
+}
+
+impl ToChild {
+    /// The longest blob this message may carry, which a reader checks before it takes the blob off
+    /// the stream: one frame's worth, and a chunk of a state stream its own, smaller bound.
+    pub fn blob_limit(&self) -> usize {
+        match self {
+            ToChild::StateChunk { .. } => crate::state_stream::STATE_CHUNK_BYTES,
+            _ => crate::layout::MAX_FRAME_BYTES,
+        }
+    }
+}
+
+impl FromChild {
+    /// The longest blob this message may carry (0: none): the state, whole in one frame or one
+    /// chunk of it.
+    pub fn blob_limit(&self) -> usize {
+        match self {
+            FromChild::State { .. } => crate::layout::MAX_FRAME_BYTES,
+            FromChild::StateChunk { .. } => crate::state_stream::STATE_CHUNK_BYTES,
+            _ => 0,
         }
     }
 }

@@ -24,6 +24,7 @@ pub mod layout;
 pub mod lifetime;
 pub mod message;
 pub mod parent;
+pub mod state_stream;
 pub mod stdio;
 
 pub use block::{SharedBlock, block_file_name, default_block_dir, sweep_stale_blocks};
@@ -45,4 +46,8 @@ pub use message::{
     WireLayout, WireLevel, WireParam, WireParent, WirePhase, WirePreset, into_backend_error,
 };
 pub use parent::{DeathHandle, ParentPort, Poll, ProcessorInfo, Response, Ticket};
+pub use state_stream::{
+    MAX_STATE_BYTES, STATE_CHUNK_BYTES, StateAssembler, Step, needs_stream, restore_frames,
+    write_state_reply,
+};
 pub use stdio::take_frame_stdout;
