@@ -34,7 +34,7 @@ const PLAYERS: [&str; 9] = [
 /// The container: its inside is left out while it is bypassed.
 const CONTAINER: &str = "atomik.container";
 
-const EFFECTS: [&str; 35] = [
+const EFFECTS: [&str; 36] = [
     "atomik.reverb",
     "atomik.space-reverb",
     "atomik.convolver",
@@ -67,6 +67,7 @@ const EFFECTS: [&str; 35] = [
     "atomik.saturation",
     "atomik.bass-amp",
     "atomik.gated-filter",
+    "atomik.crusher",
     "atomik.tonal-balance",
     "atomik.loudness-meter",
     "atomik.headphone-correction",
