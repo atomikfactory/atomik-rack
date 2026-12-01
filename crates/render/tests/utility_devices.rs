@@ -151,6 +151,10 @@ const EFFECTS: &[(&str, &str)] = &[
         r#"{"squash": 0.6, "distortion": 1, "drive": 0.5, "filter_type": 0, "cutoff": 600, "resonance": 0.5, "follow_amount": 0.6, "lfo_depth": 0.3}"#,
     ),
     (
+        "atomik.ensemble",
+        r#"{"voices": 6, "rate": 1.2, "depth": 0.8, "shape": 0.5, "skew": 0.4, "detune": 0.5, "mix": 0.6}"#,
+    ),
+    (
         "atomik.de-esser",
         r#"{"freq": 1000, "q": 0.5, "threshold": -60, "ratio": 20, "range": 24, "mode": 1}"#,
     ),

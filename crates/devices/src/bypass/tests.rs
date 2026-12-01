@@ -24,7 +24,7 @@ fn effect_ids() -> Vec<&'static str> {
         .type_ids()
         .filter(|t| r.descriptor(t).unwrap().kind == DeviceKind::Effect)
         .collect();
-    assert_eq!(ids.len(), 36, "{ids:?}");
+    assert_eq!(ids.len(), 37, "{ids:?}");
     ids
 }
 
@@ -36,7 +36,7 @@ fn raw(type_id: &str) -> DeviceHarness {
     use crate::stereo_delay;
     use crate::{
         auto_filter, bass_amp, character, clipper, compressor, convolver, crusher, de_esser,
-        distortion, duck, dynamic_eq, dynamics, echo, env_filter, eq, gain_tool, gate,
+        distortion, duck, dynamic_eq, dynamics, echo, ensemble, env_filter, eq, gain_tool, gate,
         gated_filter, guitar_amp, headphone_correction, loudness_meter, mastering, modulation,
         phase_meter, pitch_shifter, reverb, rotary_speaker, saturation, space_reverb, spectrum,
         stereo_tool, tonal_balance, transient_shaper, tuner, vocoder,
@@ -76,6 +76,7 @@ fn raw(type_id: &str) -> DeviceHarness {
         "atomik.bass-amp" => Box::new(bass_amp::BassAmp::new()),
         "atomik.gated-filter" => Box::new(gated_filter::GatedFilter::new()),
         "atomik.crusher" => Box::new(crusher::Crusher::new()),
+        "atomik.ensemble" => Box::new(ensemble::Ensemble::new()),
         "atomik.loudness-meter" => Box::new(loudness_meter::LoudnessMeterDevice::new()),
         "atomik.headphone-correction" => Box::new(headphone_correction::HeadphoneCorrection::new()),
         other => panic!("{other}"),

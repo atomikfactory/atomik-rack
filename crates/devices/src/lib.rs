@@ -44,6 +44,7 @@ pub mod duck;
 pub mod dynamic_eq;
 pub mod dynamics;
 pub mod echo;
+pub mod ensemble;
 pub mod env_filter;
 pub mod envelope_follower;
 pub mod eq;
@@ -199,6 +200,7 @@ pub fn register_all(registry: &mut Registry) -> Result<(), RegistryError> {
     registry.register(duck::factory())?;
     registry.register(dynamic_eq::factory())?;
     registry.register(echo::factory())?;
+    registry.register(ensemble::factory())?;
     registry.register(dynamics::factory())?;
     registry.register(env_filter::factory())?;
     registry.register(envelope_follower::factory())?;
@@ -249,7 +251,7 @@ mod tests {
     use atomik_testkit::harness::DeviceHarness;
     use atomik_testkit::no_alloc::assert_no_alloc;
 
-    const TYPE_IDS: [&str; 76] = [
+    const TYPE_IDS: [&str; 77] = [
         "atomik.arpeggiator",
         "atomik.audio-track",
         "atomik.auto-filter",
@@ -275,6 +277,7 @@ mod tests {
         "atomik.dynamic-eq",
         "atomik.dynamics",
         "atomik.echo",
+        "atomik.ensemble",
         "atomik.env-filter",
         "atomik.envelope-follower",
         "atomik.eq",
@@ -329,7 +332,7 @@ mod tests {
     ];
 
     #[test]
-    // Name kept; it now covers all seventy-six devices.
+    // Name kept; it now covers all seventy-seven devices.
     fn register_all_registers_nine_devices_in_sorted_order() {
         let mut r = Registry::new();
         register_all(&mut r).unwrap();
@@ -380,6 +383,7 @@ mod tests {
             "atomik.duck",
             "atomik.dynamic-eq",
             "atomik.dynamics",
+            "atomik.ensemble",
             "atomik.env-filter",
             "atomik.envelope-follower",
             "atomik.feedback",

@@ -9,6 +9,9 @@ may break APIs and the patch and project formats.
 ## [Unreleased]
 
 ### Added
+- **Ensemble.** A new multi-voice chorus: one to eight voices read one modulated delay line, each with its own phase
+  and a slightly different rate, spread across the stereo field. Two curve controls bend the shape of the modulation
+  from a sine to a triangle and from even to skewed, and a CV input adds to the depth.
 - **Crusher.** A new four-stage effect: a squashing compressor, one of five distortions (overdrive, fold, crush,
   rectify, fuzz), a resonant multimode filter, and an envelope follower and an LFO that move the filter's cutoff.
   It has CV inputs for the cutoff and the drive and CV outputs for the envelope and the LFO.

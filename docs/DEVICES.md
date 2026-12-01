@@ -1,14 +1,14 @@
 # Device reference
 
-Atomik Rack ships seventy-two original devices: the poly synth (with its mono bass and dual layer
+Atomik Rack ships seventy-three original devices: the poly synth (with its mono bass and dual layer
 variants), the semi-modular synth, the organ, the wavetable synth, the FM synth, the grain sampler, line mixer
 and stereo delay, the Mod Source (LFOs and envelope as CV), the Macro
 Bank (eight macro knobs that drive params of other devices), the MIDI Out (notes and controllers to
 a hardware synth or a virtual port), the effects (reverb, space reverb, convolution reverb, vocoder, compressor, EQ,
-distortion, clipper, saturation, bass amp, gated filter, crusher, headphone correction, modulation, mastering), the
-guitar amp (with its cabinet, effects and setups), the analysers (spectrum, phase meter, tonal balance and loudness
-meter), the Character effect, the audio track, the sampler, the drum machine and the loop slicer, the utility devices
-(gain tool, stereo tool,
+distortion, clipper, saturation, bass amp, gated filter, crusher, ensemble, headphone correction, modulation,
+mastering), the guitar amp (with its cabinet, effects and setups), the analysers (spectrum, phase meter, tonal
+balance and loudness meter), the Character effect, the audio track, the sampler, the drum machine and the loop
+slicer, the utility devices (gain tool, stereo tool,
 gate, gate + compressor, sidechain tool, envelope filter, auto-filter, transient shaper, de-esser, dynamic EQ,
 tuner, pitch shifter, rotary speaker, the CV utilities (CV math, CV quantizer, sample and hold, slew limiter, gate
 processor and envelope follower) and the two spiders), the note players (step sequencer, arpeggiator, note filter,
@@ -5066,6 +5066,48 @@ Sockets: `in_l`, `in_r` (Audio in), `cutoff_cv_in`, `drive_cv_in` (CV in), `out_
 - Tests: `crates/devices/src/crusher/tests.rs` (bit-exact mix 0, squash, every distortion, rectify, the four filter
   types, resonance, follower, LFO, both CV inputs, the envelope output, the type crossfade, bounds, determinism), a
   bounded property test, the bypass tests and the patch bounce in `crates/render/tests/utility_devices.rs`.
+
+## Ensemble: `atomik.ensemble` (Effect)
+
+A multi-voice chorus: one to eight voices read one modulated delay line of the mono sum, each with its own LFO phase and
+a slightly different rate, spread across the stereo field, with the shape of the modulation bent by two curve controls.
+Source: [crates/devices/src/ensemble.rs](../crates/devices/src/ensemble.rs).
+
+Sockets: `in_l`, `in_r` (Audio in), `depth_cv_in` (CV in), `out_l`, `out_r` (Audio out). The panel is the device's
+generic one.
+
+| Key | Range | Default | Unit |
+|---|---|---|---|
+| `voices` | 1 to 8 | 4 | count |
+| `rate` | 0.05 to 10 | 0.6 | Hz (exponential) |
+| `depth` | 0 to 1 | 0.5 | percent |
+| `delay` | 2 to 30 | 12 | ms (exponential) |
+| `spread` | 0 to 1 | 1 | percent |
+| `shape` | 0 to 1 | 0 | percent |
+| `skew` | -1 to 1 | 0 | percent |
+| `detune` | 0 to 1 | 0.3 | percent |
+| `tone` | 1000 to 20000 | 12000 | Hz (exponential) |
+| `mix` | 0 to 1 | 0.5 | percent |
+| `depth_cv_trim` | -1 to 1 | 1 | percent |
+| `bypass` | 0 or 1 | 0 | toggle |
+
+- **Voices.** Voice `i` starts at phase `i` times 0.382 (the golden-ratio step, so any number of voices is spread over
+  the cycle) and runs at `rate` times `1 + 0.08 * detune * o`, with `o` from -1 to +1 across the eight voices, so the
+  voices drift against each other. Each reads the line at `delay` plus `depth` times 8 ms times its curve value, with a
+  gain of `1 / sqrt(voices)`. With `spread` the voices are panned evenly (centre for one voice, constant power); a
+  change of the voice count or of the spread crossfades over 10 ms. The wet signal is built from the mono sum of the two
+  inputs; the dry signal stays stereo.
+- **Curve.** The phase is bent by `skew` (`p - 0.15 * skew * sin(2 pi p)`, always increasing: the sweep hurries through
+  one half of the cycle and lingers in the other), and the modulation is a blend of a sine and a triangle: `shape` 0 is
+  the sine, 1 the triangle.
+- **Depth CV.** `depth_cv_in` (the batch mean) times `depth_cv_trim` is added to `depth`.
+- **Tone** is a one-pole low-pass on the wet signal and is out of the path at 20 kHz. `mix` 0 is the dry input bit for
+  bit. Rate, depth, delay, the voice gains and the mix are smoothed per batch (10 ms). No latency.
+- The device is idle (the engine skips it) once its line holds only zeros and the smoothers have arrived; the voice
+  phases then move on with `idle_advance`, as `process` would move them.
+- Tests: `crates/devices/src/ensemble/tests.rs` (bit-exact mix 0, one voice as a plain delay, the level swing of a tone,
+  the CV, the spread, the voice-count level, the tone, the curve maths, bounds, determinism, idle skip), a bounded
+  property test, the bypass tests and the patch bounce in `crates/render/tests/utility_devices.rs`.
 
 ## Saturation: `atomik.saturation` (Effect)
 

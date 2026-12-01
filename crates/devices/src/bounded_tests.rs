@@ -301,6 +301,12 @@ proptest! {
         check_bounded_to("atomik.crusher", &s, 600.0)?;
     }
 
+    /// The ensemble: any params and loud noise.
+    #[test]
+    fn qa_ensemble_any_params_bounded_at_every_sample_rate(s in scene()) {
+        check_bounded("atomik.ensemble", &s)?;
+    }
+
     /// The loudness meter: any params, loud noise, every preset and rate.
     #[test]
     fn qa_loudness_meter_any_params_bounded_at_every_sample_rate(s in scene()) {
