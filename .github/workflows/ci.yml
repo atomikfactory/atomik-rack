@@ -154,10 +154,28 @@ jobs:
             && 'false' || needs.changes.outputs.code }}
       # `--workspace`, or the affected packages as `-p name ...` on a pull request.
       PACKAGES: ${{ needs.changes.outputs.packages }}
+      # The Linux release leg builds without debug info: with it, the optimised test programs (each
+      # links the whole workspace) no longer fit on the runner's disk even after the clean-up
+      # below. Debug info does not change the generated code; every other leg keeps the profile's 1.
+      CARGO_PROFILE_RELEASE_DEBUG: >-
+        ${{ (matrix.os == 'ubuntu-latest' && matrix.profile == 'release') && '0' || '1' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      # The Linux release leg compiles the whole workspace optimised with debug info, and with the
+      # ARA crates and test plugins that no longer fits on the runner's free disk. Remove the large
+      # toolchains the image carries and this project never uses (.NET, Android, GHC, the CodeQL
+      # bundle of the image) before the build.
+      - name: Free disk space (Linux)
+        if: env.RUN_CODE == 'true' && runner.os == 'Linux'
+        shell: bash
+        run: |
+          df -h /
+          for dir in /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL; do
+            sudo rm -rf "$dir" || true
+          done
+          df -h /
       - uses: ./.github/actions/setup-rust
         if: env.RUN_CODE == 'true'
         with:
@@ -292,7 +310,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: EmbarkStudios/cargo-deny-action@17aeb3c839e42274e2b8adf721c8c65edfdc74dd # v2.1.3
+      - uses: EmbarkStudios/cargo-deny-action@bb119f768ea239e765aeaef5769558d4f21213aa # v2.1.5
         with:
           command: check advisories bans licenses sources
 

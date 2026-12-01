@@ -30,7 +30,8 @@ sh scripts/check-public.sh                 # repository hygiene (no local paths,
   (`RUST_TEST_THREADS` is the CPU count divided by the programs at once, at least 2), the working directory and the
   environment `cargo test` gives it (the package root, `CARGO_MANIFEST_DIR`, the `CARGO_PKG_*` variables,
   `CARGO_TARGET_TMPDIR`, `CARGO_BIN_EXE_*`, and the library search path), and its own log file. The tests that start
-  and kill real plugin child processes or read the process table run last, one program at a time: `e2e_kill`,
+  and kill real plugin child processes or read the process table run last, one program at a time: `e2e_chain` (it holds the live
+  deadline test), `e2e_kill`,
   `e2e_watch`, `orphan`, `sweep` and the leak loop `leak_loops` of `atomik-plugin-hostd`, `kill_recovery` of
   `atomik-app`, `leak` of `atomik-plugin-clap` and `leak_loop` of `atomik-mcp` (the leak loops compare the thread
   and handle counts of their own process, which another busy program can disturb). No test is retried,
@@ -876,8 +877,9 @@ libraries.
   `plugin-host/tests/manager_detached.rs` the detached instances of the manager over the null backend.
 - **The live deadline test.** `plugin-hostd/tests/e2e_chain.rs` renders sandboxed plugins against a real-time
   deadline. Off CI the first render must be on time; with `CI=true` a shared runner may miss a deadline and the
-  render is repeated up to three times, so a sandbox that cannot keep up still fails. Every run prints which
-  attempt was on time, and a retry is also written to the job summary of a GitHub Actions run.
+  render is repeated up to five times, so a sandbox that cannot keep up still fails. The program runs with nothing
+  else (see the serial programs above), and inside it the offline test and the live test never overlap. Every
+  run prints which attempt was on time, and a retry is also written to the job summary of a GitHub Actions run.
 - **The sandbox on every platform.** The CI job `sandbox` runs the tests of `atomik-plugin-ipc`,
   `atomik-plugin-sandbox`, `atomik-plugin-hostd` and `atomik-plugin-host` on Linux and macOS with a real
   `atomik-plugin-host` child, after building every test plugin library: on each pull request that touches

@@ -8,6 +8,8 @@ may break APIs and the patch and project formats.
 
 ## [Unreleased]
 
+## [0.5.0-rc.5] - 2026-12-01
+
 ### Added
 - **ARA plugins.** A plugin can now work on the audio of your clips through ARA (Audio Random Access): select audio
   clips, choose Audio > Edit with ARA Plugin (or the same item in the clip's right-click menu) and a

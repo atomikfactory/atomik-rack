@@ -419,6 +419,7 @@ impl SandboxBackend {
             slow_retry: SLOW_RETRY,
             slow_window: SLOW_WINDOW,
             bounce: self.config.bounce,
+            stall: atomik_plugin_host::STALL_THRESHOLD,
         }
     }
 }

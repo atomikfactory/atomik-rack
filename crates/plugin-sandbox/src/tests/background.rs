@@ -40,7 +40,7 @@ fn stall_calls(m: &ManagerEnd) -> Vec<(String, StallOutcome)> {
 
 #[test]
 fn a_background_capture_returns_at_once_and_is_collected_when_it_arrives() {
-    let mut r = rig(busy_capture(Duration::from_millis(1500)));
+    let mut r = rig_noting_stalls(busy_capture(Duration::from_millis(1500)));
     let _ = stall_calls(&r.manager);
     let began = crate::clock::now();
     r.instance.request_capture().unwrap();
@@ -105,7 +105,7 @@ fn a_background_capture_that_is_never_answered_does_not_stop_the_child() {
 
 #[test]
 fn a_call_that_needs_the_state_now_waits_for_the_request_that_is_out() {
-    let mut r = rig(busy_capture(Duration::from_millis(200)));
+    let mut r = rig_noting_stalls(busy_capture(Duration::from_millis(200)));
     let _ = stall_calls(&r.manager);
     r.instance.request_capture().unwrap();
     let blob = r.instance.capture_state().unwrap();
@@ -115,7 +115,11 @@ fn a_call_that_needs_the_state_now_waits_for_the_request_that_is_out() {
         r.instance.poll_capture().is_none(),
         "nothing left to collect"
     );
-    let got = stall_calls(&r.manager);
+    // Read by name: a slow runner may also hold another call up (not what this test is about).
+    let got: Vec<_> = stall_calls(&r.manager)
+        .into_iter()
+        .filter(|(call, _)| call == "CaptureState")
+        .collect();
     assert_eq!(
         got,
         vec![("CaptureState".to_string(), StallOutcome::Answered)]

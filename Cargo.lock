@@ -92,7 +92,7 @@ dependencies = [
  "android-properties",
  "bitflags 2.13.2",
  "cc",
- "jni 0.22.4",
+ "jni",
  "libc",
  "log",
  "ndk",
@@ -207,7 +207,7 @@ dependencies = [
  "objc2-foundation 0.3.2",
  "parking_lot",
  "percent-encoding",
- "windows-sys 0.52.0",
+ "windows-sys 0.61.2",
  "x11rb",
 ]
 
@@ -259,7 +259,7 @@ checksum = "1505bd5d3d116872e7271a6d4e16d81d0c8570876c8de68093a09ac269d8aac0"
 
 [[package]]
 name = "atomik-app"
-version = "0.5.0-rc.4"
+version = "0.5.0-rc.5"
 dependencies = [
  "arboard",
  "atomik-audio-file",
@@ -309,11 +309,11 @@ dependencies = [
 
 [[package]]
 name = "atomik-ara-api"
-version = "0.5.0-rc.4"
+version = "0.5.0-rc.5"
 
 [[package]]
 name = "atomik-audio-file"
-version = "0.5.0-rc.4"
+version = "0.5.0-rc.5"
 dependencies = [
  "atomik-library",
  "atomik-testkit",
@@ -327,7 +327,7 @@ dependencies = [
 
 [[package]]
 name = "atomik-audio-io"
-version = "0.5.0-rc.4"
+version = "0.5.0-rc.5"
 dependencies = [
  "atomik-core",
  "atomik-device-sdk",
@@ -344,7 +344,7 @@ dependencies = [
 
 [[package]]
 name = "atomik-core"
-version = "0.5.0-rc.4"
+version = "0.5.0-rc.5"
 dependencies = [
  "proptest",
  "thiserror 2.0.21",
@@ -352,7 +352,7 @@ dependencies = [
 
 [[package]]
 name = "atomik-device-sdk"
-version = "0.5.0-rc.4"
+version = "0.5.0-rc.5"
 dependencies = [
  "atomik-core",
  "thiserror 2.0.21",
@@ -360,7 +360,7 @@ dependencies = [
 
 [[package]]
 name = "atomik-devices"
-version = "0.5.0-rc.4"
+version = "0.5.0-rc.5"
 dependencies = [
  "atomik-core",
  "atomik-device-sdk",
@@ -372,7 +372,7 @@ dependencies = [
 
 [[package]]
 name = "atomik-download"
-version = "0.5.0-rc.4"
+version = "0.5.0-rc.5"
 dependencies = [
  "sha2",
  "thiserror 2.0.21",
@@ -381,7 +381,7 @@ dependencies = [
 
 [[package]]
 name = "atomik-dsp"
-version = "0.5.0-rc.4"
+version = "0.5.0-rc.5"
 dependencies = [
  "atomik-core",
  "atomik-testkit",
@@ -392,7 +392,7 @@ dependencies = [
 
 [[package]]
 name = "atomik-engine"
-version = "0.5.0-rc.4"
+version = "0.5.0-rc.5"
 dependencies = [
  "atomik-core",
  "atomik-device-sdk",
@@ -406,7 +406,7 @@ dependencies = [
 
 [[package]]
 name = "atomik-library"
-version = "0.5.0-rc.4"
+version = "0.5.0-rc.5"
 dependencies = [
  "proptest",
  "serde",
@@ -416,7 +416,7 @@ dependencies = [
 
 [[package]]
 name = "atomik-mcp"
-version = "0.5.0-rc.4"
+version = "0.5.0-rc.5"
 dependencies = [
  "atomik-app",
  "atomik-audio-file",
@@ -433,7 +433,7 @@ dependencies = [
 
 [[package]]
 name = "atomik-midi-io"
-version = "0.5.0-rc.4"
+version = "0.5.0-rc.5"
 dependencies = [
  "atomik-core",
  "atomik-device-sdk",
@@ -447,7 +447,7 @@ dependencies = [
 
 [[package]]
 name = "atomik-model"
-version = "0.5.0-rc.4"
+version = "0.5.0-rc.5"
 dependencies = [
  "atomik-core",
  "atomik-device-sdk",
@@ -463,7 +463,7 @@ dependencies = [
 
 [[package]]
 name = "atomik-play"
-version = "0.5.0-rc.4"
+version = "0.5.0-rc.5"
 dependencies = [
  "atomik-audio-io",
  "atomik-core",
@@ -479,7 +479,7 @@ dependencies = [
 
 [[package]]
 name = "atomik-plugin-ara"
-version = "0.5.0-rc.4"
+version = "0.5.0-rc.5"
 dependencies = [
  "atomik-ara-api",
  "atomik-core",
@@ -496,7 +496,7 @@ dependencies = [
 
 [[package]]
 name = "atomik-plugin-clap"
-version = "0.5.0-rc.4"
+version = "0.5.0-rc.5"
 dependencies = [
  "atomik-ara-api",
  "atomik-core",
@@ -514,7 +514,7 @@ dependencies = [
 
 [[package]]
 name = "atomik-plugin-host"
-version = "0.5.0-rc.4"
+version = "0.5.0-rc.5"
 dependencies = [
  "atomik-core",
  "atomik-device-sdk",
@@ -532,7 +532,7 @@ dependencies = [
 
 [[package]]
 name = "atomik-plugin-hostd"
-version = "0.5.0-rc.4"
+version = "0.5.0-rc.5"
 dependencies = [
  "atomik-audio-file",
  "atomik-core",
@@ -554,7 +554,7 @@ dependencies = [
 
 [[package]]
 name = "atomik-plugin-ipc"
-version = "0.5.0-rc.4"
+version = "0.5.0-rc.5"
 dependencies = [
  "atomik-core",
  "atomik-device-sdk",
@@ -571,7 +571,7 @@ dependencies = [
 
 [[package]]
 name = "atomik-plugin-sandbox"
-version = "0.5.0-rc.4"
+version = "0.5.0-rc.5"
 dependencies = [
  "atomik-core",
  "atomik-device-sdk",
@@ -585,7 +585,7 @@ dependencies = [
 
 [[package]]
 name = "atomik-plugin-scan"
-version = "0.5.0-rc.4"
+version = "0.5.0-rc.5"
 dependencies = [
  "atomik-device-sdk",
  "atomik-plugin-clap",
@@ -596,7 +596,7 @@ dependencies = [
 
 [[package]]
 name = "atomik-plugin-vst3"
-version = "0.5.0-rc.4"
+version = "0.5.0-rc.5"
 dependencies = [
  "atomik-ara-api",
  "atomik-core",
@@ -613,7 +613,7 @@ dependencies = [
 
 [[package]]
 name = "atomik-render"
-version = "0.5.0-rc.4"
+version = "0.5.0-rc.5"
 dependencies = [
  "atomik-audio-file",
  "atomik-audio-io",
@@ -640,7 +640,7 @@ dependencies = [
 
 [[package]]
 name = "atomik-stems"
-version = "0.5.0-rc.4"
+version = "0.5.0-rc.5"
 dependencies = [
  "proptest",
  "thiserror 2.0.21",
@@ -648,7 +648,7 @@ dependencies = [
 
 [[package]]
 name = "atomik-tab"
-version = "0.5.0-rc.4"
+version = "0.5.0-rc.5"
 dependencies = [
  "atomik-core",
  "flate2",
@@ -660,14 +660,14 @@ dependencies = [
 
 [[package]]
 name = "atomik-test-ara-core"
-version = "0.5.0-rc.4"
+version = "0.5.0-rc.5"
 dependencies = [
  "atomik-ara-api",
 ]
 
 [[package]]
 name = "atomik-test-clap"
-version = "0.5.0-rc.4"
+version = "0.5.0-rc.5"
 dependencies = [
  "atomik-test-clap-shell",
  "atomik-test-plugin-core",
@@ -695,7 +695,7 @@ dependencies = [
 
 [[package]]
 name = "atomik-test-clap-bad"
-version = "0.5.0-rc.4"
+version = "0.5.0-rc.5"
 dependencies = [
  "atomik-test-clap-shell",
  "atomik-test-plugin-core",
@@ -703,7 +703,7 @@ dependencies = [
 
 [[package]]
 name = "atomik-test-clap-crash"
-version = "0.5.0-rc.4"
+version = "0.5.0-rc.5"
 dependencies = [
  "atomik-test-clap-shell",
  "atomik-test-plugin-core",
@@ -711,7 +711,7 @@ dependencies = [
 
 [[package]]
 name = "atomik-test-clap-hang"
-version = "0.5.0-rc.4"
+version = "0.5.0-rc.5"
 dependencies = [
  "atomik-test-clap-shell",
  "atomik-test-plugin-core",
@@ -719,7 +719,7 @@ dependencies = [
 
 [[package]]
 name = "atomik-test-clap-leak"
-version = "0.5.0-rc.4"
+version = "0.5.0-rc.5"
 dependencies = [
  "atomik-test-clap-shell",
  "atomik-test-plugin-core",
@@ -727,7 +727,7 @@ dependencies = [
 
 [[package]]
 name = "atomik-test-clap-mix"
-version = "0.5.0-rc.4"
+version = "0.5.0-rc.5"
 dependencies = [
  "atomik-test-clap-shell",
  "atomik-test-plugin-core",
@@ -735,7 +735,7 @@ dependencies = [
 
 [[package]]
 name = "atomik-test-clap-shell"
-version = "0.5.0-rc.4"
+version = "0.5.0-rc.5"
 dependencies = [
  "atomik-ara-api",
  "atomik-test-plugin-core",
@@ -744,7 +744,7 @@ dependencies = [
 
 [[package]]
 name = "atomik-test-clap-variants"
-version = "0.5.0-rc.4"
+version = "0.5.0-rc.5"
 dependencies = [
  "atomik-test-clap-shell",
  "atomik-test-plugin-core",
@@ -752,11 +752,11 @@ dependencies = [
 
 [[package]]
 name = "atomik-test-plugin-core"
-version = "0.5.0-rc.4"
+version = "0.5.0-rc.5"
 
 [[package]]
 name = "atomik-test-vst3"
-version = "0.5.0-rc.4"
+version = "0.5.0-rc.5"
 dependencies = [
  "atomik-test-plugin-core",
  "atomik-test-vst3-shell",
@@ -764,7 +764,7 @@ dependencies = [
 
 [[package]]
 name = "atomik-test-vst3-ara"
-version = "0.5.0-rc.4"
+version = "0.5.0-rc.5"
 dependencies = [
  "atomik-ara-api",
  "atomik-test-ara-core",
@@ -774,7 +774,7 @@ dependencies = [
 
 [[package]]
 name = "atomik-test-vst3-ara-bad"
-version = "0.5.0-rc.4"
+version = "0.5.0-rc.5"
 dependencies = [
  "atomik-ara-api",
  "atomik-test-ara-core",
@@ -784,7 +784,7 @@ dependencies = [
 
 [[package]]
 name = "atomik-test-vst3-bad"
-version = "0.5.0-rc.4"
+version = "0.5.0-rc.5"
 dependencies = [
  "atomik-test-plugin-core",
  "atomik-test-vst3-shell",
@@ -792,7 +792,7 @@ dependencies = [
 
 [[package]]
 name = "atomik-test-vst3-crash"
-version = "0.5.0-rc.4"
+version = "0.5.0-rc.5"
 dependencies = [
  "atomik-test-plugin-core",
  "atomik-test-vst3-shell",
@@ -800,7 +800,7 @@ dependencies = [
 
 [[package]]
 name = "atomik-test-vst3-hang"
-version = "0.5.0-rc.4"
+version = "0.5.0-rc.5"
 dependencies = [
  "atomik-test-plugin-core",
  "atomik-test-vst3-shell",
@@ -808,7 +808,7 @@ dependencies = [
 
 [[package]]
 name = "atomik-test-vst3-leak"
-version = "0.5.0-rc.4"
+version = "0.5.0-rc.5"
 dependencies = [
  "atomik-test-plugin-core",
  "atomik-test-vst3-shell",
@@ -816,7 +816,7 @@ dependencies = [
 
 [[package]]
 name = "atomik-test-vst3-shell"
-version = "0.5.0-rc.4"
+version = "0.5.0-rc.5"
 dependencies = [
  "atomik-test-plugin-core",
  "vst3",
@@ -824,7 +824,7 @@ dependencies = [
 
 [[package]]
 name = "atomik-test-vst3-variants"
-version = "0.5.0-rc.4"
+version = "0.5.0-rc.5"
 dependencies = [
  "atomik-test-plugin-core",
  "atomik-test-vst3-shell",
@@ -832,7 +832,7 @@ dependencies = [
 
 [[package]]
 name = "atomik-testkit"
-version = "0.5.0-rc.4"
+version = "0.5.0-rc.5"
 dependencies = [
  "atomik-audio-io",
  "atomik-core",
@@ -843,7 +843,7 @@ dependencies = [
 
 [[package]]
 name = "atomik-ui"
-version = "0.5.0-rc.4"
+version = "0.5.0-rc.5"
 dependencies = [
  "atomik-audio-file",
  "atomik-core",
@@ -868,7 +868,7 @@ dependencies = [
 
 [[package]]
 name = "atomik-update"
-version = "0.5.0-rc.4"
+version = "0.5.0-rc.5"
 dependencies = [
  "log",
  "serde_json",
@@ -878,7 +878,7 @@ dependencies = [
 
 [[package]]
 name = "atomik-video"
-version = "0.5.0-rc.4"
+version = "0.5.0-rc.5"
 dependencies = [
  "log",
  "serde_json",
@@ -889,7 +889,7 @@ dependencies = [
 
 [[package]]
 name = "atomik-vision"
-version = "0.5.0-rc.4"
+version = "0.5.0-rc.5"
 dependencies = [
  "atomik-download",
  "clap",
@@ -1162,12 +1162,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "cesu8"
-version = "1.1.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "6d43a04d8753f35258c91f8ec639f792891f748a1edbd759cf1dcea3382ad83c"
-
-[[package]]
 name = "cexpr"
 version = "0.6.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1279,9 +1273,9 @@ dependencies = [
 
 [[package]]
 name = "clap"
-version = "4.6.9"
+version = "4.6.10"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "844c5c0b65be192cb68d570cca1b21a6444431d24e39c084dc0336177015337c"
+checksum = "50066ca966813ca8957ee15361752f19424a8ff620dbe9c8993d9f99d99b04b3"
 dependencies = [
  "clap_builder",
  "clap_derive",
@@ -1295,9 +1289,9 @@ checksum = "a76abbdb2907f6fd97fb6bc0b7be96b77d328f2dd9669d1075cc03369ed22154"
 
 [[package]]
 name = "clap_builder"
-version = "4.6.7"
+version = "4.6.10"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ec0797fb7aeb1406c84efac526901f7ec3ead2124f946b494e72879d4b54704d"
+checksum = "a0ed97c96ef4efb3cc84e09fa388df4463e7cc3224ec38d7b1d9e45749333590"
 dependencies = [
  "anstream",
  "anstyle",
@@ -1583,7 +1577,7 @@ dependencies = [
  "block2 0.6.2",
  "coreaudio-rs",
  "dasp_sample",
- "jni 0.22.4",
+ "jni",
  "js-sys",
  "libc",
  "mach2",
@@ -1860,7 +1854,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "39cab71617ae0d63f51a36d69f866391735b51691dbda63cf6f96d042b63efeb"
 dependencies = [
  "libc",
- "windows-sys 0.52.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -2505,32 +2499,16 @@ dependencies = [
 
 [[package]]
 name = "jni"
-version = "0.21.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "1a87aa2bb7d2af34197c04845522473242e1aa17c12f4935d5856491a7fb8c97"
-dependencies = [
- "cesu8",
- "cfg-if 1.0.5",
- "combine",
- "java-locator",
- "jni-sys 0.3.1",
- "libloading 0.7.4",
- "log",
- "thiserror 1.0.69",
- "walkdir",
- "windows-sys 0.45.0",
-]
-
-[[package]]
-name = "jni"
 version = "0.22.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "5efd9a482cf3a427f00d6b35f14332adc7902ce91efb778580e180ff90fa3498"
 dependencies = [
  "cfg-if 1.0.5",
  "combine",
+ "java-locator",
  "jni-macros",
  "jni-sys 0.4.1",
+ "libloading 0.8.9",
  "log",
  "simd_cesu8",
  "thiserror 2.0.21",
@@ -2553,13 +2531,13 @@ dependencies = [
 
 [[package]]
 name = "jni-min-helper"
-version = "0.3.4"
+version = "0.4.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "913370a00ba1851b0f3369b49d0f3e745da2d20d3f15ecc296a64234ccda45f7"
+checksum = "b183b1cbb7b8e7f0b2a104d6514410d85c53a4a3b5f7224844669f5169bdd8a5"
 dependencies = [
  "android-build",
  "dlopen2",
- "jni 0.21.1",
+ "jni",
  "libc",
  "log",
  "ndk-context",
@@ -2665,16 +2643,6 @@ name = "libc"
 version = "0.2.191"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "65cd87c9a6d60536580b316ad985726104730a5151c99845f2490428ef91240a"
-
-[[package]]
-name = "libloading"
-version = "0.7.4"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b67380fd3b2fbe7527a606e18729d21c6f3951633d0500574c4dc22d2d638b9f"
-dependencies = [
- "cfg-if 1.0.5",
- "winapi",
-]
 
 [[package]]
 name = "libloading"
@@ -2844,14 +2812,14 @@ dependencies = [
 
 [[package]]
 name = "midir"
-version = "0.11.1"
+version = "0.11.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "fea58b9250a667b032ff61fb1bf77aed74873152563f5cd613016dce4c821832"
+checksum = "f1d7867621fb3e33315798ea01fd3bcffbc880635572b268ab43edca2899ad5e"
 dependencies = [
  "alsa",
  "cc",
  "coremidi",
- "jni 0.21.1",
+ "jni",
  "jni-min-helper",
  "js-sys",
  "libc",
@@ -2910,9 +2878,9 @@ dependencies = [
 
 [[package]]
 name = "muda"
-version = "0.21.2"
+version = "0.22.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "4340e89c178916e62879c5c36b7f699019369be413e496178a6983ce91b8bc03"
+checksum = "a775675be5389020a44c56efbdf3bbea8b97f47dfdd325e6c5c5213797a7e0aa"
 dependencies = [
  "crossbeam-channel",
  "dpi",
@@ -4275,7 +4243,7 @@ dependencies = [
  "errno",
  "libc",
  "linux-raw-sys 0.12.1",
- "windows-sys 0.52.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -4787,7 +4755,7 @@ dependencies = [
  "getrandom 0.4.3",
  "once_cell",
  "rustix 1.1.5",
- "windows-sys 0.52.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -4977,9 +4945,9 @@ checksum = "db97caf9d906fbde555dd62fa95ddba9eecfd14cb388e4f491a66d74cd5fb79a"
 
 [[package]]
 name = "tract-core"
-version = "0.23.10"
+version = "0.23.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "5690191b7344a995507bed7523aeea052f907aa1316c0500540eec801e824a1c"
+checksum = "8799a9ad4034395973948b8cffc4c4d1248fc96dd2b408679eaccd15f6d7d944"
 dependencies = [
  "anyhow",
  "anymap3",
@@ -5007,9 +4975,9 @@ dependencies = [
 
 [[package]]
 name = "tract-data"
-version = "0.23.10"
+version = "0.23.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "5feff0e09b8cf92be4932457bda1b2156e348bbaf8311753da7f9b102c4af0b3"
+checksum = "6b04003230c4a1b22e7ad8c185583f8a15331b460d501a64d2480e31fd6939c9"
 dependencies = [
  "anyhow",
  "downcast-rs 2.0.2",
@@ -5033,9 +5001,9 @@ dependencies = [
 
 [[package]]
 name = "tract-linalg"
-version = "0.23.10"
+version = "0.23.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "88d389398bb62713b4dd4fc92c3a36ae1552faf522e17b1ae3f636537893a55c"
+checksum = "5fd17d8527b69a6f2c17ccd027dd84329770099e2cb46746459ee42e42806972"
 dependencies = [
  "byteorder",
  "cc",
@@ -5057,9 +5025,9 @@ dependencies = [
 
 [[package]]
 name = "tract-tflite"
-version = "0.23.10"
+version = "0.23.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "3389fbf9f2839fba23481f13aff40a3361c98c5abf77f448f497f1a4c4345446"
+checksum = "b8cad7e0edffdc4b12f5397f62a655b36763cfe8d25db79b982504b5cf09a57e"
 dependencies = [
  "derive-new",
  "flatbuffers",
@@ -5725,7 +5693,7 @@ version = "0.1.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c2a7b1c03c876122aa43f3020e6c3c3ee5c05081c9a00739faf7503aeba10d22"
 dependencies = [
- "windows-sys 0.52.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -5846,20 +5814,11 @@ dependencies = [
 
 [[package]]
 name = "windows-sys"
-version = "0.45.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "75283be5efb2831d37ea142365f009c02ec203cd29a3ebecbc093d52315b66d0"
-dependencies = [
- "windows-targets 0.42.2",
-]
-
-[[package]]
-name = "windows-sys"
 version = "0.52.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "282be5f36a8ce781fad8c8ae18fa3f9beff57ec1b52cb3de0789201425d9a33d"
 dependencies = [
- "windows-targets 0.52.6",
+ "windows-targets",
 ]
 
 [[package]]
@@ -5873,33 +5832,18 @@ dependencies = [
 
 [[package]]
 name = "windows-targets"
-version = "0.42.2"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "8e5180c00cd44c9b1c88adb3693291f1cd93605ded80c250a75d472756b4d071"
-dependencies = [
- "windows_aarch64_gnullvm 0.42.2",
- "windows_aarch64_msvc 0.42.2",
- "windows_i686_gnu 0.42.2",
- "windows_i686_msvc 0.42.2",
- "windows_x86_64_gnu 0.42.2",
- "windows_x86_64_gnullvm 0.42.2",
- "windows_x86_64_msvc 0.42.2",
-]
-
-[[package]]
-name = "windows-targets"
 version = "0.52.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "9b724f72796e036ab90c1021d4780d4d3d648aca59e491e6b98e725b84e99973"
 dependencies = [
- "windows_aarch64_gnullvm 0.52.6",
- "windows_aarch64_msvc 0.52.6",
- "windows_i686_gnu 0.52.6",
+ "windows_aarch64_gnullvm",
+ "windows_aarch64_msvc",
+ "windows_i686_gnu",
  "windows_i686_gnullvm",
- "windows_i686_msvc 0.52.6",
- "windows_x86_64_gnu 0.52.6",
- "windows_x86_64_gnullvm 0.52.6",
- "windows_x86_64_msvc 0.52.6",
+ "windows_i686_msvc",
+ "windows_x86_64_gnu",
+ "windows_x86_64_gnullvm",
+ "windows_x86_64_msvc",
 ]
 
 [[package]]
@@ -5913,33 +5857,15 @@ dependencies = [
 
 [[package]]
 name = "windows_aarch64_gnullvm"
-version = "0.42.2"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "597a5118570b68bc08d8d59125332c54f1ba9d9adeedeef5b99b02ba2b0698f8"
-
-[[package]]
-name = "windows_aarch64_gnullvm"
 version = "0.52.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "32a4622180e7a0ec044bb555404c800bc9fd9ec262ec147edd5989ccd0c02cd3"
 
 [[package]]
 name = "windows_aarch64_msvc"
-version = "0.42.2"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e08e8864a60f06ef0d0ff4ba04124db8b0fb3be5776a5cd47641e942e58c4d43"
-
-[[package]]
-name = "windows_aarch64_msvc"
 version = "0.52.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "09ec2a7bb152e2252b53fa7803150007879548bc709c039df7627cabbd05d469"
-
-[[package]]
-name = "windows_i686_gnu"
-version = "0.42.2"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c61d927d8da41da96a81f029489353e68739737d3beca43145c8afec9a31a84f"
 
 [[package]]
 name = "windows_i686_gnu"
@@ -5955,21 +5881,9 @@ checksum = "0eee52d38c090b3caa76c563b86c3a4bd71ef1a819287c19d586d7334ae8ed66"
 
 [[package]]
 name = "windows_i686_msvc"
-version = "0.42.2"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "44d840b6ec649f480a41c8d80f9c65108b92d89345dd94027bfe06ac444d1060"
-
-[[package]]
-name = "windows_i686_msvc"
 version = "0.52.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "240948bc05c5e7c6dabba28bf89d89ffce3e303022809e73deaefe4f6ec56c66"
-
-[[package]]
-name = "windows_x86_64_gnu"
-version = "0.42.2"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "8de912b8b8feb55c064867cf047dda097f92d51efad5b491dfb98f6bbb70cb36"
 
 [[package]]
 name = "windows_x86_64_gnu"
@@ -5979,21 +5893,9 @@ checksum = "147a5c80aabfbf0c7d901cb5895d1de30ef2907eb21fbbab29ca94c5b08b1a78"
 
 [[package]]
 name = "windows_x86_64_gnullvm"
-version = "0.42.2"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "26d41b46a36d453748aedef1486d5c7a85db22e56aff34643984ea85514e94a3"
-
-[[package]]
-name = "windows_x86_64_gnullvm"
 version = "0.52.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "24d5b23dc417412679681396f2b49f3de8c1473deb516bd34410872eff51ed0d"
-
-[[package]]
-name = "windows_x86_64_msvc"
-version = "0.42.2"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "9aec5da331524158c6d1a4ac0ab1541149c0b9505fde06423b02f5ef0106b9f0"
 
 [[package]]
 name = "windows_x86_64_msvc"
