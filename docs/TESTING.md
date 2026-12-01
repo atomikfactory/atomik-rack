@@ -759,8 +759,9 @@ libraries.
   `tests/support/ara_host.rs`; `ara-api/tests/clap.rs` pins the two CLAP tables. The host
   core's whole-life case (`plugin-ara/tests/lifecycle.rs`) and its identity and edited renders (`render.rs`) also run over
   the CLAP library (`Rig::open_clap`), `plugin-hostd/tests/e2e_ara.rs` renders in process and in the sandbox for both
-  formats, and the app's graph, live-edit and plugin-list tests run over both. `ara-api/tests/layout.rs` pins the size and offset of every struct of the interface per
-  architecture family. The exact frame position has its own cases: the engine's `time_info.rs` (the song frame
+  formats, and the app's graph, live-edit and plugin-list tests run over both. `ara-api/tests/layout.rs` pins
+  the size and offset of every struct of the interface per architecture family. The exact frame position has
+  its own cases: the engine's `time_info.rs` (the song frame
   through tempo steps and a ramp), `plugin-host/tests/device_io.rs` (the transport the plugin is given), the VST3
   transport case of `plugin-vst3/tests/process.rs` and the codec and layout tests of `plugin-ipc` (protocol 4).
   The host core has its own suites in `crates/plugin-ara`: `tests/planner.rs` (a property test: for arbitrary

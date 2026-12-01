@@ -5380,7 +5380,8 @@ take the app down; Settings > Plugins can switch back to running plugins inside 
   next frame, and the exit waits for it at most five seconds.
   A scan also reads the ARA side of a plugin that has one (`ScannedPlugin::ara`, `AraInfo`: the
   factory's static description, read without starting ARA and without creating a document; the
-  scanner version is 6, so every file is scanned once more: 5 added the VST3 side, 6 the CLAP side). A plugin whose ARA class
+  scanner version is 6, so every file is scanned once more: 5 added the VST3 side, 6 the CLAP side). A plugin whose
+  ARA class
   misbehaves in the scan is listed as a plain plugin and the reason is a line of the scan log
   (`ScannedPlugin::ara_note`, `ScanReport::notes`); a CLAP plugin has an ARA side when the library's ARA factory
   lists it.
@@ -5950,7 +5951,8 @@ time, and the clip plays that buffer in place of its file**, so the engine, the 
 
 ### Known limits
 
-A real plugin has been run only through the test plugin, and no shipping plugin is known to offer ARA over CLAP; the manual checks of the plan (a real plugin, its process
+A real plugin has been run only through the test plugin, and no shipping plugin is known to offer ARA over CLAP;
+the manual checks of the plan (a real plugin, its process
 ended by hand, an uninstall) are in the hand-check kit. Live playback while a render is out of date, plugin-side
 time-stretch, tails, partial archives, edits that travel between songs and reading the plugin's analysis are out of
 this work.

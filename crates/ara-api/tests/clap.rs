@@ -15,6 +15,7 @@ fn the_factory_extension_is_three_pointers() {
     assert_eq!(offset_of!(ClapARAFactory, get_factory_count), 0);
     assert_eq!(offset_of!(ClapARAFactory, get_ara_factory), PTR);
     assert_eq!(offset_of!(ClapARAFactory, get_plugin_id), 2 * PTR);
+    // SAFETY: a function pointer type only; nothing is called.
     assert_eq!(size_of::<Option<unsafe extern "C" fn()>>(), PTR);
     if cfg!(target_pointer_width = "64") {
         assert_eq!(size_of::<ClapARAFactory>(), 24);

@@ -95,11 +95,14 @@ pub mod clap {
     #[allow(non_snake_case)]
     pub struct ClapARAFactory {
         /// How many ARA factories (ARA-capable plugins) there are.
+        // SAFETY: the pointer type only; calling one is the caller's `unsafe` block.
         pub get_factory_count: Option<unsafe extern "C" fn(*const ClapARAFactory) -> u32>,
         /// The `ARAFactory` of the plugin at an index; valid until the entry's `deinit`.
+        // SAFETY: as above.
         pub get_ara_factory:
             Option<unsafe extern "C" fn(*const ClapARAFactory, u32) -> *const ARAFactory>,
         /// The id of the CLAP plugin the factory at an index belongs to; valid until `deinit`.
+        // SAFETY: as above.
         pub get_plugin_id:
             Option<unsafe extern "C" fn(*const ClapARAFactory, u32) -> *const c_char>,
     }
@@ -110,9 +113,11 @@ pub mod clap {
     #[allow(non_snake_case)]
     pub struct ClapARAPlugInExtension {
         /// The `ARAFactory` of the plugin (the argument is the `clap_plugin_t`).
+        // SAFETY: as above.
         pub get_factory: Option<unsafe extern "C" fn(*const c_void) -> *const ARAFactory>,
         /// Binds the instance to a document controller with the roles it is assigned: once in the
         /// life of the instance, before its first activation, state load or editor.
+        // SAFETY: as above.
         pub bind_to_document_controller: Option<
             unsafe extern "C" fn(
                 *const c_void,
