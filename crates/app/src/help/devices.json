@@ -30,6 +30,7 @@
   "atomik.fm-synth": "A four-operator frequency modulation synthesiser. Choose an algorithm, shape each operator and the modulation between them, and play bells, keys and basses.",
   "atomik.gain-tool": "Polarity, mono, dual pan with a pan law, width, gain (trim or VCA fader), balance and mute with an optional long fade, plus peak meters and an optional second stereo input.",
   "atomik.gate": "A stereo gate and downward expander with a sidechain key: it closes on quiet signals to remove noise and bleed.",
+  "atomik.gated-filter": "A three-band filter whose bands are gated: each band has its own envelope follower and gate, driven by the band itself or by a sidechain, a range, attack and release, and a mix of the open and the gated sound.",
   "atomik.gate-processor": "Converts, divides, delays, lengthens and combines gate signals, so that one trigger can drive many things.",
   "atomik.granular": "Plays a sample as a cloud of short grains. Move the position, size, density and pitch to freeze, smear and stretch a sound.",
   "atomik.guitar-amp": "A guitar amplifier with a cabinet, chorus, delay and reverb, and five factory setups.",
