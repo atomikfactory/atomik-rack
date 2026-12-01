@@ -605,16 +605,18 @@ fn a_state_over_the_frame_limit_is_an_error_not_a_dead_child() {
     );
     // A batch the child answers late on a loaded machine holds silence: process until a block
     // carries the plugin's output again, within a bound far above any runner's noise.
+    #[allow(clippy::disallowed_methods)]
+    // Justification: a bound on how long the test waits for the plugin's output.
     let limit = std::time::Instant::now() + Duration::from_secs(5);
     loop {
         device.process();
         if out_l(&device).iter().all(|s| *s == 0.25) {
             break;
         }
-        assert!(
-            std::time::Instant::now() < limit,
-            "the plugin no longer processes audio"
-        );
+        #[allow(clippy::disallowed_methods)]
+        // Justification: as above.
+        let now = std::time::Instant::now();
+        assert!(now < limit, "the plugin no longer processes audio");
     }
     assert!(!sb.manager.is_lost(id));
     drop(device);
