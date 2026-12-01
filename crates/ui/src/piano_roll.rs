@@ -33,6 +33,7 @@ use crate::viewport::{Tool, ViewportState};
 mod expression;
 mod inspector;
 mod nav;
+mod params;
 pub use inspector::{NOTE_INSPECTOR_HEIGHT, NoteField};
 pub use nav::VSCROLL_WIDTH;
 
@@ -46,6 +47,7 @@ use atomik_model::{
     RackDoc, SongCommand, ThinLevel, WorkflowCommand,
 };
 use expression::{ExprDrag, ExprHit, ExprUi};
+use params::{ParamDrag, ParamInfo};
 use std::collections::BTreeSet;
 use vello::kurbo::{Affine, Point, Rect, RoundedRect};
 use vello::peniko::Color;
@@ -332,6 +334,8 @@ enum Drag {
         merge: u64,
         moved: bool,
     },
+    /// A point drag or a freehand draw in a parameter lane of the clip.
+    Param(Box<ParamDrag>),
     /// A drag of a program change or SysEx marker in the message lane.
     Msg {
         /// The clip's data at the press (every step derives from it).
@@ -496,6 +500,8 @@ pub struct PianoRollView {
     ctl_sel: BTreeSet<usize>,
     /// The program change or SysEx message selected in the message lane.
     msg_sel: Option<ml::MsgRef>,
+    /// What the rack says of each parameter lane of the open clip (see `params.rs`).
+    param_info: Vec<ParamInfo>,
     /// The controller points own Select All, Delete, Copy and Cut: set by a press in the lane,
     /// cleared by a press anywhere else.
     ctl_focus: bool,
@@ -777,6 +783,7 @@ impl PianoRollView {
             ctl: LaneEditor::default(),
             ctl_sel: BTreeSet::new(),
             msg_sel: None,
+            param_info: Vec::new(),
             ctl_focus: false,
             ctl_thinning: ThinLevel::Normal.fraction(),
             expr: ExprUi::default(),
@@ -834,6 +841,7 @@ impl PianoRollView {
         self.device = None;
         self.drag = Drag::None;
         self.ctl.messages = false;
+        self.ctl.params = false;
         self.fit_pending = true;
         self.rows_dirty = true;
         self.repaint = true;
@@ -1242,7 +1250,12 @@ impl PianoRollView {
     /// True while the controller points are what Select All, Delete, Copy and Cut act on: the
     /// area is shown, a press in its lane made them the focus and some point is selected.
     pub fn controller_focus(&self) -> bool {
-        self.ctl_shown() && self.ctl_focus && !self.ctl_sel.is_empty()
+        self.ctl_shown() && !self.ctl.params && self.ctl_focus && !self.ctl_sel.is_empty()
+    }
+
+    /// True while the parameter lane's points are what Delete acts on.
+    pub fn param_focus(&self) -> bool {
+        self.ctl_shown() && self.ctl.params && self.ctl_focus && !self.ctl_sel.is_empty()
     }
 
     /// True while the message lane is shown and a program change or SysEx message is selected in
@@ -1621,7 +1634,7 @@ impl PianoRollView {
         self.sync_from(doc, registry, Some(revision));
     }
 
-    fn sync_from(&mut self, doc: &RackDoc, _registry: &Registry, revision: Option<u64>) {
+    fn sync_from(&mut self, doc: &RackDoc, registry: &Registry, revision: Option<u64>) {
         if let Some(device) = self.track.clone() {
             self.sync_track(doc, &device, revision);
             return;
@@ -1698,6 +1711,7 @@ impl PianoRollView {
             }
             self.repaint = true;
         }
+        self.refresh_param_info(doc, registry);
         self.restore = None;
         self.stepping = false;
         self.seen = self.selection.items().clone();
@@ -2192,7 +2206,14 @@ impl PianoRollView {
                 {
                     return Hit::CtlFold;
                 }
-                return match cl::chip_at(self.ctl.messages, self.axis.x0, a.y0, pos.x, pos.y) {
+                return match cl::chip_at(
+                    self.ctl.messages,
+                    self.ctl.params,
+                    self.axis.x0,
+                    a.y0,
+                    pos.x,
+                    pos.y,
+                ) {
                     Some((chip, part)) => Hit::CtlChip(chip, part),
                     None => Hit::None,
                 };
@@ -2298,6 +2319,15 @@ impl PianoRollView {
                         "Thin the selected points, or the whole lane: drops points the line through                          their neighbours reproduces"
                     }
                     Chip::Messages => "Show the clip's program changes and SysEx messages",
+                    Chip::Params => {
+                        "Show the clip's parameter lanes: a knob's moves that play with the clip"
+                    }
+                    Chip::Lane => {
+                        "The parameter lane shown: the arrows step through the clip's lanes"
+                    }
+                    Chip::AddLane => {
+                        "Add a lane for the control touched last, at its current value"
+                    }
                     Chip::Back => "Back to the controller lanes",
                     Chip::Program => "Program of the selected program change: the arrows step it",
                     Chip::BankMsb => "Bank select MSB (CC 0) sent before the program change",
@@ -2312,6 +2342,7 @@ impl PianoRollView {
                     Chip::Curve => "roll.ctl_curve",
                     Chip::Thin => "roll.ctl_thin",
                     Chip::Messages | Chip::Back => "roll.ctl_messages",
+                    Chip::Params | Chip::Lane | Chip::AddLane => "roll.ctl_params",
                     Chip::Program | Chip::BankMsb | Chip::BankLsb => "roll.ctl_program",
                     Chip::AddSysex | Chip::ClearMessages => "roll.ctl_sysex",
                 }))
@@ -2685,6 +2716,11 @@ impl PianoRollView {
             Hit::CtlFold if primary => self.set_controllers_folded(!self.ctl.folded),
             // A press on the strip edits its curve; it neither selects nor draws notes.
             Hit::Expr(h) => self.expr_down(h, pos, button, modifiers, clicks, out),
+            Hit::CtlChip(chip @ (Chip::Lane | Chip::AddLane | Chip::Thin), part)
+                if primary && self.ctl.params =>
+            {
+                self.param_chip(chip, part, out);
+            }
             Hit::CtlChip(Chip::Thin, _) if primary => {
                 if let Some(action) = self.thin_controllers(self.ctl_thinning) {
                     out.extend(action);
@@ -2705,6 +2741,7 @@ impl PianoRollView {
                 self.msg_sel = None;
             }
             Hit::CtlBody if self.ctl.messages => self.msg_down(pos, button, modifiers, tool, out),
+            Hit::CtlBody if self.ctl.params => self.param_down(pos, button, modifiers, tool, out),
             Hit::CtlBody => self.ctl_down(pos, button, modifiers, tool, out),
             Hit::Top(Some(TopItem::ScaleDetect)) if primary => self.detect_scale(out),
             Hit::Top(Some(TopItem::ScaleSnap)) if primary => self.snap_scale = !self.snap_scale,
@@ -3445,6 +3482,7 @@ impl PianoRollView {
         };
         match chip {
             Chip::Program | Chip::BankMsb | Chip::BankLsb => ml::chip_text(chip, selected),
+            Chip::Lane => self.param_chip_text(),
             _ => cl::chip_label(chip, &self.ctl),
         }
     }
@@ -3488,6 +3526,10 @@ impl PianoRollView {
         }
         if matches!(self.drag, Drag::CtlBand { .. }) {
             self.ctl_band_move(pos);
+            return;
+        }
+        if matches!(self.drag, Drag::Param(_)) {
+            self.param_move(pos, modifiers, out);
             return;
         }
         if matches!(self.drag, Drag::Expr(_)) {
@@ -3557,6 +3599,7 @@ impl PianoRollView {
         match &mut self.drag {
             Drag::None
             | Drag::Ctl { .. }
+            | Drag::Param(_)
             | Drag::CtlBand { .. }
             | Drag::Expr(_)
             | Drag::Msg { .. }
@@ -3865,7 +3908,8 @@ impl PianoRollView {
             Drag::Ctl { moved: true, .. } | Drag::Msg { moved: true, .. } => {
                 out.push(UiAction::EndMerge)
             }
-            Drag::Ctl { .. } | Drag::Msg { .. } => {}
+            Drag::Param(d) if d.moved => out.push(UiAction::EndMerge),
+            Drag::Ctl { .. } | Drag::Msg { .. } | Drag::Param(_) => {}
             Drag::Expr(d) => self.expr_up(d, out),
         }
     }
@@ -3993,6 +4037,7 @@ impl PianoRollView {
                 self.ctl_focus = false;
                 CommandOutcome::Handled(self.midi_command(next, None).into_iter().collect())
             }
+            "edit.delete" if self.param_focus() => CommandOutcome::Handled(self.param_delete()),
             "edit.delete" if self.controller_focus() => {
                 let kind = self.ctl.kind;
                 let lanes = self
@@ -4847,6 +4892,7 @@ impl PianoRollView {
                 out.extend(self.ctl_command(original, Some(merge)));
                 out.push(UiAction::EndMerge);
             }
+            Drag::Param(d) => self.param_cancel(*d, out),
             Drag::Expr(d) => self.expr_cancel(d, out),
             _ => {}
         }
@@ -5306,7 +5352,7 @@ impl PianoRollView {
             .weight(700)
             .spacing(1.0),
         );
-        for chip in cl::chips(self.ctl.messages) {
+        for chip in cl::chips(self.ctl.messages, self.ctl.params) {
             let r = cl::chip_rect(self.axis.x0, area.y0, chip);
             let active = self.ctl.is_active(chip);
             let hovered = matches!(self.hover, Hit::CtlChip(h, _) if h == chip);
@@ -5331,7 +5377,12 @@ impl PianoRollView {
                     .clip
                     .as_ref()
                     .is_some_and(|c| c.midi.has_messages() || !c.midi.expression.is_empty()),
-                Chip::Curve | Chip::Thin | Chip::Back | Chip::AddSysex => false,
+                Chip::Params => self
+                    .clip
+                    .as_ref()
+                    .is_some_and(|c| !c.param_lanes.is_empty()),
+                Chip::Lane => self.param_lane_shown().is_some(),
+                Chip::Curve | Chip::Thin | Chip::Back | Chip::AddSysex | Chip::AddLane => false,
             };
             sp::lcd(
                 c,
@@ -5355,7 +5406,7 @@ impl PianoRollView {
                 colour,
                 Align::Center,
             );
-            if has_data && !active && !self.ctl.messages {
+            if has_data && !active && !self.ctl.messages && !self.ctl.params {
                 sp::rect(
                     c,
                     Rect::new(r.x1 - 6.0, r.y0 + 2.0, r.x1 - 3.0, r.y0 + 5.0),
@@ -5387,6 +5438,10 @@ impl PianoRollView {
         }
         if self.ctl.messages {
             self.paint_messages(c, area, body);
+            return;
+        }
+        if self.ctl.params {
+            self.paint_params(c, body);
             return;
         }
         // The side panel: the lane's name and its value range.

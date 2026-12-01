@@ -366,6 +366,8 @@ pub const PRACTICE_SPEED_ARGS: &[&str] = &[
 ];
 /// The values of `practice.count_in`: bars of count-in before a plain playback.
 pub const PRACTICE_COUNT_IN_ARGS: &[&str] = &["off", "1", "2"];
+/// The values of `transport.clip_param_mode`: how parameter moves are written into the clips.
+pub const CLIP_PARAM_MODE_ARGS: &[&str] = &["overwrite", "touch", "latch"];
 /// The values of `view.fretboard_labels`: what the dots of the fretboard say.
 pub const FRETBOARD_LABELS_ARGS: &[&str] = &["notes", "frets", "intervals"];
 /// The values of the `practice.trainer_*` commands: a value of the speed trainer up or down.
@@ -3610,6 +3612,21 @@ const COMMANDS: &[CommandDef] = &[
         G::Transport,
         C::Global,
     ),
+    cmd(
+        "transport.clip_param_mode",
+        "Clip Parameter Recording Mode",
+        G::Transport,
+        C::Global,
+    )
+    .arg(CLIP_PARAM_MODE_ARGS)
+    .menu(),
+    cmd(
+        "transport.clip_param_recording",
+        "Record Parameters into Clips",
+        G::Transport,
+        C::Global,
+    )
+    .menu(),
     cmd(
         "transport.detect_key",
         "Detect Song Key",

@@ -71,7 +71,13 @@ pub enum Chip {
     Thin,
     /// Show the clip's program changes and SysEx messages in place of a controller lane.
     Messages,
-    /// Back from the messages to the controller lanes.
+    /// Show the clip's parameter lanes in place of a controller lane.
+    Params,
+    /// The parameter lane being edited (the arrows step through the clip's lanes).
+    Lane,
+    /// Add a lane for the control touched last, holding its current value at the clip start.
+    AddLane,
+    /// Back from the messages or the parameter lanes to the controller lanes.
     Back,
     /// The program of the selected program change (arrows step it).
     Program,
@@ -114,6 +120,10 @@ pub struct LaneEditor {
     pub curve: Curve,
     /// The area shows the clip's program changes and SysEx messages, not a controller lane.
     pub messages: bool,
+    /// The area shows the clip's parameter lanes, not a controller lane.
+    pub params: bool,
+    /// The parameter lane shown (an index into the clip's lanes).
+    pub param: usize,
 }
 
 impl Default for LaneEditor {
@@ -126,6 +136,8 @@ impl Default for LaneEditor {
             poly: 60,
             curve: Curve::Linear,
             messages: false,
+            params: false,
+            param: 0,
         }
     }
 }
@@ -164,14 +176,20 @@ impl LaneEditor {
                 };
             }
             Chip::Messages => self.messages = true,
-            Chip::Back => self.messages = false,
+            Chip::Params => self.params = true,
+            Chip::Back => {
+                self.messages = false;
+                self.params = false;
+            }
             // An action, not a state: the roll sends the command.
             Chip::Thin
             | Chip::Program
             | Chip::BankMsb
             | Chip::BankLsb
             | Chip::AddSysex
-            | Chip::ClearMessages => {}
+            | Chip::ClearMessages
+            | Chip::Lane
+            | Chip::AddLane => {}
         }
     }
 
@@ -183,13 +201,16 @@ impl LaneEditor {
             Chip::Poly => matches!(self.kind, ControllerKind::PolyPressure(_)),
             Chip::Curve => self.curve == Curve::Step,
             Chip::Messages => self.messages,
+            Chip::Params => self.params,
             Chip::Thin
             | Chip::Back
             | Chip::Program
             | Chip::BankMsb
             | Chip::BankLsb
             | Chip::AddSysex
-            | Chip::ClearMessages => false,
+            | Chip::ClearMessages
+            | Chip::Lane
+            | Chip::AddLane => false,
         }
     }
 
@@ -235,6 +256,9 @@ pub fn chip_label(chip: Chip, ed: &LaneEditor) -> String {
         },
         Chip::Thin => "THIN".to_owned(),
         Chip::Messages => "MSG".to_owned(),
+        Chip::Params => "PARAM".to_owned(),
+        Chip::Lane => "< LANE >".to_owned(),
+        Chip::AddLane => "+ LANE".to_owned(),
         Chip::Back => "< CTRL".to_owned(),
         Chip::Program => "< PRG >".to_owned(),
         Chip::BankMsb => "< MSB >".to_owned(),
@@ -256,7 +280,16 @@ pub fn kind_name(kind: ControllerKind) -> String {
 
 /// The chips of the header row, left to right: the controller lanes' or, with `messages`, the
 /// program change and SysEx messages'.
-pub fn chips(messages: bool) -> Vec<Chip> {
+pub fn chips(messages: bool, params: bool) -> Vec<Chip> {
+    if params {
+        return vec![
+            Chip::Back,
+            Chip::Lane,
+            Chip::AddLane,
+            Chip::Curve,
+            Chip::Thin,
+        ];
+    }
     if messages {
         return vec![
             Chip::Back,
@@ -275,6 +308,7 @@ pub fn chips(messages: bool) -> Vec<Chip> {
             Chip::Curve,
             Chip::Thin,
             Chip::Messages,
+            Chip::Params,
         ])
         .collect()
 }
@@ -283,7 +317,7 @@ pub fn chips(messages: bool) -> Vec<Chip> {
 fn is_stepper(chip: Chip) -> bool {
     matches!(
         chip,
-        Chip::Cc | Chip::Poly | Chip::Program | Chip::BankMsb | Chip::BankLsb
+        Chip::Cc | Chip::Poly | Chip::Program | Chip::BankMsb | Chip::BankLsb | Chip::Lane
     )
 }
 
@@ -296,6 +330,9 @@ pub fn chip_rect(x0: f64, y0: f64, chip: Chip) -> Rect {
         Chip::Curve => (PRESETS.len() as f64 * 56.0 + 170.0, 46.0),
         Chip::Thin => (PRESETS.len() as f64 * 56.0 + 222.0, 46.0),
         Chip::Messages => (PRESETS.len() as f64 * 56.0 + 274.0, 46.0),
+        Chip::Params => (PRESETS.len() as f64 * 56.0 + 326.0, 52.0),
+        Chip::Lane => (62.0, 220.0),
+        Chip::AddLane => (288.0, 56.0),
         Chip::Back => (0.0, 56.0),
         Chip::Program => (62.0, 80.0),
         Chip::BankMsb => (148.0, 80.0),
@@ -323,8 +360,15 @@ pub fn part_at(rect: Rect, x: f64) -> Part {
 }
 
 /// The chip at `(x, y)` of a header row (see [`chip_rect`]), with the part of a stepper.
-pub fn chip_at(messages: bool, x0: f64, y0: f64, x: f64, y: f64) -> Option<(Chip, Part)> {
-    chips(messages).into_iter().find_map(|chip| {
+pub fn chip_at(
+    messages: bool,
+    params: bool,
+    x0: f64,
+    y0: f64,
+    x: f64,
+    y: f64,
+) -> Option<(Chip, Part)> {
+    chips(messages, params).into_iter().find_map(|chip| {
         let r = chip_rect(x0, y0, chip);
         (x >= r.x0 && x < r.x1 && y >= r.y0 && y < r.y1).then(|| {
             let part = if is_stepper(chip) {
@@ -692,9 +736,16 @@ mod tests {
 
     #[test]
     fn chips_do_not_overlap_and_are_found_by_position() {
-        for messages in [false, true] {
-            let all = chips(messages);
-            assert_eq!(all.len(), if messages { 6 } else { 12 });
+        for (messages, params) in [(false, false), (true, false), (false, true)] {
+            let all = chips(messages, params);
+            assert_eq!(
+                all.len(),
+                match (messages, params) {
+                    (true, _) => 6,
+                    (_, true) => 5,
+                    _ => 13,
+                }
+            );
             for (i, a) in all.iter().enumerate() {
                 let ra = chip_rect(100.0, 500.0, *a);
                 for b in &all[i + 1..] {
@@ -702,7 +753,7 @@ mod tests {
                     assert!(ra.x1 <= rb.x0 || rb.x1 <= ra.x0, "{a:?} overlaps {b:?}");
                 }
                 let c = ra.center();
-                let (chip, _) = chip_at(messages, 100.0, 500.0, c.x, c.y).expect("found");
+                let (chip, _) = chip_at(messages, params, 100.0, 500.0, c.x, c.y).expect("found");
                 assert_eq!(chip, *a);
             }
         }
@@ -710,10 +761,11 @@ mod tests {
         assert_eq!(part_at(cc, cc.x0 + 3.0), Part::Down);
         assert_eq!(part_at(cc, cc.center().x), Part::Body);
         assert_eq!(part_at(cc, cc.x1 - 3.0), Part::Up);
-        assert!(chip_at(false, 0.0, 0.0, 5000.0, 10.0).is_none());
+        assert!(chip_at(false, false, 0.0, 0.0, 5000.0, 10.0).is_none());
         // The message steppers have arrows too, the other message chips do not.
         let (_, part) = chip_at(
             true,
+            false,
             0.0,
             0.0,
             chip_rect(0.0, 0.0, Chip::Program).x0 + 3.0,
@@ -723,7 +775,9 @@ mod tests {
         assert_eq!(part, Part::Down);
         let add = chip_rect(0.0, 0.0, Chip::AddSysex);
         assert_eq!(
-            chip_at(true, 0.0, 0.0, add.x0 + 3.0, 10.0).unwrap().1,
+            chip_at(true, false, 0.0, 0.0, add.x0 + 3.0, 10.0)
+                .unwrap()
+                .1,
             Part::Body
         );
     }
