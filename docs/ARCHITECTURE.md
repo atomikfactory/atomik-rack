@@ -35,7 +35,7 @@ The picture shows the main arrows only; the table below is exact.
 | Crate | Path | Workspace dependencies | `unsafe` allowed in | What it is |
 |---|---|---|---|---|
 | `atomik-core` | [crates/core](../crates/core) | none | none | Batch constants, time (`SampleRate`, `Tempo`, ticks, `PPQ` = 15 360, `TimeInfo` with the transport position `tick` and `song_frame`, `ticks_per_frame`, `loop_wrap`, `time_signature`), the tempo map (steps and linear ramps) and the meter map (`tempo_map.rs`, `meter_map.rs`), params, note events, the scales and chords of `theory.rs` (allocation-free, shared by the note editors and the note players), the published end of the audio callback's plugin budget (`callback_deadline.rs`) |
-| `atomik-device-sdk` | [crates/device-sdk](../crates/device-sdk) | core | none | `DeviceDescriptor`, the `Device` trait (with stages and `swap_samples`), `ProcessContext`, `Registry` (with `register_with_samples`), `SampleMap` and `Zone` with `reverse` (`samples.rs`), `PlayerData` (step sequencer patterns, `player.rs`), `Device::swap_player_data`, `Registry::register_with_player_data`, `ScopeTap` and `Device::scope_tap` (the ring of recent frames a metering device hands to the UI, with its live and observed flags, `scope.rs`) |
+| `atomik-device-sdk` | [crates/device-sdk](../crates/device-sdk) | core | none | `DeviceDescriptor`, the `Device` trait (with stages and `swap_samples`), `ProcessContext`, `Registry` (with `register_with_samples`), `SampleMap` and `Zone` with `reverse` (`samples.rs`), `PlayerData` (step sequencer patterns, `player.rs`), `Device::swap_player_data`, `Registry::register_with_player_data`, `ScopeTap` and `Device::scope_tap` (the ring of recent frames a metering device hands to the UI, with its live and observed flags, `scope.rs`), `Device::reserver` / `Device::install_spare` and `Spare` (memory a device asks for later, made off the audio thread, `reserve.rs`) |
 | `atomik-dsp` | [crates/dsp](../crates/dsp) | core | none | Oscillators, the FM synth's routings and bandwidth limiter (`fm.rs`), the band-limited factory wavetables (`wavetable.rs`: twelve generated tables and a 32-wave additive bank, mip levels by FFT truncation), filters, the 24 dB ladder with an anti-aliased drive (`ladder.rs`), envelopes, delay line, dynamics, EQ, fader and pan laws, the Hermite sample reader and the loop and reverse playhead (`sample_read.rs`), the granular sampler's windows, grain pool, clock and anti-aliased read (`grain.rs`), offline onset detection (`onset.rs`), the streaming note tracker of the practice grader (`listen.rs`: onsets, pitch, chroma), the integer hash `rng::hash64` for position-derived randomness, the seeded requantiser with TPDF dither of an audio export (`dither`), the analyser display (`spectrum`: windowed FFT, one-third-octave bands, peak hold) and the stereo statistics (`stereo_meter`: correlation, balance, width) and the plucked string (`pluck`: a waveguide with a Lagrange-tuned loop, the pick and the instrument bodies) |
 | `atomik-devices` | [crates/devices](../crates/devices) | core, device-sdk, dsp | none | `poly-synth` (and the `mono-bass` and `dual-layer` built on its voice), the `organ`, `plucked` (plucked strings), `wavetable-synth`, `fm-synth`, `sampler`, `granular`, `drum-machine`, `loop-slicer`, `line-mixer`, `stereo-delay`, the `echo`, the six effects, the `guitar-amp`, `step-sequencer`, `arpeggiator`, `channel`, `master`, `audio-track`, the `spectrum` and `phase-meter` analysers (see [DEVICES.md](DEVICES.md)) |
 | `atomik-engine` | [crates/engine](../crates/engine) | core, device-sdk, dsp | none | Graph and topology, compile, the real-time `Engine`, the non-RT `EngineHandle`, workers, the song player, console features, audio playback, streaming, the record tap, sample-map swaps (`ControlOp::Samples`), pattern-data swaps (`ControlOp::PlayerData`), the musical position of each batch (`BatchTime`), the scope taps of metering devices (in `Meters`), the reference voice (`reference.rs`, after the master chain) |
@@ -4788,6 +4788,19 @@ first device that plays shared sample data. The path from a dropped file to a so
   device's maps leave with the device through the same retire path. Hot edits can carry samples
   (`HotEdit::Samples`); offline and patch builds call `Graph::set_device_samples` before `compile`,
   which drops the returned map on the non-RT thread.
+- **Memory asked for later.** A device allocates only in `prepare`, so memory that depends on what the
+  user does is asked for through a `Reserver` (`Device::reserver`, read when the device is inserted and
+  kept in the handle's mirror). Before a param change or a sample map that needs more
+  (`EngineHandle::set_param`, `HotEdit::Param`, `set_device_samples`, an automation lane of a submitted
+  song), the handle asks the reserver, which allocates a `Spare` on that thread; the spare is queued as
+  `ControlOp::Spare` ahead of the change (the change then also goes through the control queue, so the
+  two apply in order at one boundary), `Device::install_spare` swaps it in by exchanging contents, and
+  what it replaces comes back as `Retired::Spare` and is dropped by `collect_garbage`. A device still in
+  the handle's hands (`insert_device`, `Graph::compile`, `Graph::set_device_samples`) takes the spare
+  directly (`apply_param`, `reserve_samples`), so a bounce has all of it before the first block. A value
+  that reaches a device without its spare is clamped to the memory it has. The channel strips' latency
+  lines (100 ms at the start) and the convolution reverb's convolvers use it; wrappers forward both
+  methods.
 - **Model** ([model/src/zones.rs](../crates/model/src/zones.rs)). `RackDevice::zones` is a list of
   `ZoneDoc` (the SDK `Zone` with a pool asset id instead of a buffer index; empty and not serialised
   for every other device). `Command::SetZones { device, zones, merge: Option<u64> }` replaces the
@@ -8684,6 +8697,10 @@ Tests (the counting allocator is described in [TESTING.md](TESTING.md#allocation
 - The preview voice: [preview_alloc.rs](../crates/engine/tests/preview_alloc.rs) renders under the
   counting allocator across start, a switch with both slots busy, underrun, finish, stop and
   retirement, with the streams created, fed and dropped on the handle side only.
+- [strip_reserve.rs](../crates/engine/tests/strip_reserve.rs) and
+  [convolver_reserve.rs](../crates/engine/tests/convolver_reserve.rs) render under the guard through
+  every way a longer latency line or impulse can arrive and check the longer memory is installed
+  ahead of the change and the old one freed by `collect_garbage`.
 - `swap_samples_never_allocates` and the sampler leg of
   `process_is_allocation_free_for_every_registered_device`;
   [sample_swap.rs](../crates/engine/tests/sample_swap.rs) checks that a replaced or removed map is

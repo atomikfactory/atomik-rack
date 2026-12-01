@@ -19,7 +19,12 @@
 //!   fade.
 //! * **Level.** The IR is normalised to unit energy (the louder channel), so white noise keeps
 //!   its power through a mix of 1 and `output` 0 dB; swapping IRs does not change the level.
-//! * **Loading.** Everything is allocated in `prepare`. [`Device::swap_samples`] only stores the
+//! * **Loading.** Everything is allocated off the audio thread, sized for the impulse the device
+//!   holds when it is prepared (one partition with none). A longer impulse gets larger
+//!   convolvers from the control side first ([`Device::reserver`], [`Device::install_spare`]:
+//!   the input history, the loaded impulse and a build in progress move over, so the output is
+//!   the same as with convolvers made for 5 s); a map that reaches the device without them is cut
+//!   to what the device holds. [`Device::swap_samples`] only stores the
 //!   map and returns the old one for the caller to drop off the audio thread; the partitions
 //!   are transformed a few per batch (a few hundred milliseconds for the longest IR). The first
 //!   IR of a freshly prepared device is exact from the first sample; a later IR is built in the
@@ -34,7 +39,7 @@ use crate::bypass::{Bypassable, bypass_param};
 use atomik_core::{BATCH, ParamDescriptor, ParamId, Taper, Unit};
 use atomik_device_sdk::{
     Device, DeviceDescriptor, DeviceFactory, DeviceKind, Direction, PrepareInfo, ProcessContext,
-    SampleMapRef, SocketDescriptor, SocketId, SocketKind,
+    Reserver, SampleMapRef, SocketDescriptor, SocketId, SocketKind, Spare,
 };
 use atomik_dsp::{BlockSmoother, Convolver, DelayLine, Ramp, exp2_det, flush_denormal};
 
@@ -194,9 +199,11 @@ const NC: usize = 6;
 /// The impulse response of a map: channel `ch` of the first zone's frames (a mono IR serves
 /// both channels), empty without a map or zone.
 fn ir_of(map: &Option<SampleMapRef>, ch: usize) -> &[f32] {
-    let Some(map) = map else {
-        return &[];
-    };
+    map.as_ref().map_or(&[], |map| ir_in(map, ch))
+}
+
+/// [`ir_of`] for a map that is there.
+fn ir_in(map: &SampleMapRef, ch: usize) -> &[f32] {
     let Some(zone) = map.zones().first() else {
         return &[];
     };
@@ -206,6 +213,44 @@ fn ir_of(map: &Option<SampleMapRef>, ch: usize) -> &[f32] {
     let end = (zone.end as usize).min(chan.len());
     let start = (zone.start as usize).min(end);
     &chan[start..end]
+}
+
+/// The impulse length a convolver must hold for `map`: the longer of its two channels, cut at
+/// the longest impulse the device takes (`cap` samples).
+fn ir_need(map: Option<&SampleMapRef>, cap: usize) -> usize {
+    map.map_or(0, |map| ir_in(map, 0).len().max(ir_in(map, 1).len()))
+        .min(cap)
+}
+
+/// The longest impulse in samples at `sample_rate`.
+fn max_ir_frames(sample_rate: f32) -> usize {
+    (MAX_IR_SECONDS * sample_rate).ceil() as usize
+}
+
+/// A pair of convolvers (one per channel) a [`IrReserver`] made for a longer impulse.
+struct ConvolverPair([Convolver; 2]);
+
+/// Makes the convolvers an impulse needs when it is longer than the ones the device holds
+/// (control side, see [`atomik_device_sdk::Reserver`]).
+struct IrReserver {
+    /// Longest impulse in samples at the device's sample rate.
+    cap: usize,
+    /// Longest impulse the device's convolvers hold, or the last pair asked for.
+    granted: usize,
+}
+
+impl Reserver for IrReserver {
+    fn for_samples(&mut self, map: Option<&SampleMapRef>) -> Option<Spare> {
+        let need = ir_need(map, self.cap);
+        if Convolver::max_ir_for(need) <= self.granted {
+            return None;
+        }
+        self.granted = Convolver::max_ir_for(need);
+        Some(Spare::new(ConvolverPair([
+            Convolver::new(need),
+            Convolver::new(need),
+        ])))
+    }
 }
 
 /// The factor that gives an impulse response unit energy (the louder channel), 1 for silence.
@@ -318,11 +363,31 @@ impl Device for ConvolutionReverb {
         &DESCRIPTOR
     }
 
+    fn reserver(&self) -> Option<Box<dyn Reserver>> {
+        Some(Box::new(IrReserver {
+            cap: max_ir_frames(self.sample_rate),
+            granted: self.conv[0].max_ir(),
+        }))
+    }
+
+    fn install_spare(&mut self, mut spare: Spare) -> Option<Spare> {
+        if let Some(ConvolverPair([left, right])) = spare.get_mut::<ConvolverPair>()
+            && self.conv[0].grow_with(left)
+        {
+            // The pair swapped places with the device's: the old, smaller one goes back to be
+            // dropped off the audio thread.
+            self.conv[1].grow_with(right);
+        }
+        Some(spare)
+    }
+
     fn prepare(&mut self, info: &PrepareInfo) {
         let sr = info.sample_rate.hz() as f32;
         self.sample_rate = sr;
-        let max_ir = (MAX_IR_SECONDS * sr).ceil() as usize;
-        self.conv = [Convolver::new(max_ir), Convolver::new(max_ir)];
+        // Sized for the impulse the device holds (none: one partition); a longer one gets
+        // convolvers from the control side (`install_spare`).
+        let need = ir_need(self.map.as_ref(), max_ir_frames(sr));
+        self.conv = [Convolver::new(need), Convolver::new(need)];
         let pre = (MAX_PREDELAY_MS * 0.001 * sr).ceil() as usize + 4;
         self.pre = [DelayLine::new(pre), DelayLine::new(pre)];
         for (i, c) in self.ctl.iter_mut().enumerate() {
