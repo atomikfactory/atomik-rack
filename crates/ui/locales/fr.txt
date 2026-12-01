@@ -6312,3 +6312,21 @@ This clip is edited by an ARA plugin. The plugin reads the clip's audio and its 
 ARA plugin state => État du plugin ARA
 The chip says what is wrong: OUT OF DATE (the clip plays an earlier render), MISSING (the plugin is not installed or is turned off), FAILED or CRASHED (Reload ARA Plugin starts it again) or NOT RESPONDING. The clip keeps playing its saved render. => La pastille dit ce qui ne va pas : PÉRIMÉ (le clip joue un rendu précédent), MANQUANT (le plugin n'est pas installé ou est désactivé), ÉCHEC ou PLANTÉ (Recharger le plugin ARA le relance) ou NE RÉPOND PLUS. Le clip continue de jouer son rendu enregistré.
 A plugin that edits audio with ARA can ask Atomik to start, stop and move the playhead and to set the loop, as its own transport buttons do. Turn this off to keep the transport yours. => Un plugin qui édite l'audio avec ARA peut demander à Atomik de lancer, d'arrêter, de déplacer la tête de lecture et de régler la boucle, comme le font ses propres boutons de transport. Désactivez-le pour garder le transport à vous.
+
+# Browser index, All Locations, hidden devices, MIDI previews, drop placement
+All Locations => Tous les emplacements
+Nothing indexed yet: bookmark a folder and it is indexed in the background => Rien d'indexé pour l'instant : mettez un dossier en signet, il est indexé en arrière-plan
+Hide Device => Masquer l'appareil
+Show Device => Afficher l'appareil
+Show Hidden Devices => Afficher les appareils masqués
+Drop placement => Placement au dépôt
+Where audio files dropped into the arrangement start: at the drop position, at the playhead, or at the start of the song. => Où commencent les fichiers audio déposés dans l'arrangement : à la position de dépôt, à la tête de lecture ou au début du morceau.
+At the drop position => À la position de dépôt
+At the playhead => À la tête de lecture
+At the start of the song => Au début du morceau
+cannot reach {places}: the files indexed there stay listed => impossible d'atteindre {places} : les fichiers indexés ici restent listés
+the browser index is full: some files are not listed => l'index du navigateur est plein : certains fichiers ne sont pas listés
+the device palette file cannot be used ({reason}); hiding devices will not be saved => le fichier de la palette d'appareils est inutilisable ({reason}) ; les appareils masqués ne seront pas enregistrés
+the device palette file cannot be read ({reason}); hiding devices will not be saved => le fichier de la palette d'appareils est illisible ({reason}) ; les appareils masqués ne seront pas enregistrés
+the device palette was not saved: {reason} => la palette d'appareils n'a pas été enregistrée : {reason}
+Stop the song to preview a MIDI file: it plays with the transport => Arrêtez le morceau pour écouter un fichier MIDI : il joue avec le transport

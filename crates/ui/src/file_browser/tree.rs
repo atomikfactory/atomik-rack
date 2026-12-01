@@ -31,6 +31,8 @@ pub(super) enum Key {
     Library(LibrarySection),
     /// One section of the factory library.
     Factory(LibrarySection),
+    /// The All Locations entry (the browser index).
+    AllLocations,
     /// The Favourites entry.
     Favorites,
     /// One named favourite list.
@@ -54,6 +56,7 @@ impl Key {
         match self {
             Key::Library(section) => Some(Place::Library(*section)),
             Key::Factory(section) => Some(Place::Factory(*section)),
+            Key::AllLocations => Some(Place::AllLocations),
             Key::Favorites => Some(Place::Favorites),
             Key::List(name) => Some(Place::List(name.clone())),
             Key::Tag(t) => Some(Place::Tag(t.clone())),
@@ -139,15 +142,26 @@ fn push_folder(
 /// Flattens the tree into its visible items.
 pub(super) fn build(src: &Source<'_>) -> Vec<Item> {
     let places = src.places;
-    let mut out = vec![Item {
-        key: Key::Heading(Heading::Library),
-        depth: 0,
-        label: "Library".into(),
-        count: None,
-        expandable: false,
-        expanded: false,
-        loading: false,
-    }];
+    let mut out = vec![
+        Item {
+            key: Key::AllLocations,
+            depth: 0,
+            label: "All Locations".into(),
+            count: None,
+            expandable: false,
+            expanded: false,
+            loading: false,
+        },
+        Item {
+            key: Key::Heading(Heading::Library),
+            depth: 0,
+            label: "Library".into(),
+            count: None,
+            expandable: false,
+            expanded: false,
+            loading: false,
+        },
+    ];
     for section in LibrarySection::ALL {
         out.push(Item {
             key: Key::Library(section),
@@ -282,6 +296,7 @@ mod tests {
         assert_eq!(
             labels,
             [
+                "All Locations",
                 "Library",
                 "Devices",
                 "Patches",
@@ -299,17 +314,18 @@ mod tests {
                 "me"
             ]
         );
-        assert_eq!(items[6].count, Some(3));
-        assert_eq!(items[8].count, Some(4));
-        assert!(items[8].depth == 1 && items[11].depth == 0);
-        assert!(matches!(items[11].key, Key::Folder { bookmark: true, .. }));
+        assert_eq!(items[7].count, Some(3));
+        assert_eq!(items[9].count, Some(4));
+        assert!(items[9].depth == 1 && items[12].depth == 0);
+        assert!(matches!(items[12].key, Key::Folder { bookmark: true, .. }));
     }
 
     #[test]
     fn the_library_block_comes_first_with_its_sections_in_order() {
         let items = flat(&places(), &BTreeMap::new(), &BTreeSet::new(), true);
-        assert_eq!(items[0].key, Key::Heading(Heading::Library));
-        let sections: Vec<&Key> = items[1..6].iter().map(|i| &i.key).collect();
+        assert_eq!(items[0].key, Key::AllLocations);
+        assert_eq!(items[1].key, Key::Heading(Heading::Library));
+        let sections: Vec<&Key> = items[2..7].iter().map(|i| &i.key).collect();
         let expected: Vec<Key> = LibrarySection::ALL.into_iter().map(Key::Library).collect();
         assert_eq!(sections, expected.iter().collect::<Vec<_>>());
     }
@@ -318,7 +334,7 @@ mod tests {
     fn closed_tags_hide_their_children() {
         let items = flat(&places(), &BTreeMap::new(), &BTreeSet::new(), false);
         assert!(!items.iter().any(|i| matches!(i.key, Key::Tag(_))));
-        assert!(!items[7].expanded && items[7].expandable);
+        assert!(!items[8].expanded && items[8].expandable);
     }
 
     #[test]
@@ -329,9 +345,9 @@ mod tests {
             &BTreeSet::new(),
             true,
         );
-        // The library block, Favourites and Tags stay.
-        assert_eq!(items.len(), 8);
-        assert!(!items[7].expandable);
+        // All Locations, the library block, Favourites and Tags stay.
+        assert_eq!(items.len(), 9);
+        assert!(!items[8].expandable);
     }
 
     #[test]
@@ -388,8 +404,9 @@ mod tests {
         let items = flat(&p, &BTreeMap::new(), &BTreeSet::new(), false);
         let labels: Vec<&str> = items.iter().map(|i| i.label.as_str()).collect();
         assert_eq!(
-            labels[..10],
+            labels[..11],
             [
+                "All Locations",
                 "Library",
                 "Devices",
                 "Patches",
@@ -402,9 +419,9 @@ mod tests {
                 "Favourites"
             ]
         );
-        assert!(!items[6].key.selectable());
+        assert!(!items[7].key.selectable());
         assert_eq!(
-            items[7].key.place(),
+            items[8].key.place(),
             Some(Place::Factory(LibrarySection::Patches))
         );
     }

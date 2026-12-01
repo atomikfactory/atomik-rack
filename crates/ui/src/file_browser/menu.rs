@@ -61,6 +61,10 @@ pub(super) enum Act {
     RenameList(String),
     /// Delete a favourite list.
     DeleteList(String),
+    /// Hide (`true`) or show again (`false`) the device rows of the targets.
+    HideDevices(bool),
+    /// List the hidden devices as well (`true`) or not.
+    ShowHiddenDevices(bool),
 }
 
 /// One row of a menu.

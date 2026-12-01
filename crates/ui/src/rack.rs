@@ -3096,6 +3096,23 @@ impl RackView {
         self.browser.visible && self.browser.focused
     }
 
+    /// The device browser's state (what it lists, what is hidden).
+    pub fn browser(&self) -> &Browser {
+        &self.browser
+    }
+
+    /// Tells the device browser which devices (built-in type ids and plugin ids) the user hid
+    /// from the palette, and whether the hidden ones are listed anyway.
+    pub fn set_palette_hidden(&mut self, hidden: std::collections::BTreeSet<String>, show: bool) {
+        if self.browser.hidden != hidden || self.browser.show_hidden != show {
+            self.browser.hidden = hidden;
+            self.browser.show_hidden = show;
+            self.browser.scroll = 0.0;
+            self.browser.highlighted = 0;
+            self.repaint = true;
+        }
+    }
+
     /// Shows or hides the device browser (showing it focuses its search field). Either way it
     /// is the normal browser afterwards, not the create mode.
     pub fn set_browser_visible(&mut self, visible: bool) {
