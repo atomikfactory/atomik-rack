@@ -727,12 +727,17 @@ fn insert_send_return_routing() {
 
 /// Position of the impulse fed at sample 0 on `out_l`.
 fn impulse_position(h: &mut DeviceHarness) -> usize {
+    impulse_position_within(h, 80)
+}
+
+/// [`impulse_position`] looking at `batches` batches.
+fn impulse_position_within(h: &mut DeviceHarness, batches: usize) -> usize {
     h.device_mut().reset();
     let y = run_signal(
         h,
         &["in_l"],
         |n| if n == 0 { 1.0 } else { 0.0 },
-        80,
+        batches,
         &["out_l"],
     );
     y[0].iter().position(|v| v.abs() > 0.5).unwrap()
@@ -745,7 +750,7 @@ fn latency_adjust_positive_delays_without_reporting() {
     assert_eq!(h.device().latency_frames(), 0);
     assert_eq!(impulse_position(&mut h), 0);
     for d in [100i32, 1, 4_800] {
-        h.set_param("latency.adjust", d as f32);
+        h.set_param_reserving("latency.adjust", d as f32);
         assert_eq!(h.device().latency_frames(), 0, "+{d}: not reported");
         assert_eq!(impulse_position(&mut h), d as usize, "+{d}: really delayed");
     }
@@ -756,7 +761,7 @@ fn latency_adjust_reaches_ten_seconds_and_clamps_there() {
     let mut h = channel();
     h.set_param("pan", -1.0);
     for d in [4_801u32, 20_000, MAX_LATENCY_ADJUST] {
-        h.set_param("latency.adjust", d as f32);
+        h.set_param_reserving("latency.adjust", d as f32);
         h.device_mut().reset();
         let batches = d as usize / BATCH + 4;
         let y = run_signal(
@@ -773,7 +778,7 @@ fn latency_adjust_reaches_ten_seconds_and_clamps_there() {
             "+{d}: really delayed"
         );
     }
-    h.set_param("latency.adjust", 1e9);
+    h.set_param_reserving("latency.adjust", 1e9);
     h.device_mut().reset();
     let y = run_signal(
         &mut h,
@@ -2574,4 +2579,92 @@ fn a_strip_holds_no_scope_ring_until_a_panel_looks_at_it() {
         (4 * BATCH, 4 * BATCH as u64)
     );
     assert!(l.iter().any(|v| *v != 0.0));
+}
+
+/// The `latency.adjust` param id of the strip.
+fn latency_id() -> ParamId {
+    ParamId(P_LATENCY as u32)
+}
+
+#[test]
+fn a_strip_without_its_longer_lines_clamps_the_delay_to_the_lines_it_has() {
+    let mut h = channel();
+    h.set_param("pan", -1.0);
+    // Reaches the device without the reserver's memory: the lines start at 100 ms.
+    h.set_param("latency.adjust", 20_000.0);
+    assert_eq!(
+        impulse_position_within(&mut h, 120),
+        LATENCY_LINE_START,
+        "clamped"
+    );
+    // A value that fits is exact.
+    h.set_param("latency.adjust", 4_000.0);
+    assert_eq!(impulse_position(&mut h), 4_000);
+}
+
+#[test]
+fn the_reserver_hands_over_longer_lines_without_allocation_and_the_delay_is_exact() {
+    let mut h = channel();
+    h.set_param("pan", -1.0);
+    let mut reserver = h.device().reserver().expect("a strip has a reserver");
+    // Nothing for what the strip holds, for a negative adjust, nor for other params.
+    assert!(
+        reserver
+            .for_param(latency_id(), LATENCY_LINE_START as f32)
+            .is_none()
+    );
+    assert!(reserver.for_param(latency_id(), -9_000.0).is_none());
+    assert!(reserver.for_param(latency_id(), f32::NAN).is_none());
+    assert!(reserver.for_param(ParamId(0), 9_000.0).is_none());
+    // The memory is made here, off the audio thread; installing it never allocates.
+    let spare = reserver
+        .for_param(latency_id(), 20_000.0)
+        .expect("longer lines");
+    // Asked once: the same or a shorter value asks for nothing more.
+    assert!(reserver.for_param(latency_id(), 20_000.0).is_none());
+    assert!(reserver.for_param(latency_id(), 100.0).is_none());
+    let mut old = assert_no_alloc(|| h.device_mut().install_spare(spare)).expect("the old lines");
+    // What comes back is the pair the strip gave up, to be dropped off the audio thread.
+    let lines = old.get_mut::<LatencyLines>().unwrap();
+    assert_eq!(lines.left.max_delay(), LATENCY_LINE_START);
+    assert_eq!(lines.right.max_delay(), LATENCY_LINE_START);
+    assert_no_alloc(|| h.device_mut().set_param(latency_id(), 20_000.0));
+    assert_eq!(impulse_position_within(&mut h, 330), 20_000);
+    // A pair that is not longer is handed back untouched.
+    let mut again = Spare::new(LatencyLines {
+        left: DelayLine::new(6_000),
+        right: DelayLine::new(6_000),
+    });
+    assert!(again.get_mut::<LatencyLines>().is_some());
+    let back = assert_no_alloc(|| h.device_mut().install_spare(again)).unwrap();
+    drop(back);
+    assert_eq!(impulse_position_within(&mut h, 330), 20_000);
+    // The strip's own reserver knows what it holds now.
+    let mut fresh = h.device().reserver().unwrap();
+    assert!(fresh.for_param(latency_id(), 20_000.0).is_none());
+    assert!(fresh.for_param(latency_id(), 20_001.0).is_some());
+}
+
+#[test]
+fn the_longest_adjust_is_reserved_at_its_maximum_and_no_more() {
+    let h = channel();
+    let mut reserver = h.device().reserver().unwrap();
+    assert!(reserver.for_param(latency_id(), 1e9).is_some());
+    assert!(
+        reserver
+            .for_param(latency_id(), MAX_LATENCY_ADJUST as f32)
+            .is_none()
+    );
+}
+
+#[test]
+fn a_longer_line_starts_silent_so_the_strip_cannot_replay_old_history() {
+    let mut h = channel();
+    h.set_param("pan", -1.0);
+    dc(&mut h, "in_l", 0.5);
+    h.render(40, &["out_l"]);
+    h.set_param_reserving("latency.adjust", 10_000.0);
+    // Without a reset: the line that grew holds nothing from before.
+    let y = h.render(20, &["out_l"]);
+    assert!(y[0].iter().all(|v| *v == 0.0));
 }

@@ -124,7 +124,10 @@
 //!   +[`MAX_LATENCY_ADJUST`] samples, default 0:
 //!   * **positive `N`:** the channel really delays its signal by `N` samples (at the start of
 //!     stage 1, so `out_*` and the sends carry it, the insert send and `gr_cv_out` do not) and
-//!     does **not** report it, so it lands `N` samples *later* than the other channels;
+//!     does **not** report it, so it lands `N` samples *later* than the other channels. The
+//!     lines start at 100 ms; a longer adjust gets longer ones from the control side before the
+//!     adjust is applied ([`Device::reserver`], [`Device::install_spare`]; a longer line starts
+//!     silent), and a strip that never received them clamps the delay to the line it has;
 //!   * **negative `N`:** no delay; [`Device::latency_frames`] reports `|N|` (phantom latency),
 //!     so the engine's PDC delays every other channel instead and this one lands `|N|` samples
 //!     *earlier*. The engine clips automatic + adjust at 0.
@@ -185,7 +188,7 @@ use atomik_core::{
 };
 use atomik_device_sdk::{
     Device, DeviceDescriptor, DeviceFactory, DeviceKind, Direction, PrepareInfo, ProcessContext,
-    ScopeTap, SocketDescriptor, SocketId, SocketKind,
+    Reserver, ScopeTap, SocketDescriptor, SocketId, SocketKind, Spare,
 };
 use atomik_dsp::strip_eq::e_mode_q;
 use atomik_dsp::{
@@ -198,9 +201,40 @@ use std::sync::Arc;
 pub const SENDS: usize = 8;
 /// Longest `latency.adjust` delay in samples (10 s at 48 kHz).
 pub const MAX_LATENCY_ADJUST: u32 = 480_000;
-/// Delay in samples a strip's `latency.adjust` line holds from the start (100 ms at 48 kHz);
-/// asking for more puts the reserve to use (the line then starts silent).
+/// Delay in samples a strip's `latency.adjust` lines hold from the start (100 ms at 48 kHz);
+/// a longer adjust needs lines made by the control side ([`LatencyReserver`]).
 const LATENCY_LINE_START: usize = 4_800;
+
+/// The two latency lines a [`LatencyReserver`] made, on their way to a strip.
+struct LatencyLines {
+    left: DelayLine,
+    right: DelayLine,
+}
+
+/// Makes the latency lines a strip needs for a `latency.adjust` longer than it holds (control
+/// side, see [`atomik_device_sdk::Reserver`]).
+struct LatencyReserver {
+    /// Longest delay the strip holds, or the last pair asked for, in samples.
+    granted: usize,
+}
+
+impl Reserver for LatencyReserver {
+    fn for_param(&mut self, id: ParamId, plain: f32) -> Option<Spare> {
+        if id.0 as usize != P_LATENCY || !plain.is_finite() {
+            return None;
+        }
+        let want = plain.round().clamp(0.0, MAX_LATENCY_ADJUST as f32) as usize;
+        if want <= self.granted {
+            return None;
+        }
+        self.granted = want;
+        Some(Spare::new(LatencyLines {
+            left: DelayLine::new(want),
+            right: DelayLine::new(want),
+        }))
+    }
+}
+
 /// Ramp time of every smoothed gain.
 pub const SMOOTH_MS: f32 = 5.0;
 /// Longest `comp.lookahead` in milliseconds.
@@ -1065,8 +1099,8 @@ impl Channel {
             sample_rate: sr,
             latency: 0,
             phantom_latency: 0,
-            delay_l: DelayLine::with_reserve(LATENCY_LINE_START, MAX_LATENCY_ADJUST as usize),
-            delay_r: DelayLine::with_reserve(LATENCY_LINE_START, MAX_LATENCY_ADJUST as usize),
+            delay_l: DelayLine::new(LATENCY_LINE_START),
+            delay_r: DelayLine::new(LATENCY_LINE_START),
             input: sm,
             input_r: sm,
             look: 0,
@@ -1278,13 +1312,8 @@ impl Channel {
                 // Positive: a real delay, not reported. Negative: no delay, reported as
                 // phantom latency so the engine's PDC delays every other channel instead.
                 self.latency = n.max(0.0) as u32;
-                let ring = self.delay_l.ring_len();
-                self.delay_l.grow(self.latency as usize);
-                self.delay_r.grow(self.latency as usize);
-                if self.delay_l.ring_len() != ring {
-                    // A line that grows is cleared.
-                    self.delay_quiet = usize::MAX;
-                }
+                // The lines are as long as the memory the reserver made (see `install_spare`);
+                // a delay beyond them is clamped to their length until a longer pair arrives.
                 self.phantom_latency = (-n).max(0.0) as u32;
             }
             // Routing switches, key and insert bypass are read in `process`.
@@ -1825,14 +1854,33 @@ impl Device for Channel {
         self.descriptor
     }
 
+    fn reserver(&self) -> Option<Box<dyn Reserver>> {
+        Some(Box::new(LatencyReserver {
+            granted: self.delay_l.max_delay(),
+        }))
+    }
+
+    fn install_spare(&mut self, mut spare: Spare) -> Option<Spare> {
+        if let Some(lines) = spare.get_mut::<LatencyLines>()
+            && lines.left.max_delay() > self.delay_l.max_delay()
+        {
+            // The pair swaps places with the strip's lines, so the box is reused and the old
+            // lines go back to be dropped off the audio thread. A line that grows starts silent.
+            std::mem::swap(&mut self.delay_l, &mut lines.left);
+            std::mem::swap(&mut self.delay_r, &mut lines.right);
+            self.delay_quiet = usize::MAX;
+        }
+        Some(spare)
+    }
+
     fn prepare(&mut self, info: &PrepareInfo) {
         let sr = info.sample_rate.hz() as f32;
         self.sample_rate = sr;
         if self.tap.is_none() {
             self.tap = Some(Arc::new(ScopeTap::on_demand()));
         }
-        self.delay_l = DelayLine::with_reserve(LATENCY_LINE_START, MAX_LATENCY_ADJUST as usize);
-        self.delay_r = DelayLine::with_reserve(LATENCY_LINE_START, MAX_LATENCY_ADJUST as usize);
+        self.delay_l = DelayLine::new(LATENCY_LINE_START);
+        self.delay_r = DelayLine::new(LATENCY_LINE_START);
         self.look_l = DelayLine::new(look_line_len(sr));
         self.look_r = DelayLine::new(look_line_len(sr));
         for s in self.smoothers_mut() {
