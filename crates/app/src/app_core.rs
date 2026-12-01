@@ -20,7 +20,7 @@ use atomik_model::console::{
 use atomik_model::{
     ClipContent, ClipId, Command, DeviceKey, Document, ExpandedDevice, ExpandedRack, INTERFACE_KEY,
     ModelError, RackDevice, RackDoc, SocketRef, SongCommand, SyncOp, WorkflowCommand, empty_doc,
-    load_project_with_warnings, new_project_doc, register_stand_ins, save_patch,
+    new_project_doc, register_stand_ins, save_patch,
 };
 use atomik_render::project::song_input_live_ara;
 use atomik_ui::kurbo::Point;
@@ -1874,9 +1874,20 @@ impl<S: EngineSink> AppCore<S> {
     /// file had that the document does not (see [`atomik_model::load_project_with_warnings`]) is
     /// logged and counted in a toast.
     pub fn open_str(&mut self, json: &str, path: Option<PathBuf>) -> Result<(), AppError> {
+        self.open_str_in(json, path, &[])
+    }
+
+    /// [`AppCore::open_str`] that also looks for the plugin state files of the text in the bundle
+    /// folders `more` (the folder of a recovery snapshot).
+    pub(super) fn open_str_in(
+        &mut self,
+        json: &str,
+        path: Option<PathBuf>,
+        more: &[PathBuf],
+    ) -> Result<(), AppError> {
         let mut clock = StageClock::start();
         let mut stages = Stages::new();
-        let (doc, warnings) = load_project_with_warnings(json, &self.registry)?;
+        let (doc, warnings) = self.load_project_text(json, path.as_deref(), more)?;
         clock.lap(&mut stages, "parse");
         // The plugins of the file that are not installed get stand-ins built from its layouts.
         register_stand_ins(&doc, &mut self.registry)?;
@@ -4801,6 +4812,9 @@ mod split_sub;
 mod surgeon;
 #[path = "app_core_wavetable.rs"]
 mod wavetable_edit;
+
+#[path = "app_core_state_files.rs"]
+pub(crate) mod state_files;
 
 #[path = "app_core_versions.rs"]
 mod versions;

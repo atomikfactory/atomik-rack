@@ -379,6 +379,17 @@ rewrites one.
   `sh scripts/format-corpus.sh 42 42` after the example project is saved at the new version, then
   regenerate the two summary goldens above.
 
+Plugin states kept as files of the bundle (format 48) have their own tests. The model's
+[plugin_state_files.rs](../crates/model/tests/plugin_state_files.rs) covers the text, the loader's source and the
+refusals; [state_files.rs](../crates/audio-file/tests/state_files.rs) and the archive tests cover the folder, the hash
+names and the hostile entry names; `state_stream` (plugin-ipc) covers a state of one frame, one byte over and empty;
+the child tests of [protocol.rs](../crates/plugin-hostd/tests/protocol.rs) refuse a malformed stream without ending
+the child, and [e2e_lifecycle.rs](../crates/plugin-hostd/tests/e2e_lifecycle.rs) sends a state of 112 MiB both ways
+through a real child (the null plugin makes a state of `ATOMIK_NULL_STATE_BYTES` bytes). The app test
+`a_state_of_over_a_hundred_megabytes_round_trips_through_save_reopen_and_restore` runs capture, save, reopen and
+restore in process. The limit tests use a machine of 512 MiB (a project's states may take 128 MiB there) because the
+cap of the model, 2 GiB, is too large to build in a test.
+
 ## Pixel goldens and view properties
 
 The display-list goldens fix what a view draws; the pixel goldens fix what the CPU rasteriser makes of it.

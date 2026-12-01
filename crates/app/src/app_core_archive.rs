@@ -137,7 +137,7 @@ impl<S: EngineSink> AppCore<S> {
         self.plugins_capture_for_save();
         let mut saved = self.doc().clone();
         saved.prune_unreferenced_assets();
-        let text = match atomik_model::save_project_checked(&saved) {
+        let (text, state_files) = match atomik_model::save_project_checked_collecting(&saved) {
             Ok(t) => t,
             Err(e) => return self.archive_refused(format!("The project cannot be archived: {e}")),
         };
@@ -153,9 +153,16 @@ impl<S: EngineSink> AppCore<S> {
         let (blobs, lost) =
             self.archive_blobs(&bundle.map_or_else(Vec::new, |b| vec![b.root().to_path_buf()]));
         missing += lost;
+        let (states, loose) = Self::archive_states(
+            &bundle.map_or_else(Vec::new, |b| vec![b.root().to_path_buf()]),
+            state_files,
+        );
         let mut paths: Vec<PathBuf> = audio.iter().map(|(_, p)| p.clone()).collect();
         paths.extend(blobs.iter().map(|(_, p)| p.clone()));
-        let total = archive_work(text.len() as u64, &paths);
+        paths.extend(states.iter().map(|(_, p)| p.clone()));
+        // A state that is not in a bundle yet is written first, then read twice like the rest.
+        let total = archive_work(text.len() as u64, &paths)
+            + 2 * loose.iter().map(|f| f.name.bytes).sum::<u64>();
         let file = display_name(&dest);
         let job = Job::Pack {
             dest,
@@ -163,8 +170,32 @@ impl<S: EngineSink> AppCore<S> {
             project: text.into_bytes(),
             audio,
             blobs,
+            states,
+            loose,
         };
         self.spawn_archive(job, What::Export, file, missing, total)
+    }
+
+    /// The plugin states too large for the project text that an archive holds: as `(hash, file)`
+    /// the ones the first of the bundle folders `roots` that has each gives, and the ones no
+    /// folder has (a project not saved since the state was captured), which the worker writes.
+    pub(super) fn archive_states(
+        roots: &[PathBuf],
+        files: Vec<atomik_model::StateFile>,
+    ) -> (Vec<(String, PathBuf)>, Vec<atomik_model::StateFile>) {
+        let mut have = Vec::new();
+        let mut loose = Vec::new();
+        for f in files {
+            let found = roots
+                .iter()
+                .map(|r| r.join("PluginState").join(format!("{}.state", f.name.hash)))
+                .find(|p| std::fs::metadata(p).is_ok_and(|m| m.len() == f.name.bytes));
+            match found {
+                Some(path) => have.push((f.name.hash, path)),
+                None => loose.push(f),
+            }
+        }
+        (have, loose)
     }
 
     /// The plugin archives of the ARA edits the project and its history hold, as `(hash, file)`

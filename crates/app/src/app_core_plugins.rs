@@ -2437,16 +2437,21 @@ impl<S: EngineSink> AppCore<S> {
     ) -> bool {
         // A state over a cap is not offered to the document (it would refuse it at every
         // capture): the device is marked and keeps the last state that fitted.
-        if let Some(r) = self.doc().state_refusal(key, blob.0.len() as u64) {
-            self.state_refused(
-                key,
-                TooLarge {
-                    bytes: r.bytes,
-                    limit: r.limit,
-                    project: r.project,
-                    frame: false,
-                },
-            );
+        // The model's caps first, then what this machine's memory gives the plugin states of a
+        // project together.
+        let len = blob.0.len() as u64;
+        let refused = self
+            .doc()
+            .state_refusal(key, len)
+            .map(|r| TooLarge {
+                bytes: r.bytes,
+                limit: r.limit,
+                project: r.project,
+                frame: false,
+            })
+            .or_else(|| self.state_budget_refusal(key, len));
+        if let Some(t) = refused {
+            self.state_refused(key, t);
             return false;
         }
         if self.plugins.too_large.remove(key).is_some() {
@@ -4324,7 +4329,8 @@ impl<S: EngineSink> AppCore<S> {
         // The audio the snapshot was taken with: the bundle it noted is copied into the new
         // session's own bundle, like a template's (the snapshot never owns a bundle itself).
         self.audio.adopt_from = RecoveryDir::bundle_of(path);
-        let opened = self.open_str(&text, None);
+        let folder: Vec<PathBuf> = path.parent().map(Path::to_path_buf).into_iter().collect();
+        let opened = self.open_str_in(&text, None, &folder);
         // `audio_opened` takes it; an open that failed before that must not leave it behind.
         self.audio.adopt_from = None;
         opened?;

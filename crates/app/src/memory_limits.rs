@@ -4,7 +4,7 @@
 //! gets the limits that were always there.
 
 use atomik_audio_file::{DEFAULT_MAX_SAMPLES, ImportLimits};
-use atomik_model::MAX_UNDO_BYTES;
+use atomik_model::{MAX_PLUGIN_STATE_BYTES, MAX_PROJECT_PLUGIN_STATE_BYTES, MAX_UNDO_BYTES};
 
 const GIB: u64 = 1 << 30;
 
@@ -61,6 +61,21 @@ pub fn audio_budget_for(total: Option<u64>) -> Option<u64> {
     total.map(|t| (nominal(t) / 4).max(MIN_AUDIO_BUDGET))
 }
 
+/// The least the plugin states of a project may take, however small the machine: what the
+/// project total was before states became files.
+const MIN_STATE_BUDGET: u64 = 128 << 20;
+
+/// What the plugin states of a project may hold in memory together on a machine with `total`
+/// bytes of physical memory: an eighth of the [`nominal`] size, between 128 MiB and the model's
+/// ceiling ([`MAX_PROJECT_PLUGIN_STATE_BYTES`]). An unknown size gives the most one plugin may
+/// keep, so a project of one large sampler still opens.
+pub fn plugin_state_budget_for(total: Option<u64>) -> u64 {
+    match total {
+        Some(t) => (nominal(t) / 8).clamp(MIN_STATE_BUDGET, MAX_PROJECT_PLUGIN_STATE_BYTES),
+        None => MAX_PLUGIN_STATE_BYTES,
+    }
+}
+
 /// A size for a message: binary units, one decimal ("3.2 GB", "640 MB").
 pub fn size_text(bytes: u64) -> String {
     if bytes >= GIB {
@@ -93,6 +108,24 @@ mod tests {
         assert_eq!(audio_budget_for(Some(64 * GIB)), Some(16 * GIB));
         // A machine sold with 16 GB reports a little less and still counts as one.
         assert_eq!(audio_budget_for(Some(16 * GIB - 1)), Some(4 * GIB));
+    }
+
+    #[test]
+    fn the_plugin_state_budget_is_an_eighth_of_the_memory_between_the_old_total_and_the_cap() {
+        assert_eq!(plugin_state_budget_for(None), MAX_PLUGIN_STATE_BYTES);
+        assert_eq!(plugin_state_budget_for(Some(GIB)), 128 << 20);
+        assert_eq!(
+            plugin_state_budget_for(Some(512 << 20)),
+            128 << 20,
+            "a small machine counts as a GiB"
+        );
+        assert_eq!(plugin_state_budget_for(Some(8 * GIB)), GIB);
+        assert_eq!(plugin_state_budget_for(Some(16 * GIB)), 2 * GIB);
+        assert_eq!(plugin_state_budget_for(Some(16 * GIB - 1)), 2 * GIB);
+        assert_eq!(
+            plugin_state_budget_for(Some(256 * GIB)),
+            MAX_PROJECT_PLUGIN_STATE_BYTES
+        );
     }
 
     #[test]

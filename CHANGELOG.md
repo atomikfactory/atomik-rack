@@ -17,6 +17,14 @@ may break APIs and the patch and project formats.
 - **CLAP plugins use about 10 MiB less memory each.** The buffer that carries a block's events to a CLAP plugin
   reserved about sixteen times what its worst case needs; it now reserves that (about 0.5 MiB) and still never
   allocates while playing.
+- **Large plugin states are saved.** A plugin that keeps a lot in its state (a sampler with its samples inside) is no
+  longer limited to 16 MiB: a state above 1 MiB is saved as a file of the project's own folder
+  (`PluginState/`, project format 48) and can be up to 2 GiB per plugin, as far as the memory of the computer allows.
+  The state travels to and from a plugin in its own process in pieces, so a state of hundreds of megabytes is
+  captured, saved, reopened and restored like a small one; Save As, Collect Files, Export Project Archive, Share, Save
+  as Template and the crash recovery snapshots carry the files, and an undo step shares the state it replaced instead
+  of copying it. The "too large to save" notice now appears only above that limit. A project that uses such a state
+  cannot be opened by a version before this one (it says which version it needs); every other project opens as before.
 
 ## [0.5.0-rc.5] - 2026-12-01
 

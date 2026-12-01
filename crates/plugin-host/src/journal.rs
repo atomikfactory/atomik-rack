@@ -216,6 +216,11 @@ impl RecoveryDir {
             .join(format!("{stem}-{sequence:020}{RECOVERY_SUFFIX}"))
     }
 
+    /// The snapshot files of the folder, oldest first.
+    pub fn snapshot_paths(&self) -> Vec<PathBuf> {
+        self.snapshots().into_iter().map(|(_, p)| p).collect()
+    }
+
     fn snapshots(&self) -> Vec<(u64, PathBuf)> {
         let Ok(read) = std::fs::read_dir(&self.dir) else {
             return Vec::new();

@@ -274,7 +274,7 @@ pub(super) struct Saved {
 impl Job {
     /// Writes the project and tidies the bundle. Returns the bundle the project now lives in.
     pub(super) fn run(self) -> Result<Saved, AppError> {
-        let text = atomik_model::save_project_checked(&self.snapshot)?;
+        let (text, states) = atomik_model::save_project_checked_collecting(&self.snapshot)?;
         let mut report = CollectReport::default();
         let mut dest = match &self.plan {
             BundlePlan::None => None,
@@ -282,6 +282,21 @@ impl Job {
             BundlePlan::Copy { to } => Some(Bundle::create(to).map_err(|e| io_error(to, e))?),
             BundlePlan::Create(root) => Some(Bundle::create(root).map_err(|e| io_error(root, e))?),
         };
+        // The plugin states too large for the text are files of the bundle, written before the
+        // text that names them: a save that ends here leaves files nothing names, never a project
+        // that names a file that is not there.
+        if !states.is_empty() {
+            let Some(bundle) = &dest else {
+                return Err(io_error(
+                    &self.file,
+                    atomik_audio_file::AudioFileError::InvalidData(
+                        "a plugin state needs the project's bundle folder".to_owned(),
+                    ),
+                ));
+            };
+            crate::app_core::state_files::write_state_files(bundle, &states)
+                .map_err(|e| io_error(bundle.root(), e))?;
+        }
         if let Some(bundle) = &dest
             && (self.collect || matches!(self.plan, BundlePlan::Copy { .. }))
         {
@@ -326,15 +341,21 @@ impl Job {
             && !bundle.shared_with_other_projects(&self.file)
         {
             let mut wanted = self.keep.clone();
-            // Any content hash a kept version names: its audio, and its plugin archives too.
+            // Any content hash a kept version names: its audio, its plugin archives and its plugin
+            // state files too.
             let mut blobs = self.blobs.clone();
             blobs.extend(version_assets.iter().cloned());
+            let mut kept_states = crate::app_core::state_files::state_names(&states);
+            kept_states.extend(version_assets.iter().cloned());
             wanted.extend(version_assets);
             bundle
                 .remove_orphans(&wanted)
                 .map_err(|e| io_error(bundle.root(), e))?;
             bundle
                 .remove_blob_orphans(&blobs)
+                .map_err(|e| io_error(bundle.root(), e))?;
+            bundle
+                .remove_state_orphans(&kept_states)
                 .map_err(|e| io_error(bundle.root(), e))?;
         }
         Ok(Saved {
@@ -384,7 +405,7 @@ impl<S: EngineSink> AppCore<S> {
 
     /// The file and bundle root (none without audio) Save As to `path` writes.
     pub(super) fn save_as_target(&self, path: &Path) -> (PathBuf, Option<PathBuf>) {
-        if self.document.referenced_assets().is_empty() {
+        if !self.has_bundle_files() {
             (path.to_path_buf(), None)
         } else {
             let (file, root) = super::save_as_layout(path);
@@ -442,7 +463,7 @@ impl<S: EngineSink> AppCore<S> {
             self.reject("The project uses no audio files".to_owned());
             return Ok(());
         }
-        let root = (!self.document.referenced_assets().is_empty()).then_some(root);
+        let root = self.has_bundle_files().then_some(root);
         if self.audio.background_save {
             self.save_later(&file, root, false, true, None)
         } else {
@@ -1022,7 +1043,11 @@ impl<S: EngineSink> AppCore<S> {
         let mut snapshot = self.doc().clone();
         snapshot.prune_unreferenced_assets();
         let blobs = self.ara_blobs();
-        let plan = match (&root, keep.is_empty(), &self.audio.bundle) {
+        // A project with a plugin state file has a bundle even without audio.
+        let no_files = keep.is_empty() && !snapshot.uses_state_files();
+        // A flat project file gets the sibling folder a plain Save gives audio.
+        let root = root.or_else(|| (!no_files).then(|| collect_root(file)));
+        let plan = match (&root, no_files, &self.audio.bundle) {
             (Some(root), false, Some(b)) if b.bundle.root() == root.as_path() => {
                 BundlePlan::Existing(b.bundle.clone())
             }

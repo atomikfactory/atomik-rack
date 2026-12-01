@@ -13,8 +13,9 @@ use atomik_audio_file::{
     ArchiveError, ArchiveExtras, ArchiveLimits, ArchiveReport, Extracted, archive_size,
     archive_work_with, extract_archive, is_stem_file, write_archive_with,
 };
+use atomik_model::StateFile;
 use atomik_render::plugin_pass::RenderControl;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc::Sender;
@@ -36,6 +37,10 @@ pub(crate) enum Job {
         audio: Vec<(String, PathBuf)>,
         /// The plugin archives of ARA edits, `(hash, path)`.
         blobs: Vec<(String, PathBuf)>,
+        /// The plugin states too large for the project text that a bundle has, `(hash, path)`.
+        states: Vec<(String, PathBuf)>,
+        /// The ones no bundle has yet (not saved): written by the worker, then packed.
+        loose: Vec<StateFile>,
     },
     /// Share: render the preview and the stems, then pack everything.
     Share(Box<ShareJob>),
@@ -60,6 +65,10 @@ pub(crate) struct ShareJob {
     pub audio: Vec<(String, PathBuf)>,
     /// The plugin archives of ARA edits, `(hash, path)`.
     pub blobs: Vec<(String, PathBuf)>,
+    /// The plugin states too large for the project text that a bundle has, `(hash, path)`.
+    pub states: Vec<(String, PathBuf)>,
+    /// The ones no bundle has yet (not saved): written by the worker, then packed.
+    pub loose: Vec<StateFile>,
     /// The text of `credits.txt`.
     pub credits: String,
     /// The folder the renders go to; made here and removed when the job ends, whatever the end.
@@ -110,20 +119,29 @@ pub(crate) fn spawn(
                     project,
                     audio,
                     blobs,
+                    states,
+                    loose,
                 } => {
-                    let extras = ArchiveExtras {
-                        blobs,
-                        ..ArchiveExtras::default()
-                    };
-                    write_archive_with(
-                        &dest,
-                        &name,
-                        (&project, &audio),
-                        &extras,
-                        &cancel,
-                        &progress,
-                    )
-                    .map(|report| Done::Packed { report })
+                    let mut staging = dest.clone().into_os_string();
+                    staging.push(".states~");
+                    let staging = PathBuf::from(staging);
+                    let _temp = TempFolder(staging.clone());
+                    stage_states(&staging, &loose, states).and_then(|states| {
+                        let extras = ArchiveExtras {
+                            blobs,
+                            states,
+                            ..ArchiveExtras::default()
+                        };
+                        write_archive_with(
+                            &dest,
+                            &name,
+                            (&project, &audio),
+                            &extras,
+                            &cancel,
+                            &progress,
+                        )
+                        .map(|report| Done::Packed { report })
+                    })
                 }
                 Job::Share(job) => run_share(*job, &cancel, &progress, &total)
                     .map(|report| Done::Packed { report }),
@@ -137,6 +155,32 @@ pub(crate) fn spawn(
             guard.send(result);
         })
         .map(|_| ())
+}
+
+/// The state files of an archive: the ones a bundle has (`have`, as they are) and the ones it
+/// does not (`loose`, written into `staging` here, named by their hash).
+fn stage_states(
+    staging: &Path,
+    loose: &[StateFile],
+    mut have: Vec<(String, PathBuf)>,
+) -> Result<Vec<(String, PathBuf)>, ArchiveError> {
+    if loose.is_empty() {
+        return Ok(have);
+    }
+    let io = |path: &Path| {
+        let path = path.to_path_buf();
+        move |source| ArchiveError::Io {
+            path: path.clone(),
+            source,
+        }
+    };
+    std::fs::create_dir_all(staging).map_err(io(staging))?;
+    for f in loose {
+        let path = staging.join(format!("{}.state", f.name.hash));
+        std::fs::write(&path, &f.blob.0).map_err(io(&path))?;
+        have.push((f.name.hash.clone(), path));
+    }
+    Ok(have)
 }
 
 /// Removes the folder of the renders when dropped.
@@ -185,6 +229,8 @@ fn run_share(
         project,
         audio,
         blobs,
+        states,
+        loose,
         credits,
         temp,
         preview,
@@ -194,10 +240,13 @@ fn run_share(
         path: temp.clone(),
         source,
     })?;
+    let staging = temp.join("states");
     let _temp = TempFolder(temp);
+    let states = stage_states(&staging, &loose, states)?;
     let mut extras = ArchiveExtras {
         credits: Some(credits),
         blobs,
+        states,
         ..ArchiveExtras::default()
     };
     let mut base = 0u64;
@@ -303,6 +352,8 @@ mod tests {
             name: name.to_owned(),
             project: b"{}".to_vec(),
             audio: Vec::new(),
+            states: Vec::new(),
+            loose: Vec::new(),
             blobs: Vec::new(),
             credits: "Title: x\n".to_owned(),
             temp: dir.join("work"),

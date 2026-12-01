@@ -226,7 +226,12 @@ impl<S: EngineSink> AppCore<S> {
     pub fn template_preview(&self, path: &Path) -> Option<TemplatePreview> {
         let file = resolve_project_path(path);
         let text = atomik_model::read_document_text(&file).ok()?;
-        let (doc, _) = atomik_model::load_project_with_warnings(&text, &self.registry).ok()?;
+        let (doc, _) = atomik_model::load_project_with_state_files(
+            &text,
+            &self.registry,
+            crate::app_core::state_files::no_files(),
+        )
+        .ok()?;
         let tracks = doc
             .song
             .tracks
@@ -339,8 +344,8 @@ impl<S: EngineSink> AppCore<S> {
         let keep: BTreeSet<String> = self.document.referenced_assets();
         let mut saved = self.doc().clone();
         saved.prune_unreferenced_assets();
-        let text = atomik_model::save_project_checked(&saved)?;
-        if keep.is_empty() {
+        let (text, states) = atomik_model::save_project_checked_collecting(&saved)?;
+        if keep.is_empty() && states.is_empty() {
             save_text_atomic(target, &text).map_err(|e| audio_error(target, e))?;
             return Ok(target.to_path_buf());
         }
@@ -357,6 +362,12 @@ impl<S: EngineSink> AppCore<S> {
         // Likewise the plugin archives of ARA edits: the ones the song and its history use.
         bundle
             .remove_blob_orphans(&self.ara_blobs())
+            .map_err(|e| audio_error(&root, e))?;
+        // The plugin states too large for the text are files of the template's bundle, from memory.
+        crate::app_core::state_files::write_state_files(&bundle, &states)
+            .map_err(|e| audio_error(&root, e))?;
+        bundle
+            .remove_state_orphans(&crate::app_core::state_files::state_names(&states))
             .map_err(|e| audio_error(&root, e))?;
         save_text_atomic(&file, &text).map_err(|e| audio_error(&file, e))?;
         Ok(file)

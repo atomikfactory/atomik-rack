@@ -230,8 +230,27 @@ pub fn run(args: &Args, stdout: &mut dyn Write, stderr: &mut dyn Write) -> Resul
             Some((host, cache)) => (Some(host), Some(cache)),
             None => (None, None),
         };
-        let doc = atomik_model::load_project(&text, &registry)
-            .map_err(|e| RenderError::Project(e.to_string()))?;
+        // The plugin states that are files of the project's bundle folder are read from it.
+        let bundles: Vec<atomik_audio_file::Bundle> = crate::bundle::existing_bundle_root(&input)
+            .and_then(|root| atomik_audio_file::Bundle::open(&root).ok())
+            .into_iter()
+            .collect();
+        let states = atomik_model::StateFiles {
+            read: Box::new(move |r| {
+                let Some(b) = bundles.iter().find(|b| b.state_exists(&r.hash)) else {
+                    return Err(atomik_model::StateFileError::Missing);
+                };
+                b.read_state_file(&r.hash, r.bytes)
+                    .map_err(|e| atomik_model::StateFileError::Bad(e.to_string()))
+            }),
+            memory_limit: u64::MAX,
+        };
+        let (doc, load_warnings) =
+            atomik_model::load_project_with_state_files(&text, &registry, states)
+                .map_err(|e| RenderError::Project(e.to_string()))?;
+        for warning in &load_warnings {
+            let _ = writeln!(stderr, "warning: {warning}");
+        }
         // The params the project uses that a plugin's own table leaves out (the controller
         // stand-ins some plugins publish) are listed, in the descriptors and in the instances.
         if let (Some(host), Some(cache)) = (host.as_mut(), cache.as_ref()) {

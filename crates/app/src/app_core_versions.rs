@@ -229,7 +229,7 @@ impl<S: EngineSink> AppCore<S> {
             })?;
             let label = Self::version_label(v);
             let text = store.read(id)?;
-            let (doc, _) = atomik_model::load_project_with_warnings(&text, &self.registry)?;
+            let (doc, _) = self.load_project_text(&text, Some(&file), &[])?;
             Ok((label, doc))
         };
         let (before, after, diff) = match with {
@@ -272,7 +272,7 @@ impl<S: EngineSink> AppCore<S> {
         let mut store = VersionStore::for_project(&file)?;
         let text = store.read(id)?;
         // Refused before anything is kept or replaced.
-        atomik_model::load_project_with_warnings(&text, &self.registry)?;
+        self.load_project_text(&text, Some(&file), &[])?;
         let (now, assets) = self.snapshot_text()?;
         if !store.latest_is(&now) {
             store.add(

@@ -530,8 +530,11 @@ fn open(server: &mut Server, args: &Args) -> Result<ToolOutput, String> {
             let (file, text) = tier1::read_project_text(server, name)?;
             // The shell reports a bad file only in its status line: load it here first so the
             // error is the precise one (a JSON path and what is wrong).
-            atomik_model::load_project(&text, &atomik_render::default_registry())
-                .map_err(|e| format!("{}: {e}", file.display()))?;
+            atomik_model::load_project_without_state_files(
+                &text,
+                &atomik_render::default_registry(),
+            )
+            .map_err(|e| format!("{}: {e}", file.display()))?;
             Some(file)
         }
     };

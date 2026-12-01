@@ -403,7 +403,9 @@ fn param_search_def() -> Value {
 fn param_search(server: &mut Server, args: &Args) -> Result<ToolOutput, String> {
     let (file, text) = read_project_text(server, args.str("path")?)?;
     let registry = default_registry();
-    let doc = atomik_model::load_project(&text, &registry).map_err(|e| e.to_string())?;
+    let doc = atomik_model::load_project_without_state_files(&text, &registry)
+        .map(|(d, _)| d)
+        .map_err(|e| e.to_string())?;
     let index = ParamIndex::build(&doc, &registry);
     let limit = args.opt_u64("limit")?.unwrap_or(25) as usize;
     let query = args.opt_str("query")?.unwrap_or("");
