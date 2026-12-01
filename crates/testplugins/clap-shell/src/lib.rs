@@ -8,7 +8,9 @@
 //!
 //! The shell implements the extensions the host cares about: `audio-ports`, `note-ports`,
 //! `params`, `latency`, `tail`, `state`, `render`, `remote-controls`, `timer-support` and a
-//! headless `gui` (it records what the host asked for and creates no window).
+//! headless `gui` (it records what the host asked for and creates no window). A library that
+//! lists ARA plugins ([`LibraryDef::with_ara`]) also answers the ARA factory of the library entry
+//! and the ARA extension of those plugins' instances, through [`Dsp::ara_bind`].
 //!
 //! **Test hooks.** Every library also exports `atomik_test_probe(plugin, index)` (what the plugin
 //! saw: constant masks, transport, GUI calls, thread-check answers, ...), `atomik_test_command`
@@ -23,6 +25,8 @@
 
 mod presets;
 
+pub use atomik_ara_api as ara_api;
+pub use atomik_ara_api::clap as ara;
 use atomik_test_plugin_core::{BLOCK, Block, Event, ExprKind, TimedEvent};
 pub use clap_sys as sys;
 use clap_sys::audio_buffer::clap_audio_buffer;
@@ -222,8 +226,21 @@ pub struct MainAction {
     pub rescan_info: bool,
 }
 
+/// What the host said about the transport at a block.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct Transport {
+    /// The transport event carries a seconds timeline.
+    pub has_seconds: bool,
+    /// The transport is playing.
+    pub playing: bool,
+    /// The song position in seconds of the first frame of the block (0 without a timeline).
+    pub song_pos_seconds: f64,
+}
+
 /// One 64-frame block.
 pub struct Io<'a> {
+    /// The transport of the block.
+    pub transport: Transport,
     /// Events in order.
     pub events: &'a [TimedEvent],
     /// Output events (capacity-limited; never grows).
@@ -297,6 +314,12 @@ pub trait Dsp: Send {
     fn on_main_thread(&mut self) -> MainAction {
         MainAction::default()
     }
+    /// Binds the plugin to an ARA document controller with the roles it is assigned (the plugin
+    /// extension's `bind_to_document_controller`); returns the plug-in extension instance, null
+    /// for a plugin without ARA.
+    fn ara_bind(&mut self, _controller: *mut c_void, _known: i32, _assigned: i32) -> *const c_void {
+        std::ptr::null()
+    }
 }
 
 /// A stereo effect with no params that copies its input (the plugin of the isolation test
@@ -341,7 +364,17 @@ pub struct LibraryDef {
     pub init: fn() -> bool,
     /// The presets the library offers through preset discovery (see [`LibraryDef::with_presets`]).
     pub presets: &'static [PresetDef],
+    /// The plugins that are ARA plug-ins too (see [`LibraryDef::with_ara`]).
+    pub ara: &'static [AraPlugin],
     descriptors: OnceLock<Vec<Descriptor>>,
+}
+
+/// The ARA side of one plugin of a library.
+pub struct AraPlugin {
+    /// Index of the plugin in [`LibraryDef::plugins`].
+    pub plugin: usize,
+    /// The plugin's static `ARAFactory` (the same for every call and every instance).
+    pub factory: fn() -> *const c_void,
 }
 
 impl LibraryDef {
@@ -351,8 +384,16 @@ impl LibraryDef {
             plugins,
             init,
             presets: &[],
+            ara: &[],
             descriptors: OnceLock::new(),
         }
+    }
+
+    /// The library is ARA-capable: its entry answers the ARA factory, listing `ara`, and the
+    /// instances of those plugins answer the ARA plug-in extension.
+    pub const fn with_ara(mut self, ara: &'static [AraPlugin]) -> Self {
+        self.ara = ara;
+        self
     }
 
     /// The library also offers `presets` through the preset discovery factory and `preset-load`.
@@ -557,6 +598,7 @@ pub fn lib_factory(
     id: *const c_char,
     factory: *const c_void,
     preset_factory: *const c_void,
+    ara_factory: *const c_void,
 ) -> *const c_void {
     if id.is_null() {
         return std::ptr::null();
@@ -570,9 +612,33 @@ pub fn lib_factory(
         && presets::offered(lib)
     {
         preset_factory
+    } else if (id == ara::EXT_ARA_FACTORY || id == ara::EXT_ARA_FACTORY_COMPAT)
+        && !lib.ara.is_empty()
+    {
+        ara_factory
     } else {
         std::ptr::null()
     }
+}
+
+/// Factory extension `get_factory_count`: the ARA-capable plugins of the library.
+pub fn ara_count(lib: &'static LibraryDef) -> u32 {
+    lib.ara.len() as u32
+}
+
+/// Factory extension `get_ara_factory`: the `ARAFactory` of the plugin at `index`.
+pub fn ara_factory_at(lib: &'static LibraryDef, index: u32) -> *const c_void {
+    lib.ara
+        .get(index as usize)
+        .map_or(std::ptr::null(), |a| (a.factory)())
+}
+
+/// Factory extension `get_plugin_id`: the CLAP id of the plugin at `index`.
+pub fn ara_plugin_id(lib: &'static LibraryDef, index: u32) -> *const c_char {
+    lib.ara
+        .get(index as usize)
+        .and_then(|a| lib.plugins.get(a.plugin))
+        .map_or(std::ptr::null(), |p| p.info.id.as_ptr())
 }
 
 /// Factory `get_plugin_descriptor`.
@@ -623,6 +689,11 @@ pub fn factory_create(
         host,
         info: def.info,
         presets: lib.presets,
+        ara: lib
+            .ara
+            .iter()
+            .find(|a| a.plugin == index)
+            .map(|a| a.factory),
         ports,
         probe: Probe::new(),
         ext: OnceLock::new(),
@@ -688,6 +759,8 @@ struct Instance {
     host: *const clap_host,
     info: &'static Info,
     presets: &'static [PresetDef],
+    /// The plugin's static `ARAFactory`, when the plugin is an ARA plug-in.
+    ara: Option<fn() -> *const c_void>,
     ports: Ports,
     probe: Probe,
     ext: OnceLock<HostExt>,
@@ -1000,6 +1073,20 @@ fn record_transport(t: *const clap_event_transport, probe: &Probe) {
     }
 }
 
+/// The transport event of a block as the plugin sees it.
+fn transport_of(t: *const clap_event_transport) -> Transport {
+    if t.is_null() {
+        return Transport::default();
+    }
+    // SAFETY: a non-null transport pointer is valid for the call.
+    let t = unsafe { *t };
+    Transport {
+        has_seconds: t.flags & clap_sys::events::CLAP_TRANSPORT_HAS_SECONDS_TIMELINE != 0,
+        playing: t.flags & clap_sys::events::CLAP_TRANSPORT_IS_PLAYING != 0,
+        song_pos_seconds: t.song_pos_seconds as f64 / FIX_BEATS,
+    }
+}
+
 fn read_channels(buf: &clap_audio_buffer, frames: usize) -> [Block; 2] {
     let mut out = [[0.0; BLOCK]; 2];
     if buf.data32.is_null() || buf.channel_count == 0 {
@@ -1191,6 +1278,7 @@ extern "C" fn plugin_process(
     }
 
     let mut io = Io {
+        transport: transport_of(p.transport),
         events: &inner.events,
         out_events: &mut inner.out_events,
         input,
@@ -1747,6 +1835,29 @@ static GUI: clap_plugin_gui = clap_plugin_gui {
     hide: Some(gui_hide),
 };
 
+extern "C" fn ara_get_factory(plugin: *const c_void) -> *const atomik_ara_api::ARAFactory {
+    instance(plugin.cast())
+        .ara
+        .map_or(std::ptr::null(), |f| f().cast())
+}
+
+extern "C" fn ara_bind_to_document_controller(
+    plugin: *const c_void,
+    controller: atomik_ara_api::ARADocumentControllerRef,
+    known: atomik_ara_api::ARAPlugInInstanceRoleFlags,
+    assigned: atomik_ara_api::ARAPlugInInstanceRoleFlags,
+) -> *const atomik_ara_api::ARAPlugInExtensionInstance {
+    lock(instance(plugin.cast()))
+        .dsp
+        .ara_bind(controller.0, known, assigned)
+        .cast()
+}
+
+static ARA_EXTENSION: ara::ClapARAPlugInExtension = ara::ClapARAPlugInExtension {
+    get_factory: Some(ara_get_factory),
+    bind_to_document_controller: Some(ara_bind_to_document_controller),
+};
+
 extern "C" fn plugin_get_extension(plugin: *const clap_plugin, id: *const c_char) -> *const c_void {
     let i = instance(plugin);
     // SAFETY: the host passes a NUL-terminated extension id.
@@ -1774,6 +1885,10 @@ extern "C" fn plugin_get_extension(plugin: *const clap_plugin, id: *const c_char
         (&raw const presets::PRESET_LOAD).cast()
     } else if id == CLAP_EXT_GUI && i.info.gui {
         (&raw const GUI).cast()
+    } else if (id == ara::EXT_ARA_PLUGINEXTENSION || id == ara::EXT_ARA_PLUGINEXTENSION_COMPAT)
+        && i.ara.is_some()
+    {
+        (&raw const ARA_EXTENSION).cast()
     } else {
         std::ptr::null()
     }
@@ -1978,6 +2093,30 @@ macro_rules! clap_library {
                 create: Some(__atomik_presets_create),
             };
 
+        extern "C" fn __atomik_ara_count(_factory: *const $crate::ara::ClapARAFactory) -> u32 {
+            $crate::ara_count(&__ATOMIK_LIB)
+        }
+
+        extern "C" fn __atomik_ara_factory(
+            _factory: *const $crate::ara::ClapARAFactory,
+            index: u32,
+        ) -> *const $crate::ara_api::ARAFactory {
+            $crate::ara_factory_at(&__ATOMIK_LIB, index).cast()
+        }
+
+        extern "C" fn __atomik_ara_plugin_id(
+            _factory: *const $crate::ara::ClapARAFactory,
+            index: u32,
+        ) -> *const ::std::ffi::c_char {
+            $crate::ara_plugin_id(&__ATOMIK_LIB, index)
+        }
+
+        static __ATOMIK_ARA_FACTORY: $crate::ara::ClapARAFactory = $crate::ara::ClapARAFactory {
+            get_factory_count: Some(__atomik_ara_count),
+            get_ara_factory: Some(__atomik_ara_factory),
+            get_plugin_id: Some(__atomik_ara_plugin_id),
+        };
+
         extern "C" fn __atomik_get_factory(
             id: *const ::std::ffi::c_char,
         ) -> *const ::std::ffi::c_void {
@@ -1986,6 +2125,7 @@ macro_rules! clap_library {
                 id,
                 (&raw const __ATOMIK_FACTORY).cast(),
                 (&raw const __ATOMIK_PRESET_FACTORY).cast(),
+                (&raw const __ATOMIK_ARA_FACTORY).cast(),
             )
         }
 

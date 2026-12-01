@@ -32,10 +32,12 @@ const ALLOWED_DIRS: &[&str] = &[
     // The host side of ARA: the host's interface tables and its calls through the plug-in's function
     // tables.
     "crates/plugin-ara/",
-    // The ARA test plugin and its VST3 libraries: the plug-in side of a C interface.
+    // The ARA test plugin and its VST3 and CLAP libraries: the plug-in side of a C interface.
     "crates/testplugins/ara-core/",
     "crates/testplugins/vst3-ara/",
     "crates/testplugins/vst3-ara-bad/",
+    "crates/testplugins/clap-ara/",
+    "crates/testplugins/clap-ara-bad/",
 ];
 
 /// Single files that may contain `unsafe`, pinned by name.
