@@ -792,6 +792,7 @@ impl Take {
                     ),
                     groove: None,
                     follow_song_key: true,
+                    pattern_offset: 0,
                     grid: None,
                     content: ClipContent::Notes(content),
                 },

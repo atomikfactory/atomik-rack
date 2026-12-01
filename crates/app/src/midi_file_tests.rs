@@ -36,6 +36,7 @@ fn clip(start: i64, length: i64, notes: Vec<Note>, controllers: Vec<ControllerLa
         midi: Default::default(),
         groove: None,
         follow_song_key: true,
+        pattern_offset: 0,
         content: ClipContent::Notes(notes.into()),
     }
 }

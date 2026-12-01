@@ -54,6 +54,7 @@ fn song(keys: &[u8], expression: Vec<NoteExpression>) -> RackDoc {
                 .into(),
                 groove: None,
                 follow_song_key: true,
+                pattern_offset: 0,
                 controllers: Vec::new(),
                 grid: None,
                 content: ClipContent::Notes(

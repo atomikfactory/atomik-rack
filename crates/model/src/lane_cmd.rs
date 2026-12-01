@@ -237,6 +237,7 @@ fn merged_lane(doc: &RackDoc, track: &Track, next: &mut u64) -> Result<Lane, Mod
             midi: Default::default(),
             groove: None,
             follow_song_key: true,
+            pattern_offset: 0,
             controllers: lanes,
             content: ClipContent::Notes(content.into()),
         });

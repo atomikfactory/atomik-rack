@@ -149,6 +149,7 @@ pub(super) fn load_clip(
             midi: Default::default(),
             groove: None,
             follow_song_key: true,
+            pattern_offset: 0,
             controllers: Vec::new(),
             name,
             color,
@@ -206,6 +207,23 @@ pub(super) fn load_clip(
                     .error("only false is stored (leave the field out to follow the song key)"));
             }
             None => true,
+        },
+        pattern_offset: match obj.get("pattern_offset") {
+            None => 0,
+            Some(v) => {
+                let p = path.field("pattern_offset");
+                if !matches!(kind, LaneKind::Automation(param) if param == crate::steps::PATTERN_PARAM)
+                {
+                    return Err(p.error("only a clip of a pattern lane has a pattern offset"));
+                }
+                let n = uint(v, &p, u64::from(crate::song::PATTERN_OFFSET_MAX))?;
+                if n == 0 {
+                    return Err(
+                        p.error("only an offset above 0 is stored (leave the field out for 0)")
+                    );
+                }
+                u8::try_from(n).map_err(|_| p.error("out of range"))?
+            }
         },
         param_lanes: match obj.get("param_lanes") {
             Some(l) => load_param_lanes(l, &path.field("param_lanes"))?,

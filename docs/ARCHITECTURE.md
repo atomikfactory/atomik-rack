@@ -266,7 +266,11 @@ WAV ◄──wav::write── Vec<Vec<f32>> ◄──render_offline── Engine
   (`view.toggle_rack_navigator`, no default key) toggles it; the choice is `show_rack_navigator` in
   `ui-state.json` (default on). A new `RackView` has it off, so hosts and goldens that do not ask
   for it are unchanged.
-- **Project files** are `.atomik` JSON, format version 48 (older versions still load; version 48 adds the plugin object's
+- **Project files** are `.atomik` JSON, format version 49 (older versions still load; version 49 adds the automation clip's `"pattern_offset"` (`1..=63`, the steps
+  a clip of a pattern lane rotates its pattern by, see `Clip::pattern_offset`), written only while not zero and not
+  ignorable: a project that uses it says `"compat": 49`, so an older version refuses it ("needs a reader of version 49 or
+  later"), and any other project differs from its version 48 file in the version line alone, `"compat": 44` included;
+  version 48 adds the plugin object's
   `"state_file"` (`{"hash", "bytes"}`): a plugin state above 1 MiB is a file `PluginState/<sha256>.state` of the bundle
   folder, read when the project opens through a source the caller gives (`load_project_with_state_files`) and written
   before the text on every save (`save_project_collecting` returns the files the text names); see
@@ -1021,8 +1025,17 @@ the lane's static value takes over at the clip end. Playback, bounce and old pro
   device offline, as Send Players to Track does, and writes the notes the patterns played, in the order the
   lane chose them, into a clip on a new note lane named "Pattern". The stack keeps playing: mute it to hear
   the copy alone.
-- **Not there yet.** A clip with its own pattern *offset* (starting the pattern part-way) and a bank view of
-  the device's patterns are not built: a pattern clip is the automation clip of the number.
+- **Pattern offset.** A pattern clip has `Clip::pattern_offset` (0 to `PATTERN_OFFSET_MAX` = 63 steps, project format
+  49, set by `SongCommand::SetClipPatternOffset`, shown in the arrangement inspector's PATTERN OFFSET box). The
+  three devices take a `step.offset` param (rotation of the step index, see DEVICES.md) and the song builder
+  (`render::project`) adds an automation lane of it from the clips of the pattern lane
+  (`flatten_pattern_offsets`: the offset of the audible clip, 0 where no clip plays, each change `lead` ticks early,
+  one batch at the song's fastest tempo, because the engine applies a lane once per batch at its first tick). A
+  lane of `step.offset` of the track's own, or a macro driving it, wins over the clips; with no offset the song
+  has no such lane and plays and bounces as before. Playback and bounce both
+  go through that builder.
+- **Not there yet.** A bank view of the device's patterns is not built: a pattern clip is the automation clip of the
+  number.
 
 ### 2.7 Save and bounce
 

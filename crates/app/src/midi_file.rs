@@ -1530,6 +1530,7 @@ impl MidiTrack {
             midi: self.midi.into(),
             groove: None,
             follow_song_key: true,
+            pattern_offset: 0,
             content: ClipContent::Notes(self.notes.into()),
         }
     }

@@ -95,6 +95,7 @@ fn shell(t: &Tmp) -> (Shell<NullBackend>, Arc<FakeTool>) {
             midi: Default::default(),
             groove: None,
             follow_song_key: true,
+            pattern_offset: 0,
             controllers: Vec::new(),
             name: None,
             color: None,

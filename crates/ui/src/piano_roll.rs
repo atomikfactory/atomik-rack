@@ -1810,6 +1810,7 @@ impl PianoRollView {
             midi: Default::default(),
             groove: None,
             follow_song_key: true,
+            pattern_offset: 0,
             grid: None,
             content: ClipContent::Notes(atomik_model::NoteList::new()),
         });

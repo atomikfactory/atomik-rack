@@ -203,6 +203,7 @@ fn detect_song_key_sets_the_key_of_the_notes_in_one_undo_step() {
                 midi: Default::default(),
                 groove: None,
                 follow_song_key: true,
+                pattern_offset: 0,
                 controllers: Vec::new(),
                 name: None,
                 color: None,

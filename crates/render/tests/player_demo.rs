@@ -294,6 +294,7 @@ pub fn demo_doc() -> RackDoc {
             midi: Default::default(),
             groove: None,
             follow_song_key: true,
+            pattern_offset: 0,
             controllers: Vec::new(),
             name: None,
             color: None,
@@ -363,7 +364,7 @@ fn the_committed_project_is_the_generated_one_and_canonical() {
     assert_eq!(save_project(&doc), text);
     let again = load_project(&save_project(&doc), &registry).unwrap();
     assert_eq!(again, doc);
-    assert!(text.contains("\"version\": 48"));
+    assert!(text.contains("\"version\": 49"));
 }
 
 #[test]

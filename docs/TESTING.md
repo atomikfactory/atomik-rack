@@ -379,6 +379,11 @@ rewrites one.
   `sh scripts/format-corpus.sh 42 42` after the example project is saved at the new version, then
   regenerate the two summary goldens above.
 
+The pattern offset (format 49) is covered by [pattern_offset.rs](../crates/model/tests/pattern_offset.rs) (the
+command, undo, the field, `"compat"`, the lane its clips flatten to) and [pattern_offset.rs](../crates/render/tests/pattern_offset.rs)
+(a clip with offset *n* renders as the pattern rotated by hand, at block sizes 64, 333 and 1024; an offset of 0 renders
+byte for byte as no clip); the three devices test the rotation in their own test modules.
+
 Plugin states kept as files of the bundle (format 48) have their own tests. The model's
 [plugin_state_files.rs](../crates/model/tests/plugin_state_files.rs) covers the text, the loader's source and the
 refusals; [state_files.rs](../crates/audio-file/tests/state_files.rs) and the archive tests cover the folder, the hash

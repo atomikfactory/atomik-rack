@@ -1634,6 +1634,7 @@ mod tests {
         let ids = expanded_ids(&doc.expand(&r));
         let chase = |doc: &RackDoc| -> Vec<bool> {
             song_input(doc, &r, |k| ids.get(k).copied())
+                pattern_offset: 0,
                 .tracks
                 .iter()
                 .map(|t| t.chase)
@@ -1660,6 +1661,7 @@ mod tests {
         ];
         let input = song_input(&doc, &r, |k| ids.get(k).copied());
         let lanes = &input.tracks[0].controllers;
+                pattern_offset: 0,
         assert_eq!(lanes.len(), 2);
         assert_eq!(lanes[0].kind, SongControllerKind::PitchBend);
         assert_eq!(lanes[1].kind, SongControllerKind::Cc(1));

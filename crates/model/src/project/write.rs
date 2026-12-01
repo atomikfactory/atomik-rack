@@ -13,9 +13,10 @@ pub(crate) fn save(doc: &RackDoc) -> String {
     let _ = writeln!(w, "  \"version\": {PROJECT_VERSION},");
     // A format whose newest change an older reader can skip says so (see `schema`); today none
     // is, so no file carries these.
-    // A project that uses ARA edits (format 47) or a plugin state stored as a file (format 48) can
-    // be read by this version only: an older reader would drop them.
-    let compat = if doc.ara.has_data() || doc.uses_state_files() {
+    // A project that uses ARA edits (format 47), a plugin state stored as a file (format 48) or a
+    // pattern offset (format 49) can be read by this version only: an older reader would drop
+    // them.
+    let compat = if doc.ara.has_data() || doc.uses_state_files() || uses_pattern_offset(doc) {
         PROJECT_VERSION
     } else {
         schema::compat_version(schema::SPECS, PROJECT_VERSION)
@@ -28,6 +29,9 @@ pub(crate) fn save(doc: &RackDoc) -> String {
             .map(|(name, since)| format!("    {}: {since}", json_str(name)))
             .collect();
         let _ = writeln!(w, "  \"ignorable\": {{\n{}\n  }},", rows.join(",\n"));
+    } else if uses_pattern_offset(doc) {
+        // Said outright, so a reader before 49 answers "needs a reader of version 49 or later".
+        let _ = writeln!(w, "  \"compat\": {PROJECT_VERSION},");
     }
     let _ = writeln!(w, "  \"sample_rate\": {},", doc.sample_rate);
     let _ = writeln!(w, "  \"tempo_bpm\": {},", f64_text(doc.tempo_bpm));
@@ -359,4 +363,15 @@ pub(super) fn write_song(w: &mut String, song: &Song) {
     }
     let _ = writeln!(w, "{}]", if song.tracks.is_empty() { "" } else { "\n    " });
     let _ = writeln!(w, "  }}");
+}
+
+/// Whether any clip of the song has a pattern offset (format 49): the file is then written
+/// without `"compat"`, so a reader before 49 refuses it instead of playing the patterns unshifted.
+fn uses_pattern_offset(doc: &RackDoc) -> bool {
+    doc.song
+        .tracks
+        .iter()
+        .flat_map(|t| &t.lanes)
+        .flat_map(|l| &l.clips)
+        .any(|c| c.pattern_offset != 0)
 }

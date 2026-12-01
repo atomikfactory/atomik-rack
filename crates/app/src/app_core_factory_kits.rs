@@ -1515,6 +1515,7 @@ pub(in crate::app_core) fn render_hit(kit: &KitDef, hit: &Hit) -> AudioData {
         midi: Default::default(),
         groove: None,
         follow_song_key: true,
+        pattern_offset: 0,
         controllers: Vec::new(),
         name: None,
         color: None,

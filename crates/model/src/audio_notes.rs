@@ -148,6 +148,7 @@ pub fn notes_clip(
         midi: Default::default(),
         groove: None,
         follow_song_key: true,
+        pattern_offset: 0,
         controllers,
         name: None,
         color: None,
