@@ -8,6 +8,11 @@ may break APIs and the patch and project formats.
 
 ## [Unreleased]
 
+### Added
+- **ARA with CLAP plugins.** A CLAP plugin that offers ARA (through the library's ARA factory) works the same way as
+  a VST3 one: it appears under Audio > Edit with ARA Plugin, reads `CLAP ARA` in the browser and the Plugin Manager,
+  and runs in the sandbox. The plugin list is scanned once more after the update to find them.
+
 ## [0.5.0-rc.5] - 2026-12-01
 
 ### Added

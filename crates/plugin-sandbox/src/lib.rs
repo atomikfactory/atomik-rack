@@ -232,9 +232,9 @@ impl SandboxBackend {
     ) -> Result<PendingAraDocument, AraError> {
         let refuse = AraError::Refused;
         let launch = self.prepare(plugin).map_err(|e| refuse(e.to_string()))?;
-        let (Some(file), true) = (launch.file.to_str(), launch.format == PluginFormat::Vst3) else {
+        let Some(file) = launch.file.to_str() else {
             return Err(refuse(
-                "an ARA document needs a VST3 plugin whose path is text".to_string(),
+                "an ARA document needs a plugin whose path is text".to_string(),
             ));
         };
         let mut folders = Vec::new();

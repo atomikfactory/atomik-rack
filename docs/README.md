@@ -727,8 +727,9 @@ plugins on, the scan folders and the sandbox stay in Audio > Plugins.
 ## ARA plugins
 
 ARA (Audio Random Access) is a way for a plugin to work on the audio of your clips: it reads the clip's audio, keeps
-its own edit of it and gives back the edited sound. Atomik supports it for VST3 plugins, which run in the sandbox like
-any other plugin. A plugin that has an ARA side reads `VST3 ARA` in the device browser and in the Plugin Manager.
+its own edit of it and gives back the edited sound. Atomik supports it for VST3 and CLAP plugins, which run in the
+sandbox like any other plugin. A plugin that has an ARA side reads `VST3 ARA` or `CLAP ARA` in the device browser and in
+the Plugin Manager.
 
 - **Edit a clip.** Select one or more audio clips, then choose Audio > Edit with ARA Plugin and the plugin
   (the same list is in the right-click menu of a clip). Clips that play one file share one edit, each as a region of

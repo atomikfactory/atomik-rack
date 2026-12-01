@@ -2608,16 +2608,20 @@ exactly as it applies to a file, and the clip plays what a plain clip on the sam
 
 **Status.** Chosen by the owner (2026-11-26), recorded as built.
 
-## CI. VST3 first: ARA is hosted for VST3 plugins, and CLAP waits
+## CI. VST3 first: ARA is hosted for VST3 plugins, and CLAP follows
 
 **Question.** Which plugin formats get ARA hosting first?
 
-**Decision.** VST3 only. The interface is translated for both formats, and a CLAP plugin with an ARA side is listed
-but not offered by Edit with ARA Plugin.
+**Decision.** VST3 first, then CLAP. The interface is translated for both formats. Until CLAP was built, a CLAP
+plugin with an ARA side was not offered by Edit with ARA Plugin; now both formats are, through the same host core,
+child process and sessions, and only the format backends differ (the library's ARA factory and the plugin's ARA
+extension for CLAP, the main factory class and the entry point interfaces for VST3).
 
-**Why.** No shipping host or plugin uses ARA over CLAP yet, so there is nothing to check a CLAP path against.
+**Why.** No shipping host or plugin used ARA over CLAP when the first path was built, so there was nothing to check
+a CLAP path against. The in-repo CLAP test plugin (the same strict plug-in as the VST3 one) is what the CLAP path is
+checked against, and a plugin that uses the draft ids of the binding is found too.
 
-**Status.** Chosen by the owner (2026-11-26), recorded as built.
+**Status.** Chosen by the owner (2026-11-26) for VST3, recorded as built; CLAP built later, recorded as built.
 
 ## CJ. The render store is bounded by the audio budget
 

@@ -10,11 +10,14 @@
 //! * `layout`: ports, notes and params to a `PluginLayout`.
 //! * `instance`: the main-thread half (activation, state, param text, editor, polling).
 //! * `processor`: the audio half (buffers, events, transport, tail).
+//! * `ara`: the ARA side of a plugin: the factory of the library, the binding of an instance to a
+//!   document, the calls through the extension instance the plugin returned.
 //! * `backend`: file loading, scanning, creating instances.
 //!
 //! `unsafe` is allowed here and kept to the boundary: loading a
 //! library, raw audio buffer descriptors, and the editor's parent window handle.
 
+mod ara;
 mod backend;
 mod hub;
 mod instance;

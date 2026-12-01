@@ -59,3 +59,72 @@ pub mod vst3 {
     pub const IPLUGIN_ENTRY_POINT2_IID: [u32; 4] =
         [0xCD9A_5913, 0xC9EB_46D7, 0x96CA_53AD, 0xD1DB_89F5];
 }
+
+/// The CLAP binding of ARA: the extension ids, the feature strings and the two function tables
+/// (the factory extension of the library and the extension of a plugin instance).
+///
+/// The two tables hold nothing but function pointers, so they have no padding and the same
+/// layout whatever the packing of the rest of the interface; `tests/clap.rs` pins sizes and
+/// offsets in pointer units. A plugin pointer is `*const c_void` here (the interface passes a
+/// `clap_plugin_t`), so this crate needs no CLAP types.
+pub mod clap {
+    use crate::{
+        ARADocumentControllerRef, ARAFactory, ARAPlugInExtensionInstance,
+        ARAPlugInInstanceRoleFlags,
+    };
+    use core::ffi::{CStr, c_char, c_void};
+
+    /// Id of the factory extension: asked of the library entry (`get_factory`).
+    pub const EXT_ARA_FACTORY: &CStr = c"org.ara-audio.ara.factory/2";
+    /// The factory id of the first drafts of the binding; the header says it may be removed.
+    pub const EXT_ARA_FACTORY_COMPAT: &CStr = c"org.ara-audio.ara.factory.draft/2";
+    /// Id of the plug-in extension: asked of a plugin instance (`get_extension`).
+    pub const EXT_ARA_PLUGINEXTENSION: &CStr = c"org.ara-audio.ara.pluginextension/2";
+    /// The plug-in extension id of the first drafts of the binding; the header says it may be
+    /// removed.
+    pub const EXT_ARA_PLUGINEXTENSION_COMPAT: &CStr = c"org.ara-audio.ara.pluginextension.draft/2";
+    /// The plugin feature that says the plugin supports ARA.
+    pub const FEATURE_ARA_SUPPORTED: &CStr = c"ara:supported";
+    /// The plugin feature that says the plugin needs ARA.
+    pub const FEATURE_ARA_REQUIRED: &CStr = c"ara:required";
+
+    /// The factory extension: the ARA-capable plugins of a library. The list can differ in count
+    /// and order from the plugin factory's; a host maps an entry to a plugin by the plugin id.
+    #[repr(C)]
+    #[derive(Clone, Copy)]
+    #[allow(non_snake_case)]
+    pub struct ClapARAFactory {
+        /// How many ARA factories (ARA-capable plugins) there are.
+        // SAFETY: the pointer type only; calling one is the caller's `unsafe` block.
+        pub get_factory_count: Option<unsafe extern "C" fn(*const ClapARAFactory) -> u32>,
+        /// The `ARAFactory` of the plugin at an index; valid until the entry's `deinit`.
+        // SAFETY: as above.
+        pub get_ara_factory:
+            Option<unsafe extern "C" fn(*const ClapARAFactory, u32) -> *const ARAFactory>,
+        /// The id of the CLAP plugin the factory at an index belongs to; valid until `deinit`.
+        // SAFETY: as above.
+        pub get_plugin_id:
+            Option<unsafe extern "C" fn(*const ClapARAFactory, u32) -> *const c_char>,
+    }
+
+    /// The extension of a plugin instance: its factory and the binding to a document controller.
+    #[repr(C)]
+    #[derive(Clone, Copy)]
+    #[allow(non_snake_case)]
+    pub struct ClapARAPlugInExtension {
+        /// The `ARAFactory` of the plugin (the argument is the `clap_plugin_t`).
+        // SAFETY: as above.
+        pub get_factory: Option<unsafe extern "C" fn(*const c_void) -> *const ARAFactory>,
+        /// Binds the instance to a document controller with the roles it is assigned: once in the
+        /// life of the instance, before its first activation, state load or editor.
+        // SAFETY: as above.
+        pub bind_to_document_controller: Option<
+            unsafe extern "C" fn(
+                *const c_void,
+                ARADocumentControllerRef,
+                ARAPlugInInstanceRoleFlags,
+                ARAPlugInInstanceRoleFlags,
+            ) -> *const ARAPlugInExtensionInstance,
+        >,
+    }
+}

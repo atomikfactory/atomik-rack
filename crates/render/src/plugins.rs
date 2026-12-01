@@ -393,22 +393,24 @@ impl PluginHost {
         }
     }
 
-    /// The sandbox's VST3 backend, for the code that opens an ARA document in a child of its own
-    /// (see [`SandboxBackend::begin_open_ara_document`]); `None` when the plugins run in this
-    /// process.
-    pub fn vst3_sandbox(&self) -> Option<&SandboxBackend> {
-        match &self.backends {
-            Backends::Sandbox { vst3, .. } => Some(vst3),
-            Backends::InProcess { .. } | Backends::Custom { .. } => None,
+    /// The sandbox's backend of `format`, for the code that opens an ARA document in a child of
+    /// its own (see [`SandboxBackend::begin_open_ara_document`]); `None` when the plugins run in
+    /// this process.
+    pub fn sandbox_backend(&self, format: PluginFormat) -> Option<&SandboxBackend> {
+        match (&self.backends, format) {
+            (Backends::Sandbox { clap, .. }, PluginFormat::Clap) => Some(clap),
+            (Backends::Sandbox { vst3, .. }, PluginFormat::Vst3) => Some(vst3),
+            (Backends::InProcess { .. } | Backends::Custom { .. }, _) => None,
         }
     }
 
-    /// The in-process VST3 backend, for the code that scans in this process; `None` when the
-    /// plugins run sandboxed.
-    pub fn vst3_backend(&self) -> Option<&Vst3Backend> {
-        match &self.backends {
-            Backends::InProcess { vst3, .. } => Some(vst3),
-            Backends::Sandbox { .. } | Backends::Custom { .. } => None,
+    /// The in-process backend of `format`, for the code that opens an ARA document in this
+    /// process; `None` when the plugins run sandboxed.
+    pub fn in_process_backend(&self, format: PluginFormat) -> Option<&dyn PluginBackend> {
+        match (&self.backends, format) {
+            (Backends::InProcess { clap, .. }, PluginFormat::Clap) => Some(&**clap),
+            (Backends::InProcess { vst3, .. }, PluginFormat::Vst3) => Some(&**vst3),
+            (Backends::Sandbox { .. } | Backends::Custom { .. }, _) => None,
         }
     }
 }
@@ -784,7 +786,9 @@ mod tests {
     fn a_default_host_runs_plugins_in_process() {
         let host = PluginHost::new();
         assert!(!host.is_sandboxed());
-        assert!(host.clap_backend().is_some() && host.vst3_backend().is_some());
+        assert!(
+            host.clap_backend().is_some() && host.in_process_backend(PluginFormat::Vst3).is_some()
+        );
     }
 
     #[test]
@@ -794,7 +798,9 @@ mod tests {
             bounce: false,
         });
         assert!(host.is_sandboxed());
-        assert!(host.clap_backend().is_none() && host.vst3_backend().is_none());
+        assert!(
+            host.clap_backend().is_none() && host.in_process_backend(PluginFormat::Vst3).is_none()
+        );
         let clap = atomik_plugin_host::testing::clap_test_plugin("atomik-test-clap").unwrap();
         let vst3 = atomik_plugin_host::testing::vst3_test_plugin("atomik-test-vst3").unwrap();
         let cache = scan_in_process(&[clap, vst3]);

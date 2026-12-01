@@ -17,6 +17,7 @@ serde.workspace = true
 
 [dev-dependencies]
 atomik-device-sdk.workspace = true
+atomik-plugin-clap.workspace = true
 atomik-plugin-vst3.workspace = true
 atomik-test-ara-core.workspace = true
 libloading = "0.9.0"

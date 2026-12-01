@@ -92,8 +92,18 @@ fn rendered(core: &mut AppCore<OfflineSink>, edit: AraEditId, frames: u64) {
 #[test]
 fn an_edit_made_while_the_song_plays_shows_calc_then_plays_the_new_buffer_and_the_bounce_is_the_reference_mix()
  {
+    a_live_edit_shows_calc_then_plays_the_new_buffer(PKG_ARA);
+}
+
+#[test]
+fn an_edit_made_in_a_clap_plugin_while_the_song_plays_shows_calc_then_plays_the_new_buffer_and_the_bounce_is_the_reference_mix()
+ {
+    a_live_edit_shows_calc_then_plays_the_new_buffer(PKG_ARA_CLAP);
+}
+
+fn a_live_edit_shows_calc_then_plays_the_new_buffer(package: &str) {
     let t = Tmp::new("live");
-    let mut core = ara_core();
+    let mut core = ara_core_of(package);
     let clips = song(&mut core, &t, &["a.wav"]);
     let plugin = ara_plugin(&core);
     attach(&mut core, &clips, &plugin);

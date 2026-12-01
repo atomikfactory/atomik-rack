@@ -825,9 +825,9 @@ L'activation des plugins, les dossiers d'analyse et le bac à sable restent dans
 ## Plugins ARA {#ara-plugins}
 
 L'ARA (Audio Random Access) est un moyen pour un plugin de travailler sur l'audio de vos clips : il lit l'audio du clip,
-garde sa propre édition et rend le son édité. Atomik le prend en charge pour les plugins VST3, qui tournent dans le
-bac à sable comme les autres plugins. Un plugin qui a un volet ARA s'affiche `VST3 ARA` dans le navigateur d'appareils
-et dans le gestionnaire de plugins.
+garde sa propre édition et rend le son édité. Atomik le prend en charge pour les plugins VST3 et CLAP, qui tournent
+dans le bac à sable comme les autres plugins. Un plugin qui a un volet ARA s'affiche `VST3 ARA` ou `CLAP ARA` dans le
+navigateur d'appareils et dans le gestionnaire de plugins.
 
 - **Éditer un clip.** Sélectionnez un ou plusieurs clips audio, puis choisissez Audio > Éditer avec
   un plugin ARA et le plugin (la même liste est dans le menu contextuel d'un clip). Les clips qui jouent un même

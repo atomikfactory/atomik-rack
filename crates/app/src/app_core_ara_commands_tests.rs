@@ -52,6 +52,27 @@ fn the_list_holds_the_usable_ara_plugins_sorted_by_name_and_the_menu_commands_po
 }
 
 #[test]
+fn the_list_offers_the_ara_plugins_of_both_formats() {
+    let mut core = AppCore::with_doc(OfflineSink::new(), empty_doc(), None);
+    core.configure_plugins(config(true, &[PKG_ARA, PKG_ARA_CLAP]));
+    let list = core.ara_plugin_list();
+    for format in [
+        atomik_device_sdk::PluginFormat::Vst3,
+        atomik_device_sdk::PluginFormat::Clap,
+    ] {
+        assert!(
+            list.iter()
+                .any(|(p, name)| p.format == format && name == "Atomik Test ARA"),
+            "{format:?} is offered: {list:?}"
+        );
+    }
+    // A plugin of a library without an ARA factory is not offered, whatever its format.
+    let mut core = AppCore::with_doc(OfflineSink::new(), empty_doc(), None);
+    core.configure_plugins(config(true, &["atomik-test-clap", "atomik-test-vst3"]));
+    assert!(core.ara_plugin_list().is_empty());
+}
+
+#[test]
 fn edit_with_refuses_with_a_reason_when_nothing_is_selected_or_the_place_is_not_in_the_list() {
     let t = Tmp::new("cmd-refuse");
     let mut core = ara_core();

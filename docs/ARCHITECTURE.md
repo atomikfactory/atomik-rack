@@ -51,10 +51,10 @@ The picture shows the main arrows only; the table below is exact.
 | `atomik-audio-io` | [crates/audio-io](../crates/audio-io) | core, engine | none | cpal streams driving the engine, duplex input, telemetry |
 | `atomik-midi-io` | [crates/midi-io](../crates/midi-io) | core, device-sdk, engine | none | MIDI input and exact event timing, the timed MIDI output scheduler (`out`: a queue per port, the frame-to-time conversion and the output thread), the parser of the control path (`parse_message`), raw ports for control surfaces (`ports`), the control-surface drivers (`surface`: pure, bytes in, actions out, bytes out) and the Standard MIDI File reader and writer (`smf`, pure bytes) |
 | `atomik-plugin-host` | [crates/plugin-host](../crates/plugin-host) | core, device-sdk | `src/fpenv.rs`, `src/ole.rs`, `src/procgroup.rs` | Format-neutral plugin hosting: `PluginDevice`, `PluginManager`, slot and hand-shake, scan, cache, catalog, journal, settings, stand-ins, and detached instances (instances that are in no device: their owner drives the processor, the manager polls, reports and ends them like any other); a catalog entry carries the plugin's ARA info from the scan (`PluginEntry::ara`) |
-| `atomik-plugin-clap` | [crates/plugin-clap](../crates/plugin-clap) | core, device-sdk, plugin-host (clack-host, clack-extensions) | `crate` | The CLAP backend (every `unsafe` block has a `SAFETY:` comment) |
+| `atomik-plugin-clap` | [crates/plugin-clap](../crates/plugin-clap) | core, device-sdk, plugin-host, ara-api (clack-host, clack-extensions) | `crate` | The CLAP backend (every `unsafe` block has a `SAFETY:` comment); `src/ara.rs` is its ARA side: the library's ARA factory, the binding of an instance to a document and the calls through the extension instance the plugin returned |
 | `atomik-plugin-vst3` | [crates/plugin-vst3](../crates/plugin-vst3) | core, device-sdk, plugin-host, ara-api (vst3, libloading) | `crate` | The VST3 backend, hosting `.vst3` modules through the `vst3` bindings (every `unsafe` block has a `SAFETY:` comment); `call_test_hook` calls a knob a test plugin library exports (how slow an analysis is), for the tests of the code that hosts it |
 | `atomik-plugin-scan` | [crates/plugin-scan](../crates/plugin-scan) | device-sdk, plugin-host, plugin-clap, plugin-vst3 | none | The out-of-process scanner (bin `atomik-plugin-scan`) |
-| `atomik-ara-api` | [crates/ara-api](../crates/ara-api) | none | `crate` (the `unsafe extern "C" fn` types of the function tables; no `unsafe` block in the library) | A hand translation of the ARA 2.3 plug-in interface (types, structs, function tables, the VST3 ids), with the layout of every struct pinned by `tests/layout.rs` per architecture family; used by `atomik-plugin-ara` and the VST3 backend |
+| `atomik-ara-api` | [crates/ara-api](../crates/ara-api) | none | `crate` (the `unsafe extern "C" fn` types of the function tables; no `unsafe` block in the library) | A hand translation of the ARA 2.3 plug-in interface (types, structs, function tables, the VST3 ids and the CLAP extension tables and ids), with the layout of every struct pinned by `tests/layout.rs` per architecture family and the two CLAP tables by `tests/clap.rs`; used by `atomik-plugin-ara`, the VST3 backend and the CLAP backend |
 | `atomik-plugin-ara` | [crates/plugin-ara](../crates/plugin-ara) | ara-api, core, plugin-host | `crate` (the host's `extern "C"` interface tables and its calls through the plug-in's function tables; `graph.rs` has none) | The host side of ARA, format-neutral: the graph of a document and the pure planner (`graph.rs`: `GraphSpec`, `plan`, `apply_ops` as the twin of the plug-in), `AraHost` (a plug-in's factory, the agreed API generation, the counted initialisation, the assert function), `DocumentController` (one document on the model thread: edit cycles of every kind of edit, sample access, notifications, the archive writer, the archive restore with its id check, the guard that keeps it alive longer than every bound instance, its registration with the plugin seam), the interface tables the plug-in calls (audio access over a `SourceOpener`, the musical context's tempo entries and bar signatures, the archive reader and writer, model updates, transport requests), `musical_context` (the tempo entries and bar signatures of a song from a `TempoLookup`, cut until a straight line between two entries follows the tempo map within a quarter of a frame, because the plug-in interpolates linearly), and `render_patch` (a bound playback renderer's output for a stretch of one source, block by block with the song's transport, as a `Patch` in source time; a worker-thread function, not an audio-thread one), and `AraDocument` (the seam the owner of a document calls: begin a call, poll its answer and the plug-in's events) with `LocalAraDocument` over a controller in this process and the sandbox's `RemoteAraDocument` over a child process; the app's ARA sessions (`app_core_ara.rs`) drive it |
 | `atomik-plugin-ipc` | [crates/plugin-ipc](../crates/plugin-ipc) | core, device-sdk, plugin-host, plugin-ara (memmap2, windows-sys, libc) | `crate` | The sandbox wire: the shared audio block, the doorbell, the control-channel frames and messages, the ARA messages of a group child and their bounds; the only sandbox crate with `unsafe` |
 | `atomik-plugin-sandbox` | [crates/plugin-sandbox](../crates/plugin-sandbox) | core, device-sdk, plugin-host, plugin-ipc, plugin-ara | none | The sandbox, app side: `SandboxBackend`, one child process per plugin instance, or one for a group of up to 16, and the ARA child of a document (`RemoteAraDocument`) |
@@ -5280,7 +5280,9 @@ take the app down; Settings > Plugins can switch back to running plugins inside 
   library; `clap`, `vst3` and the `-bad`, `-hang`, `-crash`, `-leak` and `-variants` libraries of
   each format are cdylibs; `ara-core` is the plug-in side of ARA over `atomik-ara-api`, written as
   a real ARA plug-in and strict about the host's calls, and `vst3-ara` and `vst3-ara-bad` wrap it
-  as VST3 libraries; they, like the other test plugin crates, allow `unsafe`). `atomik-model` never names a plugin crate. `unsafe_code = "deny"`
+  as VST3 libraries and `clap-ara` and `clap-ara-bad` as CLAP ones (over `clap-shell`, which answers the ARA
+  factory of the library entry and the ARA extension of the plugins that list themselves with
+  `LibraryDef::with_ara`); they, like the other test plugin crates, allow `unsafe`). `atomik-model` never names a plugin crate. `unsafe_code = "deny"`
   everywhere else;
   [plugin-host/tests/unsafe_policy.rs](../crates/plugin-host/tests/unsafe_policy.rs) pins the
   allowed places by name and requires a `SAFETY:` comment on every block.
@@ -5378,9 +5380,11 @@ take the app down; Settings > Plugins can switch back to running plugins inside 
   next frame, and the exit waits for it at most five seconds.
   A scan also reads the ARA side of a plugin that has one (`ScannedPlugin::ara`, `AraInfo`: the
   factory's static description, read without starting ARA and without creating a document; the
-  scanner version is 5 for it, so every file is scanned once more). A plugin whose ARA class
+  scanner version is 6, so every file is scanned once more: 5 added the VST3 side, 6 the CLAP side). A plugin whose
+  ARA class
   misbehaves in the scan is listed as a plain plugin and the reason is a line of the scan log
-  (`ScannedPlugin::ara_note`, `ScanReport::notes`). Nothing in the app creates an ARA binding yet.
+  (`ScannedPlugin::ara_note`, `ScanReport::notes`); a CLAP plugin has an ARA side when the library's ARA factory
+  lists it.
   The parameter table of a plugin is held once per catalogue: the catalog entry owns the layout behind an `Arc`, and
   the table of interned descriptors (`descriptor_for_shared`) and the browser's rows share it instead of keeping their
   own copies; what remains per parameter is the scan cache's own copy, and the leaked descriptor (about 116 bytes)
@@ -5781,8 +5785,25 @@ take the app down; Settings > Plugins can switch back to running plugins inside 
   the component. The extension instance the plugin returned is let go of before the component is terminated
   and never used after it. `PluginInstance::ara_set_playback_regions` tells
   a bound playback renderer which regions to render (the ones it holds and are not wanted are removed, the new
-  ones added, through the plugin's renderer table, only while the instance is inactive). Nothing in the app asks
-  for a binding yet.
+  ones added, through the plugin's renderer table, only while the instance is inactive).
+- **ARA in the CLAP backend** ([plugin-clap/src/ara.rs](../crates/plugin-clap/src/ara.rs)). A CLAP library offers
+  its ARA plugins through a factory of the library entry (`org.ara-audio.ara.factory/2`, the draft id as a
+  fallback) that lists, for each, the CLAP plugin id and the plugin's static `ARAFactory`; the list may differ in
+  count and order from the plugin factory's, so the scan pairs an entry with a plugin by the id it states and
+  reads the description exactly as the VST3 scan does (without initialising ARA or creating a document; an entry
+  that misbehaves leaves the plugin listed as a plain one with the reason). An instance bound to an ARA document
+  (`PluginBackend::instantiate_with` with an `AraBinding`) is bound right after the plugin initialised, before its
+  port and parameter tables are read, any state or the activation, through the plugin's ARA extension
+  (`org.ara-audio.ara.pluginextension/2`, `bind_to_document_controller`) with the roles of the binding; a plugin
+  without the extension is refused as unsupported and the instance is dropped, which destroys the plugin. The two
+  function tables of the CLAP binding are in `atomik-ara-api::clap` (pinned by `tests/clap.rs`); clack 0.2.0 has
+  no type for them, so the backend reads them through the entry's and the plugin's raw tables
+  (`PluginEntry::raw_entry`, `PluginInstance::raw_instance`), and the unsafe code of the ARA side is in the one
+  file. The calls through the extension instance (the playback regions, the editor's sequences, the selection) are
+  the same as the VST3 backend's. One difference: CLAP's transport has no sample position, so a plugin that needs
+  the exact frame takes it from the position in seconds (the ARA render jobs state it as `frame / rate`, which
+  rounds back to the frame exactly; a live transport after a tempo change states the seconds at the batch's tempo
+  alone, see `PluginTransport::song_pos_seconds`).
   `processor.rs` is the audio half (fixed-capacity `IParameterChanges` and `IEventList`,
   `silenceFlags` per channel, `ProcessContext` from the batch transport, host note ids, pitch bend
   and CCs through `IMidiMapping`, per-note expressions, output notes back as `notes_out`). Params
@@ -5848,8 +5869,8 @@ take the app down; Settings > Plugins can switch back to running plugins inside 
 
 ARA (Audio Random Access) lets a plugin read the audio of clips at any position, keep its own edit model for each
 clip, and give back the edited audio. The host describes the song to the plugin (tempo, tracks, audio files, clips) and
-the plugin replaces the sound of the clips it edits. Atomik Rack hosts VST3 plugins with an ARA side (CLAP waits,
-decision CI). The design in one sentence: the plugin's output is **rendered ahead of time into a buffer, in source
+the plugin replaces the sound of the clips it edits. Atomik Rack hosts VST3 and CLAP plugins with an ARA side
+(decision CI). The design in one sentence: the plugin's output is **rendered ahead of time into a buffer, in source
 time, and the clip plays that buffer in place of its file**, so the engine, the audio thread and every clip feature
 (gain, fades, envelope, crossfade, reverse, loop, warp) stay as they are.
 
@@ -5863,18 +5884,21 @@ time, and the clip plays that buffer in place of its file**, so the engine, the 
   document calls: begin a call, poll its answer and the plugin's events), and `render_patch` (a bound playback
   renderer's output for a stretch of one source, block by block, as a `Patch` in source time).
 - `atomik-plugin-vst3` (`src/ara.rs`): the VST3 binding of the ARA factory and of the instances bound to a document.
+- `atomik-plugin-clap` (`src/ara.rs`): the same for CLAP, through the library's ARA factory and the plugin's ARA
+  extension (`atomik-ara-api::clap`).
 - `atomik-plugin-host`: the scan reads the ARA side of a plugin (`PluginEntry::ara`), and detached instances (in no
   device) carry the binding.
 - `atomik-plugin-ipc`, `atomik-plugin-sandbox` and `atomik-plugin-hostd`: with the sandbox on, the document lives in one
   child process together with every instance bound to it (an ARA rule: instances of one document controller share its
-  process); the app talks to it through `RemoteAraDocument`.
+  process); the app talks to it through `RemoteAraDocument`. The child takes the backend of the plugin's format
+  (`--group vst3` or `--group clap`).
 - `atomik-model` (`ara.rs`, `ara_cmd.rs`): the ARA sessions and edits of the song and the saved render of each edit;
   an audio clip's `ara` field points at its edit. `AraCommand` is the vocabulary: Attach, Detach, Make Unique, and the
   non-undo data syncs (`SyncArchive`, `SyncRender`, `Touch`).
 - `atomik-render`: `AraLive` (the renders newer than the saved ones, overlaid on the document's ARA data) and
   `with_live` (the buffers a worker's render plays, decision CM). `atomik-render` itself never loads an ARA plugin.
 - `atomik-app`: the sessions and everything below.
-- Test plugins (`crates/testplugins/ara-core`, `vst3-ara`, `vst3-ara-bad`): a real ARA plugin written in Rust that
+- Test plugins (`crates/testplugins/ara-core`, `vst3-ara`, `vst3-ara-bad`, `clap-ara`, `clap-ara-bad`): a real ARA plugin written in Rust that
   records every misuse of the interface and reports it, so a host test fails on it.
 
 ### Processes and threads
@@ -5927,7 +5951,8 @@ time, and the clip plays that buffer in place of its file**, so the engine, the 
 
 ### Known limits
 
-A real plugin has been run only through the test plugin; the manual checks of the plan (a real plugin, its process
+A real plugin has been run only through the test plugin, and no shipping plugin is known to offer ARA over CLAP;
+the manual checks of the plan (a real plugin, its process
 ended by hand, an uninstall) are in the hand-check kit. Live playback while a render is out of date, plugin-side
 time-stretch, tails, partial archives, edits that travel between songs and reading the plugin's analysis are out of
 this work.

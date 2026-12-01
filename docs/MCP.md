@@ -406,8 +406,8 @@ For a change to ARA support (the guide for users is the ARA plugins section of t
 plugin, so it can check the commands and the refusals; a real edit needs a session of the app, or the automated tests.
 
 1. `list_plugins` shows each scanned plugin with `ara` true or false (the scan cache is the app's; scan with the app
-   first). The in-repo test plugin is built with `cargo build -p atomik-test-vst3-ara` and found by the scanner like
-   any VST3 plugin.
+   first). The in-repo test plugin is built with `cargo build -p atomik-test-vst3-ara` (or `atomik-test-clap-ara` for the CLAP twin) and
+   found by the scanner like any other plugin.
 2. `session_open` a project with audio clips and `session_commands` with `menu` `audio`: the six ARA commands
    (`sequencer.ara_edit`, `ara_open`, `ara_remove_keep`, `ara_remove`, `ara_make_unique`, `ara_reload`) are listed, and
    disabled until an audio clip (and for the last five, an ARA clip) is selected. `sequencer.ara_edit` takes the place

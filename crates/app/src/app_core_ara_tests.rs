@@ -31,6 +31,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
 const PKG_ARA: &str = "atomik-test-vst3-ara";
+const PKG_ARA_CLAP: &str = "atomik-test-clap-ara";
 const RATE: u32 = 48_000;
 /// The most a test waits for the plugin library: generous, free when the machine is idle.
 const BOUND: Duration = Duration::from_secs(60);
@@ -60,8 +61,13 @@ impl Drop for Tmp {
 }
 
 fn ara_core() -> AppCore<OfflineSink> {
+    ara_core_of(PKG_ARA)
+}
+
+/// A core whose plugins are the test plugin library `package` (VST3 or CLAP) only.
+fn ara_core_of(package: &str) -> AppCore<OfflineSink> {
     let mut core = AppCore::with_doc(OfflineSink::new(), empty_doc(), None);
-    core.configure_plugins(config(true, &[PKG_ARA]));
+    core.configure_plugins(config(true, &[package]));
     core
 }
 
@@ -508,8 +514,18 @@ fn script() -> Shared {
 
 #[test]
 fn attaching_clips_starts_a_session_that_sends_the_graph_and_turns_sample_access_on() {
+    attaching_clips_starts_a_session(PKG_ARA);
+}
+
+#[test]
+fn attaching_clips_to_a_clap_plugin_starts_a_session_that_sends_the_graph_and_turns_sample_access_on()
+ {
+    attaching_clips_starts_a_session(PKG_ARA_CLAP);
+}
+
+fn attaching_clips_starts_a_session(package: &str) {
     let t = Tmp::new("graph");
-    let mut core = ara_core();
+    let mut core = ara_core_of(package);
     let clips = song(&mut core, &t, &["a.wav", "b.wav"]);
     let plugin = ara_plugin(&core);
     assert_eq!(

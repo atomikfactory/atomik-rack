@@ -1,5 +1,6 @@
-//! The host core against the strict ARA test plugin, loaded as a VST3 library in the test
-//! process and bound through the VST3 backend: a whole life of a document (create, edit cycles of
+//! The host core against the strict ARA test plugin, loaded as a VST3 library (and, for the whole
+//! life of a document, as a CLAP library too) in the test process and bound through the format's
+//! backend: a whole life of a document (create, edit cycles of
 //! every kind of edit, sample access on and off, an analysis that reads the whole source through
 //! the host's tables, store, destroy) with the plug-in's strict checks reporting nothing, the
 //! rules about instances that outlive nothing, and the plug-ins the host must refuse.
@@ -15,7 +16,16 @@ use support::*;
 #[test]
 fn a_whole_life_cycle_gives_the_plugin_nothing_to_report() {
     let _t = turn();
-    let rig = Rig::open(ARA);
+    whole_life_cycle(Rig::open(ARA));
+}
+
+#[test]
+fn a_whole_life_cycle_over_clap_gives_the_plugin_nothing_to_report() {
+    let _t = turn();
+    whole_life_cycle(Rig::open_clap(ARA_CLAP));
+}
+
+fn whole_life_cycle(rig: Rig) {
     let opener = files();
     let (host, mut doc) = open_document(&rig, "Atomik Test ARA", opener.clone());
     assert_eq!(

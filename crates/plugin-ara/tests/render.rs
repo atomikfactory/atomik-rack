@@ -1,5 +1,6 @@
 //! The render helper against the strict ARA test plugin, loaded as a VST3 library in the test
-//! process and driven through `plugin-vst3`: a playback renderer bound to the document holds one
+//! process and driven through `plugin-vst3` (the identity and the edited render also over a CLAP
+//! library, through `plugin-clap`): a playback renderer bound to the document holds one
 //! region at a time and `render_patch` drives it block by block with the song's transport.
 //!
 //! * Identity: with no edit the plug-in says it preserves the signal (so no buffer would be made);
@@ -26,7 +27,17 @@ fn regions(song: &Song) -> Vec<(u64, std::ops::Range<u64>)> {
 #[test]
 fn without_edits_the_plugin_preserves_the_signal_and_a_forced_render_is_the_asset_bit_for_bit() {
     let _t = turn();
-    let rig = Rig::open(ARA);
+    identity_render(Rig::open(ARA));
+}
+
+#[test]
+fn over_clap_without_edits_the_plugin_preserves_the_signal_and_a_forced_render_is_the_asset_bit_for_bit()
+ {
+    let _t = turn();
+    identity_render(Rig::open_clap(ARA_CLAP));
+}
+
+fn identity_render(rig: Rig) {
     let mut bed = Bed::open(&rig, Song::stepped_and_ramped(), Start::Fresh);
     // The plug-in has no edit: it says so, and a host would make no buffer.
     for m in [1, 2] {
@@ -74,7 +85,17 @@ fn without_edits_the_plugin_preserves_the_signal_and_a_forced_render_is_the_asse
 #[test]
 fn with_edits_the_buffer_equals_the_reference_bit_for_bit_and_a_patch_touches_only_its_range() {
     let _t = turn();
-    let rig = Rig::open(ARA);
+    edited_render(Rig::open(ARA));
+}
+
+#[test]
+fn over_clap_with_edits_the_buffer_equals_the_reference_bit_for_bit_and_a_patch_touches_only_its_range()
+ {
+    let _t = turn();
+    edited_render(Rig::open_clap(ARA_CLAP));
+}
+
+fn edited_render(rig: Rig) {
     let mut bed = Bed::open(&rig, Song::stepped_and_ramped(), Start::Fresh);
 
     // The first edit: half the gain over frames 1 000 to 9 000 of every source.

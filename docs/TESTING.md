@@ -744,7 +744,9 @@ libraries.
   drive it through its C tables with a fake host. `vst3-ara` wraps it over `vst3-shell` as two VST3 effects with an
   ARA class beside each audio class (the second writes the older archive format) and `vst3-ara-bad` as five that
   misbehave (aborts in restore or on a reader thread, never leaves `endEditing`, reports API generation 1.0 only,
-  returns a short table); the libraries export test hooks (`atomik_ara_violation_count`, `atomik_ara_set_analysis_delay_ms`).
+  returns a short table); `clap-ara` and `clap-ara-bad` are the same plug-in and the same five over `clap-shell` as CLAP
+  libraries (the library's ARA factory lists the plugins in the opposite order from its plugin factory, so a host
+  has to pair them by id); the libraries export test hooks (`atomik_ara_violation_count`, `atomik_ara_set_analysis_delay_ms`).
   `plugin-vst3/tests/ara_plain.rs` loads them as plain effects in the existing host and `ara_entry.rs` walks the COM
   wiring (the class listing, `IMainFactory`, both entry points, a binding); the bare host they share (the library
   loaded as a host loads it, a document controller made through the ARA factory) is `tests/support/ara_host.rs`.
@@ -753,8 +755,14 @@ libraries.
   `ara_bind.rs` the binding of an instance (bound before activation with the roles it was given, a plugin without
   ARA refused and torn down by the book, a binding that cannot be made leaving nothing behind, the strict plug-in
   recording no misuse through a whole life); `plugin-scan/tests/scanner_vst3.rs` carries the same across the
-  scanner process. `ara-api/tests/layout.rs` pins the size and offset of every struct of the interface per
-  architecture family. The exact frame position has its own cases: the engine's `time_info.rs` (the song frame
+  scanner process. The CLAP backend has the same three suites in `plugin-clap/tests`: `ara_scan.rs`, `ara_bind.rs`
+  and `ara_factory.rs` (the factory handle of each plugin, the library kept loaded), over the bare host of
+  `tests/support/ara_host.rs`; `ara-api/tests/clap.rs` pins the two CLAP tables. The host
+  core's whole-life case (`plugin-ara/tests/lifecycle.rs`) and its identity and edited renders (`render.rs`) also run over
+  the CLAP library (`Rig::open_clap`), `plugin-hostd/tests/e2e_ara.rs` renders in process and in the sandbox for both
+  formats, and the app's graph, live-edit and plugin-list tests run over both. `ara-api/tests/layout.rs` pins
+  the size and offset of every struct of the interface per architecture family. The exact frame position has
+  its own cases: the engine's `time_info.rs` (the song frame
   through tempo steps and a ramp), `plugin-host/tests/device_io.rs` (the transport the plugin is given), the VST3
   transport case of `plugin-vst3/tests/process.rs` and the codec and layout tests of `plugin-ipc` (protocol 4).
   The host core has its own suites in `crates/plugin-ara`: `tests/planner.rs` (a property test: for arbitrary
@@ -813,7 +821,7 @@ libraries.
   reloads once by itself and a second crash waits for RELOAD (`app_core_ara_tests.rs`); the editor's view survives a
   close, a save and a reopen (`app_core_ara_editor_tests.rs`); `render/tests/ara_live_renders.rs` bounces a freeze, the
   stems, an export and a launcher slot of an ARA clip from the live buffers and requires the bits of a plain clip on
-  the same audio. `app_core_ara_jobs_tests.rs` has one `#[ignore]` test: with `ATOMIK_ARA_PLUGIN` set to a VST3 file it scans,
+  the same audio. `app_core_ara_jobs_tests.rs` has one `#[ignore]` test: with `ATOMIK_ARA_PLUGIN` set to a VST3 or CLAP file it scans,
   attaches, edits, renders, saves and reopens without the plugin (the hand-check kit of the owner uses it).
 - **ARA renders live.** `render/tests/ara_live.rs` bounces a song of every clip feature (gain, fades, an
   envelope, a crossfade into the next clip, reverse, a loop, a warp) on an ARA edit twice, once from the live
