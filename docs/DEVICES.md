@@ -1176,6 +1176,128 @@ A proptest (`qa_devices`) drives random params, CVs and notes at 44.1, 48 and 96
 [crates/render/tests/fm_demo.rs](../crates/render/tests/fm_demo.rs).
 
 
+## Six-Op FM: `atomik.fm6-synth` (Instrument)
+
+A six-operator FM synthesizer with up to 16 voices. Each voice has six sine operators that phase-modulate each other
+through one of twelve routings (algorithms), each with its own frequency ratio (or a fixed frequency), a four-stage
+envelope (four levels and four times), velocity sensitivity, key level scaling and key rate scaling; a damped feedback
+path on operator 6; a pitch envelope, an LFO, the mod wheel on the modulation index, and poly (with voice stealing),
+mono and legato play with glide. There is no filter and no sound list: the device starts from its init patch, a
+two-operator stack (operator 2 modulating operator 1). An original design from the public textbook of
+phase-modulation synthesis, built on the same plan as the FM Synth above, which stays as it is.
+Source: [crates/devices/src/fm6_synth.rs](../crates/devices/src/fm6_synth.rs).
+
+### Operators and algorithms
+
+Operator *n* is a sine whose phase is moved by the outputs of the operators the algorithm routes into it, always from
+higher numbers to lower, so a voice computes operator 6 first. A modulator's `level` is its modulation depth (full level
+at index 1 is 8 radians), a carrier's its volume; the carriers are summed with the gain 1/√(carriers). An operator whose
+level or envelope is exactly zero at a sample is not computed (its phase still advances).
+
+| Index | Name | Carriers |
+|---|---|---|
+| 0 | 6>5>4>3>2>1 | 1 |
+| 1 | 3>2>1 + 6>5>4 | 1, 4 |
+| 2 | 2>1 + 4>3 + 6>5 | 1, 3, 5 |
+| 3 | six carriers | 1 to 6 |
+| 4 | 6>1+2+3+4+5 | 1 to 5 |
+| 5 | 6>5>4>1+2+3 | 1, 2, 3 |
+| 6 | 2+3+4>1, 5>2, 6>3 | 1 |
+| 7 | 3>1+2, 4+5+6>3 | 1, 2 |
+| 8 | 2>1 + 6>5>4>3 | 1, 3 |
+| 9 | 4+5+6>3>2>1 | 1 |
+| 10 | 3+4>1 + 5+6>2 | 1, 2 |
+| 11 | 5>1+2, 6>3+4 | 1 to 4 |
+
+(`a>b` is "a modulates b"; `+` joins operators that modulate the same one.) In every routing operator 6 is the feedback
+operator.
+
+### Envelopes
+
+Each operator has four levels `l1` to `l4` and four times `t1` to `t4`. A note starts at level 4, moves to level 1 in
+time 1, to level 2 in time 2 and to level 3 in time 3, and holds level 3 while the key is down; letting go moves to
+level 4 in time 4, and the voice ends when its carriers have got there. A time is how long a stage takes to cover the
+whole level range, so a smaller move takes proportionally less. The gain is the level squared. With level 4 at 0 and
+level 1 at 1 this is an attack, a decay to a held level and a release; levels 1 to 3 can also swell, dip and rise
+again. A key struck again continues from the level the envelope has reached. `rate_scale` runs the envelope faster on
+the keys above middle C and slower below, up to a factor of two per octave (limited to sixteen times each way).
+
+### Sockets
+
+The same eight as the FM Synth: `notes_in` (Notes in), `pitch_cv_in` (raises the pitch by `pitch_cv_trim` x 24 semitones
+at CV +1), `index_cv_in` (adds `cv.index_amount` x CV to the modulation index), `level_cv_in` (scales the output by
+`master.level_cv_trim` x 24 x CV decibels, when cabled), `pan_cv_in` (balances the pair, when cabled), `out_l`, `out_r`
+(identical unless `spread` pans the keys or `pan_cv_in` is cabled) and `lfo_cv_out` (the global LFO, written every sample;
+an idle device with no cable here does not evaluate it). The panel is the device's generic one.
+
+### Params
+
+Global params (ids 0 to 2), then the six operators (`op1.*` to `op6.*`, sixteen params each, ids 3 to 98), then the rest
+(ids 99 to 116). The ids are the indices.
+
+| Key | Range | Default | Unit | Taper | Discrete |
+|---|---|---|---|---|---|
+| `algorithm` | 0 to 11: the names above | 0 | choice | Linear | yes |
+| `feedback` | 0 to 1 | 0 | percent | Linear | no |
+| `index` | 0 to 2 | 1 | none | Linear | no |
+| `opN.fixed` (N = 1 to 6) | 0 to 1 | 0 | toggle | Linear | yes |
+| `opN.coarse` | 0 to 31 | 1, 2, 1, 1, 1, 1 | none | Linear | yes |
+| `opN.fine` | 0 to 0.99 | 0 | none | Linear | no |
+| `opN.detune` | -50 to 50 | 0 | cents | Linear | no |
+| `opN.level` | 0 to 1 | 0.8, 0.3, 0, 0, 0, 0 | percent | Linear | no |
+| `opN.velocity` | 0 to 1 | 0.4, 0.6, 0, 0, 0, 0 | percent | Linear | no |
+| `opN.key_scale` | -1 to 1 | 0 | none | Linear | no |
+| `opN.rate_scale` | 0 to 1 | 0 | percent | Linear | no |
+| `opN.l1`, `opN.l2`, `opN.l3`, `opN.l4` | 0 to 1 | 1, 0.85, 0.7, 0 | percent | Linear | no |
+| `opN.t1`, `opN.t2`, `opN.t3`, `opN.t4` | 0.5 to 10000 | 3, 350, 600, 300 | ms | Exponential | no |
+| `pitch.env_amount` | -48 to 48 | 0 | semitones | Linear | no |
+| `pitch.env_decay` | 1 to 5000 | 80 | ms | Exponential | no |
+| `lfo.wave` | 0 to 4: sine, triangle, saw, square, sample&hold | 0 | choice | Linear | yes |
+| `lfo.rate` | 0.05 to 30 | 5 | Hz | Exponential | no |
+| `lfo.to_pitch` | 0 to 12 | 0 | semitones | Linear | no |
+| `lfo.to_amp` | 0 to 1 | 0 | percent | Linear | no |
+| `lfo.to_index` | 0 to 1 | 0 | none | Linear | no |
+| `wheel.to_index` | 0 to 2 | 0.5 | none | Linear | no |
+| `play.mode` | 0 to 2: poly, mono, legato | 0 | choice | Linear | yes |
+| `play.glide` | 0 to 2000 | 0 | ms | Linear | no |
+| `voices` | 1 to 16 | 8 | none | Linear | yes |
+| `spread` | 0 to 1 | 0 | percent | Linear | no |
+| `master.level` | -60 to 6 | -6 | dB | Decibel | no |
+| `pitch_cv_trim`, `master.level_cv_trim`, `pan_cv_trim` | -1 to 1 | 1 | none | Linear | no |
+| `cv.index_amount` | -2 to 2 | 1 | none | Linear | no |
+| `bend.range` | 0 to 24 | 2 | semitones | Linear | no |
+
+- **Frequency.** In ratio mode an operator runs at the played pitch times `coarse + fine` (coarse step 0 is the ratio 0.5)
+  plus `detune`; with `opN.fixed` on at 10^((coarse + fine) / 8) Hz whatever the key, ignoring the bend, the pitch
+  envelope, the LFO and the CV.
+- **Velocity and key scaling.** `velocity` is how much the key velocity scales the operator's level (on a modulator: a
+  brighter tone for a harder hit). `key_scale` lowers the level on one side of middle C by 0.4 dB per semitone at full
+  scale: positive on the keys above, negative on the keys below.
+- **Modulation index.** `index` scales every modulator; the mod wheel (`wheel.to_index`), the LFO (`lfo.to_index`),
+  the index CV (`cv.index_amount`) and a note's slide add to it; the total is held to 0..=3. Every control step (16
+  samples) each modulator's depth is brought in as far as keeps its highest partial under 0.4 of the sample rate, so a
+  bright patch plays duller on a high key instead of aliasing (continuous in the pitch). The feedback is limited the same
+  way. Operator frequencies are held under 0.45 of the sample rate.
+- **Voices.** `poly` plays up to `voices` notes; a note that finds none free steals the oldest, which fades over 2 ms
+  before the new note starts. A key struck again retriggers its voice. `mono` plays one voice, every key retriggers the
+  envelopes and releasing a key returns to the one still held; `legato` does the same but a key played while another is
+  held changes the pitch only. `play.glide` is the time in the mono modes to cover most of the way to the new key.
+- **Controllers.** Pitch bend and its range (`bend.range` or RPN 0), the mod wheel (CC 1, on the index), sustain
+  (CC 64), volume (CC 7) and expression (CC 11), and a note's own tuning, pressure (a gain of 1 + pressure) and slide
+  (up to 1 on the index).
+- **Idle.** A device with no voice active, the LFO output not cabled and its gains on their targets is skipped by the
+  engine; the LFO is moved on with `idle_advance`.
+- **Not in this device.** Factory sounds: the device ships its init patch only (a sound list needs listening checks and
+  there are none). No unison, oversampling or chorus.
+- Tests: `crates/devices/src/fm6_synth/tests.rs` (the descriptor, ratios and fixed frequencies, every routing, the
+  sidebands of a stack, the feedback, the index, the bandwidth limit, the four stages against the level squared, level 4
+  as a start level, rate scaling, velocity and key scaling, voice stealing, retrigger, the mono modes and glide, the
+  controller contracts, the CV, the LFO shortcut, a silent operator bit for bit, determinism, bounds, idle skip), a
+  bounded property test in `bounded_tests` and `qa_devices`, the skipped-or-not render in
+  `crates/render/tests/idle_instruments.rs` and a bounce in `crates/render/tests/fm6_demo.rs`.
+
+---
+
 ---
 
 ## Grain Sampler: `atomik.granular` (Instrument)
@@ -6208,6 +6330,7 @@ without it (`cargo test -p atomik-devices midi_chart`), so this table cannot dri
 | `atomik.plucked` | yes | yes | no | yes | yes | yes | no |
 | `atomik.wavetable-synth` | yes | yes | yes | yes | yes | yes | yes |
 | `atomik.fm-synth` | yes | yes | yes | yes | yes | yes | yes |
+| `atomik.fm6-synth` | yes | yes | yes | yes | yes | yes | no |
 | `atomik.granular` | yes | yes | yes | yes | yes | yes | yes |
 | `atomik.sampler` | yes | yes | yes | yes | yes | yes | yes |
 | `atomik.audio-track` | no | no | no | no | no | no | no |
@@ -6264,6 +6387,7 @@ key; a new note on a key starts from rest, and a note without expression is bit 
 | `atomik.dual-layer` | Both layers, as the poly synth | Both layers | Both layers |
 | `atomik.wavetable-synth` | Added to the voice's pitch beside the bend | Raises the voice's gain by up to 6 dB (a gain of 1 + pressure, followed at the control rate) | Adds to the frame position of both oscillators (held to 0..=1) |
 | `atomik.fm-synth` | Added to the voice's pitch beside the bend | Raises the voice's gain by up to 6 dB (ramped over a control step) | Adds up to 1 to the modulation index before its clamp to 0..=3 |
+| `atomik.fm6-synth` | As the FM synth | As the FM synth | As the FM synth |
 | `atomik.plucked` | Added to the pitch of the string beside the bend, gliding over 6 ms | A technique code: below 0.25 normal, up to 0.75 a harmonic, above that a dead note | The palm-mute amount of the note |
 
 The other melodic instruments (the grain sampler, the sampler, the semi-modular synth) take a note's pressure

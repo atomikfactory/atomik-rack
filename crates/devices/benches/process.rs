@@ -33,9 +33,10 @@ const SKIPPED: [&str; 2] = ["atomik.container", "atomik.audio-track"];
 /// The devices whose display-only metering stops while no panel shows them (the observed flag).
 const OBSERVED: [&str; 2] = ["atomik.mastering", "atomik.phase-meter"];
 /// The instruments that also get an idle row.
-const INSTRUMENTS: [&str; 6] = [
+const INSTRUMENTS: [&str; 7] = [
     "atomik.poly-synth",
     "atomik.fm-synth",
+    "atomik.fm6-synth",
     "atomik.wavetable-synth",
     "atomik.sampler",
     "atomik.granular",

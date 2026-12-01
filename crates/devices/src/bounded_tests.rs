@@ -215,6 +215,12 @@ proptest! {
         check_bounded("atomik.organ", &s)?;
     }
 
+    /// The six-operator FM synth: any params and notes.
+    #[test]
+    fn qa_fm6_synth_any_params_bounded_at_every_sample_rate(s in scene()) {
+        check_bounded("atomik.fm6-synth", &s)?;
+    }
+
     /// Plucked Strings: any params and notes.
     #[test]
     fn qa_plucked_any_params_bounded_at_every_sample_rate(s in scene()) {

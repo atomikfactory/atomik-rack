@@ -9,6 +9,11 @@ may break APIs and the patch and project formats.
 ## [Unreleased]
 
 ### Added
+- **Six-Op FM.** A new instrument: six operators with twelve routings, a feedback path, a ratio or a fixed frequency
+  per operator, velocity sensitivity, key level scaling and key rate scaling, and a four-stage envelope per operator
+  (four levels and four times, so a note can swell, dip and rise again). Up to 16 voices with stealing, mono and legato
+  with glide, a pitch envelope, an LFO and the mod wheel on the modulation index. It starts from an init patch; the
+  FM Synth is unchanged.
 - **Echo loop jacks.** The echo has a send and a return for its feedback loop: patch a filter, a pitch shifter or a
   reverb between `loop_send` and `loop_return` and it works inside the repeats. The repeats stay at exact multiples of
   the echo time. An echo with nothing cabled to the jacks sounds as it did.
