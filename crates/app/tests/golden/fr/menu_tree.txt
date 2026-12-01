@@ -280,6 +280,7 @@ Affichage
     Voie d'accords
     Rangée vidéo
     Bandeau des marqueurs
+    Aperçu du morceau
     Liste des marqueurs
   Vumètres et liens >
     Afficher les liens de la console

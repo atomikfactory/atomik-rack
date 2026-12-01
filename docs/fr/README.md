@@ -28,6 +28,20 @@ fichiers. Chaque partie explique ses commandes dans le mode aide, qui renvoie ic
 - **Le piano roll.** S'ouvre sur un clip de notes. Il a les outils de sélection, crayon, gomme et rasoir, une grille
   d'aimantation, la quantification, une gamme avec une tonique et un type sur lesquels les notes peuvent s'aimanter,
   des tampons d'accord, et les voies de contrôleurs sous la voie de vélocité.
+- **S'orienter dans un long morceau.** Affichage > Aperçu du morceau montre le morceau entier en miniature sous la
+  règle de l'arrangement : un bloc par clip, la boucle et ses repères, la fin du morceau, les marqueurs et la tête de
+  lecture, avec un cadre autour de ce que montre la ligne de temps. Faites glisser le cadre pour défiler, faites
+  glisser l'un de ses bords pour zoomer (le bord opposé reste en place), ou cliquez n'importe où sur le bandeau pour
+  amener cette partie du morceau au milieu de la vue (gardez le bouton enfoncé pour continuer à défiler). Une fine
+  barre de défilement longe le bord droit des pistes, et les boutons moins et plus qui la suivent rendent toutes les
+  pistes plus basses ou plus hautes ; le piano roll a les mêmes barre et boutons pour ses touches. Sur un pavé tactile
+  qui envoie des gestes de pincement (celui d'un Mac), pincer zoome l'axe du temps autour du pointeur, comme Ctrl et la
+  molette de la souris. Dans le piano roll, les notes des autres clips de la même piste apparaissent en filigrane
+  derrière le clip ouvert, pour aligner une partie sur ce qui précède et ce qui suit : le bouton VOISINS de la barre de
+  gamme (ou Clips voisins dans le menu des notes) les masque, et on ne peut ni les sélectionner ni les modifier de là.
+  Clip suivant (Page suivante) et Clip précédent (Page précédente) ouvrent dans le piano roll le clip de notes suivant
+  ou précédent de la même voie. L'aperçu s'affiche ou se masque pour tous les morceaux, comme le bandeau des
+  marqueurs.
 - **Le bandeau d'expression.** Une note peut porter ses propres courbes de hauteur, de pression et de timbre (les
   trois dimensions du MPE, enregistrées depuis un clavier MPE ou dessinées ici). Sélectionnez une note qui a des
   courbes, ou lancez Éditer l'expression des notes depuis la palette de commandes pour n'importe quelle note (cela

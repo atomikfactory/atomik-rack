@@ -1365,6 +1365,15 @@ pub fn specs(target: ContextTarget, e: &MenuEnable) -> Vec<Spec> {
                     enabled: true,
                     checked: Some(!t.audition_off),
                 },
+                Spec::Item {
+                    command: "editor.toggle_neighbour_clips",
+                    arg: None,
+                    label: None,
+                    enabled: true,
+                    checked: Some(!t.neighbours_off),
+                },
+                item("editor.previous_clip", true),
+                item("editor.next_clip", true),
                 Spec::submenu(
                     "Scale",
                     vec![

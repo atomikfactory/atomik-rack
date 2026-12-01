@@ -1194,7 +1194,10 @@ fn right_click_on_the_roll_grid_opens_the_notes_menu_and_a_note_still_deletes() 
             "editor.select_same_pitch",
             "editor.join_notes",
             "editor.extract_notes",
-            "editor.audition_toggle"
+            "editor.audition_toggle",
+            "editor.toggle_neighbour_clips",
+            "editor.previous_clip",
+            "editor.next_clip"
         ]
     );
     assert!(items.iter().find(|(c, _, _)| c == "edit.paste").unwrap().2);

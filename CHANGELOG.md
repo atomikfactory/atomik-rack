@@ -9,6 +9,15 @@ may break APIs and the patch and project formats.
 ## [Unreleased]
 
 ### Added
+- **Song overview and zoom buttons.** View > Song Overview shows the whole song in miniature under the arrangement's
+  ruler (a block per clip, the loop, the end, the markers and the playhead) with a frame around what the timeline
+  shows: drag the frame to scroll, drag its edges to zoom, click to jump there. The tracks have a vertical scrollbar
+  with minus and plus buttons that zoom them, and so does the piano roll for its keys. On a touchpad that sends pinch
+  gestures, pinching zooms the time axis.
+- **Neighbouring clips in the piano roll.** The notes of the other clips of the same track show faint behind the open
+  clip (the NEIGHBOURS button, or Neighbouring Clips in the notes menu, turns them off); they cannot be edited from
+  there. Next Clip (Page Down) and Previous Clip (Page Up) move the piano roll to the next or the previous clip of the
+  lane.
 - **ARA with CLAP plugins.** A CLAP plugin that offers ARA (through the library's ARA factory) works the same way as
   a VST3 one: it appears under Audio > Edit with ARA Plugin, reads `CLAP ARA` in the browser and the Plugin Manager,
   and runs in the sandbox. The plugin list is scanned once more after the update to find them.

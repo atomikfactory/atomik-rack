@@ -234,6 +234,21 @@
     "text": "The grid that clips and points snap to while you draw and move them. Click to step to the next value, or drag or scroll to choose.",
     "more": "The main window"
   },
+  "arrangement.overview": {
+    "title": "Song overview",
+    "text": "The whole song in miniature, with a frame around what the timeline shows. Drag the frame to scroll, drag its edges to zoom, or click to jump there.",
+    "more": "The main window"
+  },
+  "arrangement.vzoom_in": {
+    "title": "Taller tracks",
+    "text": "Zooms the tracks in: every track gets taller, about the middle of the view.",
+    "more": "The main window"
+  },
+  "arrangement.vzoom_out": {
+    "title": "Shorter tracks",
+    "text": "Zooms the tracks out: every track gets shorter, about the middle of the view.",
+    "more": "The main window"
+  },
   "arrangement.tool_select": {
     "title": "Select tool",
     "text": "The tool for everyday work: click to select, drag to move or resize, and drag on an empty place to box-select.",
@@ -472,6 +487,21 @@
   "roll.controllers": {
     "title": "Controller lanes",
     "text": "Shows or hides the controller lanes (mod wheel, pedal, pitch bend) under the velocity lane.",
+    "more": "The main window"
+  },
+  "roll.neighbours": {
+    "title": "Neighbouring clips",
+    "text": "Shows the notes of the other clips of this track faint behind the open clip, to line a part up with what comes before and after. They cannot be edited here.",
+    "more": "The main window"
+  },
+  "roll.vzoom_in": {
+    "title": "Taller keys",
+    "text": "Zooms the keys in: every key row gets taller, about the middle of the grid.",
+    "more": "The main window"
+  },
+  "roll.vzoom_out": {
+    "title": "Shorter keys",
+    "text": "Zooms the keys out: every key row gets shorter, about the middle of the grid.",
     "more": "The main window"
   },
   "roll.expr_tab": {

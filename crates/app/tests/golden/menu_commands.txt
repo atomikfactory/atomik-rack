@@ -485,6 +485,7 @@ ToggleSendFollow | Sends Follow Bus
 ToggleSingleColumn | Single Column
 ToggleSliceEditor | Slice Editor
 ToggleSong | Arrangement
+ToggleSongOverview | Song Overview
 ToggleSpectrumEq | Spectrum EQ
 ToggleStepEditor | Step Editor
 ToggleTabEditor | Tab Editor

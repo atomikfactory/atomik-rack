@@ -26,6 +26,18 @@ controls in Help Mode, which links here.
   click and a drag do, and the snap grid next to them sets where clips and points land.
 - **The piano roll.** Opens on a note clip. It has the select, pencil, eraser and razor tools, a snap grid, quantize,
   a scale with a root and a kind that notes can snap to, chord stamps, and the controller lanes under the velocity lane.
+- **Finding your way around a long song.** View > Song Overview shows the whole song in miniature under the
+  arrangement's ruler: a block for each clip, the loop and its locators, the song end, the markers and the playhead,
+  with a frame around what the timeline shows. Drag the frame to scroll, drag one of its edges to zoom (the opposite
+  edge stays where it is), or click anywhere on the strip to bring that part of the song to the middle of the view
+  (keep the button down to go on scrolling). A thin scrollbar runs down the right edge of the tracks, and the minus
+  and plus buttons under it make every track shorter or taller; the piano roll has the same bar and buttons for its
+  keys. On a touchpad that sends pinch gestures (a Mac's), pinching zooms the time axis around the pointer, as Ctrl and
+  the mouse wheel do. In the piano roll the notes of the other clips of the same track show faint behind the open
+  clip, to line a part up with what comes before and after: the NEIGHBOURS button in the scale bar (or Neighbouring
+  Clips in the notes menu) turns them off, and they cannot be selected or edited from there. Next Clip (Page Down) and
+  Previous Clip (Page Up) open the next or the previous note clip of the same lane in the piano roll. The overview is
+  shown or hidden for all songs, like the marker strip.
 - **The expression strip.** A note can carry its own pitch, pressure and timbre curves (the three MPE dimensions,
   recorded from an MPE keyboard or drawn here). Select a note that has curves, or run Edit Note Expression from the
   command palette for any note (it also works with several notes selected), and a strip opens beside it with a tab for

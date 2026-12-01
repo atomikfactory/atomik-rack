@@ -2901,6 +2901,12 @@ impl App {
                 };
                 self.ui(event_loop, key, event);
             }
+            // A touchpad pinch (macOS; the other systems send none) zooms like Ctrl and the wheel.
+            WindowEvent::PinchGesture { delta, .. } => {
+                if let Some(event) = translate::pinch_event(delta, pointer) {
+                    self.ui(event_loop, key, event);
+                }
+            }
             WindowEvent::KeyboardInput { event, .. } => {
                 let pressed = translate::key_event(
                     &event.logical_key,

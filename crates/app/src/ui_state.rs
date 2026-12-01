@@ -10,7 +10,7 @@
 //! { "rack_split": 0.5, "show_song": true, "input_quantize": "1/16",
 //!   "show_console": false, "console_maximised": false,
 //!   "show_console_links": false, "show_tempo_lane": false,
-//!   "show_marker_strip": true, "show_inspector": false, "show_marker_list": false,
+//!   "show_marker_strip": true, "show_song_overview": true, "show_inspector": false, "show_marker_list": false,
 //!   "show_rack_navigator": true,
 //!   "track_zoom": 1.0, "piano_roll_key_height": 12.0,
 //!   "piano_roll_snap_scale": false, "piano_roll_fold": "off",
@@ -124,6 +124,9 @@ pub struct UiState {
     /// The arrangement shows the marker strip under its ruler. An absent key in the file means
     /// shown.
     pub show_marker_strip: bool,
+    /// The arrangement shows the song overview strip under its ruler. An absent key in the file
+    /// means shown.
+    pub show_song_overview: bool,
     /// The arrangement shows the inspector strip under its lanes. An absent key means hidden.
     pub show_inspector: bool,
     /// The arrangement shows the marker list at its right edge.
@@ -148,6 +151,9 @@ pub struct UiState {
     pub snap_mode: SnapMode,
     /// Drawing, moving or stepping to a note in the piano roll plays it. An absent key means on.
     pub piano_roll_audition: bool,
+    /// The piano roll draws the notes of the other clips of the track faint behind the open
+    /// clip. An absent key means on.
+    pub piano_roll_neighbours: bool,
     /// Which keys the piano roll shows (`"off"`, `"scale"` or `"used"`). An absent key means
     /// every key.
     pub piano_roll_fold: Fold,
@@ -237,6 +243,7 @@ impl Default for UiState {
             video_row_collapsed: false,
             video_import_audio: false,
             show_marker_strip: true,
+            show_song_overview: true,
             show_inspector: false,
             show_marker_list: false,
             show_rack_navigator: true,
@@ -247,6 +254,7 @@ impl Default for UiState {
             piano_roll_snap: Snap::default(),
             snap_mode: SnapMode::default(),
             piano_roll_audition: true,
+            piano_roll_neighbours: true,
             piano_roll_fold: Fold::Off,
             piano_keys_octave: DEFAULT_OCTAVE,
             piano_keys_velocity: DEFAULT_VELOCITY,
@@ -430,6 +438,7 @@ mod tests {
             video_row_collapsed: true,
             video_import_audio: true,
             show_marker_strip: false,
+            show_song_overview: false,
             show_inspector: true,
             show_marker_list: true,
             show_rack_navigator: false,

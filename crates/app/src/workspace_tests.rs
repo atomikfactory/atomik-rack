@@ -1471,7 +1471,11 @@ fn clips_dragged_over_another_songs_window_show_the_marker_where_the_drop_lands(
         shell.handle(&pointer_move(from + Vec2::new(400.0, 0.0)));
     }
     let layout_song = w.song(second).unwrap().layout().song.expect("lower pane");
-    let target = Point::new(layout_song.x0 + 500.0, layout_song.y0 + 80.0);
+    // Over the first lane: under the ruler, the marker strip and the overview strip.
+    let target = Point::new(
+        layout_song.x0 + 500.0,
+        layout_song.y0 + 80.0 + atomik_ui::arrangement::OVERVIEW_HEIGHT,
+    );
     assert!(
         w.song(second)
             .unwrap()

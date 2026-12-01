@@ -1366,6 +1366,17 @@ model, the engine, the bounce and the UI call it instead of keeping copies.
   and the two `view.toggle_marker_*` commands have no default key. Previous and next look at point
   markers only, strictly before and after the playhead. The strip and the list are view settings
   (`show_marker_strip`, `show_marker_list` in `ui-state.json`).
+- **Navigation chrome.** `arrangement/nav.rs` holds the song overview strip (View, Song Overview,
+  `show_song_overview` in `ui-state.json`, default on; a new `ArrangementView` has it off like the marker
+  strip) and the vertical scrollbar with its two zoom buttons, which overlays the right edge of the lanes and
+  steps the vertical zoom. The strip sits between the ruler and the marker strip; its maths (tick to pixel,
+  the frame, edge grabs, jumps, the zoom an edge drag asks for) is the pure `overview.rs`, with proptests.
+  All of it is view state: nothing here touches the document. The piano roll has its own scrollbar and
+  key zoom buttons (`piano_roll/nav.rs`), faint copies of the notes of the track's other clips
+  (`neighbour_notes`, `piano_roll_neighbours` in `ui-state.json`, in the open clip's content ticks, never
+  hit-tested) and the `editor.next_clip` and `editor.previous_clip` commands, which answer with
+  `UiAction::OpenPianoRoll`. A touchpad pinch (winit's `PinchGesture`, macOS only) reaches the views as a
+  wheel turn with Ctrl held (`translate::pinch_event`).
 - **The song End.** `Song.end` (read it with `Song::end_tick()`; saved as `"end"` since format 1, so
   no format change) is the length of the song: what a render covers and what the arrangement's
   scroll extent includes. Playback does not stop there. `SongCommand::SetSongEnd` sets it exactly
@@ -5994,7 +6005,7 @@ the context menus in the **Clipboard, selection and context menus** bullet, and 
 creation chain in the **Creation chain** bullet.
 
 - **Registry and keymap data** ([ui/src/keymap](../crates/ui/src/keymap), pure, no window system).
-  `Registry::bundled()` lists every command (673) by a stable dotted id with label, group, default
+  `Registry::bundled()` lists every command (677) by a stable dotted id with label, group, default
   context, an optional choice argument, and the flags `repeatable`, `menu` and `can_decline`.
   `default_keymap.json` (embedded) holds two profiles, `standard` and `legacy` (the keys of earlier
   versions), as `{ command, arg?, context, chords, os? }`. `Cmd` in a chord is the logical primary

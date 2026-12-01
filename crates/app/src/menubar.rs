@@ -957,6 +957,7 @@ mod tests {
             chord_lane: false,
             video_row: false,
             marker_strip: false,
+            song_overview: false,
             inspector: false,
             marker_list: false,
             rack_navigator: true,

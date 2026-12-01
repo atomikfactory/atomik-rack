@@ -280,6 +280,7 @@ View
     Chord Lane
     Video Row
     Marker Strip
+    Song Overview
     Marker List
   Meters and Links >
     Show Console Links

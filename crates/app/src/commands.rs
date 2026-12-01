@@ -360,6 +360,9 @@ pub enum AppCommand {
     /// View > Marker Strip: the strip of markers and ranges under the arrangement's ruler
     /// (saved with the view state).
     ToggleMarkerStrip,
+    /// View > Song Overview: the whole song in miniature under the arrangement's ruler, with
+    /// the frame that shows what the timeline shows (saved with the view state).
+    ToggleSongOverview,
     /// View > Editors > Launcher: the clip launcher in the lower pane (not saved).
     ToggleLauncher,
     /// Launcher > Back to Arrangement: every track plays its arrangement again, now.
@@ -1184,6 +1187,7 @@ impl AppCommand {
             AppCommand::ToggleVideoRow => ("view.toggle_video_row", None),
             AppCommand::FindRepetition => ("sequencer.find_repetition", None),
             AppCommand::ToggleMarkerStrip => ("view.toggle_marker_strip", None),
+            AppCommand::ToggleSongOverview => ("view.toggle_song_overview", None),
             AppCommand::ToggleInspector => ("view.toggle_inspector", None),
             AppCommand::ToggleLauncher => ("view.toggle_launcher", None),
             AppCommand::LauncherBack => ("launcher.back_to_arrangement", None),
@@ -1672,6 +1676,7 @@ impl AppCommand {
             ("view.toggle_video_row", None) => AppCommand::ToggleVideoRow,
             ("sequencer.find_repetition", None) => AppCommand::FindRepetition,
             ("view.toggle_marker_strip", None) => AppCommand::ToggleMarkerStrip,
+            ("view.toggle_song_overview", None) => AppCommand::ToggleSongOverview,
             ("view.toggle_inspector", None) => AppCommand::ToggleInspector,
             ("view.toggle_launcher", None) => AppCommand::ToggleLauncher,
             ("launcher.back_to_arrangement", None) => AppCommand::LauncherBack,
@@ -2548,6 +2553,8 @@ pub struct MenuState {
     pub video_row: bool,
     /// The arrangement shows the marker strip.
     pub marker_strip: bool,
+    /// The arrangement shows the song overview strip.
+    pub song_overview: bool,
     /// The arrangement shows the inspector strip.
     pub inspector: bool,
     /// The arrangement shows the marker list.
@@ -3817,6 +3824,11 @@ fn menus_in_english(
                             "Marker Strip",
                             AppCommand::ToggleMarkerStrip,
                             state.marker_strip,
+                        ),
+                        check(
+                            "Song Overview",
+                            AppCommand::ToggleSongOverview,
+                            state.song_overview,
                         ),
                         check(
                             "Marker List",
@@ -5266,6 +5278,7 @@ mod tests {
             chord_lane: false,
             video_row: false,
             marker_strip: false,
+            song_overview: false,
             inspector: false,
             marker_list: false,
             rack_navigator: true,
@@ -5444,6 +5457,7 @@ mod tests {
             AppCommand::SeparateStems,
             AppCommand::ToggleVideoRow,
             AppCommand::ToggleMarkerStrip,
+            AppCommand::ToggleSongOverview,
             AppCommand::ToggleInspector,
             AppCommand::ToggleLauncher,
             AppCommand::LauncherBack,
@@ -6534,6 +6548,7 @@ mod tests {
                 chord_lane: false,
                 video_row: false,
                 marker_strip: false,
+                song_overview: false,
                 inspector: false,
                 marker_list: false,
                 rack_navigator: true,
