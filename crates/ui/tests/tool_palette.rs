@@ -267,7 +267,7 @@ fn the_eraser_band_deletes_the_clips_it_touches_in_one_command() {
     v.set_tool(Tool::Eraser);
     let bass = v.lane_rect(&key("bass"), 0).unwrap();
     let lead = v.lane_rect(&key("lead"), 0).unwrap();
-    let from = Point::new(bass.x1 - 4.0, bass.y1 - 3.0);
+    let from = Point::new(bass.x1 - 24.0, bass.y1 - 3.0);
     // Starts on empty space: the bass lane is empty at its right end.
     let to = Point::new(v.tick_to_x(BAR / 2), lead.y0 + 6.0);
     v.handle(&down(from), &doc, &reg);

@@ -173,7 +173,7 @@ impl ArrangementView {
     pub fn marker_strip_rect(&self) -> Rect {
         Rect::new(
             self.axis.x0,
-            self.ruler_bottom(),
+            self.overview_bottom(),
             self.bounds.x1.max(self.axis.x0),
             self.markers_bottom(),
         )

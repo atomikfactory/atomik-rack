@@ -6312,3 +6312,27 @@ This clip is edited by an ARA plugin. The plugin reads the clip's audio and its 
 ARA plugin state => État du plugin ARA
 The chip says what is wrong: OUT OF DATE (the clip plays an earlier render), MISSING (the plugin is not installed or is turned off), FAILED or CRASHED (Reload ARA Plugin starts it again) or NOT RESPONDING. The clip keeps playing its saved render. => La pastille dit ce qui ne va pas : PÉRIMÉ (le clip joue un rendu précédent), MANQUANT (le plugin n'est pas installé ou est désactivé), ÉCHEC ou PLANTÉ (Recharger le plugin ARA le relance) ou NE RÉPOND PLUS. Le clip continue de jouer son rendu enregistré.
 A plugin that edits audio with ARA can ask Atomik to start, stop and move the playhead and to set the loop, as its own transport buttons do. Turn this off to keep the transport yours. => Un plugin qui édite l'audio avec ARA peut demander à Atomik de lancer, d'arrêter, de déplacer la tête de lecture et de régler la boucle, comme le font ses propres boutons de transport. Désactivez-le pour garder le transport à vous.
+
+# Navigation chrome: the song overview, the zoom buttons, the neighbouring clips
+Song Overview => Aperçu du morceau
+NEIGHBOURS => VOISINS
+Neighbouring Clips => Clips voisins
+Next Clip => Clip suivant
+Previous Clip => Clip précédent
+Song overview: drag the frame to scroll, drag its edges to zoom, click to jump there => Aperçu du morceau : faites glisser le cadre pour défiler, ses bords pour zoomer, cliquez pour y aller
+Make the tracks taller => Agrandir les pistes
+Make the tracks shorter => Réduire les pistes
+Make the keys taller => Agrandir les touches
+Make the keys shorter => Réduire les touches
+Show the notes of the other clips of this track faint behind the clip; they cannot be edited here => Afficher en filigrane les notes des autres clips de cette piste derrière le clip ; elles ne sont pas modifiables ici
+Song overview => Aperçu du morceau
+The whole song in miniature, with a frame around what the timeline shows. Drag the frame to scroll, drag its edges to zoom, or click to jump there. => Le morceau entier en miniature, avec un cadre autour de ce que montre la ligne de temps. Faites glisser le cadre pour défiler, ses bords pour zoomer, ou cliquez pour y aller.
+Taller tracks => Pistes plus hautes
+Zooms the tracks in: every track gets taller, about the middle of the view. => Zoome sur les pistes : chaque piste devient plus haute, autour du milieu de la vue.
+Shorter tracks => Pistes plus basses
+Zooms the tracks out: every track gets shorter, about the middle of the view. => Dézoome les pistes : chaque piste devient plus basse, autour du milieu de la vue.
+Shows the notes of the other clips of this track faint behind the open clip, to line a part up with what comes before and after. They cannot be edited here. => Affiche en filigrane, derrière le clip ouvert, les notes des autres clips de cette piste, pour aligner une partie sur ce qui précède et ce qui suit. Elles ne sont pas modifiables ici.
+Taller keys => Touches plus hautes
+Zooms the keys in: every key row gets taller, about the middle of the grid. => Zoome sur les touches : chaque rangée devient plus haute, autour du milieu de la grille.
+Shorter keys => Touches plus basses
+Zooms the keys out: every key row gets shorter, about the middle of the grid. => Dézoome les touches : chaque rangée devient plus basse, autour du milieu de la grille.

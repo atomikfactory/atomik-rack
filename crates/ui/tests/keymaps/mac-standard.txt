@@ -26,6 +26,7 @@ editor.extend_prev_note | editor | Shift+Left
 editor.fold_toggle | editor | Shift+F
 editor.join_notes | editor | Cmd+J
 editor.legato none | editor | Cmd+Shift+J
+editor.next_clip | editor | PageDown
 editor.nudge_left | editor | Cmd+Left
 editor.nudge_left_beat | editor | Cmd+Shift+Left
 editor.nudge_left_tick | editor | Cmd+Opt+Shift+Left
@@ -34,6 +35,7 @@ editor.nudge_right_beat | editor | Cmd+Shift+Right
 editor.nudge_right_tick | editor | Cmd+Opt+Shift+Right
 editor.octave_down | editor | Cmd+Shift+Down
 editor.octave_up | editor | Cmd+Shift+Up
+editor.previous_clip | editor | PageUp
 editor.quantize | sequencer | Cmd+K
 editor.quantize | editor | Cmd+K
 editor.scale_snap_toggle | editor | Shift+S

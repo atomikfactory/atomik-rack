@@ -794,6 +794,7 @@ const COMMANDS: &[CommandDef] = &[
     cmd("editor.legato", "Make Legato", G::Editor, C::Editor)
         .arg(LEGATO_ARGS)
         .decline(),
+    cmd("editor.next_clip", "Next Clip", G::Editor, C::Editor).decline(),
     cmd("editor.note_tool", "Note Tool", G::Editor, C::Editor)
         .arg(NOTE_TOOL_ARGS)
         .decline(),
@@ -841,6 +842,13 @@ const COMMANDS: &[CommandDef] = &[
         C::Editor,
     )
     .rep(),
+    cmd(
+        "editor.previous_clip",
+        "Previous Clip",
+        G::Editor,
+        C::Editor,
+    )
+    .decline(),
     cmd("editor.quantize", "Quantize", G::Editor, C::Editor).menu(),
     cmd(
         "editor.scale_snap_toggle",
@@ -1086,6 +1094,12 @@ const COMMANDS: &[CommandDef] = &[
     cmd(
         "editor.toggle_controllers",
         "Show Controller Lanes",
+        G::Editor,
+        C::Editor,
+    ),
+    cmd(
+        "editor.toggle_neighbour_clips",
+        "Neighbouring Clips",
         G::Editor,
         C::Editor,
     ),
@@ -3958,6 +3972,13 @@ const COMMANDS: &[CommandDef] = &[
     )
     .menu(),
     cmd("view.toggle_song", "Arrangement", G::View, C::Global).menu(),
+    cmd(
+        "view.toggle_song_overview",
+        "Song Overview",
+        G::View,
+        C::Global,
+    )
+    .menu(),
     cmd("view.toggle_spectrum_eq", "Spectrum EQ", G::View, C::Global).menu(),
     cmd("view.toggle_step_editor", "Step Editor", G::View, C::Global).menu(),
     cmd("view.toggle_tab_editor", "Tab Editor", G::View, C::Global).menu(),

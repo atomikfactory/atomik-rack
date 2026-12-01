@@ -191,6 +191,8 @@
         { "command": "editor.fold_toggle", "context": "editor", "chords": ["Shift+F"] },
         { "command": "editor.chordify", "context": "editor", "chords": ["Shift+C"] },
         { "command": "editor.toggle_controllers", "context": "editor", "chords": ["Shift+L"] },
+        { "command": "editor.next_clip", "context": "editor", "chords": ["PageDown"] },
+        { "command": "editor.previous_clip", "context": "editor", "chords": ["PageUp"] },
         { "command": "tool.select", "context": "editor", "chords": ["Q"] },
         { "command": "tool.pencil", "context": "editor", "chords": ["W"] },
         { "command": "tool.eraser", "context": "editor", "chords": ["E"] },
