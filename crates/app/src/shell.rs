@@ -11278,6 +11278,10 @@ impl<B: AudioBackend> Shell<B> {
             self.repaint = true;
         }
         self.core.transport_frame(now_seconds);
+        // `transport_frame` may take the kick and bass worker's answer that came after the poll
+        // of `frame` (which ended the busy state): the panel must show it in this same frame, or
+        // it stays at its last progress, the platform loop having stopped ticking.
+        self.sync_kick_bass();
         self.poll_card_pictures();
         self.save_click_level();
         self.core.plugin_tick(now_seconds);
