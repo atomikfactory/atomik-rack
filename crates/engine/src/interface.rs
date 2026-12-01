@@ -5,7 +5,7 @@
 //! then `out_1..out_M` as Audio inputs), leaks it with `Box::leak` and caches the resulting
 //! `&'static DeviceDescriptor` in a `OnceLock<Mutex<BTreeMap<..>>>`. Socket keys and names come
 //! from `'static` string tables, so nothing is formatted at runtime. At most
-//! `33 × 33` descriptors can ever be leaked (a few hundred KiB worst case; in practice one).
+//! `65 × 65` descriptors can ever be leaked (a few hundred KiB worst case; in practice one).
 //! This runs only in `Graph::new` (non-RT); the render path never touches the registry.
 
 use atomik_device_sdk::{
@@ -15,7 +15,7 @@ use std::collections::BTreeMap;
 use std::sync::{Mutex, OnceLock};
 
 /// Largest number of host input or output channels the AudioInterface supports.
-pub const MAX_INTERFACE_CHANNELS: u16 = 32;
+pub const MAX_INTERFACE_CHANNELS: u16 = 64;
 
 /// Type id of the AudioInterface pseudo-device.
 pub const INTERFACE_TYPE_ID: &str = "atomik.audio-interface";
@@ -24,14 +24,10 @@ macro_rules! numbered {
     ($prefix:literal; $($n:literal)*) => { [$(concat!($prefix, $n)),*] };
 }
 
-const IN_KEYS: [&str; 32] = numbered!("in_"; 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20
-    21 22 23 24 25 26 27 28 29 30 31 32);
-const OUT_KEYS: [&str; 32] = numbered!("out_"; 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20
-    21 22 23 24 25 26 27 28 29 30 31 32);
-const IN_NAMES: [&str; 32] = numbered!("Input "; 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19
-    20 21 22 23 24 25 26 27 28 29 30 31 32);
-const OUT_NAMES: [&str; 32] = numbered!("Output "; 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18
-    19 20 21 22 23 24 25 26 27 28 29 30 31 32);
+const IN_KEYS: [&str; 64] = numbered!("in_"; 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30 31 32 33 34 35 36 37 38 39 40 41 42 43 44 45 46 47 48 49 50 51 52 53 54 55 56 57 58 59 60 61 62 63 64);
+const OUT_KEYS: [&str; 64] = numbered!("out_"; 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30 31 32 33 34 35 36 37 38 39 40 41 42 43 44 45 46 47 48 49 50 51 52 53 54 55 56 57 58 59 60 61 62 63 64);
+const IN_NAMES: [&str; 64] = numbered!("Input "; 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30 31 32 33 34 35 36 37 38 39 40 41 42 43 44 45 46 47 48 49 50 51 52 53 54 55 56 57 58 59 60 61 62 63 64);
+const OUT_NAMES: [&str; 64] = numbered!("Output "; 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30 31 32 33 34 35 36 37 38 39 40 41 42 43 44 45 46 47 48 49 50 51 52 53 54 55 56 57 58 59 60 61 62 63 64);
 
 type Cache = Mutex<BTreeMap<(u16, u16), &'static DeviceDescriptor>>;
 
@@ -120,17 +116,17 @@ mod tests {
             interface_descriptor(4, 4),
             interface_descriptor(4, 5)
         ));
-        let max = interface_descriptor(32, 32);
+        let max = interface_descriptor(64, 64);
         assert_eq!(max.validate(), Ok(()));
-        assert_eq!(max.sockets[63].key, "out_32");
+        assert_eq!(max.sockets[127].key, "out_64");
         assert_eq!(interface_descriptor(0, 0).sockets.len(), 0);
     }
 
     #[test]
     fn interface_descriptor_clamps_too_many_channels() {
         assert!(std::ptr::eq(
-            interface_descriptor(33, 99),
-            interface_descriptor(32, 32)
+            interface_descriptor(65, 99),
+            interface_descriptor(64, 64)
         ));
     }
 }

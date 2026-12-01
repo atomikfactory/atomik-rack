@@ -36,9 +36,9 @@ pub struct EngineConfig {
     pub sample_rate: SampleRate,
     /// Tempo reported in `TimeInfo`.
     pub tempo: Tempo,
-    /// Host input channels (`in_1..in_N` on the AudioInterface), at most 32.
+    /// Host input channels (`in_1..in_N` on the AudioInterface), at most 64.
     pub input_channels: u16,
-    /// Host output channels (`out_1..out_M` on the AudioInterface), at most 32.
+    /// Host output channels (`out_1..out_M` on the AudioInterface), at most 64.
     pub output_channels: u16,
     /// Patch seed; each device is prepared with a seed mixed from this and its id.
     pub seed: u64,
@@ -121,7 +121,7 @@ impl Graph {
     /// An empty graph holding only the AudioInterface (`in_1..in_N`, `out_1..out_M`).
     ///
     /// # Panics
-    /// If `cfg` asks for more than 32 input or output channels.
+    /// If `cfg` asks for more than 64 input or output channels.
     pub fn new(cfg: &EngineConfig) -> Self {
         Self {
             config: *cfg,

@@ -217,8 +217,8 @@ fn load_rejects_bad_header_with_paths() {
         ("tempo_bpm", json!(19.5), "20..=999"),
         ("tempo_bpm", json!("fast"), "expected a number"),
         ("length_beats", json!(0), "greater than 0"),
-        ("output_channels", json!(0), "1..=32"),
-        ("output_channels", json!(33), "1..=32"),
+        ("output_channels", json!(0), "1..=64"),
+        ("output_channels", json!(65), "1..=64"),
         ("seed", json!(-1), "unsigned integer"),
     ];
     for (field, value, needle) in cases {

@@ -367,7 +367,7 @@ pub use warp::{
 pub use zone_remap::{SampleEdit, remap_zone};
 
 /// Most host input channels a document may ask for (the engine interface's limit).
-pub const MAX_INPUT_CHANNELS: u16 = 32;
+pub const MAX_INPUT_CHANNELS: u16 = 64;
 
 /// Longest display name of a pool asset, in characters.
 pub const MAX_ASSET_NAME: usize = 200;

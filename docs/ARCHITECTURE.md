@@ -8908,7 +8908,7 @@ schedule (see [TESTING.md](TESTING.md#fuzzing)).
   where an audio track's input cables start.
 - Its sockets `out_1..out_M` are Audio **inputs**: host output leaves the graph through them.
 - It is a pure source and a pure sink, so `in_k → … → out_j` is never a cycle.
-- At most 32 channels each way (`MAX_INTERFACE_CHANNELS`).
+- At most 64 channels each way (`MAX_INTERFACE_CHANNELS`).
 - Its descriptor is built once per channel combination and cached. This happens off the render path.
   See [crates/engine/src/interface.rs](../crates/engine/src/interface.rs); the UI and the model name
   the same sockets.

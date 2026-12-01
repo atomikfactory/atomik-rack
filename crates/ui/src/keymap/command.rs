@@ -235,9 +235,9 @@ pub const REFERENCE_SELECT_ARGS: &[&str] = &[
     "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16",
 ];
 /// The values of `audio.input_channels`: the host inputs the project asks for.
-pub const INPUT_CHANNEL_ARGS: &[&str] = &["0", "1", "2", "4", "8", "16", "32"];
+pub const INPUT_CHANNEL_ARGS: &[&str] = &["0", "1", "2", "4", "8", "16", "32", "64"];
 /// The values of `audio.output_channels`: the host outputs the project asks for.
-pub const OUTPUT_CHANNEL_ARGS: &[&str] = &["1", "2", "4", "8", "16", "32"];
+pub const OUTPUT_CHANNEL_ARGS: &[&str] = &["1", "2", "4", "8", "16", "32", "64"];
 /// The values of `midi.map_command`: the commands a control can be mapped to.
 pub const MAP_COMMAND_ARGS: &[&str] = &[
     "undo",

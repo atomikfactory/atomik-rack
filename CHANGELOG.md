@@ -9,6 +9,10 @@ may break APIs and the patch and project formats.
 ## [Unreleased]
 
 ### Added
+- **64-channel audio interface.** The Audio I/O panel and the Input Channels and Output Channels menus go up to 64 channels
+  each way (32 before). Past 32 the panel puts a direction on two lines of cells, the mixer lists 32 output pairs and
+  the engine, the patch files and the audio device adapter take 64. Existing projects are unchanged; a project that
+  uses more than 32 channels does not open in a build older than this one.
 - **Bounce Channels to Tracks.** Select channels or buses in the mixer and use Mixer > Bounce Channels: each one is
   rendered over the whole song onto a new audio track right after its own track. Three choices pick the signal: the
   strip as it sounds, everything the strip does except its fader and pan, or the channel's source before the strip.
