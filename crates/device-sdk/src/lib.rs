@@ -13,6 +13,7 @@ mod player;
 mod plugin;
 mod plugin_category;
 mod registry;
+mod reserve;
 mod samples;
 mod scope;
 
@@ -43,6 +44,7 @@ pub use plugin::{
 };
 pub use plugin_category::{EffectKind, PluginCategory, PluginClass};
 pub use registry::{DeviceEntry, DeviceFactory, Registry, RegistryError};
+pub use reserve::{Reserver, Spare, apply_param, reserve_param, reserve_samples};
 pub use samples::{
     LoopMode, MAX_RR_LEN, MAX_VEL_XFADE, MAX_ZONE_GROUPS, SampleBuffer, SampleMap, SampleMapError,
     SampleMapRef, TriggerMode, ZONE_CUTOFF_RANGE, ZONE_ENV_MS, ZONE_FILTER_MODES, ZONE_GAIN_RANGE,
@@ -228,6 +230,20 @@ pub trait Device: Send + 'static {
     /// time; implementations answer from a plain field or an atomic and must not block.
     fn pinned_to_audio_thread(&self) -> bool {
         false
+    }
+
+    /// Non-RT. Read once, when the device is inserted: the object the control side asks for
+    /// memory the device needs later than [`Device::prepare`] (see [`Reserver`]). It reflects what
+    /// the device holds now. The default is `None`: the device holds all it needs.
+    fn reserver(&self) -> Option<Box<dyn Reserver>> {
+        None
+    }
+
+    /// RT-safe. Installs memory a [`Reserver`] made and returns the [`Spare`] to drop off the
+    /// audio thread: the memory it replaces (swap the contents, so the box is reused), or
+    /// `spare` itself when the device has no use for it (the default). Must not allocate.
+    fn install_spare(&mut self, spare: Spare) -> Option<Spare> {
+        Some(spare)
     }
 
     /// Non-RT. Tells the device whether it runs live or in an offline bounce. Called before the device is inserted; the default ignores it.

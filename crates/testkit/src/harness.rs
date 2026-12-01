@@ -78,6 +78,18 @@ impl DeviceHarness {
         self.device.set_param(id, value);
     }
 
+    /// [`DeviceHarness::set_param`] the way a device not on the audio thread takes a param: the
+    /// memory the value needs first ([`atomik_device_sdk::apply_param`]), so it may allocate.
+    pub fn set_param_reserving(&mut self, key: &str, plain: f32) {
+        let p = self
+            .device
+            .descriptor()
+            .param_by_key(key)
+            .unwrap_or_else(|| panic!("unknown param `{key}`"));
+        let (id, value) = (p.id, p.clamp(plain));
+        atomik_device_sdk::apply_param(&mut *self.device, id, value);
+    }
+
     /// Mutable access to an input batch; marks the socket connected. Inputs persist across batches.
     pub fn input_mut(&mut self, key: &str) -> &mut Batch {
         let id = self.socket(key).0 as usize;
@@ -182,6 +194,14 @@ impl DeviceHarness {
     /// The device under test.
     pub fn device(&self) -> &dyn Device {
         self.device.as_ref()
+    }
+
+    /// Gives the device a sample map the way a device not on the audio thread takes one: the
+    /// memory the map needs first ([`atomik_device_sdk::reserve_samples`]), then
+    /// [`Device::swap_samples`]. What the device hands back is dropped.
+    pub fn load_samples(&mut self, map: Option<atomik_device_sdk::SampleMapRef>) {
+        atomik_device_sdk::reserve_samples(&mut *self.device, map.as_ref());
+        drop(self.device.swap_samples(map));
     }
 
     /// Mutable access to the device under test (e.g. to call `reset`).
