@@ -24,7 +24,9 @@
 //! `atomik-ui` and `atomik-app` (see the file browser plan); change them only deliberately.
 
 mod db;
+mod index;
 mod item;
+mod palette;
 mod path_key;
 mod query;
 mod row;
@@ -32,10 +34,15 @@ mod sort;
 mod tag;
 
 pub use db::{LIBRARY_VERSION, LibraryDb, LibraryError, MAX_AUTHOR_CHARS, Mark, NamedList};
+pub use index::{
+    BrowserIndex, Diff, Found, INDEX_VERSION, IndexError, IndexRoot, MAX_ENTRIES, MAX_ROOTS,
+    MAX_WAVES, WAVE_COLUMNS,
+};
 pub use item::{
     CLIP_EXT, CONTAINER_EXT, DEVICE_URI_PREFIX, ItemInfo, LibrarySection, PATCH_EXT, PROJECT_EXT,
     device_type_of, device_uri, preset_of, preset_uri, unique_name,
 };
+pub use palette::{DevicePalette, MAX_HIDDEN, PALETTE_VERSION, PaletteError};
 pub use path_key::PathKey;
 pub use query::Query;
 pub use row::{
