@@ -74,6 +74,62 @@ impl WarpImports {
     }
 }
 
+/// Where audio files dropped into the arrangement start (Settings, Workflow, **Drop placement**).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum ImportPlacement {
+    /// At the snapped position the files were dropped on.
+    #[default]
+    Drop,
+    /// At the snapped playhead, whatever the drop position.
+    Playhead,
+    /// At the start of the song.
+    Start,
+}
+
+impl ImportPlacement {
+    /// Every choice, in menu order.
+    pub const ALL: [Self; 3] = [Self::Drop, Self::Playhead, Self::Start];
+
+    /// The name saved in `workflow.json`.
+    pub fn id(self) -> &'static str {
+        match self {
+            Self::Drop => "drop",
+            Self::Playhead => "playhead",
+            Self::Start => "start",
+        }
+    }
+
+    /// The choice saved as `id`, if it is one.
+    pub fn from_id(id: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|m| m.id() == id)
+    }
+
+    /// Display label.
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Drop => "At the drop position",
+            Self::Playhead => "At the playhead",
+            Self::Start => "At the start of the song",
+        }
+    }
+
+    /// The next choice in [`Self::ALL`], wrapping.
+    pub fn next(self) -> Self {
+        let i = Self::ALL.iter().position(|m| *m == self).unwrap_or(0);
+        Self::ALL[(i + 1) % Self::ALL.len()]
+    }
+
+    /// The tick the files start at: `dropped` is the snapped drop position and `playhead` the
+    /// snapped playhead.
+    pub fn tick(self, dropped: i64, playhead: i64) -> i64 {
+        match self {
+            Self::Drop => dropped,
+            Self::Playhead => playhead,
+            Self::Start => 0,
+        }
+    }
+}
+
 /// How an imported clip is warped.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct ImportWarp {

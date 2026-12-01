@@ -9,6 +9,27 @@ may break APIs and the patch and project formats.
 ## [Unreleased]
 
 ### Added
+- **All Locations in the browser.** The top of the browser's tree has a new place, All Locations, that lists the files
+  of your library folder and of every bookmarked folder at once, so one search (words, `#tag`, `kind:midi`, `fav`)
+  finds a file wherever it is. The files are remembered in an index (`browser-index.json` next to the library file)
+  that a background thread keeps up to date: it looks at each folder again when you open the place or press Refresh,
+  reads only the files that are new or whose size or time changed, and never holds up the window. A folder or drive
+  that cannot be reached is not forgotten: its files stay listed (a message says so) and the walk resumes when it
+  is back. The index holds up to 250,000 files; deleting the file only makes the next walk start from nothing.
+- **Waveform pictures are remembered.** The waveform the info pane draws for a file selected in the browser is kept
+  in the index (for the files it holds, up to 600 of the most recent), so selecting the file again in a later session
+  shows it at once instead of decoding the file again.
+- **Hide devices from the palette.** In the Devices section, right-click a device and choose Hide Device: it leaves the
+  Devices list, the Favourites and tag places and the rack's device browser, in every project, until you choose Show
+  Device. Show Hidden Devices lists them again so one can be shown. The choice is kept in
+  `device-palette.json` in the application data folder. A project that already uses a hidden device keeps it. (Favourites,
+  tags and categories of devices were already there; a plugin is hidden with Disable in the Plugin Manager.)
+- **MIDI file previews.** Space on a `.mid` row in the browser plays its notes once (all tracks together, at the
+  file's own first tempo) through the selected note track's instrument or the built-in voice, as a note clip row does.
+  A file without notes says so.
+- **Drop placement setting.** Settings > Workflow > Drop placement chooses where audio files dropped into the
+  arrangement start: at the drop position (as before), at the playhead, or at the start of the song. Warp on import,
+  which was already there, still decides whether they follow the song tempo.
 - **ARA with CLAP plugins.** A CLAP plugin that offers ARA (through the library's ARA factory) works the same way as
   a VST3 one: it appears under Audio > Edit with ARA Plugin, reads `CLAP ARA` in the browser and the Plugin Manager,
   and runs in the sandbox. The plugin list is scanned once more after the update to find them.

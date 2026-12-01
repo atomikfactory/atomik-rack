@@ -45,7 +45,13 @@ fichiers. Chaque partie explique ses commandes dans le mode aide, qui renvoie ic
   fader), les emplacements d'insert, le choix de la sortie, des instantanés de tout le mixage et des groupes qui
   déplacent plusieurs faders ensemble.
 - **L'explorateur de fichiers.** Les emplacements à gauche, les fichiers à droite. Il trie par nom, durée ou taille,
-  écoute un aperçu de l'audio quand vous sélectionnez un fichier, et avance et recule comme un navigateur web.
+  écoute un aperçu de l'audio quand vous sélectionnez un fichier, et avance et recule comme un navigateur web. Tous les
+  emplacements liste d'un coup les fichiers du dossier de la bibliothèque et de chaque dossier en signet, d'après un
+  index tenu à jour en arrière-plan (un disque absent garde ses fichiers listés) : une seule recherche trouve un
+  fichier où qu'il soit. Espace sur une rangée `.mid` joue ses notes. Dans la section Appareils, le menu du clic droit
+  propose Masquer l'appareil et Afficher les appareils masqués pour garder la palette aux appareils que vous utilisez.
+  Réglages > Workflow > Placement au dépôt choisit si l'audio déposé commence à la position de dépôt, à la tête de
+  lecture ou au début du morceau.
 - **Le rack.** Chaque appareil a un nom, un bouton de repli et ses propres commandes. Survolez un bouton en mode aide
   pour lire sa plage et ce que fait son appareil.
 

@@ -460,6 +460,7 @@ pub struct AppCore<S: EngineSink> {
     keep_events: KeepEvents,
     /// Which imported audio files are warped to the song tempo.
     warp_imports: crate::import_warp::WarpImports,
+    import_placement: crate::import_warp::ImportPlacement,
     /// The note clip an open drag edited, to complete under `keep_events` when the drag ends.
     keep_pending: Option<ClipId>,
     /// The next applied command is folded into the undo step before it (a follow-up).
@@ -834,6 +835,7 @@ impl<S: EngineSink> AppCore<S> {
             record_mode: RecordMode::default(),
             keep_events: KeepEvents::default(),
             warp_imports: crate::import_warp::WarpImports::default(),
+            import_placement: crate::import_warp::ImportPlacement::default(),
             keep_pending: None,
             join_next: false,
             auto_color: false,
@@ -1487,7 +1489,10 @@ impl<S: EngineSink> AppCore<S> {
                 paths,
                 target,
                 tick,
-            } => self.import_audio(paths, target, tick),
+            } => {
+                let tick = self.import_placement.tick(tick, self.snapped_playhead());
+                self.import_audio(paths, target, tick);
+            }
             UiAction::ImportMidi { paths, lane, tick } => {
                 for path in &paths {
                     self.import_midi_at(path, lane.clone(), tick);
@@ -3986,6 +3991,16 @@ impl<S: EngineSink> AppCore<S> {
         self.warp_imports
     }
 
+    /// Where audio files dropped into the arrangement start.
+    pub fn import_placement(&self) -> crate::import_warp::ImportPlacement {
+        self.import_placement
+    }
+
+    /// Sets where the next dropped audio files start.
+    pub fn set_import_placement(&mut self, mode: crate::import_warp::ImportPlacement) {
+        self.import_placement = mode;
+    }
+
     /// Sets the warp-on-import choice for the next imports.
     pub fn set_warp_imports(&mut self, mode: crate::import_warp::WarpImports) {
         self.warp_imports = mode;
@@ -5237,6 +5252,10 @@ mod starter_tests;
 #[cfg(test)]
 #[path = "app_core_browser_tests.rs"]
 mod browser_tests;
+
+#[cfg(test)]
+#[path = "app_core_index_tests.rs"]
+mod index_tests;
 
 #[cfg(test)]
 #[path = "app_core_library_tests.rs"]

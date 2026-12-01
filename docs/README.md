@@ -40,7 +40,12 @@ controls in Help Mode, which links here.
 - **The mixer.** One strip per channel, with its sections (input, EQ, compressor, sends, pan and fader), the insert
   slots, the output choice, snapshots of the whole mix and groups that move several faders together.
 - **The file browser.** The places on the left, the files on the right. It sorts by name, length or size, previews
-  audio when you select a file, and goes back and forward like a web browser.
+  audio when you select a file, and goes back and forward like a web browser. All Locations lists the files of the
+  library folder and of every bookmarked folder at once from an index kept up to date in the background (a drive that
+  is not there keeps its files listed), so one search finds a file wherever it is. Space on a `.mid` row plays its
+  notes. In the Devices section the right-click menu has Hide Device and Show Hidden Devices to keep the palette to the
+  devices you use. Settings > Workflow > Drop placement chooses whether dropped audio starts at the drop position, the
+  playhead or the start of the song.
 - **The rack.** Each device has a name, a fold button and its own controls. Hover a knob in Help Mode to read its
   range and what its device does.
 
