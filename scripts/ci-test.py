@@ -40,10 +40,12 @@ RENDER_PROGRAMS = {
 }
 
 # Programs that start and kill real plugin child processes or read the process table: they run
-# one at a time, after the parallel batch, with nothing else running. The leak loops compare the
+# one at a time, after the parallel batch, with nothing else running. The same goes for
+# the live render of `e2e_chain`, which must meet a real-time deadline in a debug build. The leak loops compare the
 # thread and handle counts of their own process at two points; on a machine busy with other
 # programs a thread that is leaving can still be counted at the first point.
 SERIAL_PROGRAMS = {
+    ("atomik-plugin-hostd", "e2e_chain"),
     ("atomik-plugin-hostd", "e2e_kill"),
     ("atomik-plugin-hostd", "e2e_watch"),
     ("atomik-plugin-hostd", "orphan"),

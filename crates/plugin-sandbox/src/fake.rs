@@ -659,8 +659,19 @@ pub(crate) fn test_timeouts() -> Timeouts {
         slow_retry: Duration::from_millis(20),
         slow_window: Duration::from_secs(5),
         bounce: false,
+        // Far above any runner noise: the tests that are about stalls set it back (see
+        // [`STALL_TEST`]), the others never see a stall record (a slow process start, a late wake).
+        stall: Duration::from_secs(30),
     }
 }
+
+/// The stall threshold of the tests about stall records: the app's own. Their slow calls are
+/// three times longer or more, and a loaded machine only makes a call slower.
+pub(crate) const STALL_TEST: Duration = atomik_plugin_host::STALL_THRESHOLD;
+
+/// A stall threshold for tests that a fast call leaves no record: far above a call of the fake
+/// (microseconds), far below a plugin that is slow (seconds), whatever the load.
+pub(crate) const STALL_NEVER_FAST: Duration = Duration::from_secs(2);
 
 /// A started fake and everything a test needs from it.
 pub(crate) struct Started {
