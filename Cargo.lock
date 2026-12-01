@@ -675,7 +675,7 @@ dependencies = [
 
 [[package]]
 name = "atomik-test-clap-ara"
-version = "0.5.0-rc.4"
+version = "0.5.0-rc.5"
 dependencies = [
  "atomik-ara-api",
  "atomik-test-ara-core",
@@ -685,7 +685,7 @@ dependencies = [
 
 [[package]]
 name = "atomik-test-clap-ara-bad"
-version = "0.5.0-rc.4"
+version = "0.5.0-rc.5"
 dependencies = [
  "atomik-ara-api",
  "atomik-test-ara-core",
