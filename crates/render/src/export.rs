@@ -41,9 +41,9 @@ use crate::loudness::{LoudnessReport, measure};
 use crate::normalise::NormaliseReport;
 use crate::plugin_pass::RenderControl;
 use crate::project::{Extra, PluginBounce, ProjectOptions, render_core};
-use crate::wav::{SampleFormat, write_wav_file_with};
+use crate::wav::{SampleFormat, WavError, write_wav_file_with};
 use crate::{RenderError, Warning};
-use atomik_audio_file::AudioData;
+use atomik_audio_file::{AudioData, LoopTag, TagMode};
 use atomik_device_sdk::Registry;
 use atomik_model::RackDoc;
 use std::path::{Path, PathBuf};
@@ -192,6 +192,49 @@ pub struct ExportRender {
     pub tail_frames: u64,
     /// What the render reported.
     pub warnings: Vec<Warning>,
+    /// The tempo, beats, meter and key of the range, written into a WAV or AIFF file as loop
+    /// metadata ([`loop_tag`]); `None` writes the audio alone.
+    pub tag: Option<LoopTag>,
+}
+
+/// The loop metadata of the range `start..end` (ticks) of `doc`: the tempo in force at its
+/// first tick, the number of beats when the range is a whole number of them, the meter at
+/// bar 1 and the key at its first tick (a scale of only a root and a major or minor mode is
+/// named, any other scale gives its root).
+pub fn loop_tag(doc: &RackDoc, start: i64, end: i64) -> Option<LoopTag> {
+    let bpm = doc
+        .song
+        .tempo
+        .iter()
+        .rev()
+        .find(|e| e.tick <= start)
+        .or(doc.song.tempo.first())
+        .map_or(doc.tempo_bpm, |e| e.bpm);
+    let ppq = atomik_core::PPQ as f64;
+    let beats = (end - start) as f64 / ppq;
+    let whole = (beats - beats.round()).abs() < 1e-6 && (1.0..=65_536.0).contains(&beats.round());
+    let (num, den) = doc.song.meter();
+    let mut tag = LoopTag::new(bpm);
+    tag.beats = whole.then(|| beats.round() as u32);
+    tag.meter = (u16::from(num), u16::from(den));
+    tag.key = doc.song.harmony.key_at(start).map(|k| {
+        let mode = match k.scale {
+            atomik_core::theory::ScaleKind::Major => TagMode::Major,
+            atomik_core::theory::ScaleKind::NaturalMinor => TagMode::Minor,
+            _ => TagMode::Other,
+        };
+        (k.root % 12, mode)
+    });
+    (20.0..=999.0).contains(&bpm).then_some(tag)
+}
+
+/// The first tick and the tick after the last of `span` in the song.
+pub fn span_ticks(doc: &RackDoc, span: ExportSpan) -> (i64, i64) {
+    match span {
+        ExportSpan::Song => (0, doc.song.end_tick()),
+        ExportSpan::Loop => doc.song.loop_range,
+        ExportSpan::Range(start, end) => (start, end),
+    }
 }
 
 /// The first and one past the last frame of `span` in the song (at the project's rate).
@@ -200,11 +243,7 @@ pub struct ExportRender {
 /// The range is empty (a loop whose locators coincide, a song End that rounds to frame 0).
 pub fn span_frames(doc: &RackDoc, span: ExportSpan) -> Result<(u64, u64), RenderError> {
     let rate = doc.sample_rate;
-    let (start, end) = match span {
-        ExportSpan::Song => (0, doc.song.end_tick()),
-        ExportSpan::Loop => doc.song.loop_range,
-        ExportSpan::Range(start, end) => (start, end),
-    };
+    let (start, end) = span_ticks(doc, span);
     let (from, to) = (doc.song.frame_at(start, rate), doc.song.frame_at(end, rate));
     if to <= from {
         return Err(RenderError::Project(match span {
@@ -274,7 +313,9 @@ pub fn render_export(
         .collect();
     let audio = AudioData::new(doc.sample_rate, channels)
         .map_err(|e| RenderError::Project(e.to_string()))?;
+    let (start, end) = span_ticks(doc, request.span);
     Ok(Some(ExportRender {
+        tag: loop_tag(doc, start, end),
         span_frames: (to - from) as u64,
         tail_frames: (keep - to) as u64,
         audio,
@@ -300,6 +341,7 @@ pub fn write_audio_file(
     channels: &[Vec<f32>],
     rate: u32,
     format: &ExportFormat,
+    tag: Option<&LoopTag>,
 ) -> Result<(), RenderError> {
     let partial = partial_path(path);
     let dither = (format.dither, DITHER_SEED);
@@ -315,6 +357,14 @@ pub fn write_audio_file(
             crate::flac::write_flac_file(&partial, channels, rate, sample_format, dither)
         }
     }
+    .and_then(|()| {
+        match (tag, format.container) {
+            (Some(tag), ExportContainer::Wav) => atomik_audio_file::tag_wav_file(&partial, tag),
+            (Some(tag), ExportContainer::Aiff) => atomik_audio_file::tag_aiff_file(&partial, tag),
+            _ => Ok(()),
+        }
+        .map_err(|e| WavError::Unsupported(e.to_string()))
+    })
     .map_err(|source| RenderError::Write {
         path: path.to_path_buf(),
         source,
@@ -362,7 +412,7 @@ pub fn write_export(
         )
     };
     let audio = converted.as_ref().unwrap_or(&render.audio);
-    write_audio_file(path, &audio.channels, rate, format)?;
+    write_audio_file(path, &audio.channels, rate, format, render.tag.as_ref())?;
     Ok(ExportReport {
         path: path.to_path_buf(),
         frames: audio.frames() as u64,

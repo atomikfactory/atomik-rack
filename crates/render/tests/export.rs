@@ -509,3 +509,55 @@ fn a_range_export_is_exactly_the_frames_of_the_selection_and_ignores_the_locator
     .unwrap_err();
     assert!(err.to_string().contains("selection is empty"), "{err}");
 }
+
+#[test]
+fn a_wav_or_aiff_export_carries_the_tempo_and_the_beats_and_a_flac_file_does_not() {
+    let mut doc = demo();
+    doc.song_mut().loop_range = (BAR, 3 * BAR);
+    let dir = TempDir::new("tempo");
+    let looped = render(
+        &doc,
+        &ExportRequest {
+            span: ExportSpan::Loop,
+            tail_seconds: 0.0,
+        },
+    );
+    for (container, depth) in [
+        (ExportContainer::Wav, BitDepth::Pcm16),
+        (ExportContainer::Wav, BitDepth::Pcm24),
+        (ExportContainer::Wav, BitDepth::Float32),
+        (ExportContainer::Aiff, BitDepth::Pcm16),
+        (ExportContainer::Aiff, BitDepth::Float32),
+    ] {
+        let path = dir.path(&format!("{depth:?}.{}", container.extension()));
+        let format = ExportFormat {
+            container,
+            ..ExportFormat::new(depth)
+        };
+        write_export(&path, &looped, &format).unwrap();
+        let meta = atomik_audio_file::read_file_meta(&path);
+        assert_eq!(meta.tempo_bpm, Some(120.0), "{container:?} {depth:?}");
+        assert_eq!(meta.beats, Some(8), "two bars of 4/4");
+        // The audio is the same whether the chunks are there or not.
+        assert_eq!(
+            atomik_audio_file::decode_file(&path).unwrap().frames(),
+            looped.audio.frames()
+        );
+    }
+    let flac = ExportFormat {
+        container: ExportContainer::Flac,
+        ..ExportFormat::new(BitDepth::Pcm16)
+    };
+    write_export(&dir.path("a.flac"), &looped, &flac).unwrap();
+    assert_eq!(
+        atomik_audio_file::read_file_meta(&dir.path("a.flac")).tempo_bpm,
+        None
+    );
+    // A song with a tail is not a whole number of beats: the tempo is there, the beats are not
+    // taken from the tail.
+    let song_export = render(&doc, &song(0.0));
+    let path = dir.path("song.wav");
+    write_export(&path, &song_export, &ExportFormat::new(BitDepth::Pcm16)).unwrap();
+    let meta = atomik_audio_file::read_file_meta(&path);
+    assert_eq!((meta.tempo_bpm, meta.beats), (Some(120.0), Some(32)));
+}

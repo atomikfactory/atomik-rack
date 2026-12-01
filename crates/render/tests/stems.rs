@@ -524,6 +524,13 @@ fn with_nothing_asked_the_stems_are_the_bytes_render_stems_and_write_export_make
                 span_frames: 0,
                 tail_frames: 0,
                 warnings: Vec::new(),
+                tag: {
+                    let (start, end) = atomik_render::export::span_ticks(
+                        &doc,
+                        request(&doc, StemStrip::Full).span,
+                    );
+                    atomik_render::export::loop_tag(&doc, start, end)
+                },
             };
             write_export(&by_hand, &render, &format).unwrap();
             let written = folder.join(format!("{}.wav", names[stem.index]));

@@ -31,7 +31,8 @@
 //! engine sums the master's inputs in one order, this sums them in another).
 
 use crate::export::{
-    ExportFormat, ExportRender, ExportReport, ExportSpan, TAIL_FLOOR, span_frames, write_export,
+    ExportFormat, ExportRender, ExportReport, ExportSpan, TAIL_FLOOR, loop_tag, span_frames,
+    span_ticks, write_export,
 };
 use crate::loudness::{LoudnessReport, measure};
 use crate::normalise::{
@@ -583,6 +584,7 @@ pub fn export_stems_with(
                 span_frames: 0,
                 tail_frames: 0,
                 warnings: Vec::new(),
+                tag: None,
             };
             let finish = Finish {
                 mono: false,
@@ -596,6 +598,10 @@ pub fn export_stems_with(
             span_frames: 0,
             tail_frames: 0,
             warnings: Vec::new(),
+            tag: {
+                let (start, end) = span_ticks(doc, request.span);
+                loop_tag(doc, start, end)
+            },
         };
         let Some(report) = write(&path, &stem.source, &render)? else {
             return Ok(());
