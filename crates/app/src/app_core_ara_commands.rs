@@ -64,6 +64,13 @@ impl<S: EngineSink> AppCore<S> {
     /// are; when all are, only the editor opens. False when nothing was done; the user was told
     /// why.
     pub fn ara_edit_with(&mut self, index: usize) -> bool {
+        self.ara_edit_with_expected(index, None)
+    }
+
+    /// [`AppCore::ara_edit_with`] for a menu row that was built from an earlier list: `expected`
+    /// is the plugin the row named. When the list changed since and place `index` now holds
+    /// another plugin, nothing is done and the user is told, never the other plugin is used.
+    pub fn ara_edit_with_expected(&mut self, index: usize, expected: Option<&PluginRef>) -> bool {
         let list = self.ara_plugin_list();
         if list.is_empty() {
             self.reject("No ARA plugin is installed".to_string());
@@ -73,6 +80,10 @@ impl<S: EngineSink> AppCore<S> {
             self.reject("That ARA plugin is not in the list".to_string());
             return false;
         };
+        if expected.is_some_and(|e| *e != plugin) {
+            self.reject("The list of ARA plugins changed: choose the plugin again".to_string());
+            return false;
+        }
         let clips: Vec<ClipId> = self.selected_audio().iter().map(|s| s.id).collect();
         let Some(first) = clips.first().copied() else {
             self.reject("Select an audio clip to edit with an ARA plugin".to_string());

@@ -737,16 +737,19 @@ any other plugin. A plugin that has an ARA side reads `VST3 ARA` in the device b
   clip belongs to one ARA plugin; the message says which is the case.
 - **The sound.** The plugin's sound is rendered ahead of time and the clip plays that render instead of its file. Gain,
   fades, the envelope, crossfades, reverse, looping and warp apply to it after, as to any file, and the waveform shows
-  what is played. While a render is being made the clip shows CALC and plays the render so far.
+  what is played. While a render is being made the clip shows CALC and plays the render so far. A bounce, Bounce in
+  Place, Freeze, Separate Stems, Export and the clip launcher all hear the edit, with no plugin needed.
 - **Saved in the project.** The renders are kept in the project as ordinary audio, and the plugin's own data beside
   them, so the project plays and bounces without the plugin. A plugin that is not installed shows MISSING and the
   clips play their saved renders. A save waits for the renders that are still being made, in the background: a notice
   shows how far they are, and SAVE NOW saves with the renders as they are (the ones not done are saved as out of date
-  and are made again when the project opens).
+  and are made again when the project opens). Export Project Archive, Share and Save as Template carry the plugin's
+  data and the renders along; the editor reopens with the zoom and scroll it had.
 - **What the chips say.** An audio clip edited by an ARA plugin carries a small ARA marker. OUT OF DATE means the clip
   plays an earlier render; MISSING that the plugin is not installed or is turned off; FAILED that it could not follow
-  the song; CRASHED that its process ended (the clips play their last renders); NOT RESPONDING that it is alive and
-  does not answer. Point at a chip for the plugin's name and the reason it gave.
+  the song; CRASHED that its process ended (the clips play their last renders, and a few seconds later the plugin is
+  reloaded once by itself from its last saved edits; a second crash within five minutes waits for you); NOT RESPONDING
+  that it is alive and does not answer. Point at a chip for the plugin's name and the reason it gave.
 - **More commands.** Open ARA Editor opens the editor of the selected clip's edit. Detach ARA Edit (Keep the Sound)
   turns the clips into plain clips on the sound the plugin made; Detach ARA Edit (Restore the Original) makes them
   play their own file again. Make ARA Edit Unique gives clips that share an edit an edit each. Reload ARA Plugin starts

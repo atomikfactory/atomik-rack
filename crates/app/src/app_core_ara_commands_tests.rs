@@ -77,6 +77,41 @@ fn edit_with_refuses_with_a_reason_when_nothing_is_selected_or_the_place_is_not_
 }
 
 #[test]
+fn a_menu_row_built_from_an_older_list_never_edits_with_another_plugin() {
+    let t = Tmp::new("cmd-stale");
+    let mut core = ara_core();
+    let clips = song(&mut core, &t, &["a.wav"]);
+    let plugin = ara_plugin(&core);
+    let place = core
+        .ara_plugin_list()
+        .iter()
+        .position(|(p, _)| *p == plugin)
+        .unwrap();
+    core.arrangement.set_selected_clips(&clips);
+    // The menu was built when another plugin sat at this place.
+    let other = PluginRef {
+        id: "a plugin that left the list".to_string(),
+        ..plugin.clone()
+    };
+    assert!(!core.ara_edit_with_expected(place, Some(&other)));
+    assert_eq!(
+        core.last_rejection(),
+        Some("The list of ARA plugins changed: choose the plugin again")
+    );
+    assert!(core.doc().ara.edits.is_empty(), "nothing was attached");
+    assert!(!core.ara_editor_wanted(&plugin), "no editor was asked for");
+
+    // The same plugin at the place still works.
+    assert!(core.ara_edit_with_expected(place, Some(&plugin)));
+    assert_eq!(core.doc().ara.edits.len(), 1);
+    ready(&mut core, &plugin);
+    core.ara_close_editor(&plugin);
+    until(&mut core, "the editor's thread to end", |c| {
+        !c.ara_monitor_running(&plugin)
+    });
+}
+
+#[test]
 fn edit_with_makes_one_edit_and_two_regions_for_two_clips_of_one_file_and_opens_the_editor() {
     let t = Tmp::new("cmd-two");
     let mut core = ara_core();

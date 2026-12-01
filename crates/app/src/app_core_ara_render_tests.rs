@@ -483,3 +483,29 @@ fn the_audition_of_an_edited_clip_starts() {
         "{calls:?}"
     );
 }
+
+#[test]
+fn the_peaks_of_a_long_buffer_are_built_on_a_worker_and_the_frame_only_hands_them_over() {
+    let t = Tmp::new("peaks");
+    let (mut c, _, edit) = edited(&t);
+    // Three million frames: a frame that built their peaks itself would show it.
+    assert!(c.ara_apply_patch(edit, 1, &patch(0, 3_000_000, 0.5)));
+    c.show_ara_waves();
+    assert_eq!(
+        c.ara_wave_key(edit),
+        None,
+        "the frame asked for the peaks and went on"
+    );
+    assert!(c.audio.pending > 0, "a worker is building them");
+    // A second frame while it builds starts nothing more.
+    let before = c.audio.pending;
+    c.show_ara_waves();
+    assert_eq!(c.audio.pending, before);
+    c.wait_background();
+    let key = c.ara_wave_key(edit).expect("the peaks arrived");
+    assert!(key.starts_with(&format!("ara:{}:", edit.0)));
+    // The same revision is not built again.
+    c.show_ara_waves();
+    assert_eq!(c.audio.pending, 0);
+    assert_eq!(c.ara_wave_key(edit), Some(key));
+}

@@ -806,6 +806,15 @@ libraries.
   owns the voice; a bounce made at that moment has none of it). `plugin-ara/tests/editor.rs` and
   `plugin-hostd/tests/e2e_ara.rs` pin the scope and the selection against the plugin itself, in process and through
   the wire.
+- **ARA, the rest of the deferrals.** The Edit with ARA Plugin row built from an older list is refused, never run with
+  another plugin (`app_core_ara_commands_tests.rs`); the waveform peaks of a long buffer are built on a worker and a
+  frame only hands them over (`app_core_ara_render_tests.rs`); an export, a share and a template carry the plugin's
+  archive and the render, and the combined save notice is translated whole (`app_core_ara_tests.rs`); a crashed session
+  reloads once by itself and a second crash waits for RELOAD (`app_core_ara_tests.rs`); the editor's view survives a
+  close, a save and a reopen (`app_core_ara_editor_tests.rs`); `render/tests/ara_live_renders.rs` bounces a freeze, the
+  stems, an export and a launcher slot of an ARA clip from the live buffers and requires the bits of a plain clip on
+  the same audio. `app_core_ara_jobs_tests.rs` has one `#[ignore]` test: with `ATOMIK_ARA_PLUGIN` set to a VST3 file it scans,
+  attaches, edits, renders, saves and reopens without the plugin (the hand-check kit of the owner uses it).
 - **ARA renders live.** `render/tests/ara_live.rs` bounces a song of every clip feature (gain, fades, an
   envelope, a crossfade into the next clip, reverse, a loop, a warp) on an ARA edit twice, once from the live
   buffers the app holds and once from the saved render, and requires both to equal, bit for bit and at several

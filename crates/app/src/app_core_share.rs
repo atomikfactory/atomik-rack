@@ -219,6 +219,8 @@ fn stems_values() -> ExportValues {
 struct Collected {
     text: String,
     audio: Vec<(String, PathBuf)>,
+    /// The plugin archives of ARA edits.
+    blobs: Vec<(String, PathBuf)>,
     /// Audio the song uses that no folder has.
     missing: usize,
 }
@@ -289,9 +291,12 @@ impl<S: EngineSink> AppCore<S> {
                 None => missing += 1,
             }
         }
+        let (blobs, lost) = self.archive_blobs(&roots);
+        let missing = missing + lost;
         Ok(Collected {
             text,
             audio,
+            blobs,
             missing,
         })
     }
@@ -436,7 +441,8 @@ impl<S: EngineSink> AppCore<S> {
             .stems
             .then(|| self.export_work(ExportScope::Stems, temp.join("stems"), &stems_values()));
         let renders = u64::from(preview.is_some()) + u64::from(stems.is_some());
-        let paths: Vec<PathBuf> = collected.audio.iter().map(|(_, p)| p.clone()).collect();
+        let mut paths: Vec<PathBuf> = collected.audio.iter().map(|(_, p)| p.clone()).collect();
+        paths.extend(collected.blobs.iter().map(|(_, p)| p.clone()));
         let (preview_bytes, stem_bytes) = self.share_render_bytes(values, kind);
         let guessed = ArchiveExtras {
             credits: Some(credits.clone()),
@@ -451,6 +457,7 @@ impl<S: EngineSink> AppCore<S> {
             name: self.archive_name(),
             project: collected.text.into_bytes(),
             audio: collected.audio,
+            blobs: collected.blobs,
             credits,
             temp,
             preview,

@@ -5844,6 +5844,94 @@ take the app down; Settings > Plugins can switch back to running plugins inside 
   instance costs memory with many instances (a group shares one, and shares its fate); a sandboxed editor is a
   separate window, not embedded (see decision AJ).
 
+## 6f-2. ARA
+
+ARA (Audio Random Access) lets a plugin read the audio of clips at any position, keep its own edit model for each
+clip, and give back the edited audio. The host describes the song to the plugin (tempo, tracks, audio files, clips) and
+the plugin replaces the sound of the clips it edits. Atomik Rack hosts VST3 plugins with an ARA side (CLAP waits,
+decision CI). The design in one sentence: the plugin's output is **rendered ahead of time into a buffer, in source
+time, and the clip plays that buffer in place of its file**, so the engine, the audio thread and every clip feature
+(gain, fades, envelope, crossfade, reverse, loop, warp) stay as they are.
+
+### Crates
+
+- `atomik-ara-api`: the hand translation of the interface (types, structs, function tables), with the layout of every
+  struct pinned by `tests/layout.rs`. It carries the interface's licence notice (see `docs/DEPENDENCIES.md`).
+- `atomik-plugin-ara`: the host side, format-neutral. The graph of a document and the pure planner (`graph.rs`: what
+  the song looks like to the plugin, and the difference between two graphs as one edit cycle), the document controller
+  (edit cycles, sample access, notifications, archive store and restore), `AraDocument` (the seam the owner of a
+  document calls: begin a call, poll its answer and the plugin's events), and `render_patch` (a bound playback
+  renderer's output for a stretch of one source, block by block, as a `Patch` in source time).
+- `atomik-plugin-vst3` (`src/ara.rs`): the VST3 binding of the ARA factory and of the instances bound to a document.
+- `atomik-plugin-host`: the scan reads the ARA side of a plugin (`PluginEntry::ara`), and detached instances (in no
+  device) carry the binding.
+- `atomik-plugin-ipc`, `atomik-plugin-sandbox` and `atomik-plugin-hostd`: with the sandbox on, the document lives in one
+  child process together with every instance bound to it (an ARA rule: instances of one document controller share its
+  process); the app talks to it through `RemoteAraDocument`.
+- `atomik-model` (`ara.rs`, `ara_cmd.rs`): the ARA sessions and edits of the song and the saved render of each edit;
+  an audio clip's `ara` field points at its edit. `AraCommand` is the vocabulary: Attach, Detach, Make Unique, and the
+  non-undo data syncs (`SyncArchive`, `SyncRender`, `Touch`).
+- `atomik-render`: `AraLive` (the renders newer than the saved ones, overlaid on the document's ARA data) and
+  `with_live` (the buffers a worker's render plays, decision CM). `atomik-render` itself never loads an ARA plugin.
+- `atomik-app`: the sessions and everything below.
+- Test plugins (`crates/testplugins/ara-core`, `vst3-ara`, `vst3-ara-bad`): a real ARA plugin written in Rust that
+  records every misuse of the interface and reports it, so a host test fails on it.
+
+### Processes and threads
+
+- The **UI thread** owns the sessions (`app_core_ara.rs`, one per ARA plugin of the song): once per frame it syncs the
+  graph with the song, polls the documents, takes the answers and the plugin's events, and starts what is due. Nothing
+  waits for a plugin, except a save, which waits a bounded time for the archives.
+- The **ARA child process** (one per plugin and song, with the sandbox on; the same code in this process with it off).
+  Silence from it is not a crash (decision CC); an ended process turns the session into CRASHED and reloads it once
+  (decision CL).
+- One **render worker thread** at a time per session (`atomik-ara-render`, `ara_worker.rs`) runs one job on the audio
+  half of the session's render instance. The instance is a detached instance bound as a playback renderer, activated
+  for offline processing.
+- One **editor thread** while the plugin's window is open (`atomik-ara-monitor`, `ara_monitor.rs`) runs the editor
+  instance and feeds the preview voice (decision CD).
+- Short-lived **peak builders** (`atomik-ara-peaks`) make the waveform of a buffer off the UI thread.
+- The audio thread knows nothing of ARA: it plays memory assets, like a warp buffer.
+
+### The render pipeline
+
+1. A change reaches the plugin (the song changed, or the plugin reported an edit in its window). The scheduler
+   (`ara_sched.rs`, a pure function of its inputs and the time) decides what to render: only the source spans the clips
+   read and that are not valid yet, after a quiet time that coalesces a drag into one job, the clip under the playhead
+   first, one job at a time per session, a failed job not again until something changes.
+2. The job (`app_core_ara_jobs.rs`) runs on a worker; its `Patch` lands in the render store (`app_core_ara_render.rs`):
+   a buffer per edit in source time, with the frames that are valid, a generation and a revision. A patch of an older
+   generation is dropped. The store is bounded (decision CJ).
+3. `submit_song` gives the engine the live buffers (`AraLive`): the clip plays the buffer through the same path as a
+   file, and the warp jobs of the clip read it. The clip shows CALC while its edit is calculating.
+4. A save flushes the buffers into the project (`app_core_ara_flush.rs`): each dirty buffer is written with the bundle's
+   recording path (hash, WAV, peaks), registered as an asset and bound by `SyncRender`. A save of the window does not
+   block: it waits for the renders in the background and offers SAVE NOW.
+5. A freeze, the stems, an audio export and the clip launcher play the same live buffers (decision CM); a share, an
+   archive and a template flush first, like a save.
+
+### Persistence
+
+- The project holds, per plugin, the factory's identity, the hash and size of the archive, and the editor's view state
+  (decision CN); per edit, its modification and its saved render. The archive is a file of the bundle,
+  `Ara/<sha256>.ara` (decision CF); the render is an ordinary pool asset. No plugin is needed to open, play or bounce
+  the project: the renders play.
+- The archive is captured in the background one quiet second after the plugin reports that its data changed, when the
+  editor closes, and synchronously (bounded, with one notice for what did not answer) at a save, an archive, a share, a
+  template and a version.
+- On load the session starts when plugins are on and the plugin resolves (the same id, else an installed ARA plugin
+  whose archive id matches): the graph goes out in one edit cycle, the archive is restored with no filter, sample access
+  is switched on. A restore that fails keeps the archive and marks the session FAILED with the plugin's words.
+- Undo covers what the app does to the edits, not what the plugin does in its window (decision CG); an edit that left
+  the document stays in the plugin, deactivated, while the history can bring it back.
+
+### Known limits
+
+A real plugin has been run only through the test plugin; the manual checks of the plan (a real plugin, its process
+ended by hand, an uninstall) are in the hand-check kit. Live playback while a render is out of date, plugin-side
+time-stretch, tails, partial archives, edits that travel between songs and reading the plugin's analysis are out of
+this work.
+
 ## 6g. Input, commands and the keymap
 
 Every key the app understands goes through one registry, one data-driven keymap and one router. The

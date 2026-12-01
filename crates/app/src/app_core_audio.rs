@@ -683,6 +683,9 @@ impl<S: EngineSink> AppCore<S> {
                     }
                     self.show_warp_calc();
                 }
+                Msg::AraPeaks { generation, built } if generation == current => {
+                    self.apply_ara_peaks(*built);
+                }
                 Msg::Frozen {
                     generation,
                     job,
@@ -791,6 +794,10 @@ impl<S: EngineSink> AppCore<S> {
                         self.reject(format!("audio {name}: {e}"));
                     }
                 },
+                // The peaks of a document that was closed meanwhile: its build is over.
+                Msg::AraPeaks { built, .. } => {
+                    self.ara_peaks_dropped(built.edit);
+                }
                 // A message of a document that was closed meanwhile.
                 Msg::Imported { .. }
                 | Msg::Loaded { .. }

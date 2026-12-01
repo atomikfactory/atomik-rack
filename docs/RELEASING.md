@@ -120,6 +120,10 @@ The hand models are not in the installer or in `Cargo.lock`: the user downloads 
 them. Their licence (Apache-2.0, published by Google) and notice are in the "Model files" section of
 [DEPENDENCIES.md](DEPENDENCIES.md); say so in the release notes of any release that has the webcam hand control.
 
+The interface definitions for ARA plugin hosting are a hand translation, not a crate from `Cargo.lock`, so `cargo about` does
+not see them either: paste the ARA API notice from [DEPENDENCIES.md](DEPENDENCIES.md) into the release notes of any release
+that has ARA support.
+
 ## Signing
 
 Signing is wired for every platform and each step is skipped, with a notice in the log, until its secrets exist; the build never fails because a secret is missing. As soon as the secrets are added, the next build signs. Once the secrets of a platform exist, anything that goes wrong in its signing chain fails the build.

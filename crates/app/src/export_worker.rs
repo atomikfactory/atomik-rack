@@ -680,7 +680,7 @@ impl Drop for Guard {
 pub(crate) fn spawn(
     tx: Sender<Msg>,
     (generation, job): (u64, u64),
-    work: Work,
+    (work, live): (Work, atomik_render::ara_live::AraLive),
     (cancel, progress): (Arc<AtomicBool>, Arc<AtomicU32>),
 ) -> std::io::Result<()> {
     #[cfg(test)]
@@ -697,13 +697,16 @@ pub(crate) fn spawn(
                 sent: false,
             };
             let report = |p: f32| progress.store(p.to_bits(), Ordering::Relaxed);
-            let result = run(
-                work,
-                RenderControl {
-                    cancel: Some(&cancel),
-                    progress: Some(&report),
-                },
-            );
+            // The export plays the ARA buffers the session plays, saved or not.
+            let result = atomik_render::ara_live::with_live(live, || {
+                run(
+                    work,
+                    RenderControl {
+                        cancel: Some(&cancel),
+                        progress: Some(&report),
+                    },
+                )
+            });
             guard.send(result);
         })
         .map(|_| ())

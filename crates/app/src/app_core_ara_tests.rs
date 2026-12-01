@@ -1209,7 +1209,7 @@ fn a_crashed_process_is_noticed_in_one_poll_the_sound_is_unchanged_and_reload_re
         other => panic!("{other:?}"),
     }
     assert!(
-        core.last_rejection().is_some_and(|m| m.contains("RELOAD")),
+        core.last_rejection().is_some_and(|m| m.contains("reloads")),
         "{:?}",
         core.last_rejection()
     );
@@ -1614,3 +1614,176 @@ mod commands_tests;
 mod editor_tests;
 #[path = "app_core_ara_jobs_tests.rs"]
 mod jobs;
+
+/// Unpacks the archive `file` into the new folder `into` and returns the folder.
+fn unpacked(file: &Path, into: &Path) -> PathBuf {
+    let done = atomik_audio_file::extract_archive(
+        file,
+        into,
+        &atomik_audio_file::ArchiveLimits::default(),
+        &std::sync::atomic::AtomicBool::new(false),
+        &AtomicU64::new(0),
+    )
+    .expect("the archive unpacks");
+    done.root
+}
+
+#[test]
+fn an_export_a_share_and_a_template_carry_the_plugin_archive_and_the_render() {
+    let t = Tmp::new("carry");
+    let mut core = ara_core();
+    let clips = song(&mut core, &t, &["a.wav"]);
+    let plugin = ara_plugin(&core);
+    attach(&mut core, &clips, &plugin);
+    ready(&mut core, &plugin);
+    let render = save_render(&mut core, clips[0], 0.5, 0);
+    save_as(&mut core, &t.path("song.atomik"));
+    let blob = archive_of(&core, &plugin).hash;
+    let blob_file = format!("{blob}.ara");
+    std::fs::create_dir_all(t.path("out")).unwrap();
+
+    // Export Project Archive.
+    let archive = t.path("out").join("export.atomikz");
+    core.start_archive_export(archive.clone()).unwrap();
+    core.wait_background();
+    assert!(
+        core.last_rejection().is_none_or(|m| !m.contains("failed")),
+        "{:?}",
+        core.last_rejection()
+    );
+    let root = unpacked(&archive, &t.path("out").join("exported"));
+    assert!(root.join("Ara").join(&blob_file).is_file(), "the archive");
+    assert!(
+        root.join("Audio").join(format!("{render}.wav")).is_file(),
+        "the render"
+    );
+
+    // Share.
+    let shared = t.path("out").join("share.atomikz");
+    let values = atomik_ui::ShareValues {
+        preview: false,
+        stems: false,
+        ..atomik_ui::ShareValues::default()
+    };
+    core.start_share(shared.clone(), &values).unwrap();
+    core.wait_background();
+    let root = unpacked(&shared, &t.path("out").join("shared"));
+    assert!(root.join("Ara").join(&blob_file).is_file(), "the archive");
+    assert!(root.join("Audio").join(format!("{render}.wav")).is_file());
+
+    // Save as Template: the archive the song uses goes, others do not.
+    core.set_library_root(Some(t.path("lib").join("Library")));
+    let stray = core
+        .import_bundle()
+        .unwrap()
+        .write_blob(b"not used")
+        .unwrap();
+    let template = core.save_as_template("Edited").unwrap();
+    let folder = template.parent().unwrap();
+    assert!(folder.join("Ara").join(&blob_file).is_file());
+    assert!(
+        !folder.join("Ara").join(format!("{stray}.ara")).exists(),
+        "an archive nothing uses stays behind"
+    );
+    assert!(folder.join("Audio").join(format!("{render}.wav")).is_file());
+}
+
+#[test]
+fn the_combined_save_notice_is_translated_whole() {
+    use atomik_ui::i18n::{Lang, translate, with_language};
+    let renders = [
+        ara_core::ara_unfinished_notice(&["a.wav".to_owned()]),
+        ara_core::ara_unfinished_notice(&["a.wav".to_owned(), "b.wav".to_owned()]),
+    ];
+    let archives = [
+        ara_core::ara_not_handed_notice(&["Some Plugin".to_owned()], true),
+        ara_core::ara_not_handed_notice(&["Some Plugin".to_owned()], false),
+        ara_core::ara_not_handed_notice(
+            &["Some Plugin".to_owned(), "Other Plugin".to_owned()],
+            true,
+        ),
+    ];
+    assert_eq!(ara_core::join_save_notices(None, None), None);
+    for r in &renders {
+        for a in &archives {
+            let both = ara_core::join_save_notices(Some(r.clone()), Some(a.clone())).unwrap();
+            let french = with_language(Lang::French, || translate(&both)).expect("an entry fits");
+            let (fr_r, fr_a) = with_language(Lang::French, || {
+                (translate(r).unwrap(), translate(a).unwrap())
+            });
+            assert_eq!(french, format!("{fr_r} {fr_a}"), "{both}");
+        }
+    }
+}
+
+#[test]
+fn a_crashed_session_reloads_by_itself_once_and_a_second_crash_waits_for_reload() {
+    let t = Tmp::new("auto");
+    let mut core = ara_core();
+    let clips = song(&mut core, &t, &["a.wav"]);
+    let plugin = ara_plugin(&core);
+    let (first, second, third) = (script(), script(), script());
+    script_documents(
+        &mut core,
+        vec![first.clone(), second.clone(), third.clone()],
+    );
+    attach(&mut core, &clips, &plugin);
+    ready(&mut core, &plugin);
+    assert!(core.ara_capture_for_save().is_empty());
+
+    // The first crash: CRASHED shows, nothing reloads at once, and a few seconds on it does.
+    first.borrow_mut().lost = Some("exit code 3".into());
+    core.frame();
+    assert!(matches!(
+        core.ara_session_state(&plugin),
+        Some(AraSessionState::Crashed(_))
+    ));
+    assert!(
+        core.last_rejection()
+            .is_some_and(|m| m.contains("by itself")),
+        "{:?}",
+        core.last_rejection()
+    );
+    tick(&mut core, 0.5);
+    assert!(matches!(
+        core.ara_session_state(&plugin),
+        Some(AraSessionState::Crashed(_))
+    ));
+    tick(&mut core, 3.0);
+    ready(&mut core, &plugin);
+    assert_eq!(
+        second.borrow().restores,
+        vec![b"archive one".to_vec()],
+        "the new process restores the last captured archive"
+    );
+
+    // A crash soon after stays CRASHED, however long it waits.
+    second.borrow_mut().lost = Some("exit code 4".into());
+    core.frame();
+    assert!(
+        core.last_rejection().is_some_and(|m| m.contains("again")),
+        "{:?}",
+        core.last_rejection()
+    );
+    for _ in 0..4 {
+        tick(&mut core, 10.0);
+    }
+    assert!(matches!(
+        core.ara_session_state(&plugin),
+        Some(AraSessionState::Crashed(_))
+    ));
+    assert!(third.borrow().restores.is_empty());
+
+    // RELOAD works, and gives the allowance back.
+    assert!(core.ara_reload(&plugin));
+    ready(&mut core, &plugin);
+    assert_eq!(third.borrow().restores.len(), 1);
+    third.borrow_mut().lost = Some("exit code 5".into());
+    core.frame();
+    assert!(
+        core.last_rejection()
+            .is_some_and(|m| m.contains("by itself")),
+        "{:?}",
+        core.last_rejection()
+    );
+}

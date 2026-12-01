@@ -2568,11 +2568,12 @@ impl<S: EngineSink> AppCore<S> {
         );
         // The clip launcher's slots join the snapshot; the engine publishes their state in this
         // order.
-        let plans = atomik_render::project::launch_input(
+        let plans = atomik_render::project::launch_input_ara(
             self.document.doc(),
             &self.registry,
             |k| ids.get(k).copied(),
             self.audio.assets(),
+            &live,
         );
         let launch_inputs: Vec<_> = plans.iter().map(|p| p.input.clone()).collect();
         let launch_tracks: Vec<_> = plans

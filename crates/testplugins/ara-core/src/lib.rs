@@ -10,6 +10,12 @@
 //! sample access switched only outside an edit cycle; objects destroyed children first; ids unique;
 //! every struct as long as the first version of its type.
 //!
+//! # Licence of the interface
+//!
+//! The interface definitions it uses (`atomik-ara-api`) are a translation of the ARA API header,
+//! Copyright (c) 2012-2025, Celemony Software GmbH, All Rights Reserved, licensed under the
+//! Apache License, Version 2.0 (<http://www.apache.org/licenses/LICENSE-2.0>).
+//!
 //! # The plug-in
 //!
 //! A modification holds a list of [`model::Edit`]s (a Q15 gain and an optional inversion over a

@@ -14,6 +14,7 @@
 use atomik_engine::SongAsset;
 use atomik_model::{AraDoc, AraEditId, AraRender};
 use std::borrow::Cow;
+use std::cell::RefCell;
 use std::collections::BTreeMap;
 
 /// One live buffer: source frames `start .. start + frames` of the edit's asset.
@@ -101,4 +102,31 @@ impl AraLive {
         }
         Cow::Owned(out)
     }
+}
+
+thread_local! {
+    static SCOPE: RefCell<AraLive> = RefCell::new(AraLive::new());
+}
+
+/// Runs `f` with `live` as the live ARA buffers of every render this thread makes meanwhile (an
+/// export, a freeze, the stems): a render that is not given buffers of its own plays them, so it
+/// bounces what the session plays and not the last saved renders. The scope ends with `f`,
+/// whatever way it ends; scopes nest, the inner one wins. Nothing here depends on time: the same
+/// buffers give the same bits.
+pub fn with_live<R>(live: AraLive, f: impl FnOnce() -> R) -> R {
+    struct Restore(Option<AraLive>);
+    impl Drop for Restore {
+        fn drop(&mut self) {
+            if let Some(old) = self.0.take() {
+                SCOPE.with(|s| *s.borrow_mut() = old);
+            }
+        }
+    }
+    let _restore = Restore(Some(SCOPE.with(|s| s.replace(live))));
+    f()
+}
+
+/// The buffers of the scope of this thread ([`with_live`]), empty outside one.
+pub(crate) fn scoped() -> AraLive {
+    SCOPE.with(|s| s.borrow().clone())
 }

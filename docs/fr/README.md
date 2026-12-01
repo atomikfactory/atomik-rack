@@ -838,16 +838,20 @@ et dans le gestionnaire de plugins.
 - **Le son.** Le son du plugin est rendu à l'avance et le clip joue ce rendu à la place de son fichier. Le gain, les
   fondus, l'enveloppe, les fondus enchaînés, l'inversion, la boucle et le warp s'y appliquent ensuite, comme à
   n'importe quel fichier, et la forme d'onde montre ce qui est joué. Pendant qu'un rendu se fait, le clip affiche CALC
-  et joue le rendu déjà fait.
+  et joue le rendu déjà fait. Le rendu, Rendre sur place, Geler, Séparer les stems, Exporter et le lanceur de clips
+  entendent l'édition, sans avoir besoin du plugin.
 - **Enregistré dans le projet.** Les rendus sont gardés dans le projet comme de l'audio ordinaire, avec les données du
   plugin à côté, si bien que le projet se joue et s'exporte sans le plugin. Un plugin qui n'est pas installé affiche
   MANQUANT et les clips jouent leurs rendus enregistrés. Un enregistrement attend en arrière-plan les rendus encore en
   cours : un avis montre où ils en sont, et ENREGISTRER enregistre avec les rendus tels quels (ceux qui ne sont pas
-  finis sont enregistrés périmés et refaits à l'ouverture du projet).
+  finis sont enregistrés périmés et refaits à l'ouverture du projet). L'export d'archive de projet, le partage et
+  l'enregistrement comme modèle emportent les données du plugin et les rendus ; l'éditeur se rouvre avec le zoom et le
+  défilement qu'il avait.
 - **Ce que disent les pastilles.** Un clip audio édité par un plugin ARA porte un petit repère ARA. PÉRIMÉ veut dire
   que le clip joue un rendu précédent ; MANQUANT que le plugin n'est pas installé ou est désactivé ; ÉCHEC qu'il n'a pas
-  pu suivre le morceau ; PLANTÉ que son processus s'est arrêté (les clips jouent leurs derniers rendus) ; NE RÉPOND PLUS
-  qu'il est vivant et ne répond pas. Pointez une pastille pour voir le nom du plugin et la raison qu'il a donnée.
+  pu suivre le morceau ; PLANTÉ que son processus s'est arrêté (les clips jouent leurs derniers rendus, et quelques
+  secondes plus tard le plugin est rechargé une fois de lui-même depuis ses dernières éditions enregistrées ; un
+  deuxième plantage dans les cinq minutes vous attend) ; NE RÉPOND PLUS qu'il est vivant et ne répond pas. Pointez une pastille pour voir le nom du plugin et la raison qu'il a donnée.
 - **Autres commandes.** Ouvrir l'éditeur ARA ouvre l'éditeur de l'édition du clip sélectionné. Détacher l'édition ARA
   (garder le son) transforme les clips en clips ordinaires sur le son qu'a fait le plugin ; Détacher l'édition ARA
   (rétablir l'original) leur fait rejouer leur propre fichier. Rendre l'édition ARA unique donne une édition à chacun

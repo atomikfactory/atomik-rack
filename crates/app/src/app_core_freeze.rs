@@ -1131,7 +1131,7 @@ impl<S: EngineSink> AppCore<S> {
             let started = freeze_worker::spawn(
                 self.audio.tx.clone(),
                 (self.audio.generation, job.id),
-                work,
+                (work, self.ara_live()),
                 (Arc::clone(&cancel), Arc::clone(&progress)),
             );
             match started {

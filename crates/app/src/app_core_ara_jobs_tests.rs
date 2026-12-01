@@ -677,3 +677,76 @@ fn relinking_the_source_renders_the_edit_again_from_the_new_audio() {
     );
     editor.close(&mut core);
 }
+
+/// With `ATOMIK_ARA_PLUGIN` set to a real ARA plugin (a `.vst3` file or bundle) the plugin goes
+/// through the whole path: scan, attach, open its editor, edit, render, save, and reopen without
+/// the plugin (the project plays the saved render) and with it (the archive is restored). The
+/// hand-check kit of the owner says how to run it. Skipped when the variable is unset.
+#[test]
+#[ignore = "needs a real ARA plugin: set ATOMIK_ARA_PLUGIN to its .vst3 file"]
+fn a_real_ara_plugin_scans_attaches_edits_renders_saves_and_reopens_without_it() {
+    let Some(file) = std::env::var_os("ATOMIK_ARA_PLUGIN").map(PathBuf::from) else {
+        eprintln!("ATOMIK_ARA_PLUGIN is not set: skipped");
+        return;
+    };
+    let configured = |enabled: bool| {
+        let mut core = AppCore::with_doc(OfflineSink::new(), empty_doc(), None);
+        let mut config = config(enabled, &[]);
+        config.cache = atomik_render::plugins::scan_in_process(std::slice::from_ref(&file));
+        core.configure_plugins(config);
+        core
+    };
+    let t = Tmp::new("real");
+    let mut core = configured(true);
+    let plugin = core
+        .plugin_catalog()
+        .entries()
+        .iter()
+        .find(|e| e.ara.is_some())
+        .map(|e| e.plugin.clone())
+        .expect("the file holds a plugin with an ARA side (scan)");
+    let clips = song(&mut core, &t, &["a.wav"]);
+    attach(&mut core, &clips, &plugin);
+    ready(&mut core, &plugin);
+    let edit = edit_of(&core, clips[0]);
+
+    // Attach: the editor opens and its analysis ends.
+    assert!(core.ara_open_editor(AraEditorTarget::Clip(clips[0])));
+    until(&mut core, "the editor to open", |c| {
+        c.ara_editor_state(&plugin) == AraEditorState::Open
+    });
+    until(&mut core, "the analysis to end", |c| {
+        c.ara_calculating().is_empty() && !c.ara_jobs_active()
+    });
+    // Edit: the plugin reports a change of the edit (an edit in its window does the same), and
+    // the render follows.
+    core.apply_command(Command::Ara(AraCommand::Touch { edit }))
+        .unwrap();
+    rendered(&mut core, edit, 19_990);
+    core.ara_close_editor(&plugin);
+    until(&mut core, "the editor's thread to end", |c| {
+        !c.ara_monitor_running(&plugin)
+    });
+    let heard = played(&core);
+
+    // Save, then reopen without the plugin and with it.
+    let saved = save_as(&mut core, &t.path("song.atomik"));
+    drop(core);
+    let mut off = configured(false);
+    off.open(&saved).unwrap();
+    off.wait_background();
+    assert!(
+        same_bits(&heard, &played(&off)),
+        "the project plays the saved render without the plugin"
+    );
+    drop(off);
+    let mut with = configured(true);
+    with.open(&saved).unwrap();
+    with.wait_background();
+    ready(&mut with, &plugin);
+    assert!(
+        same_bits(&heard, &played(&with)),
+        "and with it, once the archive is restored"
+    );
+    assert_eq!(with.ara_stats(&plugin).unwrap().restores, 1);
+}

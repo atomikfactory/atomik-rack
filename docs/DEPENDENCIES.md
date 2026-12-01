@@ -195,6 +195,13 @@ typed into `crates/ara-api/tests/layout.rs` as data. No build step, test or scri
 own sources; a change of the interface is a change of that translation and of those tables, made by hand. The ARA test
 plugin crates under `crates/testplugins` use the `vst3` crate already pinned above and nothing else.
 
+The translation carries the licence of what it translates. The notice that goes with it (in the crate docs of
+`atomik-ara-api` and `atomik-test-ara-core`, and in the release notes of every release):
+
+> ARA API: Copyright (c) 2012-2025, Celemony Software GmbH, All Rights Reserved. Licensed under the Apache License,
+> Version 2.0 (http://www.apache.org/licenses/LICENSE-2.0). The interface definitions of `atomik-ara-api` are a
+> translation of the ARA API header. Distributed on an "AS IS" basis, without warranties or conditions of any kind.
+
 ## Advisory ignores
 
 An advisory is ignored in `deny.toml` only with a reason and a review date (`review-by YYYY-MM-DD` in

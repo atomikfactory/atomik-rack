@@ -1175,9 +1175,15 @@ pub(crate) fn render_core(
     // Warped clips: every buffer is rendered before the song is built, so a bounce never plays
     // a clip dry and its bits do not depend on timing.
     // The live ARA buffers join the assets under their own keys; the saved renders stay.
-    let ara = extra.ara_live.overlay(&doc.ara);
+    // A render that was given no buffers plays the ones of its thread's scope, if any.
+    let live = if extra.ara_live.is_empty() {
+        crate::ara_live::scoped()
+    } else {
+        extra.ara_live.clone()
+    };
+    let ara = live.overlay(&doc.ara);
     let mut assets = assets;
-    for (key, buffer) in extra.ara_live.assets() {
+    for (key, buffer) in live.assets() {
         assets.insert(key.clone(), buffer.clone());
     }
     let warps = crate::warp::render_warps_with(doc, &ara, &assets);
@@ -1225,7 +1231,7 @@ pub(crate) fn render_core(
         |k| ids.get(k).copied(),
         &assets,
         &warps,
-        &extra.ara_live,
+        &live,
         false,
     );
     let snapshot = compile_song(&input).map_err(|e| RenderError::Project(e.to_string()))?;
@@ -2033,6 +2039,18 @@ pub fn launch_input(
     id_of: impl Fn(&DeviceKey) -> Option<DeviceInstanceId>,
     assets: &BTreeMap<String, SongAsset>,
 ) -> Vec<LaunchPlan> {
+    launch_input_ara(doc, registry, id_of, assets, &AraLive::new())
+}
+
+/// [`launch_input`] with the buffers of the ARA edits that were rendered after the last save (see
+/// [`AraLive`]): an audio clip of such an edit in a slot plays what the arrangement plays.
+pub fn launch_input_ara(
+    doc: &RackDoc,
+    registry: &Registry,
+    id_of: impl Fn(&DeviceKey) -> Option<DeviceInstanceId>,
+    assets: &BTreeMap<String, SongAsset>,
+    live: &AraLive,
+) -> Vec<LaunchPlan> {
     let song = &doc.song;
     if song.launcher.slots.is_empty() {
         return Vec::new();
@@ -2047,7 +2065,7 @@ pub fn launch_input(
             continue;
         };
         if track.is_audio() {
-            if let Some(plan) = audio_launch_plan(doc, track, slots, &id_of, assets) {
+            if let Some(plan) = audio_launch_plan(doc, track, slots, &id_of, (assets, live)) {
                 out.push(plan);
             }
             continue;
@@ -2162,9 +2180,10 @@ fn audio_launch_plan(
     track: &atomik_model::song::Track,
     slots: &[Option<atomik_model::LauncherClip>],
     id_of: &impl Fn(&DeviceKey) -> Option<DeviceInstanceId>,
-    assets: &BTreeMap<String, SongAsset>,
+    (assets, live): (&BTreeMap<String, SongAsset>, &AraLive),
 ) -> Option<LaunchPlan> {
     let device = id_of(&track.device)?;
+    let ara = live.overlay(&doc.ara);
     let song = &doc.song;
     let compiled = slots
         .iter()
@@ -2185,10 +2204,12 @@ fn audio_launch_plan(
             let mut pool: Vec<SongAsset> = Vec::new();
             let mut used: BTreeMap<String, AssetId> = BTreeMap::new();
             let mut envelopes: Vec<Vec<(u64, f32)>> = Vec::new();
-            let regions = flatten_audio(&scratch, song, doc.sample_rate, &doc.ara)
+            let regions = flatten_audio(&scratch, song, doc.sample_rate, &ara)
                 .into_iter()
                 .filter_map(|r| {
-                    let (key, asset) = assets.get_key_value(r.asset.as_str())?;
+                    let (key, asset) = assets
+                        .get_key_value(r.asset.as_str())
+                        .or_else(|| live.asset(&r.asset))?;
                     if asset.is_stream() {
                         return None;
                     }
