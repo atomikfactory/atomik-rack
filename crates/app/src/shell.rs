@@ -7443,6 +7443,13 @@ impl<B: AudioBackend> Shell<B> {
                 let pane = self.live_pane(self.focus);
                 self.apply_last_quantize(pane);
             }
+            // Quantize on every note clip of the selected tracks, with the panel's last settings.
+            ("sequencer.track_tool", Some("quantize")) => {
+                let params = self.quantize_values().params();
+                self.core.apply_quantize_tracks(params);
+                self.sync_quantize();
+                self.repaint = true;
+            }
             ("automation.edit_control", None) => {
                 if let Some((device, param)) = self.control_target.clone()
                     && self.core.show_lane_of(&device, &param)

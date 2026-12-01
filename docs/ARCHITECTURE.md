@@ -1373,8 +1373,11 @@ model, the engine, the bounce and the UI call it instead of keeping copies.
   the frame, edge grabs, jumps, the zoom an edge drag asks for) is the pure `overview.rs`, with proptests.
   All of it is view state: nothing here touches the document. The piano roll has its own scrollbar and
   key zoom buttons (`piano_roll/nav.rs`), faint copies of the notes of the track's other clips
-  (`neighbour_notes`, `piano_roll_neighbours` in `ui-state.json`, in the open clip's content ticks, never
-  hit-tested) and the `editor.next_clip` and `editor.previous_clip` commands, which answer with
+  (`neighbour_notes`, `piano_roll_neighbours` in `ui-state.json`, in the open clip's content ticks). Each
+  copy remembers its clip and lane: a chip per note lane of the track (`lane_chips`, shown when two lanes hold
+  note clips, view state only) hides a lane's copies and tints them with the lane's colour, and a press on a
+  copy with the Select tool answers `UiAction::OpenPianoRoll` for its clip (`Hit::Ghost`). The roll
+  also has `editor.next_clip` and `editor.previous_clip` commands, which answer with
   `UiAction::OpenPianoRoll`. A touchpad pinch (winit's `PinchGesture`, macOS only) reaches the views as a
   wheel turn with Ctrl held (`translate::pinch_event`).
 - **The song End.** `Song.end` (read it with `Song::end_tick()`; saved as `"end"` since format 1, so
@@ -1994,7 +1997,12 @@ a note and is applied first.
   skipped, and a command that changes no note is refused. The random tools take a seed and derive
   each note's offset from `hash64` of the seed, the clip id and the note's tick and key before the
   edit, so the same command on the same notes always gives the same notes. The pitch tools keep
-  one note per tick and key: a note that would stack keeps its old key. The roll and the
+  one note per tick and key: a note that would stack keeps its old key. `Transpose` moves a clip's
+  notes by semitones as a block (cut at the ends of the keyboard so the shape stays) and `Legato` runs each
+  note to the next start. `sequencer.track_tool` (the track header menu's Note Tools on Track, arguments
+  in `TRACK_TOOL_ARGS`) sends the command for every note clip of the selected tracks; its `quantize`
+  argument is run by the shell with the quantize panel's last settings (`apply_quantize_tracks`, one
+  `ApplyQuantize`). The roll and the
   arrangement send the command (`editor.note_tool` and `sequencer.note_tool`, one argument per
   menu entry, listed in [note_tool_args.rs](../crates/ui/src/note_tool_args.rs)); the roll counts
   its uses and passes the count as the seed, so each run is a new take, and it computes the same
@@ -6005,7 +6013,7 @@ the context menus in the **Clipboard, selection and context menus** bullet, and 
 creation chain in the **Creation chain** bullet.
 
 - **Registry and keymap data** ([ui/src/keymap](../crates/ui/src/keymap), pure, no window system).
-  `Registry::bundled()` lists every command (677) by a stable dotted id with label, group, default
+  `Registry::bundled()` lists every command (678) by a stable dotted id with label, group, default
   context, an optional choice argument, and the flags `repeatable`, `menu` and `can_decline`.
   `default_keymap.json` (embedded) holds two profiles, `standard` and `legacy` (the keys of earlier
   versions), as `{ command, arg?, context, chords, os? }`. `Cmd` in a chord is the logical primary

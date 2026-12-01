@@ -24,7 +24,7 @@ controls in Help Mode, which links here.
 - **The arrangement.** One row per track, with Mute, Solo and Arm buttons, the automation lanes under it and the clips
   in time. The tools in the corner (Select, Pencil, Eraser, Razor, Speaker, Mute, Magnifier and Hand) change what a
   click and a drag do, and the snap grid next to them sets where clips and points land.
-- **The piano roll.** Opens on a note clip. It has the select, pencil, eraser and razor tools, a snap grid, quantize,
+- **The piano roll.** Opens on a note clip. It has the select, pencil, eraser, razor and mute tools, a snap grid, quantize,
   a scale with a root and a kind that notes can snap to, chord stamps, and the controller lanes under the velocity lane.
 - **Finding your way around a long song.** View > Song Overview shows the whole song in miniature under the
   arrangement's ruler: a block for each clip, the loop and its locators, the song end, the markers and the playhead,
@@ -35,9 +35,25 @@ controls in Help Mode, which links here.
   keys. On a touchpad that sends pinch gestures (a Mac's), pinching zooms the time axis around the pointer, as Ctrl and
   the mouse wheel do. In the piano roll the notes of the other clips of the same track show faint behind the open
   clip, to line a part up with what comes before and after: the NEIGHBOURS button in the scale bar (or Neighbouring
-  Clips in the notes menu) turns them off, and they cannot be selected or edited from there. Next Clip (Page Down) and
-  Previous Clip (Page Up) open the next or the previous note clip of the same lane in the piano roll. The overview is
-  shown or hidden for all songs, like the marker strip.
+  Clips in the notes menu) turns them off. Next Clip (Page Down) and Previous Clip (Page Up) open the next or the
+  previous note clip of the same lane in the piano roll. The overview is shown or hidden for all songs, like the
+  marker strip.
+- **Several lanes in one piano roll.** When a track has two or more note lanes that hold clips, a numbered, coloured
+  chip for each lane appears after the NEIGHBOURS button. The open clip's notes are on top; the notes of the other
+  lanes' clips are layered behind it in their lane's colour (the colour set on the lane, else one chosen from its
+  number). Click a chip to hide or show that lane's notes (the open clip's lane, outlined, always shows). With the
+  Select tool, click a note of another lane to make its clip the open one and edit it; the other tools draw over it as
+  they do on the empty grid.
+- **Muting notes and drawing runs of notes.** The piano roll has the Mute tool (MUT in the toolbar, key Y): click a
+  note to mute or unmute it, or a note of a selection to flip the whole selection. A muted note stays in the clip, is
+  drawn hollow and is not played. With the pencil, hold Shift and drag across the grid to paint a run of notes on the
+  row you pressed on, one for each grid step the pointer crosses (the pointer going back keeps what was painted);
+  dragging up or down from the press changes the velocity of the notes painted from there on. A plain pencil drag
+  still draws one longer note.
+- **Note tools on whole tracks.** The track header menu has Note Tools on Track: quantize (with the quantize panel's
+  last settings), transpose by a semitone or an octave, make legato (with an overlap or a gap) and set or scale the
+  velocity, on every note clip of the selected tracks at once, as one undo step. A transpose stops where the highest
+  or the lowest note reaches the end of the keyboard, so the notes keep their shape.
 - **The expression strip.** A note can carry its own pitch, pressure and timbre curves (the three MPE dimensions,
   recorded from an MPE keyboard or drawn here). Select a note that has curves, or run Edit Note Expression from the
   command palette for any note (it also works with several notes selected), and a strip opens beside it with a tab for

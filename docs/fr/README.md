@@ -25,7 +25,7 @@ fichiers. Chaque partie explique ses commandes dans le mode aide, qui renvoie ic
   clips dans le temps. Les outils du coin (Sélection, Crayon, Gomme, Rasoir, Enceinte, Mute, Loupe et Main) changent
   ce que font un clic et un glissé, et la grille d'aimantation à côté d'eux règle l'endroit où se posent les clips et
   les points.
-- **Le piano roll.** S'ouvre sur un clip de notes. Il a les outils de sélection, crayon, gomme et rasoir, une grille
+- **Le piano roll.** S'ouvre sur un clip de notes. Il a les outils de sélection, crayon, gomme, rasoir et mute, une grille
   d'aimantation, la quantification, une gamme avec une tonique et un type sur lesquels les notes peuvent s'aimanter,
   des tampons d'accord, et les voies de contrôleurs sous la voie de vélocité.
 - **S'orienter dans un long morceau.** Affichage > Aperçu du morceau montre le morceau entier en miniature sous la
@@ -38,10 +38,28 @@ fichiers. Chaque partie explique ses commandes dans le mode aide, qui renvoie ic
   qui envoie des gestes de pincement (celui d'un Mac), pincer zoome l'axe du temps autour du pointeur, comme Ctrl et la
   molette de la souris. Dans le piano roll, les notes des autres clips de la même piste apparaissent en filigrane
   derrière le clip ouvert, pour aligner une partie sur ce qui précède et ce qui suit : le bouton VOISINS de la barre de
-  gamme (ou Clips voisins dans le menu des notes) les masque, et on ne peut ni les sélectionner ni les modifier de là.
-  Clip suivant (Page suivante) et Clip précédent (Page précédente) ouvrent dans le piano roll le clip de notes suivant
-  ou précédent de la même voie. L'aperçu s'affiche ou se masque pour tous les morceaux, comme le bandeau des
-  marqueurs.
+  gamme (ou Clips voisins dans le menu des notes) les masque. Clip suivant (Page suivante) et Clip précédent (Page
+  précédente) ouvrent dans le piano roll le clip de notes suivant ou précédent de la même voie. L'aperçu s'affiche ou
+  se masque pour tous les morceaux, comme le bandeau des marqueurs.
+- **Plusieurs voies dans un même piano roll.** Quand une piste a deux voies de notes ou plus qui contiennent des clips,
+  une pastille numérotée et colorée par voie apparaît après le bouton VOISINS. Les notes du clip ouvert sont au premier
+  plan ; celles des clips des autres voies sont superposées derrière, dans la couleur de leur voie (celle réglée sur la
+  voie, sinon une couleur tirée de son numéro). Cliquez sur une pastille pour masquer ou afficher les notes de cette
+  voie (la voie du clip ouvert, entourée, reste toujours affichée). Avec l'outil de sélection, cliquez sur une note
+  d'une autre voie pour ouvrir son clip et le modifier ; les autres outils dessinent par-dessus, comme sur la grille
+  vide.
+- **Mettre des notes en mute et dessiner des suites de notes.** Le piano roll a l'outil Mute (MUT dans la barre
+  d'outils, touche Y) : cliquez sur une note pour la mettre ou la sortir du mute, ou sur une note d'une sélection pour
+  inverser toute la sélection. Une note en mute reste dans le clip, est dessinée creuse et n'est pas jouée. Avec le
+  crayon, maintenez Maj et faites glisser sur la grille pour peindre une suite de notes sur la rangée où vous avez
+  appuyé, une par pas de grille franchi (revenir en arrière garde ce qui a été peint) ; glisser vers le haut ou le bas
+  depuis le point d'appui change la vélocité des notes peintes ensuite. Un glissement simple du crayon dessine toujours
+  une seule note plus longue.
+- **Outils de notes sur des pistes entières.** Le menu de l'en-tête de piste propose Outils de notes sur la piste :
+  quantifier (avec les derniers réglages du panneau de quantification), transposer d'un demi-ton ou d'une octave, rendre
+  legato (avec un chevauchement ou un espace) et fixer ou mettre à l'échelle la vélocité, sur tous les clips de notes
+  des pistes sélectionnées à la fois, en une seule étape d'annulation. Une transposition s'arrête quand la note la plus
+  haute ou la plus basse atteint le bout du clavier, de sorte que les notes gardent leur forme.
 - **Le bandeau d'expression.** Une note peut porter ses propres courbes de hauteur, de pression et de timbre (les
   trois dimensions du MPE, enregistrées depuis un clavier MPE ou dessinées ici). Sélectionnez une note qui a des
   courbes, ou lancez Éditer l'expression des notes depuis la palette de commandes pour n'importe quelle note (cela

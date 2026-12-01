@@ -431,7 +431,7 @@
   },
   "roll.tool_pencil": {
     "title": "Pencil tool",
-    "text": "Click to draw a note at the snapped position. Drag to draw a longer one.",
+    "text": "Click to draw a note at the snapped position. Drag to draw a longer one. Hold Shift and drag to paint a run of notes, one per grid step; dragging up or down changes their velocity.",
     "more": "The main window"
   },
   "roll.tool_eraser": {
@@ -444,9 +444,14 @@
     "text": "Click a note to split it in two at the snapped position.",
     "more": "The main window"
   },
+  "roll.tool_mute": {
+    "title": "Mute tool",
+    "text": "Click a note to mute or unmute it. A muted note stays in the clip, is drawn dimmed and is not played.",
+    "more": "The main window"
+  },
   "roll.tool_other": {
     "title": "Tool of the arrangement",
-    "text": "This tool works in the arrangement. The piano roll offers the select, pencil, eraser and razor tools.",
+    "text": "This tool works in the arrangement. The piano roll offers the select, pencil, eraser, razor and mute tools.",
     "more": "The main window"
   },
   "roll.scale_root": {
@@ -491,7 +496,12 @@
   },
   "roll.neighbours": {
     "title": "Neighbouring clips",
-    "text": "Shows the notes of the other clips of this track faint behind the open clip, to line a part up with what comes before and after. They cannot be edited here.",
+    "text": "Shows the notes of the other clips of this track faint behind the open clip, to line a part up with what comes before and after. Click one with the Select tool to edit its clip.",
+    "more": "The main window"
+  },
+  "roll.lane_chip": {
+    "title": "Lane",
+    "text": "Shows or hides the notes of this lane behind the open clip. The number is the lane's place in the track; the open clip's lane is outlined and always shown.",
     "more": "The main window"
   },
   "roll.vzoom_in": {
