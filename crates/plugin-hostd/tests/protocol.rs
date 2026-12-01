@@ -102,3 +102,79 @@ fn an_unknown_plugin_fails_instantiate_with_unknown_plugin() {
         other => panic!("{other:?}"),
     }
 }
+
+// ----- a state stream that breaks a rule is refused, never a dead child --------------------------
+
+/// Starts a null plugin and instantiates it.
+fn instantiated() -> TestParent {
+    let mut p = TestParent::spawn(&Spawn::null("null.gain"));
+    p.hello();
+    p.instantiate();
+    p
+}
+
+/// The child answers a request again after a state stream it refused.
+fn assert_alive(p: &mut TestParent) {
+    match p.call(|id| ToChild::LatencyFrames { id }, None).0 {
+        FromChild::Latency { .. } => {}
+        other => panic!("the child answered {other:?}"),
+    }
+}
+
+#[test]
+fn a_malformed_state_stream_is_answered_with_an_error_and_the_child_lives() {
+    let mut p = instantiated();
+    // A head, then a chunk that starts where the state does not: refused as a restore that came
+    // without its state, and the request is answered.
+    let id = p.id();
+    p.send(&ToChild::RestoreStateBegin { id, total: 100 });
+    p.send_blob(&ToChild::StateChunk { id, offset: 7 }, Some(&[1; 10]));
+    match p.wait_reply(id).0 {
+        FromChild::Err { kind, .. } => assert_eq!(kind, WireErrorKind::Failed),
+        other => panic!("{other:?}"),
+    }
+    assert!(
+        p.stderr().contains("state stream was refused"),
+        "{}",
+        p.stderr()
+    );
+    assert_alive(&mut p);
+    // A chunk with no head is ignored, and the child goes on.
+    p.send_blob(&ToChild::StateChunk { id: 99, offset: 0 }, Some(&[1; 10]));
+    assert_alive(&mut p);
+    // A head over the cap of the channel is refused before anything is held.
+    let id = p.id();
+    p.send(&ToChild::RestoreStateBegin {
+        id,
+        total: atomik_plugin_ipc::MAX_STATE_BYTES + 1,
+    });
+    match p.wait_reply(id).0 {
+        FromChild::Err { .. } => {}
+        other => panic!("{other:?}"),
+    }
+    assert_alive(&mut p);
+}
+
+#[test]
+fn a_well_formed_stream_of_three_chunks_restores_the_state() {
+    let mut p = instantiated();
+    let id = p.id();
+    // The null plugin's state starts with a finite number (8 bytes), then anything.
+    let mut state = 1.0f64.to_le_bytes().to_vec();
+    state.extend(std::iter::repeat_n(0u8, 40));
+    p.send(&ToChild::RestoreStateBegin {
+        id,
+        total: state.len() as u64,
+    });
+    for (i, piece) in state.chunks(16).enumerate() {
+        p.send_blob(
+            &ToChild::StateChunk {
+                id,
+                offset: (i * 16) as u64,
+            },
+            Some(piece),
+        );
+    }
+    assert_eq!(p.wait_reply(id).0, FromChild::Ok { id });
+    assert_alive(&mut p);
+}

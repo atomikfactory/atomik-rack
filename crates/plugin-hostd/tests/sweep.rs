@@ -612,10 +612,14 @@ fn null_rig(mode: ProcessMode) -> Rig {
 fn three_instances_have_the_expected_child_processes_and_threads() {
     // Where the table cannot be read, the backend's own count still stands.
     let table = tally().is_some();
-    // A child that has just ended can show in the table for a moment: read until the count is
-    // the one expected, and the assertion reports what was seen if it never is.
-    let read =
-        |children: usize| settled_until(|t| t.children == children).expect("the table reads");
+    // A child that has just ended can show in the table for a moment, and a child that has just
+    // started is still starting threads: read until the count is the one expected and `ok` holds
+    // (a tally that settled for a moment can still be a step short), and the assertion reports
+    // what was seen if it never does.
+    let read_where = |children: usize, ok: &dyn Fn(&Tally) -> bool| {
+        settled_until(|t| t.children == children && ok(t)).expect("the table reads")
+    };
+    let read = |children: usize| read_where(children, &|_| true);
 
     // The first sandbox of a process starts what lives as long as the process does.
     let mut warm = null_rig(ProcessMode::PerPlugin);
@@ -633,7 +637,7 @@ fn three_instances_have_the_expected_child_processes_and_threads() {
         "one child each: counted by the backend"
     );
     if table {
-        let t = read(THREE);
+        let t = read_where(THREE, &|t| t.child_threads.windows(2).all(|w| w[0] == w[1]));
         assert_eq!(
             t.children, THREE,
             "one child each: processes below this one"
@@ -677,7 +681,13 @@ fn three_instances_have_the_expected_child_processes_and_threads() {
         "a shared child: counted by the backend"
     );
     if let Some(one) = one {
-        let three = read(1);
+        // The threads of the instances come up a moment after their load returned.
+        let first = |t: &Tally| t.child_threads.first().copied();
+        let three = read_where(1, &|t| {
+            first(t)
+                .zip(first(&one))
+                .is_none_or(|(after, before)| after == before + (THREE as u64 - 1))
+        });
         assert_eq!(
             three.children, 1,
             "a shared child: processes below this one"
@@ -700,7 +710,9 @@ fn three_instances_have_the_expected_child_processes_and_threads() {
 
     // Everything the instances made is gone.
     if let Some(base) = base {
-        let after = read(0);
+        let after = read_where(0, &|t| {
+            t.consoles == 0 && t.parent_threads == base.parent_threads
+        });
         assert_eq!(
             (after.children, after.consoles),
             (0, 0),

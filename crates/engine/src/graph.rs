@@ -183,6 +183,7 @@ impl Graph {
         map: Option<atomik_device_sdk::SampleMapRef>,
     ) -> Result<(), GraphError> {
         let entry = self.devices.get_mut(&id).ok_or(GraphError::UnknownDevice)?;
+        atomik_device_sdk::reserve_samples(&mut *entry.device, map.as_ref());
         drop(entry.device.swap_samples(map));
         Ok(())
     }

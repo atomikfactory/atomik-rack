@@ -19,7 +19,7 @@ use crate::console::is_console_type;
 use crate::console_cmd::Planner;
 use crate::container::{SPLIT_TYPE, new_device, split_path};
 use crate::history::{Edit, Swap};
-use crate::plugin::{MAX_PLUGIN_STATE_BYTES, MAX_PROJECT_PLUGIN_STATE_BYTES};
+use crate::plugin::{MAX_INLINE_STATE_BYTES, MAX_PROJECT_PLUGIN_STATE_BYTES};
 use crate::{DeviceKey, DeviceSnapshot, ModelError, RackDevice, RackDoc, rules, zones};
 use atomik_device_sdk::Registry;
 use std::collections::BTreeSet;
@@ -224,15 +224,15 @@ fn plan_into(
         let new = patch.plugin.as_ref().and_then(|d| d.state.clone());
         if plugin.state != new {
             let len = new.as_ref().map_or(0, |s| s.0.len() as u64);
-            if len > MAX_PLUGIN_STATE_BYTES {
+            if len > MAX_INLINE_STATE_BYTES {
                 return Err(ModelError::BadPlugin(format!(
-                    "the state of {key} is {len} bytes; the limit is 16 MiB per plugin"
+                    "the state of {key} is {len} bytes; the limit is 16 MiB for a state kept in a patch"
                 )));
             }
             let total = doc.plugin_state_bytes(Some(key)) + len;
             if total > MAX_PROJECT_PLUGIN_STATE_BYTES {
                 return Err(ModelError::BadPlugin(format!(
-                    "the plugin states of the project would total {total} bytes; the limit is 128 MiB"
+                    "the plugin states of the project would total {total} bytes; the limit is 8 GiB"
                 )));
             }
             p.push(Edit::PluginState {

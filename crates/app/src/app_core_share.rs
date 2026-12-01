@@ -221,6 +221,9 @@ struct Collected {
     audio: Vec<(String, PathBuf)>,
     /// The plugin archives of ARA edits.
     blobs: Vec<(String, PathBuf)>,
+    /// The plugin states too large for the text that a bundle has, and the ones none has yet.
+    states: Vec<(String, PathBuf)>,
+    loose: Vec<atomik_model::StateFile>,
     /// Audio the song uses that no folder has.
     missing: usize,
 }
@@ -272,7 +275,7 @@ impl<S: EngineSink> AppCore<S> {
     fn share_collect(&self) -> Result<Collected, String> {
         let mut saved = self.doc().clone();
         saved.prune_unreferenced_assets();
-        let text = atomik_model::save_project_checked(&saved)
+        let (text, state_files) = atomik_model::save_project_checked_collecting(&saved)
             .map_err(|e| format!("The project cannot be shared: {e}"))?;
         let roots = self.collect_sources();
         let mut audio = Vec::new();
@@ -292,11 +295,14 @@ impl<S: EngineSink> AppCore<S> {
             }
         }
         let (blobs, lost) = self.archive_blobs(&roots);
+        let (states, loose) = Self::archive_states(&roots, state_files);
         let missing = missing + lost;
         Ok(Collected {
             text,
             audio,
             blobs,
+            states,
+            loose,
             missing,
         })
     }
@@ -443,6 +449,7 @@ impl<S: EngineSink> AppCore<S> {
         let renders = u64::from(preview.is_some()) + u64::from(stems.is_some());
         let mut paths: Vec<PathBuf> = collected.audio.iter().map(|(_, p)| p.clone()).collect();
         paths.extend(collected.blobs.iter().map(|(_, p)| p.clone()));
+        paths.extend(collected.states.iter().map(|(_, p)| p.clone()));
         let (preview_bytes, stem_bytes) = self.share_render_bytes(values, kind);
         let guessed = ArchiveExtras {
             credits: Some(credits.clone()),
@@ -458,6 +465,8 @@ impl<S: EngineSink> AppCore<S> {
             project: collected.text.into_bytes(),
             audio: collected.audio,
             blobs: collected.blobs,
+            states: collected.states,
+            loose: collected.loose,
             credits,
             temp,
             preview,

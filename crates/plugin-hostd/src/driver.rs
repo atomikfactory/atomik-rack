@@ -6,7 +6,7 @@ use crate::control::{Control, Event};
 use crate::editor::{NewWindow, WindowSystem};
 use atomik_plugin_host::NativeParent;
 use atomik_plugin_ipc::lifetime::exit_after;
-use atomik_plugin_ipc::{ToChild, read_frame};
+use atomik_plugin_ipc::{MAX_FRAME_BYTES, StateAssembler, Step, ToChild, read_frame_with};
 use std::io::ErrorKind;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
@@ -124,9 +124,22 @@ pub fn spawn_reader<P: Post>(post: P) {
         .name("host-stdin".to_string())
         .spawn(move || {
             let mut stdin = std::io::stdin().lock();
+            // A state larger than one frame arrives in chunks and is put together here: the loop
+            // behind gets the `RestoreState` it always got. A stream that breaks a rule is refused
+            // as a restore that came without its state (the request is answered with an error and
+            // the child goes on).
+            let mut assembler = StateAssembler::new();
             loop {
-                match read_frame::<ToChild>(&mut stdin) {
-                    Ok(frame) => {
+                match read_frame_with::<ToChild>(&mut stdin, MAX_FRAME_BYTES, ToChild::blob_limit) {
+                    Ok((msg, blob)) => {
+                        let frame = match assembler.push(msg, blob) {
+                            Step::Message(msg, blob) => (msg, blob),
+                            Step::Pending | Step::Ignored => continue,
+                            Step::Refused { id, why } => {
+                                eprintln!("atomik-plugin-host: a state stream was refused: {why}");
+                                (ToChild::RestoreState { id }, None)
+                            }
+                        };
                         if !post.post(Event::Frame(Box::new(frame))) {
                             return;
                         }

@@ -32,6 +32,30 @@ const OUT_CAPACITY: usize = 512;
 /// all-notes-off and a param change for every param).
 const IN_CAPACITY: usize = 4_096 + 2_048 + 512;
 
+/// The input event buffer, with room for [`IN_CAPACITY`] of the largest event the host pushes
+/// (a parameter value) and an index for each, so that building a block never allocates.
+///
+/// The CLAP host library's `with_capacity` counts header elements as bytes (it multiplies an
+/// event count by the byte size of its largest event and reserves that many 16 byte headers,
+/// about 16 times too much), so it only sizes the headers here, from the real need. The index
+/// list is then grown by a warm-up pass: a `Vec` keeps its capacity through `clear`.
+fn input_events() -> EventBuffer {
+    // The events are stored in units of an aligned event header.
+    let unit = size_of::<clap_sys::events::clap_event_header>().next_multiple_of(8);
+    let units = IN_CAPACITY * size_of::<ParamValueEvent>().div_ceil(unit);
+    let mut buffer = EventBuffer::with_capacity(units.div_ceil(size_of::<TransportEvent>()));
+    for _ in 0..IN_CAPACITY {
+        buffer.push(&ParamValueEvent::new(
+            0,
+            ClapId::new(0),
+            Pckn::match_all(),
+            0.0,
+        ));
+    }
+    buffer.clear();
+    buffer
+}
+
 /// Collects the events a plugin sends out into preallocated lists; refuses (and counts) what
 /// does not fit.
 struct OutSink {
@@ -199,7 +223,7 @@ impl ClapProcessor {
             out_ptrs,
             in_bufs,
             out_bufs,
-            in_events: EventBuffer::with_capacity(IN_CAPACITY),
+            in_events: input_events(),
             out_sink: OutSink {
                 notes: Vec::with_capacity(OUT_CAPACITY),
                 edits: Vec::with_capacity(OUT_CAPACITY),

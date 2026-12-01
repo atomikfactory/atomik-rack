@@ -24,7 +24,8 @@
 //! * **Orphan recordings.** A recording streams to `rec-<pid>-<take>-<n>.wav`
 //!   (see `audio_writer`). [`scan_orphans`] lists, within bounds, such files whose process is gone.
 
-use atomik_model::{RackDoc, save_project};
+use atomik_audio_file::{Bundle, scan_assets};
+use atomik_model::{RackDoc, save_project_collecting};
 use atomik_plugin_host::RecoveryDir;
 use std::fs::{File, OpenOptions, TryLockError};
 use std::io::Write;
@@ -256,7 +257,20 @@ impl Drop for RecoveryWriter {
 
 fn write_snapshot(mut s: Snapshot) -> std::io::Result<()> {
     s.doc.prune_unreferenced_assets();
-    let text = save_project(&s.doc);
+    let (text, states) = save_project_collecting(&s.doc);
+    // The plugin states too large for the text go in the folder's own PluginState/ folder, named by
+    // their content (a snapshot after the next writes none of them again), before the snapshot
+    // that names them. A snapshot that cannot get its states is not written: it would open
+    // without them.
+    if !states.is_empty() {
+        std::fs::create_dir_all(s.dir.path())?;
+        let folder = Bundle::open(s.dir.path()).map_err(std::io::Error::other)?;
+        for f in &states {
+            folder
+                .write_state_file(&f.name.hash, &f.blob.0)
+                .map_err(std::io::Error::other)?;
+        }
+    }
     let path = s.dir.next_path(&s.name, s.sequence);
     atomic_write(&path, text.as_bytes())?;
     // The note is best effort: without it the snapshot still opens, its audio just shows missing.
@@ -266,7 +280,28 @@ fn write_snapshot(mut s: Snapshot) -> std::io::Result<()> {
             bundle.to_string_lossy().as_bytes(),
         );
     }
-    s.dir.prune(s.keep)
+    s.dir.prune(s.keep)?;
+    sweep_states(&s.dir);
+    Ok(())
+}
+
+/// Removes the state files of the recovery folder that no snapshot names any more.
+fn sweep_states(dir: &RecoveryDir) {
+    let Ok(mut bundle) = Bundle::open(dir.path()) else {
+        return;
+    };
+    if !bundle.state_dir().is_dir() {
+        return;
+    }
+    let mut named = std::collections::BTreeSet::new();
+    for snapshot in dir.snapshot_paths() {
+        match atomik_model::read_document_text(&snapshot) {
+            Ok(text) => named.extend(scan_assets(&text)),
+            // A snapshot that cannot be read now may be read later: nothing is removed.
+            Err(_) => return,
+        }
+    }
+    let _ = bundle.remove_state_orphans(&named);
 }
 
 /// The session marker of this process. See the module docs.

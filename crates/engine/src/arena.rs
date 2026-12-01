@@ -561,6 +561,26 @@ impl Arena {
         old
     }
 
+    /// Hands memory a device asked for to device `id` and returns what must be retired: the
+    /// memory it gives back, or `spare` itself for an unknown or faulted device. Applies whether
+    /// or not the device is routed.
+    pub(crate) fn install_spare(
+        &mut self,
+        id: DeviceInstanceId,
+        spare: atomik_device_sdk::Spare,
+    ) -> Option<atomik_device_sdk::Spare> {
+        let Some(node) = self.node_by_id(id) else {
+            return Some(spare);
+        };
+        if node.faulted {
+            return Some(spare);
+        }
+        let old = node.contain(|device| device.install_spare(spare)).flatten();
+        let fresh = node.fresh_fault;
+        self.fresh_fault |= fresh;
+        old
+    }
+
     /// Hands pattern data to device `id` and returns what must be retired: the data
     /// the device gives back, or `data` itself for an unknown id. Applies whether or not the
     /// device is routed.

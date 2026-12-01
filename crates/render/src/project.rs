@@ -56,7 +56,7 @@ use atomik_model::song::{
 };
 use atomik_model::{
     AutomationPoint, ControllerKind, Curve, DeviceKey, ExpandedRack, FadeCurve, LaneKind,
-    PROJECT_FORMAT, RackDoc, expand_bank_lane, expand_macro_lane, load_project,
+    PROJECT_FORMAT, RackDoc, expand_bank_lane, expand_macro_lane,
 };
 use atomik_plugin_host::InstantiateRequest;
 use std::collections::BTreeMap;
@@ -944,7 +944,9 @@ pub fn render_project_json_in(
     options: &ProjectOptions,
     bundle_root: Option<&Path>,
 ) -> Result<Rendered, RenderError> {
-    let doc = load_project(text, registry).map_err(|e| RenderError::Project(e.to_string()))?;
+    // A tool has the text only: the plugin states that are files of the bundle are not read.
+    let (doc, _) = atomik_model::load_project_without_state_files(text, registry)
+        .map_err(|e| RenderError::Project(e.to_string()))?;
     render_doc_in(&doc, registry, options, bundle_root)
 }
 

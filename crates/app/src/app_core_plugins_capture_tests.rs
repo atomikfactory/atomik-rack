@@ -22,6 +22,14 @@ fn temp(name: &str) -> PathBuf {
 /// A core with one test effect "echo" whose plugin captures in the background, with its state
 /// stored once, and (when given) a recovery folder.
 fn bg_core(recovery: Option<&Path>) -> (AppCore<OfflineSink>, Arc<NullStats>, DeviceKey) {
+    bg_core_in(recovery, true)
+}
+
+/// [`bg_core`] with or without the device: a session that has not opened a project yet has none.
+fn bg_core_in(
+    recovery: Option<&Path>,
+    with_device: bool,
+) -> (AppCore<OfflineSink>, Arc<NullStats>, DeviceKey) {
     let mut config = config(true, &[PKG]);
     config.paths = PluginPaths {
         recovery: recovery.map(Path::to_path_buf),
@@ -46,7 +54,9 @@ fn bg_core(recovery: Option<&Path>) -> (AppCore<OfflineSink>, Arc<NullStats>, De
     core.plugins.host =
         PluginHost::with_backends(PluginIsolation::InProcess, vec![Box::new(backend)]);
     core.configure_plugins(config);
-    add_plugin(&mut core, GAIN, "echo");
+    if with_device {
+        add_plugin(&mut core, GAIN, "echo");
+    }
     core.frame();
     stats.set_background_capture(true);
     // The state the document holds to begin with (what a saved project has).
@@ -677,16 +687,26 @@ fn mib(n: usize) -> Vec<u8> {
     vec![7u8; n << 20]
 }
 
+/// A machine with 512 MiB: the plugin states of a project may take 128 MiB there, so a state of
+/// 129 MiB is over the limit (the cap of the model, 2 GiB, is too large to build in a test).
+fn small_machine(core: &mut AppCore<OfflineSink>) {
+    core.set_memory_info(crate::platform::memory::MemoryInfo {
+        total: Some(512 << 20),
+        available: None,
+    });
+}
+
 #[test]
 fn a_state_over_the_cap_keeps_the_stored_one_marks_the_device_and_clears_when_one_fits() {
     let (mut core, stats, dev) = bg_core(None);
+    small_machine(&mut core);
     set_live(&stats, b"fits");
     core.plugins_capture_all();
     assert_eq!(stored(&core, &dev).as_deref(), Some(&b"fits"[..]));
     assert_eq!(core.view().plugin_status(&dev).state_too_large, None);
 
-    // 17 MiB: over the 16 MiB a device may store.
-    set_live(&stats, &mib(17));
+    // 129 MiB: over the 128 MiB the plugin states of a project may take on this machine.
+    set_live(&stats, &mib(129));
     core.plugins_capture_all();
     core.plugins_capture_all();
     assert_eq!(
@@ -696,7 +716,7 @@ fn a_state_over_the_cap_keeps_the_stored_one_marks_the_device_and_clears_when_on
     );
     core.frame();
     let status = core.view().plugin_status(&dev);
-    assert_eq!(status.state_too_large, Some((17 << 20, 16 << 20)));
+    assert_eq!(status.state_too_large, Some((129 << 20, 128 << 20)));
     assert!(
         status.failed.is_none() && status.crashed.is_none(),
         "the plugin itself is fine"
@@ -723,9 +743,10 @@ fn a_state_over_the_cap_keeps_the_stored_one_marks_the_device_and_clears_when_on
 #[test]
 fn a_save_with_a_state_over_the_cap_says_so_once_and_writes_the_last_state_that_fitted() {
     let (mut core, stats, dev) = bg_core(None);
+    small_machine(&mut core);
     set_live(&stats, b"one");
     core.plugins_capture_all();
-    set_live(&stats, &mib(17));
+    set_live(&stats, &mib(129));
     let dir = temp("too-large-save");
     let file = dir.join("song.atomik");
     core.save_as_interactive(&file).expect("the save completes");
@@ -734,7 +755,7 @@ fn a_save_with_a_state_over_the_cap_says_so_once_and_writes_the_last_state_that_
     assert_eq!(
         core.last_rejection(),
         Some(
-            "Atomik Test Gain is too large to save (17 MB, the limit is 16 MB); its last state that fitted was saved."
+            "Atomik Test Gain is too large to save (the plugin states of the project would total 129 MB, the limit is 128 MB); its last state that fitted was saved."
         )
     );
     // The next save, still too large, says it again (it is still true); a save after the state
@@ -745,7 +766,7 @@ fn a_save_with_a_state_over_the_cap_says_so_once_and_writes_the_last_state_that_
     assert_eq!(
         core.last_rejection(),
         Some(
-            "Atomik Test Gain is too large to save (17 MB, the limit is 16 MB); its last state that fitted was saved."
+            "Atomik Test Gain is too large to save (the plugin states of the project would total 129 MB, the limit is 128 MB); its last state that fitted was saved."
         ),
         "no new notice for a state that fitted"
     );
@@ -781,7 +802,8 @@ fn a_state_the_plugin_cannot_hand_over_is_marked_and_the_plugin_is_left_running(
 #[test]
 fn a_background_capture_over_the_cap_is_marked_like_a_synchronous_one() {
     let (mut core, stats, dev) = bg_core(None);
-    patch(&mut core, &stats, &dev, &mib(17));
+    small_machine(&mut core);
+    patch(&mut core, &stats, &dev, &mib(129));
     for t in 0..8 {
         core.plugin_tick(10.0 + f64::from(t) * 2.0);
         core.frame();
@@ -789,7 +811,7 @@ fn a_background_capture_over_the_cap_is_marked_like_a_synchronous_one() {
     assert_eq!(stored(&core, &dev).as_deref(), Some(&b""[..]));
     assert_eq!(
         core.view().plugin_status(&dev).state_too_large,
-        Some((17 << 20, 16 << 20))
+        Some((129 << 20, 128 << 20))
     );
     assert!(core.last_rejection().is_none());
 }
@@ -937,4 +959,215 @@ fn a_host_that_is_replaced_by_a_configuration_has_the_pins_at_once_and_after_the
     core.frame();
     assert_eq!(pinned_rows(&core), 1);
     assert!(core.plugins.view_devices.is_some());
+}
+
+// ------------------------------------------------------------ states kept as files (format 48)
+
+/// A state of `n` MiB whose bytes differ along the way (a repeated byte would hide a chunk that
+/// was moved).
+fn pattern(n: usize) -> Vec<u8> {
+    (0..n << 20).map(|i| (i % 251) as u8).collect()
+}
+
+fn state_files(dir: &Path) -> Vec<(String, u64)> {
+    let mut found: Vec<(String, u64)> = std::fs::read_dir(dir.join("PluginState"))
+        .map(|r| {
+            r.flatten()
+                .map(|e| {
+                    (
+                        e.file_name().to_string_lossy().into_owned(),
+                        e.metadata().map_or(0, |m| m.len()),
+                    )
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    found.sort();
+    found
+}
+
+#[test]
+fn a_state_of_over_a_hundred_megabytes_round_trips_through_save_reopen_and_restore() {
+    let state = pattern(101);
+    let (mut core, stats, dev) = bg_core(None);
+    set_live(&stats, &state);
+    core.plugins_capture_all();
+    assert!(
+        stored(&core, &dev).as_deref() == Some(&state[..]),
+        "captured whole"
+    );
+    assert!(
+        core.view().plugin_status(&dev).state_too_large.is_none(),
+        "no notice below the cap"
+    );
+
+    // Saved: the text is small and names a file of the bundle that holds the state.
+    let dir = temp("hundred");
+    // A project with a state file has a bundle folder of its own: the file goes in it.
+    let file = dir.join("song").join("song.atomik");
+    core.save_as(&dir.join("song.atomik"))
+        .expect("the save completes");
+    let text = std::fs::read_to_string(&file).unwrap();
+    assert!(text.len() < 100_000, "{} bytes of text", text.len());
+    assert!(text.contains("\"state_file\""), "the state is a file");
+    let hash = atomik_model::state_bytes_hash(&state);
+    let bundle = dir.join("song");
+    assert_eq!(
+        state_files(&bundle),
+        vec![(format!("{hash}.state"), state.len() as u64)]
+    );
+
+    // Reopened in a fresh session, the document holds the very bytes, and the plugin instance
+    // was restored with them.
+    let (mut again, _stats, dev2) = bg_core_in(None, false);
+    again.open(&file).expect("the project opens");
+    assert!(
+        stored(&again, &dev2).as_deref() == Some(&state[..]),
+        "reloaded whole: {:?} bytes, notice {:?}",
+        stored(&again, &dev2).map(|s| s.len()),
+        again.last_rejection()
+    );
+    again.frame();
+    assert!(live(&mut again, &dev2) == state, "restored into the plugin");
+
+    // Saving again writes no second file, and a changed state leaves no orphan behind.
+    again.save().expect("the second save");
+    assert_eq!(state_files(&bundle).len(), 1);
+    let other = pattern(2);
+    again
+        .apply_command(Command::Plugin(PluginCommand::SetState {
+            device: dev2.clone(),
+            state: atomik_device_sdk::PluginStateBlob(other.clone()),
+            merge: None,
+        }))
+        .unwrap();
+    again.save().expect("the save of a smaller state");
+    let names: Vec<String> = state_files(&bundle).into_iter().map(|(n, _)| n).collect();
+    let (old, new) = (
+        format!("{hash}.state"),
+        format!("{}.state", atomik_model::state_bytes_hash(&other)),
+    );
+    // The new state is a file too; the old one stays while a kept version (the file the save
+    // replaced) names it, as the audio of a version does.
+    assert_eq!(names, {
+        let mut both = vec![old.clone(), new.clone()];
+        both.sort();
+        both
+    });
+    // A version gone, nothing names the old file and the next save removes it.
+    let mut store = atomik_audio_file::VersionStore::for_project(&file).unwrap();
+    let ids: Vec<u32> = store.entries().iter().map(|v| v.id).collect();
+    for id in ids {
+        store.delete(id).ok();
+    }
+    again.save().expect("a save without the version");
+    let names: Vec<String> = state_files(&bundle).into_iter().map(|(n, _)| n).collect();
+    assert_eq!(names, vec![new], "a state nothing names is gone");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn a_damaged_or_missing_state_file_is_refused_or_warned_when_the_project_opens() {
+    let state = pattern(2);
+    let (mut core, stats, _dev) = bg_core(None);
+    set_live(&stats, &state);
+    core.plugins_capture_all();
+    let dir = temp("damaged");
+    let file = dir.join("song").join("song.atomik");
+    core.save_as(&dir.join("song.atomik")).unwrap();
+    let hash = atomik_model::state_bytes_hash(&state);
+    let path = dir
+        .join("song")
+        .join("PluginState")
+        .join(format!("{hash}.state"));
+
+    // The same size with other bytes: the name does not match, the project is refused and the
+    // open one stays as it was.
+    let mut bytes = std::fs::read(&path).unwrap();
+    bytes[10] ^= 0xFF;
+    std::fs::write(&path, &bytes).unwrap();
+    let (mut again, _stats, dev) = bg_core_in(None, false);
+    let before = stored(&again, &dev);
+    let e = again.open(&file).unwrap_err();
+    assert!(e.to_string().contains("does not match its name"), "{e}");
+    assert_eq!(stored(&again, &dev), before, "nothing changed");
+
+    // A file that is not there: the project opens, the plugin has no state, and the user is told.
+    std::fs::remove_file(&path).unwrap();
+    let (mut again, _stats, _) = bg_core_in(None, false);
+    again.open(&file).expect("opens without the state");
+    assert_eq!(
+        again.last_rejection(),
+        Some("1 item ignored while opening (see the log)")
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn a_recovery_snapshot_keeps_a_large_state_by_name_in_its_folder_and_opens_with_it() {
+    let dir = temp("recovery-large");
+    let (mut core, stats, dev) = bg_core(Some(&dir));
+    let state = pattern(3);
+    patch(&mut core, &stats, &dev, &state);
+    core.plugin_tick(10.0);
+    core.wait_recovery_writes();
+    let hash = atomik_model::state_bytes_hash(&state);
+    assert_eq!(
+        state_files(&dir),
+        vec![(format!("{hash}.state"), state.len() as u64)]
+    );
+    let newest = atomik_plugin_host::RecoveryDir::new(&dir).newest().unwrap();
+    assert!(
+        !std::fs::read_to_string(&newest)
+            .unwrap()
+            .contains("\"state\"")
+    );
+    let mut reopened = AppCore::with_doc(OfflineSink::new(), empty_doc(), None);
+    reopened.open_recovery(&newest).unwrap();
+    assert!(
+        stored(&reopened, &dev).as_deref() == Some(&state[..]),
+        "recovered whole"
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn an_undo_step_that_replaced_a_large_state_holds_the_one_allocation_not_a_copy() {
+    let (mut core, _stats, dev) = bg_core(None);
+    let first = atomik_device_sdk::PluginStateBlob(pattern(3));
+    core.apply_command(Command::Plugin(PluginCommand::SetState {
+        device: dev.clone(),
+        state: first,
+        merge: None,
+    }))
+    .unwrap();
+    let held = Arc::clone(
+        core.doc()
+            .resolve(&dev)
+            .and_then(|d| d.plugin.as_ref())
+            .and_then(|p| p.state.as_ref())
+            .unwrap(),
+    );
+    core.apply_command(Command::Plugin(PluginCommand::SetState {
+        device: dev.clone(),
+        state: atomik_device_sdk::PluginStateBlob(pattern(4)),
+        merge: None,
+    }))
+    .unwrap();
+    assert!(
+        Arc::strong_count(&held) <= 3,
+        "{}",
+        Arc::strong_count(&held)
+    );
+    core.undo();
+    let back = core
+        .doc()
+        .resolve(&dev)
+        .and_then(|d| d.plugin.as_ref())
+        .and_then(|p| p.state.as_ref())
+        .unwrap();
+    assert!(
+        Arc::ptr_eq(back, &held),
+        "undo gives back the very allocation"
+    );
 }

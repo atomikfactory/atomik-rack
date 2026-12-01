@@ -634,7 +634,7 @@ impl<S: EngineSink> AppCore<S> {
         match self.plugins.host.manager().capture_state(inst.id) {
             Ok(blob)
                 if !blob.0.is_empty()
-                    && blob.0.len() as u64 <= atomik_model::MAX_PLUGIN_STATE_BYTES =>
+                    && blob.0.len() as u64 <= atomik_model::MAX_INLINE_STATE_BYTES =>
             {
                 Some(std::sync::Arc::new(blob))
             }

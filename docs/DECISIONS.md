@@ -2693,3 +2693,36 @@ made. A plugin that refuses it is asked again without it.
 **Why.** Reopening the editor where the user left it costs one small state and nothing else.
 
 **Status.** Chosen by the implementing agent for review.
+
+## CO. Large plugin states are files of the project bundle, in chunks on the wire
+
+**Question.** A plugin that embeds its samples (a sampler) can hold hundreds of megabytes of state. The project kept
+every state inline as base64, capped at 16 MiB per plugin and 128 MiB per project, and the sandbox channel carried
+one state in one frame of 64 MiB. Where does a state that large live, and how does it travel?
+
+**Decision.** In the project file (format 48) a state up to 1 MiB stays inline, as before. A larger one is a file
+`PluginState/<sha256>.state` of the bundle folder and the plugin object names it with `"state_file": {"hash", "bytes"}`.
+The model's caps become 2 GiB per plugin and 8 GiB per project, and the app adds the memory of the machine: the states
+of a project may take an eighth of the physical memory, at least 128 MiB (the old total) and at most 8 GiB
+(`memory_limits::plugin_state_budget_for`). On the control channel a state that fits one frame travels as before; a
+larger one (up to 2 GiB) is a head with the total and chunks of 16 MiB, put together by the reader, and a stream that
+breaks a rule is refused with an error for its request and never ends the child. The state is shared by reference
+from the capture to the document, every undo step and the save worker (`Arc<PluginStateBlob>`); a save writes the
+file before the text, from memory, and does not write a file that is there.
+
+**Why.** The text stays small and quick however large the state; a file named by its content is written once and shared
+by every save, version and copy; and it is the same mechanism as the plugins' archives of ARA edits (`Ara/`), with the
+same checks (a malformed name never leaves the folder, a file whose bytes do not hash to its name is refused). 1 MiB
+keeps the usual states (a synth patch, a compressor) readable in the text, as they were. 2 GiB is the most one
+sampler may need that a 64-bit process holds in one allocation with room to spare; the machine's memory, not a fixed
+total, decides what a project may hold.
+
+**Older readers.** A project that uses a state file is written without `"compat"`: a version before 48 refuses it
+with "unsupported version 48 (it needs a reader of version 48 or later)" and never opens it without the state. A
+project that uses none differs from its version 47 file in the version line alone.
+
+**Rejected.** A larger inline cap (the text would be hundreds of megabytes, parsed and rewritten at every save and
+every autosave); one frame of 2 GiB (the reader would hold a second copy while it waits); a blob store shared by
+all projects (a project would not be a folder you can copy).
+
+**Status.** Chosen by the implementing agent for review; the format bump was approved by the owner.

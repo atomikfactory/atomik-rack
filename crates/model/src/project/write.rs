@@ -13,9 +13,9 @@ pub(crate) fn save(doc: &RackDoc) -> String {
     let _ = writeln!(w, "  \"version\": {PROJECT_VERSION},");
     // A format whose newest change an older reader can skip says so (see `schema`); today none
     // is, so no file carries these.
-    // A project that uses ARA edits (format 47) can be read by this version only: no older reader
-    // may drop them.
-    let compat = if doc.ara.has_data() {
+    // A project that uses ARA edits (format 47) or a plugin state stored as a file (format 48) can
+    // be read by this version only: an older reader would drop them.
+    let compat = if doc.ara.has_data() || doc.uses_state_files() {
         PROJECT_VERSION
     } else {
         schema::compat_version(schema::SPECS, PROJECT_VERSION)

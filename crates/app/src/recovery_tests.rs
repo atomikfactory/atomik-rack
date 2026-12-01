@@ -69,7 +69,7 @@ fn twenty_back_to_back_snapshots_keep_the_newest_three() {
     assert!(names[0].contains("00000000000000000018"));
     assert!(names[2].contains("00000000000000000020"));
     let text = std::fs::read_to_string(recovery.newest().unwrap()).unwrap();
-    assert_eq!(text, save_project(&empty_doc()));
+    assert_eq!(text, atomik_model::save_project(&empty_doc()));
 }
 
 #[test]

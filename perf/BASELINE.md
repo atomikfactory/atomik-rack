@@ -965,6 +965,31 @@ Latency lines of a channel strip: 4 MiB each (two lines of 2 MiB, 480 000 sample
 none of it touched until `latency.adjust` is raised. Private bytes of a process holding 64 strips: 271 MiB; working
 set 22.6 MiB.
 
+## Strip latency lines and the convolver sized as needed (2026-12-01)
+
+The memory of the two sections above that was kept for the longest case, asked for when it is needed instead:
+a channel strip starts with latency lines of 4 800 samples and a longer `latency.adjust` gets longer ones, made off the
+audio thread; the convolution reverb's convolvers are sized from its impulse (`Device::reserver`,
+`Device::install_spare`). Bytes asked from the allocator with the testkit's counting allocator, prepared at 48 kHz,
+the sample map itself not counted (`cargo test -p atomik-devices --test reserve_memory -- --nocapture`):
+
+| | before | after |
+| --- | --- | --- |
+| one prepared channel strip | 4 104 KiB | 72 KiB |
+| 64 prepared channel strips | 256.5 MiB | 4.5 MiB |
+| one strip with `latency.adjust` 20 000 | 4 104 KiB | 264 KiB |
+| convolution reverb, no impulse | 11.25 MiB | 0.24 MiB |
+| convolution reverb, 1 s impulse | 11.25 MiB | 2.42 MiB |
+| convolution reverb, 3 s impulse | 11.25 MiB | 6.84 MiB |
+| convolution reverb, 5 s impulse (and 6 s, cut at 5 s) | 11.25 MiB | 11.25 MiB |
+
+The bounce is the same bits: the same render of a strip with a 20 000 sample adjust (every way the value can arrive)
+and of the reverb with 3 000, 48 000, 144 000 and 288 000 frame impulses hashes to the same value on the tree
+before and after this change. `device/convolver-ir/256batches` (3 s impulse), three runs each on a machine that was
+not quiet: before 12.05, 11.53, 10.70 ms; after 11.89, 10.16, 11.08 ms. `device/convolver-ir/batch-max` ran from
+1.04 to 1.32 ms before and from 0.59 to 1.60 ms after, which is the noise of that machine: the sums of the
+partitions are the same loop over the same data, only the ring of input spectra is shorter for a short impulse.
+
 ## A budget for the audio a session keeps in memory (2026-11-24)
 
 Forty mono stems of five minutes at 48 kHz (54.9 MiB decoded each, 2.15 GiB together; a stereo stem is 110 MiB and
@@ -1051,6 +1076,21 @@ None of the instance figures was changed. Sharing the manager's and the handle's
 (128 KiB at 500 params), under the 200 KiB bar; the parameter queues are all needed when a batch touches every
 parameter and the first touch arrives on the audio thread; the event lists could only be made smaller by proving a
 bound under the device's `4 * MAX_EVENTS_PER_BATCH + 256` events.
+
+The CLAP event buffer was then sized from its need (2026-12-01). The largest event the host pushes is a parameter value
+(56 bytes, 4 header units of 16 bytes), so the worst block of 6 656 events needs 6 656 x 4 x 16 = 416 KiB of headers and
+52 KiB of indexes, where the library's `with_capacity` reserved 11.1 MiB. The headers are sized from that need and the
+indexes are grown once by a warm-up pass at activation (the audio path still allocates nothing: a block of 6 656
+events of every kind the host pushes runs under the allocation guard). The same sweep, debug-optimised test profile,
+`ATOMIK_SWEEP_COUNTS=1,10`, in process, per instance:
+
+```text
+shell  where       N   MB/inst before   MB/inst after
+clap   in process  1   11.1             0.9
+clap   in process  10  11.1             0.9
+clap   child each  10  13.1             2.9
+clap   child per file 10  11.7          1.5
+```
 
 ## Performance setting: Full against Low power (2026-11-24)
 

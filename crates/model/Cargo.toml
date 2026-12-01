@@ -17,6 +17,7 @@ serde.workspace = true
 # Correctly rounded float parsing: params and tempo round-trip exactly through patch files.
 # atomik-render enables it too, so every build reads patch numbers identically.
 serde_json = { workspace = true, features = ["float_roundtrip"] }
+sha2.workspace = true
 thiserror.workspace = true
 
 [dev-dependencies]

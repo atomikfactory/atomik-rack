@@ -279,7 +279,12 @@ impl PictureStore {
         if let Some(picture) = self.fetch(&key) {
             return Some((picture, Source::Cache));
         }
-        let (doc, _) = atomik_model::load_project_with_warnings(&text, registry).ok()?;
+        let (doc, _) = atomik_model::load_project_with_state_files(
+            &text,
+            registry,
+            crate::app_core::state_files::no_files(),
+        )
+        .ok()?;
         let picture = CardPicture::of_song(&doc);
         self.put(&key, &picture);
         Some((picture, Source::Made))

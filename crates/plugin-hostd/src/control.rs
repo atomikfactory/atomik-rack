@@ -18,8 +18,8 @@ use atomik_plugin_host::{
     PluginMessage, plugin_channel,
 };
 use atomik_plugin_ipc::{
-    FromChild, MAX_FRAME_BYTES, MAX_PRESETS, MAX_REPLY_JSON_BYTES, PROTOCOL_VERSION, ToChild,
-    WireErrorKind, WireLayout, WireLevel, write_frame_with,
+    FromChild, MAX_PRESETS, MAX_REPLY_JSON_BYTES, MAX_STATE_BYTES, PROTOCOL_VERSION, ToChild,
+    WireErrorKind, WireLayout, WireLevel, needs_stream, write_frame_with, write_state_reply,
 };
 use atomik_plugin_vst3::Vst3Backend;
 use std::io::{self, Write};
@@ -475,13 +475,9 @@ impl Control {
             }
             ToChild::CaptureState { id } => {
                 let state = instance.capture_state()?;
-                // Over what one frame carries: said so, and the plugin goes on running.
-                if state.0.len() > MAX_FRAME_BYTES {
-                    return Err(BackendError::StateTooLarge {
-                        bytes: state.0.len() as u64,
-                        limit: MAX_FRAME_BYTES as u64,
-                    });
-                }
+                // Over what the channel carries: said so, and the plugin goes on running. A state
+                // that does not fit one frame is sent in chunks by `write_locked`.
+                state_fits(state.0.len())?;
                 return Ok((FromChild::State { id }, Some(state.0)));
             }
             ToChild::RestoreState { id } => {
@@ -564,6 +560,8 @@ impl Control {
             }
             ToChild::Hello { .. }
             | ToChild::Shutdown
+            | ToChild::RestoreStateBegin { .. }
+            | ToChild::StateChunk { .. }
             | ToChild::Instantiate { .. }
             | ToChild::AraSetPlaybackRegions { .. }
             | ToChild::AraSetEditorScope { .. }
@@ -649,14 +647,21 @@ impl Control {
     }
 }
 
-/// Writes one frame to `out` under its lock. The JSON is held to what the parent's reader
-/// accepts ([`MAX_REPLY_JSON_BYTES`]) and the blob to [`MAX_FRAME_BYTES`]; see [`unsendable`].
+/// Writes one frame (or the stream of a state too large for one) to `out` under its lock. The JSON is held to what the parent's reader
+/// accepts ([`MAX_REPLY_JSON_BYTES`]) and a blob to one frame; see [`unsendable`].
 fn write_locked(
     out: &Mutex<Box<dyn Write + Send>>,
     msg: &FromChild,
     blob: Option<&[u8]>,
 ) -> io::Result<()> {
     let mut out = out.lock().unwrap_or_else(PoisonError::into_inner);
+    // A state that does not fit one frame goes as a stream, all of it under the lock: nothing of
+    // another thread comes between its chunks.
+    if let (FromChild::State { id }, Some(state)) = (msg, blob)
+        && needs_stream(state.len())
+    {
+        return write_state_reply(&mut *out, *id, state, MAX_REPLY_JSON_BYTES);
+    }
     write_frame_with(&mut *out, msg, blob, MAX_REPLY_JSON_BYTES)
 }
 
@@ -695,6 +700,18 @@ fn reply_id(msg: &FromChild) -> Option<u64> {
     }
 }
 
+/// Whether a state of `len` bytes can be sent to the parent: the channel carries at most
+/// [`MAX_STATE_BYTES`], and says so with [`BackendError::StateTooLarge`] for more.
+fn state_fits(len: usize) -> Result<(), BackendError> {
+    if len as u64 > MAX_STATE_BYTES {
+        return Err(BackendError::StateTooLarge {
+            bytes: len as u64,
+            limit: MAX_STATE_BYTES,
+        });
+    }
+    Ok(())
+}
+
 fn failed(text: &str) -> BackendError {
     BackendError::Failed(text.to_string())
 }
@@ -726,7 +743,10 @@ fn request_id(msg: &ToChild) -> u64 {
         | ToChild::AraSetEditorScope { id, .. }
         | ToChild::AraSelect { id, .. }
         | ToChild::Flush { id } => *id,
-        ToChild::Hello { .. } | ToChild::Shutdown => 0,
+        ToChild::Hello { .. }
+        | ToChild::Shutdown
+        | ToChild::RestoreStateBegin { .. }
+        | ToChild::StateChunk { .. } => 0,
     }
 }
 

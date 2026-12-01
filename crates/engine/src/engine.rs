@@ -56,7 +56,9 @@ use crate::stream::{REQUEST_CAPACITY, StreamControl, StreamStats};
 use crate::tune::Glide;
 use crate::workers::Pool;
 use atomik_core::{BATCH, Batch, NoteKind, ParamId, Tempo, TimeInfo};
-use atomik_device_sdk::{DeviceDescriptor, PlayerDataRef, PrepareInfo, SampleMapRef, SocketId};
+use atomik_device_sdk::{
+    DeviceDescriptor, PlayerDataRef, PrepareInfo, Reserver, SampleMapRef, SocketId, Spare,
+};
 use rtrb::{Consumer, Producer, PushError, RingBuffer};
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
@@ -297,6 +299,9 @@ enum ControlOp {
         id: DeviceInstanceId,
         map: Option<SampleMapRef>,
     },
+    /// Hand memory a device asked for off the audio thread (see `Device::install_spare`); what it
+    /// hands back is retired.
+    Spare { id: DeviceInstanceId, spare: Spare },
     /// Hand pattern data to a device; the data it hands back is retired.
     PlayerData {
         id: DeviceInstanceId,
@@ -347,6 +352,7 @@ pub(crate) enum Retired {
     PlayerData(#[allow(dead_code)] PlayerDataRef),
     Preview(#[allow(dead_code)] crate::PreviewStream),
     NoteTap(#[allow(dead_code)] std::sync::Arc<atomik_device_sdk::MidiTap>),
+    Spare(#[allow(dead_code)] Spare),
 }
 
 /// Something the engine must hand back instead of dropping.
@@ -366,6 +372,8 @@ struct Mirror {
     next_unused: usize,
     /// Devices referenced by the latest queued routing or plan.
     routed: BTreeSet<DeviceInstanceId>,
+    /// The reservers of the devices that have one: they know what each device holds.
+    reservers: BTreeMap<DeviceInstanceId, Box<dyn Reserver>>,
 }
 
 impl Mirror {
@@ -376,6 +384,7 @@ impl Mirror {
             free: BTreeSet::new(),
             next_unused: 0,
             routed: BTreeSet::new(),
+            reservers: BTreeMap::new(),
         }
     }
 
@@ -721,6 +730,11 @@ impl EngineHandle {
             .iter()
             .map(|d| (d.id, (d.slot, d.descriptor)))
             .collect();
+        let reservers: BTreeMap<_, _> = nodes
+            .iter()
+            .zip(&routing.devices)
+            .filter_map(|(node, routed)| Some((routed.id, node.device.reserver()?)))
+            .collect();
         let routed = devices.keys().copied().collect();
         let swap = PlanSwap {
             arena: Arena::from_plan(capacity, &routing, nodes),
@@ -731,6 +745,7 @@ impl EngineHandle {
             next_unused: devices.len(),
             devices,
             routed,
+            reservers,
             ..Mirror::new(capacity)
         };
         Ok(())
@@ -739,12 +754,30 @@ impl EngineHandle {
     /// Queues a param change (clamped by the engine); applied at the next batch boundary,
     /// after that boundary's control messages. Addresses arena devices by id, routed or not;
     /// unknown targets are ignored.
+    ///
+    /// A device that needs more memory for the value (a channel's `latency.adjust` longer than
+    /// its lines, see `Device::reserver`) gets it first: the memory is made here, off the audio
+    /// thread, and queued ahead of the change, which then also goes through the control queue so
+    /// the two apply in order at one batch boundary.
+    ///
+    /// # Errors
+    /// [`EngineError::QueueFull`]; a device with a reserver needs room for two control messages.
     pub fn set_param(
         &mut self,
         device: DeviceInstanceId,
         param: ParamId,
         plain: f32,
     ) -> Result<(), EngineError> {
+        if self.reserve_param_at(0, device, param, plain)? {
+            return self.push(
+                0,
+                ControlOp::Param(ParamMessage {
+                    device,
+                    param,
+                    plain,
+                }),
+            );
+        }
         self.param_tx
             .push(ParamMessage {
                 device,
@@ -855,14 +888,17 @@ impl EngineHandle {
                 device,
                 param,
                 plain,
-            } => self.push(
-                frame,
-                ControlOp::Param(ParamMessage {
-                    device,
-                    param,
-                    plain,
-                }),
-            ),
+            } => {
+                self.reserve_param_at(frame, device, param, plain)?;
+                self.push(
+                    frame,
+                    ControlOp::Param(ParamMessage {
+                        device,
+                        param,
+                        plain,
+                    }),
+                )
+            }
             HotEdit::Samples { device, map } => self.samples_at(frame, device, map),
             HotEdit::PlayerData { device, data } => self.player_data_at(frame, device, data),
             HotEdit::Tempo(tempo) => self.push(frame, ControlOp::Tempo(tempo)),
@@ -1132,6 +1168,14 @@ impl EngineHandle {
         if !self.mirror.devices.contains_key(&id) {
             return Err(EngineError::UnknownDevice);
         }
+        if let Some(reserver) = self.mirror.reservers.get_mut(&id) {
+            if self.control_tx.slots() < 2 {
+                return Err(EngineError::QueueFull);
+            }
+            if let Some(spare) = reserver.for_samples(map.as_ref()) {
+                self.push(frame, ControlOp::Spare { id, spare })?;
+            }
+        }
         self.push(frame, ControlOp::Samples { id, map })
     }
 
@@ -1171,7 +1215,53 @@ impl EngineHandle {
             return Err(EngineError::QueueFull);
         }
         self.streams.attach(&mut song, self.config.sample_rate.hz());
+        // Automation lanes are applied on the audio thread: a device that needs memory for the
+        // largest value of a lane gets it ahead of the song.
+        let lanes = song
+            .lanes
+            .iter()
+            .filter(|l| self.mirror.reservers.contains_key(&l.device))
+            .count();
+        if lanes > 0 {
+            if self.control_tx.slots() <= lanes {
+                return Err(EngineError::QueueFull);
+            }
+            for lane in &song.lanes {
+                let peak = lane.points.iter().map(|p| p.value).fold(f32::MIN, f32::max);
+                self.reserve_param_at(frame, lane.device, lane.param, peak)?;
+            }
+        }
         self.push(frame, ControlOp::Song(Box::new(song)))
+    }
+
+    /// Makes, here and now, the memory device `device` needs to take `plain` for `param` and
+    /// queues it at `frame` ahead of the change. Returns whether it queued some (the change must
+    /// then follow through the control queue). A device with a reserver needs room for the memory
+    /// and the change: [`EngineError::QueueFull`] otherwise, with nothing made.
+    fn reserve_param_at(
+        &mut self,
+        frame: u64,
+        device: DeviceInstanceId,
+        param: ParamId,
+        plain: f32,
+    ) -> Result<bool, EngineError> {
+        let Some(&(_, descriptor)) = self.mirror.devices.get(&device) else {
+            return Ok(false);
+        };
+        let Some(info) = descriptor.params.get(param.0 as usize) else {
+            return Ok(false);
+        };
+        let Some(reserver) = self.mirror.reservers.get_mut(&device) else {
+            return Ok(false);
+        };
+        if self.control_tx.slots() < 2 {
+            return Err(EngineError::QueueFull);
+        }
+        let Some(spare) = reserver.for_param(param, info.clamp(plain)) else {
+            return Ok(false);
+        };
+        self.push(frame, ControlOp::Spare { id: device, spare })?;
+        Ok(true)
     }
 
     /// Queues a transport command, applied at the next batch boundary in
@@ -1377,7 +1467,7 @@ impl EngineHandle {
         let descriptor = device.descriptor();
         for &(param, plain) in params {
             if let Some(d) = descriptor.params.get(param.0 as usize) {
-                device.set_param(param, d.clamp(plain));
+                atomik_device_sdk::apply_param(&mut *device, param, d.clamp(plain));
             }
         }
         let latency = device.latency_frames();
@@ -1387,11 +1477,15 @@ impl EngineHandle {
         if let Some(tap) = device.midi_tap() {
             self.meters.register_midi(id, tap);
         }
+        let reserver = device.reserver();
         let node = Box::new(Node::new(device));
         self.push(frame, ControlOp::Insert { id, slot, node })?;
         self.latencies.publish(slot, latency);
         self.mirror.take(slot);
         self.mirror.devices.insert(id, (slot, descriptor));
+        if let Some(reserver) = reserver {
+            self.mirror.reservers.insert(id, reserver);
+        }
         Ok(())
     }
 
@@ -1408,6 +1502,7 @@ impl EngineHandle {
         self.meters.unregister_scope(id);
         self.meters.unregister_midi(id);
         self.mirror.devices.remove(&id);
+        self.mirror.reservers.remove(&id);
         self.mirror.free.insert(slot);
         Ok(())
     }
@@ -1874,6 +1969,12 @@ impl Engine {
                 self.note_swap(id);
                 if let Some(old) = self.arena.swap_samples(id, map) {
                     self.retire(Garbage::Retired(Retired::Samples(old)));
+                }
+            }
+            ControlOp::Spare { id, spare } => {
+                // Same boundary argument as for `Samples` above.
+                if let Some(old) = self.arena.install_spare(id, spare) {
+                    self.retire(Garbage::Retired(Retired::Spare(old)));
                 }
             }
             ControlOp::PlayerData { id, data } => {

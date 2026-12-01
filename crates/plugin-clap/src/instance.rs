@@ -26,20 +26,30 @@ use std::sync::Arc;
 use std::sync::atomic::Ordering;
 
 /// The most a plugin may write when it saves its state: the largest state the rest of the
-/// system can carry (the frame limit of the plugin protocol). A plugin that writes more gets a
+/// system can carry (the state cap of the plugin protocol and of the project, 2 GiB). A plugin
+/// that writes more gets a
 /// write error instead of memory growing without limit inside its callback.
-pub(crate) const MAX_STATE_BYTES: usize = 64 << 20;
+pub(crate) const MAX_STATE_BYTES: usize = 2 << 30;
 
-/// A byte sink that refuses to hold more than [`MAX_STATE_BYTES`].
-#[derive(Default)]
+/// A byte sink that refuses to hold more than its cap ([`MAX_STATE_BYTES`] in use).
 struct CappedWriter {
     bytes: Vec<u8>,
+    cap: usize,
+}
+
+impl CappedWriter {
+    fn new(cap: usize) -> Self {
+        Self {
+            bytes: Vec::new(),
+            cap,
+        }
+    }
 }
 
 impl std::io::Write for CappedWriter {
     fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
         match self.bytes.len().checked_add(buf.len()) {
-            Some(end) if end <= MAX_STATE_BYTES => {
+            Some(end) if end <= self.cap => {
                 self.bytes.try_reserve(buf.len()).map_err(|_| {
                     std::io::Error::new(std::io::ErrorKind::OutOfMemory, "out of memory")
                 })?;
@@ -329,7 +339,7 @@ impl HostInstance for ClapInstance {
         let ext = handle
             .get_extension::<PluginState>()
             .ok_or_else(|| BackendError::Unsupported("the plugin has no state".to_string()))?;
-        let mut out = CappedWriter::default();
+        let mut out = CappedWriter::new(MAX_STATE_BYTES);
         ext.save(&handle, &mut out)
             .map_err(|e| failed("saving the state", e))?;
         Ok(PluginStateBlob(out.bytes))
@@ -572,14 +582,15 @@ mod tests {
 
     #[test]
     fn the_state_writer_refuses_what_would_pass_the_cap_and_keeps_what_it_has() {
-        let mut w = CappedWriter::default();
+        let cap = 1 << 16;
+        let mut w = CappedWriter::new(cap);
         assert_eq!(w.write(b"abc").unwrap(), 3);
-        let big = vec![0u8; MAX_STATE_BYTES];
+        let big = vec![0u8; cap];
         assert!(w.write(&big).is_err(), "past the cap");
         assert_eq!(w.bytes, b"abc", "nothing was added by the refused write");
-        let rest = vec![1u8; MAX_STATE_BYTES - 3];
+        let rest = vec![1u8; cap - 3];
         assert_eq!(w.write(&rest).unwrap(), rest.len(), "exactly to the cap");
         assert!(w.write(b"x").is_err(), "one byte more");
-        assert_eq!(w.bytes.len(), MAX_STATE_BYTES);
+        assert_eq!(w.bytes.len(), cap);
     }
 }

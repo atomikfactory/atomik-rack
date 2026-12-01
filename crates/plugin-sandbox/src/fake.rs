@@ -17,9 +17,10 @@ use atomik_plugin_host::{
 };
 use atomik_plugin_ipc::{
     AudioOp, Before, ChildPort, Doorbell, DoorbellName, FromChild, FromGroup, GROUP_SLOT,
-    PROTOCOL_VERSION, ParentPort, ProcessorInfo, SharedBlock, ToChild, ToGroup, WireChannels,
-    WireKind, WireLayout, WireParam, WirePreset, block_file_name, default_block_dir,
-    from_group_frame, read_frame, read_slot_frame, read_to_group, write_frame,
+    MAX_FRAME_BYTES, MAX_REPLY_JSON_BYTES, PROTOCOL_VERSION, ParentPort, ProcessorInfo,
+    SharedBlock, StateAssembler, Step, ToChild, ToGroup, WireChannels, WireKind, WireLayout,
+    WireParam, WirePreset, block_file_name, default_block_dir, from_group_frame, needs_stream,
+    read_frame_with, read_slot_frame, read_to_group, write_frame, write_state_reply,
 };
 use std::io::{PipeReader, PipeWriter, Write};
 use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU64, AtomicUsize, Ordering};
@@ -73,6 +74,8 @@ pub(crate) struct Control {
     err: Mutex<Option<PipeWriter>>,
     requests: Mutex<Vec<ToChild>>,
     restored: Mutex<Vec<Vec<u8>>>,
+    /// How many bytes a captured state has (0: the fixed short one).
+    state_bytes: AtomicUsize,
     stop: AtomicBool,
     audio_mode: AtomicU8,
     audio_delay_us: AtomicU64,
@@ -109,6 +112,7 @@ impl Control {
             err: Mutex::new(Some(err)),
             requests: Mutex::new(Vec::new()),
             restored: Mutex::new(Vec::new()),
+            state_bytes: AtomicUsize::new(0),
             stop: AtomicBool::new(false),
             audio_mode: AtomicU8::new(0),
             audio_delay_us: AtomicU64::new(0),
@@ -166,7 +170,13 @@ impl Control {
     /// Sends a frame to the parent (a notification, or an unsolicited reply).
     pub fn send(&self, msg: &FromChild, blob: Option<&[u8]>) {
         if let Some(w) = lock(&self.out).as_mut() {
-            let _ = write_frame(w, msg, blob);
+            // A state too large for one frame goes as a stream, as a real child sends it.
+            let _ = match (msg, blob) {
+                (FromChild::State { id }, Some(state)) if needs_stream(state.len()) => {
+                    write_state_reply(w, *id, state, MAX_REPLY_JSON_BYTES)
+                }
+                _ => write_frame(w, msg, blob),
+            };
         }
     }
 
@@ -236,6 +246,17 @@ impl Control {
     /// Every request the fake received, in order.
     pub fn requests(&self) -> Vec<ToChild> {
         lock(&self.requests).clone()
+    }
+
+    /// Makes the states the fake captures `bytes` long (a repeating pattern): 0 is the short
+    /// fixed one.
+    pub fn set_state_bytes(&self, bytes: usize) {
+        self.state_bytes.store(bytes, Ordering::SeqCst);
+    }
+
+    /// The bytes of a state of `bytes` bytes as [`Control::set_state_bytes`] makes them.
+    pub fn pattern(bytes: usize) -> Vec<u8> {
+        (0..bytes).map(|i| (i % 253) as u8).collect()
     }
 
     /// Blobs of the `RestoreState` requests.
@@ -366,10 +387,15 @@ fn default_script(ctl: &Control, req: &ToChild, blob: Option<&[u8]>) -> Action {
         | ToChild::AraSetPlaybackRegions { id, .. }
         | ToChild::AraSetEditorScope { id, .. }
         | ToChild::AraSelect { id, .. } => reply(FromChild::Ok { id: *id }),
-        ToChild::CaptureState { id } => Action::Reply(vec![(
-            FromChild::State { id: *id },
-            Some(b"fake state".to_vec()),
-        )]),
+        ToChild::CaptureState { id } => {
+            let bytes = ctl.state_bytes.load(Ordering::SeqCst);
+            let state = if bytes == 0 {
+                b"fake state".to_vec()
+            } else {
+                Control::pattern(bytes)
+            };
+            Action::Reply(vec![(FromChild::State { id: *id }, Some(state))])
+        }
         ToChild::RestoreState { id } => {
             lock(&ctl.restored).push(blob.unwrap_or_default().to_vec());
             reply(FromChild::Ok { id: *id })
@@ -428,7 +454,10 @@ fn default_script(ctl: &Control, req: &ToChild, blob: Option<&[u8]>) -> Action {
             frames.push((FromChild::Ok { id: *id }, None));
             Action::Reply(frames)
         }
-        ToChild::Hello { .. } => Action::Reply(Vec::new()),
+        // The parts of a state stream never get here (the assembler takes them).
+        ToChild::Hello { .. } | ToChild::RestoreStateBegin { .. } | ToChild::StateChunk { .. } => {
+            Action::Reply(Vec::new())
+        }
     }
 }
 
@@ -440,7 +469,16 @@ fn run_control(ctl: &Control, mut stdin: PipeReader, mut script: Script, protoco
         },
         None,
     );
-    while let Ok((req, blob)) = read_frame::<ToChild>(&mut stdin) {
+    // The chunks of a state larger than one frame are put together, as a real child does.
+    let mut assembler = StateAssembler::new();
+    while let Ok((req, blob)) =
+        read_frame_with::<ToChild>(&mut stdin, MAX_FRAME_BYTES, ToChild::blob_limit)
+    {
+        let (req, blob) = match assembler.push(req, blob) {
+            Step::Message(req, blob) => (req, blob),
+            Step::Pending | Step::Ignored => continue,
+            Step::Refused { id, .. } => (ToChild::RestoreState { id }, None),
+        };
         lock(&ctl.requests).push(req.clone());
         if matches!(req, ToChild::Hello { .. }) {
             continue;

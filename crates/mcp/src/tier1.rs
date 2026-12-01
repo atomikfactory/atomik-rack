@@ -896,7 +896,9 @@ fn project_inspect(server: &mut Server, args: &Args) -> Result<ToolOutput, Strin
     if item == Some(FileKind::Clip) {
         return clip_inspect(&file, &text);
     }
-    let doc = atomik_model::load_project(&text, &default_registry()).map_err(|e| e.to_string())?;
+    let doc = atomik_model::load_project_without_state_files(&text, &default_registry())
+        .map(|(d, _)| d)
+        .map_err(|e| e.to_string())?;
     let mut v = doc_json(&doc, args.opt_bool("include_params")?.unwrap_or(false));
     v["file"] = json!(file.to_string_lossy());
     v["kind"] = json!(match item {
@@ -996,7 +998,7 @@ fn validate(server: &mut Server, args: &Args) -> Result<ToolOutput, String> {
                     Ok(Vec::new())
                 }
             }),
-        None if project => atomik_model::load_project_with_warnings(&text, &registry)
+        None if project => atomik_model::load_project_without_state_files(&text, &registry)
             .map(|(_, w)| w)
             .map_err(|e| e.to_string()),
         None => Patch::from_json(&text)
@@ -1165,7 +1167,9 @@ pub fn render_text(
 ) -> Result<Bounced, String> {
     let registry = default_registry();
     if is_project(text) {
-        let doc = atomik_model::load_project(text, &registry).map_err(|e| e.to_string())?;
+        let doc = atomik_model::load_project_without_state_files(text, &registry)
+            .map(|(d, _)| d)
+            .map_err(|e| e.to_string())?;
         let root = atomik_render::bundle::existing_bundle_root(bundle_of);
         render_doc_checked(&doc, &registry, block, workers, loop_count, root.as_deref())
     } else {

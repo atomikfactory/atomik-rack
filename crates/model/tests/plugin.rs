@@ -6,9 +6,10 @@ mod common;
 
 use atomik_device_sdk::{PluginKindHint, PluginStateBlob};
 use atomik_model::{
-    Command, ConsoleCommand, ContainerCommand, Document, InsertEffect, MAX_PINNED_PARAMS,
-    MAX_PLUGIN_STATE_BYTES, MAX_PROJECT_PLUGIN_STATE_BYTES, ModelError, PLUGIN_GESTURE_MERGE_BASE,
-    PluginCommand, SongCommand, SyncOp, empty_doc,
+    Command, ConsoleCommand, ContainerCommand, Document, INLINE_STATE_BYTES, InsertEffect,
+    MAX_INLINE_STATE_BYTES, MAX_PINNED_PARAMS, MAX_PLUGIN_STATE_BYTES,
+    MAX_PROJECT_PLUGIN_STATE_BYTES, ModelError, PLUGIN_GESTURE_MERGE_BASE, PluginCommand,
+    SongCommand, SyncOp, empty_doc,
 };
 use common::plugin::*;
 use common::*;
@@ -46,7 +47,10 @@ fn the_constants_match_the_plan() {
     assert_eq!(PLUGIN_GESTURE_MERGE_BASE, 8 << 40);
     let base = std::hint::black_box(PLUGIN_GESTURE_MERGE_BASE);
     assert!(base > 7 << 40, "clear of the macro drags");
-    assert_eq!(MAX_PLUGIN_STATE_BYTES, 16 * 1024 * 1024);
+    assert_eq!(MAX_PLUGIN_STATE_BYTES, 2 * 1024 * 1024 * 1024);
+    assert_eq!(MAX_PROJECT_PLUGIN_STATE_BYTES, 8 * 1024 * 1024 * 1024);
+    assert_eq!(MAX_INLINE_STATE_BYTES, 16 * 1024 * 1024);
+    assert_eq!(INLINE_STATE_BYTES, 1024 * 1024);
     assert_eq!(MAX_PINNED_PARAMS, 16);
 }
 
@@ -508,7 +512,7 @@ fn sync_state_leaves_redo_and_the_drag_group_alone() {
 }
 
 #[test]
-fn sync_state_rules_and_size_caps() {
+fn sync_state_rules_and_a_state_above_the_inline_size_round_trips_as_a_file() {
     let r = plugin_registry();
     let mut d = plugin_chain(&r);
     run(&mut d, &r, [add(2, DELAY, Some("delay"))]);
@@ -517,119 +521,39 @@ fn sync_state_rules_and_size_caps() {
     let e = rejects(&mut d, sync_state("delay", b"x"), &r);
     assert!(bad_plugin(&e).contains("not a plugin"), "{e}");
 
-    // The per-blob cap is exact.
-    let max = usize::try_from(MAX_PLUGIN_STATE_BYTES).unwrap();
+    // A state well above what the text holds is accepted: it is a state file when saved.
+    let big = usize::try_from(INLINE_STATE_BYTES).unwrap() * 3 + 1;
     d.apply(
         Command::Plugin(PluginCommand::SyncState {
             device: key("synth"),
-            state: PluginStateBlob(vec![0; max]),
+            state: PluginStateBlob(vec![9; big]),
         }),
         &r,
     )
     .unwrap();
-    let before = d.doc().clone();
-    let e = d
-        .apply(
-            Command::Plugin(PluginCommand::SyncState {
-                device: key("fx"),
-                state: PluginStateBlob(vec![0; max + 1]),
-            }),
-            &r,
-        )
-        .expect_err("over the cap");
-    assert!(bad_plugin(&e).contains("16 MiB"), "{e}");
-    assert_eq!(d.doc(), &before);
+    assert_eq!(
+        plugin_of(d.doc(), "synth")
+            .state
+            .as_ref()
+            .map(|s| s.0.len()),
+        Some(big)
+    );
 }
 
 #[test]
-fn the_project_total_of_states_is_capped() {
-    let r = plugin_registry();
-    let mut d = Document::new(empty_doc());
-    let max = usize::try_from(MAX_PLUGIN_STATE_BYTES).unwrap();
-    for i in 0..9 {
-        d.apply(
-            add_plugin(i, &fx_ref(), &fx_layout(), Some(&format!("f{i}"))),
-            &r,
-        )
-        .unwrap();
-    }
-    for i in 0..8 {
-        d.apply(
-            Command::Plugin(PluginCommand::SyncState {
-                device: key(&format!("f{i}")),
-                state: PluginStateBlob(vec![0; max]),
-            }),
-            &r,
-        )
-        .unwrap();
-    }
-    let e = d
-        .apply(
-            Command::Plugin(PluginCommand::SyncState {
-                device: key("f8"),
-                state: PluginStateBlob(vec![0; 1]),
-            }),
-            &r,
-        )
-        .expect_err("128 MiB reached");
-    assert!(bad_plugin(&e).contains("128 MiB"), "{e}");
-    // Replacing a blob counts the new size, not the sum of old and new.
-    d.apply(
-        Command::Plugin(PluginCommand::SyncState {
-            device: key("f0"),
-            state: PluginStateBlob(vec![1; 10]),
-        }),
-        &r,
-    )
-    .unwrap();
-}
-
-#[test]
-fn the_state_refusal_names_the_cap_a_sync_would_hit_and_how_far_over_it_is() {
+fn the_size_caps_are_exact_and_name_the_cap_they_hit() {
     let r = plugin_registry();
     let mut d = Document::new(empty_doc());
     let max = MAX_PLUGIN_STATE_BYTES;
-    for i in 0..9 {
-        d.apply(
-            add_plugin(i, &fx_ref(), &fx_layout(), Some(&format!("f{i}"))),
-            &r,
-        )
+    d.apply(add_plugin(0, &fx_ref(), &fx_layout(), Some("f0")), &r)
         .unwrap();
-    }
-    // The device's own cap, exact.
+    // The device's own cap, exact (a state that large is not built: the rule works on sizes).
     assert_eq!(d.doc().state_refusal(&key("f0"), max), None);
     let refusal = d.doc().state_refusal(&key("f0"), max + 1).expect("over");
     assert_eq!(
         (refusal.bytes, refusal.limit, refusal.project),
         (max + 1, max, false)
     );
-    // The project's total: eight full states and one more byte.
-    for i in 0..8 {
-        d.apply(
-            Command::Plugin(PluginCommand::SyncState {
-                device: key(&format!("f{i}")),
-                state: PluginStateBlob(vec![0; usize::try_from(max).unwrap()]),
-            }),
-            &r,
-        )
-        .unwrap();
-    }
-    let refusal = d
-        .doc()
-        .state_refusal(&key("f8"), 1)
-        .expect("128 MiB reached");
-    assert_eq!(
-        (refusal.bytes, refusal.limit, refusal.project),
-        (
-            MAX_PROJECT_PLUGIN_STATE_BYTES + 1,
-            MAX_PROJECT_PLUGIN_STATE_BYTES,
-            true
-        )
-    );
-    // Replacing a stored state counts the new size, not the sum.
-    assert_eq!(d.doc().state_refusal(&key("f0"), 10), None);
-    // The same rule the commands apply.
-    assert!(d.doc().state_refusal(&key("f8"), 1).is_some());
 }
 
 #[test]
@@ -1353,7 +1277,4 @@ fn set_state_with_one_merge_id_folds_and_obeys_the_caps() {
     );
     let e = rejects(&mut d, set_state("ghost", b"x", None), &r);
     assert_eq!(e, ModelError::UnknownDevice("ghost".into()));
-    let max = usize::try_from(MAX_PLUGIN_STATE_BYTES).unwrap();
-    let e = rejects(&mut d, set_state("fx", &vec![0; max + 1], None), &r);
-    assert!(bad_plugin(&e).contains("16 MiB"), "{e}");
 }

@@ -5,8 +5,8 @@ use super::*;
 use crate::editor::fakes::{FakeInstance, FakeWindows, Log, log};
 use atomik_plugin_host::{ParamPhase, ScannedPlugin};
 use atomik_plugin_ipc::{
-    ChildPort, Doorbell, DoorbellName, SharedBlock, WireParent, WirePhase, block_file_name,
-    default_block_dir, into_backend_error, read_frame,
+    ChildPort, Doorbell, DoorbellName, MAX_FRAME_BYTES, STATE_CHUNK_BYTES, SharedBlock, WireParent,
+    WirePhase, block_file_name, default_block_dir, into_backend_error, read_frame,
 };
 use std::io;
 use std::path::Path;
@@ -705,33 +705,25 @@ fn a_tick_that_forwarded_something_stays_fast() {
 }
 
 #[test]
-fn a_state_over_the_frame_limit_is_an_error_naming_the_size_and_the_child_goes_on() {
+fn a_state_over_one_frame_is_sent_as_a_stream_and_the_child_goes_on() {
     let r = rig();
     r.sizes.0.store(MAX_FRAME_BYTES + 1, Ordering::Relaxed);
     let mut r = r.instantiated();
-    for id in [5, 6] {
-        let end = r.send(ToChild::CaptureState { id });
-        assert_eq!(end, None, "the child does not end for a large state");
-        match r.sink.frames().as_slice() {
-            [
-                FromChild::Err {
-                    id: got,
-                    kind,
-                    text,
-                },
-            ] => {
-                assert_eq!(*got, id);
-                assert_eq!(*kind, WireErrorKind::StateTooLarge);
-                assert_eq!(
-                    into_backend_error(*kind, text.clone()),
-                    BackendError::StateTooLarge {
-                        bytes: MAX_FRAME_BYTES as u64 + 1,
-                        limit: MAX_FRAME_BYTES as u64,
-                    }
-                );
-            }
-            other => panic!("{other:?}"),
+    assert_eq!(r.send(ToChild::CaptureState { id: 5 }), None);
+    let frames = r.sink.frames();
+    // The head, then the chunks in order, each at the offset the one before ended.
+    let chunks = (MAX_FRAME_BYTES + 1).div_ceil(STATE_CHUNK_BYTES);
+    assert_eq!(frames.len(), 1 + chunks, "{} frames", frames.len());
+    assert_eq!(
+        frames[0],
+        FromChild::StateBegin {
+            id: 5,
+            total: MAX_FRAME_BYTES as u64 + 1
         }
+    );
+    for (i, frame) in frames[1..].iter().enumerate() {
+        let offset = (i * STATE_CHUNK_BYTES) as u64;
+        assert_eq!(*frame, FromChild::StateChunk { id: 5, offset });
     }
     // Still answering.
     assert_eq!(r.send(ToChild::LatencyFrames { id: 7 }), None);
@@ -739,6 +731,29 @@ fn a_state_over_the_frame_limit_is_an_error_naming_the_size_and_the_child_goes_o
         r.sink.frames().as_slice(),
         [FromChild::Latency { id: 7, .. }]
     ));
+}
+
+#[test]
+fn a_state_over_the_cap_of_the_channel_is_an_error_naming_the_size_and_nothing_is_sent() {
+    assert_eq!(state_fits(MAX_STATE_BYTES as usize), Ok(()));
+    let over = state_fits(MAX_STATE_BYTES as usize + 1);
+    assert_eq!(
+        over,
+        Err(BackendError::StateTooLarge {
+            bytes: MAX_STATE_BYTES + 1,
+            limit: MAX_STATE_BYTES,
+        })
+    );
+    // As the wire says it: the kind and the size, which the app reads back.
+    let (kind, text) = WireErrorKind::of(&over.unwrap_err());
+    assert_eq!(kind, WireErrorKind::StateTooLarge);
+    assert_eq!(
+        into_backend_error(kind, text),
+        BackendError::StateTooLarge {
+            bytes: MAX_STATE_BYTES + 1,
+            limit: MAX_STATE_BYTES,
+        }
+    );
 }
 
 #[test]

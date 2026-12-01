@@ -7,10 +7,11 @@ use vst3::Steinberg::IBStream_::IStreamSeekMode_::{kIBSeekCur, kIBSeekEnd, kIBSe
 use vst3::Steinberg::*;
 use vst3::{Class, ComWrapper};
 
-/// The most a stream may hold: the largest state the rest of the system can carry (the frame
-/// limit of the plugin protocol). A plugin that seeks or writes past it gets an error result
+/// The most a stream may hold: the largest state the rest of the system can carry (the state
+/// cap of the plugin protocol and of the project, 2 GiB). A plugin that seeks or writes past it
+/// gets an error result
 /// instead of an allocation that could abort the process inside a callback.
-pub(crate) const MAX_STREAM_BYTES: usize = 64 << 20;
+pub(crate) const MAX_STREAM_BYTES: usize = 2 << 30;
 
 /// A growable in-memory stream with a read and write position, capped at [`MAX_STREAM_BYTES`].
 pub(crate) struct MemStream {

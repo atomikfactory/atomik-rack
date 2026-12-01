@@ -38,10 +38,16 @@ use atomik_device_sdk::{DeviceDescriptor, Registry};
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
-/// Largest plugin state blob, in bytes.
-pub const MAX_PLUGIN_STATE_BYTES: u64 = 16 * 1024 * 1024;
-/// Largest total of all plugin state blobs of a project, in bytes.
-pub const MAX_PROJECT_PLUGIN_STATE_BYTES: u64 = 128 * 1024 * 1024;
+/// Largest plugin state blob, in bytes. A state above [`crate::INLINE_STATE_BYTES`] is a file of
+/// the project's bundle (see [`crate::StateFileRef`]), so this bounds what one plugin may keep,
+/// not the size of the project text.
+pub const MAX_PLUGIN_STATE_BYTES: u64 = 2 * 1024 * 1024 * 1024;
+/// Largest total of all plugin state blobs of a project, in bytes: four plugins at the cap. The
+/// memory the computer has bounds it further (the app refuses a state its memory limit forbids).
+pub const MAX_PROJECT_PLUGIN_STATE_BYTES: u64 = 8 * 1024 * 1024 * 1024;
+/// Largest plugin state a place that holds text only keeps (a device patch, an ARA view state,
+/// and a state read inline from a project): 16 MiB, the cap before format 48.
+pub const MAX_INLINE_STATE_BYTES: u64 = 16 * 1024 * 1024;
 /// Which size cap refused a plugin state (see [`RackDoc::state_refusal`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct StateRefusal {
@@ -187,7 +193,7 @@ pub enum PluginCommand {
         /// Gesture id: consecutive commands with the same id are one undo step.
         merge: Option<u64>,
     },
-    /// Store the plugin's state blob (not an undo step; refused above 16 MiB per blob or 128 MiB
+    /// Store the plugin's state blob (not an undo step; refused above 2 GiB per blob or 8 GiB
     /// per project). The app sends it after every capture.
     SyncState {
         /// The plugin device (path key allowed).
@@ -599,6 +605,11 @@ impl RackDoc {
         })
     }
 
+    /// Total state bytes of all plugin devices, skipping the one at `except` (path key): what the
+    /// plugin states of the project hold now.
+    pub fn plugin_state_total(&self, except: Option<&DeviceKey>) -> u64 {
+        self.plugin_state_bytes(except)
+    }
     /// Total state bytes of all plugin devices, skipping the one at `except` (path key).
     pub(crate) fn plugin_state_bytes(&self, except: Option<&DeviceKey>) -> u64 {
         let mut all = Vec::new();

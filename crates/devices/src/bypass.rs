@@ -498,6 +498,17 @@ impl<D: Device> Device for Bypassable<D> {
         self.inner.swap_player_data(data)
     }
 
+    fn reserver(&self) -> Option<Box<dyn atomik_device_sdk::Reserver>> {
+        self.inner.reserver()
+    }
+
+    fn install_spare(
+        &mut self,
+        spare: atomik_device_sdk::Spare,
+    ) -> Option<atomik_device_sdk::Spare> {
+        self.inner.install_spare(spare)
+    }
+
     fn has_meter_values(&self) -> bool {
         // The applied match gain rides along, so every effect publishes.
         true

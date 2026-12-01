@@ -139,7 +139,7 @@ fn noise_stream(seed: &mut u32, n: usize) -> Vec<f32> {
 /// are transformed a few per batch, 3 s take about 70 batches).
 fn convolver_ir(registry: &Registry) -> DeviceHarness {
     let mut h = rig(registry, "atomik.convolver", true);
-    drop(h.device_mut().swap_samples(Some(impulse(IR_SECONDS))));
+    h.load_samples(Some(impulse(IR_SECONDS)));
     for _ in 0..192 {
         h.process_unguarded();
     }

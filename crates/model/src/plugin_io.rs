@@ -20,7 +20,7 @@
 
 use crate::patch::{JsonPath, array, f64_text, json_str, number, object, string, uint};
 use crate::plugin::{
-    LayoutFault, MAX_PINNED_PARAMS, MAX_PLUGIN_STATE_BYTES, MAX_PROJECT_PLUGIN_STATE_BYTES,
+    LayoutFault, MAX_INLINE_STATE_BYTES, MAX_PINNED_PARAMS, MAX_PROJECT_PLUGIN_STATE_BYTES,
     PluginDoc, channels_name, kind_name, validate_layout,
 };
 use crate::{ModelError, RackDevice};
@@ -43,6 +43,7 @@ const PLUGIN_FIELDS: &[&str] = &[
     "path_hint",
     "layout",
     "state",
+    "state_file",
     "pinned",
     "run_on_audio_thread",
     "powered",
@@ -317,22 +318,32 @@ pub(crate) fn load_plugin(
         Some(h) => Some(string(h, &path.field("path_hint"))?.to_owned()),
         None => None,
     };
-    let state = match o.get("state") {
-        Some(s) => {
+    let state = match (o.get("state"), o.get("state_file")) {
+        (Some(_), Some(_)) => {
+            return Err(path
+                .field("state_file")
+                .error("a plugin has its state inline or as a state file, not both"));
+        }
+        (Some(s), None) => {
             let p = path.field("state");
             let text = string(s, &p)?;
             let not_base64 =
                 || p.error("not canonical base64 (standard alphabet, padded, no line breaks)");
             let len = base64_decoded_len(text).ok_or_else(not_base64)?;
-            if len > MAX_PLUGIN_STATE_BYTES {
+            if len > MAX_INLINE_STATE_BYTES {
                 return Err(p.error(format!(
-                    "the state is {len} bytes; the limit is 16 MiB per plugin"
+                    "the inline state is {len} bytes; above 16 MiB a state is a state file"
                 )));
             }
             let bytes = base64_decode(text).ok_or_else(not_base64)?;
             Some(Arc::new(PluginStateBlob(bytes)))
         }
-        None => None,
+        (None, Some(f)) => {
+            let p = path.field("state_file");
+            let name = crate::plugin_state_file::read_ref(f, &p)?;
+            crate::plugin_state_file::resolve(&name, &p)?
+        }
+        (None, None) => None,
     };
     let pinned_path = path.field("pinned");
     let pinned = match o.get("pinned") {
@@ -388,7 +399,7 @@ pub(crate) fn check_state_total(
             *total += s.0.len() as u64;
             if *total > MAX_PROJECT_PLUGIN_STATE_BYTES {
                 return Err(p.field("plugin").field("state").error(format!(
-                    "the plugin states of the project total {total} bytes; the limit is 128 MiB"
+                    "the plugin states of the project total {total} bytes; the limit is 8 GiB"
                 )));
             }
         }
@@ -598,7 +609,18 @@ pub(crate) fn write_plugin(
         }
     );
     if let Some(state) = &plugin.state {
-        let _ = write!(w, ",\n{q}\"state\": \"{}\"", base64_encode(&state.0));
+        match crate::plugin_state_file::file_for(state) {
+            Some(file) => {
+                let _ = write!(
+                    w,
+                    ",\n{q}\"state_file\": {{\"hash\": \"{}\", \"bytes\": {}}}",
+                    file.hash, file.bytes
+                );
+            }
+            None => {
+                let _ = write!(w, ",\n{q}\"state\": \"{}\"", base64_encode(&state.0));
+            }
+        }
     }
     let pins: Vec<String> = plugin.pinned.iter().map(u32::to_string).collect();
     let _ = write!(

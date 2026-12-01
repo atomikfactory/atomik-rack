@@ -1690,8 +1690,14 @@ your own `.wav` on the device (a new drop replaces the old one).
   256-sample partitions in the frequency domain (overlap-save). `latency_frames()` is 0 and the result
   equals the direct convolution to float rounding. The sums run in a fixed order, so a bounce is
   bit-identical at every host block size.
-- **Loading.** Everything is allocated in `prepare` (about 12 MB at 48 kHz for the longest IR). Installing
-  a sample map only stores it; the partitions are transformed a few per batch, which takes a few hundred
+- **Loading.** The partitions are sized for the IR the device holds when it is prepared (about 0.25 MiB
+  with none, 2.4 MiB for 1 s, 6.8 MiB for 3 s and 11 MiB for 5 s at 48 kHz). A longer IR gets larger
+  convolvers made off the audio thread, which the engine installs just before the sample map
+  (`Device::reserver`, `Device::install_spare`): the input history, the loaded IR and a build in
+  progress move over, so the output is bit for bit the same as with convolvers made for 5 s, except that
+  the input of the moments before a longer IR replaces a shorter one was not recorded for the longer
+  reach (the first IR of a device, and every IR loaded with a project, are exact). Installing a sample
+  map only stores it; the partitions are transformed a few per batch, which takes a few hundred
   milliseconds for the longest IR. The first IR of a device is exact from the first sample. A later IR
   is built while the old one keeps sounding and is crossfaded in over 256 samples, so a swap never clicks.
 - **Mix.** Output = dry × (1 − `mix`) + wet × `mix` × output gain; at `mix` 0 the input is copied bit for
@@ -6676,7 +6682,9 @@ both device types run). The console creates buses; you do not add one from the b
   `insert_send_*` in stage 0, everything else in stage 1). A negative `latency.adjust` is reported
   as latency exactly as on a channel, so delay compensation treats buses like channels.
   The range is up to 480,000 samples (10 s at 48 kHz) either way; a strip holds 4,800 samples of
-  history and a larger positive value puts a reserve to use, starting from silence.
+  history and a larger positive value gets longer lines, made off the audio thread and installed
+  before the value is applied (`Device::reserver`), starting from silence. A strip that did not
+  receive them clamps the delay to the lines it has.
 - **Follow gain.** `follow_out` (a control output, stage 0) is the gain the bus applies to its
   signal: the fader with the VCA offset times the mute and the solo silence, sample by sample,
   times the gain of the bus above when `follow_in` is cabled. The strips that play into the bus

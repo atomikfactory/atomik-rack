@@ -13,6 +13,24 @@ may break APIs and the patch and project formats.
   a VST3 one: it appears under Audio > Edit with ARA Plugin, reads `CLAP ARA` in the browser and the Plugin Manager,
   and runs in the sandbox. The plugin list is scanned once more after the update to find them.
 
+### Changed
+- **CLAP plugins use about 10 MiB less memory each.** The buffer that carries a block's events to a CLAP plugin
+  reserved about sixteen times what its worst case needs; it now reserves that (about 0.5 MiB) and still never
+  allocates while playing.
+- **Large plugin states are saved.** A plugin that keeps a lot in its state (a sampler with its samples inside) is no
+  longer limited to 16 MiB: a state above 1 MiB is saved as a file of the project's own folder
+  (`PluginState/`, project format 48) and can be up to 2 GiB per plugin, as far as the memory of the computer allows.
+  The state travels to and from a plugin in its own process in pieces, so a state of hundreds of megabytes is
+  captured, saved, reopened and restored like a small one; Save As, Collect Files, Export Project Archive, Share, Save
+  as Template and the crash recovery snapshots carry the files, and an undo step shares the state it replaced instead
+  of copying it. The "too large to save" notice now appears only above that limit. A project that uses such a state
+  cannot be opened by a version before this one (it says which version it needs); every other project opens as before.
+- **Mixer strips and the convolution reverb reserve memory only as needed.** Each channel and bus strip held about
+  4 MiB for a latency adjust of up to 10 seconds that almost none of them use (256 MiB for 64 strips); it now holds
+  about 70 KiB and gets a longer delay line, made away from the audio, when an adjust needs one. The convolution
+  reverb held about 11 MiB whatever impulse it played; it now holds what its impulse needs (about 2.4 MiB for one
+  second, 6.8 MiB for three, 11 MiB for five, the longest it takes). The sound and every bounce are unchanged.
+
 ## [0.5.0-rc.5] - 2026-12-01
 
 ### Added

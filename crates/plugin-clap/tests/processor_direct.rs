@@ -12,6 +12,7 @@ use atomik_plugin_host::{
     EventList, PluginEvent, PluginEventKind as K, PluginIo, PluginProcessor, PluginTransport,
     ProcessStatus, SleepRule, TailLength,
 };
+use atomik_testkit::no_alloc::{assert_no_alloc, held_heap_of};
 use support::*;
 
 const PKG: &str = "atomik-test-clap";
@@ -241,5 +242,65 @@ fn the_raw_midi_of_the_mpe_output_goes_to_a_plugin_that_takes_midi() {
     ];
     let (_, dropped) = b.run(&mut *p, &events, 0, false, 2);
     assert_eq!(dropped, 0, "a MIDI plugin takes them");
+    inst.deactivate(p);
+}
+
+/// What the host's event buffer needs for its worst block: 6 656 events (a full note buffer, the
+/// Offs of an all-notes-off and a parameter change for each parameter).
+const WORST_BLOCK: usize = 4_096 + 2_048 + 512;
+
+#[test]
+fn activating_reserves_the_event_buffer_it_needs_and_not_sixteen_times_that() {
+    let (backend, _) = backend_for(PKG);
+    let (mut inst, _manager) = bare(&backend, "atomik.test.synth");
+    let config = activate_config(RunMode::Realtime);
+    // Everything the processor holds on this thread: the plugin and the buffers, the event
+    // buffer being by far the largest (it was about 11 MiB before it was sized from its need).
+    let (p, held) = held_heap_of(|| inst.activate(&config).unwrap());
+    assert!(
+        held < 2 * 1024 * 1024,
+        "an activated CLAP processor holds {held} bytes"
+    );
+    inst.deactivate(p);
+}
+
+#[test]
+fn a_block_of_the_most_events_the_buffer_holds_allocates_nothing() {
+    let (backend, _) = backend_for(PKG);
+    let (mut inst, _manager) = bare(&backend, "atomik.test.synth");
+    let mut p = inst.activate(&activate_config(RunMode::Realtime)).unwrap();
+    assert!(p.start_processing());
+    let mut b = Bufs::new();
+    // Parameter values are the largest event; the second block carries every other kind.
+    let params: Vec<PluginEvent> = (0..WORST_BLOCK)
+        .map(|i| ev((i % 8) as u16, K::Param { id: 1, value: 0.5 }))
+        .collect();
+    let mixed: Vec<PluginEvent> = (0..WORST_BLOCK)
+        .map(|i| {
+            let key = (i % 128) as u8;
+            let kind = match i % 5 {
+                0 => K::NoteOn {
+                    key,
+                    velocity: 0.5,
+                    note_id: i as i32,
+                },
+                1 => K::NoteOff {
+                    key,
+                    note_id: i as i32,
+                },
+                2 => K::Cc {
+                    controller: key,
+                    value: 0.5,
+                },
+                3 => K::PitchBend { value: 0.25 },
+                _ => K::Param { id: 2, value: 0.5 },
+            };
+            ev((i % 8) as u16, kind)
+        })
+        .collect();
+    for events in [&params, &mixed, &params] {
+        let (_, dropped) = assert_no_alloc(|| b.run(&mut *p, events, 0, false, 2));
+        assert_eq!(dropped, 0);
+    }
     inst.deactivate(p);
 }

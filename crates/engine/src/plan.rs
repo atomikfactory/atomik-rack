@@ -1335,7 +1335,7 @@ impl Graph {
                 seed: mix_seed(config.seed, *id),
             });
             for (param, value) in &entry.params {
-                device.set_param(*param, *value);
+                atomik_device_sdk::apply_param(&mut *device, *param, *value);
             }
             prepared.insert(*id, device);
         }

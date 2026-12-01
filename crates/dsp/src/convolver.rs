@@ -17,7 +17,9 @@
 //!
 //! # No allocation after construction
 //!
-//! [`Convolver::new`] allocates two IR slots and the delay line for the longest IR. Loading an IR
+//! [`Convolver::new`] allocates two IR slots and the delay line for the longest IR; a device that
+//! must hold a longer one later has a bigger convolver made off the audio thread and moves into it
+//! with [`Convolver::grow_with`] (a copy, no allocation). Loading an IR
 //! never allocates: [`Convolver::begin_build`] copies the head and starts a build,
 //! [`Convolver::build_step`] transforms a few partitions per call (a device calls it once per
 //! batch), so a multi-second IR costs a small slice of each batch for a few hundred milliseconds
@@ -124,7 +126,7 @@ fn dot(a: &[f32], b: &[f32]) -> f32 {
 impl Convolver {
     /// A convolver for IRs of up to `max_ir` samples (at least one partition). Non-RT.
     pub fn new(max_ir: usize) -> Self {
-        let cap = max_ir.saturating_sub(PARTITION).div_ceil(PARTITION).max(1);
+        let cap = Self::partitions_for(max_ir);
         Self {
             cap,
             fft: Fft::new(N),
@@ -148,6 +150,58 @@ impl Convolver {
             fade: false,
             fresh: true,
         }
+    }
+
+    /// The longest IR in samples a convolver made by [`Convolver::new`]`(max_ir)` holds.
+    pub fn max_ir_for(max_ir: usize) -> usize {
+        (Self::partitions_for(max_ir) + 1) * PARTITION
+    }
+
+    fn partitions_for(max_ir: usize) -> usize {
+        max_ir.saturating_sub(PARTITION).div_ceil(PARTITION).max(1)
+    }
+
+    /// Grows this convolver into `spare`, a convolver made by [`Convolver::new`] for a longer IR
+    /// and never used: the input history, the loaded IR, a build in progress and a crossfade
+    /// move over, so the output goes on exactly as it would have (the delay line of input
+    /// spectra is longer, with silence beyond what was recorded), then the two swap places and
+    /// `spare` holds the old, smaller convolver for the caller to drop. Returns false and does
+    /// nothing when `spare` is not longer. Copies at most what the smaller one holds; never
+    /// allocates, so it may run on the audio thread.
+    pub fn grow_with(&mut self, spare: &mut Convolver) -> bool {
+        if spare.cap <= self.cap {
+            return false;
+        }
+        spare.ring.copy_from_slice(&self.ring);
+        spare.xbuf.copy_from_slice(&self.xbuf);
+        for (to, from) in spare.tails.iter_mut().zip(&self.tails) {
+            to.copy_from_slice(from);
+        }
+        spare.newest = self.newest;
+        // The spectrum `k` blocks back keeps its distance from the newest one.
+        for k in 0..self.cap {
+            let from = (self.newest + self.cap - k) % self.cap * BINS;
+            let to = (self.newest + spare.cap - k) % spare.cap * BINS;
+            spare.fdl_re[to..to + BINS].copy_from_slice(&self.fdl_re[from..from + BINS]);
+            spare.fdl_im[to..to + BINS].copy_from_slice(&self.fdl_im[from..from + BINS]);
+        }
+        for (to, from) in spare.slots.iter_mut().zip(&self.slots) {
+            to.head.copy_from_slice(&from.head);
+            to.parts = from.parts;
+            let used = from.parts * BINS;
+            to.g_re[..used].copy_from_slice(&from.g_re[..used]);
+            to.g_im[..used].copy_from_slice(&from.g_im[..used]);
+        }
+        spare.active = self.active;
+        spare.pos = self.pos;
+        spare.fill = self.fill;
+        spare.building = self.building;
+        spare.built = self.built;
+        spare.pending = self.pending;
+        spare.fade = self.fade;
+        spare.fresh = self.fresh;
+        std::mem::swap(self, spare);
+        true
     }
 
     /// The longest IR in samples this convolver holds (longer ones are cut with a fade).
@@ -516,5 +570,88 @@ mod tests {
                 .all(|v| (*v - 0.5).abs() < 1e-6)
         );
         assert!(out[max..].iter().all(|v| v.abs() < 1e-4));
+    }
+
+    #[test]
+    fn max_ir_for_is_what_new_holds() {
+        for n in [0, 1, 255, 256, 257, 1_000, 48_000, 240_000] {
+            assert_eq!(Convolver::max_ir_for(n), Convolver::new(n).max_ir(), "{n}");
+        }
+    }
+
+    /// Ticks `x` through `c`, building the IR `b` (when given) at sample `at`.
+    fn run_swap(c: &mut Convolver, x: &[f32], swap: Option<(usize, &[f32])>) -> Vec<f32> {
+        let mut out = Vec::new();
+        for (n, v) in x.iter().enumerate() {
+            if let Some((at, ir)) = swap
+                && n == at
+            {
+                c.begin_build(ir, 1.0);
+            }
+            if n % 64 == 0
+                && c.building()
+                && let Some((_, ir)) = swap
+            {
+                c.build_step(ir, 8);
+            }
+            out.push(c.tick(*v));
+        }
+        out
+    }
+
+    #[test]
+    fn a_convolver_grown_mid_stream_goes_on_bit_for_bit() {
+        let a = noise(21, 1_800);
+        let b = noise(22, 1_900);
+        let x = noise(23, 24_000);
+        // The reference was long enough from the start; the other grows at sample 6 016, while
+        // the first IR sounds, and swaps to the second IR after it (which still fits the old size).
+        let mut whole = loaded_in(Convolver::new(12_000), &a);
+        let want = run_swap(&mut whole, &x, Some((9_000, &b)));
+        let mut small = loaded_in(Convolver::new(2_000), &a);
+        let mut got = run_swap(&mut small, &x[..6_016], None);
+        let mut spare = Convolver::new(12_000);
+        assert!(small.grow_with(&mut spare));
+        assert_eq!(small.max_ir(), Convolver::max_ir_for(12_000));
+        assert_eq!(
+            spare.max_ir(),
+            Convolver::max_ir_for(2_000),
+            "the old one comes back"
+        );
+        got.extend(run_swap(&mut small, &x[6_016..], Some((9_000 - 6_016, &b))));
+        let bits = |v: &[f32]| v.iter().map(|x| x.to_bits()).collect::<Vec<_>>();
+        assert_eq!(bits(&got), bits(&want));
+    }
+
+    #[test]
+    fn a_convolver_grown_before_its_first_block_builds_exactly_like_a_big_one() {
+        let h = noise(24, 7_000);
+        let x = noise(25, 12_000);
+        let mut whole = Convolver::new(8_000);
+        whole.begin_build(&h, 1.0);
+        let want = run_swap(&mut whole, &x, None);
+        let mut c = Convolver::new(1);
+        let mut spare = Convolver::new(8_000);
+        assert!(c.grow_with(&mut spare));
+        c.begin_build(&h, 1.0);
+        let got = run_swap(&mut c, &x, None);
+        let bits = |v: &[f32]| v.iter().map(|x| x.to_bits()).collect::<Vec<_>>();
+        assert_eq!(bits(&got), bits(&want));
+    }
+
+    #[test]
+    fn a_spare_that_is_not_longer_changes_nothing() {
+        let mut c = Convolver::new(3_000);
+        let mut same = Convolver::new(3_000);
+        let mut shorter = Convolver::new(500);
+        assert!(!c.grow_with(&mut same));
+        assert!(!c.grow_with(&mut shorter));
+        assert_eq!(c.max_ir(), Convolver::max_ir_for(3_000));
+    }
+
+    fn loaded_in(mut c: Convolver, ir: &[f32]) -> Convolver {
+        c.begin_build(ir, 1.0);
+        while !c.build_step(ir, 4) {}
+        c
     }
 }

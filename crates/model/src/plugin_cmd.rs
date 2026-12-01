@@ -324,17 +324,25 @@ fn check_state_size(
 ) -> Result<(), ModelError> {
     plugin_device(doc, device)?;
     let len = state.0.len() as u64;
-    if let Some(r) = doc.state_refusal(device, len) {
-        return Err(bad(if r.project {
-            format!(
-                "the plugin states of the project would total {} bytes; the limit is 128 MiB",
-                r.bytes
-            )
-        } else {
-            format!("the state of {device} is {len} bytes; the limit is 16 MiB per plugin")
-        }));
+    match doc.state_refusal(device, len) {
+        Some(r) => Err(refusal_error(device, &r)),
+        None => Ok(()),
     }
-    Ok(())
+}
+
+/// The error a refused state is: which cap it is over, and by how much.
+fn refusal_error(device: &DeviceKey, r: &crate::StateRefusal) -> ModelError {
+    bad(if r.project {
+        format!(
+            "the plugin states of the project would total {} bytes; the limit is 8 GiB",
+            r.bytes
+        )
+    } else {
+        format!(
+            "the state of {device} is {} bytes; the limit is 2 GiB per plugin",
+            r.bytes
+        )
+    })
 }
 
 /// `PluginCommand::SetState`: one undo step that swaps the stored blob.
@@ -383,4 +391,34 @@ pub(crate) fn sync_layout(
         crate::plugin::drop_cables_off_layout(doc, &type_id, desc);
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{MAX_PLUGIN_STATE_BYTES, MAX_PROJECT_PLUGIN_STATE_BYTES, StateRefusal};
+
+    #[test]
+    fn a_refused_state_names_the_cap_it_is_over() {
+        let device = DeviceKey("fx".into());
+        let own = refusal_error(
+            &device,
+            &StateRefusal {
+                bytes: MAX_PLUGIN_STATE_BYTES + 1,
+                limit: MAX_PLUGIN_STATE_BYTES,
+                project: false,
+            },
+        );
+        assert!(own.to_string().contains("2147483649 bytes"), "{own}");
+        assert!(own.to_string().contains("2 GiB per plugin"), "{own}");
+        let total = refusal_error(
+            &device,
+            &StateRefusal {
+                bytes: MAX_PROJECT_PLUGIN_STATE_BYTES + 1,
+                limit: MAX_PROJECT_PLUGIN_STATE_BYTES,
+                project: true,
+            },
+        );
+        assert!(total.to_string().contains("limit is 8 GiB"), "{total}");
+    }
 }

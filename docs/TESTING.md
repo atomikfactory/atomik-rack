@@ -379,6 +379,17 @@ rewrites one.
   `sh scripts/format-corpus.sh 42 42` after the example project is saved at the new version, then
   regenerate the two summary goldens above.
 
+Plugin states kept as files of the bundle (format 48) have their own tests. The model's
+[plugin_state_files.rs](../crates/model/tests/plugin_state_files.rs) covers the text, the loader's source and the
+refusals; [state_files.rs](../crates/audio-file/tests/state_files.rs) and the archive tests cover the folder, the hash
+names and the hostile entry names; `state_stream` (plugin-ipc) covers a state of one frame, one byte over and empty;
+the child tests of [protocol.rs](../crates/plugin-hostd/tests/protocol.rs) refuse a malformed stream without ending
+the child, and [e2e_lifecycle.rs](../crates/plugin-hostd/tests/e2e_lifecycle.rs) sends a state of 112 MiB both ways
+through a real child (the null plugin makes a state of `ATOMIK_NULL_STATE_BYTES` bytes). The app test
+`a_state_of_over_a_hundred_megabytes_round_trips_through_save_reopen_and_restore` runs capture, save, reopen and
+restore in process. The limit tests use a machine of 512 MiB (a project's states may take 128 MiB there) because the
+cap of the model, 2 GiB, is too large to build in a test.
+
 ## Pixel goldens and view properties
 
 The display-list goldens fix what a view draws; the pixel goldens fix what the CPU rasteriser makes of it.
@@ -1589,7 +1600,9 @@ Hand checks, not automated (they need your ears and real recordings):
 Each layer has its tests. `crates/device-sdk/src/scope.rs` tests the tap ring (order, wrap over
 several laps, the half-ring read limit, a reader on another thread never seeing a torn frame) and
 `crates/engine/tests/scope_tap.rs` that insert, plan submit and removal register and forget it,
-under the allocation guard. `crates/dsp/src/spectrum/tests.rs` checks the analyser against a library
+under the allocation guard. Memory a device asks for later is checked in `crates/engine/tests/strip_reserve.rs`
+and `convolver_reserve.rs` (every path that sets a long latency adjust or loads an impulse gives the same
+bits and no allocation on the render thread) and measured in `crates/devices/tests/reserve_memory.rs`. `crates/dsp/src/spectrum/tests.rs` checks the analyser against a library
 FFT (a sine on a bin reads its own power for both windows, noise bands add up to the noise power,
 the window bandwidths), that the peak bin of a sine lands within a bin (and within half a bin by the
 interpolation) at 44.1, 48 and 96 kHz, sizes 1024 to 8192 and both windows, the channel modes (mid,
