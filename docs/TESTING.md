@@ -861,8 +861,8 @@ libraries.
 - **The live deadline test.** `plugin-hostd/tests/e2e_chain.rs` renders sandboxed plugins against a real-time
   deadline. Off CI the first render must be on time; with `CI=true` a shared runner may miss a deadline and the
   render is repeated up to five times, so a sandbox that cannot keep up still fails. The program runs with nothing
-  else (see the serial programs above), and inside it the offline test and the live test never overlap. Every run prints which
-  attempt was on time, and a retry is also written to the job summary of a GitHub Actions run.
+  else (see the serial programs above), and inside it the offline test and the live test never overlap. Every
+  run prints which attempt was on time, and a retry is also written to the job summary of a GitHub Actions run.
 - **The sandbox on every platform.** The CI job `sandbox` runs the tests of `atomik-plugin-ipc`,
   `atomik-plugin-sandbox`, `atomik-plugin-hostd` and `atomik-plugin-host` on Linux and macOS with a real
   `atomik-plugin-host` child, after building every test plugin library: on each pull request that touches
