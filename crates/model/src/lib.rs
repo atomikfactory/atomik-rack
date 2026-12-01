@@ -239,7 +239,7 @@ pub use read_limit::{
     MAX_DOCUMENT_BYTES, MAX_DOCUMENT_ENV, document_size_limit, read_document_text,
     read_text_limited,
 };
-pub use record_over::{covering_note_clip, layered_clip, merge_laps};
+pub use record_over::{covering_note_clip, layered_clip, merge_laps, merge_param_lanes};
 pub use references::{
     MAX_REFERENCE_CUE_MS, MAX_REFERENCE_PATH_CHARS, MAX_REFERENCE_TRIM_TENTHS, MAX_REFERENCES,
     Reference, check_references,
