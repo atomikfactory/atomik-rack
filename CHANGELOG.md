@@ -9,6 +9,10 @@ may break APIs and the patch and project formats.
 ## [Unreleased]
 
 ### Added
+- **CV sequencer: all 32 patterns on the panel.** The CV sequencer panel has four bank buttons, A to D, at the right of
+  the name line: each shows eight of the 32 patterns on the slot buttons, a click on a bank selects the same slot in
+  it (or its last pattern when it is not full), and ADD and DUP go on up to 32. The slot row of the sequencer editor
+  follows the same bank. A step sequencer keeps its eight.
 - **64-channel audio interface.** The Audio I/O panel and the Input Channels and Output Channels menus go up to 64 channels
   each way (32 before). Past 32 the panel puts a direction on two lines of cells, the mixer lists 32 output pairs and
   the engine, the patch files and the audio device adapter take 64. Existing projects are unchanged; a project that

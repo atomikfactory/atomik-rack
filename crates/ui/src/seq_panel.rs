@@ -40,8 +40,8 @@ use crate::text_field::{FieldColors, TextField};
 use crate::theme::{Theme, mix};
 use atomik_device_sdk::{ControlKind, DeviceDescriptor, RACK_UNIT};
 use atomik_model::{
-    Command, CurvePatternDoc, DeviceKey, MAX_NAME_CHARS, MAX_PATTERNS, PatternDoc, SeqResolution,
-    StepDoc,
+    Command, CurvePatternDoc, DeviceKey, MAX_CV_PATTERNS, MAX_NAME_CHARS, MAX_PATTERNS, PatternDoc,
+    SeqResolution, StepDoc,
 };
 use vello::kurbo::{BezPath, Circle, Rect, RoundedRect};
 use vello::peniko::Color;
@@ -61,9 +61,39 @@ pub const CV_SEQ_UNITS: u8 = 3;
 pub fn takes_step_doc(type_id: &str) -> bool {
     type_id == SEQ_TYPE || type_id == CV_SEQ_TYPE
 }
-/// Number of pattern slots.
+/// Number of pattern slots on the panel (the CV sequencer shows its patterns in banks of this size).
 pub const SLOTS: usize = MAX_PATTERNS;
+/// Banks of pattern slots of the CV sequencer panel.
+pub const BANKS: usize = MAX_CV_PATTERNS / SLOTS;
+
+/// How many patterns a device of `type_id` holds at most.
+pub fn pattern_cap(type_id: &str) -> usize {
+    if type_id == CV_SEQ_TYPE {
+        MAX_CV_PATTERNS
+    } else {
+        MAX_PATTERNS
+    }
+}
+
+/// The bank (0-based) of slots that shows pattern `index`.
+pub fn bank_of(index: usize) -> usize {
+    (index / SLOTS).min(BANKS - 1)
+}
+
+/// The pattern that slot `slot` of the bank showing `edit` stands for.
+pub fn slot_pattern(edit: usize, slot: usize) -> usize {
+    bank_of(edit) * SLOTS + slot.min(SLOTS - 1)
+}
+
+/// The pattern a click on bank button `bank` selects when `edit` is the edited one: the same slot
+/// in that bank, or the last pattern when the bank is only partly filled; `None` for a bank with
+/// no pattern yet.
+pub fn bank_target(edit: usize, bank: usize, count: usize) -> Option<usize> {
+    let first = bank * SLOTS;
+    (first < count).then(|| (first + edit % SLOTS).min(count - 1))
+}
 const SLOT_W: f64 = 36.0;
+const BANK_W: f64 = 16.0;
 const GAP: f64 = 2.0;
 const LEFT_W: f64 = SLOTS as f64 * SLOT_W + (SLOTS as f64 - 1.0) * GAP;
 const KNOBS_X: f64 = CONTENT_X.0 + LEFT_W + 8.0;
@@ -106,8 +136,10 @@ pub const CV_SEQ_CURVE_PARAMS: [&str; 4] = [
 /// A button or area of the sequencer panel.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SeqButton {
-    /// Pattern slot `0..8`.
+    /// Pattern slot `0..8` of the shown bank.
     Slot(u8),
+    /// Bank `0..4` of pattern slots (CV sequencer): patterns 1 to 8, 9 to 16, ...
+    Bank(u8),
     /// Append an empty pattern.
     Add,
     /// Append a copy of the edited pattern.
@@ -131,8 +163,10 @@ pub enum SeqButton {
 pub struct SeqPanel {
     /// Title of the pattern section.
     pub title: Rect,
-    /// The eight pattern slots.
+    /// The eight pattern slots (of the shown bank).
     pub slots: [Rect; SLOTS],
+    /// The four bank buttons in the title row (CV sequencer only).
+    pub banks: Option<[Rect; BANKS]>,
     /// The name line of the edited pattern.
     pub name: Rect,
     /// The compact preview.
@@ -164,6 +198,14 @@ impl SeqPanel {
             .enumerate()
             .map(|(i, r)| (SeqButton::Slot(i as u8), *r))
             .collect();
+        if let Some(banks) = &self.banks {
+            v.extend(
+                banks
+                    .iter()
+                    .enumerate()
+                    .map(|(i, r)| (SeqButton::Bank(i as u8), *r)),
+            );
+        }
         v.extend([
             (SeqButton::Add, self.add),
             (SeqButton::Duplicate, self.duplicate),
@@ -180,6 +222,9 @@ impl SeqPanel {
     pub fn rect(&self, b: SeqButton) -> Rect {
         match b {
             SeqButton::Slot(i) => self.slots[usize::from(i).min(SLOTS - 1)],
+            SeqButton::Bank(i) => self
+                .banks
+                .map_or(self.title, |b| b[usize::from(i).min(BANKS - 1)]),
             SeqButton::Add => self.add,
             SeqButton::Duplicate => self.duplicate,
             SeqButton::Remove => self.remove,
@@ -267,6 +312,7 @@ pub fn seq_layout(desc: &DeviceDescriptor) -> PanelSpec {
     let panel = SeqPanel {
         title: Rect::new(x0, MARGIN_TOP, right, MARGIN_TOP + TITLE_H),
         slots,
+        banks: None,
         name,
         preview,
         add: button(38.0),
@@ -334,7 +380,13 @@ pub fn cv_seq_layout(desc: &DeviceDescriptor) -> PanelSpec {
         Rect::new(x, slot_y.0, x + SLOT_W, slot_y.1)
     });
     let right = x0 + LEFT_W;
-    let name = Rect::new(x0, top + 26.0, right, top + 42.0);
+    // The four bank buttons share the name line.
+    let name = Rect::new(
+        x0,
+        top + 26.0,
+        right - BANKS as f64 * (BANK_W + 2.0) - 2.0,
+        top + 42.0,
+    );
     let preview = Rect::new(x0, top + 46.0, right, top + 94.0);
     let strips = [
         Rect::new(x0, top + 98.0, right, top + 120.0),
@@ -350,6 +402,10 @@ pub fn cv_seq_layout(desc: &DeviceDescriptor) -> PanelSpec {
     let panel = SeqPanel {
         title: Rect::new(x0, MARGIN_TOP, right, MARGIN_TOP + TITLE_H),
         slots,
+        banks: Some(std::array::from_fn(|i| {
+            let x = right - (BANKS - i) as f64 * (BANK_W + 2.0) + 2.0;
+            Rect::new(x, top + 27.0, x + BANK_W, top + 41.0)
+        })),
         name,
         preview,
         add: button(38.0),
@@ -656,8 +712,9 @@ pub(crate) fn paint_panel<C: Canvas + ?Sized>(
     let count = doc.patterns.len();
     let edit = info.edit.min(count.saturating_sub(1));
     let state = play_state(pattern_param, info.meters, count);
-    // Slots.
-    for (i, r) in panel.slots.iter().enumerate() {
+    // Slots (of the bank that shows the edited pattern).
+    for (slot, r) in panel.slots.iter().enumerate() {
+        let i = slot_pattern(edit, slot);
         let exists = i < count;
         let edited = i == edit;
         let face = if !exists {
@@ -705,6 +762,9 @@ pub(crate) fn paint_panel<C: Canvas + ?Sized>(
             c.fill_with(p, theme.highlight);
         }
     }
+    if let Some(banks) = &panel.banks {
+        paint_banks(c, theme, banks, count, edit, &state, accent);
+    }
     // Name line.
     c.fill_with(RoundedRect::from_rect(panel.name, 3.0), theme.lcd);
     c.stroke_with(
@@ -746,7 +806,12 @@ pub(crate) fn paint_panel<C: Canvas + ?Sized>(
     }
     // Buttons.
     let one = count <= 1;
-    let full = count >= MAX_PATTERNS;
+    let full = count
+        >= if panel.banks.is_some() {
+            MAX_CV_PATTERNS
+        } else {
+            MAX_PATTERNS
+        };
     edit_button(c, theme, panel.add, "ADD", !full);
     edit_button(c, theme, panel.duplicate, "DUP", !full);
     edit_button(c, theme, panel.remove, "DEL", !one);
@@ -761,6 +826,53 @@ pub(crate) fn paint_panel<C: Canvas + ?Sized>(
             let steps = curves.as_ref().map_or(&[][..], |p| &p.rows[row][..]);
             let length = pattern.map_or(16, |p| usize::from(p.length));
             paint_curve_strip(c, theme, *r, steps, length, cursor, accent, row);
+        }
+    }
+}
+
+/// The bank buttons A to D: the active one holds the edited pattern, a dot marks the bank of the
+/// playing pattern, a bank without a pattern is dim.
+fn paint_banks<C: Canvas + ?Sized>(
+    c: &mut C,
+    theme: &Theme,
+    banks: &[Rect; BANKS],
+    count: usize,
+    edit: usize,
+    state: &PlayState,
+    accent: Color,
+) {
+    for (b, r) in banks.iter().enumerate() {
+        let exists = b * SLOTS < count;
+        let active = b == bank_of(edit);
+        let face = if active {
+            mix(theme.button, accent, 0.4)
+        } else if exists {
+            theme.button
+        } else {
+            theme.lcd.with_alpha(0.7)
+        };
+        c.fill_with(RoundedRect::from_rect(*r, 3.0), face);
+        c.stroke_with(
+            RoundedRect::from_rect(r.inset(-0.5), 3.5),
+            if active { 2.0 } else { 1.0 },
+            if active { accent } else { theme.bevel_dark },
+        );
+        c.text(
+            &TextRun::new(
+                char::from(b'A' + b as u8).to_string(),
+                pt(r.center().x, r.center().y + 3.2),
+                8.5,
+                if exists {
+                    theme.text
+                } else {
+                    theme.text_muted.with_alpha(0.45)
+                },
+            )
+            .align(Align::Center)
+            .weight(700),
+        );
+        if exists && bank_of(state.playing) == b && state.playing < count {
+            c.fill_with(Circle::new(pt(r.x1 - 3.5, r.y0 + 3.5), 1.8), accent);
         }
     }
 }

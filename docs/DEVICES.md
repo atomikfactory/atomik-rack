@@ -4517,8 +4517,10 @@ outputs of the two rows (-1 to 1 bipolar, 0 to 1 unipolar, times the amount).
   `transpose`, `follow`, `velocity.scale`, `gate.scale`, the same CV outputs. For a chain of one
   pattern with an even length the note row is the step sequencer's, event for event.
 - **Patterns.** Up to 32 (four banks of eight), curves included; a step sequencer keeps its 8.
-  The rack panel and the grid editor show the first eight; the others are reached with the
-  `pattern` param, the pattern commands and the project file.
+  The rack panel shows eight slots at a time and has four bank buttons (A to D) in the name line:
+  a click on a bank shows its eight patterns and selects the same slot in it (or its last pattern
+  when the bank is short), ADD and DUP go on up to 32, and the grid editor's slot row follows the
+  bank of the edited pattern.
 - **Chain.** `chain` patterns play in order from `pattern`, wrapping at the pattern count (3
   patterns, `pattern` 3, `chain` 3: 3, 1, 2), each in its own resolution and swing, then the chain
   repeats. The position is a pure function of the tick: the chain repeats every *P* ticks (the sum
