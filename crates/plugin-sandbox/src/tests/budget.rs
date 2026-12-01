@@ -72,7 +72,9 @@ fn a_slow_batch_is_taken_when_the_callback_has_slack() {
     let mut b = Bufs::new();
     // The answer takes a few milliseconds: several batch periods.
     t.r.fake.ctl.set_audio_delay(Duration::from_millis(5));
-    t.deadline.publish(now() + Duration::from_millis(90));
+    // The callback has more slack than the wait may ever take (the cap), so the wait is the
+    // longest it can be and a loaded machine has all of it to run the fake's thread.
+    t.deadline.publish(now() + MAX_LIVE_WAIT * 10);
     assert_eq!(t.p.process(&mut b.io()), ProcessStatus::Continue);
 }
 

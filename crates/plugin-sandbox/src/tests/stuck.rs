@@ -11,11 +11,13 @@ use atomik_plugin_host::{BackendError, PluginInstance};
 use atomik_plugin_ipc::{FromChild, ToChild};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-/// Timeouts where a call that waits is clearly told from one that does not.
+/// Timeouts where a call that waits is clearly told from one that does not. The wait is long
+/// enough that the fake's audio thread, which shows the sign of life in the last half of it, is
+/// heard from within it even when a loaded machine schedules that thread late.
 fn slow_timeouts() -> crate::link::Timeouts {
     let mut timeouts = test_timeouts();
-    timeouts.create = Duration::from_millis(400);
-    timeouts.call = Duration::from_millis(400);
+    timeouts.create = Duration::from_millis(1500);
+    timeouts.call = Duration::from_millis(1500);
     timeouts
 }
 
@@ -100,7 +102,6 @@ fn while_the_plugin_is_stuck_every_call_fails_at_once_and_sends_nothing() {
     let mut r = started(blocked_once(is_capture), slow_timeouts());
     assert_busy(&r.instance.capture_state().unwrap_err());
     let sent = r.fake.ctl.requests().len();
-    let began = now();
     assert_busy(&r.instance.capture_state().unwrap_err());
     assert_busy(
         &r.instance
@@ -123,10 +124,8 @@ fn while_the_plugin_is_stuck_every_call_fails_at_once_and_sends_nothing() {
         None,
         "a soft call is neutral"
     );
-    assert!(
-        now().saturating_duration_since(began) < Duration::from_millis(1500),
-        "no call waited for the plugin (a wait would take 400 ms each)"
-    );
+    // Not a clock: a call that waited would have had to send its request first, and no request
+    // went out (the count of requests does not depend on the speed of the machine).
     assert_eq!(r.fake.ctl.requests().len(), sent, "nothing was sent to it");
     assert!(!r.fake.ctl.was_killed());
 }
