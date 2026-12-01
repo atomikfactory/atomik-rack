@@ -523,8 +523,7 @@ impl PianoRollView {
             );
         }
         c.text(&TextRun::new(
-            &self
-                .param_info
+            self.param_info
                 .get(lane)
                 .map_or_else(String::new, |i| i.label.clone()),
             pt(side.x0 + 8.0, side.center().y + 3.0),
