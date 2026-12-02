@@ -29,9 +29,10 @@ fn tree_pt(i: usize, x: f64) -> Point {
     lib_pt(LIBRARY_ROWS + i, x)
 }
 
-/// The point of tree item `i` counted from the top of the tree (the library heading is 0).
+/// The point of tree item `i` counted from the library heading (0), which sits below the All
+/// Locations entry at the top of the tree.
 fn lib_pt(i: usize, x: f64) -> Point {
-    Point::new(x, TREE_Y + 20.0 * i as f64 + 10.0)
+    Point::new(x, TREE_Y + 20.0 * (i + 1) as f64 + 10.0)
 }
 
 fn info() -> AudioInfo {
@@ -1046,12 +1047,12 @@ fn tree_view() -> FileBrowserView {
 /// A taller panel, so the whole tree is visible.
 fn tall_tree_view() -> FileBrowserView {
     let mut v = FileBrowserView::new(Theme::default());
-    v.set_bounds(Rect::new(0.0, 0.0, 300.0, 800.0));
+    v.set_bounds(Rect::new(0.0, 0.0, 300.0, 900.0));
     v.set_tree_fraction(0.4);
     v.set_focused(true);
     v.set_location(Place::Folder(PathBuf::from("/lib")));
     v.set_rows(sample_rows());
-    v.handle(&UiEvent::Resize(Size::new(300.0, 800.0)));
+    v.handle(&UiEvent::Resize(Size::new(300.0, 900.0)));
     v.set_places(places());
     v
 }
@@ -2712,12 +2713,16 @@ fn golden_info_pane_peaks() {
 }
 
 #[test]
-fn space_on_a_midi_row_previews_nothing() {
+fn space_on_a_midi_row_previews_its_notes_and_selecting_it_stays_silent() {
     let mut v = midi_view();
-    click(&mut v, 0);
-    let acts = run(&mut v, &[key(Key::Space)]);
+    let acts = click(&mut v, 0);
     assert!(
         !acts.iter().any(|a| matches!(a, BrowseAction::Preview(_))),
+        "{acts:?}"
+    );
+    let acts = run(&mut v, &[key(Key::Space)]);
+    assert!(
+        acts.iter().any(|a| matches!(a, BrowseAction::Preview(_))),
         "{acts:?}"
     );
 }

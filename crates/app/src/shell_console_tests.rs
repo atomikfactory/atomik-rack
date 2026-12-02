@@ -305,6 +305,9 @@ fn the_analyze_menu_gathers_the_analysis_tools_and_the_reference_panel_is_one_cl
             ("Will the Bass Read?\u{2026}", None),
             ("Find Repetition\u{2026}", None),
             ("Delivery Targets\u{2026}", None),
+            ("Bounce Channels to Tracks", None),
+            ("Bounce Channels to Tracks (Before Fader)", None),
+            ("Bounce Channels to Tracks (Dry)", None),
         ]
     );
     // The panel is a row of the menu itself, not buried in the Reference submenu.
@@ -1546,6 +1549,54 @@ fn the_view_menu_shows_and_hides_the_big_meter() {
 }
 
 #[test]
+fn the_meter_switches_are_kept_for_the_next_start() {
+    use atomik_ui::big_meter::MeterMode;
+    let path = temp("ui-state-meter-switches.json");
+    let _ = std::fs::remove_file(&path);
+    let mut s = shell_at(Some(path.clone()));
+    assert!(!s.core().cpu_meters_on() && !s.core().view().big_meter_visible());
+    s.execute(AppCommand::ToggleCpuMeters);
+    s.execute(AppCommand::ToggleBigMeter);
+    // The buttons of the Big Meter change the view itself; the next sync keeps them.
+    s.core_mut().view_mut().set_big_meter_options(
+        MeterMode::Ppm,
+        atomik_ui::big_meter::HoldMode::Infinite,
+        -12.0,
+    );
+    s.save_zoom_state();
+    s.flush_ui_state();
+    let saved = UiState::load(&path);
+    assert!(saved.show_cpu_meters && saved.big_meter_visible);
+    assert_eq!(saved.big_meter_mode, MeterMode::Ppm);
+    assert_eq!(
+        saved.big_meter_hold,
+        atomik_ui::big_meter::HoldMode::Infinite
+    );
+    assert_eq!(saved.big_meter_reference_db, -12.0);
+    // A new start comes back with both on, the same ballistics, hold and reference.
+    let s2 = shell_at(Some(path.clone()));
+    assert!(s2.core().cpu_meters_on() && s2.menu_state().cpu_meters);
+    let big = s2.core().view().big_meter();
+    assert!(big.visible && s2.menu_state().big_meter);
+    assert_eq!(big.mode, MeterMode::Ppm);
+    assert_eq!(big.hold, atomik_ui::big_meter::HoldMode::Infinite);
+    assert_eq!(big.vu_reference_db, -12.0);
+    // Switched off again, and an old file or a wild reference gives the defaults.
+    let mut s2 = s2;
+    s2.execute(AppCommand::ToggleCpuMeters);
+    s2.execute(AppCommand::ToggleBigMeter);
+    s2.flush_ui_state();
+    let off = UiState::load(&path);
+    assert!(!off.show_cpu_meters && !off.big_meter_visible);
+    std::fs::write(&path, r#"{"big_meter_reference_db": 99.0}"#).unwrap();
+    let s3 = shell_at(Some(path.clone()));
+    assert!(!s3.core().cpu_meters_on() && !s3.core().view().big_meter_visible());
+    assert_eq!(s3.core().view().big_meter().vu_reference_db, -9.0);
+    assert_eq!(s3.core().view().big_meter().mode, MeterMode::Vu);
+    let _ = std::fs::remove_file(&path);
+}
+
+#[test]
 fn create_mixer_channel_makes_a_source_less_channel_and_selects_it() {
     let mut s = shell();
     add_synth(&mut s, "a");
@@ -2210,4 +2261,48 @@ fn route_folder_works_from_the_console_selection_and_is_off_when_it_cannot_apply
     let doc = s.core().doc();
     assert!(doc.console.folder_routes.is_empty());
     assert!(doc.console.buses.is_empty(), "the folder's bus is gone");
+}
+
+#[test]
+fn the_recording_meter_window_opens_and_closes_from_the_view_menu_and_is_remembered() {
+    let path = temp("ui-state-recmeter.json");
+    let _ = std::fs::remove_file(&path);
+    let mut s = shell_at(Some(path.clone()));
+    let view: Vec<_> = s.menu_model()[2]
+        .items()
+        .map(|i| i.label.as_ref().to_string())
+        .collect();
+    assert!(view.contains(&"Recording Meter".to_string()), "{view:?}");
+    assert_eq!(
+        AppCommand::ToggleRecordingMeter.command_id(),
+        Some(("view.toggle_recording_meter", None))
+    );
+    assert!(!s.detached(WindowKind::RecordingMeter) && !s.menu_state().recording_meter);
+    s.execute(AppCommand::ToggleRecordingMeter);
+    assert!(s.detached(WindowKind::RecordingMeter) && s.menu_state().recording_meter);
+    assert!(s.windows_wanted().contains(&WindowKind::RecordingMeter));
+    assert_eq!(
+        s.window_of(Pane::RecordingMeter),
+        WindowKind::RecordingMeter
+    );
+    // It fills its own window and says that no track is armed.
+    let (window, rect) = s.pane_rect(Pane::RecordingMeter).unwrap();
+    assert_eq!((window, rect.y0), (WindowKind::RecordingMeter, 0.0));
+    assert!(s.bar_height_in(WindowKind::RecordingMeter) == 0.0);
+    let mut dl = atomik_ui::DisplayList::new();
+    s.paint_in(WindowKind::RecordingMeter, &mut dl);
+    assert!(
+        dl.texts().contains(&"No track is armed"),
+        "{:?}",
+        dl.texts()
+    );
+    // The open window is saved; a new start opens it again, and closing it forgets it.
+    s.flush_ui_state();
+    assert!(UiState::load(&path).windows.recording_meter.detached);
+    let mut s2 = shell_at(Some(path.clone()));
+    assert!(s2.detached(WindowKind::RecordingMeter));
+    s2.execute(AppCommand::ToggleRecordingMeter);
+    assert!(!s2.detached(WindowKind::RecordingMeter));
+    assert!(!s2.windows_wanted().contains(&WindowKind::RecordingMeter));
+    let _ = std::fs::remove_file(&path);
 }

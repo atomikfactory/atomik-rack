@@ -1297,6 +1297,31 @@ impl ArrangementView {
                     WorkflowCommand::DeleteDevices { keys },
                 ))])
             }
+            "sequencer.record_stretch" => {
+                // The stretch type new recordings on the selected audio tracks get: the tracks'
+                // `rec_stretch` param, one undo step.
+                let Some(value) =
+                    arg.and_then(|a| atomik_core::REC_STRETCH_MODES.iter().position(|m| *m == a))
+                else {
+                    return Some(CommandOutcome::Declined);
+                };
+                let mut commands: Vec<Command> = self
+                    .selected_tracks()
+                    .into_iter()
+                    .filter(|d| self.song.track(d).is_some_and(|t| t.is_audio()))
+                    .map(|key| Command::SetParam {
+                        key,
+                        param: atomik_core::REC_STRETCH_PARAM.to_string(),
+                        value: value as f32,
+                        merge: None,
+                    })
+                    .collect();
+                match commands.len() {
+                    0 => return Some(CommandOutcome::Declined),
+                    1 => CommandOutcome::Handled(vec![UiAction::Command(commands.remove(0))]),
+                    _ => CommandOutcome::Handled(vec![UiAction::Command(Command::Batch(commands))]),
+                }
+            }
             "sequencer.fold_lanes" => {
                 let folded = match arg {
                     Some("fold") => true,

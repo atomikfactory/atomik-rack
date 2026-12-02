@@ -22,6 +22,7 @@
 //!   thread (one write in flight, the newest snapshot wins).
 
 use super::{AppCore, LoadTarget};
+use crate::browser_index::IndexJob;
 use crate::browser_workers::{
     BrowseJob, BrowseMsg, CopyAssets, PreviewJob, WalkScope, Workers, home_dir, split_devices,
 };
@@ -32,13 +33,18 @@ use atomik_engine::{PreviewMonitor, preview_channel};
 #[cfg(test)]
 use atomik_library::AudioInfo;
 use atomik_library::{
-    FileKind, FileRow, ItemInfo, LibraryDb, LibrarySection, PathKey, Tag, classify, device_type_of,
-    preset_of, preset_uri,
+    DevicePalette, FileKind, FileRow, ItemInfo, LibraryDb, LibrarySection, PathKey, Tag, classify,
+    device_type_of, preset_of, preset_uri,
 };
 #[cfg(test)]
 use atomik_ui::TreeChild;
 use atomik_ui::{BrowseAction, DetailData, FileBrowserView, Place, PlacesData, device_rows};
 use std::path::{Path, PathBuf};
+
+/// The browser index file, beside the library file.
+pub(crate) const INDEX_FILE: &str = "browser-index.json";
+/// The device palette file, beside the library file.
+pub(crate) const PALETTE_FILE: &str = "device-palette.json";
 
 /// The preview that is playing (or about to).
 struct ActivePreview {
@@ -113,6 +119,20 @@ pub(crate) struct BrowserState {
     collection_devices: Vec<FileRow>,
     /// Paths of the audio rows the list holds (to patch marks after a library change).
     shown_paths: Vec<PathBuf>,
+    /// The devices the user hid from the palette (`device-palette.json` beside the library
+    /// file).
+    palette: DevicePalette,
+    /// Where the palette is saved (`None`: kept in memory only).
+    palette_path: Option<PathBuf>,
+    palette_saver: Option<LibrarySaver>,
+    /// The palette file must not be overwritten this session (newer version, unreadable).
+    palette_locked: bool,
+    /// Hidden devices are listed anyway (a view setting, not saved).
+    show_hidden_devices: bool,
+    /// The browser index was walked since the locations last changed.
+    index_fresh: bool,
+    /// The followed locations the last walk could not reach.
+    index_offline: Vec<PathBuf>,
     preview: Option<ActivePreview>,
     /// Every push into the panel (tests).
     #[cfg(test)]
@@ -154,6 +174,13 @@ impl Default for BrowserState {
             focus_request: false,
             collection_devices: Vec::new(),
             shown_paths: Vec::new(),
+            palette: DevicePalette::new(),
+            palette_path: None,
+            palette_saver: None,
+            palette_locked: false,
+            show_hidden_devices: false,
+            index_fresh: false,
+            index_offline: Vec::new(),
             preview: None,
             #[cfg(test)]
             trace: Vec::new(),
@@ -169,7 +196,9 @@ impl Default for BrowserState {
 
 impl BrowserState {
     fn workers(&mut self) -> &Workers {
-        self.workers.get_or_insert_with(Workers::spawn)
+        let index_file = self.lib_path.as_ref().map(|p| p.with_file_name(INDEX_FILE));
+        self.workers
+            .get_or_insert_with(|| Workers::spawn(index_file))
     }
 
     fn try_next(&self) -> Option<BrowseMsg> {
@@ -246,10 +275,40 @@ impl<S: EngineSink> AppCore<S> {
                 }
             }
         }
+        b.palette = DevicePalette::new();
+        b.palette_saver = None;
+        b.palette_locked = false;
+        b.palette_path = path.as_ref().map(|p| p.with_file_name(PALETTE_FILE));
+        let mut palette_message = None;
+        if let Some(file) = b.palette_path.clone() {
+            match std::fs::read_to_string(&file) {
+                Ok(text) => match DevicePalette::from_json(&text) {
+                    Ok(palette) => b.palette = palette,
+                    Err(e) => {
+                        b.palette_locked = true;
+                        palette_message = Some(format!(
+                            "the device palette file cannot be used ({e}); hiding devices will not be saved"
+                        ));
+                    }
+                },
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+                Err(e) => {
+                    b.palette_locked = true;
+                    palette_message = Some(format!(
+                        "the device palette file cannot be read ({e}); hiding devices will not be saved"
+                    ));
+                }
+            }
+        }
         b.lib_path = path;
+        b.index_fresh = false;
         if let Some(m) = message {
             self.report(m);
         }
+        if let Some(m) = palette_message {
+            self.report(m);
+        }
+        self.sync_palette_views();
         if self.browser.shown {
             self.refresh_places();
             self.reshow_collection();
@@ -294,9 +353,11 @@ impl<S: EngineSink> AppCore<S> {
             return;
         }
         self.browser.library_root.clone_from(&root);
+        self.browser.index_fresh = false;
         self.file_browser.set_library_folder(root);
         if self.browser.shown
-            && let Some(place @ Place::Library(_)) = self.file_browser.location().cloned()
+            && let Some(place @ (Place::Library(_) | Place::AllLocations)) =
+                self.file_browser.location().cloned()
         {
             self.show(place);
         }
@@ -526,19 +587,27 @@ impl<S: EngineSink> AppCore<S> {
             }
             BrowseAction::Refresh | BrowseAction::SetRecursive(_) => {
                 if let Some(place) = self.file_browser.location().cloned() {
+                    // Refresh walks the followed locations again.
+                    if place == Place::AllLocations {
+                        self.browser.index_fresh = false;
+                    }
                     self.show(place);
                 }
             }
+            BrowseAction::HideDevices { paths, hide } => self.hide_devices(&paths, hide),
+            BrowseAction::ShowHiddenDevices(on) => self.show_hidden_devices(on),
             BrowseAction::ListChildren(path) => self.submit(BrowseJob::Children(path)),
             BrowseAction::Preview(path) => {
                 // Audio files, note clips, patches and containers are previewed: not a device row.
                 let kind = classify(&path, false);
                 let audio = device_type_of(&path).is_none()
-                    && !kind.is_some_and(atomik_library::FileKind::is_item);
+                    && !kind.is_some_and(|k| k.is_item() || k == atomik_library::FileKind::Midi);
                 if audio {
                     self.start_preview(path);
                 } else if kind == Some(atomik_library::FileKind::Clip) {
                     self.preview_library_clip(&path);
+                } else if kind == Some(atomik_library::FileKind::Midi) {
+                    self.preview_midi_file(&path);
                 } else if matches!(
                     kind,
                     Some(atomik_library::FileKind::Patch | atomik_library::FileKind::Container)
@@ -631,11 +700,13 @@ impl<S: EngineSink> AppCore<S> {
             }
             BrowseAction::AddPlace(path) => {
                 if self.browser.db.add_place(&path) {
+                    self.browser.index_fresh = false;
                     self.library_changed(&[]);
                 }
             }
             BrowseAction::RemovePlace(path) => {
                 if self.browser.db.remove_place(&path) {
+                    self.browser.index_fresh = false;
                     self.library_changed(&[]);
                 }
             }
@@ -680,6 +751,9 @@ impl<S: EngineSink> AppCore<S> {
             self.hand_over_snapshot();
         }
         if let Some(saver) = &self.browser.saver {
+            saver.wait_idle();
+        }
+        if let Some(saver) = &self.browser.palette_saver {
             saver.wait_idle();
         }
     }
@@ -769,6 +843,7 @@ impl<S: EngineSink> AppCore<S> {
                     .unwrap_or_default();
                 self.show_collection(generation, paths);
             }
+            Place::AllLocations => self.show_all_locations(generation),
             Place::Library(section) => self.show_library(generation, section),
             Place::Factory(section) => self.show_factory(generation, section),
             Place::List(name) => {
@@ -784,6 +859,148 @@ impl<S: EngineSink> AppCore<S> {
                 self.show_collection(generation, paths);
             }
         }
+    }
+
+    /// The locations the browser index follows: the library folder and the bookmarked places.
+    pub(crate) fn index_roots(&self) -> Vec<PathBuf> {
+        let mut roots: Vec<PathBuf> = Vec::new();
+        let own = self.browser.library_root.iter().cloned();
+        for root in own.chain(self.browser.db.places().iter().cloned()) {
+            if !roots.contains(&root) {
+                roots.push(root);
+            }
+        }
+        roots
+    }
+
+    /// Lists All Locations: the index rows stream in at once (the index is kept between
+    /// sessions), and the followed locations are walked again behind them when they have not
+    /// been since they last changed; a walk that found a difference lists the index again.
+    fn show_all_locations(&mut self, generation: u64) {
+        self.set_rows(Vec::new());
+        let rescan = !self.browser.index_fresh;
+        let roots = self.index_roots();
+        let workers = self.browser.workers();
+        let epoch = if rescan {
+            workers.shared().next_epoch()
+        } else {
+            0
+        };
+        let job = IndexJob {
+            generation,
+            roots,
+            list: true,
+            rescan,
+            epoch,
+        };
+        if workers.index(job) {
+            self.browser.jobs += 1;
+        }
+    }
+
+    /// A walk of the followed locations ended.
+    fn index_scanned(
+        &mut self,
+        roots: &[PathBuf],
+        changed: bool,
+        offline: Vec<PathBuf>,
+        truncated: bool,
+    ) {
+        // A walk of locations that have changed since is no proof the index is up to date.
+        self.browser.index_fresh = roots == self.index_roots();
+        let newly: Vec<String> = offline
+            .iter()
+            .filter(|p| !self.browser.index_offline.contains(p))
+            .map(|p| p.display().to_string())
+            .collect();
+        if !newly.is_empty() {
+            self.report(format!(
+                "cannot reach {}: the files indexed there stay listed",
+                newly.join(", ")
+            ));
+        }
+        self.browser.index_offline = offline;
+        if truncated {
+            self.report("the browser index is full: some files are not listed".to_owned());
+        }
+        if changed && self.file_browser.location() == Some(&Place::AllLocations) {
+            self.show(Place::AllLocations);
+        }
+    }
+
+    /// Hides (or shows again) the devices among `paths` in the palette, and saves the choice.
+    fn hide_devices(&mut self, paths: &[PathBuf], hide: bool) {
+        let mut changed = false;
+        for path in paths {
+            if let Some(id) = device_type_of(path) {
+                changed |= self.browser.palette.set_hidden(id, hide);
+            }
+        }
+        if changed {
+            self.palette_changed();
+        }
+    }
+
+    /// Lists the hidden devices too (or not).
+    fn show_hidden_devices(&mut self, on: bool) {
+        if self.browser.show_hidden_devices != on {
+            self.browser.show_hidden_devices = on;
+            self.palette_changed();
+        }
+    }
+
+    /// The device palette changed: save it, tell the views, list the devices again.
+    fn palette_changed(&mut self) {
+        if let Some(path) = self.browser.palette_path.clone()
+            && !self.browser.palette_locked
+        {
+            match self.browser.palette.to_json() {
+                Ok(json) => self
+                    .browser
+                    .palette_saver
+                    .get_or_insert_with(|| LibrarySaver::spawn(path))
+                    .save(json),
+                Err(e) => self.report(format!("the device palette was not saved: {e}")),
+            }
+        }
+        self.sync_palette_views();
+        if let Some(place) = self.file_browser.location().cloned()
+            && matches!(
+                place,
+                Place::Library(LibrarySection::Devices)
+                    | Place::Favorites
+                    | Place::Tag(_)
+                    | Place::List(_)
+            )
+        {
+            self.show(place);
+        }
+    }
+
+    /// Hands the hidden devices to the file browser (to mark them) and to the rack's browser.
+    pub(crate) fn sync_palette_views(&mut self) {
+        let hidden: std::collections::BTreeSet<String> = self.browser.palette.hidden().clone();
+        let show = self.browser.show_hidden_devices;
+        self.file_browser.set_hidden_devices(
+            hidden
+                .iter()
+                .map(|id| atomik_library::device_uri(id))
+                .collect(),
+            show,
+        );
+        self.view.set_palette_hidden(hidden, show);
+    }
+
+    /// A copy of the browser index as the workers hold it (tests).
+    #[cfg(test)]
+    pub(crate) fn index_snapshot(&self) -> Option<atomik_library::BrowserIndex> {
+        let shared = self.browser.workers.as_ref()?.shared();
+        shared.lock().map(|index| index.clone())
+    }
+
+    /// The devices hidden from the palette.
+    pub fn hidden_devices(&self) -> &std::collections::BTreeSet<String> {
+        self.browser.palette.hidden()
     }
 
     /// Lists a favourites or tag place: the files from a stat job, the device rows from the
@@ -982,6 +1199,12 @@ impl<S: EngineSink> AppCore<S> {
                     self.stop_preview();
                 }
             }
+            BrowseMsg::IndexScanned {
+                roots,
+                changed,
+                offline,
+                truncated,
+            } => self.index_scanned(&roots, changed, offline, truncated),
             BrowseMsg::Done => self.browser.jobs = self.browser.jobs.saturating_sub(1),
         }
     }
@@ -1004,6 +1227,9 @@ impl<S: EngineSink> AppCore<S> {
 
     fn set_rows(&mut self, rows: Vec<FileRow>) {
         let mut rows = self.decorated(rows);
+        let palette = &self.browser.palette;
+        let show_hidden = self.browser.show_hidden_devices;
+        rows.retain(|r| device_type_of(&r.path).is_none_or(|id| palette.offered(id, show_hidden)));
         // A patch browser aimed at a plugin lists the plugin's own presets first.
         let presets = self.plugin_preset_rows();
         rows.splice(0..0, presets);

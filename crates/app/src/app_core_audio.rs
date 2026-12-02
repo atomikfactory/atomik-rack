@@ -691,6 +691,11 @@ impl<S: EngineSink> AppCore<S> {
                     job,
                     result,
                 } if generation == current => self.apply_frozen(job, *result),
+                Msg::Bounced {
+                    generation,
+                    job,
+                    result,
+                } if generation == current => self.apply_bounced(job, *result),
                 Msg::Exported {
                     generation,
                     job,
@@ -806,6 +811,7 @@ impl<S: EngineSink> AppCore<S> {
                 | Msg::Sliced { .. }
                 | Msg::Warped { .. }
                 | Msg::Frozen { .. }
+                | Msg::Bounced { .. }
                 | Msg::Exported { .. }
                 | Msg::Masked { .. }
                 | Msg::Checked { .. }

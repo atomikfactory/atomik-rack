@@ -12,9 +12,9 @@ pub struct CallbackAdapter {
     inputs: usize,
     outputs: usize,
     max_frames: usize,
-    /// `min(inputs, 32)` planes of `max_frames` samples, contiguous.
+    /// `min(inputs, 64)` planes of `max_frames` samples, contiguous.
     in_planar: Vec<f32>,
-    /// `min(outputs, 32)` planes of `max_frames` samples, contiguous.
+    /// `min(outputs, 64)` planes of `max_frames` samples, contiguous.
     out_planar: Vec<f32>,
 }
 
@@ -122,7 +122,7 @@ impl CallbackAdapter {
             }
             engine.render(&ins[..ins_n], &mut outs[..outs_n]);
         }
-        // Re-interleave; host channels beyond the engine's 32 are zero-filled.
+        // Re-interleave; host channels beyond the engine's 64 are zero-filled.
         let frame_out = output[start * self.outputs..(start + n) * self.outputs]
             .chunks_exact_mut(self.outputs.max(1));
         for (f, frame) in frame_out.enumerate() {

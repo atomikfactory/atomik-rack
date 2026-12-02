@@ -1497,3 +1497,102 @@ fn arming_a_take_on_a_nearly_full_volume_warns_once_and_a_normal_one_does_not() 
     unknown.transport_action(TransportAction::ToggleRecord);
     assert!(unknown.last_rejection().is_none());
 }
+
+/// Records one second on a track whose record stretch is `stretch` and returns the clip.
+fn record_with_stretch(stretch: f32) -> atomik_model::Clip {
+    let mut core = core_with(2);
+    let key = add_audio_track(&mut core, "Guitar");
+    core.apply_command(Command::SetParam {
+        key: key.clone(),
+        param: "rec_stretch".into(),
+        value: stretch,
+        merge: None,
+    })
+    .unwrap();
+    arm(&mut core, &key, true);
+    core.transport_action(TransportAction::ToggleRecord);
+    pump(&mut core, 4_800, 480);
+    pump(&mut core, 48_000, 480);
+    core.transport_action(TransportAction::Stop);
+    pump(&mut core, 4_800, 480);
+    core.wait_background();
+    let list = clips(&core, &key);
+    assert_eq!(list.len(), 1);
+    list.into_iter().next().unwrap()
+}
+
+fn warp_of(c: &atomik_model::Clip) -> atomik_model::WarpSettings {
+    match &c.content {
+        ClipContent::Audio(a) => a.warp.clone(),
+        other => panic!("not an audio clip: {other:?}"),
+    }
+}
+
+#[test]
+fn a_track_without_a_record_stretch_records_clips_as_before() {
+    let warp = warp_of(&record_with_stretch(0.0));
+    assert_eq!(warp, atomik_model::WarpSettings::default());
+    assert!(!warp.enabled);
+}
+
+#[test]
+fn a_record_stretch_gives_the_new_clip_warp_at_the_tempo_it_was_recorded_at() {
+    for (value, mode) in [
+        (1.0, atomik_model::WarpMode::Beats),
+        (2.0, atomik_model::WarpMode::Tonal),
+        (3.0, atomik_model::WarpMode::Repitch),
+    ] {
+        let warp = warp_of(&record_with_stretch(value));
+        assert!(warp.enabled, "{mode:?}");
+        assert_eq!(warp.mode, mode);
+        // The empty project plays at the default tempo.
+        assert_eq!(warp.source_bpm, 120.0, "{mode:?}");
+        assert!(warp.markers.is_empty() && warp.transpose_cents == 0);
+    }
+}
+
+#[test]
+fn the_recording_meter_window_lists_the_armed_tracks_and_agrees_with_their_headers() {
+    use atomik_ui::{MeterSource, UiEvent};
+    let mut core = core_with(2);
+    let guitar = add_audio_track(&mut core, "Guitar");
+    let vocal = add_audio_track(&mut core, "Vocal");
+    let mut now = 0.0;
+    let mut feed = |core: &mut AppCore<OfflineSink>| {
+        pump(core, 480, 480);
+        now += 0.01;
+        core.feed_rec_input(now);
+    };
+    feed(&mut core);
+    assert!(
+        core.recording_meter().rows().is_empty(),
+        "no armed track, no row"
+    );
+    arm(&mut core, &guitar, true);
+    feed(&mut core);
+    feed(&mut core);
+    let rows = core.recording_meter().rows();
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0].device, guitar);
+    // The scripted input is far above full scale: the lamp is lit here and in the header.
+    assert!(rows[0].latched);
+    assert!(core.arrangement().track_meter(&guitar).unwrap().latched);
+    assert!(
+        core.arrangement().track_meter(&vocal).is_none()
+            || core.arrangement().track_meter(&vocal).unwrap().source == MeterSource::Playback
+    );
+    // A click on the row clears its lamp and the one in the header; the next frame lights both
+    // again while the signal is still too hot, so look at the clear itself.
+    let p = core.recording_meter().lamp_center(0).unwrap();
+    core.recording_meter_mut().handle(&UiEvent::PointerDown {
+        pos: p,
+        button: atomik_ui::PointerButton::Primary,
+        modifiers: atomik_ui::Modifiers::NONE,
+        clicks: 1,
+    });
+    assert!(!core.recording_meter().rows()[0].latched);
+    // Disarming drops the row.
+    arm(&mut core, &guitar, false);
+    feed(&mut core);
+    assert!(core.recording_meter().rows().is_empty());
+}

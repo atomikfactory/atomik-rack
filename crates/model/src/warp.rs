@@ -73,6 +73,31 @@ impl WarpMode {
     }
 }
 
+/// The stretch type a value of the audio track's record stretch param names (0 and anything
+/// out of range: none, the clip is left as recorded; 1 Beats, 2 Tonal, 3 Repitch).
+pub fn rec_stretch_mode(value: f32) -> Option<WarpMode> {
+    if !value.is_finite() {
+        return None;
+    }
+    match value.round() as i32 {
+        1 => Some(WarpMode::Beats),
+        2 => Some(WarpMode::Tonal),
+        3 => Some(WarpMode::Repitch),
+        _ => None,
+    }
+}
+
+/// The warp settings of a clip just recorded at `bpm` with stretch type `mode`: warp on, so the
+/// clip follows the song tempo from the tempo it was recorded at.
+pub fn recorded_warp(mode: WarpMode, bpm: f64) -> WarpSettings {
+    WarpSettings {
+        enabled: true,
+        mode,
+        source_bpm: bpm.clamp(WARP_BPM_MIN, WARP_BPM_MAX),
+        ..WarpSettings::default()
+    }
+}
+
 /// A warp marker: this source frame plays at this tick.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct WarpMarker {

@@ -13,26 +13,22 @@ use std::sync::{Mutex, OnceLock};
 /// Type id used for the interface panel.
 pub const INTERFACE_TYPE_ID: &str = "atomik.audio-interface";
 /// Most inputs and most outputs shown (each).
-pub const MAX_OUTPUTS: usize = 32;
+pub const MAX_OUTPUTS: usize = 64;
 
 macro_rules! numbered {
     ($prefix:literal; $($n:literal)*) => { [$(concat!($prefix, $n)),*] };
 }
 
-const OUT_KEYS: [&str; MAX_OUTPUTS] = numbered!("out_"; 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17
-    18 19 20 21 22 23 24 25 26 27 28 29 30 31 32);
-const OUT_NAMES: [&str; MAX_OUTPUTS] = numbered!("Output "; 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16
-    17 18 19 20 21 22 23 24 25 26 27 28 29 30 31 32);
-const IN_KEYS: [&str; MAX_OUTPUTS] = numbered!("in_"; 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17
-    18 19 20 21 22 23 24 25 26 27 28 29 30 31 32);
-const IN_NAMES: [&str; MAX_OUTPUTS] = numbered!("Input "; 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16
-    17 18 19 20 21 22 23 24 25 26 27 28 29 30 31 32);
+const OUT_KEYS: [&str; MAX_OUTPUTS] = numbered!("out_"; 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30 31 32 33 34 35 36 37 38 39 40 41 42 43 44 45 46 47 48 49 50 51 52 53 54 55 56 57 58 59 60 61 62 63 64);
+const OUT_NAMES: [&str; MAX_OUTPUTS] = numbered!("Output "; 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30 31 32 33 34 35 36 37 38 39 40 41 42 43 44 45 46 47 48 49 50 51 52 53 54 55 56 57 58 59 60 61 62 63 64);
+const IN_KEYS: [&str; MAX_OUTPUTS] = numbered!("in_"; 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30 31 32 33 34 35 36 37 38 39 40 41 42 43 44 45 46 47 48 49 50 51 52 53 54 55 56 57 58 59 60 61 62 63 64);
+const IN_NAMES: [&str; MAX_OUTPUTS] = numbered!("Input "; 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30 31 32 33 34 35 36 37 38 39 40 41 42 43 44 45 46 47 48 49 50 51 52 53 54 55 56 57 58 59 60 61 62 63 64);
 
 type Cache = Mutex<BTreeMap<(usize, usize), &'static [SocketDescriptor]>>;
 
 /// The interface socket table for `inputs` host inputs then `outputs` host outputs (each
 /// capped at [`MAX_OUTPUTS`]), built once per combination and kept for the process lifetime
-/// (at most 33 x 33 small tables; in practice one).
+/// (at most 65 x 65 small tables; in practice one).
 fn sockets(inputs: usize, outputs: usize) -> &'static [SocketDescriptor] {
     static CACHE: OnceLock<Cache> = OnceLock::new();
     let mut cache = CACHE

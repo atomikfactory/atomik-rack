@@ -3244,6 +3244,7 @@ and dropping files create it with its track and its input cables. Source:
 | `tuner_mute` | 0 or 1 | 1 | toggle | Linear | yes |
 | `tuner_ref` | 415..466 Hz | 440 | Hz | Linear | yes |
 | `rec_source` | 0..2000 | 0 | none | Linear | yes |
+| `rec_stretch` | 0 off, 1 beats, 2 tonal, 3 repitch | 0 | choice | Linear | yes |
 
 `internal.monitor_live` is set by the app (1 while the track is armed). The UI hides it and it is
 neither saved nor undoable, like `internal.solo_silence`.
@@ -3264,6 +3265,12 @@ strip (1..=999 a channel in console order, 1001..=1999 a bus, 2000 the master; t
 input menu sets it). The device ignores it: the app reads it when a take starts, and the engine's
 record tap copies the strip's output at the end of every batch. A track cannot record a strip it
 feeds. Additive and stored like the other settings; a project written before it records the inputs.
+
+`rec_stretch` is the stretch type new recordings on the track get: 0 leaves the clip as recorded, 1 to 3
+turn warp on for it with the Beats, Tonal or Repitch engine at the tempo the take was recorded at, so
+the clip follows later tempo changes. The device ignores it: the app reads it when a take is placed
+(the track's Record Stretch command, or its header menu, sets it). Additive and stored like the other
+settings; a project written before it records clips as before.
 
 ### Behaviour (as built)
 
@@ -4527,8 +4534,10 @@ outputs of the two rows (-1 to 1 bipolar, 0 to 1 unipolar, times the amount).
   `transpose`, `follow`, `velocity.scale`, `gate.scale`, the same CV outputs. For a chain of one
   pattern with an even length the note row is the step sequencer's, event for event.
 - **Patterns.** Up to 32 (four banks of eight), curves included; a step sequencer keeps its 8.
-  The rack panel and the grid editor show the first eight; the others are reached with the
-  `pattern` param, the pattern commands and the project file.
+  The rack panel shows eight slots at a time and has four bank buttons (A to D) in the name line:
+  a click on a bank shows its eight patterns and selects the same slot in it (or its last pattern
+  when the bank is short), ADD and DUP go on up to 32, and the grid editor's slot row follows the
+  bank of the edited pattern.
 - **Chain.** `chain` patterns play in order from `pattern`, wrapping at the pattern count (3
   patterns, `pattern` 3, `chain` 3: 3, 1, 2), each in its own resolution and swing, then the chain
   repeats. The position is a pure function of the tick: the chain repeats every *P* ticks (the sum

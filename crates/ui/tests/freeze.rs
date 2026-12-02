@@ -125,8 +125,23 @@ fn the_freeze_commands_are_registered_with_menu_items() {
         "sequencer.bounce_in_place",
         "sequencer.bounce_in_place_mute",
         "sequencer.bounce_clip_dry",
+        "sequencer.bounce_clip_to_sampler",
+        "sequencer.bounce_clip_to_file",
         "sequencer.bounce_range",
         "sequencer.refreeze_track",
+    ] {
+        assert!(r.validate(id, None), "{id}");
+        assert!(r.get(id).unwrap().menu, "{id} has a menu item");
+    }
+}
+
+#[test]
+fn the_bounce_channels_commands_are_registered_with_menu_items() {
+    let r = atomik_ui::keymap::Registry::bundled();
+    for id in [
+        "mixer.bounce_channels",
+        "mixer.bounce_channels_pre_fader",
+        "mixer.bounce_channels_dry",
     ] {
         assert!(r.validate(id, None), "{id}");
         assert!(r.get(id).unwrap().menu, "{id} has a menu item");

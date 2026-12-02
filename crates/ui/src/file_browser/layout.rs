@@ -431,6 +431,7 @@ pub(super) fn pane_facts(row: &FileRow, tempo: Option<f64>) -> String {
                     AudioFormat::Flac => "FLAC",
                     AudioFormat::Mp3 => "MP3",
                     AudioFormat::Ogg => "OGG",
+                    AudioFormat::M4a => "M4A",
                 }
                 .to_string(),
             );

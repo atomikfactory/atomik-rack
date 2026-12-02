@@ -49,7 +49,8 @@
 use crate::channel::finite;
 use atomik_core::{
     BATCH, ParamDescriptor, ParamId, REC_CLIP_SAFE_PARAM, REC_GAIN_MAX_DB, REC_GAIN_MIN_DB,
-    REC_GAIN_PARAM, REC_SOURCE_MAX, REC_SOURCE_PARAM, Taper, Unit,
+    REC_GAIN_PARAM, REC_SOURCE_MAX, REC_SOURCE_PARAM, REC_STRETCH_MODES, REC_STRETCH_PARAM, Taper,
+    Unit,
 };
 use atomik_device_sdk::{
     Device, DeviceDescriptor, DeviceFactory, DeviceKind, Direction, PrepareInfo, ProcessContext,
@@ -72,6 +73,7 @@ const P_TUNER_MUTE: u32 = 5;
 const P_TUNER_REF: u32 = 6;
 const P_REC_SOURCE: u32 = 7;
 const P_LATENCY: u32 = 8;
+const P_REC_STRETCH: u32 = 9;
 
 /// The most latency a player can be told (frames): well past what compensation accepts.
 pub const LATENCY_MAX: f32 = 2_000_000.0;
@@ -96,7 +98,7 @@ const fn socket(
     }
 }
 
-static PARAMS: [ParamDescriptor; 9] = [
+static PARAMS: [ParamDescriptor; 10] = [
     ParamDescriptor {
         id: ParamId(P_MONITOR),
         key: "monitor",
@@ -196,6 +198,18 @@ static PARAMS: [ParamDescriptor; 9] = [
         default: 0.0,
         taper: Taper::Linear,
         unit: Unit::None,
+        discrete: true,
+    },
+    // Read by the app (the stretch type a new recording gets); the device itself ignores it.
+    ParamDescriptor {
+        id: ParamId(P_REC_STRETCH),
+        key: REC_STRETCH_PARAM,
+        name: "Record stretch",
+        min: 0.0,
+        max: 3.0,
+        default: 0.0,
+        taper: Taper::Linear,
+        unit: Unit::Choice(REC_STRETCH_MODES),
         discrete: true,
     },
 ];
@@ -398,6 +412,7 @@ mod tests {
                 "tuner_ref",
                 "rec_source",
                 "internal.latency",
+                "rec_stretch",
             ],
             &["in_l", "in_r", "out_l", "out_r"],
         );

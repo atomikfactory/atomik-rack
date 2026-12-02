@@ -610,6 +610,47 @@ fn the_override_lamp_shows_only_while_a_lane_is_held_and_a_click_clears_it() {
 }
 
 #[test]
+fn the_jobs_lamp_lights_while_jobs_run_and_its_tooltip_lists_them() {
+    let (doc, reg) = (song_doc(), registry());
+    let mut v = transport_bar(&doc, &reg);
+    let p = v.jobs_center();
+    let paint = |v: &mut atomik_ui::TransportBar| {
+        let mut dl = DisplayList::new();
+        v.paint(&mut dl, &doc, &reg);
+        dl.to_json()
+    };
+    v.set_jobs(&[]);
+    let idle = paint(&mut v);
+    assert!(!v.needs_repaint());
+    assert_eq!(v.help_at(p).unwrap().text, "Nothing runs in the background");
+    v.set_jobs(&["Freeze and bounce renders", "Plugin scan"]);
+    assert!(v.needs_repaint());
+    let busy = paint(&mut v);
+    assert_ne!(idle, busy, "the lamp is lit");
+    assert_eq!(
+        v.help_at(p).unwrap().text,
+        "Running in the background: Freeze and bounce renders, Plugin scan"
+    );
+    // The same list again changes nothing.
+    v.set_jobs(&["Freeze and bounce renders", "Plugin scan"]);
+    assert!(!v.needs_repaint());
+    // A double-click on the lamp does not start the tempo entry, and emits nothing.
+    let a = run(
+        |e| v.handle(e, &doc, &reg),
+        &[down_mods(p, Modifiers::NONE, 2), up(p)],
+    );
+    assert!(a.is_empty() && !v.is_editing_tempo());
+    // The French tooltip names the jobs in French.
+    let fr = atomik_ui::i18n::with_language(atomik_ui::Lang::French, || {
+        v.help_at(p).unwrap().text.to_string()
+    });
+    assert_eq!(
+        fr,
+        "En arrière-plan : Rendus de gel et de bounce, Recherche de plugins"
+    );
+}
+
+#[test]
 fn ctrl_a_then_typing_replaces_the_tempo_text_and_ctrl_z_undoes_it() {
     let (doc, reg) = (song_doc(), registry());
     let mut v = transport_bar(&doc, &reg);

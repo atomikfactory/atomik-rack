@@ -256,6 +256,7 @@ fn controls(v: &ArrangementView, device: &str) -> Vec<(TrackButton, Point)> {
         TrackButton::Arm,
         TrackButton::Input,
         TrackButton::Monitor,
+        TrackButton::Tuner,
     ]
     .into_iter()
     .filter_map(|b| v.track_button_center(&key(device), b).map(|p| (b, p)))

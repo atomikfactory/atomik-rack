@@ -132,6 +132,15 @@ pub enum FreezeThrough {
     SelectedDevice,
 }
 
+/// Where **Bounce Clip to ...** puts the render.
+#[derive(Debug, Clone, PartialEq)]
+enum ClipDest {
+    /// A sample of a sampler: the one given, or a new one.
+    Sampler(Option<DeviceKey>),
+    /// A WAV file.
+    File(std::path::PathBuf),
+}
+
 /// What a render stands for.
 #[derive(Debug, Clone, PartialEq)]
 enum Kind {
@@ -167,6 +176,11 @@ enum Kind {
     /// Print an impact: the render (the first hit of a section, dry) saturated, with a reverb of
     /// `decay` seconds, on a new track that starts at the boundary `at` (see [`transition`]).
     Impact { decay: f32, at: i64 },
+    /// **Bounce Clip to Sampler**: the render becomes a sample of a sampler, the existing one
+    /// (`Some`) or a new one.
+    ClipSample { sampler: Option<DeviceKey> },
+    /// **Bounce Clip to WAV File**: the render is written to a file on disk (by the worker).
+    ClipFile { path: std::path::PathBuf },
 }
 
 /// A render waiting for its turn.
@@ -212,6 +226,8 @@ pub(super) struct FreezeState {
     fold: Option<u64>,
     /// A tempo drag is going on: the renders wait for its end.
     dragging: bool,
+    /// The bounce of mixer channels that runs (see the module docs of [`channels`]).
+    channels: Option<channels::ChannelsRun>,
 }
 
 impl Default for FreezeState {
@@ -225,6 +241,7 @@ impl Default for FreezeState {
             auto: BTreeSet::new(),
             fold: None,
             dragging: false,
+            channels: None,
         }
     }
 }
@@ -234,6 +251,9 @@ impl FreezeState {
     pub(super) fn reset(&mut self) {
         if let Some(r) = self.running.take() {
             r.cancel.store(true, Ordering::Relaxed);
+        }
+        if let Some(c) = self.channels.take() {
+            c.cancel.store(true, Ordering::Relaxed);
         }
         self.queue.clear();
         self.auto.clear();
@@ -297,7 +317,9 @@ impl<S: EngineSink> AppCore<S> {
 
     /// True while a render runs or waits.
     pub fn freeze_busy(&self) -> bool {
-        self.audio.freeze.running.is_some() || !self.audio.freeze.queue.is_empty()
+        self.audio.freeze.running.is_some()
+            || !self.audio.freeze.queue.is_empty()
+            || self.audio.freeze.channels.is_some()
     }
 
     // ------------------------------------------------------------------ live engine swap
@@ -386,6 +408,9 @@ impl<S: EngineSink> AppCore<S> {
 
     /// The status-bar text of a running render: "Freezing Lead 37%" (and how many wait).
     pub fn freeze_progress(&self) -> Option<String> {
+        if let Some(text) = self.channels_progress() {
+            return Some(text);
+        }
         let running = self.audio.freeze.running.as_ref()?;
         let fraction = f32::from_bits(running.progress.load(Ordering::Relaxed));
         let percent = (fraction.clamp(0.0, 1.0) * 100.0).round() as u32;
@@ -398,6 +423,8 @@ impl<S: EngineSink> AppCore<S> {
             Kind::ReverseReverb { .. } => "Printing a reverse reverb of",
             Kind::Riser { .. } => "Printing a riser from",
             Kind::Impact { .. } => "Printing an impact from",
+            Kind::ClipSample { .. } => "Rendering a sample from",
+            Kind::ClipFile { .. } => "Saving a file from",
         };
         let waiting = self.audio.freeze.queue.len();
         let more = if waiting > 0 {
@@ -461,6 +488,7 @@ impl<S: EngineSink> AppCore<S> {
                 .iter()
                 .any(|d| doc.song.track(d).is_some_and(|t| t.frozen.is_some())),
             can_bounce: !busy && bounceable,
+            can_bounce_channels: self.can_bounce_channels(),
             can_bounce_range: !busy && !ranges.is_empty(),
             can_refreeze: !busy
                 && tracks
@@ -533,17 +561,54 @@ impl<S: EngineSink> AppCore<S> {
     /// Renders the selected clips of each track through the track's chain into a new audio track
     /// (see the module docs); with `mute_originals` the clips are muted in the same step.
     pub fn bounce_in_place(&mut self, mute_originals: bool) {
-        self.bounce_selected(mute_originals, false);
+        self.bounce_selected(mute_originals, false, None);
     }
 
     /// Renders the selected clips of each track as the instrument plays them, before its insert
     /// effects and its channel strip, into a new audio track (**Bounce Clips to New Track
     /// (Dry)**): the clip's own sound, to be treated again or kept as audio. The originals stay.
     pub fn bounce_clips_dry(&mut self) {
-        self.bounce_selected(false, true);
+        self.bounce_selected(false, true, None);
     }
 
-    fn bounce_selected(&mut self, mute_originals: bool, dry: bool) {
+    /// Renders the selected clips of the first selected track through the track's chain into a
+    /// sample (**Bounce Clip to Sampler**): the selected sampler of the rack takes it as a new
+    /// zone, and when none is selected a new sampler is added with the sample on its keyboard.
+    /// One undo step.
+    pub fn bounce_clips_to_sampler(&mut self) {
+        let doc = self.doc();
+        let sampler = self
+            .view
+            .selected()
+            .filter(|k| {
+                doc.resolve(k)
+                    .is_some_and(|d| d.type_id == super::instrument::SAMPLER)
+            })
+            .cloned();
+        self.bounce_selected(false, false, Some(ClipDest::Sampler(sampler)));
+    }
+
+    /// Renders the selected clips of the first selected track through the track's chain into a
+    /// 32-bit float WAV file at `path` (**Bounce Clip to WAV File**), written on the render's
+    /// worker.
+    pub fn bounce_clips_to_file(&mut self, path: &std::path::Path) {
+        self.bounce_selected(false, false, Some(ClipDest::File(path.to_path_buf())));
+    }
+
+    /// The file name (without extension) the Bounce Clip to WAV File dialog offers: the name of
+    /// the first selected clip's track.
+    pub fn bounce_clip_file_name(&self) -> String {
+        self.arrangement
+            .selected_clips()
+            .first()
+            .and_then(|id| self.doc().song.clip(*id))
+            .map_or_else(
+                || "Bounce".to_owned(),
+                |(track, _, _)| atomik_model::safe_file_name(&self.track_name(&track.device)),
+            )
+    }
+
+    fn bounce_selected(&mut self, mute_originals: bool, dry: bool, dest: Option<ClipDest>) {
         let selected = self.arrangement.selected_clips();
         if selected.is_empty() {
             return self.reject("Select the clips to bounce".to_owned());
@@ -589,9 +654,12 @@ impl<S: EngineSink> AppCore<S> {
                 }
             };
             let id = self.next_freeze_job();
-            jobs.push(Job {
-                id,
-                kind: Kind::Bounce {
+            let kind = match &dest {
+                Some(ClipDest::Sampler(sampler)) => Kind::ClipSample {
+                    sampler: sampler.clone(),
+                },
+                Some(ClipDest::File(path)) => Kind::ClipFile { path: path.clone() },
+                None => Kind::Bounce {
                     mute: if mute_originals {
                         ids.clone()
                     } else {
@@ -599,6 +667,10 @@ impl<S: EngineSink> AppCore<S> {
                     },
                     dry,
                 },
+            };
+            jobs.push(Job {
+                id,
+                kind,
                 request: FreezeRequest {
                     device,
                     effects: if dry { 0 } else { chain.effects.len() },
@@ -609,6 +681,10 @@ impl<S: EngineSink> AppCore<S> {
                 },
                 name,
             });
+            // A sample or a file is one render: the first track's.
+            if dest.is_some() {
+                break;
+            }
         }
         if jobs.is_empty() {
             return self.reject(skipped.join(" \u{b7} "));
@@ -914,9 +990,15 @@ impl<S: EngineSink> AppCore<S> {
     /// Stops the running render and drops the ones that wait.
     pub fn cancel_freeze(&mut self) {
         let waiting = std::mem::take(&mut self.audio.freeze.queue);
+        let channels = self.audio.freeze.channels.as_ref();
+        if let Some(c) = channels {
+            c.cancel.store(true, Ordering::Relaxed);
+        }
         match &self.audio.freeze.running {
             Some(r) => r.cancel.store(true, Ordering::Relaxed),
-            None if waiting.is_empty() => self.reject("Nothing is being frozen".to_owned()),
+            None if waiting.is_empty() && channels.is_none() => {
+                self.reject("Nothing is being frozen".to_owned());
+            }
             None => {}
         }
     }
@@ -1097,6 +1179,8 @@ impl<S: EngineSink> AppCore<S> {
                 Kind::ReverseReverb { .. } => "reverse reverb",
                 Kind::Riser { .. } => "riser",
                 Kind::Impact { .. } => "impact",
+                Kind::ClipSample { .. } => "sample",
+                Kind::ClipFile { .. } => "file",
             };
             let post = match &job.kind {
                 Kind::Rumble { params, hits, .. } => Some(Post::Rumble {
@@ -1111,6 +1195,7 @@ impl<S: EngineSink> AppCore<S> {
                     anchor: *anchor,
                 }),
                 Kind::Impact { decay, .. } => Some(Post::Impact { decay: *decay }),
+                Kind::ClipFile { path } => Some(Post::File { path: path.clone() }),
                 _ => None,
             };
             let work = Work {
@@ -1147,6 +1232,68 @@ impl<S: EngineSink> AppCore<S> {
                 }
                 Err(e) => self.reject(format!("cannot start the render: {e}")),
             }
+        }
+    }
+
+    /// **Bounce Clip to Sampler**, the render is stored and registered: it becomes a zone of
+    /// `sampler`, or of a new sampler added in the same undo step when there is none.
+    fn finish_clip_sample(
+        &mut self,
+        sampler: Option<DeviceKey>,
+        name: &str,
+        (asset, original_name, frames): (&str, String, u64),
+    ) {
+        let files = [(asset.to_owned(), original_name, frames)];
+        let is_sampler = |core: &Self, key: &DeviceKey| {
+            core.doc()
+                .resolve(key)
+                .is_some_and(|d| d.type_id == super::instrument::SAMPLER)
+        };
+        let existing = sampler.filter(|k| is_sampler(self, k));
+        let created = existing.is_none();
+        let target = match existing {
+            Some(key) => key,
+            None => {
+                let made =
+                    self.apply_command(Command::Workflow(WorkflowCommand::CreateInstrument {
+                        index: usize::MAX,
+                        source: atomik_model::CreateSource::Type(
+                            super::instrument::SAMPLER.to_owned(),
+                        ),
+                        key: None,
+                        options: atomik_model::CreateOptions::default(),
+                    }));
+                // The creation selects the instrument it made.
+                let key = made
+                    .ok()
+                    .and_then(|_| self.view.selected().cloned())
+                    .filter(|k| is_sampler(self, k));
+                match key {
+                    Some(key) => key,
+                    None => return self.reject("The new sampler could not be added".to_owned()),
+                }
+            }
+        };
+        let Some(zones) = self
+            .doc()
+            .resolve(&target)
+            .map(|d| super::drums::zones_after_import(d, &files, None, false).0)
+        else {
+            return;
+        };
+        self.join_next = created;
+        let applied = self.apply_command(Command::SetZones {
+            device: target.clone(),
+            zones,
+            merge: None,
+        });
+        self.join_next = false;
+        if applied.is_ok() {
+            let sampler = self.track_name(&target);
+            self.reject(format!(
+                "Bounced {name} to a sample of {sampler}{}",
+                if created { " (a new sampler)" } else { "" }
+            ));
         }
     }
 
@@ -1266,6 +1413,14 @@ impl<S: EngineSink> AppCore<S> {
         // The swap of an automatic render joins the tempo edit's undo step while that edit is
         // still the last one; each swap that does keeps the next one able to.
         let fold = auto && self.audio.freeze.fold == Some(self.document.revision());
+        if let Kind::ClipFile { path } = &job.kind {
+            // The worker wrote the file.
+            self.reject(format!("Saved {} to {}", job.name, path.display()));
+            for warning in done.warnings {
+                self.reject(warning);
+            }
+            return;
+        }
         let Some(info) = done.loaded.info.clone() else {
             return self.reject("the render has no file".to_owned());
         };
@@ -1472,6 +1627,14 @@ impl<S: EngineSink> AppCore<S> {
                     );
                 }
             }
+            Kind::ClipFile { .. } => {}
+            Kind::ClipSample { sampler } => {
+                self.finish_clip_sample(
+                    sampler,
+                    &job.name,
+                    (&audio.asset, info.original_name.clone(), info.frames),
+                );
+            }
             Kind::Bounce { mute, dry } => {
                 let applied = self.apply_command(Command::Song(SongCommand::AddRenderedTrack {
                     name: Some(format!(
@@ -1502,6 +1665,9 @@ impl<S: EngineSink> AppCore<S> {
         }
     }
 }
+
+#[path = "app_core_channels.rs"]
+mod channels;
 
 #[path = "app_core_rumble.rs"]
 mod rumble;

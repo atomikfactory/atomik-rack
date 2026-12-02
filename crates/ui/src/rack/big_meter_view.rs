@@ -2,7 +2,7 @@
 //! buttons. The state and the maths are in [`crate::big_meter`].
 
 use super::RackView;
-use crate::big_meter::{self, BigHit, BigMeter, WIDTH};
+use crate::big_meter::{self, BigHit, BigMeter, HoldMode, MeterMode, WIDTH};
 use crate::canvas::Canvas;
 use crate::event::PointerButton;
 use crate::interface::MAX_OUTPUTS;
@@ -23,6 +23,12 @@ impl RackView {
     /// Whether the Big Meter is switched on.
     pub fn big_meter_visible(&self) -> bool {
         self.big.visible
+    }
+
+    /// Sets the Big Meter's ballistics, hold marker and VU reference (restoring what was saved).
+    pub fn set_big_meter_options(&mut self, mode: MeterMode, hold: HoldMode, vu_reference_db: f32) {
+        self.big.set_options(mode, hold, vu_reference_db);
+        self.repaint = true;
     }
 
     /// The Big Meter's state.

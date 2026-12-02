@@ -235,9 +235,9 @@ pub const REFERENCE_SELECT_ARGS: &[&str] = &[
     "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16",
 ];
 /// The values of `audio.input_channels`: the host inputs the project asks for.
-pub const INPUT_CHANNEL_ARGS: &[&str] = &["0", "1", "2", "4", "8", "16", "32"];
+pub const INPUT_CHANNEL_ARGS: &[&str] = &["0", "1", "2", "4", "8", "16", "32", "64"];
 /// The values of `audio.output_channels`: the host outputs the project asks for.
-pub const OUTPUT_CHANNEL_ARGS: &[&str] = &["1", "2", "4", "8", "16", "32"];
+pub const OUTPUT_CHANNEL_ARGS: &[&str] = &["1", "2", "4", "8", "16", "32", "64"];
 /// The values of `midi.map_command`: the commands a control can be mapped to.
 pub const MAP_COMMAND_ARGS: &[&str] = &[
     "undo",
@@ -448,6 +448,9 @@ pub const CLIP_COLOR_ARGS: &[&str] = &[
 pub const CONVERT_LOOP_ARGS: &[&str] = &["single", "separate"];
 /// The values of `sequencer.track_height`: the height presets.
 pub const TRACK_HEIGHT_ARGS: &[&str] = &["small", "medium", "large", "fit", "minimise"];
+/// The values of `sequencer.record_stretch`: the stretch type new recordings on the selected audio
+/// tracks get (the choices of the track's `rec_stretch` param).
+pub const REC_STRETCH_ARGS: &[&str] = atomik_core::REC_STRETCH_MODES;
 /// The values of `sequencer.fold_lanes`.
 pub const LANE_FOLD_ARGS: &[&str] = &["fold", "unfold"];
 /// The values of `sequencer.audio_fade_shape`.
@@ -1724,6 +1727,27 @@ const COMMANDS: &[CommandDef] = &[
     )
     .menu(),
     cmd(
+        "mixer.bounce_channels",
+        "Bounce Channels to Tracks",
+        G::Mixer,
+        C::Global,
+    )
+    .menu(),
+    cmd(
+        "mixer.bounce_channels_dry",
+        "Bounce Channels to Tracks (Dry)",
+        G::Mixer,
+        C::Global,
+    )
+    .menu(),
+    cmd(
+        "mixer.bounce_channels_pre_fader",
+        "Bounce Channels to Tracks (Before Fader)",
+        G::Mixer,
+        C::Global,
+    )
+    .menu(),
+    cmd(
         "mixer.bypass_all_inserts",
         "Bypass All Inserts",
         G::Mixer,
@@ -2656,6 +2680,22 @@ const COMMANDS: &[CommandDef] = &[
     .menu()
     .decline(),
     cmd(
+        "sequencer.bounce_clip_to_file",
+        "Bounce Clip to WAV File\u{2026}",
+        G::Sequencer,
+        C::Sequencer,
+    )
+    .menu()
+    .decline(),
+    cmd(
+        "sequencer.bounce_clip_to_sampler",
+        "Bounce Clip to Sampler",
+        G::Sequencer,
+        C::Sequencer,
+    )
+    .menu()
+    .decline(),
+    cmd(
         "sequencer.bounce_in_place",
         "Bounce in Place",
         G::Sequencer,
@@ -3184,6 +3224,14 @@ const COMMANDS: &[CommandDef] = &[
         C::Sequencer,
     )
     .menu()
+    .decline(),
+    cmd(
+        "sequencer.record_stretch",
+        "Record Stretch",
+        G::Sequencer,
+        C::Sequencer,
+    )
+    .arg(REC_STRETCH_ARGS)
     .decline(),
     cmd(
         "sequencer.refreeze_track",
@@ -3971,6 +4019,13 @@ const COMMANDS: &[CommandDef] = &[
     cmd(
         "view.toggle_rack_navigator",
         "Rack Navigator",
+        G::View,
+        C::Global,
+    )
+    .menu(),
+    cmd(
+        "view.toggle_recording_meter",
+        "Recording Meter",
         G::View,
         C::Global,
     )

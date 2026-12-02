@@ -20,11 +20,18 @@ fichiers. Chaque partie explique ses commandes dans le mode aide, qui renvoie ic
 
 - **La barre de transport.** Lecture, Arrêt, Enregistrer, Boucle et le métronome, le tempo et la mesure, les repères
   de la plage de boucle, le tempo au tap et Q Rec (il cale sur une grille les notes que vous enregistrez). La barre
-  garde ce qui tient dans sa largeur, le reste se trouve dans le menu à son extrémité droite.
+  garde ce qui tient dans sa largeur, le reste se trouve dans le menu à son extrémité droite. La petite lampe au coin
+  de l'afficheur du tempo s'allume quand quelque chose tourne en arrière-plan (un rendu, une analyse, une recherche,
+  une indexation ou un calcul de plugin) ; pointez-la pour voir quoi.
 - **L'arrangement.** Une ligne par piste, avec les boutons Mute, Solo et Armer, les voies d'automation dessous et les
   clips dans le temps. Les outils du coin (Sélection, Crayon, Gomme, Rasoir, Enceinte, Mute, Loupe et Main) changent
   ce que font un clic et un glissé, et la grille d'aimantation à côté d'eux règle l'endroit où se posent les clips et
-  les points.
+  les points. L'en-tête d'une piste audio a aussi un bouton TUNE, qui affiche l'accordeur de la piste comme le bouton
+  TUNER de son panneau de rack. Un double-clic sur un en-tête de piste (hors de son nom et de ses boutons) sélectionne
+  l'appareil de la piste et fait défiler le rack jusqu'à lui. Clic droit sur un en-tête puis Étirement à
+  l'enregistrement donne aux nouveaux enregistrements d'une piste audio un type d'étirement (Beats, Tonal ou
+  Rééchantillonnage) : le clip suit alors le tempo du morceau à partir du tempo où il a été enregistré. Désactivé, le
+  choix par défaut, laisse les enregistrements tels quels.
 - **Le piano roll.** S'ouvre sur un clip de notes. Il a les outils de sélection, crayon, gomme, rasoir et mute, une grille
   d'aimantation, la quantification, une gamme avec une tonique et un type sur lesquels les notes peuvent s'aimanter,
   des tampons d'accord, et les voies de contrôleurs sous la voie de vélocité.
@@ -99,7 +106,13 @@ fichiers. Chaque partie explique ses commandes dans le mode aide, qui renvoie ic
   fader), les emplacements d'insert, le choix de la sortie, des instantanés de tout le mixage et des groupes qui
   déplacent plusieurs faders ensemble.
 - **L'explorateur de fichiers.** Les emplacements à gauche, les fichiers à droite. Il trie par nom, durée ou taille,
-  écoute un aperçu de l'audio quand vous sélectionnez un fichier, et avance et recule comme un navigateur web.
+  écoute un aperçu de l'audio quand vous sélectionnez un fichier, et avance et recule comme un navigateur web. Tous les
+  emplacements liste d'un coup les fichiers du dossier de la bibliothèque et de chaque dossier en signet, d'après un
+  index tenu à jour en arrière-plan (un disque absent garde ses fichiers listés) : une seule recherche trouve un
+  fichier où qu'il soit. Espace sur une rangée `.mid` joue ses notes. Dans la section Appareils, le menu du clic droit
+  propose Masquer l'appareil et Afficher les appareils masqués pour garder la palette aux appareils que vous utilisez.
+  Réglages > Workflow > Placement au dépôt choisit si l'audio déposé commence à la position de dépôt, à la tête de
+  lecture ou au début du morceau.
 - **Le rack.** Chaque appareil a un nom, un bouton de repli et ses propres commandes. Survolez un bouton en mode aide
   pour lire sa plage et ce que fait son appareil.
 
@@ -342,6 +355,33 @@ et les fichiers de stems vont dans le dossier audio du projet comme n'importe qu
   donc que la bande de 200 Hz à 5 kHz, à un poids plus faible (la boîte de dialogue le dit). Tout le fichier du clip
   est séparé, pas seulement la partie que joue le clip. Un fichier mono donne des stems mono ; avec plus de deux canaux,
   les deux premiers sont utilisés. Un clip sur une piste gelée est refusé, ainsi que plusieurs clips à la fois.
+
+## Rendre des canaux et des clips {#bouncing-channels-and-clips}
+
+- **Rendre les canaux en pistes.** Sélectionnez des canaux ou des bus dans la table de mixage, puis Mixer > Rendre les
+  canaux. Chaque tranche sélectionnée est rendu sur tout le morceau (plus la queue tant que Geler avec la queue est
+  activé) dans un clip sur une **nouvelle piste audio** juste après la piste de la tranche, qui porte son nom (« Lead
+  (bounce) ») ; les originaux restent. Les trois entrées choisissent le signal : **Rendre les canaux en pistes** prend
+  la tranche telle qu'elle sonne (fader et panoramique appliqués), **(avant le fader)** prend tout ce que fait la tranche sauf
+  son fader et son panoramique (ses inserts, sa dynamique, son égaliseur, sa compression parallèle et sa largeur sont
+  pris en compte), et **(secs)** prend la source du canal avant la tranche. Un bus n'a que le premier signal. Le rendu
+  est celui de l'export des stems, sur un thread de travail avec la progression dans la barre d'état et Annuler le
+  gel pour l'arrêter : une tranche rendue est donc le même audio que son stem, au bit près, avec ou sans le bac à sable des
+  plugins. Une tranche muette est laissée de côté et nommé ; toutes les nouvelles pistes forment une seule étape d'annulation.
+  Une modification du tempo ou de la mesure pendant le rendu le jette.
+- **Rendre un clip en échantillon.** Piste > Rendre > **Rendre le clip dans un sampler** rend les clips sélectionnés
+  d'une piste à travers son instrument et ses inserts (comme Rendre sur place) en un échantillon : le sampler
+  sélectionné du rack le prend comme nouvelle zone, et sans sélection un nouveau sampler est ajouté avec l'échantillon
+  sur son clavier, en une seule étape d'annulation.
+- **Rendre un clip en fichier.** Piste > Rendre > **Rendre le clip en fichier WAV...** écrit le même rendu dans un
+  fichier WAV 32 bits flottant sur le disque (rien n'est ajouté au morceau).
+- **Le tempo dans les fichiers exportés.** Un fichier WAV issu de l'export du morceau, de la boucle ou des stems porte
+  le tempo au début de la plage, le nombre de temps quand la plage en fait un nombre entier, la mesure et la tonalité
+  dans le bloc `acid` ; un fichier AIFF les porte dans un bloc `basc` et une note comme `120 BPM`. Un sampler ou un
+  éditeur qui lit ces blocs propose le fichier à son tempo, et l'import du fichier dans Atomik Rack retrouve le tempo
+  (et cale la boucle sur le morceau). Les fichiers FLAC n'ont pas de tempo.
+- **Fichiers M4A.** Un fichier M4A (AAC ou Apple Lossless) s'importe comme tout autre fichier audio, depuis la boîte
+  d'import, un glisser-déposer ou le navigateur.
 
 ## Mode voix {#vocal-mode}
 
@@ -816,7 +856,7 @@ demi pour cent d'un rappel de 64 images pour cent appareils) et il ne change jam
 du temps audio qu'un appareil utilise : 100 % signifie que l'appareil seul prend autant de temps que l'audio qu'il
 produit.
 
-- **Sur les appareils.** Affichage > Afficher la charge CPU des appareils (désactivé au départ, non enregistré) place un
+- **Sur les appareils.** Affichage > Afficher la charge CPU des appareils (désactivé au départ, puis conservé pour le démarrage suivant) place un
   petit chiffre sur la plaque de nom de chaque appareil du rack, comme `3.2%` (une décimale sous 10 %, pourcentage
   entier au-dessus), moyenné sur une seconde environ. Un conteneur montre la somme des appareils qu'il renferme. Un
   chiffre au-dessus de 25 % prend la couleur d'avertissement du thème.
@@ -931,7 +971,15 @@ chacune de ces fenêtres, la même barre que dans la fenêtre principale : les m
   pour les titres de menu.
 - **Taille.** Une fenêtre avec la barre n'est jamais plus étroite que la barre. La taille et la place de la fenêtre sont
   enregistrées comme avant.
-- **Pas de barre.** Les petites fenêtres (Égaliseur à spectre, Clavier de piano, Vidéo) et le navigateur détaché n'ont
+- **Vumètre d'enregistrement.** Affichage > Vumètre d'enregistrement ouvre une petite fenêtre avec un grand vumètre
+  d'entrée pour chaque piste audio armée : une barre gauche et une barre droite (une seule pour une entrée mono), le
+  pic maintenu en dB et un voyant d'écrêtage qui reste allumé jusqu'à un clic sur la ligne. Il lit la même entrée,
+  après le gain d'entrée, que le vumètre de l'en-tête de la piste. Sans piste armée, il le dit. La place et la taille
+  de la fenêtre sont conservées.
+- **Conservé pour le démarrage suivant.** Affichage > Afficher la charge CPU des appareils, Affichage > Grand vumètre et les choix du grand
+  vumètre (VU, PPM ou PEAK, le repère de maintien et la référence VU) sont gardés dans l'état de l'interface : ils sont
+  comme vous les avez laissés.
+- **Pas de barre.** Les petites fenêtres (Égaliseur à spectre, Clavier de piano, Vidéo, Vumètre d'enregistrement) et le navigateur détaché n'ont
   pas de barre de menus. Sur macOS, la barre de menus est celle du système, en haut de l'écran, et les fenêtres n'en
   dessinent aucune.
 

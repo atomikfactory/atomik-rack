@@ -98,6 +98,8 @@ pub enum UiAction {
     Redo,
     /// The selected device changed (the selection is that one device).
     Select(DeviceKey),
+    /// A double-click on a track header: select the track's device and scroll the rack to it.
+    RevealInRack(DeviceKey),
     /// EDIT on an insert row of the console: the rack shows the strip with its insert area
     /// unfolded and the effect selected.
     EditInsert(DeviceKey),
@@ -1073,6 +1075,9 @@ pub enum TransportAction {
 pub enum Place {
     /// The contents of a folder (with sub-folders, or recursively when searching below it).
     Folder(PathBuf),
+    /// Every file of the browser index: the library folder and the bookmarked places, all at
+    /// once (the app keeps the index between sessions and walks the places in the background).
+    AllLocations,
     /// Every favourite file.
     Favorites,
     /// Every file with this tag.
@@ -1185,6 +1190,15 @@ pub enum BrowseAction {
     },
     /// Delete a favourite list (its files stay).
     DeleteList(String),
+    /// Hide these devices from the palette (`hide`), or show them again. Only device rows count.
+    HideDevices {
+        /// The device rows (virtual paths).
+        paths: Vec<PathBuf>,
+        /// True to hide, false to show again.
+        hide: bool,
+    },
+    /// List the hidden devices as well (or stop).
+    ShowHiddenDevices(bool),
     /// Show this file in the system file manager (Show in Folder).
     Reveal(PathBuf),
     /// Bookmark a folder under Places.

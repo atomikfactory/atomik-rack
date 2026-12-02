@@ -924,6 +924,47 @@ fn the_monitor_button_cycles_off_auto_on() {
     }
 }
 
+#[test]
+fn the_tuner_button_shows_and_hides_the_tracks_tuner_and_lights_with_it() {
+    use atomik_ui::TrackButton::Tuner;
+    let (doc, reg) = (audio_doc(), registry());
+    let mut v = audio_arrangement(&doc, &reg);
+    let track = key("audio-track");
+    let p = v.track_button_center(&track, Tuner).unwrap();
+    assert!(header_texts(&mut v, &doc).iter().any(|t| t == "TUNE"));
+    let set_tuner = |actions: &[UiAction]| {
+        actions
+            .iter()
+            .filter_map(|a| match a {
+                UiAction::SetTuner { device, on } => Some((device.clone(), *on)),
+                _ => None,
+            })
+            .collect::<Vec<_>>()
+    };
+    // A click asks the app to show it; the next click asks it to hide it again.
+    assert_eq!(
+        set_tuner(&click(&mut v, &doc, &reg, p)),
+        [(track.clone(), true)]
+    );
+    assert_eq!(
+        set_tuner(&click(&mut v, &doc, &reg, p)),
+        [(track.clone(), false)]
+    );
+    // The app tells which tuners show (the rack's own button can switch one too): the next click
+    // hides it.
+    v.set_tuner_tracks([&track]);
+    assert!(v.needs_repaint());
+    assert_eq!(
+        set_tuner(&click(&mut v, &doc, &reg, p)),
+        [(track.clone(), false)]
+    );
+    // A note track has no such button.
+    assert!(
+        v.track_button_center(&key("no-such-track"), Tuner)
+            .is_none()
+    );
+}
+
 // ---------------------------------------------------------------- menus, hover, cancel
 
 fn paint_json(v: &mut atomik_ui::ArrangementView, doc: &atomik_model::RackDoc) -> String {

@@ -1284,6 +1284,20 @@ AIFF or FLAC only).
   bounce in place through zero insert effects: the freeze render with `effects: 0` taps the
   instrument's own output (an audio clip's gain, fades and warp included), so neither the inserts,
   the fader, the pan nor the sends are in it.
+- **Bounce Channels to Tracks, and the clip bounces.** Mixer > Bounce Channels
+  (`mixer.bounce_channels`, `mixer.bounce_channels_pre_fader`, `mixer.bounce_channels_dry`) is the stems render
+  ([stems.rs](../crates/render/src/stems.rs)) with a [`channels_worker`](../crates/app/src/channels_worker.rs) that
+  stores each stem in the bundle and the app core ([app_core_channels.rs](../crates/app/src/app_core_channels.rs))
+  adding one `AddRenderedTrack` per strip in one undo step. `StemStrip::PreFader` taps the channel's
+  `parallel_out` (everything but the fader and pan); `Dry` is the dry tap above. A tempo or meter edit during the
+  render throws it away. Bounce Clip to Sampler and to WAV File are two more kinds of the freeze job
+  ([app_core_freeze.rs](../crates/app/src/app_core_freeze.rs)): the render of Bounce in Place becomes a zone of a
+  sampler (`SetZones`, in the same step as a new sampler's creation) or, through `Post::File` on the worker, a WAV
+  file written under `<name>.partial` and renamed.
+- **Tempo in exported files.** `ExportRender::tag` (a [`LoopTag`](../crates/audio-file/src/loop_tag.rs): tempo at the
+  first tick of the range, beats when whole, meter, key) is appended to a finished WAV file as an `acid` chunk and to
+  an AIFF file as `basc` plus an `ANNO` note, after the samples were written: the audio and its headers are the
+  bytes they were. `read_file_meta` reads the same chunks, which is how the import finds the tempo. FLAC carries none.
 - **No partial file.** The file is written under `<name>.partial` next to the target and renamed
   when complete, and the render checks the cancel flag once per 64-frame batch: a cancelled or
   failed export removes the temporary file and leaves an existing target untouched.
@@ -7481,6 +7495,16 @@ about unsaved changes (`ShellRequest::ConfirmSave`) is a message box with the bu
 platform (`save_answer` reads the result); on Windows rfd makes it a task dialog, which needs Common Controls 6, so
 the build scripts of the app and of the MCP server embed `windows/atomik.manifest` in every program they link.
 
+The Recording Meter (`Pane::RecordingMeter` in `WindowKind::RecordingMeter`, a floating window like the Video window
+that the main layout gives no room) shows the input of the armed audio tracks as large bars. `AppCore` owns its
+`RecordingMeterView`; `feed_track_meters` hands it the `TrackLevel`s that read an input once per frame, the ones the
+track headers already show, so the two agree, and a click on a row clears the same latch in the header
+(`ArrangementView::clear_meter_latch`). The view has no clock; it is told the time with each feed.
+
+`AppCore::background_jobs` (`app_core_jobs.rs`) reads the state of every background job (workers, queues, scans) once
+per frame and names the ones that run; the transport bar's jobs lamp lights and lists them. It starts and stops
+nothing.
+
 The rack and the console (the mixer) can leave the main window (View > Panels > Detach Rack, Detach Mixer, or
 `--detach rack,console`). A `Shell` is one song: one document, one view per pane and its undo history; the
 shell owns each open window's size and scale and says which windows should exist
@@ -8939,7 +8963,7 @@ schedule (see [TESTING.md](TESTING.md#fuzzing)).
   where an audio track's input cables start.
 - Its sockets `out_1..out_M` are Audio **inputs**: host output leaves the graph through them.
 - It is a pure source and a pure sink, so `in_k → … → out_j` is never a cycle.
-- At most 32 channels each way (`MAX_INTERFACE_CHANNELS`).
+- At most 64 channels each way (`MAX_INTERFACE_CHANNELS`).
 - Its descriptor is built once per channel combination and cached. This happens off the render path.
   See [crates/engine/src/interface.rs](../crates/engine/src/interface.rs); the UI and the model name
   the same sockets.

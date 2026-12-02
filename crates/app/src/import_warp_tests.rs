@@ -128,3 +128,54 @@ fn bars_follow_the_meter() {
     .unwrap();
     assert_eq!((w.source_bpm, w.length), (90.0, 2 * bar34));
 }
+
+/// A loop the program exports carries its tempo, and the program's own import reads it back and
+/// warps the clip to the song: two bars of 4/4 at 100 BPM, in a WAV and an AIFF file.
+#[test]
+fn a_loop_the_program_exports_comes_back_with_its_tempo() {
+    use crate::stream_source::StreamRule;
+    use atomik_audio_file::{AudioData, Bundle, ImportLimits, LoopTag};
+    use atomik_render::export::{
+        BitDepth, ExportContainer, ExportFormat, ExportRender, write_export,
+    };
+    let dir = std::env::temp_dir().join(format!("atomik-loop-tag-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let frames = bars_at(2, 100.0) as usize;
+    let tone: Vec<f32> = (0..frames).map(|i| (i as f32 * 0.05).sin() * 0.5).collect();
+    let audio = AudioData::new(RATE, vec![tone.clone(), tone]).unwrap();
+    let mut tag = LoopTag::new(100.0);
+    tag.beats = Some(8);
+    let render = ExportRender {
+        span_frames: frames as u64,
+        tail_frames: 0,
+        warnings: Vec::new(),
+        tag: Some(tag),
+        audio,
+    };
+    let mut bundle = Bundle::create(&dir.join("bundle")).unwrap();
+    for (container, name) in [
+        (ExportContainer::Wav, "loop.wav"),
+        (ExportContainer::Aiff, "loop.aif"),
+    ] {
+        let path = dir.join(name);
+        let format = ExportFormat {
+            container,
+            ..ExportFormat::new(BitDepth::Pcm24)
+        };
+        write_export(&path, &render, &format).unwrap();
+        let loaded = crate::audio_import::import_file(
+            &mut bundle,
+            &path,
+            (RATE, ImportLimits::default()),
+            &mut StreamRule::new(u64::MAX, None, 0),
+        )
+        .unwrap();
+        assert_eq!(loaded.meta.tempo_bpm, Some(100.0), "{name}");
+        assert_eq!(loaded.meta.beats, Some(8), "{name}");
+        // The song is at 120 BPM: the clip is the eight beats, warped from 100 to the song.
+        let w = decide(&loaded.meta, frames as u64, WarpImports::Loops).expect("warped");
+        assert_eq!((w.source_bpm, w.length), (100.0, 2 * BAR), "{name}");
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}

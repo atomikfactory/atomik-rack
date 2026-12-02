@@ -582,7 +582,7 @@ pub(super) fn plural(n: usize) -> &'static str {
 }
 
 /// Reads and converts the file at `path`.
-fn read_midi(path: &Path) -> Result<MidiSong, String> {
+pub(super) fn read_midi(path: &Path) -> Result<MidiSong, String> {
     let size = std::fs::metadata(path).map_err(|e| e.to_string())?.len();
     if size > MAX_MIDI_BYTES {
         return Err(format!(

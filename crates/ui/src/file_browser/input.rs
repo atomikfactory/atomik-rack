@@ -24,11 +24,12 @@ fn is_audio(row: &FileRow) -> bool {
     matches!(row.kind, FileKind::Audio(_))
 }
 
-/// Whether Space plays the row without loading it: a note clip, a patch or a container.
+/// Whether Space plays the row without loading it: a note clip, a MIDI file, a patch or a
+/// container.
 fn is_previewable_item(row: &FileRow) -> bool {
     matches!(
         row.kind,
-        FileKind::Clip | FileKind::Patch | FileKind::Container
+        FileKind::Clip | FileKind::Midi | FileKind::Patch | FileKind::Container
     )
 }
 
@@ -731,7 +732,24 @@ impl FileBrowserView {
                 )
             });
         }
-        if kind != FileKind::Device {
+        if kind == FileKind::Device {
+            items.push(MenuItem::separator());
+            let hidden = self.hidden_devices.contains(&path);
+            items.push(MenuItem {
+                enabled: have,
+                ..MenuItem::new(
+                    if hidden { "Show Device" } else { "Hide Device" },
+                    Act::HideDevices(!hidden),
+                )
+            });
+            items.push(MenuItem {
+                checked: Some(self.show_hidden_devices),
+                ..MenuItem::new(
+                    "Show Hidden Devices",
+                    Act::ShowHiddenDevices(!self.show_hidden_devices),
+                )
+            });
+        } else {
             items.push(MenuItem::separator());
             items.push(MenuItem::new("Show in Folder", Act::Reveal(path.clone())));
         }
@@ -861,6 +879,14 @@ impl FileBrowserView {
                 self.begin_entry(EntryKind::RenameList(l), &initial, Vec::new());
             }
             Some(Act::DeleteList(l)) => emit(out, BrowseAction::DeleteList(l)),
+            Some(Act::HideDevices(hide)) => emit(
+                out,
+                BrowseAction::HideDevices {
+                    paths: targets,
+                    hide,
+                },
+            ),
+            Some(Act::ShowHiddenDevices(on)) => emit(out, BrowseAction::ShowHiddenDevices(on)),
         }
     }
 

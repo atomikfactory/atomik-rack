@@ -74,6 +74,7 @@ pub fn window_label(kind: WindowKind) -> &'static str {
         WindowKind::Browser => "browser",
         WindowKind::PianoKeys => "piano-keys",
         WindowKind::Video => "video",
+        WindowKind::RecordingMeter => "recording-meter",
         WindowKind::Fretboard => "fretboard",
     }
 }

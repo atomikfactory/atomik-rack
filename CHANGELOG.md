@@ -9,6 +9,65 @@ may break APIs and the patch and project formats.
 ## [Unreleased]
 
 ### Added
+- **Recording Meter window.** View > Recording Meter opens a small window of its own with a large input meter for
+  every armed audio track: a left and a right bar, the held peak in dB and a clip lamp that stays lit until you click
+  the row. It reads the input after the input gain, the same as the meter in the track header, and a click clears both.
+  Its place and size are remembered, and `view.toggle_recording_meter` and the `--detach recording-meter` option
+  open it.
+- **Record Stretch.** Right-click an audio track header and choose Record Stretch (Off, Beats, Tonal or Repitch), or run
+  `sequencer.record_stretch`: the new recordings on the track then arrive with warp on at the tempo they were recorded
+  at, with that engine, so they follow later tempo changes. Off, the default, records clips as before. The choice is
+  the track's new `rec_stretch` setting (an undo step like the track's other settings); a project without it records as
+  before and the project format is unchanged.
+- **TUNE button in the audio track header.** The header of an audio track has a TUNE button that shows or hides the
+  track's tuner, the same switch as the TUNER button on the track's rack panel; it lights while the tuner shows. The
+  level meter of the header is a little shorter to make room.
+- **Double-click a track header to find its device.** A double-click on a track header, away from the name and the
+  buttons, selects the track's device and scrolls the rack to it.
+- **Background jobs lamp.** A small lamp in the corner of the tempo readout lights while something runs in the
+  background (loading, saving, backup, export, renders, plugin calculations, indexing, scans and analyses); its tooltip
+  lists what runs. There is no list of jobs to open yet, so a click does nothing.
+- **CV sequencer: all 32 patterns on the panel.** The CV sequencer panel has four bank buttons, A to D, at the right of
+  the name line: each shows eight of the 32 patterns on the slot buttons, a click on a bank selects the same slot in
+  it (or its last pattern when it is not full), and ADD and DUP go on up to 32. The slot row of the sequencer editor
+  follows the same bank. A step sequencer keeps its eight.
+- **64-channel audio interface.** The Audio I/O panel and the Input Channels and Output Channels menus go up to 64
+  channels each way (32 before). Past 32 the panel puts a direction on two lines of cells, the mixer lists 32 output
+  pairs and the engine, the patch files and the audio device adapter take 64. Existing projects are unchanged; a
+  project that uses more than 32 channels does not open in a build older than this one.
+- **Bounce Channels to Tracks.** Select channels or buses in the mixer and use Mixer > Bounce Channels: each one is
+  rendered over the whole song onto a new audio track right after its own track. Three choices pick the signal: the
+  strip as it sounds, everything the strip does except its fader and pan, or the channel's source before the strip.
+  The audio is the same, to the bit, as the strip's stem, with the plugin sandbox on or off; all the tracks are one
+  undo step.
+- **Bounce a clip to a sampler or to a file.** Track > Bounce > Bounce Clip to Sampler renders the selected clips of a
+  track into a sample of the selected sampler (or of a new one), and Bounce Clip to WAV File... writes the render to a
+  WAV file on disk.
+- **The tempo in exported WAV and AIFF files.** Exported songs, loops, selections and stems carry the tempo, the number
+  of beats, the meter and the key as loop information (an `acid` chunk in WAV, a `basc` chunk and a note in AIFF), so
+  other programs offer the file at its tempo, and importing it again finds the tempo.
+- **M4A import.** M4A files (AAC and Apple Lossless) can be imported, dropped and browsed like other audio files.
+- **All Locations in the browser.** The top of the browser's tree has a new place, All Locations, that lists the files
+  of your library folder and of every bookmarked folder at once, so one search (words, `#tag`, `kind:midi`, `fav`)
+  finds a file wherever it is. The files are remembered in an index (`browser-index.json` next to the library file)
+  that a background thread keeps up to date: it looks at each folder again when you open the place or press Refresh,
+  reads only the files that are new or whose size or time changed, and never holds up the window. A folder or drive
+  that cannot be reached is not forgotten: its files stay listed (a message says so) and the walk resumes when it
+  is back. The index holds up to 250,000 files; deleting the file only makes the next walk start from nothing.
+- **Waveform pictures are remembered.** The waveform the info pane draws for a file selected in the browser is kept
+  in the index (for the files it holds, up to 600 of the most recent), so selecting the file again in a later session
+  shows it at once instead of decoding the file again.
+- **Hide devices from the palette.** In the Devices section, right-click a device and choose Hide Device: it leaves the
+  Devices list, the Favourites and tag places and the rack's device browser, in every project, until you choose Show
+  Device. Show Hidden Devices lists them again so one can be shown. The choice is kept in
+  `device-palette.json` in the application data folder. A project that already uses a hidden device keeps it. (Favourites,
+  tags and categories of devices were already there; a plugin is hidden with Disable in the Plugin Manager.)
+- **MIDI file previews.** Space on a `.mid` row in the browser plays its notes once (all tracks together, at the
+  file's own first tempo) through the selected note track's instrument or the built-in voice, as a note clip row does.
+  A file without notes says so.
+- **Drop placement setting.** Settings > Workflow > Drop placement chooses where audio files dropped into the
+  arrangement start: at the drop position (as before), at the playhead, or at the start of the song. Warp on import,
+  which was already there, still decides whether they follow the song tempo.
 - **Start a pattern part-way.** A pattern clip (a clip of the Pattern lane of a step sequencer, a CV sequencer or a
   drum generator) has a PATTERN OFFSET in the arrangement inspector (View > Inspector, 0 to 63 steps): while the clip
   plays, the device starts its pattern that many steps in, so a clip that begins on a bar line with an offset of 4 plays
@@ -51,6 +110,9 @@ may break APIs and the patch and project formats.
   and runs in the sandbox. The plugin list is scanned once more after the update to find them.
 
 ### Changed
+- **The meter switches are kept.** View > Show Device CPU, View > Big Meter and the Big Meter's choices (VU, PPM or
+  PEAK, the hold marker and the VU reference) are saved with the interface state and come back at the next start; they
+  were lost each time before. The project format is unchanged.
 - **Project format 49 (pattern offset).** A project that uses a pattern offset says it needs a reader of version 49;
   an older version refuses it and tells which version it needs. Every other project differs from its version 48 file in
   the version line alone and still opens in a version 48.

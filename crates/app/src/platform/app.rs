@@ -372,6 +372,7 @@ pub fn run(cli: Cli) -> Result<(), String> {
             WindowKind::Browser => AppCommand::DetachBrowser,
             WindowKind::PianoKeys => AppCommand::TogglePianoKeys,
             WindowKind::Video => AppCommand::ToggleVideo,
+            WindowKind::RecordingMeter => AppCommand::ToggleRecordingMeter,
             WindowKind::Fretboard => AppCommand::DetachFretboard,
             WindowKind::Main | WindowKind::Rack => AppCommand::DetachRack,
         };
@@ -1972,6 +1973,24 @@ impl App {
                             path.set_extension("mid");
                         }
                         self.shell.export_midi_to(what, &path);
+                    }
+                }
+                ShellRequest::PickBounceClipFile => {
+                    let mut dialog = rfd::FileDialog::new()
+                        .set_title("Bounce clip to WAV file")
+                        .add_filter("WAV file", &["wav"])
+                        .set_file_name(format!("{}.wav", self.shell.bounce_clip_file_name()));
+                    if let Some(dir) = self.shell.export_audio_dir() {
+                        dialog = dialog.set_directory(dir);
+                    }
+                    if let Some(w) = self.parent_window() {
+                        dialog = dialog.set_parent(w);
+                    }
+                    if let Some(mut path) = dialog.save_file() {
+                        if path.extension().is_none() {
+                            path.set_extension("wav");
+                        }
+                        self.shell.bounce_clip_to(&path);
                     }
                 }
                 ShellRequest::PickExportAudio(atomik_ui::ExportScope::Stems) => {

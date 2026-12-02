@@ -223,6 +223,7 @@ Affichage
     Détacher la table de mixage [Ctrl+Maj+F5]
     Égaliseur à spectre [F2]
     Vidéo
+    Vumètre d'enregistrement
     Caméra
     Aperçu de la caméra
     Calibrer la rotation de la caméra
@@ -464,6 +465,10 @@ Analyse
   Chercher une répétition…
   ---
   Cibles de livraison…
+  Rendre les canaux >
+    Rendre les canaux en pistes
+    Rendre les canaux en pistes (avant le fader)
+    Rendre les canaux en pistes (secs)
 Créer
   Créer un instrument… [Ctrl+I]
   Créer un effet… [Ctrl+E]
@@ -503,6 +508,9 @@ Piste
     Rendre sur place et couper les originaux
     Rendre les clips sur une nouvelle piste (sec)
     Rendre la plage sur place
+    ---
+    Rendre le clip dans un sampler
+    Rendre le clip en fichier WAV…
   Players >
     Envoyer les players vers la piste
     Enregistrement direct
@@ -570,6 +578,7 @@ Audio
     8
     16
     32
+    64
   Canaux de sortie >
     1
     2
@@ -577,6 +586,7 @@ Audio
     8
     16
     32
+    64
   ---
   Gain du clip >
     Gain du clip : +1 dB

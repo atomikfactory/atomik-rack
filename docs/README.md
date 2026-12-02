@@ -20,10 +20,15 @@ controls in Help Mode, which links here.
 
 - **The transport bar.** Play, Stop, Record, Loop and the metronome, the tempo and the time signature, the locators of
   the loop range, tap tempo and Q Rec (it snaps the notes you record to a grid). The bar holds what it has room for and
-  the rest sits in the menu at its right end.
+  the rest sits in the menu at its right end. The small lamp in the corner of the tempo readout lights while something
+  runs in the background (a render, an analysis, a scan, indexing or a plugin calculation); point at it to see what.
 - **The arrangement.** One row per track, with Mute, Solo and Arm buttons, the automation lanes under it and the clips
   in time. The tools in the corner (Select, Pencil, Eraser, Razor, Speaker, Mute, Magnifier and Hand) change what a
-  click and a drag do, and the snap grid next to them sets where clips and points land.
+  click and a drag do, and the snap grid next to them sets where clips and points land. An audio track header also has
+  a TUNE button, which shows the track's tuner as the TUNER button of its rack panel does. A double-click on a track
+  header (away from its name and buttons) selects the track's device and scrolls the rack to it. Right-click a header
+  and choose Record Stretch to give the new recordings of an audio track a stretch type (Beats, Tonal or Repitch): the
+  clip then follows the song tempo from the tempo it was recorded at. Off, the default, leaves recordings as they are.
 - **The piano roll.** Opens on a note clip. It has the select, pencil, eraser, razor and mute tools, a snap grid, quantize,
   a scale with a root and a kind that notes can snap to, chord stamps, and the controller lanes under the velocity lane.
 - **Finding your way around a long song.** View > Song Overview shows the whole song in miniature under the
@@ -87,7 +92,12 @@ controls in Help Mode, which links here.
 - **The mixer.** One strip per channel, with its sections (input, EQ, compressor, sends, pan and fader), the insert
   slots, the output choice, snapshots of the whole mix and groups that move several faders together.
 - **The file browser.** The places on the left, the files on the right. It sorts by name, length or size, previews
-  audio when you select a file, and goes back and forward like a web browser.
+  audio when you select a file, and goes back and forward like a web browser. All Locations lists the files of the
+  library folder and of every bookmarked folder at once from an index kept up to date in the background (a drive that
+  is not there keeps its files listed), so one search finds a file wherever it is. Space on a `.mid` row plays its
+  notes. In the Devices section the right-click menu has Hide Device and Show Hidden Devices to keep the palette to the
+  devices you use. Settings > Workflow > Drop placement chooses whether dropped audio starts at the drop position, the
+  playhead or the start of the song.
 - **The rack.** Each device has a name, a fold button and its own controls. Hover a knob in Help Mode to read its
   range and what its device does.
 
@@ -290,6 +300,31 @@ folder like any rendered audio.
   from the rest, so its vocals are only the 200 Hz to 5 kHz band, at a lower weight (the dialog says so). The whole file
   of the clip is separated, not just the part the clip plays. A mono file gives mono stems; with more than two channels
   the first two are used. A clip on a frozen track is refused, and so are several clips at once.
+
+## Bouncing channels and clips
+
+- **Bounce Channels to Tracks.** Select channels or buses in the mixer, then Mixer > Bounce Channels. Each selected
+  strip is rendered over the whole song (plus the tail while Freeze with Tail is on) into a clip on a **new audio
+  track** right after the strip's own track, named after it ("Lead (bounce)"); the originals stay. The three items
+  choose the signal: **Bounce Channels to Tracks** takes the strip as it sounds (fader and pan applied),
+  **(Before Fader)** takes everything the strip does except its fader and pan (its inserts, dynamics, EQ, parallel
+  compressor and width are in), and **(Dry)** takes the channel's source before the strip. A bus has only the first
+  signal. The render is the one of Export Stems, on a worker with progress in the status line and Cancel Freeze to stop
+  it, so a bounced strip is the same audio as its stem, to the bit, with the plugin sandbox on or off. A strip that
+  makes no sound is left out and named; all the new tracks are one undo step. A tempo or meter edit while it renders
+  throws the render away.
+- **Bounce a clip to a sample.** Track > Bounce > **Bounce Clip to Sampler** renders the selected clips of a track
+  through its instrument and inserts (as Bounce in Place does) into a sample: the selected sampler of the rack takes it
+  as a new zone, and with none selected a new sampler is added with the sample on its keyboard, in one undo step.
+- **Bounce a clip to a file.** Track > Bounce > **Bounce Clip to WAV File...** writes the same render to a 32-bit float
+  WAV file on disk (nothing is added to the song).
+- **The tempo in exported files.** A WAV file from Export Song, Export Loop or the stems carries the tempo at the
+  start of the range, the number of beats when the range is a whole number of them, the meter and the key in the `acid`
+  chunk; an AIFF file carries them in a `basc` chunk and a note such as `120 BPM`. A sampler or an editor that reads
+  those chunks offers the file at its tempo, and importing the file in Atomik Rack finds the tempo again (and warps the
+  loop to the song). FLAC files carry no tempo.
+- **M4A files.** An M4A file (AAC or Apple Lossless) imports like any other audio file, from the Import dialog, a drop
+  or the browser.
 
 ## Vocal mode
 
@@ -717,9 +752,10 @@ The program times every device in the rack on the audio thread all the time; the
 of a 64-frame callback for a hundred devices) and it never changes the sound. What it shows is the share of the
 audio time a device uses: 100 % means the device alone takes as long as the audio it makes.
 
-- **On the devices.** View > Show Device CPU (off at the start, not saved) puts a small figure on the name plate of
-  every device in the rack, such as `3.2%` (one decimal below 10 %, whole percent above), averaged over about a second.
-  A container shows the sum of the devices inside it. A figure above 25 % turns the warning colour of the theme.
+- **On the devices.** View > Show Device CPU (off at the start, then kept for the next start) puts a small figure on
+  the name plate of every device in the rack, such as `3.2%` (one decimal below 10 %, whole percent above), averaged
+  over about a second. A container shows the sum of the devices inside it. A figure above 25 % turns the warning
+  colour of the theme.
 - **On the mixer.** With the same switch on, each channel strip shows the total of its track in the top right corner of
   the name plate: the instrument, the channel and its insert effects.
 - **The status line.** Rest the pointer on the status line at the foot of the window: the tooltip gives the engine load
@@ -819,7 +855,13 @@ you work in.
   a menu closes when its window loses the focus. While a menu is open the arrow keys, Home, End, Enter and Escape work
   it, in whichever window it is; there are no Alt or letter shortcuts for the menu titles.
 - **Size.** A window with the bar is never narrower than the bar. The window's size and place are saved as before.
-- **No bar.** The small windows (Spectrum EQ, Piano Keys, Video) and the detached browser have no menu bar. On macOS the
+- **Recording Meter.** View > Recording Meter opens a small window of its own with a large input meter for every armed
+  audio track: a left and a right bar (one for a mono input), the held peak in dB and a clip lamp that stays lit until
+  you click the row. It reads the same input, after the input gain, as the meter in the track's header. With no track
+  armed it says so. The window's place and size are remembered.
+- **Kept for the next start.** View > Show Device CPU, View > Big Meter and the Big Meter's choices (VU, PPM or PEAK, the
+  hold marker and the VU reference) are kept in the interface state, so they are as you left them.
+- **No bar.** The small windows (Spectrum EQ, Piano Keys, Video, Recording Meter) and the detached browser have no menu bar. On macOS the
   menu bar is the system's, at the top of the screen, and the windows draw none.
 
 ## Privacy

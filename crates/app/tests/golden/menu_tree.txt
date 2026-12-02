@@ -223,6 +223,7 @@ View
     Detach Mixer
     Spectrum EQ
     Video
+    Recording Meter
     Camera
     Camera Preview
     Calibrate Camera Twist
@@ -464,6 +465,10 @@ Analyze
   Find Repetition…
   ---
   Delivery Targets…
+  Bounce Channels >
+    Bounce Channels to Tracks
+    Bounce Channels to Tracks (Before Fader)
+    Bounce Channels to Tracks (Dry)
 Create
   Create Instrument…
   Create Effect…
@@ -503,6 +508,9 @@ Track
     Bounce in Place and Mute Originals
     Bounce Clips to New Track (Dry)
     Bounce Range in Place
+    ---
+    Bounce Clip to Sampler
+    Bounce Clip to WAV File…
   Players >
     Send Players to Track
     Direct Record
@@ -570,6 +578,7 @@ Audio
     8
     16
     32
+    64
   Output Channels >
     1
     2
@@ -577,6 +586,7 @@ Audio
     8
     16
     32
+    64
   ---
   Clip Gain >
     Clip Gain: Up 1 dB

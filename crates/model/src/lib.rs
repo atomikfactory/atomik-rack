@@ -361,13 +361,13 @@ pub use validate::Violation;
 pub use warp::{
     AudioQuantize, MAX_WARP_MARKERS, WARP_BPM_MAX, WARP_BPM_MIN, WARP_FORMANT_MAX_CENTS,
     WARP_TRANSPOSE_MAX_CENTS, WarpJob, WarpMarker, WarpMode, WarpSettings, bpm_for_beats,
-    estimate_bpm, quantize_audio, source_at_tick, tick_at_source, warp_job, warp_jobs,
-    warp_jobs_with, warped_at_song_tempo,
+    estimate_bpm, quantize_audio, rec_stretch_mode, recorded_warp, source_at_tick, tick_at_source,
+    warp_job, warp_jobs, warp_jobs_with, warped_at_song_tempo,
 };
 pub use zone_remap::{SampleEdit, remap_zone};
 
 /// Most host input channels a document may ask for (the engine interface's limit).
-pub const MAX_INPUT_CHANNELS: u16 = 32;
+pub const MAX_INPUT_CHANNELS: u16 = 64;
 
 /// Longest display name of a pool asset, in characters.
 pub const MAX_ASSET_NAME: usize = 200;

@@ -39,6 +39,11 @@
     "text": "Some automation lanes hold a value you moved by hand while the song plays. Click to let all of them play their automation again.",
     "more": "The main window"
   },
+  "transport.jobs": {
+    "title": "Background jobs",
+    "text": "The small lamp lights while something runs in the background: a render, an analysis, a scan, indexing or a plugin calculation. Point at it to see what runs.",
+    "more": "The main window"
+  },
   "transport.tempo": {
     "title": "Tempo",
     "text": "The speed of the song in beats per minute. Drag or scroll the number to change it, hold Shift for fine steps, or double-click to type a value. Tempo changes along the song are drawn in the tempo lane.",
@@ -152,6 +157,11 @@
   "arrangement.track_monitor": {
     "title": "Input monitoring",
     "text": "Whether you hear the input while you record. Click to step through off, auto (while recording or stopped) and always on.",
+    "more": "The main window"
+  },
+  "arrangement.track_tuner": {
+    "title": "Track tuner",
+    "text": "Shows or hides the tuner of this audio track, which reads the pitch of the track's input. The same switch is on the track's panel in the rack.",
     "more": "The main window"
   },
   "arrangement.track_controllers": {
@@ -1491,6 +1501,14 @@
   "modal.video.frame_number": {
     "title": "Frame number",
     "text": "Shows the frame number of the picture over it."
+  },
+  "modal.recording_meter.row": {
+    "title": "Recording input",
+    "text": "The input of an armed audio track, after its input gain, as large bars with the held peak in dB. Click to clear the clip lamp and the held peak."
+  },
+  "modal.recording_meter.lamp": {
+    "title": "Clip lamp",
+    "text": "Lights when the input reached 0 dBFS and stays lit until you click it."
   },
   "modal.plugin_manager.search": {
     "title": "Search",
