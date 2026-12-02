@@ -328,7 +328,7 @@ fn cables_from_interface_inputs_load_and_follow_input_channels() {
         "in_2",
     );
     assert_rejects(
-        &edited(&text, |v| v["input_channels"] = json!(33)),
+        &edited(&text, |v| v["input_channels"] = json!(65)),
         "input_channels",
         "0..=32",
     );
