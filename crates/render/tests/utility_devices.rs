@@ -123,6 +123,10 @@ const EFFECTS: &[(&str, &str)] = &[
     ),
     ("atomik.pitch-shifter", r#"{"semitones": 7, "quality": 0}"#),
     (
+        "atomik.pitch-correction",
+        r#"{"scale": 1, "retune": 5, "humanize": 0.2, "range": 2, "mix": 0.8}"#,
+    ),
+    (
         "atomik.rotary-speaker",
         r#"{"speed": 2, "doppler": 1, "tremolo": 1, "drive": 0.5}"#,
     ),

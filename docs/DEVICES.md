@@ -10,7 +10,7 @@ mastering), the guitar amp (with its cabinet, effects and setups), the analysers
 balance and loudness meter), the Character effect, the audio track, the sampler, the drum machine and the loop
 slicer, the utility devices (gain tool, stereo tool,
 gate, gate + compressor, sidechain tool, envelope filter, auto-filter, transient shaper, de-esser, dynamic EQ,
-tuner, pitch shifter, rotary speaker, the CV utilities (CV math, CV quantizer, sample and hold, slew limiter, gate
+tuner, pitch correction, pitch shifter, rotary speaker, the CV utilities (CV math, CV quantizer, sample and hold, slew limiter, gate
 processor and envelope follower) and the two spiders), the note players (step sequencer, arpeggiator, note filter,
 key & chord, chord wheel, note repeater and note delay), the container and its internal note split, and the console
 devices `atomik.channel`, `atomik.bus` and `atomik.master`. The tables below are taken from the
@@ -6061,6 +6061,67 @@ Sockets: `in_l`, `in_r` (Audio in), `pitch_cv_in` (CV in), `out_l`, `out_r` (Aud
 
 The latency follows `quality` (the device reports a variable latency); changing the quality
 restarts the device with empty buffers.
+
+### Pitch Correction: `atomik.pitch-correction` (Effect)
+
+Real-time pitch correction of a voice or a monophonic instrument: it follows the pitch of the input, finds the nearest
+note of a scale (or a note you play) and moves the sound there while keeping its formants, with a reported latency.
+Source: [pitch_correction.rs](../crates/devices/src/pitch_correction.rs); the engine is
+[psola_rt.rs](../crates/dsp/src/psola_rt.rs) and its pitch tracker [pitch_rt.rs](../crates/dsp/src/pitch_rt.rs).
+
+Sockets: `in_l`, `in_r` (Audio in), `notes_in` (Notes in), `out_l`, `out_r` (Audio out). The panel is the device's
+generic one.
+
+| Key | Range | Default | Unit |
+|---|---|---|---|
+| `scale` | 0 to 15: the piano roll's scale list | 0 (Chromatic) | choice |
+| `root` | 0 to 11: C to B | 0 | choice |
+| `scale.source` | 0 to 3: device, song, chord, named | 0 | choice |
+| `scale.id` | 0 to 255 | 0 | count |
+| `retune` | 1 to 1000 | 40 | ms (exponential) |
+| `amount` | 0 to 1 | 1 | percent |
+| `humanize` | 0 to 1 | 0.3 | percent |
+| `formant` | 0 to 1 | 1 | percent |
+| `range` | 0 to 2: low, mid, high | 1 | choice |
+| `mix` | 0 to 1 | 1 | percent |
+| `ref` | 415 to 466 | 440 | Hz (A4) |
+| `bypass` | 0 or 1 | 0 | toggle |
+
+- **How it works.** A tracker reads the period of the mono sum of the input every 5 ms (a two-stage tracker: a
+  normalised difference at 12 kHz to find the period, a normalised correlation at the full rate to refine it; a
+  harmonic of a strong resonance is not taken for the pitch, and a jump of an octave is believed only when the next
+  reading agrees). One mark per period is laid on the positive peaks of the low-passed sound. The sound is cut into
+  Hann grains two periods long around the marks and overlap-added at marks spaced `period / ratio` apart, the grain
+  of the nearest mark each time (pitch-synchronous overlap-add). Both channels take the same grains. At a ratio of 1
+  the sound comes back as it went in.
+- **Target.** The sung pitch is a fractional key (A4 is `ref`). The target is the key of the scale nearest to it, with
+  a hysteresis of 0.2 semitone so a pitch on the border of two notes does not chatter. `scale` and `root` are the
+  device's own scale; `scale.source` song uses the song key at the playhead, chord the tones of the song's chord at the
+  playhead (the key where no chord holds), named the song scale with the id `scale.id`; a source that holds nothing
+  leaves the device on its own scale.
+- **Notes.** Notes on `notes_in` narrow the scale to the pitch classes held: one held note is the target in whatever
+  octave you play it (the voice goes to the nearest octave of it), a chord offers its tones. With no note held the scale
+  applies again. A note acts at the frame of the sound it arrives on, so a played line follows a sung line.
+- **Retune** is the time the correction takes to follow its target: 1 ms is hard, instant tuning, a slow setting lets the
+  pitch glide into the note. **Amount** scales the correction (0 passes the pitch unchanged).
+- **Humanize** splits the deviation from the target into a slow part (the note's own centre, followed over about 150 ms)
+  and a fast part (vibrato, scoops). The output keeps `humanize` of the fast part: 0 flattens the pitch onto the target,
+  1 moves only the centre of the note and leaves the vibrato alone.
+- **Formant.** At 1 the grains are not resampled, so the spectral envelope (the vowel) stays where it was while the
+  harmonics move. Below 1 the grains are read at the speed `ratio^(1 - formant)`: at 0 the envelope follows the pitch
+  as in a transposed recording.
+- **Range** names the pitches looked for: low 70 to 700 Hz, mid 110 to 1000 Hz, high 200 to 1600 Hz. The sound is
+  delayed by 2.75 periods of the lowest pitch plus a block and a margin, which is the **latency**:
+  1958, 1272 and 732 samples at 48 kHz (41, 26.5 and 15 ms). It is reported to the song's delay compensation
+  (`variable_latency`), and a change of `range` restarts the device. Sound that is not voiced (breath, consonants,
+  silence) passes unchanged with the same delay, and fades in and out of the corrected sound over 5 ms. `mix` blends the
+  dry input, delayed to line up.
+- Deterministic (the same input gives the same bits at any block size); allocation-free after `prepare`.
+- Tests: `crates/dsp/src/pitch_rt.rs` and `crates/dsp/src/psola_rt/tests.rs` (the tracker, the engine on synthetic voiced
+  sounds: pitch, formants, identity at ratio 1, repeatability) and `crates/devices/src/pitch_correction/tests.rs` (notes
+  of the scale, chromatic, amount, retune, held notes, song key and chord, humanize, formants, the reported latency
+  against the measured one for each range, the dry mix, bounds), a bounded property test, the bypass tests, the patch
+  bounce in `crates/render/tests/utility_devices.rs` and the delay compensation in `crates/render/tests/fx_pdc.rs`.
 
 ### Rotary Speaker: `atomik.rotary-speaker` (Effect)
 

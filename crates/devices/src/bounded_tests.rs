@@ -344,6 +344,12 @@ proptest! {
         check_bounded("atomik.pitch-shifter", &s)?;
     }
 
+    /// The pitch correction: any params, notes and loud noise.
+    #[test]
+    fn qa_pitch_correction_any_params_bounded_at_every_sample_rate(s in scene()) {
+        check_bounded("atomik.pitch-correction", &s)?;
+    }
+
     /// The tuner: any params and loud noise.
     #[test]
     fn qa_tuner_any_params_bounded_at_every_sample_rate(s in scene()) {

@@ -723,3 +723,100 @@ pub fn skip_matches_process(make: &dyn Fn() -> DeviceHarness, run: &IdleRun<'_>)
     }
     skipped
 }
+
+/// A synthetic voiced sound for the pitch devices: a pulse train whose pitch at time `t`
+/// (seconds) is `f0(t)` Hz, through one resonator per `(frequency, bandwidth)` of `formants`,
+/// scaled to a peak of 0.5.
+pub fn vowel(f0: impl Fn(f64) -> f64, formants: &[(f64, f64)], frames: usize) -> Vec<f32> {
+    let coeffs: Vec<(f64, f64, f64)> = formants
+        .iter()
+        .map(|(f, bw)| {
+            let r = (-std::f64::consts::PI * bw / SR).exp();
+            let theta = std::f64::consts::TAU * f / SR;
+            (2.0 * r * theta.cos(), -r * r, 1.0 - r)
+        })
+        .collect();
+    let mut state = vec![[0.0f64; 2]; coeffs.len()];
+    let mut phase = 0.0f64;
+    let mut out = Vec::with_capacity(frames);
+    for n in 0..frames {
+        phase += f0(n as f64 / SR) / SR;
+        let mut y = 0.0;
+        if phase >= 1.0 {
+            phase -= 1.0;
+            y = 1.0;
+        }
+        for (k, (a1, a2, g)) in coeffs.iter().enumerate() {
+            let v = g * y + a1 * state[k][0] + a2 * state[k][1];
+            state[k][1] = state[k][0];
+            state[k][0] = v;
+            y = v;
+        }
+        out.push(y as f32);
+    }
+    let peak = out.iter().fold(0.0f32, |m, v| m.max(v.abs()));
+    out.iter().map(|v| v * 0.5 / peak).collect()
+}
+
+/// The pitch in Hz of the end of `y`: the median of its last twenty voiced estimates of the
+/// streaming tracker (5 ms apart), 0 when none was voiced.
+pub fn tracked_pitch(y: &[f32]) -> f64 {
+    let mut t = atomik_dsp::pitch_rt::RtPitch::new(SR as f32, 70.0, 1_600.0);
+    let mut all = Vec::new();
+    for chunk in y.chunks(256) {
+        t.push(chunk);
+        if chunk.len() == 256 {
+            let e = t.analyse();
+            if e.period > 0.0 {
+                all.push(SR / f64::from(e.period));
+            }
+        }
+    }
+    let mut tail: Vec<f64> = all.iter().rev().take(20).copied().collect();
+    if tail.is_empty() {
+        return 0.0;
+    }
+    tail.sort_by(f64::total_cmp);
+    tail[tail.len() / 2]
+}
+
+/// The pitch in cents of every voiced 5 ms estimate of `y`.
+pub fn pitch_track_cents(y: &[f32], ref_hz: f64) -> Vec<f64> {
+    let mut t = atomik_dsp::pitch_rt::RtPitch::new(SR as f32, 70.0, 1_600.0);
+    let mut out = Vec::new();
+    for chunk in y.chunks(256) {
+        t.push(chunk);
+        if chunk.len() == 256 {
+            let e = t.analyse();
+            if e.period > 0.0 {
+                out.push(1200.0 * (SR / f64::from(e.period) / ref_hz).log2());
+            }
+        }
+    }
+    out
+}
+
+/// The magnitude-weighted centroid in Hz of the Hann-windowed spectrum of `y` between `lo` and
+/// `hi` Hz (read every 20 Hz).
+pub fn centroid(y: &[f32], lo: f64, hi: f64) -> f64 {
+    let n = y.len();
+    let win: Vec<f64> = (0..n)
+        .map(|i| 0.5 - 0.5 * (std::f64::consts::TAU * i as f64 / n as f64).cos())
+        .collect();
+    let (mut num, mut den) = (0.0, 0.0);
+    let mut hz = lo;
+    while hz < hi {
+        let (mut s, mut c) = (0.0, 0.0);
+        for (i, v) in y.iter().enumerate() {
+            let ph = std::f64::consts::TAU * hz * i as f64 / SR;
+            let x = f64::from(*v) * win[i];
+            s += x * ph.sin();
+            c += x * ph.cos();
+        }
+        let m = (s * s + c * c).sqrt();
+        num += hz * m;
+        den += m;
+        hz += 20.0;
+    }
+    num / den
+}

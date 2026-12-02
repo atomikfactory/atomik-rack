@@ -24,7 +24,7 @@ fn effect_ids() -> Vec<&'static str> {
         .type_ids()
         .filter(|t| r.descriptor(t).unwrap().kind == DeviceKind::Effect)
         .collect();
-    assert_eq!(ids.len(), 37, "{ids:?}");
+    assert_eq!(ids.len(), 38, "{ids:?}");
     ids
 }
 
@@ -38,8 +38,8 @@ fn raw(type_id: &str) -> DeviceHarness {
         auto_filter, bass_amp, character, clipper, compressor, convolver, crusher, de_esser,
         distortion, duck, dynamic_eq, dynamics, echo, ensemble, env_filter, eq, gain_tool, gate,
         gated_filter, guitar_amp, headphone_correction, loudness_meter, mastering, modulation,
-        phase_meter, pitch_shifter, reverb, rotary_speaker, saturation, space_reverb, spectrum,
-        stereo_tool, tonal_balance, transient_shaper, tuner, vocoder,
+        phase_meter, pitch_correction, pitch_shifter, reverb, rotary_speaker, saturation,
+        space_reverb, spectrum, stereo_tool, tonal_balance, transient_shaper, tuner, vocoder,
     };
     let d: Box<dyn Device> = match type_id {
         "atomik.reverb" => Box::new(reverb::Reverb::new()),
@@ -65,6 +65,7 @@ fn raw(type_id: &str) -> DeviceHarness {
         "atomik.convolver" => Box::new(convolver::ConvolutionReverb::new()),
         "atomik.space-reverb" => Box::new(space_reverb::SpaceReverb::new()),
         "atomik.auto-filter" => Box::new(auto_filter::AutoFilter::new()),
+        "atomik.pitch-correction" => Box::new(pitch_correction::PitchCorrection::new()),
         "atomik.pitch-shifter" => Box::new(pitch_shifter::PitchShifter::new()),
         "atomik.tuner" => Box::new(tuner::Tuner::new()),
         "atomik.de-esser" => Box::new(de_esser::DeEsser::new()),

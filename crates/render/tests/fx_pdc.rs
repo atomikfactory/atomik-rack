@@ -5,7 +5,7 @@
 //! Each project has two identical click synths, "Click A" hard left (dry) and "Click B" hard
 //! right (an effect on its insert). The effects: the compressor with its 5 ms lookahead (240
 //! frames at 48 kHz), the distortion with 4x oversampling (35), the mastering suite (89, a
-//! constant) and, as zero-latency controls, the EQ, the reverb and the modulation at `mix` 0.
+//! constant), the pitch correction (732, 1272 and 1958 by its range) and, as zero-latency controls, the EQ, the reverb and the modulation at `mix` 0.
 //! With compensation on both clicks start at the same frame; with it off Click B starts later by
 //! exactly the effect's latency (so the test is sensitive to a missing or wrong delay).
 atomik_testkit::install_alloc_guard!();
@@ -197,6 +197,24 @@ const CASES: &[Case] = &[
         "atomik.mastering",
         &[("multiband.on", 0.0)],
         89,
+    ),
+    (
+        "pitch correction, high range",
+        "atomik.pitch-correction",
+        &[("amount", 0.0), ("range", 2.0)],
+        732,
+    ),
+    (
+        "pitch correction, mid range",
+        "atomik.pitch-correction",
+        &[("amount", 0.0), ("range", 1.0)],
+        1_272,
+    ),
+    (
+        "pitch correction, low range",
+        "atomik.pitch-correction",
+        &[("amount", 0.0), ("range", 0.0)],
+        1_958,
     ),
     ("eq", "atomik.eq", &[], 0),
     ("reverb, dry", "atomik.reverb", &[("mix", 0.0)], 0),

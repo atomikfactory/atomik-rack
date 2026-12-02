@@ -9,6 +9,10 @@ may break APIs and the patch and project formats.
 ## [Unreleased]
 
 ### Added
+- **Pitch Correction.** A new real-time pitch corrector for a voice or a monophonic instrument: it follows the pitch
+  of the input and moves it to the nearest note of a scale (its own, the song key, the song chord or a named song
+  scale), or to the notes you play on its note input, while keeping the formants. Retune speed, humanize (keeps the
+  vibrato), amount, a formant control, three pitch ranges (which set its latency, reported to the song) and a mix.
 - **Wavetable morph between two tables.** Each oscillator of the Wavetable Synth has a second table and a Morph from
   0 to 1, which the mod envelope and the LFO can sweep; the frame Position still moves through both. At 0 (the
   default) the synth sounds as it did.

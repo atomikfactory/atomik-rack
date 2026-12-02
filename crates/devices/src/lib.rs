@@ -4,7 +4,7 @@
 //! console devices [`channel`] (`atomik.channel`), [`bus`] (`atomik.bus`, the channel strip as an output bus) and [`master`] (`atomik.master`).
 //!
 //! The utility devices [`gain_tool`], [`stereo_tool`], [`feedback`] (the delay stage that makes a loop legal), [`gate`], [`dynamics`] (gate then
-//! compressor), [`duck`] (the sidechain tool), [`env_filter`], [`auto_filter`], [`transient_shaper`], [`de_esser`], [`tuner`], [`pitch_shifter`], [`rotary_speaker`], the
+//! compressor), [`duck`] (the sidechain tool), [`env_filter`], [`auto_filter`], [`transient_shaper`], [`de_esser`], [`tuner`], [`pitch_correction`], [`pitch_shifter`], [`rotary_speaker`], the
 //! CV utilities [`cv_math`], [`cv_quantizer`], [`sample_hold`], [`slew_limiter`], [`gate_processor`] and
 //! [`envelope_follower`], and the two cable mergers in [`spider`] share the descriptor builders of the private `tool_support` module.
 //!
@@ -79,6 +79,7 @@ mod note_shape;
 pub mod note_split;
 pub mod organ;
 pub mod phase_meter;
+pub mod pitch_correction;
 pub mod pitch_shifter;
 pub mod plucked;
 pub mod poly_synth;
@@ -225,6 +226,7 @@ pub fn register_all(registry: &mut Registry) -> Result<(), RegistryError> {
     registry.register(note_split::factory())?;
     registry.register(phase_meter::factory())?;
     registry.register(loudness_meter::factory())?;
+    registry.register(pitch_correction::factory())?;
     registry.register(pitch_shifter::factory())?;
     registry.register(plucked::factory())?;
     registry.register(bus::factory())?;
@@ -253,7 +255,7 @@ mod tests {
     use atomik_testkit::harness::DeviceHarness;
     use atomik_testkit::no_alloc::assert_no_alloc;
 
-    const TYPE_IDS: [&str; 78] = [
+    const TYPE_IDS: [&str; 79] = [
         "atomik.arpeggiator",
         "atomik.audio-track",
         "atomik.auto-filter",
@@ -310,6 +312,7 @@ mod tests {
         "atomik.note-split",
         "atomik.organ",
         "atomik.phase-meter",
+        "atomik.pitch-correction",
         "atomik.pitch-shifter",
         "atomik.plucked",
         "atomik.poly-synth",
@@ -335,7 +338,7 @@ mod tests {
     ];
 
     #[test]
-    // Name kept; it now covers all seventy-eight devices.
+    // Name kept; it now covers all seventy-nine devices.
     fn register_all_registers_nine_devices_in_sorted_order() {
         let mut r = Registry::new();
         register_all(&mut r).unwrap();
@@ -396,6 +399,7 @@ mod tests {
             "atomik.gated-filter",
             "atomik.loudness-meter",
             "atomik.headphone-correction",
+            "atomik.pitch-correction",
             "atomik.pitch-shifter",
             "atomik.plucked",
             "atomik.rotary-speaker",
