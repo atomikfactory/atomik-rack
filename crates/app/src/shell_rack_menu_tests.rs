@@ -250,7 +250,7 @@ fn replace_device_keeps_the_cables_and_the_shared_values_in_one_undo_step() {
 fn drag_row_to(s: &mut Shell<NullBackend>, type_id: &str, to: Point) -> Vec<Point> {
     s.core_mut().view_mut().set_browser_visible(true);
     let origin = s.layout().rack.origin();
-    let row = {
+    let row_center = |s: &Shell<NullBackend>| {
         let view = s.core().view();
         let i = view
             .browser_rows(s.core().registry())
@@ -259,6 +259,20 @@ fn drag_row_to(s: &mut Shell<NullBackend>, type_id: &str, to: Point) -> Vec<Poin
             .expect("row");
         view.browser_row_center(i).expect("browser open")
     };
+    // The list is longer than the pane: wheel it until the row is on show.
+    let height = s.layout().rack.height();
+    let mut row = row_center(s);
+    for _ in 0..200 {
+        if row.y < height - 40.0 {
+            break;
+        }
+        s.handle(&UiEvent::Wheel {
+            delta: atomik_ui::kurbo::Vec2::new(0.0, -1.0),
+            pos: Point::new(origin.x + 20.0, origin.y + 120.0),
+            modifiers: Modifiers::NONE,
+        });
+        row = row_center(s);
+    }
     let from = Point::new(row.x + origin.x, row.y + origin.y);
     let mouse = |s: &mut Shell<NullBackend>, e: UiEvent| {
         s.handle(&e);
