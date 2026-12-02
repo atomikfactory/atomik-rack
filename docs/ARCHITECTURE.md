@@ -266,7 +266,13 @@ WAV ◄──wav::write── Vec<Vec<f32>> ◄──render_offline── Engine
   (`view.toggle_rack_navigator`, no default key) toggles it; the choice is `show_rack_navigator` in
   `ui-state.json` (default on). A new `RackView` has it off, so hosts and goldens that do not ask
   for it are unchanged.
-- **Project files** are `.atomik` JSON, format version 49 (older versions still load; version 49 adds the automation
+- **Project files** are `.atomik` JSON, format version 50 (older versions still load; version 50 adds the project rates
+  88200 and 192000 Hz (the rates were 44100, 48000 and 96000) and the root `"disabled_inputs"` and `"disabled_outputs"`
+  (the audio interface channels switched off, as ascending lists of channel numbers `1..=64`, each written only while
+  not empty, `ChannelsOff` in `atomik-core`): neither is ignorable, so a project at one of the new rates or with a
+  channel off says `"compat": 50` and an older version refuses it ("needs a reader of version 50 or later"), while any
+  other project differs from its version 49 file in the version line alone (`"compat": 44` included; one that uses a
+  pattern offset or more than 32 channels says `"compat": 49`, as before); version 49 adds the automation
   clip's `"pattern_offset"` (`1..=63`, the steps a clip of a pattern lane rotates its pattern by, see
   `Clip::pattern_offset`), written only while not zero and not ignorable, and the interface may have up to 64 channels
   in a direction (32 before): a project that uses a pattern offset or has more than 32 input or output channels says
@@ -458,7 +464,13 @@ playback in small chunks costs one read per block (`read_calls` counts them).
 
 **The project's sample rate and channel counts** are document fields with commands.
 `Command::SetInputChannels` and `SetOutputChannels` change a count (cables to the channels that go
-away leave in the same step). File > New at Sample Rate starts a project at 44.1, 48 or 96 kHz.
+away leave in the same step). File > New at Sample Rate starts a project at 44.1, 48, 88.2, 96 or 192 kHz
+(`SAMPLE_RATES`).
+`Command::SetChannelOff { input, channel, off }` switches one interface channel off or on (one undo step,
+`RoutingChanged`): `EngineConfig::channels_off` makes the engine read silence from a switched-off input and send silence
+to a switched-off output, and `LiveSession` opens the stream with `ChannelsOff::host_inputs` / `host_outputs` channels
+(up to the last that is on); a bounce builds its engine from the patch and ignores the switches. The Audio I/O panel
+greys such a cell (`IoSocketState::Disabled`) and a click on it sends `UiAction::ToggleIoChannel`.
 File > Convert Sample Rate (`AppCore::convert_sample_rate`, `app_core_rate.rs`) resamples every
 asset the project uses on a worker (`Bundle::convert_rate`, the sinc resampler; the originals
 stay), registers the copies and applies one `Command::ConvertSampleRate { rate, assets }` step: the

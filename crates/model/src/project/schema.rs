@@ -259,6 +259,8 @@ pub(crate) static SPECS: &[FieldSpec] = &[
     field(Root, "output_channels", 1).req(),
     field(Root, "input_channels", 3),
     field(Root, "rack_columns", 11),
+    field(Root, "disabled_inputs", 50).opt_in(),
+    field(Root, "disabled_outputs", 50).opt_in(),
     field(Root, "devices", 1).req(),
     field(Root, "cables", 1),
     field(Root, "console", 2).req(),

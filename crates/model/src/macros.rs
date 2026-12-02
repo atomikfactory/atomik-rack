@@ -497,6 +497,7 @@ impl RackDoc {
             seed: self.seed,
             output_channels: self.output_channels,
             input_channels: self.input_channels,
+            channels_off: self.channels_off,
             assets: self.assets.clone(),
             devices,
             columns: self.columns,

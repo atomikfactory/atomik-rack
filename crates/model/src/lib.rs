@@ -494,6 +494,10 @@ pub struct RackDoc {
     /// Audio interface input channels: the host inputs `interface:in_1..in_N`. 2
     /// for new documents, 0 for files that predate inputs.
     pub input_channels: u16,
+    /// The audio interface channels that are switched off (see [`atomik_core::ChannelsOff`]): they
+    /// read or send silence and a stream is not opened for the ones after the last that is on.
+    /// Nothing is off for new documents and files that predate the setting.
+    pub channels_off: atomik_core::ChannelsOff,
     /// The sample pool: audio assets by id. Holds the assets the song
     /// references and those kept for undo; see [`RackDoc::prune_unreferenced_assets`].
     pub assets: BTreeMap<String, AssetMeta>,
@@ -709,6 +713,19 @@ pub enum Command {
     /// outputs above the new count are removed in the same step. Reports
     /// [`SyncOp::RoutingChanged`] (the app rebuilds the interface).
     SetOutputChannels(u16),
+    /// Switches one channel of the audio interface off or on again, one undo step: `channel` (from
+    /// 1, up to the most the interface has, whether or not the document has that many channels
+    /// now) of the host inputs or outputs. A switched-off input reads silence and a switched-off
+    /// output sends silence; a command that changes nothing is rejected. Reports
+    /// [`SyncOp::RoutingChanged`] (the app rebuilds the interface).
+    SetChannelOff {
+        /// The channel is a host input (otherwise a host output).
+        input: bool,
+        /// The channel, counted from 1.
+        channel: u16,
+        /// Switch it off (otherwise on).
+        off: bool,
+    },
     /// Sets the song information (title, author, notes, address, e-mail), one undo step. Every
     /// text must be within its limit and hold no control character (see [`SongInfo::check`]); an
     /// info equal to the current one is rejected. Reports [`SyncOp::ViewChanged`]. Not accepted
@@ -986,7 +1003,7 @@ pub enum Command {
 /// | tempo (`SetTempo`; also sets `song.tempo[0].bpm`) | `TempoChanged` |
 /// | move, fold, rename, colour | `ViewChanged` |
 /// | song edit (`Command::Song`, including `SetClipGrid`) | `SongChanged` |
-/// | `SetInputChannels`, `SetOutputChannels` | `RoutingChanged` |
+/// | `SetInputChannels`, `SetOutputChannels`, `SetChannelOff` | `RoutingChanged` |
 /// | `SetSongInfo` (also undo/redo) | `ViewChanged` |
 /// | `SetReferences` (also undo/redo) | `ViewChanged` |
 /// | `SetDelivery` (also undo/redo, also in a `Batch`) | `ViewChanged` |
@@ -2659,6 +2676,11 @@ impl Document {
             Command::RenameAsset { asset, name } => rules::plan_rename_asset(doc, &asset, &name)?,
             Command::SetInputChannels(n) => rules::plan_input_channels(doc, n)?,
             Command::SetOutputChannels(n) => rules::plan_output_channels(doc, n)?,
+            Command::SetChannelOff {
+                input,
+                channel,
+                off,
+            } => rules::plan_channel_off(doc, input, channel, off)?,
             Command::SetSongInfo(info) => song_info::plan_set(doc, &info)?,
             Command::SetMasterTune(cents) => master_tune::plan_set(doc, cents)?,
             Command::SetRackSort(mode) => rack_groups::plan_set(doc, registry, mode)?,
@@ -2861,6 +2883,7 @@ pub fn empty_doc() -> RackDoc {
         seed: 0,
         output_channels: 2,
         input_channels: 2,
+        channels_off: atomik_core::ChannelsOff::NONE,
         assets: BTreeMap::new(),
         devices: Vec::new(),
         columns: 1,

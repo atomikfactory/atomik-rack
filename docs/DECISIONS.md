@@ -2760,3 +2760,33 @@ the pattern number); a device input that carries the start tick (an engine and d
 param already does).
 
 **Status.** The format bump was approved by the owner; the rest chosen by the implementing agent for review.
+
+## CQ. The project runs at 88.2 and 192 kHz, and a channel of the audio interface can be switched off in the project
+
+**Question.** The rates were 44.1, 48 and 96 kHz, and the interface had no way to leave a channel out (a stream is
+opened for every channel the project asks for). What changes, and what does it cost in the format?
+
+**Decision.** `SAMPLE_RATES` is 44.1, 48, 88.2, 96 and 192 kHz. Nothing in the engine, the devices or the renders
+was fixed to a rate (each device derives its coefficients, delay lines, oversampling and smoothing from the rate it is
+prepared at), so the change is the list, the menus, the Export panel and the tests, which now run every rate loop at all
+five rates. The project keeps `ChannelsOff` (two masks of 64 channels, `atomik-core`): `Command::SetChannelOff` is one
+undo step, `EngineConfig::channels_off` makes a live engine read silence from an off input and send silence to an off
+output, and the live session opens the stream with the channels up to the last one that is on (no input at all when
+every input is off, at least one output). A bounce and an export build their engine from the flattened patch and
+ignore the switches: a render is what the project makes, not what the interface plays.
+
+**Format.** Both are format 50: the root `"disabled_inputs"` and `"disabled_outputs"` (ascending channel numbers, written
+only while not empty) and the two new rates are not ignorable, so a project that uses one says `"compat": 50` and an
+older version refuses it ("needs a reader of version 50 or later"); every other project differs from its version 49 file
+in the version line alone and a project that uses a pattern offset or more than 32 channels says `"compat": 49`.
+
+**Why.** Masks of a fixed width in the model keep the engine's check to a bit test per channel and nothing on the audio
+path allocates. Greying the cell on the panel the user already patches from keeps the channel's state where its cables
+are. Trimming the stream to the last channel that is on is what a backend can honour (a stream has a channel count, not a
+set of channels), and the engine reads silence from the inputs the device does not send.
+
+**Rejected.** A channel list in the settings (the choice belongs to the project: the same interface is a different
+device in each song); a new rate row in the file format only for the rates (the compat already says what an older
+reader cannot do); a masking stage inside the routing plan (the two loops in `render` cost less than the plan change).
+
+**Status.** The rates and the channel switch were chosen by the owner; the rest by the implementing agent for review.

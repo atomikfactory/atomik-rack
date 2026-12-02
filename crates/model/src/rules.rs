@@ -680,6 +680,38 @@ pub(crate) fn plan_output_channels(doc: &RackDoc, n: u16) -> Result<Edit, ModelE
     Ok(Edit::Compound(edits))
 }
 
+/// Plans `Command::SetChannelOff`: the channel's bit in the document's mask.
+pub(crate) fn plan_channel_off(
+    doc: &RackDoc,
+    input: bool,
+    channel: u16,
+    off: bool,
+) -> Result<Edit, ModelError> {
+    if !(1..=atomik_core::MAX_INTERFACE_CHANNELS).contains(&channel) {
+        return Err(ModelError::OutOfRange(format!(
+            "channel {channel} is outside 1..={}",
+            atomik_core::MAX_INTERFACE_CHANNELS
+        )));
+    }
+    let old = doc.channels_off;
+    let mut new = old;
+    if input {
+        new.inputs = atomik_core::ChannelsOff::with(old.inputs, channel, off);
+    } else {
+        new.outputs = atomik_core::ChannelsOff::with(old.outputs, channel, off);
+    }
+    if new == old {
+        let (dir, state) = (
+            if input { "input" } else { "output" },
+            if off { "off" } else { "on" },
+        );
+        return Err(ModelError::BadSong(format!(
+            "{dir} channel {channel} is already {state}"
+        )));
+    }
+    Ok(Edit::ChannelsOff { old, new })
+}
+
 /// Checks an asset id and its format.
 pub(crate) fn check_asset(hash: &str, meta: &AssetMeta) -> Result<(), ModelError> {
     if !is_valid_asset_hash(hash) {

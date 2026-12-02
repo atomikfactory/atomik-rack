@@ -67,6 +67,8 @@ impl Command {
             Command::RelinkAsset { .. } => "Relink Sample",
             Command::RenameAsset { .. } => "Rename Sample",
             Command::SetInputChannels(_) | Command::SetOutputChannels(_) => "Set Channels",
+            Command::SetChannelOff { off: true, .. } => "Switch Channel Off",
+            Command::SetChannelOff { off: false, .. } => "Switch Channel On",
             Command::SetSongInfo(_) => "Edit Song Information",
             Command::SetMasterTune(_) => "Change Master Tune",
             Command::SetRackSort(_) => "Sort Rack",
