@@ -13,10 +13,11 @@ pub(crate) fn save(doc: &RackDoc) -> String {
     let _ = writeln!(w, "  \"version\": {PROJECT_VERSION},");
     // A format whose newest change an older reader can skip says so (see `schema`); today none
     // is, so no file carries these.
-    // A project that uses ARA edits (format 47), a plugin state stored as a file (format 48) or a
-    // pattern offset (format 49) can be read by this version only: an older reader would drop
-    // them.
-    let compat = if doc.ara.has_data() || doc.uses_state_files() || uses_pattern_offset(doc) {
+    // A project that uses ARA edits (format 47), a plugin state stored as a file (format 48), a
+    // pattern offset or more than 32 interface channels (format 49) can be read by this version
+    // only: an older reader would drop them or fail on a channel index.
+    let needs_49 = uses_pattern_offset(doc) || uses_wide_interface(doc);
+    let compat = if doc.ara.has_data() || doc.uses_state_files() || needs_49 {
         PROJECT_VERSION
     } else {
         schema::compat_version(schema::SPECS, PROJECT_VERSION)
@@ -29,7 +30,7 @@ pub(crate) fn save(doc: &RackDoc) -> String {
             .map(|(name, since)| format!("    {}: {since}", json_str(name)))
             .collect();
         let _ = writeln!(w, "  \"ignorable\": {{\n{}\n  }},", rows.join(",\n"));
-    } else if uses_pattern_offset(doc) {
+    } else if needs_49 {
         // Said outright, so a reader before 49 answers "needs a reader of version 49 or later".
         let _ = writeln!(w, "  \"compat\": {PROJECT_VERSION},");
     }
@@ -363,6 +364,13 @@ pub(super) fn write_song(w: &mut String, song: &Song) {
     }
     let _ = writeln!(w, "{}]", if song.tracks.is_empty() { "" } else { "\n    " });
     let _ = writeln!(w, "  }}");
+}
+
+/// Whether the audio interface has more than 32 channels in either direction (format 49; the
+/// cap was 32 before): the file is written with `"compat": 49`, so a reader before 49 refuses it
+/// instead of failing on a channel index.
+fn uses_wide_interface(doc: &RackDoc) -> bool {
+    doc.input_channels > 32 || doc.output_channels > 32
 }
 
 /// Whether any clip of the song has a pattern offset (format 49): the file is then written

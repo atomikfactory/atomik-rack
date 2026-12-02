@@ -34,7 +34,7 @@ may break APIs and the patch and project formats.
 - **64-channel audio interface.** The Audio I/O panel and the Input Channels and Output Channels menus go up to 64
   channels each way (32 before). Past 32 the panel puts a direction on two lines of cells, the mixer lists 32 output
   pairs and the engine, the patch files and the audio device adapter take 64. Existing projects are unchanged; a
-  project that uses more than 32 channels does not open in a build older than this one.
+  project that uses more than 32 channels says it needs a reader of version 49 (see Project format 49 below).
 - **Bounce Channels to Tracks.** Select channels or buses in the mixer and use Mixer > Bounce Channels: each one is
   rendered over the whole song onto a new audio track right after its own track. Three choices pick the signal: the
   strip as it sounds, everything the strip does except its fader and pan, or the channel's source before the strip.
@@ -113,9 +113,10 @@ may break APIs and the patch and project formats.
 - **The meter switches are kept.** View > Show Device CPU, View > Big Meter and the Big Meter's choices (VU, PPM or
   PEAK, the hold marker and the VU reference) are saved with the interface state and come back at the next start; they
   were lost each time before. The project format is unchanged.
-- **Project format 49 (pattern offset).** A project that uses a pattern offset says it needs a reader of version 49;
-  an older version refuses it and tells which version it needs. Every other project differs from its version 48 file in
-  the version line alone and still opens in a version 48.
+- **Project format 49 (pattern offset, wide interface).** A project that uses a pattern offset, or that has more than
+  32 audio input or output channels (the interface goes up to 64 now), says it needs a reader of version 49; an older
+  version refuses it and tells which version it needs, instead of failing on a channel it does not have. Every other
+  project differs from its version 48 file in the version line alone and still opens in a version 48.
 - **CLAP plugins use about 10 MiB less memory each.** The buffer that carries a block's events to a CLAP plugin
   reserved about sixteen times what its worst case needs; it now reserves that (about 0.5 MiB) and still never
   allocates while playing.

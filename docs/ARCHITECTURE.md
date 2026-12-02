@@ -268,8 +268,9 @@ WAV ◄──wav::write── Vec<Vec<f32>> ◄──render_offline── Engine
   for it are unchanged.
 - **Project files** are `.atomik` JSON, format version 49 (older versions still load; version 49 adds the automation
   clip's `"pattern_offset"` (`1..=63`, the steps a clip of a pattern lane rotates its pattern by, see
-  `Clip::pattern_offset`), written only while not zero and not ignorable: a project that uses it says `"compat": 49`,
-  so an older version refuses it ("needs a reader of version 49 or later"), and any other project differs from its
+  `Clip::pattern_offset`), written only while not zero and not ignorable, and the interface may have up to 64 channels
+  in a direction (32 before): a project that uses a pattern offset or has more than 32 input or output channels says
+  `"compat": 49`, so an older version refuses it ("needs a reader of version 49 or later"), and any other project differs from its
   version 48 file in the version line alone, `"compat": 44` included; version 48 adds the plugin object's
   `"state_file"` (`{"hash", "bytes"}`): a plugin state above 1 MiB is a file `PluginState/<sha256>.state` of the bundle
   folder, read when the project opens through a source the caller gives (`load_project_with_state_files`) and written

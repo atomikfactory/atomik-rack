@@ -498,7 +498,11 @@
 //! it is not zero. The field is not ignorable (a reader that dropped it would play the patterns from their first step):
 //! a project that uses it is written with `"compat": 49`, so an older version refuses it (it needs a reader of
 //! version 49 or later), and a project that does not differs from its version 48 file in the version line alone.
-//! Saving always writes version 49, with `"compat": 44` and the `"ignorable"` list (see [`schema`]) when the project has no ARA data, no state file and no pattern offset: a reader of 44 opens the file and drops the launcher, the per-note expression, the tab data, the sheets, the song harmony and the pitch edits, one warning each.
+//! Version 49 also covers the audio interface's channel count: `"input_channels"` and `"output_channels"` may go up to 64 (32 before),
+//! and a project with more than 32 channels in either direction is written with `"compat": 49` too, so an older version refuses it
+//! (it needs a reader of version 49 or later) instead of failing on a channel index; a project with 32 or fewer keeps the compat
+//! it has without it.
+//! Saving always writes version 49, with `"compat": 44` and the `"ignorable"` list (see [`schema`]) when the project has no ARA data, no state file, no pattern offset and no more than 32 interface channels: a reader of 44 opens the file and drops the launcher, the per-note expression, the tab data, the sheets, the song harmony and the pitch edits, one warning each.
 
 use crate::console::{
     BUS_TYPE, CHANNEL_TYPE, Console, ConsoleBus, ConsoleChannel, FX_SLOTS, MASTER_TYPE,

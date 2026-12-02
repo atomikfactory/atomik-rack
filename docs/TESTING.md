@@ -383,7 +383,9 @@ The pattern offset (format 49) is covered by
 [the model test](../crates/model/tests/pattern_offset.rs) (the command, undo, the field, `"compat"`, the lane its
 clips flatten to) and [the render test](../crates/render/tests/pattern_offset.rs) (a clip with offset *n* renders as
 the pattern rotated by hand, at block sizes 64, 333 and 1024; an offset of 0 renders byte for byte as no clip); the
-three devices test the rotation in their own test modules.
+three devices test the rotation in their own test modules. The other reason a project says `"compat": 49`, more than
+32 audio interface channels, has [its own model test](../crates/model/tests/wide_interface.rs) (33 or more says 49, 32
+or fewer keeps today's compat).
 
 Plugin states kept as files of the bundle (format 48) have their own tests. The model's
 [plugin_state_files.rs](../crates/model/tests/plugin_state_files.rs) covers the text, the loader's source and the
