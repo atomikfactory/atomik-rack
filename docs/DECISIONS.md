@@ -7,28 +7,29 @@ Design questions that shape several pieces of work, with the options, what each 
 - **Decided**: the maintainer chose; build to it.
 - **Open**: the maintainer deferred it; nothing changes until it is decided.
 - **Default (not yet confirmed)**: no review yet. The recommended default is the working assumption, so work can start, but it is not a commitment and may change. Say so in the pull request when you rely on one.
+- **Confirmed**: the owner reviewed a default and kept it as shipped. Build to it like a decided entry.
 
 All entries below were recorded on 2026-10-30 and decided (or deferred, or defaulted) by the maintainer. To change an entry, add a dated note under it; do not rewrite history.
 
 | Entry | Topic | Status |
 |---|---|---|
-| [A](#a-large-batch-plugin-mode) | Large-batch plugin mode | Default (not yet confirmed) |
+| [A](#a-large-batch-plugin-mode) | Large-batch plugin mode | Confirmed by the owner on 2026-12-02 |
 | [B](#b-asio-sdk-licensing-for-official-builds) | ASIO SDK licensing for official builds | Open (deferred) |
 | [C](#c-delay-compensation-for-fx-returns-and-sidechain-keys) | Delay compensation for effect returns and sidechain keys | Decided |
 | [D](#d-device-patch-format) | Device patch format | Decided |
-| [E](#e-modulation-framework) | Modulation framework | Default (not yet confirmed) |
-| [F](#f-block-based-arrangement) | Block-based arrangement | Default (not yet confirmed) |
+| [E](#e-modulation-framework) | Modulation framework | Confirmed by the owner on 2026-12-02 |
+| [F](#f-block-based-arrangement) | Block-based arrangement | Confirmed by the owner on 2026-12-02 |
 | [G](#g-middle-c-naming) | Middle C naming | Decided |
-| [H](#h-stable-note-and-point-identity) | Stable note and point identity | Default (not yet confirmed) |
-| [I](#i-cross-platform-bit-identity-of-the-older-dsp-primitives) | Cross-platform bit identity of the older DSP | Default (not yet confirmed) |
-| [J](#j-bypass-tail-policy) | Bypass tail policy | Default (not yet confirmed) |
-| [K](#k-undo-history-budget) | Undo history budget | Default (not yet confirmed) |
+| [H](#h-stable-note-and-point-identity) | Stable note and point identity | Confirmed by the owner on 2026-12-02 |
+| [I](#i-cross-platform-bit-identity-of-the-older-dsp-primitives) | Cross-platform bit identity of the older DSP | Confirmed by the owner on 2026-12-02 |
+| [J](#j-bypass-tail-policy) | Bypass tail policy | Confirmed by the owner on 2026-12-02 |
+| [K](#k-undo-history-budget) | Undo history budget | Confirmed by the owner on 2026-12-02 |
 | [L](#l-format-version-cadence) | Project format version cadence | Decided (already applied) |
 | [M](#m-warp-on-import-default) | Warp on import default | Decided |
-| [N](#n-video-through-the-users-ffmpeg) | Video through the user's FFmpeg | Default (not yet confirmed) |
-| [O](#o-the-video-of-a-song-and-its-time) | The video of a song and its time | Default (not yet confirmed) |
-| [R](#r-controller-profiles) | Controller profiles | Default (not yet confirmed) |
-| [Y](#y-the-pitch-keeping-preview-of-a-warped-clip-is-a-real-time-wsola) | Pitch-keeping preview of warped clips | Default (not yet confirmed) |
+| [N](#n-video-through-the-users-ffmpeg) | Video through the user's FFmpeg | Confirmed by the owner on 2026-12-02 |
+| [O](#o-the-video-of-a-song-and-its-time) | The video of a song and its time | Confirmed by the owner on 2026-12-02 |
+| [R](#r-controller-profiles) | Controller profiles | Confirmed by the owner on 2026-12-02 |
+| [Y](#y-the-pitch-keeping-preview-of-a-warped-clip-is-a-real-time-wsola) | Pitch-keeping preview of warped clips | Confirmed by the owner on 2026-12-02 |
 
 ---
 
@@ -45,7 +46,7 @@ All entries below were recorded on 2026-10-30 and decided (or deferred, or defau
 
 **Decision.** Working assumption: option 1. Revisit only if a measured sandbox CPU problem makes a case for it.
 
-**Status.** Default (not yet confirmed). Recorded 2026-10-30 as the working assumption; awaiting the maintainer's review.
+**Status.** Confirmed by the owner on 2026-12-02, as shipped. Recorded 2026-10-30 as the working assumption.
 
 ## B. ASIO SDK licensing for official builds
 
@@ -115,7 +116,7 @@ All entries below were recorded on 2026-10-30 and decided (or deferred, or defau
 
 **Decision.** Working assumption: option 2, with the operators `+ - * /` only. Not yet reviewed.
 
-**Status.** Default (not yet confirmed). Recorded 2026-10-30 as the working assumption; awaiting the maintainer's review.
+**Status.** Confirmed by the owner on 2026-12-02, as shipped. Recorded 2026-10-30 as the working assumption.
 
 *Note, 2026-11-01.* Built on the working default, so it stands or changes with the review: device-level slots (eight per device), the operators `+ - * /` only, no engine change. The shape of the framework (slot count, source and target tables by id, `via` as a 0..1 scale on the amount) is in [EXTENDING.md](EXTENDING.md#modulation-matrix); the poly synth and the mono bass are the first devices to use it, and project format 41 stores the slot structure. The matrix panel is a modal view opened from the device's context menu (Modulation Matrix), built from the tables.
 
@@ -132,7 +133,7 @@ All entries below were recorded on 2026-10-30 and decided (or deferred, or defau
 
 **Decision.** Working assumption: defer. Decide after the next phase of work ships.
 
-**Status.** Default (not yet confirmed). Recorded 2026-10-30 as the working assumption; awaiting the maintainer's review.
+**Status.** Confirmed by the owner on 2026-12-02, as shipped. Recorded 2026-10-30 as the working assumption.
 
 ## G. Middle C naming
 
@@ -164,7 +165,7 @@ All entries below were recorded on 2026-10-30 and decided (or deferred, or defau
 
 **Decision.** Working assumption: option 2 now, option 3 when the undo and model work that needs it starts.
 
-**Status.** Default (not yet confirmed). Recorded 2026-10-30 as the working assumption; awaiting the maintainer's review.
+**Status.** Confirmed by the owner on 2026-12-02, as shipped. Recorded 2026-10-30 as the working assumption.
 
 ## I. Cross-platform bit identity of the older DSP primitives
 
@@ -179,7 +180,7 @@ All entries below were recorded on 2026-10-30 and decided (or deferred, or defau
 
 **Decision.** Working assumption: option 1, in one regeneration batch.
 
-**Status.** Default (not yet confirmed). Recorded 2026-10-30 as the working assumption; awaiting the maintainer's review.
+**Status.** Confirmed by the owner on 2026-12-02, as shipped. Recorded 2026-10-30 as the working assumption.
 
 ## J. Bypass tail policy
 
@@ -194,7 +195,7 @@ All entries below were recorded on 2026-10-30 and decided (or deferred, or defau
 
 **Decision.** Working assumption: option 2; skip the effect after its reported tail, with a flush threshold of 1e-30 in energy.
 
-**Status.** Default (not yet confirmed). Recorded 2026-10-30 as the working assumption; awaiting the maintainer's review.
+**Status.** Confirmed by the owner on 2026-12-02, as shipped. Recorded 2026-10-30 as the working assumption.
 
 ## K. Undo history budget
 
@@ -214,7 +215,9 @@ stays, and the assets only dropped steps held leave the pool (and their audio me
 go of the step, unless the clipboard still holds a copy, and at the latest at the next prune. There is no
 "history trimmed" note yet.
 
-**Status.** Default (not yet confirmed). Recorded 2026-10-30; implemented with these numbers on 2026-10-31; awaiting the maintainer's review.
+**Status.** Confirmed by the owner on 2026-12-02, as shipped. Recorded 2026-10-30; implemented with these numbers on 2026-10-31.
+
+**Owner's answer, 2026-12-02.** The two caps (1,000 steps and 512 MiB) stay as shipped. The one-time "history trimmed" note this entry said was missing is built: the first time the history drops its oldest steps, the user is told once, so the note exists now.
 
 ## L. Format version cadence
 
@@ -276,7 +279,7 @@ one trait with a fake for tests. The proxy is JPEG (every frame intra-coded; abo
 file per film in a per-user cache that is pruned to 2 GiB. JPEG decoding is a small pure-Rust dependency that comes
 with the viewer; the first item adds none (the viewer added it, see P).
 
-**Status.** Default (not yet confirmed). Decided by: none yet.
+**Status.** Confirmed by the owner on 2026-12-02, as shipped.
 
 ## O. The video of a song and its time
 
@@ -304,7 +307,7 @@ the facts the project kept.
 microseconds. It is saved as an optional ignorable root field of format 44 (no bump: a reader that does not know it
 drops it with a warning and plays the song, which is all it can do), and edited by `Command::Video`.
 
-**Status.** Default (not yet confirmed). Decided by: none yet.
+**Status.** Confirmed by the owner on 2026-12-02, as shipped.
 
 ## P. The JPEG decoder of the viewer
 
@@ -328,7 +331,7 @@ at this size and keeps the amount of third-party `unsafe` in the program as smal
 **Decision.** Option 1, `default-features = false` with `std`. Decoding runs on a worker thread of the app
 (`FrameDecoder`), never on the UI thread or the audio thread, with a byte-limited cache of decoded frames.
 
-**Status.** Default (not yet confirmed). Decided by: none yet.
+**Status.** Confirmed by the owner on 2026-12-02, as shipped.
 
 ## Q. The film's sound and "keep with video"
 
@@ -360,7 +363,7 @@ stereo by FFmpeg. The link is `VideoClip::audio_link` (clip id, lead in microsec
 and `Relink` plan the film and the clip together as one compound edit and a drag merges both. The clip is recomputed
 from the film's state each time. Importing the film's audio is one undo step with the new track.
 
-**Status.** Default (not yet confirmed). Decided by: none yet.
+**Status.** Confirmed by the owner on 2026-12-02, as shipped.
 
 ## R. Controller profiles
 
@@ -372,7 +375,7 @@ from the film's state each time. Importing the film's audio is one undo step wit
 
 **Decision.** Option 2. A profile is a JSON file in the settings folder, found by its MIDI port name, and a surface of the settings runs it (`profile:<name>`). The project format does not change.
 
-**Status.** Default (not yet confirmed). Decided by: none yet.
+**Status.** Confirmed by the owner on 2026-12-02, as shipped.
 
 ## S. The update check
 
@@ -411,7 +414,9 @@ not taken from the answer. At most one request a day after a Yes; a check by han
 (logged at debug level) unless the user asked. The answer is the workflow preference `update_check` and the time of
 the last request and the skipped version are in `updates.json`.
 
-**Status.** Default (not yet confirmed). Decided by: none yet.
+**Status.** Confirmed by the owner on 2026-12-02, as shipped.
+
+**Owner's answer, 2026-12-02.** The update check stays as shipped.
 
 ## T. The clip launcher: the override model and the transport rule
 
@@ -437,7 +442,7 @@ engine holds them in the song snapshot, so a song edit keeps a playing slot play
 starts the transport (c) from where it stands; the engine itself keeps a request until play, so the app's two messages
 need no order. The launcher is saved as an optional, ignorable field of the song, so the format stays as it is.
 
-**Status.** Default (not yet confirmed). Decided by: none yet.
+**Status.** Confirmed by the owner on 2026-12-02, as shipped.
 
 *Note, 2026-11-09.* Format 45 is a batched bump made so that a reader of 44 can open what this build saves. The reader
 of 44 only honours `"compat"` and `"ignorable"` in a file whose version is above its own, and refuses an unknown field
@@ -480,7 +485,7 @@ shows the right name and icon. The AppImage is built with the official `appimage
 the Flatpak by `flatpak-builder` against `org.freedesktop.Platform` 25.08; both are built only by the release and nightly
 workflows, and pull requests check the scripts, the manifest and the metadata without building.
 
-**Status.** Default (not yet confirmed). Decided by: none yet.
+**Status.** Confirmed by the owner on 2026-12-02, as shipped.
 
 ---
 
@@ -511,7 +516,7 @@ device reference alone is longer than all the user documents together; the secti
 and the documentation are one text. A link to a file the manual does not hold opens the page of the repository it names,
 one request to a fixed address like Help > Documentation, and nothing else is ever opened from the text.
 
-**Status.** Default (not yet confirmed). Decided by: none yet.
+**Status.** Confirmed by the owner on 2026-12-02, as shipped.
 
 ## W. How the interface is translated
 
@@ -550,7 +555,7 @@ own thread. The manual (`docs/README.md` and `docs/KEYBOARD.md`), the texts of H
 names of devices stay in English for now. The French uses the glossary at the top of the catalogue (Piste, Clip,
 Boucle, Calque, Table de mixage, Envois, Retours, Réglages, Annuler, Rétablir).
 
-**Status.** Default (not yet confirmed). Decided by: none yet.
+**Status.** Confirmed by the owner on 2026-12-02, as shipped.
 
 ## X. Themes are JSON files
 
@@ -575,7 +580,7 @@ other than Dark, Light or System is in use, so an older file with `"theme": "dar
 tokens of `Theme` (about sixty), a few numbers that were already in `Theme`, and nothing else: no new styling
 dimension. A glow on the meters and the playhead was left out, since it would cost frame time for one theme.
 
-**Status.** Default (not yet confirmed). Decided by: none yet.
+**Status.** Confirmed by the owner on 2026-12-02, as shipped.
 
 ## Y. The pitch-keeping preview of a warped clip is a real-time WSOLA
 
@@ -603,7 +608,7 @@ counted.
 which is its true sound. Reversed and streamed clips keep their behaviour (no interim warp). Offline renders never use
 it.
 
-**Status.** Default (not yet confirmed). Decided by: none yet.
+**Status.** Confirmed by the owner on 2026-12-02, as shipped.
 
 ## Z. Vocal pitch edits are pinned to source frames and rendered with TD-PSOLA
 
@@ -628,7 +633,7 @@ audio (one more pass, no new combined engine) and keeps the bounce bit-identical
 of its edit over 20 ms. A clip with edits is always rendered, through the 1:1 map when warp is off. Timing moves use
 warp markers, not a new kind of edit.
 
-**Status.** Default (not yet confirmed). Decided by: none yet.
+**Status.** Confirmed by the owner on 2026-12-02, as shipped.
 
 ## AA. Chords from audio: a voice-folded chroma, triad-biased templates, Viterbi on the beats
 
@@ -657,7 +662,7 @@ cancellation, tuning, chroma and bass chroma), `chords` (templates of 13 qualiti
 over units, slash basses), `poly` (voice tracks into notes snapped to onsets). The key from audio compares the summed
 chroma with the key profiles of `key_detect`; on an exact tie the major key wins.
 
-**Status.** Default (not yet confirmed). Decided by: none yet.
+**Status.** Confirmed by the owner on 2026-12-02, as shipped.
 
 ## AB. The song harmony reaches devices: compiled with the song, looked up per batch
 
@@ -680,7 +685,7 @@ where a note of the same tick is emitted. Stopped, the batch holds the harmony a
 reports `SongChanged` so the engine gets it with the next song swap. The new device params are appended with defaults
 that follow nothing, so older songs and patches play as before.
 
-**Status.** Default (not yet confirmed). Decided by: none yet.
+**Status.** Confirmed by the owner on 2026-12-02, as shipped.
 
 ## AC. The Learn strip of a plugin window is a docked window of its own
 
@@ -707,7 +712,7 @@ and minimises with them, an X11 utility window on Linux; it docks right above th
 the space above is off the screen. A Wayland session gives no window positions, so it has no strip; the parameter
 pane's top bar has the same two toggles everywhere. The mode is view state per editor, never saved.
 
-**Status.** Default (not yet confirmed). Decided by: none yet.
+**Status.** Confirmed by the owner on 2026-12-02, as shipped.
 
 ## AD. Webcam hand tracking: the camera, the models, privacy and the gesture rules
 
@@ -756,7 +761,9 @@ is lost keeps its pinch for 150 ms, then the pinch ends. The palm detector runs 
 landmarks of one frame frame the next), so a followed hand costs one run of the landmark model. The capture is on its
 own thread with a one-frame handoff (the newest frame wins, nothing queues).
 
-**Status.** Default (not yet confirmed). Decided by: none yet.
+**Status.** Confirmed by the owner on 2026-12-02, as shipped.
+
+**Owner's answer, 2026-12-02.** The webcam hand tracking, with its camera, models, privacy and gesture rules, stays as shipped.
 
 ## AE. Webcam knob: the camera target, the gesture and the switch
 
@@ -803,7 +810,7 @@ the right end reads below the left. The angle is the tracker's, before `reverse`
 the last one. Letting go starts again from the still step; 30 s without finishing, the command again or the camera
 going off change nothing. A pinch turns no knob while it runs, and the result is saved to `workflow.json` at once.
 
-**Status.** Default (not yet confirmed). Decided by: none yet.
+**Status.** Confirmed by the owner on 2026-12-02, as shipped.
 
 ## AF. The camera as a virtual MIDI controller: how a mapping names it, and why the format is unchanged
 
@@ -836,7 +843,7 @@ so a control can be learned without switching. The camera's notes play an instru
 play the selected instrument", off by default: a note track on all inputs never hears them. The note tracks have no
 per-track input choice yet, so that setting stands for choosing Camera as an input.
 
-**Status.** Default (not yet confirmed). Decided by: none yet.
+**Status.** Confirmed by the owner on 2026-12-02, as shipped.
 
 ## AG. Meter panels on strips and plugin devices: where the tap sits, what it costs, how big the FFT may be
 
@@ -868,7 +875,7 @@ long-term average spectrum is measured with the file on the worker that decodes 
 trim. A trim is one more optional field of a reference in the `references` list, written only when it is not zero, so
 the project format stays 45 and a build without it drops the field with the list.
 
-**Status.** Default (not yet confirmed). Decided by: none yet.
+**Status.** Confirmed by the owner on 2026-12-02, as shipped.
 
 ## AH. Webcam gestures: a fixed vocabulary, a table that is empty by default, and a per-project override
 
@@ -902,7 +909,7 @@ pad on channel 3; and the `camera` project field. The defaults are off because a
 without the user touching anything: a wave at a friend, a stretch or a stopped hand must never stop, play or record, so
 the user opts in, and sees what they chose.
 
-**Status.** Default (not yet confirmed). Decided by: none yet.
+**Status.** Confirmed by the owner on 2026-12-02, as shipped.
 
 ## AI. A clip that opts out of the song key: editor only, and a chord in Sound Match on the poly synth
 
@@ -928,7 +935,7 @@ path exactly as before. The poly synth plays all the notes on as many voices; th
 profile as for one note; the pitch curve is left out of the match; the numbers show the chord and its notes in place of
 the pitch.
 
-**Status.** Default (not yet confirmed). Decided by: none yet.
+**Status.** Confirmed by the owner on 2026-12-02, as shipped.
 
 ## AJ. Plugins that share a process, editors in the sandbox, and a quarantine that holds at load
 
@@ -975,7 +982,7 @@ without lifting the quarantine; TRY AGAIN in the manager lifts it. The project f
 The reason (Crashed, Hung or Could not load, three times in a row, and the plugin's own words) is kept with the quarantine
 in `plugins_user.json` and shown in the manager's status column and its tooltip.
 
-**Status.** Default (not yet confirmed). Decided by: none yet.
+**Status.** Confirmed by the owner on 2026-12-02, as shipped.
 
 ## AK. Stem separation: signal processing, because no model is free of non-commercial terms
 
@@ -1011,7 +1018,9 @@ shared. It is a starting point to mix with.
 **Later.** The `StemBackend` trait stays, so a model can be plugged in when one exists whose weights and training data
 both allow commercial use and redistribution in a GPL-3.0 program. None is known today.
 
-**Status.** Default (not yet confirmed). Decided by: none yet.
+**Status.** Confirmed by the owner on 2026-12-02, as shipped.
+
+**Owner's answer, 2026-12-02.** Signal processing stays the default for stem separation. A model the user downloads and opts into is planned for later; it is not built yet.
 
 ## AL. Meter taps: a point flag and a large ring on request, and the device curve beside the device
 
@@ -1038,7 +1047,7 @@ state of the insert areas (`inserts_folded`). A key whose device is gone is not 
 use); growing the ring on the audio thread; a per-panel tap (a second copy of the signal per panel, and an engine
 change for each).
 
-**Status.** Default (not yet confirmed). Decided by: none yet.
+**Status.** Confirmed by the owner on 2026-12-02, as shipped.
 
 ## AM. Formant-preserving pitch shift in the Tonal engine, and where the comp is edited
 
@@ -1074,7 +1083,7 @@ freeze worker (the render path Join Clips of different files uses), also one ste
 **Rejected.** A formant stage after the resample (it would need a second analysis of the shifted signal); LPC; a
 second comp model for the editor; making the stereo link the default (it changes old renders).
 
-**Status.** Default (not yet confirmed). Decided by: none yet.
+**Status.** Confirmed by the owner on 2026-12-02, as shipped.
 
 ## AN. Plugin state is collected in the background in the live app; explicit saves still wait
 
@@ -1104,7 +1113,7 @@ thread); capturing on every parameter change (a plugin that flags itself dirty a
 
 **Open.** What a save does when the plugin does not answer in time: see AO.
 
-**Status.** Default (not yet confirmed). Decided by: none yet.
+**Status.** Confirmed by the owner on 2026-12-02, as shipped.
 
 ## AO. A plugin that is alive is never stopped by a timeout; the user decides
 
@@ -1134,7 +1143,7 @@ not answer (the user loses the rest of the project to one busy plugin).
 **Open.** Whether a plugin that stays NOT RESPONDING for minutes should offer to be stopped without the RELOAD
 button; whether the notice after a save should offer to save again once the plugin answers.
 
-**Status.** Default (not yet confirmed). Decided by: none yet.
+**Status.** Confirmed by the owner on 2026-12-02, as shipped.
 
 ## AP. Render workers spin only inside a callback, and the automatic count follows the physical cores
 
@@ -1171,7 +1180,7 @@ than any useful grace, and it would bring the idle cost back in proportion); low
 only make workers park inside long callbacks and wait for an OS wake-up between levels); a count of workers read
 only from the thread count (it cannot tell two cores of four threads from four cores).
 
-**Status.** Default (not yet confirmed). Decided by: none yet.
+**Status.** Confirmed by the owner on 2026-12-02, as shipped.
 
 ## AQ. Cosmetic plugin answers never hold a frame: ask now, use later, and a slow plugin is judged by time
 
@@ -1208,7 +1217,7 @@ never stopped for being slow).
 **Open.** The 20 ms allowance and the five-second window are not tuned against real plugins; the hand check is a
 parameter pane open while a sampler plugin loads a large patch.
 
-**Status.** Default (not yet confirmed). Decided by: none yet.
+**Status.** Confirmed by the owner on 2026-12-02, as shipped.
 
 ## AR. The live interface never waits for a plugin to load, restart or end; offline rendering does
 
@@ -1237,7 +1246,7 @@ one (the user would wait for a plugin that was removed on purpose); killing a pl
 **Open.** A sampler that restores for minutes is not yet tried against the real thing; the hand check is a project
 whose sampler holds a large library, opened, restarted by a sample rate change and removed.
 
-**Status.** Default (not yet confirmed). Decided by: none yet.
+**Status.** Confirmed by the owner on 2026-12-02, as shipped.
 
 ## AS. A plugin's MIDI controller stand-ins are left out of its parameter list, unless the project uses them
 
@@ -1285,7 +1294,7 @@ while the project holds a row for it, so it shows in the list and does nothing; 
 stand-in's value is not read back from the plugin when a preset loads. The hand check is a project made with an
 older version that automates a stand-in of a sampler or synth plugin, opened, saved and bounced.
 
-**Status.** Default (not yet confirmed). Decided by: none yet.
+**Status.** Confirmed by the owner on 2026-12-02, as shipped.
 
 ## AT. Plugins attach as they become ready, and a plugin that is loading can be skipped
 
@@ -1322,7 +1331,7 @@ loading anyway); treating a skip as a failure (a quarantine for a plugin the use
 **Open.** Whether a plugin that stays LOADING for minutes should offer SKIP more prominently, for example in the
 status line; the load timeout (ten minutes) still ends a load that nobody skips.
 
-**Status.** Default (not yet confirmed). Decided by: none yet.
+**Status.** Confirmed by the owner on 2026-12-02, as shipped.
 
 ## AU. A sandboxed plugin is waited for up to the callback's budget, and one that cannot keep up stops being spun for
 
@@ -1380,7 +1389,7 @@ one wait between all plugins of a level (not in this change).
 not on real plugins; the hand check is a bursty third-party effect at a 480-frame buffer, counting the late
 sandbox batches in the log before and after.
 
-**Status.** Default (not yet confirmed). Decided by: none yet.
+**Status.** Confirmed by the owner on 2026-12-02, as shipped.
 
 ## AV. A panic of the interface is contained and the app keeps running, with limits
 
@@ -1411,7 +1420,7 @@ with a recovery copy (what happened before: the work since the snapshot was lost
 **Open.** The five-in-a-row limit and the 30 s quiet period are judgement values; the hand check is a forced
 panic in a long session (`ATOMIK_UI_PANIC`).
 
-**Status.** Default (not yet confirmed). Decided by: none yet.
+**Status.** Confirmed by the owner on 2026-12-02, as shipped.
 
 
 ## AW. A plugin state that is too large is reported and never dropped silently, and never stops the plugin
@@ -1438,7 +1447,7 @@ capture copies the state); stopping the plugin at the limit (what happened befor
 
 **Open.** A real sampler's state sizes against the two caps, by hand.
 
-**Status.** Default (not yet confirmed). Decided by: none yet.
+**Status.** Confirmed by the owner on 2026-12-02, as shipped.
 
 ## AX. A plugin fails after a run of bad blocks, not at the first one
 
@@ -1467,7 +1476,7 @@ while after a bad block (the plugin would miss the notes and parameters that fol
 **Open.** The quarter of a second is a judgement value; the hand check is a third-party plugin that glitches while
 a preset loads.
 
-**Status.** Default (not yet confirmed). Decided by: none yet.
+**Status.** Confirmed by the owner on 2026-12-02, as shipped.
 
 ## AY. The free-space warning before a take is a floor of ten minutes of audio, twice over, and only a warning
 
@@ -1490,7 +1499,7 @@ comes from the `fs4` crate (see [DEPENDENCIES.md](DEPENDENCIES.md)).
 **Rejected.** Refusing to record below the floor; checking on every arm (the folder is not chosen yet, and the
 notice would repeat); a floor in bytes whatever the sample rate and track count.
 
-**Status.** Default (not yet confirmed). Decided by: none yet.
+**Status.** Confirmed by the owner on 2026-12-02, as shipped.
 
 ## AZ. A plugin's request for a restart is acted on only when it changes something, and a loop is cut off by counting polls
 
@@ -1523,7 +1532,7 @@ the next activation. A request ignored by the rule is lost, not queued: the plug
 **Rejected.** Comparing in the manager only (a sandboxed plugin would need a call into its process for every
 request, on the interface thread); a time window (a bounce would depend on the machine).
 
-**Status.** Default (not yet confirmed). Decided by: none yet.
+**Status.** Confirmed by the owner on 2026-12-02, as shipped.
 
 ## BA. The interface runs at full frame rate only while something moves, and a minimized window does almost nothing
 
@@ -1566,7 +1575,7 @@ the paint tail is smaller and cannot miss a visible change for longer than the s
 (a mapped control or a worker's result would wait visibly); throttling by painting less often at the full rate (the
 cost is the frame, not only the paint).
 
-**Status.** Default (not yet confirmed). Decided by: none yet.
+**Status.** Confirmed by the owner on 2026-12-02, as shipped.
 
 ## BB. Captured input waits for three buffers of the configured size, plus an allowance that grows on lumps and shrinks when the room is unused
 
@@ -1603,7 +1612,7 @@ forgotten within two windows (about ten seconds at a 64-frame buffer).
 sizes (still tracks short callbacks); growing on every counted trim (drift pushes it to the ceiling for good); shrinking
 by wall time (the audio thread has no clock it may read for this).
 
-**Status.** Default (not yet confirmed). Decided by: none yet.
+**Status.** Confirmed by the owner on 2026-12-02, as shipped.
 
 
 ## BC. A plugin rests when its input was silent for its tail and its own output for a second
@@ -1644,7 +1653,7 @@ its tail while it runs.
 "tail" to mean the plugin may rest (they mean the opposite in the CLAP specification); a wall-clock idle time (a bounce
 would differ from playback).
 
-**Status.** Default (not yet confirmed). Decided by: none yet.
+**Status.** Confirmed by the owner on 2026-12-02, as shipped.
 
 ## BD. A bypassed effect is parked after ten seconds of bypass, and comes back cleared and pre-rolled
 
@@ -1681,7 +1690,9 @@ tail (unbounded cost on the audio thread); no reset (stale tails); parking live 
 heard); keeping parameter changes pending until the next real block (missing from a project saved meanwhile); running the
 pre-roll with the output faded in (a clicking, half-formed wet signal).
 
-**Status.** Default (not yet confirmed). Decided by: none yet.
+**Status.** Confirmed by the owner on 2026-12-02, as shipped.
+
+**Owner's answer, 2026-12-02.** Parking a bypassed effect after ten seconds stays as shipped.
 
 
 ## BE. A plugin file is scanned class by class, and the scan's time limit is per class
@@ -1718,7 +1729,7 @@ one class listed as unsupported in a file that mostly worked; for that file a fu
 number is only known once the file is loaded); a limit per file with no restart (the old behaviour); keeping the answered
 classes in a separate cache section (a format change for what a flag on an entry says).
 
-**Status.** Default (not yet confirmed). Decided by: none yet.
+**Status.** Confirmed by the owner on 2026-12-02, as shipped.
 
 ## BF. A plugin that crashed after a while is reloaded once by itself, and its death is noticed from its process
 
@@ -1847,7 +1858,7 @@ on a stopped transport, a dense onset in a song that has not needed help before)
 run up between two batches by the enter share and the growth of one batch, not that growth. The load is that of one engine: two engines in one process share the
 device timing switch but each has its own rule state.
 
-**Status.** Default (not yet confirmed). Decided by: none yet.
+**Status.** Confirmed by the owner on 2026-12-02, as shipped.
 
 ## BH. The windows that present without waiting share one frame slot and are painted at most once in it
 
@@ -1896,7 +1907,7 @@ counter of held-back paints counts each time a paint is asked for too early, not
 resizes (stretched content during a live resize); reading the monitor's rate (several monitors, one loop); a
 tolerance for input too (a sweep could paint more often than the period allows).
 
-**Status.** Default (not yet confirmed). Decided by: none yet.
+**Status.** Confirmed by the owner on 2026-12-02, as shipped.
 
 ## BI. A sandboxed plugin's start, stop and reset are never waited for on the audio thread
 
@@ -1943,7 +1954,7 @@ every event that arrived (a second state machine, and a note-on and its note-off
 synchronous wait with a longer deadline (a longer dropout); a separate offline path (it would let a bounce and live
 play follow different rules).
 
-**Status.** Default (not yet confirmed). Decided by: none yet.
+**Status.** Confirmed by the owner on 2026-12-02, as shipped.
 
 ## BJ. Only a parameter change or a log line can be lost on the way from a plugin to the app
 
@@ -1990,7 +2001,7 @@ from its audio thread still use the small ring (they can be shed there).
 **Rejected.** A bigger ring (the same loss, later); waiting for the lock on the audio thread; one queue for every
 thread (the audio thread would lock); counting each flag (the app does not need it).
 
-**Status.** Default (not yet confirmed). Decided by: none yet.
+**Status.** Confirmed by the owner on 2026-12-02, as shipped.
 
 ## BK. A VST3 plugin is brought up and taken down by the book
 
@@ -2029,7 +2040,7 @@ is unchanged: the plugin loads without a controller.
 the others, but it hides a bug); keeping the proxies alive and clearing them at the next instance (a plugin would
 outlive its removal); a second proxy per half.
 
-**Status.** Default (not yet confirmed). Decided by: none yet.
+**Status.** Confirmed by the owner on 2026-12-02, as shipped.
 
 ## BL. A bounce flushes every sandboxed plugin after every batch, and the flushes are waited for together
 
@@ -2050,7 +2061,7 @@ is the only thing that makes the notifications of a batch visible before the nex
 **Rejected.** Skipping the flush when the plugin reported nothing since the last one; flushing every few batches (a
 restart would land on another batch than in a live run).
 
-**Status.** Default (not yet confirmed). Decided by: none yet.
+**Status.** Confirmed by the owner on 2026-12-02, as shipped.
 
 ## BM. A VST3 editor is told the size it asked for, whether or not the user may resize it
 
@@ -2081,7 +2092,7 @@ through `set_size`, which is attempted only for an editor that reports it can be
 **Rejected.** Making `resize_gui` skip the `canResize` check (the user's drag of a fixed editor must stay refused);
 calling `onSize` from inside `resizeView` (reentrancy).
 
-**Status.** Default (not yet confirmed). Decided by: none yet.
+**Status.** Confirmed by the owner on 2026-12-02, as shipped.
 
 ## BN. The MPE switch of a plugin device is ignored, and not offered, for a format without raw MIDI
 
@@ -2105,7 +2116,7 @@ device whose switch was on rendered silence from that device and now renders its
 information natively, with a note id); removing the parameter for such a plugin (a descriptor change, and a project
 saved with the value would no longer match); greying the switch out (a control that cannot work is better absent).
 
-**Status.** Default (not yet confirmed). Decided by: none yet.
+**Status.** Confirmed by the owner on 2026-12-02, as shipped.
 
 ## BO. A delay line splits its delay without the library `floor` where the target has no rounding instruction
 
@@ -2129,7 +2140,7 @@ fraction); the same code on every platform (slower on `aarch64`); the same repla
 oscillators (`p - p.floor()`: measured on the FM synth, the wavetable synth, the organ, the rotary speaker, the semi
 modular and the drum machine, none moved beyond the noise, see `perf/BASELINE.md`, so they keep the library call).
 
-**Status.** Default (not yet confirmed). Decided by: none yet.
+**Status.** Confirmed by the owner on 2026-12-02, as shipped.
 
 
 ## BP. A device that has gone silent is not called: the `quiescent` and `idle_advance` contract
@@ -2172,8 +2183,7 @@ skipped node as free in the load rule (the batch in which it wakes would be deci
 the rule exists to avoid); a skip decided by the engine for devices that never said so (the engine cannot know that a
 device has no free-running state).
 
-**Status.** The two methods: Decided by: the owner. The engine rule and its details: Default (not yet confirmed).
-Decided by: none yet.
+**Status.** Confirmed by the owner on 2026-12-02, as shipped (the two methods were already decided by the owner).
 
 
 ## BQ. The interface tells a device whether anything shows its display-only numbers: the observed flag
@@ -2209,7 +2219,7 @@ interface); keeping the meters running and only hiding the numbers (the cost is 
 meters the same way was measured and left alone: the console strips, the track header meters and the record level
 read them and keep a latched peak, clip lamps and a held maximum, so a hidden mixer would lose a clip.
 
-**Status.** Default (not yet confirmed). Decided by: none yet.
+**Status.** Confirmed by the owner on 2026-12-02, as shipped.
 
 ## BR. The machine's memory is read in one file of the app, and three limits follow it
 
@@ -2237,7 +2247,7 @@ message and goes on when asked again. The command-line tools and the QA server h
 refusing a render outright (a machine with a large page file can do it); a setting for each limit (no new
 setting); a native confirmation dialog (a second EXPORT is the way the panel already confirms a replaced file).
 
-**Status.** Default (not yet confirmed). Decided by: the owner for the one `unsafe` file; the rest none yet.
+**Status.** Confirmed by the owner on 2026-12-02, as shipped (the one `unsafe` file was already decided by the owner).
 
 ## BS. A session has a budget for the audio it keeps in memory, and an asset handed to the engine is never converted
 
@@ -2271,7 +2281,7 @@ streaming the oldest or the quietest assets (the largest saves the most memory f
 converting live assets when memory frees up; counting the reference track, a plugin's own sample memory and warp
 renders (each is one object of its own, loaded on request).
 
-**Status.** Default (not yet confirmed). Decided by: none yet.
+**Status.** Confirmed by the owner on 2026-12-02, as shipped.
 
 ## BT. One Performance setting (Auto, Full, Low power) sets the frame rate, the render size and the automatic workers
 
@@ -2298,7 +2308,9 @@ battery is not a smaller machine); 0.5 as the Low power scale; scaling the surfa
 swap chain at every change); a lower worker count than one at Low power (a heavy rack would miss its deadline); a
 separate setting per effect (three switches for one decision).
 
-**Status.** Default (not yet confirmed). Decided by: none yet.
+**Status.** Confirmed by the owner on 2026-12-02, as shipped.
+
+**Owner's answer, 2026-12-02.** The one Performance setting (Auto, Full, Low power) stays as shipped.
 
 ## BU. The audio restarts by itself after a contained fault, only while stopped, at most once a minute and three times
 
@@ -2388,7 +2400,9 @@ reduction curve of the master kept and followed sample for sample, and the stems
 peaks the master does not); holding every stem in memory until the master is known (a long song with many strips would
 cost memory in proportion to both); rendering twice for every together export (the master first order needs one pass).
 
-**Status.** Default (not yet confirmed): chosen in the implementation, to be confirmed by the owner.
+**Status.** Confirmed by the owner on 2026-12-02, as shipped (the implementation chose it).
+
+**Owner's answer, 2026-12-02.** The loudness target for stems stays one gain from the mix, with no limiter.
 
 ## BY. A theme's glow is a few stacked translucent shapes, off at Low power, and only a theme that says so has it
 
@@ -2412,7 +2426,7 @@ holds its stops and the CPU canvas cannot match it); a halo at Low power with fe
 equal for little); giving every theme based on Synthwave its glow (a theme file that wants it writes the section; a
 copy made by the program writes it).
 
-**Status.** Default (not yet confirmed). Decided by: none yet.
+**Status.** Confirmed by the owner on 2026-12-02, as shipped.
 
 ## BZ. The pictures on the start screen's cards are made on a worker thread and kept by the content of the file
 
@@ -2436,7 +2450,7 @@ every theme); keying by modification time (a copy or a restore keeps the old pic
 frame step in small slices (a slice of a project load cannot be cut); one cache file for all cards (a rewrite for each
 change).
 
-**Status.** Default (not yet confirmed). Decided by: none yet.
+**Status.** Confirmed by the owner on 2026-12-02, as shipped.
 ## CA. Following a MIDI clock: a switch for the tempo alone and a lock strength, not an automatic guess
 
 **Decision.** A sender that streams clocks with no Start and no Song Position Pointer is handled by an explicit
