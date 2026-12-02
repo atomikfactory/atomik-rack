@@ -65,6 +65,9 @@ fn descriptor_validates() {
             "quality",
             "mix",
             "pitch_cv_trim",
+            "formant",
+            "preserve",
+            "range",
             "bypass",
         ],
         &["in_l", "in_r", "pitch_cv_in", "out_l", "out_r"],
@@ -287,4 +290,130 @@ fn non_finite_input_counts_as_silence() {
 fn every_parameter_extreme_stays_finite() {
     let mut h = shifter();
     sweep_params_min_max(&mut h, &DESCRIPTOR);
+}
+
+// ---------------------------------------------------------------------------------------------
+// The `voice` and `studio` engines
+// ---------------------------------------------------------------------------------------------
+
+use crate::test_support::{centroid, tracked_pitch, vowel};
+
+const AH: [(f64, f64); 2] = [(800.0, 90.0), (2_400.0, 160.0)];
+
+fn engine(quality: f32, semitones: f32) -> DeviceHarness {
+    let mut h = shifter();
+    h.set_param("quality", quality);
+    h.set_param("semitones", semitones);
+    h
+}
+
+fn run_slice(h: &mut DeviceHarness, x: &[f32]) -> Vec<f32> {
+    run(h, |n| x.get(n).copied().unwrap_or(0.0), x.len())
+}
+
+#[test]
+fn the_engines_report_their_own_latency() {
+    let mut h = shifter();
+    h.set_param("quality", 3.0);
+    for (range, want) in [(0.0, 2_130), (1.0, 1_382), (2.0, 792)] {
+        h.set_param("range", range);
+        assert_eq!(h.device().latency_frames(), want, "voice, range {range}");
+    }
+    h.set_param("quality", 4.0);
+    assert_eq!(h.device().latency_frames(), 2_048);
+    assert!(PitchShifter::new().variable_latency());
+}
+
+#[test]
+fn the_reported_latency_is_the_measured_delay_in_both_engines() {
+    let x = vowel(|_| 150.0, &AH, 48_000);
+    for quality in [3.0, 4.0] {
+        let mut h = engine(quality, 0.0);
+        let d = h.device().latency_frames() as usize;
+        let y = run_slice(&mut h, &x);
+        let err = |lag: usize| -> f32 {
+            (16_000..44_000)
+                .map(|n| (y[n] - x[n - lag]).abs())
+                .fold(0.0, f32::max)
+        };
+        assert!(
+            err(d) < 6.0e-3,
+            "quality {quality}: error {} at {d}",
+            err(d)
+        );
+        assert!(err(d + 3) > 4.0 * err(d), "quality {quality}: not sharp");
+        assert!(err(d - 3) > 4.0 * err(d), "quality {quality}: not sharp");
+    }
+}
+
+#[test]
+fn the_engines_land_on_the_shifted_pitch() {
+    for quality in [3.0, 4.0] {
+        for st in [7.0f32, -5.0] {
+            let mut h = engine(quality, st);
+            let y = run_slice(&mut h, &vowel(|_| 170.0, &AH, 72_000));
+            let want = 170.0 * 2f64.powf(f64::from(st) / 12.0);
+            let got = tracked_pitch(&y[48_000..]);
+            assert!(
+                cents(got, want).abs() < 25.0,
+                "quality {quality}, {st} st: {got} vs {want}"
+            );
+        }
+    }
+}
+
+#[test]
+fn the_formants_stay_follow_or_move_on_their_own_in_both_engines() {
+    let x = vowel(|_| 130.0, &AH, 96_000);
+    let tail = |y: &[f32]| centroid(&y[72_000..96_000], 200.0, 3_500.0);
+    let want = tail(&x);
+    for quality in [3.0, 4.0] {
+        let shifted = |semitones: f32, formant: f32, preserve: f32| -> f64 {
+            let mut h = engine(quality, semitones);
+            h.set_param("formant", formant);
+            h.set_param("preserve", preserve);
+            tail(&run_slice(&mut h, &x))
+        };
+        let kept = shifted(7.0, 0.0, 1.0);
+        let followed = shifted(7.0, 0.0, 0.0);
+        let moved = shifted(0.0, 5.0, 1.0);
+        assert!(
+            (kept / want - 1.0).abs() < 0.15,
+            "{quality}: kept {kept} vs {want}"
+        );
+        assert!(
+            followed / want > 1.2,
+            "{quality}: followed {followed} vs {want}"
+        );
+        assert!(moved / want > 1.12, "{quality}: moved {moved} vs {want}");
+    }
+}
+
+#[test]
+fn the_dry_mix_is_the_input_delayed_in_both_engines() {
+    let x = vowel(|_| 150.0, &AH, 24_000);
+    for quality in [3.0, 4.0] {
+        let mut h = engine(quality, 5.0);
+        h.set_param("mix", 0.0);
+        let d = h.device().latency_frames() as usize;
+        let y = run_slice(&mut h, &x);
+        for n in d..x.len() {
+            assert_eq!(
+                y[n].to_bits(),
+                x[n - d].to_bits(),
+                "quality {quality} frame {n}"
+            );
+        }
+    }
+}
+
+#[test]
+fn the_engines_repeat_and_stay_bounded() {
+    let x = vowel(|t| 120.0 + 80.0 * t, &AH, 30_000);
+    for quality in [3.0, 4.0] {
+        let (mut a, mut b) = (engine(quality, 4.0), engine(quality, 4.0));
+        let (ya, yb) = (run_slice(&mut a, &x), run_slice(&mut b, &x));
+        assert!(ya.iter().zip(&yb).all(|(p, q)| p.to_bits() == q.to_bits()));
+        assert!(ya.iter().all(|v| v.is_finite() && v.abs() < 4.0));
+    }
 }

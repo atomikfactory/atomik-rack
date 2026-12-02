@@ -797,7 +797,7 @@ pub fn pitch_track_cents(y: &[f32], ref_hz: f64) -> Vec<f64> {
 }
 
 /// The magnitude-weighted centroid in Hz of the Hann-windowed spectrum of `y` between `lo` and
-/// `hi` Hz (read every 20 Hz).
+/// `hi` Hz (read every 2 Hz).
 pub fn centroid(y: &[f32], lo: f64, hi: f64) -> f64 {
     let n = y.len();
     let win: Vec<f64> = (0..n)
@@ -816,7 +816,7 @@ pub fn centroid(y: &[f32], lo: f64, hi: f64) -> f64 {
         let m = (s * s + c * c).sqrt();
         num += hz * m;
         den += m;
-        hz += 20.0;
+        hz += 2.0;
     }
     num / den
 }

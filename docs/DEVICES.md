@@ -13,9 +13,9 @@ gate, gate + compressor, sidechain tool, envelope filter, auto-filter, transient
 tuner, pitch correction, pitch shifter, rotary speaker, the CV utilities (CV math, CV quantizer, sample and hold,
 slew limiter, gate processor and envelope follower) and the two spiders), the note players (step sequencer,
 arpeggiator, note filter, key & chord, chord wheel, note repeater and note delay), the container and its
-internal note split, and the console devices `atomik.channel`, `atomik.bus` and `atomik.master`. The tables below are taken from the
-static descriptors in [crates/devices/src](../crates/devices/src). Where this document and the code
-differ, the code wins.
+internal note split, and the console devices `atomik.channel`, `atomik.bus` and `atomik.master`. The
+tables below are taken from the static descriptors in [crates/devices/src](../crates/devices/src). Where this
+document and the code differ, the code wins.
 
 Conventions used throughout:
 
@@ -6031,10 +6031,16 @@ Sockets: `in_l`, `in_r` (Audio in), `pitch_cv_in` (CV in), `out_l`, `out_r` (Aud
 |---|---|---|---|
 | `semitones` | -12 to 12 | 0 | semitones |
 | `cents` | -50 to 50 | 0 | cents |
-| `quality` | 0 to 2: fast, balanced, smooth | 1 | choice |
+| `quality` | 0 to 4: fast, balanced, smooth, voice, studio | 1 | choice |
 | `mix` | 0 to 1 | 1 | percent |
 | `pitch_cv_trim` | -1 to 1 | 1 | percent |
+| `formant` | -12 to 12 | 0 | semitones |
+| `preserve` | 0 or 1 | 1 | toggle |
+| `range` | 0 to 2: low, mid, high | 1 | choice |
 | `bypass` | 0 or 1 | 0 | toggle |
+
+The first three qualities are the time-domain shifter described next; `voice` and `studio` are two engines with
+formant control, described after the latency table.
 
 - A read head runs through a ring buffer at `2^(shift / 12)` input samples per output sample. Before
   it runs into the write head (a shift up) or too far from it (a shift down) it jumps by about
@@ -6061,6 +6067,33 @@ Sockets: `in_l`, `in_r` (Audio in), `pitch_cv_in` (CV in), `out_l`, `out_r` (Aud
 
 The latency follows `quality` (the device reports a variable latency); changing the quality
 restarts the device with empty buffers.
+
+**Formants: the `voice` and `studio` engines.** Shifting a voice by resampling moves its formants (the spectral
+envelope that makes a vowel) with the pitch, and it turns into a chipmunk or a giant. These two qualities keep the
+envelope where it was while the pitch moves, or move it on its own. `preserve` (on by default) keeps the formants
+where they were while the pitch moves; off, they follow the pitch like a transposed recording. `formant` moves them
+on top of that, from an octave down to an octave up. The three time-domain qualities ignore `preserve`, `formant`
+and `range`.
+
+- **`voice`.** Pitch-synchronous overlap-add grains for a single voice or instrument: the engine of the
+  [Pitch Correction](#pitch-correction-atomikpitch-correction-effect), driven with the fixed ratio of `semitones` and
+  `cents`. `range` (low 70 to 700 Hz, mid 110 to 1000 Hz, high 200 to 1600 Hz) names the pitches looked for and
+  sets the latency: 2130, 1382 and 792 samples at 48 kHz. The formants move at most 1.5 times up and an octave
+  down. Sound that is not voiced (breath, consonants) passes unshifted. Source:
+  [psola_rt.rs](../crates/dsp/src/psola_rt.rs).
+- **`studio`.** A phase vocoder for any material, a chord or a full mix included: frames of 2048 samples at 48 kHz
+  (a frame is about 43 ms) at a hop of a quarter frame, a bin's frequency found from its phase advance, each bin
+  moved to `round(bin * ratio)` with its frequency scaled, and, to keep the formants, each bin multiplied first by
+  `E(k r / s) / E(k)` for the spectral envelope `E` found by cepstral liftering (`r` the pitch ratio, `s` the
+  formant factor: 1 with `preserve`, `r` without, times the `formant` move). The latency is one frame, 2048 samples
+  at 48 kHz (43 ms), whatever the shift. The two channels are shifted on their own, so a very wide stereo image
+  can blur a little. Source: [pv_rt.rs](../crates/dsp/src/stretch/pv_rt.rs).
+- In both, `mix` blends the dry input delayed by the engine's latency so it stays aligned, and a shift of zero with
+  the formants unmoved sends the sound through unchanged (delayed, to rounding). Both are deterministic and
+  allocation-free after `prepare`.
+- Tests: `crates/devices/src/pitch_shifter/tests.rs` (the reported latency against the measured one, the pitch, the
+  formants kept, followed and moved, the dry mix, repeatability, bounds), `crates/dsp/src/stretch/pv_rt/tests.rs`,
+  and the delay compensation in `crates/render/tests/fx_pdc.rs`.
 
 ### Pitch Correction: `atomik.pitch-correction` (Effect)
 

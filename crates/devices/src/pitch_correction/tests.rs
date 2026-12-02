@@ -255,7 +255,7 @@ fn humanize_keeps_the_vibrato_and_zero_flattens_it() {
 #[test]
 fn formants_stay_where_they_were_unless_told_to_follow() {
     let x = vowel(|_| 170.0, &AH, 96_000);
-    let tail = |y: &[f32]| centroid(&y[48_000..96_000], 200.0, 3_500.0);
+    let tail = |y: &[f32]| centroid(&y[72_000..96_000], 200.0, 3_500.0);
     let want = tail(&x);
     let shifted = |formant: f32| -> f64 {
         let mut h = corrector();

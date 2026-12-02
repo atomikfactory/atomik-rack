@@ -36,6 +36,27 @@
 //! `quality` sets `X`: `fast` 3 ms (`D` about 7.5 ms), `balanced` 6 ms (15 ms), `smooth` 10 ms
 //! (25 ms). The latency follows it, so the device is `variable_latency`.
 //!
+//! # The two engines with formant control
+//!
+//! `quality` `voice` and `studio` leave the time-domain shifter for an engine that can keep the
+//! spectral envelope (the formants) where it was while the pitch moves, or move it on its own:
+//!
+//! * **`voice`**: pitch-synchronous grains ([`atomik_dsp::psola_rt`], the engine of the pitch
+//!   correction) for a single voice or instrument. `range` (`low`, `mid`, `high`) names the
+//!   pitches looked for and sets the latency (the pitch correction's: 2130, 1382 or 792 samples
+//!   at 48 kHz). The formants move at most 1.5 times up and an octave down. Sound that is not
+//!   voiced passes unshifted.
+//! * **`studio`**: a phase vocoder with a spectral-envelope correction
+//!   ([`atomik_dsp::stretch::RtShifter`]) for any material, a mix or a chord included, at a latency
+//!   of one frame (2048 samples at 48 kHz). The two channels are shifted on their own.
+//!
+//! `preserve` (on by default) keeps the formants where they were while the pitch moves; off, they
+//! follow the pitch like a transposed recording. `formant` (-12 to +12 semitones) moves them on top
+//! of that. The three time-domain qualities ignore `preserve`, `formant` and `range`. `mix` blends
+//! the dry input, delayed by the latency of the engine, so it stays aligned. In these two engines
+//! the latency does not depend on the shift, and a shift of zero with the formants unmoved sends
+//! the sound through the engine unchanged (the engine's delay, to rounding).
+//!
 //! # Params, CV, limits
 //!
 //! * `semitones` and `cents` add up (clamped to -12..+12 semitones); `pitch_cv_in` adds
@@ -46,12 +67,15 @@
 
 use crate::bypass::{Bypassable, bypass_param};
 use crate::cv_in::{batch_mean, clean};
-use crate::tool_support::{audio_in, audio_out, choice, cv_in, finite, linear, trim};
+use crate::pitch_correction::RANGES;
+use crate::tool_support::{audio_in, audio_out, choice, cv_in, finite, linear, toggle, trim};
 use atomik_core::{BATCH, ParamDescriptor, ParamId, Unit};
 use atomik_device_sdk::{
     Device, DeviceDescriptor, DeviceFactory, DeviceKind, PrepareInfo, ProcessContext,
     SocketDescriptor, SocketId,
 };
+use atomik_dsp::psola_rt::{FixedRatio, RtPsola};
+use atomik_dsp::stretch::RtShifter;
 use atomik_dsp::{exp2_det, sin_cycles};
 
 const P_SEMITONES: u32 = 0;
@@ -59,9 +83,16 @@ const P_CENTS: u32 = 1;
 const P_QUALITY: u32 = 2;
 const P_MIX: u32 = 3;
 const P_PITCH_TRIM: u32 = 4;
+const P_FORMANT: u32 = 5;
+const P_PRESERVE: u32 = 6;
+const P_RANGE: u32 = 7;
 
-static QUALITIES: [&str; 3] = ["fast", "balanced", "smooth"];
-/// The cross-fade length `X` of each quality, ms.
+static QUALITIES: [&str; 5] = ["fast", "balanced", "smooth", "voice", "studio"];
+/// The first quality that runs an engine of its own: `voice` (grains, one voice) and `studio`
+/// (a phase vocoder, any material).
+const QUALITY_VOICE: usize = 3;
+const QUALITY_STUDIO: usize = 4;
+/// The cross-fade length `X` of each of the three time-domain qualities, ms.
 const FADE_MS: [f32; 3] = [3.0, 6.0, 10.0];
 /// The largest shift either way, semitones.
 const MAX_SHIFT: f32 = 12.0;
@@ -74,7 +105,7 @@ const CV_SEMITONES: f32 = 12.0;
 /// Candidate spacing of the coarse search.
 const COARSE: usize = 4;
 
-static PARAMS: [ParamDescriptor; 6] = [
+static PARAMS: [ParamDescriptor; 9] = [
     linear(
         P_SEMITONES,
         "semitones",
@@ -88,7 +119,24 @@ static PARAMS: [ParamDescriptor; 6] = [
     choice(P_QUALITY, "quality", "Quality", &QUALITIES, 1.0),
     linear(P_MIX, "mix", "Mix", 0.0, 1.0, 1.0, Unit::Percent),
     trim(P_PITCH_TRIM, "pitch_cv_trim", "Pitch CV trim"),
-    bypass_param(5),
+    linear(
+        P_FORMANT,
+        "formant",
+        "Formant shift",
+        -12.0,
+        12.0,
+        0.0,
+        Unit::Semitones,
+    ),
+    toggle(P_PRESERVE, "preserve", "Keep formants", 1.0),
+    choice(
+        P_RANGE,
+        "range",
+        "Voice range",
+        &["low", "mid", "high"],
+        1.0,
+    ),
+    bypass_param(8),
 ];
 
 const IN_L: SocketId = SocketId(0);
@@ -154,6 +202,11 @@ pub struct PitchShifter {
     quality: usize,
     mix: f32,
     pitch_trim: f32,
+    formant: f32,
+    preserve: bool,
+    range: usize,
+    voice: RtPsola,
+    studio: RtShifter,
     // Derived from the quality.
     x: usize,
     latency: usize,
@@ -183,6 +236,11 @@ impl PitchShifter {
             quality: 1,
             mix: 1.0,
             pitch_trim: 1.0,
+            formant: 0.0,
+            preserve: true,
+            range: 1,
+            voice: RtPsola::new(48_000.0, RANGES[1].0, RANGES[1].1),
+            studio: RtShifter::new(48_000),
             x: 0,
             latency: 0,
             ring_l: Vec::new(),
@@ -205,12 +263,20 @@ impl PitchShifter {
         self.ring_l = vec![0.0; size];
         self.ring_r = vec![0.0; size];
         self.mask = size - 1;
+        self.voice = RtPsola::new(self.sample_rate, RANGES[self.range].0, RANGES[self.range].1);
+        self.studio = RtShifter::new(self.sample_rate as u32);
         self.derive();
     }
 
+    /// The fade, and the latency of the engine in use.
     fn derive(&mut self) {
-        self.x = fade_samples(self.quality, self.sample_rate);
-        self.latency = latency_samples(self.quality, self.sample_rate);
+        let time_domain = self.quality.min(FADE_MS.len() - 1);
+        self.x = fade_samples(time_domain, self.sample_rate);
+        self.latency = match self.quality {
+            QUALITY_VOICE => self.voice.latency(),
+            QUALITY_STUDIO => self.studio.latency(),
+            q => latency_samples(q, self.sample_rate),
+        };
     }
 
     /// Back to the rest state: empty rings, the head `D` behind the write head.
@@ -220,6 +286,8 @@ impl PitchShifter {
         self.w = 0;
         self.head = 1.0 - self.latency as f64;
         self.fade = None;
+        self.voice.reset();
+        self.studio.reset();
     }
 
     #[inline]
@@ -327,6 +395,59 @@ impl PitchShifter {
     }
 }
 
+impl PitchShifter {
+    /// One batch with the `voice` or the `studio` engine.
+    fn process_engine(
+        &mut self,
+        ctx: &mut ProcessContext<'_>,
+        in_l: &[f32; BATCH],
+        in_r: &[f32; BATCH],
+        shift: f32,
+    ) {
+        let ratio = if shift.abs() < 1e-6 {
+            1.0
+        } else {
+            f64::from(exp2_det(shift / 12.0))
+        };
+        let formant = f64::from(exp2_det(self.formant / 12.0));
+        // The dry sound, for the mix of the phase vocoder.
+        for n in 0..BATCH {
+            self.w += 1;
+            let k = (self.w as usize) & self.mask;
+            self.ring_l[k] = finite(in_l[n]);
+            self.ring_r[k] = finite(in_r[n]);
+        }
+        let mut out_l = [0.0f32; BATCH];
+        let mut out_r = [0.0f32; BATCH];
+        if self.quality == QUALITY_VOICE {
+            self.voice
+                .set_preserve(if self.preserve { 1.0 } else { 0.0 });
+            self.voice.set_formant_ratio(formant as f32);
+            self.voice.set_mix(self.mix);
+            self.voice.process(
+                in_l,
+                in_r,
+                &mut out_l,
+                &mut out_r,
+                &mut FixedRatio(ratio as f32),
+            );
+        } else {
+            self.studio.set_shift(ratio, formant, self.preserve);
+            self.studio.process(in_l, in_r, &mut out_l, &mut out_r);
+            if self.mix < 1.0 {
+                let latency = self.latency as i64;
+                for n in 0..BATCH {
+                    let dry = self.at(self.w - (BATCH - 1 - n) as i64 - latency);
+                    out_l[n] = dry.0 * (1.0 - self.mix) + out_l[n] * self.mix;
+                    out_r[n] = dry.1 * (1.0 - self.mix) + out_r[n] * self.mix;
+                }
+            }
+        }
+        *ctx.output(OUT_L) = out_l;
+        *ctx.output(OUT_R) = out_r;
+    }
+}
+
 impl Device for PitchShifter {
     fn descriptor(&self) -> &'static DeviceDescriptor {
         &DESCRIPTOR
@@ -347,8 +468,18 @@ impl Device for PitchShifter {
         match id.0 {
             P_SEMITONES => self.semitones = v.clamp(-MAX_SHIFT, MAX_SHIFT),
             P_CENTS => self.cents = v.clamp(-50.0, 50.0),
+            P_FORMANT => self.formant = v.clamp(-12.0, 12.0),
+            P_PRESERVE => self.preserve = v >= 0.5,
+            P_RANGE => {
+                let r = (v.clamp(0.0, 2.0).round() as usize).min(RANGES.len() - 1);
+                if r != self.range {
+                    self.range = r;
+                    self.voice.set_range(RANGES[r].0, RANGES[r].1);
+                    self.derive();
+                }
+            }
             P_QUALITY => {
-                let q = (v.clamp(0.0, 2.0).round() as usize).min(FADE_MS.len() - 1);
+                let q = (v.clamp(0.0, 4.0).round() as usize).min(QUALITIES.len() - 1);
                 if q != self.quality {
                     self.quality = q;
                     self.derive();
@@ -369,6 +500,10 @@ impl Device for PitchShifter {
             .clamp(-MAX_SHIFT, MAX_SHIFT);
         // Exactly zero is the rest state: the head stands still at `D`.
         let rest = shift.abs() < 1e-6;
+        if self.quality >= QUALITY_VOICE {
+            self.process_engine(ctx, &in_l, &in_r, if rest { 0.0 } else { shift });
+            return;
+        }
         let rate = if rest {
             1.0
         } else {

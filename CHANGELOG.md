@@ -9,6 +9,11 @@ may break APIs and the patch and project formats.
 ## [Unreleased]
 
 ### Added
+- **Pitch Shifter with formants.** Two new qualities, Voice and Studio, keep the spectral envelope of a voice where it
+  was while the pitch moves (Keep formants, on by default) and can move it on its own (Formant shift, an octave either
+  way). Voice uses pitch-synchronous grains for a single voice or instrument, with a Voice range that sets its latency;
+  Studio is a phase vocoder for any material, a chord or a mix included, with a latency of one frame. Both report
+  their latency to the song. Fast, Balanced and Smooth are unchanged.
 - **Pitch Correction.** A new real-time pitch corrector for a voice or a monophonic instrument: it follows the pitch
   of the input and moves it to the nearest note of a scale (its own, the song key, the song chord or a named song
   scale), or to the notes you play on its note input, while keeping the formants. Retune speed, humanize (keeps the
