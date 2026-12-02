@@ -123,6 +123,10 @@ const EFFECTS: &[(&str, &str)] = &[
     ),
     ("atomik.pitch-shifter", r#"{"semitones": 7, "quality": 0}"#),
     (
+        "atomik.pitch-correction",
+        r#"{"scale": 1, "retune": 5, "humanize": 0.2, "range": 2, "mix": 0.8}"#,
+    ),
+    (
         "atomik.rotary-speaker",
         r#"{"speed": 2, "doppler": 1, "tremolo": 1, "drive": 0.5}"#,
     ),
@@ -137,6 +141,22 @@ const EFFECTS: &[(&str, &str)] = &[
     (
         "atomik.saturation",
         r#"{"saturation": 0.6, "type": 2, "oversampling": 1}"#,
+    ),
+    (
+        "atomik.bass-amp",
+        r#"{"pre_gain": 6, "character": 1, "drive": 0.6, "bass": 4, "mid": -3, "compression": 0.6, "blend": 0.8}"#,
+    ),
+    (
+        "atomik.gated-filter",
+        r#"{"low.threshold": -25, "low.range": 30, "mid.threshold": -20, "mid.release": 40, "high.threshold": -30, "high.range": 20, "crossover.low": 250}"#,
+    ),
+    (
+        "atomik.crusher",
+        r#"{"squash": 0.6, "distortion": 1, "drive": 0.5, "filter_type": 0, "cutoff": 600, "resonance": 0.5, "follow_amount": 0.6, "lfo_depth": 0.3}"#,
+    ),
+    (
+        "atomik.ensemble",
+        r#"{"voices": 6, "rate": 1.2, "depth": 0.8, "shape": 0.5, "skew": 0.4, "detune": 0.5, "mix": 0.6}"#,
     ),
     (
         "atomik.de-esser",

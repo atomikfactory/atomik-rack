@@ -24,7 +24,7 @@ fn effect_ids() -> Vec<&'static str> {
         .type_ids()
         .filter(|t| r.descriptor(t).unwrap().kind == DeviceKind::Effect)
         .collect();
-    assert_eq!(ids.len(), 33, "{ids:?}");
+    assert_eq!(ids.len(), 38, "{ids:?}");
     ids
 }
 
@@ -35,11 +35,11 @@ fn wrapped(type_id: &str) -> DeviceHarness {
 fn raw(type_id: &str) -> DeviceHarness {
     use crate::stereo_delay;
     use crate::{
-        auto_filter, character, clipper, compressor, convolver, de_esser, distortion, duck,
-        dynamic_eq, dynamics, echo, env_filter, eq, gain_tool, gate, guitar_amp,
-        headphone_correction, loudness_meter, mastering, modulation, phase_meter, pitch_shifter,
-        reverb, rotary_speaker, saturation, space_reverb, spectrum, stereo_tool, tonal_balance,
-        transient_shaper, tuner, vocoder,
+        auto_filter, bass_amp, character, clipper, compressor, convolver, crusher, de_esser,
+        distortion, duck, dynamic_eq, dynamics, echo, ensemble, env_filter, eq, gain_tool, gate,
+        gated_filter, guitar_amp, headphone_correction, loudness_meter, mastering, modulation,
+        phase_meter, pitch_correction, pitch_shifter, reverb, rotary_speaker, saturation,
+        space_reverb, spectrum, stereo_tool, tonal_balance, transient_shaper, tuner, vocoder,
     };
     let d: Box<dyn Device> = match type_id {
         "atomik.reverb" => Box::new(reverb::Reverb::new()),
@@ -65,6 +65,7 @@ fn raw(type_id: &str) -> DeviceHarness {
         "atomik.convolver" => Box::new(convolver::ConvolutionReverb::new()),
         "atomik.space-reverb" => Box::new(space_reverb::SpaceReverb::new()),
         "atomik.auto-filter" => Box::new(auto_filter::AutoFilter::new()),
+        "atomik.pitch-correction" => Box::new(pitch_correction::PitchCorrection::new()),
         "atomik.pitch-shifter" => Box::new(pitch_shifter::PitchShifter::new()),
         "atomik.tuner" => Box::new(tuner::Tuner::new()),
         "atomik.de-esser" => Box::new(de_esser::DeEsser::new()),
@@ -73,6 +74,10 @@ fn raw(type_id: &str) -> DeviceHarness {
         "atomik.rotary-speaker" => Box::new(rotary_speaker::RotarySpeaker::new()),
         "atomik.clipper" => Box::new(clipper::Clipper::new()),
         "atomik.saturation" => Box::new(saturation::Saturation::new()),
+        "atomik.bass-amp" => Box::new(bass_amp::BassAmp::new()),
+        "atomik.gated-filter" => Box::new(gated_filter::GatedFilter::new()),
+        "atomik.crusher" => Box::new(crusher::Crusher::new()),
+        "atomik.ensemble" => Box::new(ensemble::Ensemble::new()),
         "atomik.loudness-meter" => Box::new(loudness_meter::LoudnessMeterDevice::new()),
         "atomik.headphone-correction" => Box::new(headphone_correction::HeadphoneCorrection::new()),
         other => panic!("{other}"),
@@ -386,7 +391,9 @@ fn every_effect_descriptor_ends_with_the_host_style_bypass_param() {
         for k in ["in_l", "in_r", "out_l", "out_r"] {
             assert!(d.socket_by_key(k).is_some(), "{id} {k}");
         }
-        assert!(d.stages.is_empty(), "{id}");
+        for k in ["in_l", "in_r", "out_l", "out_r"] {
+            assert_eq!(d.stage_of(d.socket_by_key(k).unwrap().id), 0, "{id} {k}");
+        }
         // The factory builds the wrapper: bypass takes effect.
         let mut h = wrapped(id);
         h.set_param("bypass", 1.0);

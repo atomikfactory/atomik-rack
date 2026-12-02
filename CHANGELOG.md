@@ -9,6 +9,43 @@ may break APIs and the patch and project formats.
 ## [Unreleased]
 
 ### Added
+- **Pitch Shifter with formants.** Two new qualities, Voice and Studio, keep the spectral envelope of a voice where it
+  was while the pitch moves (Keep formants, on by default) and can move it on its own (Formant shift, an octave either
+  way). Voice uses pitch-synchronous grains for a single voice or instrument, with a Voice range that sets its latency;
+  Studio is a phase vocoder for any material, a chord or a mix included, with a latency of one frame. Both report
+  their latency to the song. Fast, Balanced and Smooth are unchanged.
+- **Pitch Correction.** A new real-time pitch corrector for a voice or a monophonic instrument: it follows the pitch
+  of the input and moves it to the nearest note of a scale (its own, the song key, the song chord or a named song
+  scale), or to the notes you play on its note input, while keeping the formants. Retune speed, humanize (keeps the
+  vibrato), amount, a formant control, three pitch ranges (which set its latency, reported to the song) and a mix.
+- **Wavetable morph between two tables.** Each oscillator of the Wavetable Synth has a second table and a Morph from
+  0 to 1, which the mod envelope and the LFO can sweep; the frame Position still moves through both. At 0 (the
+  default) the synth sounds as it did.
+- **Wavetable tables of 32 and 64 frames.** A table you drop or draw can have 16, 32 or 64 frames (the new Table frames
+  choice), so a long sample keeps its detail. The table editor takes as many key frames as the table has frames and its
+  list scrolls. Tables of 16 frames are as before.
+- **Wavetable editor brushes.** A Brush button in the table editor steps through the pencil, a smoothing brush, a
+  harmonic brush that draws a rounded curve and a noise brush that roughens the frame near the stroke.
+- **Six-Op FM.** A new instrument: six operators with twelve routings, a feedback path, a ratio or a fixed frequency
+  per operator, velocity sensitivity, key level scaling and key rate scaling, and a four-stage envelope per operator
+  (four levels and four times, so a note can swell, dip and rise again). Up to 16 voices with stealing, mono and legato
+  with glide, a pitch envelope, an LFO and the mod wheel on the modulation index. It starts from an init patch; the
+  FM Synth is unchanged.
+- **Echo loop jacks.** The echo has a send and a return for its feedback loop: patch a filter, a pitch shifter or a
+  reverb between `loop_send` and `loop_return` and it works inside the repeats. The repeats stay at exact multiples of
+  the echo time. An echo with nothing cabled to the jacks sounds as it did.
+- **Ensemble.** A new multi-voice chorus: one to eight voices read one modulated delay line, each with its own phase
+  and a slightly different rate, spread across the stereo field. Two curve controls bend the shape of the modulation
+  from a sine to a triangle and from even to skewed, and a CV input adds to the depth.
+- **Crusher.** A new four-stage effect: a squashing compressor, one of five distortions (overdrive, fold, crush,
+  rectify, fuzz), a resonant multimode filter, and an envelope follower and an LFO that move the filter's cutoff.
+  It has CV inputs for the cutoff and the drive and CV outputs for the envelope and the LFO.
+- **Gated Filter.** A new effect that splits the sound into a low, a mid and a high band and gates each one with its
+  own envelope follower, driven by the band itself or by a sidechain, with a range, attack, release and mix per band.
+  Each band's envelope is also a CV output.
+- **Bass Amp.** A new effect for bass: a pre-gain, a compressor stage, a Clean, Tube or Fuzz character with a drive, a
+  bass, sweepable mid and treble tone control, a cabinet you can switch out, and a blend between the clean direct
+  signal and the amp. It has no latency and no oversampling, and it can be bypassed like the other effects.
 - **Recording Meter window.** View > Recording Meter opens a small window of its own with a large input meter for
   every armed audio track: a left and a right bar, the held peak in dB and a clip lamp that stays lit until you click
   the row. It reads the input after the input gain, the same as the meter in the track header, and a click clears both.

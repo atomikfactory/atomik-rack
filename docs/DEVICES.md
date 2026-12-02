@@ -1,20 +1,21 @@
 # Device reference
 
-Atomik Rack ships sixty-nine original devices: the poly synth (with its mono bass and dual layer
+Atomik Rack ships seventy-three original devices: the poly synth (with its mono bass and dual layer
 variants), the semi-modular synth, the organ, the wavetable synth, the FM synth, the grain sampler, line mixer
 and stereo delay, the Mod Source (LFOs and envelope as CV), the Macro
 Bank (eight macro knobs that drive params of other devices), the MIDI Out (notes and controllers to
 a hardware synth or a virtual port), the effects (reverb, space reverb, convolution reverb, vocoder, compressor, EQ,
-distortion, clipper, saturation, headphone correction, modulation, mastering), the guitar amp (with its cabinet,
-effects and setups), the analysers (spectrum, phase meter, tonal balance and loudness meter), the Character effect,
-the audio track, the sampler, the drum machine and the loop slicer, the utility devices (gain tool, stereo tool,
+distortion, clipper, saturation, bass amp, gated filter, crusher, ensemble, headphone correction, modulation,
+mastering), the guitar amp (with its cabinet, effects and setups), the analysers (spectrum, phase meter, tonal
+balance and loudness meter), the Character effect, the audio track, the sampler, the drum machine and the loop
+slicer, the utility devices (gain tool, stereo tool,
 gate, gate + compressor, sidechain tool, envelope filter, auto-filter, transient shaper, de-esser, dynamic EQ,
-tuner, pitch shifter, rotary speaker, the CV utilities (CV math, CV quantizer, sample and hold, slew limiter, gate
-processor and envelope follower) and the two spiders), the note players (step sequencer, arpeggiator, note filter,
-key & chord, chord wheel, note repeater and note delay), the container and its internal note split, and the console
-devices `atomik.channel`, `atomik.bus` and `atomik.master`. The tables below are taken from the
-static descriptors in [crates/devices/src](../crates/devices/src). Where this document and the code
-differ, the code wins.
+tuner, pitch correction, pitch shifter, rotary speaker, the CV utilities (CV math, CV quantizer, sample and hold,
+slew limiter, gate processor and envelope follower) and the two spiders), the note players (step sequencer,
+arpeggiator, note filter, key & chord, chord wheel, note repeater and note delay), the container and its
+internal note split, and the console devices `atomik.channel`, `atomik.bus` and `atomik.master`. The
+tables below are taken from the static descriptors in [crates/devices/src](../crates/devices/src). Where this
+document and the code differ, the code wins.
 
 Conventions used throughout:
 
@@ -698,11 +699,12 @@ every host block size.
 ## Wavetable Synth: `atomik.wavetable-synth` (Instrument)
 
 A wavetable synthesizer with up to 16 voices. Each voice has two wavetable oscillators (each reads
-one of twelve factory tables, or a table imported from a sample, at a frame position you can morph),
-a sub sine and noise, up to seven unison copies of each oscillator spread across the stereo field
-(oscillator 2 can have its own unison settings), a stereo pair of 12 dB/oct state-variable
+one of twelve factory tables, or a table imported from a sample, at a frame position you can morph, and
+each can morph between two tables), a sub sine and noise, up to seven unison copies of each oscillator spread
+across the stereo field (oscillator 2 can have its own unison settings), a stereo pair of 12 dB/oct state-variable
 filters, an amp envelope and a mod envelope. One global LFO and the mod envelope can move both frame
-positions, the cutoff and the pitch. Source:
+positions, both morphs, the cutoff and the pitch. An imported or drawn table can have 16, 32 or 64
+frames. Source:
 [crates/devices/src/wavetable_synth.rs](../crates/devices/src/wavetable_synth.rs); the tables are in
 [crates/dsp/src/wavetable.rs](../crates/dsp/src/wavetable.rs).
 
@@ -736,6 +738,18 @@ The table choice opens a pick list on a click (a right-click steps back). A chan
 not click: every sounding voice keeps reading the old table and fades it out over 12 ms while the
 new one fades in, at the same phase.
 
+### Morph between two tables
+
+Each oscillator has a second table (`oscN.table_b`, any of the 13 choices) and a `oscN.morph` from 0 (table A
+alone) to 1 (table B alone). The oscillator reads both tables at the same frame position and phase and blends the
+two readings linearly by the morph, so the frame position and the morph are two independent sweeps: the position
+moves through the frames of both tables, the morph moves from one table to the other. The morph of a voice is
+`oscN.morph` + `env.mod.to_morphN` × mod envelope + `lfo.to_morphN` × LFO, clamped to 0..1, evaluated every 16
+samples and ramped between (as the position is). A change of table B crossfades over 12 ms like a change of
+table A. At a morph of 0 the second table is not read at all and the output is bit for bit what it was before
+the morph existed (the default, so old patches sound the same); with a morph above 0 the oscillator costs about
+twice as much.
+
 ### Imported table
 
 Drop a WAV (or any sample file the sampler reads) on the panel, or choose it in the file browser,
@@ -745,31 +759,44 @@ device through its sample map like the convolver's impulse; it is saved with the
 its trim (`start` and `end` of the zone, as set in the sample editor) picks the part that is used.
 The channels are averaged. The part is cut into frames of 2048 samples (a remainder shorter than a
 frame is dropped): a sample of one frame or less is one cycle of any length, stretched to the frame
-length; a sample of more than 16 frames contributes 16 evenly spaced frames (the table always has
-16, so `position` morphs through them); one with fewer repeats the nearest frame. Each frame is
+length; a sample of more frames than the table has contributes that many evenly spaced frames, and one
+with fewer repeats the nearest frame. The table has 16 frames unless `table.frames` says 32 or 64 (a choice
+of the device; the factory tables always have 16), so `position` morphs through them. Each frame is
 analysed, scaled to a peak of 1 and stored once per octave of bandwidth like the factory tables, so
 an imported table does not alias either. The table is built where the sample map is built (off
 the audio thread, a few hundred small FFTs), live and in a bounce alike. While the device has no
 sample, the imported table is silent and its display asks for one. A new sample replaces the table
-at once, without a fade. Not done: the frames of a long sample beyond 16.
+at once, without a fade. A change of `table.frames` builds the table again from the same sample. A table of
+64 frames holds about 2.6 MB, held by the sample map.
 
 ### Table editor
 
 A click on a table display of the panel opens the editor (a panel over the window; Escape closes it).
-It edits the device's one table as up to 16 **key frames**. Every finished gesture stores the table
+It edits the device's one table as up to 16, 32 or 64 **key frames** (as many as the table has frames: the
+`table.frames` choice). The list shows sixteen rows and scrolls with the wheel and with the selection. Every
+finished gesture stores the table
 as the device's sample in one undo step, so an edit saves with the project, reloads, undoes and
 redoes like a dropped sample; while the panel is open it follows undo and redo.
 
-- **Stored form.** The key frames are baked into the 16 frames of 2048 samples that the synth cuts a
-  sample into: key frame `i` of `n` sits at frame `round(i * 15 / (n - 1))` and the frames between two
+- **Stored form.** The key frames are baked into the 16 (or 32, or 64) frames of 2048 samples that the synth cuts
+  a sample into: key frame `i` of `n` sits at frame `round(i * (frames - 1) / (n - 1))` and the frames between two
   keys are their linear blend (the blend the synth plays between stored frames), so a table of four
-  key frames morphs over the whole position range. The result is one mono asset of 32768 samples,
-  named `Table frames N aligned` (or `plain`) so that reopening the editor shows the `N` key frames
-  again and not their 16 blends. Each frame still plays at full level, as for every imported table.
+  key frames morphs over the whole position range. The result is one mono asset of 32768 samples (for 16
+  frames), named `Table frames N aligned` (or `plain`) so that reopening the editor shows the `N` key frames
+  again and not their blends. Each frame still plays at full level, as for every imported table.
   A device with no sample starts the editor from four frames of the table oscillator 1 shows; the
   first edit stores them.
 - **Draw.** A press and a drag in the box set the samples under the pointer along straight lines;
-  Escape during a stroke puts the frame back.
+  Escape during a stroke puts the frame back. The BRUSH button steps through four brushes. **Pencil** is the
+  line above. **Smooth** moves the samples near the stroke towards the mean of their neighbours (13 samples), more
+  where the stroke passes, falling away to nothing 64 samples from it: dragging back and forth over a place
+  smooths it further. **Harmonic** draws the stroke as the pencil would, keeps the first 12 harmonics of that
+  drawing and puts them in near the stroke, so the stroke comes out as a clean, rounded curve and the rest of the
+  frame stays as it was. **Noise** adds noise near the stroke, as loud as the stroke is far from the middle line
+  (a stroke on the line adds nothing, one at the top or bottom adds the most) and fading with the distance; each
+  step of a stroke draws different noise, and the same sequence of strokes always draws the same.
+  Smooth, harmonic and noise act on the 64 samples either side of the stroke, round the cycle (the end meets
+  the start); nothing farther moves.
 - **Harmonics.** One bar per harmonic 1 to 64 sets its level (0 to 1.5) and a dot under it its phase
   (in cycles of that harmonic). A drag across several bars sets each. Only the harmonic you touch
   changes; the others, also those above 64, stay as they were. A frame can be rebuilt from harmonics
@@ -876,9 +903,20 @@ patches use a drawn table: Drawn Bell Morph, Aligned Saw Pad and Table Sub Morph
 | `osc2.unison_spread` | 0 to 1 (the widest copy, each way) | 0.5 | percent | Linear | no |
 | `osc.phase` | 0–1: reset, free | 0 (reset) | choice | Linear | yes |
 | `osc.phase_start` | 0 to 360 (degrees; used when the phase is `reset`) | 0 | none | Linear | no |
+| `osc1.table_b` | 0–12: the table names above | 0 (`saw>square`) | choice | Linear | yes |
+| `osc1.morph` | 0 to 1 (table A to table B) | 0 | percent | Linear | no |
+| `osc2.table_b` | 0–12 | 1 (`pulse width`) | choice | Linear | yes |
+| `osc2.morph` | 0 to 1 | 0 | percent | Linear | no |
+| `env.mod.to_morph1` | −1 to 1 | 0 | none | Linear | no |
+| `env.mod.to_morph2` | −1 to 1 | 0 | none | Linear | no |
+| `lfo.to_morph1` | −1 to 1 | 0 | none | Linear | no |
+| `lfo.to_morph2` | −1 to 1 | 0 | none | Linear | no |
+| `table.frames` | 0–2: 16, 32, 64 (frames of an imported or drawn table) | 0 (16) | choice | Linear | yes |
 
-The first four of these params were added after the first release; a project that does not have them plays as
-before (the unison mode is `shared`, so both oscillators use `unison.*`). The last two choose the start
+The params from `unison.mode` to `osc.phase_start` and the nine after them were added after the first release,
+appended so that the ids of the older params stay put; a project that does not have them plays as before (the
+unison mode is `shared`, so both oscillators use `unison.*`; every morph is 0, so table B is never read; the
+imported table has 16 frames). `osc.phase` and `osc.phase_start` choose the start
 phase: reset at 0 degrees is what the synth always did. With reset, copy 0 of each oscillator and the sub
 start at `osc.phase_start` and the other copies at their seeded random offsets from it; with free, every copy
 starts at a seeded random angle. Clean Up Bass (see the Poly Synth) works on it too.
@@ -895,6 +933,8 @@ starts at a seeded random angle. Clean Up Bass (see the Poly Synth) works on it 
 - **Frame position** of oscillator *n* = `oscN.position` + `env.mod.to_posN` × mod envelope +
   `lfo.to_posN` × LFO + `cv.position_amount` × `position_cv_in`, clamped to 0..1. It is evaluated
   every 16 samples per voice and ramps linearly in between.
+- **Morph** of oscillator *n* = `oscN.morph` + `env.mod.to_morphN` × mod envelope + `lfo.to_morphN` × LFO,
+  clamped to 0..1 (see "Morph between two tables"); evaluated every 16 samples and ramped in between.
 - **Pitch** (semitones) = key + the oscillator's octave, semitone and cents + `env.mod.to_pitch` ×
   mod envelope + LFO × (`lfo.to_pitch` + mod wheel) + bend + `pitch_cv_trim` × 24 × `pitch_cv_in`.
 - **Filter.** Cutoff = `filter.cutoff` × 2^(`env_amount`·6·mod envelope + `key_track`·(key −
@@ -1175,6 +1215,128 @@ A proptest (`qa_devices`) drives random params, CVs and notes at 44.1, 48 and 96
 [crates/render/tests/fm_demo.rs](../crates/render/tests/fm_demo.rs).
 
 
+## Six-Op FM: `atomik.fm6-synth` (Instrument)
+
+A six-operator FM synthesizer with up to 16 voices. Each voice has six sine operators that phase-modulate each other
+through one of twelve routings (algorithms), each with its own frequency ratio (or a fixed frequency), a four-stage
+envelope (four levels and four times), velocity sensitivity, key level scaling and key rate scaling; a damped feedback
+path on operator 6; a pitch envelope, an LFO, the mod wheel on the modulation index, and poly (with voice stealing),
+mono and legato play with glide. There is no filter and no sound list: the device starts from its init patch, a
+two-operator stack (operator 2 modulating operator 1). An original design from the public textbook of
+phase-modulation synthesis, built on the same plan as the FM Synth above, which stays as it is.
+Source: [crates/devices/src/fm6_synth.rs](../crates/devices/src/fm6_synth.rs).
+
+### Operators and algorithms
+
+Operator *n* is a sine whose phase is moved by the outputs of the operators the algorithm routes into it, always from
+higher numbers to lower, so a voice computes operator 6 first. A modulator's `level` is its modulation depth (full level
+at index 1 is 8 radians), a carrier's its volume; the carriers are summed with the gain 1/√(carriers). An operator whose
+level or envelope is exactly zero at a sample is not computed (its phase still advances).
+
+| Index | Name | Carriers |
+|---|---|---|
+| 0 | 6>5>4>3>2>1 | 1 |
+| 1 | 3>2>1 + 6>5>4 | 1, 4 |
+| 2 | 2>1 + 4>3 + 6>5 | 1, 3, 5 |
+| 3 | six carriers | 1 to 6 |
+| 4 | 6>1+2+3+4+5 | 1 to 5 |
+| 5 | 6>5>4>1+2+3 | 1, 2, 3 |
+| 6 | 2+3+4>1, 5>2, 6>3 | 1 |
+| 7 | 3>1+2, 4+5+6>3 | 1, 2 |
+| 8 | 2>1 + 6>5>4>3 | 1, 3 |
+| 9 | 4+5+6>3>2>1 | 1 |
+| 10 | 3+4>1 + 5+6>2 | 1, 2 |
+| 11 | 5>1+2, 6>3+4 | 1 to 4 |
+
+(`a>b` is "a modulates b"; `+` joins operators that modulate the same one.) In every routing operator 6 is the feedback
+operator.
+
+### Envelopes
+
+Each operator has four levels `l1` to `l4` and four times `t1` to `t4`. A note starts at level 4, moves to level 1 in
+time 1, to level 2 in time 2 and to level 3 in time 3, and holds level 3 while the key is down; letting go moves to
+level 4 in time 4, and the voice ends when its carriers have got there. A time is how long a stage takes to cover the
+whole level range, so a smaller move takes proportionally less. The gain is the level squared. With level 4 at 0 and
+level 1 at 1 this is an attack, a decay to a held level and a release; levels 1 to 3 can also swell, dip and rise
+again. A key struck again continues from the level the envelope has reached. `rate_scale` runs the envelope faster on
+the keys above middle C and slower below, up to a factor of two per octave (limited to sixteen times each way).
+
+### Sockets
+
+The same eight as the FM Synth: `notes_in` (Notes in), `pitch_cv_in` (raises the pitch by `pitch_cv_trim` x 24 semitones
+at CV +1), `index_cv_in` (adds `cv.index_amount` x CV to the modulation index), `level_cv_in` (scales the output by
+`master.level_cv_trim` x 24 x CV decibels, when cabled), `pan_cv_in` (balances the pair, when cabled), `out_l`, `out_r`
+(identical unless `spread` pans the keys or `pan_cv_in` is cabled) and `lfo_cv_out` (the global LFO, written every sample;
+an idle device with no cable here does not evaluate it). The panel is the device's generic one.
+
+### Params
+
+Global params (ids 0 to 2), then the six operators (`op1.*` to `op6.*`, sixteen params each, ids 3 to 98), then the rest
+(ids 99 to 116). The ids are the indices.
+
+| Key | Range | Default | Unit | Taper | Discrete |
+|---|---|---|---|---|---|
+| `algorithm` | 0 to 11: the names above | 0 | choice | Linear | yes |
+| `feedback` | 0 to 1 | 0 | percent | Linear | no |
+| `index` | 0 to 2 | 1 | none | Linear | no |
+| `opN.fixed` (N = 1 to 6) | 0 to 1 | 0 | toggle | Linear | yes |
+| `opN.coarse` | 0 to 31 | 1, 2, 1, 1, 1, 1 | none | Linear | yes |
+| `opN.fine` | 0 to 0.99 | 0 | none | Linear | no |
+| `opN.detune` | -50 to 50 | 0 | cents | Linear | no |
+| `opN.level` | 0 to 1 | 0.8, 0.3, 0, 0, 0, 0 | percent | Linear | no |
+| `opN.velocity` | 0 to 1 | 0.4, 0.6, 0, 0, 0, 0 | percent | Linear | no |
+| `opN.key_scale` | -1 to 1 | 0 | none | Linear | no |
+| `opN.rate_scale` | 0 to 1 | 0 | percent | Linear | no |
+| `opN.l1`, `opN.l2`, `opN.l3`, `opN.l4` | 0 to 1 | 1, 0.85, 0.7, 0 | percent | Linear | no |
+| `opN.t1`, `opN.t2`, `opN.t3`, `opN.t4` | 0.5 to 10000 | 3, 350, 600, 300 | ms | Exponential | no |
+| `pitch.env_amount` | -48 to 48 | 0 | semitones | Linear | no |
+| `pitch.env_decay` | 1 to 5000 | 80 | ms | Exponential | no |
+| `lfo.wave` | 0 to 4: sine, triangle, saw, square, sample&hold | 0 | choice | Linear | yes |
+| `lfo.rate` | 0.05 to 30 | 5 | Hz | Exponential | no |
+| `lfo.to_pitch` | 0 to 12 | 0 | semitones | Linear | no |
+| `lfo.to_amp` | 0 to 1 | 0 | percent | Linear | no |
+| `lfo.to_index` | 0 to 1 | 0 | none | Linear | no |
+| `wheel.to_index` | 0 to 2 | 0.5 | none | Linear | no |
+| `play.mode` | 0 to 2: poly, mono, legato | 0 | choice | Linear | yes |
+| `play.glide` | 0 to 2000 | 0 | ms | Linear | no |
+| `voices` | 1 to 16 | 8 | none | Linear | yes |
+| `spread` | 0 to 1 | 0 | percent | Linear | no |
+| `master.level` | -60 to 6 | -6 | dB | Decibel | no |
+| `pitch_cv_trim`, `master.level_cv_trim`, `pan_cv_trim` | -1 to 1 | 1 | none | Linear | no |
+| `cv.index_amount` | -2 to 2 | 1 | none | Linear | no |
+| `bend.range` | 0 to 24 | 2 | semitones | Linear | no |
+
+- **Frequency.** In ratio mode an operator runs at the played pitch times `coarse + fine` (coarse step 0 is the ratio 0.5)
+  plus `detune`; with `opN.fixed` on at 10^((coarse + fine) / 8) Hz whatever the key, ignoring the bend, the pitch
+  envelope, the LFO and the CV.
+- **Velocity and key scaling.** `velocity` is how much the key velocity scales the operator's level (on a modulator: a
+  brighter tone for a harder hit). `key_scale` lowers the level on one side of middle C by 0.4 dB per semitone at full
+  scale: positive on the keys above, negative on the keys below.
+- **Modulation index.** `index` scales every modulator; the mod wheel (`wheel.to_index`), the LFO (`lfo.to_index`),
+  the index CV (`cv.index_amount`) and a note's slide add to it; the total is held to 0..=3. Every control step (16
+  samples) each modulator's depth is brought in as far as keeps its highest partial under 0.4 of the sample rate,
+  so a bright patch plays duller on a high key instead of aliasing (continuous in the pitch). The feedback is
+  limited the same way. Operator frequencies are held under 0.45 of the sample rate.
+- **Voices.** `poly` plays up to `voices` notes; a note that finds none free steals the oldest, which fades over 2 ms
+  before the new note starts. A key struck again retriggers its voice. `mono` plays one voice, every key retriggers the
+  envelopes and releasing a key returns to the one still held; `legato` does the same but a key played while another is
+  held changes the pitch only. `play.glide` is the time in the mono modes to cover most of the way to the new key.
+- **Controllers.** Pitch bend and its range (`bend.range` or RPN 0), the mod wheel (CC 1, on the index), sustain
+  (CC 64), volume (CC 7) and expression (CC 11), and a note's own tuning, pressure (a gain of 1 + pressure) and slide
+  (up to 1 on the index).
+- **Idle.** A device with no voice active, the LFO output not cabled and its gains on their targets is skipped by the
+  engine; the LFO is moved on with `idle_advance`.
+- **Not in this device.** Factory sounds: the device ships its init patch only (a sound list needs listening checks and
+  there are none). No unison, oversampling or chorus.
+- Tests: `crates/devices/src/fm6_synth/tests.rs` (the descriptor, ratios and fixed frequencies, every routing, the
+  sidebands of a stack, the feedback, the index, the bandwidth limit, the four stages against the level squared, level 4
+  as a start level, rate scaling, velocity and key scaling, voice stealing, retrigger, the mono modes and glide, the
+  controller contracts, the CV, the LFO shortcut, a silent operator bit for bit, determinism, bounds, idle skip), a
+  bounded property test in `bounded_tests` and `qa_devices`, the skipped-or-not render in
+  `crates/render/tests/idle_instruments.rs` and a bounce in `crates/render/tests/fm6_demo.rs`.
+
+---
+
 ---
 
 ## Grain Sampler: `atomik.granular` (Instrument)
@@ -1409,6 +1571,8 @@ the delay line in [crates/dsp/src/echo.rs](../crates/dsp/src/echo.rs).
 | `in_l`, `in_r` | Audio | in | |
 | `out_l`, `out_r` | Audio | out | |
 | `trigger_in` | CV | in | Gate for the `triggered` mode (high above 0.5); unconnected, the repeats are always heard |
+| `loop_send_l`, `loop_send_r` | Audio | out | The repeats about to be fed back, after the loop's colour, crush and diffusion (stage 1) |
+| `loop_return_l`, `loop_return_r` | Audio | in | Takes the signal that is fed back instead (stage 2); patch a device between the sends and the returns to put it in the feedback loop |
 
 ### Params
 
@@ -1433,6 +1597,16 @@ the delay line in [crates/dsp/src/echo.rs](../crates/dsp/src/echo.rs).
 
 ### Behaviour (as built)
 
+- **Loop breakout.** A device cabled from `loop_send_l/r` to `loop_return_l/r` (a filter, a pitch shifter, a reverb)
+  sits in the feedback loop. The returns are the echo's second processing stage, so the engine runs the echo, then
+  the patched device, then the return, and the model does not see the cable as a loop. A device in the loop adds one
+  engine batch (64 frames) to the trip, so while a cable is in a return the line is 64 frames shorter and the input is
+  written one batch late: the repeats stay at exact multiples of the echo time (`feedback` to the power of the repeat,
+  times whatever the device does to each pass), and the time cannot be shorter than 66 frames. Connecting or
+  disconnecting a return glides the time like any other change of it. The sends are copies of the loop signal and
+  cost nothing unconnected; with nothing in the returns the echo is bit for bit what it was before the jacks
+  existed. An engaged bypass runs the effect's second stage as well while the effect runs, and stops it with the
+  rest of the effect.
 - **Time.** `time.ms`, or the `time.sync` note value at the patch tempo. A change glides by at most
   0.25 samples per sample, so a jump bends the pitch of the repeats by at most 25 %. The line holds
   4 s and is allocated in `prepare`. Latency is 0.
@@ -4958,6 +5132,180 @@ density, a hard one after to catch the peaks it raises), one per drum bus and on
 are the classic ways to gain loudness in small steps. A little asymmetry on a bass or a drum adds
 even harmonics.
 
+## Bass Amp: `atomik.bass-amp` (Effect)
+
+A bass amplifier voicing: pre-gain, a compressor stage, a character stage with a drive, a three-band tone control with a
+sweepable mid, a cabinet that can be switched out, a blend between the clean direct signal and the amp, and an output
+level. Source: [crates/devices/src/bass_amp.rs](../crates/devices/src/bass_amp.rs).
+
+Sockets: `in_l`, `in_r` (Audio in), `out_l`, `out_r` (Audio out). The panel is the device's generic one.
+
+| Key | Range | Default | Unit |
+|---|---|---|---|
+| `pre_gain` | -12 to 24 | 0 | dB |
+| `character` | 0 to 2 (Clean, Tube, Fuzz) | 1 | choice |
+| `drive` | 0 to 1 | 0.3 | percent |
+| `bass` | -12 to 12 | 0 | dB |
+| `mid` | -12 to 12 | 0 | dB |
+| `mid_freq` | 200 to 2500 | 650 | Hz (exponential) |
+| `treble` | -12 to 12 | 0 | dB |
+| `compression` | 0 to 1 | 0.3 | percent |
+| `cabinet` | 0 or 1 | 1 | toggle |
+| `blend` | 0 to 1 | 1 | percent |
+| `output` | -24 to 12 | 0 | dB |
+| `bypass` | 0 or 1 | 0 | toggle |
+
+- **The two paths.** The pre-gained input is the DI signal. The amp path runs it through the compressor, the
+  character stage, a 30 Hz high-pass (it takes out the offset an asymmetric curve makes), the tone control and the
+  cabinet. `blend` 0 is the DI alone, bit for bit the pre-gained input; `blend` 1 is the amp alone.
+- **Compression.** A feed-forward compressor, ratio 4:1, with one detector on the louder of the two channels (attack
+  8 ms, release 150 ms). The threshold falls from -6 dB to -36 dB as `compression` rises and a make-up of up to
+  +8 dB follows it; at 0 the stage is skipped.
+- **Character and drive.** Clean is a gentle odd soft clip (0 to 12 dB of drive), Tube an asymmetric soft curve with
+  even harmonics (0 to 30 dB), Fuzz a hard asymmetric clip (6 to 36 dB). The curves are anti-aliased with a first-order
+  antiderivative method at the host rate: no oversampling and no latency, at the price of a gentle roll-off of the top
+  octave (about -2 dB at 10 kHz at 48 kHz). A change of character crossfades over 128 samples.
+- **Tone.** A low shelf at 100 Hz (`bass`), a bell (`mid`, centre `mid_freq`, Q 1) and a high shelf at 3.5 kHz
+  (`treble`), in series. A band at 0 dB is skipped, so a flat tone changes nothing.
+- **Cabinet.** A 40 Hz high-pass and a 4.2 kHz low-pass, two poles each. Switching it crossfades over 10 ms.
+- Gains, drive, tone, compression, the cabinet switch and the blend are smoothed per batch (10 ms). Non-finite input
+  samples count as 0, no latency is reported and nothing allocates. The device is idle (the engine skips it) once every
+  filter, the curve and the detector have run down to zero in silence.
+- Tests: `crates/devices/src/bass_amp/tests.rs` (tone bands and their centre, the mid sweep, the cabinet, harmonics,
+  compression, DI bit-exactness, bounds, determinism, idle skip), a bounded property test, the bypass tests and the
+  patch bounce in `crates/render/tests/utility_devices.rs` at three host block sizes.
+
+## Gated Filter: `atomik.gated-filter` (Effect)
+
+A three-band filter whose bands are gated: the input is split into a low, a mid and a high band, and each band has its
+own envelope follower and gate, driven by the band itself or by a sidechain, and its own mix between the open and the
+gated sound. Source: [crates/devices/src/gated_filter.rs](../crates/devices/src/gated_filter.rs).
+
+Sockets: `in_l`, `in_r`, `sc_l`, `sc_r` (Audio in; the sidechain is `sc_l` and `sc_r`), `out_l`, `out_r` (Audio out),
+`low_env_out`, `mid_env_out`, `high_env_out` (CV out). The panel is the device's generic one.
+
+| Key | Range | Default | Unit |
+|---|---|---|---|
+| `crossover.low` | 40 to 1000 | 200 | Hz (exponential) |
+| `crossover.high` | 600 to 12000 | 2500 | Hz (exponential) |
+| `low.threshold`, `mid.threshold`, `high.threshold` | -60 to 0 | -30 | dB |
+| `low.range`, `mid.range`, `high.range` | 0 to 60 | 40 | dB |
+| `low.attack`, `mid.attack`, `high.attack` | 0.1 to 200 | 2 | ms (exponential) |
+| `low.release`, `mid.release`, `high.release` | 5 to 2000 | 120 | ms (exponential) |
+| `low.source`, `mid.source`, `high.source` | 0 to 1 (Input, Sidechain) | 0 | choice |
+| `low.mix`, `mid.mix`, `high.mix` | 0 to 1 | 1 | percent |
+| `output` | -24 to 12 | 0 | dB |
+| `bypass` | 0 or 1 | 0 | toggle |
+
+- **Split.** Two 24 dB per octave crossovers. The low band also passes the upper crossover (both of its outputs
+  added), so the three bands add up to a flat magnitude: with every `mix` at 0 the device is a phase-shifted copy of the
+  input at the same level, not the input bit for bit. The upper corner is kept at least a quarter of an octave above
+  the lower one.
+- **Detector and gate.** A band with `source` Input follows the louder channel of that band; with `source` Sidechain
+  it follows the mono sum of `sc_l` and `sc_r` split at the same corners, and when no sidechain cable is connected it
+  follows the input. The follower rises at once and falls over 30 ms. The gate opens when the follower reaches
+  `threshold` and closes 3 dB below it. A closed gate lowers the band by `range` dB (0 never gates); `attack` is how
+  fast the gain opens and `release` how fast it closes. The two channels share one gate per band.
+- **Mix** blends the ungated band with the gated one (`band * (1 - mix * (1 - gain))`). Mix, output and the crossover
+  corners are smoothed per batch (10 ms).
+- **CV out.** Each band's follower level, limited to 0 to 1, one value per sample.
+- No latency; non-finite input samples count as 0; nothing allocates. The device is idle (the engine skips it) once
+  the filters have run down, the followers are empty, every gate is closed and the smoothers have arrived.
+- Tests: `crates/devices/src/gated_filter/tests.rs` (the flat sum, closing and opening, the other bands left alone,
+  range, mix, sidechain and its fallback, attack, the envelope outputs, bounds, determinism, idle skip), a bounded
+  property test, the bypass tests and the patch bounce in `crates/render/tests/utility_devices.rs`.
+
+## Crusher: `atomik.crusher` (Effect)
+
+A four-stage effect for hard, moving sounds: squash, distort, filter and follow. A squashing compressor, one of five
+distortions, a resonant multimode filter, and an envelope follower and an LFO that move the filter's cutoff.
+Source: [crates/devices/src/crusher.rs](../crates/devices/src/crusher.rs).
+
+Sockets: `in_l`, `in_r` (Audio in), `cutoff_cv_in`, `drive_cv_in` (CV in), `out_l`, `out_r` (Audio out), `env_cv_out`,
+`lfo_cv_out` (CV out). The panel is the device's generic one.
+
+| Key | Range | Default | Unit |
+|---|---|---|---|
+| `input` | -24 to 24 | 0 | dB |
+| `squash` | 0 to 1 | 0.4 | percent |
+| `distortion` | 0 to 4 (Overdrive, Fold, Crush, Rectify, Fuzz) | 0 | choice |
+| `drive` | 0 to 1 | 0.4 | percent |
+| `filter_type` | 0 to 3 (Lowpass, Bandpass, Highpass, Notch) | 0 | choice |
+| `cutoff` | 20 to 20000 | 2000 | Hz (exponential) |
+| `resonance` | 0 to 1 | 0.3 | percent |
+| `follow_amount` | -1 to 1 | 0 | percent |
+| `follow_attack` | 0.1 to 100 | 5 | ms (exponential) |
+| `follow_release` | 5 to 2000 | 150 | ms (exponential) |
+| `lfo_depth` | 0 to 1 | 0 | percent |
+| `lfo_rate` | 0.05 to 20 | 1 | Hz (exponential) |
+| `lfo_shape` | 0 to 3 (Sine, Triangle, Saw, Square) | 0 | choice |
+| `cutoff_cv_trim`, `drive_cv_trim` | -1 to 1 | 1 | percent |
+| `mix` | 0 to 1 | 1 | percent |
+| `output` | -24 to 12 | 0 | dB |
+| `bypass` | 0 or 1 | 0 | toggle |
+
+- **Squash.** A feed-forward compressor with one detector on the louder channel (attack 1 ms, release 120 ms). The
+  ratio rises from 1:1 to 20:1 and the threshold falls from -4 dB to -40 dB as `squash` rises, and half of the
+  reduction at a 0 dB peak is made up. At 0 the stage is skipped.
+- **Distortion and drive.** Overdrive is a soft odd clip, Fold a triangle folder, Crush a bit depth falling from 16 to
+  3 with a sample rate divided by up to 16, Rectify a blend from the signal to its absolute value (an octave up) and
+  Fuzz a hard asymmetric clip. `drive` (plus `drive_cv_in` times its trim) gives up to 36 dB of drive. The curves are
+  anti-aliased where they have an antiderivative; Crush aliases on purpose. A change of type crossfades over 64
+  samples, and a 20 Hz high-pass after the stage takes out the offset of the asymmetric curves.
+- **Filter.** A 12 dB per octave state-variable filter; `resonance` runs from no peak to a Q of 20 and never
+  self-oscillates; the bandpass has unity gain at its centre. The cutoff moves in octaves: `follow_amount` times four
+  times the follower's level (the follower reads the input with `follow_attack` and `follow_release`), `lfo_depth`
+  times three times the LFO, and `cutoff_cv_trim` times `cutoff_cv_in` times four (the batch mean). The cutoff is worked
+  out every sample.
+- **CV out.** `env_cv_out` is the follower's level limited to 0 to 1 and `lfo_cv_out` the LFO, one value per sample.
+- `mix` blends the input with the processed signal; at 0 the input passes bit for bit. Gains, squash, drive and mix are
+  smoothed per batch (10 ms). No latency; nothing allocates. The LFO runs free, so the device is never skipped as idle.
+- Tests: `crates/devices/src/crusher/tests.rs` (bit-exact mix 0, squash, every distortion, rectify, the four filter
+  types, resonance, follower, LFO, both CV inputs, the envelope output, the type crossfade, bounds, determinism), a
+  bounded property test, the bypass tests and the patch bounce in `crates/render/tests/utility_devices.rs`.
+
+## Ensemble: `atomik.ensemble` (Effect)
+
+A multi-voice chorus: one to eight voices read one modulated delay line of the mono sum, each with its own LFO phase and
+a slightly different rate, spread across the stereo field, with the shape of the modulation bent by two curve controls.
+Source: [crates/devices/src/ensemble.rs](../crates/devices/src/ensemble.rs).
+
+Sockets: `in_l`, `in_r` (Audio in), `depth_cv_in` (CV in), `out_l`, `out_r` (Audio out). The panel is the device's
+generic one.
+
+| Key | Range | Default | Unit |
+|---|---|---|---|
+| `voices` | 1 to 8 | 4 | count |
+| `rate` | 0.05 to 10 | 0.6 | Hz (exponential) |
+| `depth` | 0 to 1 | 0.5 | percent |
+| `delay` | 2 to 30 | 12 | ms (exponential) |
+| `spread` | 0 to 1 | 1 | percent |
+| `shape` | 0 to 1 | 0 | percent |
+| `skew` | -1 to 1 | 0 | percent |
+| `detune` | 0 to 1 | 0.3 | percent |
+| `tone` | 1000 to 20000 | 12000 | Hz (exponential) |
+| `mix` | 0 to 1 | 0.5 | percent |
+| `depth_cv_trim` | -1 to 1 | 1 | percent |
+| `bypass` | 0 or 1 | 0 | toggle |
+
+- **Voices.** Voice `i` starts at phase `i` times 0.382 (the golden-ratio step, so any number of voices is spread over
+  the cycle) and runs at `rate` times `1 + 0.08 * detune * o`, with `o` from -1 to +1 across the eight voices, so the
+  voices drift against each other. Each reads the line at `delay` plus `depth` times 8 ms times its curve value, with a
+  gain of `1 / sqrt(voices)`. With `spread` the voices are panned evenly (centre for one voice, constant power); a
+  change of the voice count or of the spread crossfades over 10 ms. The wet signal is built from the mono sum of the two
+  inputs; the dry signal stays stereo.
+- **Curve.** The phase is bent by `skew` (`p - 0.15 * skew * sin(2 pi p)`, always increasing: the sweep hurries through
+  one half of the cycle and lingers in the other), and the modulation is a blend of a sine and a triangle: `shape` 0 is
+  the sine, 1 the triangle.
+- **Depth CV.** `depth_cv_in` (the batch mean) times `depth_cv_trim` is added to `depth`.
+- **Tone** is a one-pole low-pass on the wet signal and is out of the path at 20 kHz. `mix` 0 is the dry input bit for
+  bit. Rate, depth, delay, the voice gains and the mix are smoothed per batch (10 ms). No latency.
+- The device is idle (the engine skips it) once its line holds only zeros and the smoothers have arrived; the voice
+  phases then move on with `idle_advance`, as `process` would move them.
+- Tests: `crates/devices/src/ensemble/tests.rs` (bit-exact mix 0, one voice as a plain delay, the level swing of a tone,
+  the CV, the spread, the voice-count level, the tone, the curve maths, bounds, determinism, idle skip), a bounded
+  property test, the bypass tests and the patch bounce in `crates/render/tests/utility_devices.rs`.
+
 ## Saturation: `atomik.saturation` (Effect)
 
 A one-knob stereo saturator: a smooth, slightly asymmetric tanh curve adds warmth and mostly odd
@@ -5707,10 +6055,16 @@ Sockets: `in_l`, `in_r` (Audio in), `pitch_cv_in` (CV in), `out_l`, `out_r` (Aud
 |---|---|---|---|
 | `semitones` | -12 to 12 | 0 | semitones |
 | `cents` | -50 to 50 | 0 | cents |
-| `quality` | 0 to 2: fast, balanced, smooth | 1 | choice |
+| `quality` | 0 to 4: fast, balanced, smooth, voice, studio | 1 | choice |
 | `mix` | 0 to 1 | 1 | percent |
 | `pitch_cv_trim` | -1 to 1 | 1 | percent |
+| `formant` | -12 to 12 | 0 | semitones |
+| `preserve` | 0 or 1 | 1 | toggle |
+| `range` | 0 to 2: low, mid, high | 1 | choice |
 | `bypass` | 0 or 1 | 0 | toggle |
+
+The first three qualities are the time-domain shifter described next; `voice` and `studio` are two engines with
+formant control, described after the latency table.
 
 - A read head runs through a ring buffer at `2^(shift / 12)` input samples per output sample. Before
   it runs into the write head (a shift up) or too far from it (a shift down) it jumps by about
@@ -5737,6 +6091,94 @@ Sockets: `in_l`, `in_r` (Audio in), `pitch_cv_in` (CV in), `out_l`, `out_r` (Aud
 
 The latency follows `quality` (the device reports a variable latency); changing the quality
 restarts the device with empty buffers.
+
+**Formants: the `voice` and `studio` engines.** Shifting a voice by resampling moves its formants (the spectral
+envelope that makes a vowel) with the pitch, and it turns into a chipmunk or a giant. These two qualities keep the
+envelope where it was while the pitch moves, or move it on its own. `preserve` (on by default) keeps the formants
+where they were while the pitch moves; off, they follow the pitch like a transposed recording. `formant` moves them
+on top of that, from an octave down to an octave up. The three time-domain qualities ignore `preserve`, `formant`
+and `range`.
+
+- **`voice`.** Pitch-synchronous overlap-add grains for a single voice or instrument: the engine of the
+  [Pitch Correction](#pitch-correction-atomikpitch-correction-effect), driven with the fixed ratio of `semitones` and
+  `cents`. `range` (low 70 to 700 Hz, mid 110 to 1000 Hz, high 200 to 1600 Hz) names the pitches looked for and
+  sets the latency: 2130, 1382 and 792 samples at 48 kHz. The formants move at most 1.5 times up and an octave
+  down. Sound that is not voiced (breath, consonants) passes unshifted. Source:
+  [psola_rt.rs](../crates/dsp/src/psola_rt.rs).
+- **`studio`.** A phase vocoder for any material, a chord or a full mix included: frames of 2048 samples at 48 kHz
+  (a frame is about 43 ms) at a hop of a quarter frame, a bin's frequency found from its phase advance, each bin
+  moved to `round(bin * ratio)` with its frequency scaled, and, to keep the formants, each bin multiplied first by
+  `E(k r / s) / E(k)` for the spectral envelope `E` found by cepstral liftering (`r` the pitch ratio, `s` the
+  formant factor: 1 with `preserve`, `r` without, times the `formant` move). The latency is one frame, 2048 samples
+  at 48 kHz (43 ms), whatever the shift. The two channels are shifted on their own, so a very wide stereo image
+  can blur a little. Source: [pv_rt.rs](../crates/dsp/src/stretch/pv_rt.rs).
+- In both, `mix` blends the dry input delayed by the engine's latency so it stays aligned, and a shift of zero with
+  the formants unmoved sends the sound through unchanged (delayed, to rounding). Both are deterministic and
+  allocation-free after `prepare`.
+- Tests: `crates/devices/src/pitch_shifter/tests.rs` (the reported latency against the measured one, the pitch, the
+  formants kept, followed and moved, the dry mix, repeatability, bounds), `crates/dsp/src/stretch/pv_rt/tests.rs`,
+  and the delay compensation in `crates/render/tests/fx_pdc.rs`.
+
+### Pitch Correction: `atomik.pitch-correction` (Effect)
+
+Real-time pitch correction of a voice or a monophonic instrument: it follows the pitch of the input, finds the nearest
+note of a scale (or a note you play) and moves the sound there while keeping its formants, with a reported latency.
+Source: [pitch_correction.rs](../crates/devices/src/pitch_correction.rs); the engine is
+[psola_rt.rs](../crates/dsp/src/psola_rt.rs) and its pitch tracker [pitch_rt.rs](../crates/dsp/src/pitch_rt.rs).
+
+Sockets: `in_l`, `in_r` (Audio in), `notes_in` (Notes in), `out_l`, `out_r` (Audio out). The panel is the device's
+generic one.
+
+| Key | Range | Default | Unit |
+|---|---|---|---|
+| `scale` | 0 to 15: the piano roll's scale list | 0 (Chromatic) | choice |
+| `root` | 0 to 11: C to B | 0 | choice |
+| `scale.source` | 0 to 3: device, song, chord, named | 0 | choice |
+| `scale.id` | 0 to 255 | 0 | count |
+| `retune` | 1 to 1000 | 40 | ms (exponential) |
+| `amount` | 0 to 1 | 1 | percent |
+| `humanize` | 0 to 1 | 0.3 | percent |
+| `formant` | 0 to 1 | 1 | percent |
+| `range` | 0 to 2: low, mid, high | 1 | choice |
+| `mix` | 0 to 1 | 1 | percent |
+| `ref` | 415 to 466 | 440 | Hz (A4) |
+| `bypass` | 0 or 1 | 0 | toggle |
+
+- **How it works.** A tracker reads the period of the mono sum of the input every 5 ms (a two-stage tracker: a
+  normalised difference at 12 kHz to find the period, a normalised correlation at the full rate to refine it; a
+  harmonic of a strong resonance is not taken for the pitch, and a jump of an octave is believed only when the next
+  reading agrees). One mark per period is laid on the positive peaks of the low-passed sound. The sound is cut into
+  Hann grains two periods long around the marks and overlap-added at marks spaced `period / ratio` apart, the grain
+  of the nearest mark each time (pitch-synchronous overlap-add). Both channels take the same grains. At a ratio of 1
+  the sound comes back as it went in.
+- **Target.** The sung pitch is a fractional key (A4 is `ref`). The target is the key of the scale nearest to it, with
+  a hysteresis of 0.2 semitone so a pitch on the border of two notes does not chatter. `scale` and `root` are the
+  device's own scale; `scale.source` song uses the song key at the playhead, chord the tones of the song's chord at the
+  playhead (the key where no chord holds), named the song scale with the id `scale.id`; a source that holds nothing
+  leaves the device on its own scale.
+- **Notes.** Notes on `notes_in` narrow the scale to the pitch classes held: one held note is the target in whatever
+  octave you play it (the voice goes to the nearest octave of it), a chord offers its tones. With no note held the scale
+  applies again. A note acts at the frame of the sound it arrives on, so a played line follows a sung line.
+- **Retune** is the time the correction takes to follow its target: 1 ms is hard, instant tuning, a slow setting lets
+  the pitch glide into the note. **Amount** scales the correction (0 passes the pitch unchanged).
+- **Humanize** splits the deviation from the target into a slow part (the note's own centre, followed over about 150 ms)
+  and a fast part (vibrato, scoops). The output keeps `humanize` of the fast part: 0 flattens the pitch onto the target,
+  1 moves only the centre of the note and leaves the vibrato alone.
+- **Formant.** At 1 the grains are not resampled, so the spectral envelope (the vowel) stays where it was while the
+  harmonics move. Below 1 the grains are read at the speed `ratio^(1 - formant)`: at 0 the envelope follows the pitch
+  as in a transposed recording.
+- **Range** names the pitches looked for: low 70 to 700 Hz, mid 110 to 1000 Hz, high 200 to 1600 Hz. The sound is
+  delayed by 3 periods of the lowest pitch plus a block and a margin, which is the **latency**:
+  2130, 1382 and 792 samples at 48 kHz (44, 29 and 16.5 ms). It is reported to the song's delay compensation
+  (`variable_latency`), and a change of `range` restarts the device. Sound that is not voiced (breath, consonants,
+  silence) passes unchanged with the same delay, and fades in and out of the corrected sound over 5 ms. `mix` blends the
+  dry input, delayed to line up.
+- Deterministic (the same input gives the same bits at any block size); allocation-free after `prepare`.
+- Tests: `crates/dsp/src/pitch_rt.rs` and `crates/dsp/src/psola_rt/tests.rs` (the tracker, the engine on synthetic voiced
+  sounds: pitch, formants, identity at ratio 1, repeatability) and `crates/devices/src/pitch_correction/tests.rs` (notes
+  of the scale, chromatic, amount, retune, held notes, song key and chord, humanize, formants, the reported latency
+  against the measured one for each range, the dry mix, bounds), a bounded property test, the bypass tests, the patch
+  bounce in `crates/render/tests/utility_devices.rs` and the delay compensation in `crates/render/tests/fx_pdc.rs`.
 
 ### Rotary Speaker: `atomik.rotary-speaker` (Effect)
 
@@ -6045,6 +6487,7 @@ without it (`cargo test -p atomik-devices midi_chart`), so this table cannot dri
 | `atomik.plucked` | yes | yes | no | yes | yes | yes | no |
 | `atomik.wavetable-synth` | yes | yes | yes | yes | yes | yes | yes |
 | `atomik.fm-synth` | yes | yes | yes | yes | yes | yes | yes |
+| `atomik.fm6-synth` | yes | yes | yes | yes | yes | yes | no |
 | `atomik.granular` | yes | yes | yes | yes | yes | yes | yes |
 | `atomik.sampler` | yes | yes | yes | yes | yes | yes | yes |
 | `atomik.audio-track` | no | no | no | no | no | no | no |
@@ -6101,6 +6544,7 @@ key; a new note on a key starts from rest, and a note without expression is bit 
 | `atomik.dual-layer` | Both layers, as the poly synth | Both layers | Both layers |
 | `atomik.wavetable-synth` | Added to the voice's pitch beside the bend | Raises the voice's gain by up to 6 dB (a gain of 1 + pressure, followed at the control rate) | Adds to the frame position of both oscillators (held to 0..=1) |
 | `atomik.fm-synth` | Added to the voice's pitch beside the bend | Raises the voice's gain by up to 6 dB (ramped over a control step) | Adds up to 1 to the modulation index before its clamp to 0..=3 |
+| `atomik.fm6-synth` | As the FM synth | As the FM synth | As the FM synth |
 | `atomik.plucked` | Added to the pitch of the string beside the bend, gliding over 6 ms | A technique code: below 0.25 normal, up to 0.75 a harmonic, above that a dead note | The palm-mute amount of the note |
 
 The other melodic instruments (the grain sampler, the sampler, the semi-modular synth) take a note's pressure

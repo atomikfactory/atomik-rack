@@ -4,7 +4,8 @@
 
 mod support;
 
-use atomik_dsp::wavetable::edit::{self, BINS, Bin, FRAME_LEN, Frame, MAX_KEYS};
+use atomik_dsp::wavetable::FRAMES;
+use atomik_dsp::wavetable::edit::{self, BINS, Bin, Brush, FRAME_LEN, Frame, MAX_KEYS};
 use atomik_model::RackDoc;
 use atomik_ui::kurbo::{Point, Rect};
 use atomik_ui::wavetable_panel::WAVETABLE_TYPE;
@@ -42,6 +43,7 @@ fn data(keys: Vec<Frame>) -> WavetableData {
         imported: false,
         cycle: None,
         plays: true,
+        frames: FRAMES,
     }
 }
 
@@ -188,13 +190,13 @@ fn the_frame_list_adds_duplicates_deletes_and_reorders() {
 
 #[test]
 fn the_list_never_grows_past_the_synths_frame_count() {
-    let keys: Vec<Frame> = (0..MAX_KEYS).map(|_| saw()).collect();
+    let keys: Vec<Frame> = (0..FRAMES).map(|_| saw()).collect();
     let mut v = view(keys);
     assert!(tap(&mut v, WavetableView::add_rect).is_empty());
     assert!(tap(&mut v, WavetableView::dup_rect).is_empty());
-    assert_eq!(v.keys().len(), MAX_KEYS);
+    assert_eq!(v.keys().len(), FRAMES);
     // Every row is inside the panel.
-    let last = v.row_rect(MAX_KEYS - 1);
+    let last = v.row_rect(FRAMES - 1);
     assert!(last.y1 <= v.panel().y1, "{last:?}");
     let at = v.row_rect(9).center();
     assert!(click(&mut v, at).is_empty(), "selecting commits nothing");
@@ -203,6 +205,103 @@ fn the_list_never_grows_past_the_synths_frame_count() {
     assert_eq!(v.selected(), 8);
     let _ = key_press(&mut v, Key::Down);
     assert_eq!(v.selected(), 9);
+}
+
+fn long_data(keys: Vec<Frame>, frames: usize) -> WavetableData {
+    WavetableData {
+        frames,
+        ..data(keys)
+    }
+}
+
+#[test]
+fn a_table_of_sixty_four_frames_takes_sixty_four_key_frames_and_scrolls_its_list() {
+    let mut v = WavetableView::new(Theme::dark());
+    v.set_bounds(BOUNDS);
+    let keys: Vec<Frame> = (0..40).map(|_| saw()).collect();
+    v.set_data(long_data(keys, 64));
+    assert_eq!(v.max_keys(), MAX_KEYS);
+    assert_eq!(v.list_top(), 0);
+    // The list shows sixteen rows; the label says which.
+    assert!(
+        texts(&v).iter().any(|t| t == "1-16 of 40"),
+        "{:?}",
+        texts(&v)
+    );
+    // Selecting a frame past the rows scrolls to it and keeps its row inside the panel.
+    v.select(39);
+    assert_eq!(v.list_top(), 24);
+    let row = v.row_rect(39);
+    assert!(row.y1 <= v.panel().y1 && row.y0 >= v.panel().y0, "{row:?}");
+    assert!(texts(&v).iter().any(|t| t == "25-40 of 40"));
+    // A click on a visible row selects that frame, not the one in the same place before.
+    let at = v.row_rect(30).center();
+    assert!(click(&mut v, at).is_empty());
+    assert_eq!(v.selected(), 30);
+    // The wheel over the list scrolls it.
+    let over = v.list_rect().center();
+    let wheel = |dy: f64| UiEvent::Wheel {
+        delta: atomik_ui::kurbo::Vec2::new(0.0, dy),
+        pos: over,
+        modifiers: Modifiers::NONE,
+    };
+    let _ = v.handle(&wheel(2.0));
+    assert_eq!(v.list_top(), 18);
+    let _ = v.handle(&wheel(-100.0));
+    assert_eq!(v.list_top(), 24, "the list stops at its end");
+    let _ = v.handle(&wheel(100.0));
+    assert_eq!(v.list_top(), 0);
+    // ADD goes on until the table is full: 64 key frames, then no more.
+    v.select(0);
+    for _ in 0..24 {
+        assert_eq!(tap(&mut v, WavetableView::add_rect).len(), 1);
+    }
+    assert_eq!(v.keys().len(), 64);
+    assert!(tap(&mut v, WavetableView::add_rect).is_empty());
+    // A table of sixteen frames stops at sixteen as before.
+    let mut small = WavetableView::new(Theme::dark());
+    small.set_bounds(BOUNDS);
+    small.set_data(long_data((0..16).map(|_| saw()).collect(), 16));
+    assert_eq!(small.max_keys(), 16);
+    assert!(tap(&mut small, WavetableView::add_rect).is_empty());
+}
+
+#[test]
+fn the_brush_button_steps_through_the_brushes_and_the_stroke_follows_it() {
+    let mut v = view(vec![sine(), saw()]);
+    assert_eq!(v.brush(), Brush::Pencil);
+    assert!(texts(&v).iter().any(|t| t == "BRUSH PENCIL"));
+    assert!(tap(&mut v, WavetableView::brush_rect).is_empty());
+    assert_eq!(v.brush(), Brush::Smooth);
+    assert!(texts(&v).iter().any(|t| t == "BRUSH SMOOTH"));
+    // The smooth brush only touches the frame near the stroke: a stroke at the left of a saw
+    // changes nothing at the right.
+    let before = v.keys()[1].clone();
+    let _ = key_press(&mut v, Key::Down);
+    assert_eq!(v.selected(), 1);
+    let c = v.canvas_rect();
+    let at = Point::new(c.x0 + 0.1 * c.width(), c.y0 + 0.5 * c.height());
+    let _ = v.handle(&down(at));
+    let a = only(v.handle(&up(at)));
+    let after = &v.keys()[1];
+    assert!(after[1500..] == before[1500..], "far from the stroke");
+    if !a.is_empty() {
+        assert_ne!(after, &before);
+    }
+    // The noise brush roughens the frame near a stroke away from the middle line.
+    assert!(tap(&mut v, WavetableView::brush_rect).is_empty());
+    assert!(tap(&mut v, WavetableView::brush_rect).is_empty());
+    assert_eq!(v.brush(), Brush::Noise);
+    let smoothed = v.keys()[1].clone();
+    let top = Point::new(c.x0 + 0.5 * c.width(), c.y0 + 0.1 * c.height());
+    let _ = v.handle(&down(top));
+    let a = only(v.handle(&up(top)));
+    let (keys, _) = commit_keys(&a);
+    assert!(keys[1] != smoothed);
+    assert!(keys[1][..800] == smoothed[..800], "far from the stroke");
+    // Four clicks are a full round.
+    assert!(tap(&mut v, WavetableView::brush_rect).is_empty());
+    assert_eq!(v.brush(), Brush::Pencil);
 }
 
 #[test]
@@ -549,7 +648,8 @@ fn every_control_fits_inside_the_panel_and_overlaps_no_other() {
         ("edge", v.edge_rect()),
         ("amount", v.edge_amount_rect()),
         ("use", v.use_rect()),
-        ("list", v.row_rect(0).union(v.row_rect(MAX_KEYS - 1))),
+        ("brush", v.brush_rect()),
+        ("list", v.row_rect(0).union(v.row_rect(FRAMES - 1))),
     ];
     for (name, r) in &rects {
         assert!(

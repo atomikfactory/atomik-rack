@@ -1,10 +1,10 @@
-//! Atomik Rack built-in devices: [`poly_synth`], [`mono_bass`], [`dual_layer`], [`semi_modular`], [`organ`], [`wavetable_synth`], [`fm_synth`], [`sampler`], [`granular`], [`drum_machine`], [`loop_slicer`], [`line_mixer`], [`stereo_delay`], [`echo`], [`reverb`], the effects
+//! Atomik Rack built-in devices: [`poly_synth`], [`mono_bass`], [`dual_layer`], [`semi_modular`], [`organ`], [`wavetable_synth`], [`fm_synth`], [`fm6_synth`] (a six-operator FM synth), [`sampler`], [`granular`], [`drum_machine`], [`loop_slicer`], [`line_mixer`], [`stereo_delay`], [`echo`], [`reverb`], the effects
 //! [`compressor`], [`eq`], [`distortion`], [`guitar_amp`], [`modulation`] and [`mastering`], the analysers
 //! [`plucked`] (a plucked-string physical model), [`spectrum`], [`phase_meter`] and [`loudness_meter`] (effects that pass the audio through and publish what they see), and the
 //! console devices [`channel`] (`atomik.channel`), [`bus`] (`atomik.bus`, the channel strip as an output bus) and [`master`] (`atomik.master`).
 //!
 //! The utility devices [`gain_tool`], [`stereo_tool`], [`feedback`] (the delay stage that makes a loop legal), [`gate`], [`dynamics`] (gate then
-//! compressor), [`duck`] (the sidechain tool), [`env_filter`], [`auto_filter`], [`transient_shaper`], [`de_esser`], [`tuner`], [`pitch_shifter`], [`rotary_speaker`], the
+//! compressor), [`duck`] (the sidechain tool), [`env_filter`], [`auto_filter`], [`transient_shaper`], [`de_esser`], [`tuner`], [`pitch_correction`], [`pitch_shifter`], [`rotary_speaker`], the
 //! CV utilities [`cv_math`], [`cv_quantizer`], [`sample_hold`], [`slew_limiter`], [`gate_processor`] and
 //! [`envelope_follower`], and the two cable mergers in [`spider`] share the descriptor builders of the private `tool_support` module.
 //!
@@ -18,6 +18,7 @@
 pub mod arpeggiator;
 pub mod audio_track;
 pub mod auto_filter;
+pub mod bass_amp;
 pub mod bus;
 pub mod bypass;
 mod chain_clock;
@@ -29,6 +30,7 @@ pub mod compressor;
 pub mod container;
 pub mod controller_state;
 pub mod convolver;
+pub mod crusher;
 mod cv_in;
 pub mod cv_math;
 pub mod cv_quantizer;
@@ -42,14 +44,17 @@ pub mod duck;
 pub mod dynamic_eq;
 pub mod dynamics;
 pub mod echo;
+pub mod ensemble;
 pub mod env_filter;
 pub mod envelope_follower;
 pub mod eq;
 pub mod feedback;
+pub mod fm6_synth;
 pub mod fm_synth;
 pub mod gain_tool;
 pub mod gate;
 pub mod gate_processor;
+pub mod gated_filter;
 pub mod granular;
 pub mod guitar_amp;
 pub mod headphone_correction;
@@ -74,6 +79,7 @@ mod note_shape;
 pub mod note_split;
 pub mod organ;
 pub mod phase_meter;
+pub mod pitch_correction;
 pub mod pitch_shifter;
 pub mod plucked;
 pub mod poly_synth;
@@ -166,6 +172,7 @@ pub fn register_all(registry: &mut Registry) -> Result<(), RegistryError> {
     registry.register(organ::factory())?;
     registry.register_with_samples(wavetable_synth::factory())?;
     registry.register(fm_synth::factory())?;
+    registry.register(fm6_synth::factory())?;
     registry.register_with_samples(sampler::factory())?;
     registry.register_with_mods(semi_modular::factory(), &semi_modular::MOD_TABLES)?;
     registry.register_with_samples(granular::factory())?;
@@ -185,8 +192,10 @@ pub fn register_all(registry: &mut Registry) -> Result<(), RegistryError> {
     registry.register(vocoder::factory())?;
     registry.register_with_samples(convolver::factory())?;
     registry.register(auto_filter::factory())?;
+    registry.register(bass_amp::factory())?;
     registry.register(compressor::factory())?;
     registry.register(container::factory())?;
+    registry.register(crusher::factory())?;
     registry.register(cv_math::factory())?;
     registry.register(cv_quantizer::factory())?;
     registry.register(de_esser::factory())?;
@@ -194,6 +203,7 @@ pub fn register_all(registry: &mut Registry) -> Result<(), RegistryError> {
     registry.register(duck::factory())?;
     registry.register(dynamic_eq::factory())?;
     registry.register(echo::factory())?;
+    registry.register(ensemble::factory())?;
     registry.register(dynamics::factory())?;
     registry.register(env_filter::factory())?;
     registry.register(envelope_follower::factory())?;
@@ -202,6 +212,7 @@ pub fn register_all(registry: &mut Registry) -> Result<(), RegistryError> {
     registry.register(gain_tool::factory())?;
     registry.register(gate::factory())?;
     registry.register(gate_processor::factory())?;
+    registry.register(gated_filter::factory())?;
     registry.register(guitar_amp::factory())?;
     registry.register_with_headphone(headphone_correction::factory())?;
     registry.register(macro_bank::factory())?;
@@ -215,6 +226,7 @@ pub fn register_all(registry: &mut Registry) -> Result<(), RegistryError> {
     registry.register(note_split::factory())?;
     registry.register(phase_meter::factory())?;
     registry.register(loudness_meter::factory())?;
+    registry.register(pitch_correction::factory())?;
     registry.register(pitch_shifter::factory())?;
     registry.register(plucked::factory())?;
     registry.register(bus::factory())?;
@@ -243,10 +255,11 @@ mod tests {
     use atomik_testkit::harness::DeviceHarness;
     use atomik_testkit::no_alloc::assert_no_alloc;
 
-    const TYPE_IDS: [&str; 73] = [
+    const TYPE_IDS: [&str; 79] = [
         "atomik.arpeggiator",
         "atomik.audio-track",
         "atomik.auto-filter",
+        "atomik.bass-amp",
         "atomik.bus",
         "atomik.channel",
         "atomik.character",
@@ -255,6 +268,7 @@ mod tests {
         "atomik.compressor",
         "atomik.container",
         "atomik.convolver",
+        "atomik.crusher",
         "atomik.cv-math",
         "atomik.cv-quantizer",
         "atomik.cv-sequencer",
@@ -267,14 +281,17 @@ mod tests {
         "atomik.dynamic-eq",
         "atomik.dynamics",
         "atomik.echo",
+        "atomik.ensemble",
         "atomik.env-filter",
         "atomik.envelope-follower",
         "atomik.eq",
         "atomik.feedback",
         "atomik.fm-synth",
+        "atomik.fm6-synth",
         "atomik.gain-tool",
         "atomik.gate",
         "atomik.gate-processor",
+        "atomik.gated-filter",
         "atomik.granular",
         "atomik.guitar-amp",
         "atomik.headphone-correction",
@@ -295,6 +312,7 @@ mod tests {
         "atomik.note-split",
         "atomik.organ",
         "atomik.phase-meter",
+        "atomik.pitch-correction",
         "atomik.pitch-shifter",
         "atomik.plucked",
         "atomik.poly-synth",
@@ -320,7 +338,7 @@ mod tests {
     ];
 
     #[test]
-    // Name kept; it now covers all seventy-two devices.
+    // Name kept; it now covers all seventy-nine devices.
     fn register_all_registers_nine_devices_in_sorted_order() {
         let mut r = Registry::new();
         register_all(&mut r).unwrap();
@@ -362,21 +380,26 @@ mod tests {
         let doc = include_str!("../../../docs/DEVICES.md");
         for id in [
             "atomik.auto-filter",
+            "atomik.bass-amp",
             "atomik.clipper",
+            "atomik.crusher",
             "atomik.cv-math",
             "atomik.cv-quantizer",
             "atomik.de-esser",
             "atomik.duck",
             "atomik.dynamic-eq",
             "atomik.dynamics",
+            "atomik.ensemble",
             "atomik.env-filter",
             "atomik.envelope-follower",
             "atomik.feedback",
             "atomik.gain-tool",
             "atomik.gate",
             "atomik.gate-processor",
+            "atomik.gated-filter",
             "atomik.loudness-meter",
             "atomik.headphone-correction",
+            "atomik.pitch-correction",
             "atomik.pitch-shifter",
             "atomik.plucked",
             "atomik.rotary-speaker",

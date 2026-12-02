@@ -969,7 +969,7 @@ pub fn sampler_maps(
                 .or_insert_with(|| song_asset_buffer(found))
                 .clone()
         });
-        let built = finish_map(&device.type_id, built);
+        let built = finish_map(&device.type_id, &device.params, built);
         warnings.extend(built.rejected.into_iter().map(|message| Warning {
             path: format!("devices.{}.zones", device.key),
             message,

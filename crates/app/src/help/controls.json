@@ -1982,6 +1982,10 @@
     "title": "Edge overlap",
     "text": "The overlap of the edge in samples. Click for the next value."
   },
+  "editor.wavetable.brush": {
+    "title": "Brush",
+    "text": "Draw with the pencil, a smoothing brush, a harmonic brush that rounds the stroke to a few harmonics, or a noise brush. Click for the next brush."
+  },
   "editor.wavetable.use": {
     "title": "Use in oscillator 1",
     "text": "Makes oscillator 1 play this table. Its table choice becomes imported."

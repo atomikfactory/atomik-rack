@@ -175,6 +175,54 @@ La référence de chaque appareil intégré est [DEVICES.md](../DEVICES.md) : se
 comportement et ses limites. Elle est longue, le manuel renvoie donc vers elle sur la page du projet au lieu d'en
 contenir une copie.
 
+### Six-Op FM et le synthé à tables d'ondes {#six-op-fm-and-the-wavetable-synth}
+
+**Six-Op FM** est un instrument à six opérateurs. Chaque opérateur est une onde sinusoïdale dont la hauteur est un
+rapport de la touche jouée (ou une fréquence fixe) et dont la sortie peut déformer la phase d'un autre opérateur,
+ce qui donne les cloches, pianos électriques et basses de la modulation de fréquence. Le choix Algorithme sélectionne
+l'une des douze façons de relier les opérateurs, et Retour laisse l'opérateur 6 se moduler lui-même. Chaque
+opérateur a son niveau, sa sensibilité à la vélocité, son échelle de touche (plus faible d'un côté du do central) et
+son échelle de vitesse (enveloppes plus rapides sur les touches aiguës), et une enveloppe à quatre étages faite de
+quatre niveaux et quatre temps : une note part du niveau 4, monte au niveau 1, passe aux niveaux 2 et 3 et s'y
+maintient tant que la touche est enfoncée, et le relâchement va au niveau 4. C'est plus qu'une attaque, un déclin, un
+maintien et un relâchement : un son peut gonfler, se creuser et remonter. L'appareil joue jusqu'à 16 voix (ou une
+seule, avec glissando), a une enveloppe de hauteur, un LFO et une molette qui ouvre l'indice de modulation, et part
+d'un patch initial à deux opérateurs. Le Synthé FM à quatre opérateurs reste dans le navigateur tel qu'il était.
+
+Le **synthé à tables d'ondes** reçoit trois ajouts, tous inactifs par défaut pour que les patchs existants sonnent
+pareil. Chaque oscillateur peut **morpher entre deux tables** : choisissez une seconde table (Table B) et tournez
+Morphing de 0 (la première table) à 1 (la seconde) ; l'enveloppe de mod et le LFO peuvent le balayer, et la Position
+parcourt toujours les images des deux tables. Une table déposée ou dessinée peut avoir **16, 32 ou 64 images** (le
+choix Images de la table), si bien qu'un long échantillon ou un long balayage dessiné garde plus de détails. Et
+l'éditeur de table a des **pinceaux** : le bouton Pinceau passe du crayon à un pinceau de lissage, un pinceau
+harmonique qui dessine une courbe arrondie et un pinceau de bruit qui rend l'image rugueuse près du trait. Avec plus
+de 16 images, la liste de l'éditeur défile à la molette.
+
+### Correction de hauteur {#pitch-correction}
+
+**Correction de hauteur** accorde une voix ou un instrument monophonique pendant qu'il joue. Elle écoute la hauteur de
+son entrée, trouve la note la plus proche d'une gamme et amène le son dessus, en gardant la voyelle (les formants) où
+elle était pour que la voix ne devienne pas un dessin animé. Choisissez la gamme et la fondamentale sur l'appareil, ou
+prenez-la dans le morceau : la Source de la gamme propose la tonalité du morceau, les notes de l'accord qui joue à cet
+instant, ou l'une des gammes nommées du morceau. Les notes envoyées à son entrée de notes prennent le dessus : tenez
+une note et la voix est tirée vers elle (dans l'octave la plus proche), tenez un accord et la voix choisit parmi ses
+notes ; relâchez et la gamme s'applique de nouveau. La Vitesse de correction est la rapidité avec laquelle la
+correction arrive (à gauche, l'effet dur et instantané, à droite la hauteur glisse dans chaque note), la Quantité
+dose toute la correction, et l'Humanisation garde le mouvement naturel de la voix : à 0 la hauteur est aplatie sur la
+note, à 1 seul le centre de chaque note est déplacé et le vibrato reste. Les Formants à leur valeur maximale gardent
+la voyelle ; en les baissant, la voyelle suit la hauteur. La Plage dit ce que vous accordez (voix graves et basses, la
+plupart des voix, ou voix aiguës et instruments) : plus la plage est basse, plus l'appareil doit voir de son avant
+d'agir, donc plus la latence grandit, et l'appareil la signale au morceau pour que tout reste en place. Les souffles,
+les consonnes et le silence passent sans changement.
+
+Le **Transpositeur** a deux qualités de plus, Voix et Studio, qui gardent la voyelle d'une voix où elle était pendant
+que la hauteur bouge, ce qui évite qu'une voix transposée devienne un chipmunk ou un géant. Garder les formants (actif
+par défaut) maintient la voyelle en place, et le Décalage des formants la déplace à part, vers le haut ou le bas,
+avec ou sans changement de hauteur. Voix convient à une voix ou un instrument seul et a les mêmes plages, et la même
+latence, que la Correction de hauteur ; Studio travaille sur tout, un accord ou un mix entier compris, et a toujours
+une latence d'une trame, environ 43 ms. Les deux signalent leur latence au morceau. Rapide, Équilibrée et Lisse
+fonctionnent comme avant et ignorent ces commandes.
+
 ## Le lanceur {#launcher}
 
 Le lanceur est une seconde façon de faire de la musique à côté de l'arrangement : une grille de clips en boucle que

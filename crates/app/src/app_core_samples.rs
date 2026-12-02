@@ -215,13 +215,14 @@ impl<S: EngineSink> AppCore<S> {
         if !self.registry.takes_samples(&device.type_id) {
             return;
         }
-        let (zones, name, type_id) = (
+        let (zones, name, type_id, params) = (
             device.zones.clone(),
             device.name.clone(),
             device.type_id.clone(),
+            device.params.clone(),
         );
         let built = build_sample_map(&zones, |hash| self.zone_buffer(hash));
-        let built = finish_map(&type_id, built);
+        let built = finish_map(&type_id, &params, built);
         for problem in built.rejected {
             self.reject(format!("sampler {name}: {problem}"));
         }

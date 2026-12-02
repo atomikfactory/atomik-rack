@@ -19,6 +19,7 @@ use crate::{exp2_det_f64, log2_det};
 const MAX_GAIN_LOG2: f64 = 4.0;
 
 /// The lifter: how much of the cepstrum is kept, and the transform that gets there.
+#[derive(Debug, Clone)]
 pub(crate) struct Envelope {
     n: usize,
     half: usize,

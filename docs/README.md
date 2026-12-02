@@ -152,6 +152,51 @@ and a line about the device it belongs to. Plugins in the VST3 and CLAP formats 
 The reference of every built-in device is [DEVICES.md](DEVICES.md): its sockets, parameters, ranges, behaviour and
 limits. It is long, so the manual links to it on the project page instead of holding a copy.
 
+### Six-Op FM and the Wavetable Synth
+
+**Six-Op FM** is an instrument with six operators. Each operator is a sine wave whose pitch is a ratio of the key you
+play (or a fixed frequency) and whose output can bend the phase of another operator, which is what makes the
+bell, electric piano and bass tones of frequency modulation. The Algorithm choice picks one of twelve ways to wire
+the operators together, and Feedback lets operator 6 modulate itself. Every operator has its own level, velocity
+sensitivity, key scaling (quieter on one side of middle C) and rate scaling (faster envelopes on high keys), and a
+four-stage envelope made of four levels and four times: a note starts at level 4, rises to level 1, moves on to
+levels 2 and 3 and holds there while the key is down, and the release goes to level 4. That is more than an
+attack, decay, sustain and release: a tone can swell, dip and rise again. The device plays up to 16 voices (or one,
+with glide), has a pitch envelope, an LFO and a mod wheel that opens the modulation index, and starts from a plain
+two-operator init patch. The four-operator FM Synth stays in the browser as it was.
+
+The **Wavetable Synth** has three additions, all off by default so that existing patches sound the same. Each
+oscillator can **morph between two tables**: choose a second table (Table B) and turn Morph from 0 (the first
+table) to 1 (the second); the mod envelope and the LFO can sweep it, and the frame Position still moves through the
+frames of both. A table you drop or draw can have **16, 32 or 64 frames** (the Table frames choice), so a long
+sample or a long drawn sweep keeps more of its detail. And the table editor has **brushes**: the Brush button steps
+through the pencil, a smoothing brush, a harmonic brush that draws a rounded curve and a noise brush that roughens
+the frame near the stroke. With more than 16 frames the editor's list scrolls with the mouse wheel.
+
+### Pitch Correction
+
+**Pitch Correction** tunes a voice or a single-note instrument while it plays. It listens to the pitch of its input,
+finds the nearest note of a scale and moves the sound there, keeping the vowel (the formants) where it was so the voice
+does not turn into a cartoon. Choose the scale and root on the device, or take it from the song: Scale source offers
+the song's key, the tones of the chord that plays at that moment, or one of the song's named scales. Notes you send to
+its note input take over: hold one note and the voice is pulled to it (in whichever octave is nearest), hold a chord
+and the voice picks among its tones; let go and the scale applies again. Retune speed is how fast the correction
+arrives (the left end is the hard, instant effect, the right end lets the pitch glide into each note), Amount scales
+the whole correction, and Humanize keeps the natural movement of the voice: at 0 the pitch is flattened onto the
+note, at 1 only the centre of each note is moved and the vibrato stays. Formant at its full value keeps the vowel;
+lower it and the vowel follows the pitch. Range says what you are tuning (low voices and basses, most voices, or high
+voices and instruments): the lower the range, the more sound the device needs to see before it can act, so the
+latency grows, and the device reports it to the song so that everything stays in time. Breath, consonants and silence
+pass through unchanged.
+
+The **Pitch Shifter** has two more qualities, Voice and Studio, that keep the vowel of a voice where it was while the
+pitch moves, which is what stops a shifted voice from turning into a chipmunk or a giant. Keep formants (on by
+default) holds the vowel in place, and Formant shift moves it on its own, up or down, with or without changing the
+pitch. Voice is for a single voice or instrument and has the same ranges, and the same latency, as Pitch
+Correction; Studio works on anything, a chord or a whole mix included, and always has a latency of one frame, about
+43 ms. Both report their latency to the song. Fast, Balanced and Smooth work as they always did and ignore these
+controls.
+
 ## Launcher
 
 The Launcher is a second way to make music next to the arrangement: a grid of looping clips that you start and stop

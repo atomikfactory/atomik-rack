@@ -2442,6 +2442,16 @@ impl<S: EngineSink> AppCore<S> {
                         }
                     } else {
                         self.send_param(key, param, *value);
+                        // The number of frames of an imported table is made where the map is
+                        // made: a new count sends the wavetable synth its map again.
+                        if param == "table.frames"
+                            && self
+                                .doc()
+                                .resolve(key)
+                                .is_some_and(|d| d.type_id == samples::WAVETABLE)
+                        {
+                            self.send_samples(key);
+                        }
                     }
                 }
                 SyncOp::TempoChanged(bpm) => {
