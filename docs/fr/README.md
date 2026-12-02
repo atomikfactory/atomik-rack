@@ -131,6 +131,23 @@ l'éditeur de table a des **pinceaux** : le bouton Pinceau passe du crayon à un
 harmonique qui dessine une courbe arrondie et un pinceau de bruit qui rend l'image rugueuse près du trait. Avec plus
 de 16 images, la liste de l'éditeur défile à la molette.
 
+### Correction de hauteur {#pitch-correction}
+
+**Correction de hauteur** accorde une voix ou un instrument monophonique pendant qu'il joue. Elle écoute la hauteur de
+son entrée, trouve la note la plus proche d'une gamme et amène le son dessus, en gardant la voyelle (les formants) où
+elle était pour que la voix ne devienne pas un dessin animé. Choisissez la gamme et la fondamentale sur l'appareil, ou
+prenez-la dans le morceau : la Source de la gamme propose la tonalité du morceau, les notes de l'accord qui joue à cet
+instant, ou l'une des gammes nommées du morceau. Les notes envoyées à son entrée de notes prennent le dessus : tenez
+une note et la voix est tirée vers elle (dans l'octave la plus proche), tenez un accord et la voix choisit parmi ses
+notes ; relâchez et la gamme s'applique de nouveau. La Vitesse de correction est la rapidité avec laquelle la
+correction arrive (à gauche, l'effet dur et instantané, à droite la hauteur glisse dans chaque note), la Quantité
+dose toute la correction, et l'Humanisation garde le mouvement naturel de la voix : à 0 la hauteur est aplatie sur la
+note, à 1 seul le centre de chaque note est déplacé et le vibrato reste. Les Formants à leur valeur maximale gardent
+la voyelle ; en les baissant, la voyelle suit la hauteur. La Plage dit ce que vous accordez (voix graves et basses, la
+plupart des voix, ou voix aiguës et instruments) : plus la plage est basse, plus l'appareil doit voir de son avant
+d'agir, donc plus la latence grandit, et l'appareil la signale au morceau pour que tout reste en place. Les souffles,
+les consonnes et le silence passent sans changement.
+
 ## Le lanceur {#launcher}
 
 Le lanceur est une seconde façon de faire de la musique à côté de l'arrangement : une grille de clips en boucle que

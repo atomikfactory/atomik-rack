@@ -55,6 +55,7 @@
   "atomik.note-split": "Routes one notes input to up to eight outputs by key and velocity range. It lives inside containers and is never added by hand.",
   "atomik.organ": "A drawbar organ with nine drawbars, percussion, key click, a vibrato and chorus scanner and an overdrive. Send it to the Rotary Speaker for the classic sound.",
   "atomik.phase-meter": "A stereo and level meter that passes the audio through: goniometer, correlation, balance, width, peaks, RMS and loudness.",
+  "atomik.pitch-correction": "Real-time pitch correction of a voice or a monophonic instrument: it moves the pitch to the nearest note of a scale, the song key or chord, or the notes you play, keeping the formants, with a latency that is reported to the song.",
   "atomik.pitch-shifter": "A real-time pitch shifter of up to an octave either way, with a fixed latency that is reported to the song.",
   "atomik.plucked": "A plucked-string instrument: a physical model of a guitar, bass, banjo, mandolin or harp string with a body, palm mute, harmonics, bends and slides from the notes' own expression.",
   "atomik.poly-synth": "A subtractive synthesiser with up to 16 voices: two oscillators and noise, two filters, envelopes, two LFOs, glide, chorus and echo, and a modulation matrix. A good first instrument.",

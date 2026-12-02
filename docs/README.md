@@ -116,6 +116,22 @@ sample or a long drawn sweep keeps more of its detail. And the table editor has 
 through the pencil, a smoothing brush, a harmonic brush that draws a rounded curve and a noise brush that roughens
 the frame near the stroke. With more than 16 frames the editor's list scrolls with the mouse wheel.
 
+### Pitch Correction
+
+**Pitch Correction** tunes a voice or a single-note instrument while it plays. It listens to the pitch of its input,
+finds the nearest note of a scale and moves the sound there, keeping the vowel (the formants) where it was so the voice
+does not turn into a cartoon. Choose the scale and root on the device, or take it from the song: Scale source offers
+the song's key, the tones of the chord that plays at that moment, or one of the song's named scales. Notes you send to
+its note input take over: hold one note and the voice is pulled to it (in whichever octave is nearest), hold a chord
+and the voice picks among its tones; let go and the scale applies again. Retune speed is how fast the correction
+arrives (the left end is the hard, instant effect, the right end lets the pitch glide into each note), Amount scales
+the whole correction, and Humanize keeps the natural movement of the voice: at 0 the pitch is flattened onto the
+note, at 1 only the centre of each note is moved and the vibrato stays. Formant at its full value keeps the vowel;
+lower it and the vowel follows the pitch. Range says what you are tuning (low voices and basses, most voices, or high
+voices and instruments): the lower the range, the more sound the device needs to see before it can act, so the
+latency grows, and the device reports it to the song so that everything stays in time. Breath, consonants and silence
+pass through unchanged.
+
 ## Launcher
 
 The Launcher is a second way to make music next to the arrangement: a grid of looping clips that you start and stop
