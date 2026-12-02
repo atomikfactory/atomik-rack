@@ -38,6 +38,7 @@ fn notes(start: i64, length: i64) -> Clip {
         name: None,
         color: None,
         grid: None,
+        pattern_offset: 0,
         content: ClipContent::Notes(
             vec![Note::new(0, PPQ, 64, 0.8), Note::new(PPQ, PPQ, 67, 0.8)].into(),
         ),
