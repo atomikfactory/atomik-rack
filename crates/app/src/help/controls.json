@@ -522,7 +522,7 @@
   "roll.overview": {
     "title": "Clip overview",
     "text": "The open clip in miniature, with a frame around what the grid shows. Drag the frame to scroll, drag its edges to zoom, or click to jump there. View, Song Overview shows or hides it.",
-    "more": "The piano roll"
+    "more": "The main window"
   },
   "roll.vzoom_in": {
     "title": "Taller keys",

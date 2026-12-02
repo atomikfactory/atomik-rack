@@ -74,7 +74,7 @@ fn split_shell() -> Shell<NullBackend> {
         name: None,
         color: None,
         grid: None,
-        content: ClipContent::Notes(vec![Note::new(0, 7680, 60, 0.8)]),
+        content: ClipContent::Notes(vec![Note::new(0, 7680, 60, 0.8)].into()),
     };
     s.core_mut()
         .apply_command(Command::Song(SongCommand::AddClip {
