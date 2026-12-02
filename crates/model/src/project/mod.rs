@@ -10,7 +10,7 @@
 //!       the patch the device took its sound from, written only when non-empty, and
 //!       "midi_out", v37, a MIDI Out device's port: { "port": string }, written only when set, and
 //!       "mods", v41, the modulation slots in use: [{ "slot", "source", "target", "via"? }…])
-//!   "input_channels": 0..=32,                                   (v3; optional, default 0)
+//!   "input_channels": 0..=64,                                   (v3; optional, default 0)
 //!   "console": { "channels": [{ "channel": key, "source": key | null }…],
 //!                "buses"?: [{ "bus": key, "name": string }…]     (v12; written only when non-empty),
 //!                "vcas"?: [{ "id", "name", "color"? ("#rrggbb"), "level_db"?, "mute"?, "solo"?,
