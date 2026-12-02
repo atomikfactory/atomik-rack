@@ -15,8 +15,11 @@ fn registry() -> Registry {
     r
 }
 
-/// Loads `text` once for the figures and returns allocations per item.
+/// Loads `text` once for the figures and returns allocations per item. The format's field lists
+/// are built once per process (and hold one more version with every format bump), so a small
+/// project is read first: what is counted is a load, not the start of the process.
 fn per_item(text: &str, items: usize, what: &str, reg: &Registry) -> f64 {
+    drop(load_project(&save_project(&atomik_model::empty_doc()), reg).expect("loads"));
     let (doc, allocs) = allocations_of(|| load_project(text, reg).expect("loads"));
     let per = allocs as f64 / items as f64;
     println!("{what}: {allocs} allocations for {items} items ({per:.2} each)");

@@ -173,7 +173,7 @@ impl ArrangementView {
     pub fn marker_strip_rect(&self) -> Rect {
         Rect::new(
             self.axis.x0,
-            self.ruler_bottom(),
+            self.overview_bottom(),
             self.bounds.x1.max(self.axis.x0),
             self.markers_bottom(),
         )
@@ -225,7 +225,11 @@ impl ArrangementView {
     /// the `Text` context over `Sequencer`, so plain keys reach [`Self::handle`] instead of
     /// commands.
     pub fn is_text_owner(&self) -> bool {
-        self.mk.rename.is_some() || self.org_editing() || self.insp.editing() || self.pts.editing()
+        self.mk.rename.is_some()
+            || self.org_editing()
+            || self.insp.editing()
+            || self.insp.pat.editing()
+            || self.pts.editing()
     }
 
     /// The name being typed, if an edit is open.

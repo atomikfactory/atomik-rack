@@ -567,6 +567,7 @@ pub(crate) static SPECS: &[FieldSpec] = &[
     field(AutomationClip, "muted", 1),
     field(AutomationClip, "name", 37).ignorable(),
     field(AutomationClip, "color", 37).ignorable(),
+    field(AutomationClip, "pattern_offset", 49).opt_in(),
     field(AutomationClip, "points", 1).req(),
     field(ControllerLane, "kind", 1).req(),
     field(ControllerLane, "number", 1),

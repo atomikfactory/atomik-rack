@@ -92,10 +92,12 @@ fn the_tool_keys_clash_with_no_standard_binding() {
     for os in Os::ALL {
         let map = Keymap::bundled(Profile::Standard, os);
         for id in ["tool.mute", "tool.magnifier", "tool.hand"] {
+            // Mute is a tool of the piano roll too: one key in each of the two contexts.
+            let keys = if id == "tool.mute" { 2 } else { 1 };
             assert_eq!(
                 map.chords_of(id, None).len(),
-                1,
-                "{id} has one standard key on {os:?}"
+                keys,
+                "{id} has {keys} standard key(s) on {os:?}"
             );
         }
         assert!(find_conflicts(&map).is_empty(), "no conflict on {os:?}");
@@ -267,7 +269,7 @@ fn the_eraser_band_deletes_the_clips_it_touches_in_one_command() {
     v.set_tool(Tool::Eraser);
     let bass = v.lane_rect(&key("bass"), 0).unwrap();
     let lead = v.lane_rect(&key("lead"), 0).unwrap();
-    let from = Point::new(bass.x1 - 4.0, bass.y1 - 3.0);
+    let from = Point::new(bass.x1 - 24.0, bass.y1 - 3.0);
     // Starts on empty space: the bass lane is empty at its right end.
     let to = Point::new(v.tick_to_x(BAR / 2), lead.y0 + 6.0);
     v.handle(&down(from), &doc, &reg);

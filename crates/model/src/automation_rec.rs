@@ -278,6 +278,43 @@ pub fn segment_clips_with(
         .collect()
 }
 
+/// The points of a clip's parameter lane from the stretches a take wrote (`segments`, in song
+/// ticks), in the clip's content ticks (`start` is the clip's first song tick): each stretch is
+/// thinned with `tolerance` (see [`thin_points`]) and the last point of a stretch that another
+/// one follows holds its value (`Step`) until the next touch, so a gap between two touches keeps
+/// the value that was left, never a ramp across it. Ticks come out strictly increasing (of two
+/// points at one tick the later wins) and never below 0. Empty for no stretches.
+pub fn lane_points(segments: &[Segment], start: i64, tolerance: f32) -> Vec<AutomationPoint> {
+    let mut out: Vec<AutomationPoint> = Vec::new();
+    let count = segments.iter().filter(|s| !s.points.is_empty()).count();
+    let mut seen = 0;
+    for seg in segments.iter().filter(|s| !s.points.is_empty()) {
+        seen += 1;
+        let points: Vec<AutomationPoint> = seg
+            .points
+            .iter()
+            .map(|&(tick, value)| AutomationPoint {
+                tick: (tick - start).max(0),
+                value,
+                curve: Curve::Linear,
+            })
+            .collect();
+        let mut thinned = thin_points(&points, tolerance);
+        if seen < count
+            && let Some(last) = thinned.last_mut()
+        {
+            last.curve = Curve::Step;
+        }
+        for p in thinned {
+            match out.last_mut() {
+                Some(prev) if prev.tick >= p.tick => *prev = p,
+                _ => out.push(p),
+            }
+        }
+    }
+    out
+}
+
 /// Removes points that the straight line between their kept neighbours reproduces within
 /// `tolerance` (in value units), keeping the shape: the Ramer-Douglas-Peucker algorithm (Ramer
 /// 1972, Douglas and Peucker 1973) with the vertical distance in value, since an automation

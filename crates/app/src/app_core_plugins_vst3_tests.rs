@@ -187,6 +187,7 @@ fn a_vst3_effect_and_a_clap_effect_sound_the_same_on_a_console_insert() {
                     midi: Default::default(),
                     groove: None,
                     follow_song_key: true,
+                    pattern_offset: 0,
                     controllers: Vec::new(),
                     name: None,
                     color: None,

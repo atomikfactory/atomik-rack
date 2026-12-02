@@ -9,11 +9,51 @@ may break APIs and the patch and project formats.
 ## [Unreleased]
 
 ### Added
+- **Start a pattern part-way.** A pattern clip (a clip of the Pattern lane of a step sequencer, a CV sequencer or a
+  drum generator) has a PATTERN OFFSET in the arrangement inspector (View > Inspector, 0 to 63 steps): while the clip
+  plays, the device starts its pattern that many steps in, so a clip that begins on a bar line with an offset of 4 plays
+  the fifth step first. The offset is saved with the clip, moves, copies and splits with it, and is one undo step; the
+  three devices have the matching Step offset parameter, which can also be automated on a lane of its own. At 0 a song
+  plays and bounces as it always did.
+- **Record knob moves into a note clip.** Transport > Record Parameters into Clips makes a take on an armed note
+  track write the parameters you move (a knob, a plugin window, a mapped controller) as parameter lanes of the note
+  clip it records, not as lanes of the track: the clip then plays them again, and they move, duplicate, split and loop
+  with it. Transport > Clip Parameter Recording Mode picks Overwrite, Touch or Latch like the automation lanes: Touch
+  writes while the control is held and keeps the value between two touches, Overwrite and Latch write from the first
+  move of a parameter to the end of the pass. A take of knob moves with no notes makes a clip with no notes. A
+  parameter that has an automation lane of its own on a track is left to that lane. Loop passes stack as takes, each
+  with its own lanes, and Layer recording replaces only the stretch each lane wrote. One undo step per take. No project
+  format change.
+- **Parameter lanes in the piano roll.** The PARAM chip of the lane area under the velocity lane shows the open clip's
+  parameter lanes on the roll's time axis, scaled by the parameter's own range and taper. Click to add a point, drag to
+  draw freehand, drag a point to move it, right-click or the eraser to delete it, Ctrl-click to switch ramp and step,
+  and THIN to clean the lane up. The arrows of the lane chip step through the clip's lanes, and + LANE adds a lane for
+  the control you touched last.
+- **Several lanes in the piano roll.** When a track has two or more note lanes with clips, the piano roll shows a
+  numbered, coloured chip for each lane: the other lanes' notes are layered behind the open clip in their lane's colour,
+  a chip hides or shows a lane, and a click on another lane's note (Select tool) opens its clip for editing.
+- **Mute tool for notes.** The piano roll has the Mute tool: click a note to mute or unmute it (a selection flips as
+  one). Muted notes are drawn hollow and are not played.
+- **Draw many notes.** With the pencil, Shift and a drag paint a run of notes on the pressed row, one per grid step;
+  dragging up or down sets their velocity.
+- **Note tools on whole tracks.** Track header menu > Note Tools on Track: quantize, transpose, legato and velocity on
+  every note clip of the selected tracks, as one undo step.
+- **Song overview and zoom buttons.** View > Song Overview shows the whole song in miniature under the arrangement's
+  ruler (a block per clip, the loop, the end, the markers and the playhead) with a frame around what the timeline
+  shows: drag the frame to scroll, drag its edges to zoom, click to jump there. The tracks have a vertical scrollbar
+  with minus and plus buttons that zoom them, and so does the piano roll for its keys. On a touchpad that sends pinch
+  gestures, pinching zooms the time axis.
+- **Neighbouring clips in the piano roll.** The notes of the other clips of the same track show faint behind the open
+  clip (the NEIGHBOURS button, or Neighbouring Clips in the notes menu, turns them off). Next Clip (Page Down) and
+  Previous Clip (Page Up) move the piano roll to the next or the previous clip of the lane.
 - **ARA with CLAP plugins.** A CLAP plugin that offers ARA (through the library's ARA factory) works the same way as
   a VST3 one: it appears under Audio > Edit with ARA Plugin, reads `CLAP ARA` in the browser and the Plugin Manager,
   and runs in the sandbox. The plugin list is scanned once more after the update to find them.
 
 ### Changed
+- **Project format 49 (pattern offset).** A project that uses a pattern offset says it needs a reader of version 49;
+  an older version refuses it and tells which version it needs. Every other project differs from its version 48 file in
+  the version line alone and still opens in a version 48.
 - **CLAP plugins use about 10 MiB less memory each.** The buffer that carries a block's events to a CLAP plugin
   reserved about sixteen times what its worst case needs; it now reserves that (about 0.5 MiB) and still never
   allocates while playing.

@@ -280,6 +280,27 @@ pub fn wheel(delta: MouseScrollDelta, scale: f64) -> Vec2 {
     }
 }
 
+/// Wheel notches a pinch of `delta` (winit's magnification: positive spreads the fingers, a
+/// fraction of the size) stands for. A pinch is delivered as a zoom wheel (see [`pinch_event`]).
+pub const NOTCHES_PER_PINCH: f64 = 8.0;
+
+/// The zoom wheel a touchpad pinch becomes: the views zoom on Ctrl and the wheel, around the
+/// pointer, so a pinch zooms the way Ctrl and the wheel do. `None` for a pinch that is not a
+/// number (the platform may send NaN) or that did not move.
+pub fn pinch_event(delta: f64, pos: Point) -> Option<UiEvent> {
+    if !delta.is_finite() || delta == 0.0 {
+        return None;
+    }
+    Some(UiEvent::Wheel {
+        delta: Vec2::new(0.0, delta * NOTCHES_PER_PINCH),
+        pos,
+        modifiers: Modifiers {
+            ctrl: true,
+            ..Modifiers::NONE
+        },
+    })
+}
+
 /// A physical position in logical pixels.
 pub fn logical(pos: PhysicalPosition<f64>, scale: f64) -> Point {
     let s = scale.max(f64::MIN_POSITIVE);
@@ -675,6 +696,28 @@ mod tests {
             "focus loss clears the state"
         );
         assert_eq!(t.reset(), None);
+    }
+
+    #[test]
+    fn a_pinch_becomes_a_zoom_wheel() {
+        let at = Point::new(10.0, 20.0);
+        let Some(UiEvent::Wheel {
+            delta,
+            pos,
+            modifiers,
+        }) = pinch_event(0.25, at)
+        else {
+            panic!("a pinch is a wheel");
+        };
+        assert_eq!((pos, modifiers.ctrl), (at, true));
+        assert!(!modifiers.shift && !modifiers.alt && !modifiers.meta);
+        assert_eq!(delta, Vec2::new(0.0, 0.25 * NOTCHES_PER_PINCH));
+        let Some(UiEvent::Wheel { delta: out, .. }) = pinch_event(-0.25, at) else {
+            panic!("a pinch out is a wheel");
+        };
+        assert!(out.y < 0.0, "fingers together zoom out");
+        assert_eq!(pinch_event(f64::NAN, at), None);
+        assert_eq!(pinch_event(0.0, at), None);
     }
 
     #[test]

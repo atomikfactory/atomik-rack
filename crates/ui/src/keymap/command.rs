@@ -366,6 +366,8 @@ pub const PRACTICE_SPEED_ARGS: &[&str] = &[
 ];
 /// The values of `practice.count_in`: bars of count-in before a plain playback.
 pub const PRACTICE_COUNT_IN_ARGS: &[&str] = &["off", "1", "2"];
+/// The values of `transport.clip_param_mode`: how parameter moves are written into the clips.
+pub const CLIP_PARAM_MODE_ARGS: &[&str] = &["overwrite", "touch", "latch"];
 /// The values of `view.fretboard_labels`: what the dots of the fretboard say.
 pub const FRETBOARD_LABELS_ARGS: &[&str] = &["notes", "frets", "intervals"];
 /// The values of the `practice.trainer_*` commands: a value of the speed trainer up or down.
@@ -499,7 +501,7 @@ pub const AUDIO_FADES_ARGS: &[&str] = &["declick", "clear"];
 /// The values of `sequencer.meter_insert` and `sequencer.meter_set`.
 pub const METER_ARGS: &[&str] = &["2/4", "3/4", "4/4", "5/4", "6/8", "7/8", "12/8"];
 
-use crate::note_tool_args::{CHOP_NOTE_ARGS, LEGATO_ARGS, NOTE_TOOL_ARGS};
+use crate::note_tool_args::{CHOP_NOTE_ARGS, LEGATO_ARGS, NOTE_TOOL_ARGS, TRACK_TOOL_ARGS};
 use Context as C;
 use Group as G;
 
@@ -794,6 +796,7 @@ const COMMANDS: &[CommandDef] = &[
     cmd("editor.legato", "Make Legato", G::Editor, C::Editor)
         .arg(LEGATO_ARGS)
         .decline(),
+    cmd("editor.next_clip", "Next Clip", G::Editor, C::Editor).decline(),
     cmd("editor.note_tool", "Note Tool", G::Editor, C::Editor)
         .arg(NOTE_TOOL_ARGS)
         .decline(),
@@ -841,6 +844,13 @@ const COMMANDS: &[CommandDef] = &[
         C::Editor,
     )
     .rep(),
+    cmd(
+        "editor.previous_clip",
+        "Previous Clip",
+        G::Editor,
+        C::Editor,
+    )
+    .decline(),
     cmd("editor.quantize", "Quantize", G::Editor, C::Editor).menu(),
     cmd(
         "editor.scale_snap_toggle",
@@ -1086,6 +1096,12 @@ const COMMANDS: &[CommandDef] = &[
     cmd(
         "editor.toggle_controllers",
         "Show Controller Lanes",
+        G::Editor,
+        C::Editor,
+    ),
+    cmd(
+        "editor.toggle_neighbour_clips",
+        "Neighbouring Clips",
         G::Editor,
         C::Editor,
     ),
@@ -3453,6 +3469,14 @@ const COMMANDS: &[CommandDef] = &[
     .arg(TRACK_HEIGHT_ARGS)
     .menu(),
     cmd(
+        "sequencer.track_tool",
+        "Note Tool on Tracks",
+        G::Sequencer,
+        C::Sequencer,
+    )
+    .arg(TRACK_TOOL_ARGS)
+    .decline(),
+    cmd(
         "sequencer.unfreeze_track",
         "Unfreeze Track",
         G::Sequencer,
@@ -3588,6 +3612,21 @@ const COMMANDS: &[CommandDef] = &[
         G::Transport,
         C::Global,
     ),
+    cmd(
+        "transport.clip_param_mode",
+        "Clip Parameter Recording Mode",
+        G::Transport,
+        C::Global,
+    )
+    .arg(CLIP_PARAM_MODE_ARGS)
+    .menu(),
+    cmd(
+        "transport.clip_param_recording",
+        "Record Parameters into Clips",
+        G::Transport,
+        C::Global,
+    )
+    .menu(),
     cmd(
         "transport.detect_key",
         "Detect Song Key",
@@ -3958,6 +3997,13 @@ const COMMANDS: &[CommandDef] = &[
     )
     .menu(),
     cmd("view.toggle_song", "Arrangement", G::View, C::Global).menu(),
+    cmd(
+        "view.toggle_song_overview",
+        "Song Overview",
+        G::View,
+        C::Global,
+    )
+    .menu(),
     cmd("view.toggle_spectrum_eq", "Spectrum EQ", G::View, C::Global).menu(),
     cmd("view.toggle_step_editor", "Step Editor", G::View, C::Global).menu(),
     cmd("view.toggle_tab_editor", "Tab Editor", G::View, C::Global).menu(),

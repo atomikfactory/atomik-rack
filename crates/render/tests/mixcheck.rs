@@ -48,6 +48,7 @@ fn clip(notes: &[(i64, i64, u8)]) -> Clip {
         midi: Default::default(),
         groove: None,
         follow_song_key: true,
+        pattern_offset: 0,
         controllers: Vec::new(),
         name: None,
         color: None,

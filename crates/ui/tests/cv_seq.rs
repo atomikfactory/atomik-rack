@@ -148,10 +148,14 @@ fn the_cv_panel_is_three_units_with_the_curve_strips_and_every_param_placed() {
         .params
         .iter()
         .map(|p| p.key)
-        .filter(|k| *k != "bypass")
+        // The step offset is set by pattern clips of the song, not by a knob of the panel.
+        .filter(|k| !["bypass", "step.offset"].contains(k))
         .collect();
     want.sort_unstable();
-    assert_eq!(placed, want, "every param but the strip bypass has a knob");
+    assert_eq!(
+        placed, want,
+        "every param but the strip bypass and the clips' step offset has a knob"
+    );
     let _ = doc;
 }
 

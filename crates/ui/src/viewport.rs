@@ -23,7 +23,7 @@ pub enum Tool {
     Razor,
     /// Speaker: pressing on an audio clip plays the audio under the pointer as it is in its file, unprocessed, until the button is released. Only the arrangement uses it.
     Speaker,
-    /// Mute: a click on a clip toggles its mute. Only the arrangement uses it.
+    /// Mute: a click on a clip, or on a note in the piano roll, toggles its mute.
     Mute,
     /// Magnifier: a click zooms in around the pointer (Shift zooms out) and a drag zooms to the rectangle. Only the arrangement uses it.
     Magnifier,
@@ -44,8 +44,15 @@ impl Tool {
         Tool::Hand,
     ];
 
-    /// The tools of a note editor, in palette order: the editing tools only.
-    pub const NOTE: [Tool; 4] = [Tool::Select, Tool::Pencil, Tool::Eraser, Tool::Razor];
+    /// The tools of a note editor, in palette order: the editing tools and Mute (a click mutes
+    /// or unmutes a note).
+    pub const NOTE: [Tool; 5] = [
+        Tool::Select,
+        Tool::Pencil,
+        Tool::Eraser,
+        Tool::Razor,
+        Tool::Mute,
+    ];
 
     /// The registry command that selects this tool.
     pub fn command_id(self) -> &'static str {

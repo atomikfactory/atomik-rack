@@ -1346,6 +1346,7 @@ impl<S: EngineSink> AppCore<S> {
                 Some(device) => self.open_step_editor(device, Some(id)),
                 None => self.open_piano_roll(id),
             },
+            UiAction::AddClipParamLane { clip } => self.add_clip_param_lane(clip),
             UiAction::OpenTrackControllers(device) => {
                 self.open_track_controllers(device);
             }
@@ -4086,6 +4087,11 @@ impl<S: EngineSink> AppCore<S> {
                 let on = !self.autorec.auto_create;
                 self.set_auto_create_lanes(on);
             }
+            TransportAction::ToggleClipParams => {
+                let on = !self.autorec.clip_params;
+                self.set_clip_param_recording(on);
+            }
+            TransportAction::ClipParamMode(mode) => self.set_clip_param_mode(mode),
             TransportAction::ClearOverride => self.clear_override(),
         }
         self.push_monitor_live();
@@ -4268,7 +4274,8 @@ impl<S: EngineSink> AppCore<S> {
         self.sink.set_recording(&[]);
         self.sink.set_note_taps(&[]);
         self.finish_audio_take();
-        self.finish_automation_take(state);
+        let param_passes = self.finish_automation_take(state);
+        let take = take.with_param_passes(param_passes);
         let stop = SongPosition {
             song_frame: state.song_frame,
             tick: Ticks(state.tick),
@@ -5085,6 +5092,10 @@ mod tests;
 #[cfg(test)]
 #[path = "app_core_autorec_tests.rs"]
 mod autorec_tests;
+
+#[cfg(test)]
+#[path = "app_core_clip_params_tests.rs"]
+mod clip_params_tests;
 
 #[cfg(test)]
 #[path = "app_core_autoview_tests.rs"]

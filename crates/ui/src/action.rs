@@ -148,6 +148,12 @@ pub enum UiAction {
     /// Open this note clip in the piano roll (double-click in the arrangement): call
     /// [`crate::PianoRollView::open`] and show the piano roll in place of the arrangement.
     OpenPianoRoll(ClipId),
+    /// Add a parameter lane to this note clip for the control touched last, holding its current
+    /// value at the clip start (the `+ LANE` chip of the piano roll's parameter lanes).
+    AddClipParamLane {
+        /// The note clip.
+        clip: ClipId,
+    },
     /// Open the controller lanes this track holds outside its clips in the piano roll (the CC
     /// badge of the track header; the same as Track > Edit Track Controllers for the track).
     OpenTrackControllers(DeviceKey),
@@ -1041,6 +1047,11 @@ pub enum TransportAction {
     /// Toggle the creation of automation lanes for the parameters moved during a take (the
     /// AUTO LANES switch next to Record).
     ToggleAutoLanes,
+    /// Toggle the recording of parameter moves into the parameter lanes of the note clips a
+    /// take writes.
+    ToggleClipParams,
+    /// How those moves are written (Overwrite, Touch or Latch).
+    ClipParamMode(atomik_model::WriteMode),
     /// Move the position by `bars` bar lines (negative: back): a held Rewind or Forward button
     /// sends this over and over, with larger steps the longer it is held.
     Bars(i64),

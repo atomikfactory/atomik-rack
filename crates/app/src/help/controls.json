@@ -234,6 +234,21 @@
     "text": "The grid that clips and points snap to while you draw and move them. Click to step to the next value, or drag or scroll to choose.",
     "more": "The main window"
   },
+  "arrangement.overview": {
+    "title": "Song overview",
+    "text": "The whole song in miniature, with a frame around what the timeline shows. Drag the frame to scroll, drag its edges to zoom, or click to jump there.",
+    "more": "The main window"
+  },
+  "arrangement.vzoom_in": {
+    "title": "Taller tracks",
+    "text": "Zooms the tracks in: every track gets taller, about the middle of the view.",
+    "more": "The main window"
+  },
+  "arrangement.vzoom_out": {
+    "title": "Shorter tracks",
+    "text": "Zooms the tracks out: every track gets shorter, about the middle of the view.",
+    "more": "The main window"
+  },
   "arrangement.tool_select": {
     "title": "Select tool",
     "text": "The tool for everyday work: click to select, drag to move or resize, and drag on an empty place to box-select.",
@@ -416,7 +431,7 @@
   },
   "roll.tool_pencil": {
     "title": "Pencil tool",
-    "text": "Click to draw a note at the snapped position. Drag to draw a longer one.",
+    "text": "Click to draw a note at the snapped position. Drag to draw a longer one. Hold Shift and drag to paint a run of notes, one per grid step; dragging up or down changes their velocity.",
     "more": "The main window"
   },
   "roll.tool_eraser": {
@@ -429,9 +444,14 @@
     "text": "Click a note to split it in two at the snapped position.",
     "more": "The main window"
   },
+  "roll.tool_mute": {
+    "title": "Mute tool",
+    "text": "Click a note to mute or unmute it. A muted note stays in the clip, is drawn dimmed and is not played.",
+    "more": "The main window"
+  },
   "roll.tool_other": {
     "title": "Tool of the arrangement",
-    "text": "This tool works in the arrangement. The piano roll offers the select, pencil, eraser and razor tools.",
+    "text": "This tool works in the arrangement. The piano roll offers the select, pencil, eraser, razor and mute tools.",
     "more": "The main window"
   },
   "roll.scale_root": {
@@ -472,6 +492,26 @@
   "roll.controllers": {
     "title": "Controller lanes",
     "text": "Shows or hides the controller lanes (mod wheel, pedal, pitch bend) under the velocity lane.",
+    "more": "The main window"
+  },
+  "roll.neighbours": {
+    "title": "Neighbouring clips",
+    "text": "Shows the notes of the other clips of this track faint behind the open clip, to line a part up with what comes before and after. Click one with the Select tool to edit its clip.",
+    "more": "The main window"
+  },
+  "roll.lane_chip": {
+    "title": "Lane",
+    "text": "Shows or hides the notes of this lane behind the open clip. The number is the lane's place in the track; the open clip's lane is outlined and always shown.",
+    "more": "The main window"
+  },
+  "roll.vzoom_in": {
+    "title": "Taller keys",
+    "text": "Zooms the keys in: every key row gets taller, about the middle of the grid.",
+    "more": "The main window"
+  },
+  "roll.vzoom_out": {
+    "title": "Shorter keys",
+    "text": "Zooms the keys out: every key row gets shorter, about the middle of the grid.",
     "more": "The main window"
   },
   "roll.expr_tab": {
@@ -2317,6 +2357,11 @@
     "text": "Shows the program changes and SysEx messages of the clip, or goes back to the controller lanes.",
     "more": "The main window"
   },
+  "roll.ctl_params": {
+    "title": "Parameter lanes",
+    "text": "Shows the device parameters the clip moves while it plays. The arrows of the lane chip step through the lanes; the add chip makes a lane for the control you touched last. Click to add a point, drag to draw, right-click to delete, Ctrl-click to switch ramp and step.",
+    "more": "The main window"
+  },
   "roll.ctl_program": {
     "title": "Program and bank",
     "text": "Sets the program of the selected program change, and the bank select MSB and LSB sent before it. The arrows step the values.",
@@ -2370,6 +2415,11 @@
   "arrangement.clip_match": {
     "title": "Match values",
     "text": "Gives every selected clip the length, loop offset and loop length of the first clip.",
+    "more": "The main window"
+  },
+  "arrangement.pattern_offset": {
+    "title": "Pattern offset",
+    "text": "How many steps in the pattern starts while this pattern clip plays, from 0 to 63. At 0 the pattern plays as it always did; at 4 a pattern clip that begins on a bar line starts on its fifth step. Drag or scroll, or double-click to type.",
     "more": "The main window"
   },
   "arrangement.point_position": {

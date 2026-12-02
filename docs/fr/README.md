@@ -25,9 +25,63 @@ fichiers. Chaque partie explique ses commandes dans le mode aide, qui renvoie ic
   clips dans le temps. Les outils du coin (Sélection, Crayon, Gomme, Rasoir, Enceinte, Mute, Loupe et Main) changent
   ce que font un clic et un glissé, et la grille d'aimantation à côté d'eux règle l'endroit où se posent les clips et
   les points.
-- **Le piano roll.** S'ouvre sur un clip de notes. Il a les outils de sélection, crayon, gomme et rasoir, une grille
+- **Le piano roll.** S'ouvre sur un clip de notes. Il a les outils de sélection, crayon, gomme, rasoir et mute, une grille
   d'aimantation, la quantification, une gamme avec une tonique et un type sur lesquels les notes peuvent s'aimanter,
   des tampons d'accord, et les voies de contrôleurs sous la voie de vélocité.
+- **S'orienter dans un long morceau.** Affichage > Aperçu du morceau montre le morceau entier en miniature sous la
+  règle de l'arrangement : un bloc par clip, la boucle et ses repères, la fin du morceau, les marqueurs et la tête de
+  lecture, avec un cadre autour de ce que montre la ligne de temps. Faites glisser le cadre pour défiler, faites
+  glisser l'un de ses bords pour zoomer (le bord opposé reste en place), ou cliquez n'importe où sur le bandeau pour
+  amener cette partie du morceau au milieu de la vue (gardez le bouton enfoncé pour continuer à défiler). Une fine
+  barre de défilement longe le bord droit des pistes, et les boutons moins et plus qui la suivent rendent toutes les
+  pistes plus basses ou plus hautes ; le piano roll a les mêmes barre et boutons pour ses touches. Sur un pavé tactile
+  qui envoie des gestes de pincement (celui d'un Mac), pincer zoome l'axe du temps autour du pointeur, comme Ctrl et la
+  molette de la souris. Dans le piano roll, les notes des autres clips de la même piste apparaissent en filigrane
+  derrière le clip ouvert, pour aligner une partie sur ce qui précède et ce qui suit : le bouton VOISINS de la barre de
+  gamme (ou Clips voisins dans le menu des notes) les masque. Clip suivant (Page suivante) et Clip précédent (Page
+  précédente) ouvrent dans le piano roll le clip de notes suivant ou précédent de la même voie. L'aperçu s'affiche ou
+  se masque pour tous les morceaux, comme le bandeau des marqueurs.
+- **Plusieurs voies dans un même piano roll.** Quand une piste a deux voies de notes ou plus qui contiennent des clips,
+  une pastille numérotée et colorée par voie apparaît après le bouton VOISINS. Les notes du clip ouvert sont au premier
+  plan ; celles des clips des autres voies sont superposées derrière, dans la couleur de leur voie (celle réglée sur la
+  voie, sinon une couleur tirée de son numéro). Cliquez sur une pastille pour masquer ou afficher les notes de cette
+  voie (la voie du clip ouvert, entourée, reste toujours affichée). Avec l'outil de sélection, cliquez sur une note
+  d'une autre voie pour ouvrir son clip et le modifier ; les autres outils dessinent par-dessus, comme sur la grille
+  vide.
+- **Mettre des notes en mute et dessiner des suites de notes.** Le piano roll a l'outil Mute (MUT dans la barre
+  d'outils, touche Y) : cliquez sur une note pour la mettre ou la sortir du mute, ou sur une note d'une sélection pour
+  inverser toute la sélection. Une note en mute reste dans le clip, est dessinée creuse et n'est pas jouée. Avec le
+  crayon, maintenez Maj et faites glisser sur la grille pour peindre une suite de notes sur la rangée où vous avez
+  appuyé, une par pas de grille franchi (revenir en arrière garde ce qui a été peint) ; glisser vers le haut ou le bas
+  depuis le point d'appui change la vélocité des notes peintes ensuite. Un glissement simple du crayon dessine toujours
+  une seule note plus longue.
+- **Outils de notes sur des pistes entières.** Le menu de l'en-tête de piste propose Outils de notes sur la piste :
+  quantifier (avec les derniers réglages du panneau de quantification), transposer d'un demi-ton ou d'une octave, rendre
+  legato (avec un chevauchement ou un espace) et fixer ou mettre à l'échelle la vélocité, sur tous les clips de notes
+  des pistes sélectionnées à la fois, en une seule étape d'annulation. Une transposition s'arrête quand la note la plus
+  haute ou la plus basse atteint le bout du clavier, de sorte que les notes gardent leur forme.
+- **Voies de paramètres dans un clip de notes.** Un clip de notes peut porter des voies de paramètres d'appareils (un
+  balayage de filtre, un niveau d'envoi) qui jouent avec lui et qui se déplacent, se dupliquent, se coupent et bouclent
+  avec lui ; la voie d'automation propre à la piste pour le même paramètre joue par-dessus. Transport > Enregistrer les
+  paramètres dans les clips fait qu'une prise sur une piste de notes armée écrit les paramètres que vous bougez (un
+  bouton, la fenêtre d'un plugin, un contrôleur assigné) dans le clip enregistré plutôt que dans la piste : Transport >
+  Mode d'enregistrement des paramètres du clip choisit comment, comme pour les voies d'automation (Touch écrit tant que
+  le contrôle est tenu et garde la valeur entre deux touches ; Écraser et Latch écrivent du premier mouvement d'un
+  paramètre à la fin de la passe). Une prise de mouvements de boutons sans notes fait un clip sans notes. Dans le piano
+  roll, la pastille PARAM de la zone sous la voie de vélocité montre les voies du clip ouvert sur l'axe du temps, à
+  l'échelle propre du paramètre : cliquez pour ajouter un point, glissez pour dessiner à main levée, glissez un point
+  pour le déplacer, clic droit ou gomme pour le supprimer, Ctrl-clic pour passer de la rampe au palier, ALLÉGER pour
+  nettoyer la voie. Les flèches de la pastille de voie parcourent les voies du clip, et + VOIE ajoute une voie pour le
+  dernier contrôle touché.
+- **Démarrer un pattern en cours de route.** Un clip de pattern (un clip de la voie Pattern d'un séquenceur pas à pas,
+  d'un séquenceur CV ou d'un générateur de batterie) peut démarrer son pattern à un autre pas. Ouvrez Affichage >
+  Inspecteur, sélectionnez le clip et réglez DÉCALAGE PATTERN (0 à 63 pas ; glissez ou faites défiler, ou double-cliquez pour
+  saisir) : pendant que le clip joue, l'appareil démarre le pattern à ce pas, si bien qu'un clip qui commence sur une
+  barre de mesure joue d'abord son quatrième pas avec un décalage de 3. Le décalage est enregistré avec le clip, se déplace, se
+  copie et se coupe avec lui, et forme une seule étape d'annulation ; le paramètre Décalage de pas de l'appareil peut aussi être
+  automatisé sur une voie à lui, qui l'emporte alors sur les clips. À 0 partout, un morceau joue et se bounce comme
+  avant. Un projet qui utilise un décalage est au format de projet 49 et ne peut pas être ouvert par une version plus
+  ancienne, qui dit quelle version il lui faut ; tout autre projet s'ouvre toujours dans une version 48.
 - **Le bandeau d'expression.** Une note peut porter ses propres courbes de hauteur, de pression et de timbre (les
   trois dimensions du MPE, enregistrées depuis un clavier MPE ou dessinées ici). Sélectionnez une note qui a des
   courbes, ou lancez Éditer l'expression des notes depuis la palette de commandes pour n'importe quelle note (cela

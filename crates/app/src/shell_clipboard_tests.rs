@@ -672,6 +672,7 @@ fn with_clips() -> Shell<NullBackend> {
                 midi: Default::default(),
                 groove: None,
                 follow_song_key: true,
+                pattern_offset: 0,
                 controllers: Vec::new(),
                 name: None,
                 color: None,
@@ -1194,7 +1195,10 @@ fn right_click_on_the_roll_grid_opens_the_notes_menu_and_a_note_still_deletes() 
             "editor.select_same_pitch",
             "editor.join_notes",
             "editor.extract_notes",
-            "editor.audition_toggle"
+            "editor.audition_toggle",
+            "editor.toggle_neighbour_clips",
+            "editor.previous_clip",
+            "editor.next_clip"
         ]
     );
     assert!(items.iter().find(|(c, _, _)| c == "edit.paste").unwrap().2);
@@ -1794,6 +1798,7 @@ fn with_two_lanes() -> Shell<NullBackend> {
                 midi: Default::default(),
                 groove: None,
                 follow_song_key: true,
+                pattern_offset: 0,
                 controllers: Vec::new(),
                 name: None,
                 color: None,

@@ -71,8 +71,10 @@ mod header_drop;
 mod heights;
 mod help;
 mod inspector;
+mod pattern_offset;
 mod points;
 pub use inspector::{ClipField, INSPECTOR_HEIGHT};
+pub use pattern_offset::PatternOffsetShown;
 pub use points::{PointField, PointShown};
 mod lanes;
 mod loops;
@@ -81,6 +83,8 @@ mod lane_move;
 mod lane_range;
 mod markers;
 mod meters;
+mod nav;
+pub use nav::{OVERVIEW_HEIGHT, VSCROLL_WIDTH};
 mod organise;
 mod paint_cache;
 mod pattern_lane;
@@ -429,6 +433,12 @@ enum Hit {
     AddTrack(DeviceKey),
     AddAudio,
     HScroll,
+    /// The overview strip under the ruler.
+    Overview,
+    /// The vertical scrollbar along the right edge of the lanes.
+    VScroll,
+    /// A vertical zoom button under it: `true` is the plus.
+    VZoom(bool),
     Menu(usize),
     Clip {
         track: usize,
@@ -841,6 +851,14 @@ enum Drag {
     HScroll {
         grab: f64,
     },
+    /// Dragging the vertical scrollbar thumb.
+    VScroll(nav::VGrab),
+    /// Dragging the visible-range rectangle of the overview strip (or one of its edges);
+    /// `total` is the span the strip showed when the drag began.
+    Overview {
+        grab: crate::overview::OverviewGrab,
+        total: f64,
+    },
     /// A fade, gain or left-trim gesture on an audio clip.
     Audio {
         start: Point,
@@ -1018,6 +1036,8 @@ pub struct ArrangementView {
     /// The marker strip, the marker list and their state.
     mk: markers::MarkerUi,
     insp: inspector::InspectorUi,
+    /// The song overview strip and the vertical scrollbar.
+    nav: nav::NavUi,
     pts: points::PointInspectorUi,
     /// Vertical zoom and the track height drag.
     th: heights::HeightUi,
@@ -1152,6 +1172,7 @@ impl ArrangementView {
             ctx_meter: None,
             mk: markers::MarkerUi::default(),
             insp: inspector::InspectorUi::default(),
+            nav: nav::NavUi::default(),
             pts: points::PointInspectorUi::default(),
             th: heights::HeightUi::default(),
             og: organise::OrgUi::default(),
@@ -2431,7 +2452,7 @@ impl ArrangementView {
 
     /// The bottom of the marker strip (the ruler's bottom when it is hidden).
     fn markers_bottom(&self) -> f64 {
-        self.ruler_bottom()
+        self.overview_bottom()
             + if self.mk.strip {
                 MARKER_STRIP_HEIGHT
             } else {
@@ -2728,6 +2749,7 @@ impl ArrangementView {
             || (self.mk.list && self.marker_list_rect().contains(pos))
             || !self.bounds.contains(pos)
             || self.hscroll_rect().contains(pos)
+            || self.vscroll_zone().contains(pos)
             || pos.x < self.timeline_rect().x0
         {
             return None;
@@ -2806,6 +2828,9 @@ impl ArrangementView {
         if self.hscroll_rect().contains(pos) {
             return Hit::HScroll;
         }
+        if let Some(h) = self.nav_hit(pos) {
+            return h;
+        }
         if pos.y < self.ruler_bottom() {
             if pos.x < tl.x0 {
                 if let Some(t) = Tool::ALL
@@ -2835,6 +2860,10 @@ impl ArrangementView {
                 return Hit::RulerLabel;
             }
             return Hit::RulerBand;
+        }
+        if pos.y < self.overview_bottom() {
+            // The overview strip's header cell (the strip itself answered above).
+            return Hit::Empty;
         }
         if pos.y < self.markers_bottom() {
             // The marker strip (only when it is shown).
@@ -3265,6 +3294,12 @@ impl ArrangementView {
         if button == PointerButton::Middle {
             self.drag = Drag::Pan { last: pos };
             return;
+        }
+        if self.menu.is_none() {
+            let nav = self.hit(pos);
+            if self.nav_down(pos, button, &nav) {
+                return;
+            }
         }
         if button == PointerButton::Primary && self.menu.is_none() && self.hit(pos) == Hit::HScroll
         {
@@ -4774,6 +4809,10 @@ impl ArrangementView {
             self.repaint = true;
             return;
         }
+        if self.nav_move(pos) {
+            self.repaint = true;
+            return;
+        }
         if matches!(self.drag, Drag::TempoPoint { .. } | Drag::Meter { .. }) {
             self.tempo_drag_move(pos, modifiers, out);
             return;
@@ -4888,6 +4927,8 @@ impl ArrangementView {
             | Drag::Zoom { .. }
             | Drag::Pan { .. }
             | Drag::HScroll { .. }
+            | Drag::VScroll(_)
+            | Drag::Overview { .. }
             | Drag::Snap { .. }
             | Drag::TempoPoint { .. }
             | Drag::Height
@@ -5341,6 +5382,11 @@ impl ArrangementView {
             Drag::Razor { .. } => CursorHint::Razor,
             Drag::Audition => CursorHint::Speaker,
             Drag::Pan { .. } => CursorHint::Grabbing,
+            Drag::Overview {
+                grab: crate::overview::OverviewGrab::Move { .. },
+                ..
+            } => CursorHint::Grabbing,
+            Drag::Overview { .. } => CursorHint::ResizeHorizontal,
             // Clips, tracks and note lanes carried to another place: the closed hand, or the
             // copy cursor while the drop leaves the originals where they are.
             Drag::TrackMove | Drag::LaneMove => CursorHint::Dragging,
@@ -5399,7 +5445,12 @@ impl ArrangementView {
         let drag = std::mem::replace(&mut self.drag, Drag::None);
         self.repaint = true;
         match drag {
-            Drag::None | Drag::Pan { .. } | Drag::HScroll { .. } | Drag::Playhead { .. } => {}
+            Drag::None
+            | Drag::Pan { .. }
+            | Drag::HScroll { .. }
+            | Drag::VScroll(_)
+            | Drag::Overview { .. }
+            | Drag::Playhead { .. } => {}
             Drag::Snap { steps } => {
                 if !steps.moved() {
                     self.snap = self.snap.cycle(true);
@@ -6602,6 +6653,7 @@ impl ArrangementView {
         self.paint_harmony_lanes(canvas);
         self.paint_video_row(canvas);
         self.paint_ruler(canvas);
+        self.paint_overview(canvas, doc);
         let list = cache.headers(stamp, self.repaint || self.headers_dirty, |l| {
             self.paint_track_list(l, doc);
         });
@@ -6609,6 +6661,7 @@ impl ArrangementView {
         self.pc = cache;
         self.paint_corner(canvas);
         self.paint_hscroll(canvas);
+        self.paint_vscroll(canvas);
         let sep = self.st.separator;
         sp::line(canvas, tl.x0 - 0.5, b.y0, tl.x0 - 0.5, b.y1, sep);
         sp::line(canvas, b.x0, tl.y0 - 0.5, b.x1, tl.y0 - 0.5, sep);
@@ -8327,6 +8380,7 @@ fn new_clip_cmd(
             midi: Default::default(),
             groove: None,
             follow_song_key: true,
+            pattern_offset: 0,
             controllers: Vec::new(),
             name: None,
             color: None,
@@ -8673,6 +8727,7 @@ mod loop_pass_tests {
             midi: Default::default(),
             groove: None,
             follow_song_key: true,
+            pattern_offset: 0,
             controllers: Vec::new(),
             name: None,
             color: None,

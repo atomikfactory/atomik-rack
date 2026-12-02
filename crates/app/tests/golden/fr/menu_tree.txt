@@ -280,6 +280,7 @@ Affichage
     Voie d'accords
     Rangée vidéo
     Bandeau des marqueurs
+    Aperçu du morceau
     Liste des marqueurs
   Vumètres et liens >
     Afficher les liens de la console
@@ -297,6 +298,11 @@ Transport
   Boucle [L]
   Métronome [C]
   Créer les voies automatiquement
+  Enregistrer les paramètres dans les clips
+  Mode d'enregistrement des paramètres du clip >
+    Écraser
+    Touch
+    Latch
   ---
   Pratique >
     Boucler la sélection

@@ -1248,6 +1248,7 @@ impl<B: AudioBackend> Shell<B> {
             arrangement.set_video_row(self.ui.show_video_row);
             arrangement.set_video_row_collapsed(self.ui.video_row_collapsed);
             arrangement.set_marker_strip(self.ui.show_marker_strip);
+            arrangement.set_song_overview(self.ui.show_song_overview);
             arrangement.set_inspector(self.ui.show_inspector);
             arrangement.set_marker_list(self.ui.show_marker_list);
         }
@@ -1281,6 +1282,7 @@ impl<B: AudioBackend> Shell<B> {
             roll.set_fold(self.ui.piano_roll_fold);
             roll.set_snap(self.ui.piano_roll_snap);
             roll.set_note_audition(self.ui.piano_roll_audition);
+            roll.set_neighbours(self.ui.piano_roll_neighbours);
             roll.set_snap_mode(self.ui.snap_mode);
         }
         self.core
@@ -4907,6 +4909,8 @@ impl<B: AudioBackend> Shell<B> {
             loop_enabled: song.loop_enabled,
             metronome: self.core.metronome(),
             auto_lanes: self.core.auto_create_lanes(),
+            clip_params: self.core.clip_param_recording(),
+            clip_param_mode: self.core.clip_param_mode(),
             pre_count: self.core.pre_count_bars() > 0,
             practice_speed: self.core.practice().speed(),
             practice_count_in: self.core.practice().count_in(),
@@ -4940,6 +4944,7 @@ impl<B: AudioBackend> Shell<B> {
             chord_lane: self.core.arrangement().chord_lane_visible(),
             video_row: self.core.arrangement().video_row_visible(),
             marker_strip: self.core.arrangement().marker_strip_visible(),
+            song_overview: self.core.arrangement().song_overview_visible(),
             inspector: self.core.arrangement().inspector_visible(),
             marker_list: self.core.arrangement().marker_list_visible(),
             rack_navigator: view.navigator_visible(),
@@ -7440,6 +7445,13 @@ impl<B: AudioBackend> Shell<B> {
                 let pane = self.live_pane(self.focus);
                 self.apply_last_quantize(pane);
             }
+            // Quantize on every note clip of the selected tracks, with the panel's last settings.
+            ("sequencer.track_tool", Some("quantize")) => {
+                let params = self.quantize_values().params();
+                self.core.apply_quantize_tracks(params);
+                self.sync_quantize();
+                self.repaint = true;
+            }
             ("automation.edit_control", None) => {
                 if let Some((device, param)) = self.control_target.clone()
                     && self.core.show_lane_of(&device, &param)
@@ -8043,6 +8055,11 @@ impl<B: AudioBackend> Shell<B> {
         let audition = self.core.piano_roll().note_audition_on();
         if audition != self.ui.piano_roll_audition {
             self.ui.piano_roll_audition = audition;
+            self.ui_changed();
+        }
+        let neighbours = self.core.piano_roll().neighbours_on();
+        if neighbours != self.ui.piano_roll_neighbours {
+            self.ui.piano_roll_neighbours = neighbours;
             self.ui_changed();
         }
         if arr_mode != snap_mode {
@@ -10256,6 +10273,13 @@ impl<B: AudioBackend> Shell<B> {
                 let show = !self.core.arrangement().marker_strip_visible();
                 self.core.arrangement_mut().set_marker_strip(show);
                 self.ui.show_marker_strip = show;
+                self.ui_changed();
+                Vec::new()
+            }
+            AppCommand::ToggleSongOverview => {
+                let show = !self.core.arrangement().song_overview_visible();
+                self.core.arrangement_mut().set_song_overview(show);
+                self.ui.show_song_overview = show;
                 self.ui_changed();
                 Vec::new()
             }
@@ -13058,6 +13082,10 @@ mod tempo_tests;
 #[cfg(test)]
 #[path = "shell_marker_tests.rs"]
 mod marker_tests;
+
+#[cfg(test)]
+#[path = "shell_nav_tests.rs"]
+mod nav_tests;
 
 #[cfg(test)]
 #[path = "shell_scale_tests.rs"]

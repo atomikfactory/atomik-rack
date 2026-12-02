@@ -1770,6 +1770,7 @@ fn no_reload_by_itself_while_an_export_renders() {
             midi: Default::default(),
             groove: None,
             follow_song_key: true,
+            pattern_offset: 0,
             controllers: Vec::new(),
             name: None,
             color: None,

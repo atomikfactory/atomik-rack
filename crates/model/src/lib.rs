@@ -239,7 +239,7 @@ pub use read_limit::{
     MAX_DOCUMENT_BYTES, MAX_DOCUMENT_ENV, document_size_limit, read_document_text,
     read_text_limited,
 };
-pub use record_over::{covering_note_clip, layered_clip, merge_laps};
+pub use record_over::{covering_note_clip, layered_clip, merge_laps, merge_param_lanes};
 pub use references::{
     MAX_REFERENCE_CUE_MS, MAX_REFERENCE_PATH_CHARS, MAX_REFERENCE_TRIM_TENTHS, MAX_REFERENCES,
     Reference, check_references,
@@ -349,8 +349,8 @@ pub use song::{
     DEFAULT_TRACK_HEIGHT, FadeCurve, FrameClock, GainPoint, Lane, LaneKind, MAX_CLIP_NAME_CHARS,
     MAX_GAIN_POINTS, MAX_LANE_NAME_CHARS, MAX_MARKER_NAME, MAX_NOTE_LANES, MAX_TICK,
     MAX_TRACK_HEIGHT, MIN_TRACK_HEIGHT, Marker, MetaChange, MeterEvent, Note, NoteList,
-    RangeMarker, Song, SongCommand, StemTrack, StepGrid, StepResolution, TempoEvent, Track,
-    TrackGroove, clip_name_ok, empty_song,
+    PATTERN_OFFSET_MAX, RangeMarker, Song, SongCommand, StemTrack, StepGrid, StepResolution,
+    TempoEvent, Track, TrackGroove, clip_name_ok, empty_song,
 };
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::sync::Arc;

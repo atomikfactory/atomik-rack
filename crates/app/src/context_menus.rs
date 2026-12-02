@@ -318,6 +318,29 @@ fn note_tool_menu(command: &'static str, on: bool) -> Vec<Spec> {
     v
 }
 
+/// The note tools applied to every note clip of the selected tracks (`sequencer.track_tool`):
+/// Quantize with the panel's last settings, then the groups of the ui crate.
+fn track_tool_menu(on: bool) -> Vec<Spec> {
+    let mut v = vec![meter_item("sequencer.track_tool", "quantize", "Quantize").enabled(on)];
+    v.extend(
+        atomik_ui::note_tool_args::TRACK_GROUPS
+            .iter()
+            .map(|(name, items)| {
+                Spec::submenu(
+                    name,
+                    items
+                        .iter()
+                        .map(|(arg, label)| {
+                            meter_item("sequencer.track_tool", arg, label).enabled(on)
+                        })
+                        .collect(),
+                )
+                .enabled(on)
+            }),
+    );
+    v
+}
+
 /// The legato and chop entries of the Notes menu.
 fn note_edit_items(on: bool) -> Vec<Spec> {
     let legato = [
@@ -1002,6 +1025,8 @@ pub fn specs(target: ContextTarget, e: &MenuEnable) -> Vec<Spec> {
                         .collect(),
                 ),
                 item("sequencer.merge_note_lanes", e.lane.can_merge),
+                Spec::submenu("Note Tools on Track", track_tool_menu(e.org.track_selected))
+                    .enabled(e.org.track_selected),
                 Spec::Separator,
                 item("sequencer.delete_automation_lane", e.lane.automation),
                 Spec::Item {
@@ -1365,6 +1390,15 @@ pub fn specs(target: ContextTarget, e: &MenuEnable) -> Vec<Spec> {
                     enabled: true,
                     checked: Some(!t.audition_off),
                 },
+                Spec::Item {
+                    command: "editor.toggle_neighbour_clips",
+                    arg: None,
+                    label: None,
+                    enabled: true,
+                    checked: Some(!t.neighbours_off),
+                },
+                item("editor.previous_clip", true),
+                item("editor.next_clip", true),
                 Spec::submenu(
                     "Scale",
                     vec![

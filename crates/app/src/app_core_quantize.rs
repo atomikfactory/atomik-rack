@@ -132,6 +132,20 @@ impl<S: EngineSink> AppCore<S> {
         let _ = self.apply_command(Command::Song(command));
     }
 
+    /// Quantizes every note clip of the tracks selected in the arrangement with `params`, as one
+    /// undo step. A rejection (no track selected, nothing to change) is reported.
+    pub fn apply_quantize_tracks(&mut self, params: QuantizeParams) {
+        let clips = self.arrangement.track_note_clips();
+        if clips.is_empty() {
+            return self.reject("select a track with note clips to quantize".to_owned());
+        }
+        let command = SongCommand::ApplyQuantize {
+            clips,
+            quantize: params,
+        };
+        let _ = self.apply_command(Command::Song(command));
+    }
+
     /// Measures a groove from the source clip of `pane` and adds it to the song under the first
     /// free name "Groove N"; returns the name. A rejection is reported.
     pub fn extract_groove(

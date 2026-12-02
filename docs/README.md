@@ -24,8 +24,55 @@ controls in Help Mode, which links here.
 - **The arrangement.** One row per track, with Mute, Solo and Arm buttons, the automation lanes under it and the clips
   in time. The tools in the corner (Select, Pencil, Eraser, Razor, Speaker, Mute, Magnifier and Hand) change what a
   click and a drag do, and the snap grid next to them sets where clips and points land.
-- **The piano roll.** Opens on a note clip. It has the select, pencil, eraser and razor tools, a snap grid, quantize,
+- **The piano roll.** Opens on a note clip. It has the select, pencil, eraser, razor and mute tools, a snap grid, quantize,
   a scale with a root and a kind that notes can snap to, chord stamps, and the controller lanes under the velocity lane.
+- **Finding your way around a long song.** View > Song Overview shows the whole song in miniature under the
+  arrangement's ruler: a block for each clip, the loop and its locators, the song end, the markers and the playhead,
+  with a frame around what the timeline shows. Drag the frame to scroll, drag one of its edges to zoom (the opposite
+  edge stays where it is), or click anywhere on the strip to bring that part of the song to the middle of the view
+  (keep the button down to go on scrolling). A thin scrollbar runs down the right edge of the tracks, and the minus
+  and plus buttons under it make every track shorter or taller; the piano roll has the same bar and buttons for its
+  keys. On a touchpad that sends pinch gestures (a Mac's), pinching zooms the time axis around the pointer, as Ctrl and
+  the mouse wheel do. In the piano roll the notes of the other clips of the same track show faint behind the open
+  clip, to line a part up with what comes before and after: the NEIGHBOURS button in the scale bar (or Neighbouring
+  Clips in the notes menu) turns them off. Next Clip (Page Down) and Previous Clip (Page Up) open the next or the
+  previous note clip of the same lane in the piano roll. The overview is shown or hidden for all songs, like the
+  marker strip.
+- **Several lanes in one piano roll.** When a track has two or more note lanes that hold clips, a numbered, coloured
+  chip for each lane appears after the NEIGHBOURS button. The open clip's notes are on top; the notes of the other
+  lanes' clips are layered behind it in their lane's colour (the colour set on the lane, else one chosen from its
+  number). Click a chip to hide or show that lane's notes (the open clip's lane, outlined, always shows). With the
+  Select tool, click a note of another lane to make its clip the open one and edit it; the other tools draw over it as
+  they do on the empty grid.
+- **Muting notes and drawing runs of notes.** The piano roll has the Mute tool (MUT in the toolbar, key Y): click a
+  note to mute or unmute it, or a note of a selection to flip the whole selection. A muted note stays in the clip, is
+  drawn hollow and is not played. With the pencil, hold Shift and drag across the grid to paint a run of notes on the
+  row you pressed on, one for each grid step the pointer crosses (the pointer going back keeps what was painted);
+  dragging up or down from the press changes the velocity of the notes painted from there on. A plain pencil drag
+  still draws one longer note.
+- **Note tools on whole tracks.** The track header menu has Note Tools on Track: quantize (with the quantize panel's
+  last settings), transpose by a semitone or an octave, make legato (with an overlap or a gap) and set or scale the
+  velocity, on every note clip of the selected tracks at once, as one undo step. A transpose stops where the highest
+  or the lowest note reaches the end of the keyboard, so the notes keep their shape.
+- **Parameter lanes in a note clip.** A note clip can carry lanes of device parameters (a filter sweep, a send level)
+  that play with it and move, duplicate, split and loop with it; a track's own automation lane of the same parameter
+  plays over them. Transport > Record Parameters into Clips makes a take on an armed note track write the parameters you
+  move (a knob, a plugin window, a mapped controller) into the clip it records instead of the track: Transport > Clip
+  Parameter Recording Mode picks how, as for automation lanes (Touch writes while the control is held and keeps the
+  value between two touches; Overwrite and Latch write from the first move of a parameter to the end of the pass). A
+  take of knob moves with no notes makes a clip with no notes. In the piano roll the PARAM chip of the lane area under
+  the velocity lane shows the open clip's lanes on the time axis, scaled by the parameter's own range: click to add a
+  point, drag to draw freehand, drag a point to move it, right-click or the eraser to delete it, Ctrl-click to switch
+  ramp and step, THIN to clean the lane up. The arrows of the lane chip step through the clip's lanes, and + LANE adds
+  a lane for the control you touched last.
+- **Starting a pattern part-way.** A pattern clip (a clip of the Pattern lane of a step sequencer, a CV sequencer or a
+  drum generator) can start its pattern at another step. Open View > Inspector, select the clip and set PATTERN OFFSET
+  (0 to 63 steps; drag or scroll it, or double-click to type): while the clip plays, the device starts the pattern
+  that many steps in, so a clip that begins on a bar line plays its fourth step first with an offset of 3. The offset is saved
+  with the clip, moves, copies and splits with it, and is one undo step; the device's Step offset parameter can also be
+  automated on a lane of its own, which then wins over the clips. At 0 everywhere a song plays and bounces as it
+  always did. A project that uses an offset is project format 49 and cannot be opened by an older version, which says
+  which version it needs; every other project still opens in a version 48.
 - **The expression strip.** A note can carry its own pitch, pressure and timbre curves (the three MPE dimensions,
   recorded from an MPE keyboard or drawn here). Select a note that has curves, or run Edit Note Expression from the
   command palette for any note (it also works with several notes selected), and a strip opens beside it with a tab for

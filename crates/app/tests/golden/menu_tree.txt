@@ -280,6 +280,7 @@ View
     Chord Lane
     Video Row
     Marker Strip
+    Song Overview
     Marker List
   Meters and Links >
     Show Console Links
@@ -297,6 +298,11 @@ Transport
   Loop
   Metronome
   Auto-create Lanes
+  Record Parameters into Clips
+  Clip Parameter Recording Mode >
+    Overwrite
+    Touch
+    Latch
   ---
   Practice >
     Loop Selection

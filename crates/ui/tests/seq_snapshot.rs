@@ -183,6 +183,27 @@ fn record_piano_roll_messages() -> DisplayList {
     dl
 }
 
+fn record_piano_roll_params() -> DisplayList {
+    let (mut doc, reg) = (song_doc(), registry());
+    let pt = |tick, value, curve| atomik_model::AutomationPoint { tick, value, curve };
+    doc.song_mut().tracks[0].lanes[0].clips[0].param_lanes = vec![atomik_model::ParamLane::new(
+        key("bass"),
+        "filter.cutoff",
+        vec![
+            pt(0, 200.0, atomik_model::Curve::Linear),
+            pt(PPQ, 4000.0, atomik_model::Curve::Step),
+            pt(2 * PPQ, 800.0, atomik_model::Curve::Linear),
+            pt(3 * PPQ, 9000.0, atomik_model::Curve::Linear),
+        ],
+    )];
+    let mut v = piano_roll(&doc, &reg);
+    v.set_params_open(true);
+    v.set_playhead(PPQ);
+    let mut dl = DisplayList::new();
+    v.paint(&mut dl, &doc, &reg);
+    dl
+}
+
 fn record_transport() -> DisplayList {
     let (doc, reg) = (song_doc(), registry());
     let mut v = transport_bar(&doc, &reg);
@@ -264,6 +285,14 @@ fn piano_roll_with_the_message_lane_matches_golden() {
     check(
         "piano_roll_messages_1x.json",
         &record_piano_roll_messages().to_json(),
+    );
+}
+
+#[test]
+fn piano_roll_with_the_parameter_lane_matches_golden() {
+    check(
+        "piano_roll_params_1x.json",
+        &record_piano_roll_params().to_json(),
     );
 }
 

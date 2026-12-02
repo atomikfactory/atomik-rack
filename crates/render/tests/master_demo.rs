@@ -80,6 +80,7 @@ fn clip(notes: Vec<(i64, i64, u8)>, velocity: f32) -> Clip {
         midi: Default::default(),
         groove: None,
         follow_song_key: true,
+        pattern_offset: 0,
         controllers: Vec::new(),
         name: None,
         color: None,
@@ -260,7 +261,7 @@ fn the_committed_project_is_the_generated_one_and_canonical() {
     assert_eq!(save_project(&doc), text);
     assert_eq!(load_project(&save_project(&doc), &registry).unwrap(), doc);
     assert!(
-        text.contains("\"version\": 48"),
+        text.contains("\"version\": 49"),
         "saved in the current format"
     );
 }

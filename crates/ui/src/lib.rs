@@ -437,6 +437,7 @@ pub mod modsrc_panel;
 pub mod note_tool_args;
 pub mod notes_panel;
 pub mod organ_panel;
+pub mod overview;
 pub mod paint;
 pub mod palette_rank;
 pub mod param_search_panel;
@@ -512,7 +513,7 @@ pub use action::{
 pub use arrangement::{
     ArrangementView, AudioHandle, ClipField, CornerButton, HEIGHT_LARGE, HEIGHT_SMALL,
     INSPECTOR_HEIGHT, LaneButton, LaneMenu, MARKER_LIST_WIDTH, MARKER_STRIP_HEIGHT, MeterSource,
-    PointField, PointShown, TrackButton, TrackLevel, TrackMeterInfo,
+    PatternOffsetShown, PointField, PointShown, TrackButton, TrackLevel, TrackMeterInfo,
 };
 pub use audio_editor::{AudioEditorView, AudioMode};
 pub use backup_panel::{BackupAction, BackupItem, BackupView};

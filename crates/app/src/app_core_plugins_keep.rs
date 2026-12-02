@@ -136,6 +136,7 @@ fn song_keeps_plugins(command: &SongCommand) -> bool {
         | SongCommand::SetClipScale { .. }
         | SongCommand::SetClipFollowKey { .. }
         | SongCommand::SetClipMeta { .. }
+        | SongCommand::SetClipPatternOffset { .. }
         | SongCommand::AddAudioTrack { .. }
         | SongCommand::AddAudioClip { .. }
         | SongCommand::NewTakeGroup { .. }

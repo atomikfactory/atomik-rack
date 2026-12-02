@@ -158,6 +158,29 @@ impl ArrangementView {
                 .id("arrangement.snap"),
             ),
             Hit::Tool(t) => Some(tool(t, self.tool_rect(t))),
+            Hit::Overview => Some(
+                Help::new(
+                    self.overview_rect(),
+                    "Song overview: drag the frame to scroll, drag its edges to zoom, click to jump there",
+                )
+                .with_command("view.toggle_song_overview")
+                .id("arrangement.overview"),
+            ),
+            Hit::VZoom(plus) => Some(
+                Help::new(
+                    self.vzoom_button_rect(plus),
+                    if plus {
+                        "Make the tracks taller"
+                    } else {
+                        "Make the tracks shorter"
+                    },
+                )
+                .id(if plus {
+                    "arrangement.vzoom_in"
+                } else {
+                    "arrangement.vzoom_out"
+                }),
+            ),
             Hit::CornerButton(b) => Some(corner_button(b, self.corner_button_rect(b))),
             Hit::Button(track, b) => {
                 let rr = rect_of(track, 0)?;

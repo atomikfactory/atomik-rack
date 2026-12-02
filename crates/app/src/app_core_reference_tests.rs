@@ -559,6 +559,7 @@ fn sustained(start: i64, length: i64, keys: &[u8]) -> atomik_model::Clip {
         midi: Default::default(),
         groove: None,
         follow_song_key: true,
+        pattern_offset: 0,
         controllers: Vec::new(),
         name: None,
         color: None,

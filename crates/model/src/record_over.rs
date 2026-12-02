@@ -24,6 +24,7 @@
 
 use crate::controller::{ControllerLane, canonical, check_lanes};
 use crate::history::Edit;
+use crate::param_lane::{MAX_PARAM_LANES, ParamLane, canonical_params};
 use crate::song::{AutomationPoint, Clip, ClipContent, ClipId, Lane, LaneKind, MAX_TICK, Note};
 use crate::song_cmd::{check_content, check_geometry, check_new_clip, insert_new};
 use crate::{DeviceKey, ModelError, RackDoc, rules};
@@ -113,6 +114,48 @@ fn merge_controllers(
     )
 }
 
+/// Merges the parameter lanes of `take` (shifted by `shift` content ticks) into `lanes`, lane by
+/// lane: a lane of the take replaces the old points of the same device and parameter between its
+/// own first and last point (a recorded stretch holds until the next one, so the two curves are
+/// never interleaved) and keeps everything outside. The result is canonical and holds at most
+/// [`MAX_PARAM_LANES`] lanes.
+pub fn merge_param_lanes(lanes: &[ParamLane], take: &[ParamLane], shift: i64) -> Vec<ParamLane> {
+    let mut by_key: BTreeMap<(DeviceKey, String), Vec<AutomationPoint>> = lanes
+        .iter()
+        .map(|l| ((l.device.clone(), l.param.clone()), l.points.clone()))
+        .collect();
+    for lane in take {
+        let shifted: Vec<AutomationPoint> = lane
+            .points
+            .iter()
+            .map(|p| AutomationPoint {
+                tick: p.tick + shift,
+                ..*p
+            })
+            .collect();
+        let (Some(first), Some(last)) = (shifted.first(), shifted.last()) else {
+            continue;
+        };
+        let (lo, hi) = (first.tick, last.tick + 1);
+        let key = (lane.device.clone(), lane.param.clone());
+        let merged = merge_points(
+            by_key.get(&key).map_or(&[], Vec::as_slice),
+            &shifted,
+            lo,
+            hi,
+        );
+        by_key.insert(key, merged);
+    }
+    let mut out = canonical_params(
+        by_key
+            .into_iter()
+            .map(|((device, param), points)| ParamLane::new(device, param, points))
+            .collect(),
+    );
+    out.truncate(MAX_PARAM_LANES);
+    out
+}
+
 /// The expression of a layered clip: `old` with the entries of the notes `incoming` (notes of the
 /// take or pass `from`, `shift` ticks to the target's content) replaced by what `from` holds for
 /// them, moved by `shift`. A note that replaces another loses the other's expression even when it
@@ -168,6 +211,7 @@ pub fn layered_clip(clip: &Clip, take: &Clip) -> Result<Clip, ModelError> {
         shift,
         (lo, lo + take.length),
     );
+    let param_lanes = merge_param_lanes(&clip.param_lanes, &take.param_lanes, shift);
     let mut midi = (*clip.midi).clone();
     midi.expression = merge_expression(
         std::mem::take(&mut midi.expression),
@@ -178,6 +222,7 @@ pub fn layered_clip(clip: &Clip, take: &Clip) -> Result<Clip, ModelError> {
     Ok(Clip {
         length: clip.length.max(take.end() - clip.start),
         controllers,
+        param_lanes,
         midi: std::sync::Arc::new(midi),
         content: ClipContent::Notes(notes.into_values().collect()),
         ..clip.clone()
@@ -198,6 +243,7 @@ pub fn merge_laps(laps: &[Clip]) -> Option<Clip> {
     let end = laps.iter().map(Clip::end).max()?;
     let mut notes: BTreeMap<(i64, u8), Note> = BTreeMap::new();
     let mut controllers: Vec<ControllerLane> = Vec::new();
+    let mut param_lanes: Vec<ParamLane> = Vec::new();
     let mut midi = (*first.midi).clone();
     midi.expression = Vec::new();
     for lap in laps {
@@ -217,6 +263,7 @@ pub fn merge_laps(laps: &[Clip]) -> Option<Clip> {
         let lo = lap.offset + shift;
         controllers =
             merge_controllers(&controllers, &lap.controllers, shift, (lo, lo + lap.length));
+        param_lanes = merge_param_lanes(&param_lanes, &lap.param_lanes, shift);
     }
     Some(Clip {
         start,
@@ -225,6 +272,7 @@ pub fn merge_laps(laps: &[Clip]) -> Option<Clip> {
         loop_length: None,
         muted: false,
         controllers,
+        param_lanes,
         midi: std::sync::Arc::new(midi),
         content: ClipContent::Notes(notes.into_values().collect()),
         ..first.clone()
