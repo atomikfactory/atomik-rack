@@ -71,7 +71,8 @@ const SECTION_ORDER: [&str; 11] = [
 /// instead of one section each.
 fn section_prefix(key: &str) -> &str {
     match key {
-        "voices" | "velocity.amp" | "bend.range" | "osc.phase" | "osc.phase_start" => "voice",
+        "voices" | "velocity.amp" | "bend.range" | "osc.phase" | "osc.phase_start"
+        | "table.frames" => "voice",
         "osc2.unison_voices" | "osc2.unison_detune" | "osc2.unison_spread" => "unison",
         "pitch_cv_trim"
         | "pan_cv_trim"
@@ -97,6 +98,9 @@ pub fn wavetable_label(key: &str) -> Option<&'static str> {
         "filter.key_track" => "Key track",
         "env.mod.to_pos1" | "lfo.to_pos1" => "Pos 1",
         "env.mod.to_pos2" | "lfo.to_pos2" => "Pos 2",
+        "env.mod.to_morph1" | "lfo.to_morph1" => "Morph 1",
+        "env.mod.to_morph2" | "lfo.to_morph2" => "Morph 2",
+        "table.frames" => "Frames",
         "env.mod.to_pitch" | "lfo.to_pitch" => "Pitch",
         "lfo.to_cutoff" => "Cutoff",
         "velocity.amp" => "Velocity",

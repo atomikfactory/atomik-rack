@@ -95,6 +95,27 @@ and a line about the device it belongs to. Plugins in the VST3 and CLAP formats 
 The reference of every built-in device is [DEVICES.md](DEVICES.md): its sockets, parameters, ranges, behaviour and
 limits. It is long, so the manual links to it on the project page instead of holding a copy.
 
+### Six-Op FM and the Wavetable Synth
+
+**Six-Op FM** is an instrument with six operators. Each operator is a sine wave whose pitch is a ratio of the key you
+play (or a fixed frequency) and whose output can bend the phase of another operator, which is what makes the
+bell, electric piano and bass tones of frequency modulation. The Algorithm choice picks one of twelve ways to wire
+the operators together, and Feedback lets operator 6 modulate itself. Every operator has its own level, velocity
+sensitivity, key scaling (quieter on one side of middle C) and rate scaling (faster envelopes on high keys), and a
+four-stage envelope made of four levels and four times: a note starts at level 4, rises to level 1, moves on to
+levels 2 and 3 and holds there while the key is down, and the release goes to level 4. That is more than an
+attack, decay, sustain and release: a tone can swell, dip and rise again. The device plays up to 16 voices (or one,
+with glide), has a pitch envelope, an LFO and a mod wheel that opens the modulation index, and starts from a plain
+two-operator init patch. The four-operator FM Synth stays in the browser as it was.
+
+The **Wavetable Synth** has three additions, all off by default so that existing patches sound the same. Each
+oscillator can **morph between two tables**: choose a second table (Table B) and turn Morph from 0 (the first
+table) to 1 (the second); the mod envelope and the LFO can sweep it, and the frame Position still moves through the
+frames of both. A table you drop or draw can have **16, 32 or 64 frames** (the Table frames choice), so a long
+sample or a long drawn sweep keeps more of its detail. And the table editor has **brushes**: the Brush button steps
+through the pencil, a smoothing brush, a harmonic brush that draws a rounded curve and a noise brush that roughens
+the frame near the stroke. With more than 16 frames the editor's list scrolls with the mouse wheel.
+
 ## Launcher
 
 The Launcher is a second way to make music next to the arrangement: a grid of looping clips that you start and stop

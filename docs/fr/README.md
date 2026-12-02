@@ -108,6 +108,29 @@ La référence de chaque appareil intégré est [DEVICES.md](../DEVICES.md) : se
 comportement et ses limites. Elle est longue, le manuel renvoie donc vers elle sur la page du projet au lieu d'en
 contenir une copie.
 
+### Six-Op FM et le synthé à tables d'ondes {#six-op-fm-and-the-wavetable-synth}
+
+**Six-Op FM** est un instrument à six opérateurs. Chaque opérateur est une onde sinusoïdale dont la hauteur est un
+rapport de la touche jouée (ou une fréquence fixe) et dont la sortie peut déformer la phase d'un autre opérateur,
+ce qui donne les cloches, pianos électriques et basses de la modulation de fréquence. Le choix Algorithme sélectionne
+l'une des douze façons de relier les opérateurs, et Retour laisse l'opérateur 6 se moduler lui-même. Chaque
+opérateur a son niveau, sa sensibilité à la vélocité, son échelle de touche (plus faible d'un côté du do central) et
+son échelle de vitesse (enveloppes plus rapides sur les touches aiguës), et une enveloppe à quatre étages faite de
+quatre niveaux et quatre temps : une note part du niveau 4, monte au niveau 1, passe aux niveaux 2 et 3 et s'y
+maintient tant que la touche est enfoncée, et le relâchement va au niveau 4. C'est plus qu'une attaque, un déclin, un
+maintien et un relâchement : un son peut gonfler, se creuser et remonter. L'appareil joue jusqu'à 16 voix (ou une
+seule, avec glissando), a une enveloppe de hauteur, un LFO et une molette qui ouvre l'indice de modulation, et part
+d'un patch initial à deux opérateurs. Le Synthé FM à quatre opérateurs reste dans le navigateur tel qu'il était.
+
+Le **synthé à tables d'ondes** reçoit trois ajouts, tous inactifs par défaut pour que les patchs existants sonnent
+pareil. Chaque oscillateur peut **morpher entre deux tables** : choisissez une seconde table (Table B) et tournez
+Morphing de 0 (la première table) à 1 (la seconde) ; l'enveloppe de mod et le LFO peuvent le balayer, et la Position
+parcourt toujours les images des deux tables. Une table déposée ou dessinée peut avoir **16, 32 ou 64 images** (le
+choix Images de la table), si bien qu'un long échantillon ou un long balayage dessiné garde plus de détails. Et
+l'éditeur de table a des **pinceaux** : le bouton Pinceau passe du crayon à un pinceau de lissage, un pinceau
+harmonique qui dessine une courbe arrondie et un pinceau de bruit qui rend l'image rugueuse près du trait. Avec plus
+de 16 images, la liste de l'éditeur défile à la molette.
+
 ## Le lanceur {#launcher}
 
 Le lanceur est une seconde façon de faire de la musique à côté de l'arrangement : une grille de clips en boucle que
