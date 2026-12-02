@@ -148,6 +148,14 @@ plupart des voix, ou voix aiguës et instruments) : plus la plage est basse, plu
 d'agir, donc plus la latence grandit, et l'appareil la signale au morceau pour que tout reste en place. Les souffles,
 les consonnes et le silence passent sans changement.
 
+Le **Transpositeur** a deux qualités de plus, Voix et Studio, qui gardent la voyelle d'une voix où elle était pendant
+que la hauteur bouge, ce qui évite qu'une voix transposée devienne un chipmunk ou un géant. Garder les formants (actif
+par défaut) maintient la voyelle en place, et le Décalage des formants la déplace à part, vers le haut ou le bas,
+avec ou sans changement de hauteur. Voix convient à une voix ou un instrument seul et a les mêmes plages, et la même
+latence, que la Correction de hauteur ; Studio travaille sur tout, un accord ou un mix entier compris, et a toujours
+une latence d'une trame, environ 43 ms. Les deux signalent leur latence au morceau. Rapide, Équilibrée et Lisse
+fonctionnent comme avant et ignorent ces commandes.
+
 ## Le lanceur {#launcher}
 
 Le lanceur est une seconde façon de faire de la musique à côté de l'arrangement : une grille de clips en boucle que

@@ -132,6 +132,14 @@ voices and instruments): the lower the range, the more sound the device needs to
 latency grows, and the device reports it to the song so that everything stays in time. Breath, consonants and silence
 pass through unchanged.
 
+The **Pitch Shifter** has two more qualities, Voice and Studio, that keep the vowel of a voice where it was while the
+pitch moves, which is what stops a shifted voice from turning into a chipmunk or a giant. Keep formants (on by
+default) holds the vowel in place, and Formant shift moves it on its own, up or down, with or without changing the
+pitch. Voice is for a single voice or instrument and has the same ranges, and the same latency, as Pitch
+Correction; Studio works on anything, a chord or a whole mix included, and always has a latency of one frame, about
+43 ms. Both report their latency to the song. Fast, Balanced and Smooth work as they always did and ignore these
+controls.
+
 ## Launcher
 
 The Launcher is a second way to make music next to the arrangement: a grid of looping clips that you start and stop

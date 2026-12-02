@@ -6458,3 +6458,5 @@ Formant => Formants
 chord => accord
 named => nommée
 Real-time pitch correction of a voice or a monophonic instrument: it moves the pitch to the nearest note of a scale, the song key or chord, or the notes you play, keeping the formants, with a latency that is reported to the song. => Correction de hauteur en temps réel d'une voix ou d'un instrument monophonique : elle amène la hauteur sur la note la plus proche d'une gamme, de la tonalité ou de l'accord du morceau, ou des notes que vous jouez, en gardant les formants, avec une latence signalée au morceau.
+Voice => Voix
+Voice range => Plage de la voix
