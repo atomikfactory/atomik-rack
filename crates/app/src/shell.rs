@@ -7471,6 +7471,13 @@ impl<B: AudioBackend> Shell<B> {
                 self.sync_quantize();
                 self.repaint = true;
             }
+            // The other note tools on tracks belong to the arrangement whichever pane has the
+            // focus (the command palette and the menus do not move it).
+            ("sequencer.track_tool", Some(_)) => {
+                let actions = self.core.pane_command(Pane::Arrangement, id, arg)?;
+                self.pane_actions(&actions);
+                self.repaint = true;
+            }
             ("automation.edit_control", None) => {
                 if let Some((device, param)) = self.control_target.clone()
                     && self.core.show_lane_of(&device, &param)
