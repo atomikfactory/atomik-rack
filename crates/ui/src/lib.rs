@@ -370,6 +370,7 @@ pub mod chord_sheet;
 pub mod chord_trainer;
 pub mod chord_wheel_panel;
 pub mod chords_panel;
+pub mod clip_strip;
 pub mod clipboard;
 pub mod color_picker;
 pub mod command_palette;

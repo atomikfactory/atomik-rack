@@ -17,6 +17,7 @@ pub(super) fn paint(v: &AudioEditorView, c: &mut dyn Canvas) {
     if v.present {
         toolbar(v, c);
         ruler(v, c);
+        v.paint_strip(c);
         if v.mode == AudioMode::Comp {
             v.paint_comp(c);
         } else {
@@ -358,10 +359,24 @@ fn segments(
     peaks: &atomik_audio_file::PeakPyramid,
     asset: &str,
 ) {
+    let w = v.layout().wave;
+    segments_in(v, c, peaks, asset, w, &|t| v.x_of(t), 4.0);
+}
+
+/// [`segments`] into the rectangle `w`, with `x_of` giving the logical x of a tick from the clip
+/// start and `pad` the room left above and below the channels.
+pub(super) fn segments_in(
+    v: &AudioEditorView,
+    c: &mut dyn Canvas,
+    peaks: &atomik_audio_file::PeakPyramid,
+    asset: &str,
+    w: Rect,
+    x_of: &dyn Fn(f64) -> f64,
+    pad: f64,
+) {
     let (Some(info), Some(meta)) = (&v.info, &v.meta) else {
         return;
     };
-    let w = v.layout().wave;
     let offset = info.content.source_offset as f64;
     // The render of an ARA edit holds source frames from its base on.
     let played = v.played.as_ref().filter(|p| v.peaks.contains_key(&p.key));
@@ -372,7 +387,7 @@ fn segments(
     let wave = v.st.audio_wave(v.accent, info.muted);
     for pair in v.curve.windows(2) {
         let ((t0, s0), (t1, s1)) = (pair[0], pair[1]);
-        let (xa, xb) = (v.x_of(t0), v.x_of(t1));
+        let (xa, xb) = (x_of(t0), x_of(t1));
         let (vx0, vx1) = (xa.max(w.x0).floor(), xb.min(w.x1).ceil());
         if xb - xa < 0.5 || vx1 <= vx0 {
             continue;
@@ -383,7 +398,7 @@ fn segments(
             continue;
         }
         let detail = WaveDetail::pick(peaks, samples, slope.abs());
-        let bands = audio::channel_bands(w.y0 + 4.0, w.y1 - 4.0, detail.channels());
+        let bands = audio::channel_bands(w.y0 + pad, w.y1 - pad, detail.channels());
         let columns = ((vx1 - vx0) as usize).min(MAX_COLUMNS);
         let source = |x: f64| offset + s0 + (x - xa) * slope - shift;
         let frame_x = |f: f64| xa + (f + shift - offset - s0) / slope;

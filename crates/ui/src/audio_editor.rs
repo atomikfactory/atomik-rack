@@ -121,6 +121,7 @@ use vello::peniko::Color;
 mod comp;
 mod formants;
 mod paint;
+mod strip;
 mod vocal;
 mod vocal_paint;
 
@@ -276,6 +277,8 @@ enum Hit {
     /// A note of Vocal mode, by its index in the analysis.
     Note(usize),
     Wave,
+    /// The overview strip under the toolbar.
+    Strip,
 }
 
 /// How a marker drag moves.
@@ -316,6 +319,8 @@ enum Drag {
     Band(vocal::Band),
     /// The flatten amount is dragged: the press's y and the amount then.
     Flatten(f64, u8),
+    /// The overview strip is dragged (the strip holds the grab).
+    Strip,
 }
 
 /// The clip being edited, as the document holds it.
@@ -362,6 +367,7 @@ struct Layout {
     link: Rect,
     /// The piano keys left of the pitch grid (Vocal mode; empty otherwise).
     keys: Rect,
+    strip: Rect,
     ruler: Rect,
     wave: Rect,
     footer: Rect,
@@ -417,6 +423,8 @@ pub struct AudioEditorView {
     vocal: vocal::Vocal,
     /// Comp mode.
     comp: comp::Comp,
+    /// The overview strip under the toolbar (see `strip.rs`).
+    strip: crate::clip_strip::ClipStrip,
 }
 
 impl AudioEditorView {
@@ -470,6 +478,7 @@ impl AudioEditorView {
             repaint: true,
             vocal: vocal::Vocal::default(),
             comp: comp::Comp::default(),
+            strip: crate::clip_strip::ClipStrip::default(),
         }
     }
 
@@ -818,11 +827,18 @@ impl AudioEditorView {
         } else {
             0.0
         };
-        let ruler = rect(
+        let sh = self.strip_h();
+        let strip = rect(
             b.x0 + PAD + keys_w,
             bar.y1 + 2.0,
             b.x1 - PAD,
-            bar.y1 + 2.0 + RULER_HEIGHT,
+            bar.y1 + 2.0 + sh,
+        );
+        let ruler = rect(
+            b.x0 + PAD + keys_w,
+            bar.y1 + 2.0 + sh,
+            b.x1 - PAD,
+            bar.y1 + 2.0 + sh + RULER_HEIGHT,
         );
         let wave = rect(ruler.x0, ruler.y1, ruler.x1, footer.y0 - 2.0);
         let keys = rect(b.x0 + PAD, wave.y0, wave.x0, wave.y1);
@@ -855,6 +871,7 @@ impl AudioEditorView {
             formant_up,
             link,
             keys,
+            strip,
             ruler,
             wave,
             footer,
@@ -1081,6 +1098,9 @@ impl AudioEditorView {
         if l.title.contains(pos) {
             return Hit::Title;
         }
+        if l.strip.contains(pos) {
+            return Hit::Strip;
+        }
         for (i, m) in AudioMode::ALL.iter().enumerate() {
             if l.modes[i].contains(pos) {
                 return Hit::Mode(*m);
@@ -1197,6 +1217,7 @@ impl AudioEditorView {
             Hit::KeepFormants => Some("editor.audio.keep_formants"),
             Hit::FormantDown | Hit::FormantUp => Some("editor.audio.formant"),
             Hit::LinkStereo => Some("editor.audio.link_stereo"),
+            Hit::Strip => Some("editor.audio.overview"),
             _ => None,
         };
         Some(match id {
@@ -1214,6 +1235,10 @@ impl AudioEditorView {
         match self.hit(pos) {
             Hit::Close => help(l.close, "Close the audio clip editor"),
             Hit::Title => help(l.title, "Double-click to rename the audio file"),
+            Hit::Strip => help(
+                l.strip,
+                "Clip overview: drag the frame to scroll, drag its edges to zoom, click to jump there",
+            ),
             Hit::Mode(m) => {
                 let i = AudioMode::ALL.iter().position(|x| *x == m)?;
                 match m {
@@ -1483,6 +1508,7 @@ impl AudioEditorView {
                     emitted: false,
                 }));
             }
+            Hit::Strip => self.strip_down(pos),
             Hit::Wave => {
                 if clicks >= 2 && self.slicing() {
                     self.add_marker_at(pos.x, doc, out);
@@ -1512,6 +1538,10 @@ impl AudioEditorView {
         }
         self.repaint = true;
         match &mut self.drag {
+            Drag::Strip => {
+                self.strip_move(pos);
+                return;
+            }
             Drag::Band(b) => {
                 b.now = pos;
                 self.band_select();
@@ -1648,6 +1678,10 @@ impl AudioEditorView {
             }
             Drag::Comp(d) => {
                 self.comp_cancel(d, out);
+                return;
+            }
+            Drag::Strip => {
+                self.strip.release();
                 return;
             }
             Drag::None | Drag::Audition => return,
