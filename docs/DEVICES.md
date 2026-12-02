@@ -1882,7 +1882,7 @@ your own `.wav` on the device (a new drop replaces the old one).
 ## Vocoder: `atomik.vocoder` (Effect)
 
 A 4 to 32 band channel vocoder: the carrier, band by band, scaled by the level of the modulator in
-the same band. Source: [crates/devices/src/vocoder.rs](../crates/devices/src/vocoder.rs).
+the same band; or, in its spectral mode, the carrier's spectrum shaped by the modulator's spectral envelope. Source: [crates/devices/src/vocoder.rs](../crates/devices/src/vocoder.rs).
 
 ### Sockets
 
@@ -1909,6 +1909,9 @@ the same band. Source: [crates/devices/src/vocoder.rs](../crates/devices/src/voc
 | `mix` | 0 (dry) to 1 (wet) | 1 | percent | Linear | no |
 | `output` | −24 to 12 | 0 | dB | Linear | no |
 | `bypass` | 0 or 1 (see [Effect bypass](#effect-bypass)) | 0 | toggle | Linear | yes |
+| `mode` | `band`, `spectral` | band | choice | Linear | yes |
+| `resolution` | 0 to 1 (spectral mode: how much detail of the modulator's envelope is kept) | 0.6 | percent | Linear | no |
+| `formant` | −12 to 12 (spectral mode: moves the envelope) | 0 | semitones | Linear | no |
 
 ### Behaviour (as built)
 
@@ -1920,9 +1923,21 @@ the same band. Source: [crates/devices/src/vocoder.rs](../crates/devices/src/voc
   sine modulator of amplitude *a* at a band centre scales a carrier tone there by about *a*.
 - **Hiss.** The modulator highpassed at 6 kHz drives a follower that scales the internal noise by
   `hiss`, which keeps consonants audible above the top band.
-- **Mix and latency.** Latency 0; at `mix` 0 the input is copied bit for bit. The wet signal is
-  clamped to ±32.
-- **Not built.** The 512-band STFT mode.
+- **Mix and latency.** In the band mode the latency is 0 and at `mix` 0 the input is copied bit for bit. The
+  wet signal is clamped to ±32.
+- **Spectral mode.** `mode` `spectral` runs an FFT engine instead of the bands ([crates/dsp/src/spectral_vocoder.rs](../crates/dsp/src/spectral_vocoder.rs)):
+  frames of 1024 samples at 48 kHz (longer at higher rates, so a frame spans about the same time) with a hop of a
+  quarter frame. The modulator's log magnitude is smoothed by cepstral liftering (`resolution` runs from 8 to a
+  quarter of the frame cepstral coefficients on a log scale: few give a broad vowel-like envelope, many follow the
+  modulator's detail; two passes, the second on the larger of the spectrum and the first smoothing, so the envelope
+  rides the harmonics of a voice); the `formant` shift reads that envelope at `f / 2^(shift/12)`; each bin has a
+  follower with `attack` and `release` (one step per frame); the carrier's bins are scaled by the result and the
+  frames are overlap-added. The gain is the envelope in white-noise units: a white noise modulator with an rms of
+  *s* scales the carrier by about *s* at every frequency. `bands`, `low`, `high`, `bandwidth` and `hiss` do nothing in
+  this mode. It reports a latency of one frame to the song, the dry signal of `mix` is delayed by the same, and at
+  `mix` 0 the delayed input is copied bit for bit. No allocation in `process` (the buffers are made in `prepare`);
+  the log and exponential are the deterministic ones, so a bounce is bit-identical on every platform. The band mode
+  is untouched: the default patch and every older project sound as before.
 
 ---
 

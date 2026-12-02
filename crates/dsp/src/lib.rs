@@ -82,6 +82,7 @@ mod smoother;
 pub mod smoother2;
 pub mod sound_analysis;
 pub mod spectral;
+pub mod spectral_vocoder;
 pub mod spectrogram;
 pub mod spectrum;
 pub mod stereo_meter;
@@ -144,6 +145,7 @@ pub use shaper::{Shaper, ShaperKind};
 pub use smoother::{OnePoleSmoother, Smoother};
 pub use smoother2::{Smoother2, SmootherClass};
 pub use spectral::{Fft, Spectral, SpectralAlgo, frame_for_rate};
+pub use spectral_vocoder::SpectralVocoder;
 pub use svf::{FilterMode, Svf, SvfOutputs};
 pub use wobble::Wobble;
 
