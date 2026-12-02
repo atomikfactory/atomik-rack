@@ -831,6 +831,26 @@ impl Bound {
         };
     }
 
+    pub fn editor_remove_region(&self, r: ARAPlaybackRegionRef) {
+        let (rend, t) = self.editor.expect("editor role");
+        // SAFETY: as above.
+        unsafe {
+            read_member!(t, ARAEditorRendererInterface, removePlaybackRegion).expect("remove")(
+                rend, r,
+            )
+        };
+    }
+
+    pub fn editor_remove_sequence(&self, s: ARARegionSequenceRef) {
+        let (rend, t) = self.editor.expect("editor role");
+        // SAFETY: as above.
+        unsafe {
+            read_member!(t, ARAEditorRendererInterface, removeRegionSequence).expect("remove")(
+                rend, s,
+            )
+        };
+    }
+
     pub fn editor_add_sequence(&self, s: ARARegionSequenceRef) {
         let (rend, t) = self.editor.expect("editor role");
         // SAFETY: as above.

@@ -1412,3 +1412,53 @@ pub(crate) fn create(
     lock(&DOCS).insert(key, doc);
     pointer
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Whether a member of the table is present (the struct is packed: it is read by value).
+    macro_rules! has {
+        ($t:expr, $member:ident) => {
+            // SAFETY: the pointer is to a table that lives for the statement.
+            unsafe {
+                read_member!(
+                    &$t as *const ARADocumentControllerInterface,
+                    ARADocumentControllerInterface,
+                    $member
+                )
+            }
+            .is_some()
+        };
+    }
+
+    /// The tables are made at run time too (the statics are made while compiling): the full one
+    /// has every member, the short one ends where the first version of the interface does.
+    #[test]
+    fn the_short_table_ends_where_the_first_version_does_and_the_full_one_does_not() {
+        let full = table(false);
+        let short = table(true);
+        // SAFETY: as above, for the sizes.
+        let (full_size, short_size) = unsafe {
+            (
+                read_member!(
+                    &full as *const ARADocumentControllerInterface,
+                    ARADocumentControllerInterface,
+                    structSize
+                ),
+                read_member!(
+                    &short as *const ARADocumentControllerInterface,
+                    ARADocumentControllerInterface,
+                    structSize
+                ),
+            )
+        };
+        assert!(full_size > short_size);
+        assert_eq!(short_size, kARADocumentControllerInterfaceMinSize);
+        assert!(has!(full, destroyDocumentController) && has!(short, destroyDocumentController));
+        assert!(has!(full, restoreObjectsFromArchive) && !has!(short, restoreObjectsFromArchive));
+        assert!(has!(full, storeObjectsToArchive) && !has!(short, storeObjectsToArchive));
+        assert!(has!(full, isLicensedForCapabilities) && !has!(short, isLicensedForCapabilities));
+        assert!(has!(full, createRegionSequence) && !has!(short, createRegionSequence));
+    }
+}
