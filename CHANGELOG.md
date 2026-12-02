@@ -9,14 +9,32 @@ may break APIs and the patch and project formats.
 ## [Unreleased]
 
 ### Added
+- **Recording Meter window.** View > Recording Meter opens a small window of its own with a large input meter for
+  every armed audio track: a left and a right bar, the held peak in dB and a clip lamp that stays lit until you click
+  the row. It reads the input after the input gain, the same as the meter in the track header, and a click clears both.
+  Its place and size are remembered, and `view.toggle_recording_meter` and the `--detach recording-meter` option
+  open it.
+- **Record Stretch.** Right-click an audio track header and choose Record Stretch (Off, Beats, Tonal or Repitch), or run
+  `sequencer.record_stretch`: the new recordings on the track then arrive with warp on at the tempo they were recorded
+  at, with that engine, so they follow later tempo changes. Off, the default, records clips as before. The choice is
+  the track's new `rec_stretch` setting (an undo step like the track's other settings); a project without it records as
+  before and the project format is unchanged.
+- **TUNE button in the audio track header.** The header of an audio track has a TUNE button that shows or hides the
+  track's tuner, the same switch as the TUNER button on the track's rack panel; it lights while the tuner shows. The
+  level meter of the header is a little shorter to make room.
+- **Double-click a track header to find its device.** A double-click on a track header, away from the name and the
+  buttons, selects the track's device and scrolls the rack to it.
+- **Background jobs lamp.** A small lamp in the corner of the tempo readout lights while something runs in the
+  background (loading, saving, backup, export, renders, plugin calculations, indexing, scans and analyses); its tooltip
+  lists what runs. There is no list of jobs to open yet, so a click does nothing.
 - **CV sequencer: all 32 patterns on the panel.** The CV sequencer panel has four bank buttons, A to D, at the right of
   the name line: each shows eight of the 32 patterns on the slot buttons, a click on a bank selects the same slot in
   it (or its last pattern when it is not full), and ADD and DUP go on up to 32. The slot row of the sequencer editor
   follows the same bank. A step sequencer keeps its eight.
-- **64-channel audio interface.** The Audio I/O panel and the Input Channels and Output Channels menus go up to 64 channels
-  each way (32 before). Past 32 the panel puts a direction on two lines of cells, the mixer lists 32 output pairs and
-  the engine, the patch files and the audio device adapter take 64. Existing projects are unchanged; a project that
-  uses more than 32 channels does not open in a build older than this one.
+- **64-channel audio interface.** The Audio I/O panel and the Input Channels and Output Channels menus go up to 64
+  channels each way (32 before). Past 32 the panel puts a direction on two lines of cells, the mixer lists 32 output
+  pairs and the engine, the patch files and the audio device adapter take 64. Existing projects are unchanged; a
+  project that uses more than 32 channels does not open in a build older than this one.
 - **Bounce Channels to Tracks.** Select channels or buses in the mixer and use Mixer > Bounce Channels: each one is
   rendered over the whole song onto a new audio track right after its own track. Three choices pick the signal: the
   strip as it sounds, everything the strip does except its fader and pan, or the channel's source before the strip.
@@ -55,6 +73,9 @@ may break APIs and the patch and project formats.
   and runs in the sandbox. The plugin list is scanned once more after the update to find them.
 
 ### Changed
+- **The meter switches are kept.** View > Show Device CPU, View > Big Meter and the Big Meter's choices (VU, PPM or
+  PEAK, the hold marker and the VU reference) are saved with the interface state and come back at the next start; they
+  were lost each time before. The project format is unchanged.
 - **CLAP plugins use about 10 MiB less memory each.** The buffer that carries a block's events to a CLAP plugin
   reserved about sixteen times what its worst case needs; it now reserves that (about 0.5 MiB) and still never
   allocates while playing.

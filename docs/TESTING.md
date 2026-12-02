@@ -3106,3 +3106,23 @@ device, no plugins and no reopened project; the title bar ends in `[Safe mode]`.
 read). Hand check: with a settings file in place, run `atomik --safe`, change a setting, quit, and confirm the real
 `settings.json`, `recent.json` and `recovery` folder are untouched and the temporary folder is gone. Never combine it
 with `--play`.
+
+## Track, recording and panel refinements
+
+- `cargo test -p atomik-ui --test recording_meter` paints the Recording Meter window with the display list: the rows of
+  the armed tracks, the console's ballistics and hold, the clip latch and its click, the repaint rule, the tooltips
+  (also in French) and a golden. `cargo test -p atomik-app --lib -- recording_meter` opens and closes the window from
+  the View menu and keeps it in `ui-state.json`, and checks that the window and the track headers show the same input
+  and clear the same latch.
+- `cargo test -p atomik-ui --test audio_arrangement -- tuner` clicks the TUNE button of a track header; the app core
+  test `the_header_lamp_follows_the_tuner_whoever_switched_it` checks the lamp against the rack panel's switch.
+- `cargo test -p atomik-model --test rec_stretch` and `cargo test -p atomik-app --lib -- stretch` cover the record
+  stretch: the values, and that a take on a track with a stretch type is placed with warp on at the tempo it was
+  recorded at, while a track without one records clips as before. `cargo test -p atomik-ui --test organise --
+  record_stretch` runs `sequencer.record_stretch` on the selected tracks.
+- `cargo test -p atomik-ui --test transport -- jobs` and `cargo test -p atomik-app --lib -- jobs_tests` cover the jobs
+  lamp and the list of background jobs.
+- `cargo test -p atomik-ui --test interface_panel` and `cargo test -p atomik-ui --lib io_panel` cover the Audio I/O panel
+  with 64 channels each way; `cargo test -p atomik-ui --test cv_seq` covers the CV sequencer's banks of patterns.
+- `cargo test -p atomik-app --lib -- meter_switches` checks that View > Show Device CPU, View > Big Meter and the Big
+  Meter's choices are kept across a restart.

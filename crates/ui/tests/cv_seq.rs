@@ -513,7 +513,7 @@ fn cv_with(n: usize) -> RackDoc {
         .unwrap();
     seq.steps = Some(atomik_model::StepSeqDoc {
         patterns: (1..=n)
-            .map(|i| atomik_model::PatternDoc::new(&format!("P{i}")))
+            .map(|i| atomik_model::PatternDoc::new(format!("P{i}")))
             .collect(),
     });
     doc
@@ -592,7 +592,7 @@ fn the_cv_panel_adds_patterns_up_to_thirty_two_and_the_step_sequencer_stops_at_e
     doc.cables.clear();
     doc.devices[0].steps = Some(atomik_model::StepSeqDoc {
         patterns: (1..=8)
-            .map(|i| atomik_model::PatternDoc::new(&format!("P{i}")))
+            .map(|i| atomik_model::PatternDoc::new(format!("P{i}")))
             .collect(),
     });
     let d = Document::new(doc.clone());

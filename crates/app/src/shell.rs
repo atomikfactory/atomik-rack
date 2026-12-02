@@ -4861,6 +4861,7 @@ impl<B: AudioBackend> Shell<B> {
             | Pane::PluginParams
             | Pane::SpectrumEq
             | Pane::Video
+            | Pane::RecordingMeter
             | Pane::Fretboard
             | Pane::TrackPanel
             | Pane::History => ContextStack::global(),
@@ -4961,6 +4962,7 @@ impl<B: AudioBackend> Shell<B> {
             console_detached: self.console_detached(),
             spectrum_eq: self.detached(WindowKind::SpectrumEq),
             video_window: self.detached(WindowKind::Video),
+            recording_meter: self.detached(WindowKind::RecordingMeter),
             video_overlay: self.core.video_window().prefs().overlay.any(),
             fretboard: self.ui.show_fretboard || self.detached(WindowKind::Fretboard),
             fretboard_detached: self.detached(WindowKind::Fretboard),
@@ -5221,6 +5223,9 @@ impl<B: AudioBackend> Shell<B> {
         }
         if let Some((_, rect)) = self.pane_rect(Pane::Video) {
             self.core.video_window_mut().set_bounds(rect);
+        }
+        if let Some((_, rect)) = self.pane_rect(Pane::RecordingMeter) {
+            self.core.recording_meter_mut().set_bounds(rect);
         }
         if let Some((_, rect)) = self.pane_rect(Pane::Console)
             && self.console_detached()
@@ -5622,6 +5627,7 @@ impl<B: AudioBackend> Shell<B> {
                 WindowKind::Browser => Pane::FileBrowser,
                 WindowKind::PianoKeys => Pane::PianoKeys,
                 WindowKind::Video => Pane::Video,
+                WindowKind::RecordingMeter => Pane::RecordingMeter,
                 WindowKind::Fretboard => Pane::Fretboard,
                 _ => Pane::Rack,
             };
@@ -8091,12 +8097,6 @@ impl<B: AudioBackend> Shell<B> {
             self.ui.video_row_collapsed = collapsed;
             self.ui_changed();
         }
-    }
-
-    /// The saved interface state changed: written by the next [`Self::flush_geometry`] (at most
-    /// every two seconds, so a run of clicks writes once), at the latest on shutdown.
-    fn ui_changed(&mut self) {
-        self.geom_dirty = true;
         self.save_meter_switches();
     }
 
@@ -8120,6 +8120,12 @@ impl<B: AudioBackend> Shell<B> {
             self.ui.big_meter_reference_db = reference;
             self.ui_changed();
         }
+    }
+
+    /// The saved interface state changed: written by the next [`Self::flush_geometry`] (at most
+    /// every two seconds, so a run of clicks writes once), at the latest on shutdown.
+    fn ui_changed(&mut self) {
+        self.geom_dirty = true;
     }
 
     /// Writes `ui-state.json` now when something is waiting for the next flush.
@@ -10009,6 +10015,13 @@ impl<B: AudioBackend> Shell<B> {
                 self.set_detached(WindowKind::Video, !self.detached(WindowKind::Video));
                 Vec::new()
             }
+            AppCommand::ToggleRecordingMeter => {
+                self.set_detached(
+                    WindowKind::RecordingMeter,
+                    !self.detached(WindowKind::RecordingMeter),
+                );
+                Vec::new()
+            }
             AppCommand::ToggleFretboard => {
                 if self.detached(WindowKind::Fretboard) {
                     // Closing the window leaves the strip off too: the toggle hides the neck.
@@ -10176,11 +10189,15 @@ impl<B: AudioBackend> Shell<B> {
                 let view = self.core.view_mut();
                 let show = !view.big_meter_visible();
                 view.set_big_meter_visible(show);
+                self.ui.big_meter_visible = show;
+                self.ui_changed();
                 Vec::new()
             }
             AppCommand::ToggleCpuMeters => {
                 let on = !self.core.cpu_meters_on();
                 self.core.set_cpu_meters(on);
+                self.ui.show_cpu_meters = on;
+                self.ui_changed();
                 Vec::new()
             }
             AppCommand::ToggleTempoLane => {
@@ -10189,15 +10206,11 @@ impl<B: AudioBackend> Shell<B> {
                 self.ui.show_tempo_lane = show;
                 self.ui_changed();
                 Vec::new()
-                self.ui.big_meter_visible = show;
-                self.ui_changed();
             }
             AppCommand::ToggleEnergyLane => {
                 let show = !self.core.arrangement().energy_lane_visible();
                 self.core.arrangement_mut().set_energy_lane(show);
                 self.ui.show_energy_lane = show;
-                self.ui.show_cpu_meters = on;
-                self.ui_changed();
                 self.ui_changed();
                 // A lane with nothing to show measures the song (the reason is in the status
                 // line when it cannot).
@@ -12517,6 +12530,9 @@ impl<B: AudioBackend> Shell<B> {
             WindowKind::Video => {
                 return self.repaint || win.dirty || self.core.video_window().needs_repaint();
             }
+            WindowKind::RecordingMeter => {
+                return self.repaint || win.dirty || self.core.recording_meter().needs_repaint();
+            }
             WindowKind::Main => {}
         }
         self.repaint
@@ -12570,6 +12586,7 @@ impl<B: AudioBackend> Shell<B> {
             | WindowKind::Console
             | WindowKind::SpectrumEq
             | WindowKind::Video
+            | WindowKind::RecordingMeter
             | WindowKind::Fretboard
             | WindowKind::PianoKeys
             | WindowKind::Browser => {

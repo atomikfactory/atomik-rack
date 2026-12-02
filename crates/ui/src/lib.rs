@@ -454,6 +454,7 @@ pub mod plugin_settings;
 pub mod practice_bar;
 pub mod quantize_panel;
 pub mod rack;
+pub mod recording_meter;
 pub mod relink_panel;
 pub mod repetition_panel;
 pub mod resonance_marks;
@@ -611,6 +612,7 @@ pub use rack::{
     COLUMN_GAP, CableVisibility, Flip, InsertAreaInfo, JackChoice, JackGroup, JackMenu, JackOp,
     JackPeer, LayoutProvider, NAVIGATOR_WIDTH, RackView, SocketHighlight,
 };
+pub use recording_meter::{RecMeterInput, RecMeterRow, RecordingMeterView};
 pub use relink_panel::{RelinkAction, RelinkEntry, RelinkView};
 pub use repetition_panel::{
     RepetitionAction, RepetitionChoice, RepetitionData, RepetitionRow, RepetitionView,

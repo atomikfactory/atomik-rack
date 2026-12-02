@@ -223,6 +223,7 @@ Affichage
     Détacher la table de mixage [Ctrl+Maj+F5]
     Égaliseur à spectre [F2]
     Vidéo
+    Vumètre d'enregistrement
     Caméra
     Aperçu de la caméra
     Calibrer la rotation de la caméra
@@ -571,6 +572,7 @@ Audio
     8
     16
     32
+    64
   Canaux de sortie >
     1
     2
@@ -578,6 +580,7 @@ Audio
     8
     16
     32
+    64
   ---
   Gain du clip >
     Gain du clip : +1 dB

@@ -20,10 +20,15 @@ controls in Help Mode, which links here.
 
 - **The transport bar.** Play, Stop, Record, Loop and the metronome, the tempo and the time signature, the locators of
   the loop range, tap tempo and Q Rec (it snaps the notes you record to a grid). The bar holds what it has room for and
-  the rest sits in the menu at its right end.
+  the rest sits in the menu at its right end. The small lamp in the corner of the tempo readout lights while something
+  runs in the background (a render, an analysis, a scan, indexing or a plugin calculation); point at it to see what.
 - **The arrangement.** One row per track, with Mute, Solo and Arm buttons, the automation lanes under it and the clips
   in time. The tools in the corner (Select, Pencil, Eraser, Razor, Speaker, Mute, Magnifier and Hand) change what a
-  click and a drag do, and the snap grid next to them sets where clips and points land.
+  click and a drag do, and the snap grid next to them sets where clips and points land. An audio track header also has
+  a TUNE button, which shows the track's tuner as the TUNER button of its rack panel does. A double-click on a track
+  header (away from its name and buttons) selects the track's device and scrolls the rack to it. Right-click a header
+  and choose Record Stretch to give the new recordings of an audio track a stretch type (Beats, Tonal or Repitch): the
+  clip then follows the song tempo from the tempo it was recorded at. Off, the default, leaves recordings as they are.
 - **The piano roll.** Opens on a note clip. It has the select, pencil, eraser and razor tools, a snap grid, quantize,
   a scale with a root and a kind that notes can snap to, chord stamps, and the controller lanes under the velocity lane.
 - **The expression strip.** A note can carry its own pitch, pressure and timbre curves (the three MPE dimensions,
@@ -700,9 +705,10 @@ The program times every device in the rack on the audio thread all the time; the
 of a 64-frame callback for a hundred devices) and it never changes the sound. What it shows is the share of the
 audio time a device uses: 100 % means the device alone takes as long as the audio it makes.
 
-- **On the devices.** View > Show Device CPU (off at the start, not saved) puts a small figure on the name plate of
-  every device in the rack, such as `3.2%` (one decimal below 10 %, whole percent above), averaged over about a second.
-  A container shows the sum of the devices inside it. A figure above 25 % turns the warning colour of the theme.
+- **On the devices.** View > Show Device CPU (off at the start, then kept for the next start) puts a small figure on
+  the name plate of every device in the rack, such as `3.2%` (one decimal below 10 %, whole percent above), averaged
+  over about a second. A container shows the sum of the devices inside it. A figure above 25 % turns the warning
+  colour of the theme.
 - **On the mixer.** With the same switch on, each channel strip shows the total of its track in the top right corner of
   the name plate: the instrument, the channel and its insert effects.
 - **The status line.** Rest the pointer on the status line at the foot of the window: the tooltip gives the engine load
@@ -802,7 +808,13 @@ you work in.
   a menu closes when its window loses the focus. While a menu is open the arrow keys, Home, End, Enter and Escape work
   it, in whichever window it is; there are no Alt or letter shortcuts for the menu titles.
 - **Size.** A window with the bar is never narrower than the bar. The window's size and place are saved as before.
-- **No bar.** The small windows (Spectrum EQ, Piano Keys, Video) and the detached browser have no menu bar. On macOS the
+- **Recording Meter.** View > Recording Meter opens a small window of its own with a large input meter for every armed
+  audio track: a left and a right bar (one for a mono input), the held peak in dB and a clip lamp that stays lit until
+  you click the row. It reads the same input, after the input gain, as the meter in the track's header. With no track
+  armed it says so. The window's place and size are remembered.
+- **Kept for the next start.** View > Show Device CPU, View > Big Meter and the Big Meter's choices (VU, PPM or PEAK, the
+  hold marker and the VU reference) are kept in the interface state, so they are as you left them.
+- **No bar.** The small windows (Spectrum EQ, Piano Keys, Video, Recording Meter) and the detached browser have no menu bar. On macOS the
   menu bar is the system's, at the top of the screen, and the windows draw none.
 
 ## Privacy

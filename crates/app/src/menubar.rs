@@ -966,6 +966,7 @@ mod tests {
             browser_detached: false,
             spectrum_eq: false,
             video_window: false,
+            recording_meter: false,
             video_overlay: true,
             fretboard: false,
             fretboard_detached: false,

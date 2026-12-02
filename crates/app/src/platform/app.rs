@@ -372,6 +372,7 @@ pub fn run(cli: Cli) -> Result<(), String> {
             WindowKind::Browser => AppCommand::DetachBrowser,
             WindowKind::PianoKeys => AppCommand::TogglePianoKeys,
             WindowKind::Video => AppCommand::ToggleVideo,
+            WindowKind::RecordingMeter => AppCommand::ToggleRecordingMeter,
             WindowKind::Fretboard => AppCommand::DetachFretboard,
             WindowKind::Main | WindowKind::Rack => AppCommand::DetachRack,
         };

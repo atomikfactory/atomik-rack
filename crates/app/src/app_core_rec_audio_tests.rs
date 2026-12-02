@@ -1551,3 +1551,48 @@ fn a_record_stretch_gives_the_new_clip_warp_at_the_tempo_it_was_recorded_at() {
     }
 }
 
+#[test]
+fn the_recording_meter_window_lists_the_armed_tracks_and_agrees_with_their_headers() {
+    use atomik_ui::{MeterSource, UiEvent};
+    let mut core = core_with(2);
+    let guitar = add_audio_track(&mut core, "Guitar");
+    let vocal = add_audio_track(&mut core, "Vocal");
+    let mut now = 0.0;
+    let mut feed = |core: &mut AppCore<OfflineSink>| {
+        pump(core, 480, 480);
+        now += 0.01;
+        core.feed_rec_input(now);
+    };
+    feed(&mut core);
+    assert!(
+        core.recording_meter().rows().is_empty(),
+        "no armed track, no row"
+    );
+    arm(&mut core, &guitar, true);
+    feed(&mut core);
+    feed(&mut core);
+    let rows = core.recording_meter().rows();
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0].device, guitar);
+    // The scripted input is far above full scale: the lamp is lit here and in the header.
+    assert!(rows[0].latched);
+    assert!(core.arrangement().track_meter(&guitar).unwrap().latched);
+    assert!(
+        core.arrangement().track_meter(&vocal).is_none()
+            || core.arrangement().track_meter(&vocal).unwrap().source == MeterSource::Playback
+    );
+    // A click on the row clears its lamp and the one in the header; the next frame lights both
+    // again while the signal is still too hot, so look at the clear itself.
+    let p = core.recording_meter().lamp_center(0).unwrap();
+    core.recording_meter_mut().handle(&UiEvent::PointerDown {
+        pos: p,
+        button: atomik_ui::PointerButton::Primary,
+        modifiers: atomik_ui::Modifiers::NONE,
+        clicks: 1,
+    });
+    assert!(!core.recording_meter().rows()[0].latched);
+    // Disarming drops the row.
+    arm(&mut core, &guitar, false);
+    feed(&mut core);
+    assert!(core.recording_meter().rows().is_empty());
+}

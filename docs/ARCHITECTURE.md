@@ -6008,7 +6008,7 @@ the context menus in the **Clipboard, selection and context menus** bullet, and 
 creation chain in the **Creation chain** bullet.
 
 - **Registry and keymap data** ([ui/src/keymap](../crates/ui/src/keymap), pure, no window system).
-  `Registry::bundled()` lists every command (678) by a stable dotted id with label, group, default
+  `Registry::bundled()` lists every command (680) by a stable dotted id with label, group, default
   context, an optional choice argument, and the flags `repeatable`, `menu` and `can_decline`.
   `default_keymap.json` (embedded) holds two profiles, `standard` and `legacy` (the keys of earlier
   versions), as `{ command, arg?, context, chords, os? }`. `Cmd` in a chord is the logical primary
@@ -7449,6 +7449,16 @@ octave and velocity are `ui-state.json` fields applied at start and saved by `sa
 about unsaved changes (`ShellRequest::ConfirmSave`) is a message box with the buttons in `SAVE_BUTTONS` on every
 platform (`save_answer` reads the result); on Windows rfd makes it a task dialog, which needs Common Controls 6, so
 the build scripts of the app and of the MCP server embed `windows/atomik.manifest` in every program they link.
+
+The Recording Meter (`Pane::RecordingMeter` in `WindowKind::RecordingMeter`, a floating window like the Video window
+that the main layout gives no room) shows the input of the armed audio tracks as large bars. `AppCore` owns its
+`RecordingMeterView`; `feed_track_meters` hands it the `TrackLevel`s that read an input once per frame, the ones the
+track headers already show, so the two agree, and a click on a row clears the same latch in the header
+(`ArrangementView::clear_meter_latch`). The view has no clock; it is told the time with each feed.
+
+`AppCore::background_jobs` (`app_core_jobs.rs`) reads the state of every background job (workers, queues, scans) once
+per frame and names the ones that run; the transport bar's jobs lamp lights and lists them. It starts and stops
+nothing.
 
 The rack and the console (the mixer) can leave the main window (View > Panels > Detach Rack, Detach Mixer, or
 `--detach rack,console`). A `Shell` is one song: one document, one view per pane and its undo history; the

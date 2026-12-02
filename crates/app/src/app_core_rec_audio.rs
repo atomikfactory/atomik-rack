@@ -405,6 +405,7 @@ impl<S: EngineSink> AppCore<S> {
         if tracks.is_empty() {
             self.readings_fresh = false;
             self.arrangement.feed_track_levels(&[], now_seconds);
+            self.feed_recording_meter(&[], now_seconds);
             return;
         }
         // The console reads the meters only while it shows (and then, first, this frame): else
@@ -455,6 +456,7 @@ impl<S: EngineSink> AppCore<S> {
             })
             .collect();
         self.arrangement.feed_track_levels(&levels, now_seconds);
+        self.feed_recording_meter(&levels, now_seconds);
     }
 
     /// Notes the transport states of a running audio take.
@@ -718,8 +720,6 @@ impl<S: EngineSink> AppCore<S> {
                     .collect();
                 (group, loose)
             });
-        let commands: Vec<SongCommand> = if let Some(group) = group {
-            clips
         // A lone clip is added without warp settings; the track's record stretch is set on it
         // right after, in the same undo step.
         let lone = group.is_none() && loose.is_empty() && laps.len() == 1;
@@ -732,6 +732,8 @@ impl<S: EngineSink> AppCore<S> {
                 })
             })
             .flatten();
+        let commands: Vec<SongCommand> = if let Some(group) = group {
+            clips
                 .into_iter()
                 .map(|clip| SongCommand::AddTake { group, clip })
                 .collect()
@@ -767,14 +769,12 @@ impl<S: EngineSink> AppCore<S> {
             let _ = self.apply_command(Command::Song(command));
             self.join_next = false;
         }
-        self.document.end_merge();
-    }
         if let Some(warp) = lone_warp {
             self.warp_last_clip(warp);
         }
+        self.document.end_merge();
+    }
 
-    /// Sends `internal.monitor_live` (1 while armed and the transport is stopped or recording) to
-    /// the audio tracks whose value the engine does not have yet (module docs).
     /// Gives the clip just added the warp settings `warp`, as part of the undo step that added it.
     /// A failure leaves the clip as it was recorded.
     fn warp_last_clip(&mut self, warp: atomik_model::WarpSettings) {
@@ -802,6 +802,8 @@ impl<S: EngineSink> AppCore<S> {
         self.join_next = false;
     }
 
+    /// Sends `internal.monitor_live` (1 while armed and the transport is stopped or recording) to
+    /// the audio tracks whose value the engine does not have yet (module docs).
     pub(super) fn push_monitor_live(&mut self) {
         let Some(pid) = self
             .registry

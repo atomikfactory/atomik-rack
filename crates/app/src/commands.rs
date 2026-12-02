@@ -606,6 +606,9 @@ pub enum AppCommand {
     /// View ▸ Video: the song's film at the song position, in a window of its own; again closes
     /// it.
     ToggleVideo,
+    /// View ▸ Recording Meter: large input meters of the armed tracks, in a window of its own;
+    /// again closes it.
+    ToggleRecordingMeter,
     /// File ▸ Video ▸ Video Overlay: the timecode and frame number over the picture, off or on.
     ToggleVideoOverlay,
     /// View ▸ Sequencer Only (F7): hide the rack and the console; again restores the layout.
@@ -939,6 +942,7 @@ fn window_arg(kind: WindowKind) -> &'static str {
         WindowKind::Browser => "browser",
         WindowKind::PianoKeys => "piano-keys",
         WindowKind::Video => "video",
+        WindowKind::RecordingMeter => "recording-meter",
         WindowKind::Fretboard => "fretboard",
     }
 }
@@ -1331,6 +1335,7 @@ impl AppCommand {
             AppCommand::DetachBrowser => ("view.detach_browser", None),
             AppCommand::ToggleSpectrumEq => ("view.toggle_spectrum_eq", None),
             AppCommand::ToggleVideo => ("view.toggle_video", None),
+            AppCommand::ToggleRecordingMeter => ("view.toggle_recording_meter", None),
             AppCommand::ToggleVideoOverlay => ("video.toggle_overlay", None),
             AppCommand::ToggleEditor => ("view.toggle_editor", None),
             AppCommand::GroupTracks => ("sequencer.group_tracks", None),
@@ -1858,6 +1863,7 @@ impl AppCommand {
             ("view.detach_browser", None) => AppCommand::DetachBrowser,
             ("view.toggle_spectrum_eq", None) => AppCommand::ToggleSpectrumEq,
             ("view.toggle_video", None) => AppCommand::ToggleVideo,
+            ("view.toggle_recording_meter", None) => AppCommand::ToggleRecordingMeter,
             ("video.toggle_overlay", None) => AppCommand::ToggleVideoOverlay,
             ("view.toggle_editor", None) => AppCommand::ToggleEditor,
             ("sequencer.group_tracks", None) => AppCommand::GroupTracks,
@@ -2589,6 +2595,8 @@ pub struct MenuState {
     pub spectrum_eq: bool,
     /// The Video window is open.
     pub video_window: bool,
+    /// The Recording Meter window is open.
+    pub recording_meter: bool,
     /// The Video window shows its overlay (timecode, frame number).
     pub video_overlay: bool,
     /// The fretboard strip shows under the Tab Editor staff or in its window.
@@ -3665,6 +3673,11 @@ fn menus_in_english(
                             state.spectrum_eq,
                         ),
                         check("Video", AppCommand::ToggleVideo, state.video_window),
+                        check(
+                            "Recording Meter",
+                            AppCommand::ToggleRecordingMeter,
+                            state.recording_meter,
+                        ),
                         check("Camera", AppCommand::ToggleCamera, state.camera),
                         check(
                             "Camera Preview",
@@ -5333,6 +5346,7 @@ mod tests {
             browser_detached: false,
             spectrum_eq: false,
             video_window: false,
+            recording_meter: false,
             video_overlay: true,
             fretboard: false,
             fretboard_detached: false,
@@ -5591,6 +5605,7 @@ mod tests {
             AppCommand::DetachBrowser,
             AppCommand::ToggleSpectrumEq,
             AppCommand::ToggleVideo,
+            AppCommand::ToggleRecordingMeter,
             AppCommand::ToggleVideoOverlay,
             AppCommand::ToggleEditor,
             AppCommand::GroupTracks,
@@ -6606,6 +6621,7 @@ mod tests {
                 browser_detached: false,
                 spectrum_eq: false,
                 video_window: false,
+                recording_meter: false,
                 video_overlay: true,
                 fretboard: false,
                 fretboard_detached: false,

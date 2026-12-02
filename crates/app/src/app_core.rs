@@ -112,6 +112,8 @@ pub enum Pane {
     SpectrumEq,
     /// The Video window: it fills a window of its own.
     Video,
+    /// The Recording Meter window: it fills a window of its own.
+    RecordingMeter,
     /// The Fretboard window: it fills a window of its own.
     Fretboard,
 }
@@ -570,6 +572,8 @@ pub struct AppCore<S: EngineSink> {
     /// The Spectrum EQ window: its view and what the analyser feed remembers.
     spectrum_eq: atomik_ui::spectrum_eq::SpectrumEqView,
     video_win: atomik_ui::VideoView,
+    /// The Recording Meter window: large input meters of the armed tracks.
+    rec_meter: atomik_ui::RecordingMeterView,
     viewer: video_view::ViewerState,
     /// The video row of the arrangement: its thumbnail worker.
     thumbs: video_thumbs::ThumbState,
@@ -800,6 +804,7 @@ impl<S: EngineSink> AppCore<S> {
             history_opened: 0.0,
             spectrum_eq: atomik_ui::spectrum_eq::SpectrumEqView::new(Theme::dark()),
             video_win: atomik_ui::VideoView::new(Theme::dark()),
+            rec_meter: atomik_ui::RecordingMeterView::new(Theme::dark()),
             viewer: video_view::ViewerState::default(),
             thumbs: video_thumbs::ThumbState::default(),
             speq: spectrum_eq::SpectrumEqState::default(),
@@ -1332,15 +1337,15 @@ impl<S: EngineSink> AppCore<S> {
             }
             // A device picked in the console (an insert slot) is selected in the rack too.
             UiAction::Select(key) => self.view.set_selected(Some(key)),
+            UiAction::RevealInRack(key) => {
+                self.view.set_selected(Some(key.clone()));
+                self.view.reveal_key(&key);
+            }
             // EDIT on an insert row of the console: the rack scrolls to the strip with its
             // insert area unfolded and the effect selected.
             UiAction::EditInsert(key) => {
                 self.view
                     .reveal_insert(self.document.doc(), &self.registry, &key);
-            UiAction::RevealInRack(key) => {
-                self.view.set_selected(Some(key.clone()));
-                self.view.reveal_key(&key);
-            }
             }
             UiAction::AddEmptyChannel => {
                 self.add_mix_channel();
@@ -1578,6 +1583,7 @@ impl<S: EngineSink> AppCore<S> {
             Pane::Launcher => self.launcher_view.help_at(pos),
             Pane::SpectrumEq => self.spectrum_eq.help_at(pos),
             Pane::Video => self.video_win.help_at(pos),
+            Pane::RecordingMeter => self.rec_meter.help_at(pos),
             Pane::Fretboard => self.fretboard.help_at(pos),
         }
     }
@@ -1636,6 +1642,7 @@ impl<S: EngineSink> AppCore<S> {
             Pane::Launcher => self.launcher_view.handle(event),
             Pane::SpectrumEq => self.spectrum_eq.handle(event),
             Pane::Video => self.video_win.handle(event),
+            Pane::RecordingMeter => self.rec_meter.handle(event),
             Pane::Fretboard => self.fretboard.handle(event),
         };
         for action in &actions {
@@ -3680,6 +3687,7 @@ impl<S: EngineSink> AppCore<S> {
             Pane::Launcher => self.launcher_view.paint(canvas),
             Pane::SpectrumEq => self.spectrum_eq.paint(canvas),
             Pane::Video => self.video_win.paint(canvas),
+            Pane::RecordingMeter => self.rec_meter.paint(canvas),
             Pane::Fretboard => {
                 self.sync_fretboard();
                 self.fretboard.paint(canvas)
@@ -4415,6 +4423,7 @@ impl<S: EngineSink> AppCore<S> {
         self.sync_fretboard();
         self.chord_sheet.set_practice(practice);
         self.push_listen_grades();
+        self.transport_bar.set_jobs(&self.background_jobs());
         self.transport_bar.set_state(atomik_ui::TransportState {
             playing: self.playing,
             recording,
@@ -4423,7 +4432,6 @@ impl<S: EngineSink> AppCore<S> {
             pre_count: self.pre_count_bars,
             count_in: self.sink.transport_state().pre_roll_beat,
             auto_lanes: self.autorec.auto_create,
-        self.transport_bar.set_jobs(&self.background_jobs());
             overrides: self.autorec.overridden.len().min(usize::from(u8::MAX)) as u8,
             quantize: self.quantize.grid(),
             following: self.sink.sync_status().following,
@@ -4617,17 +4625,20 @@ mod resonance_finder;
 #[path = "app_core_tuner.rs"]
 mod tuner;
 
+#[path = "app_core_jobs.rs"]
+mod jobs;
+
 #[path = "app_core_keys.rs"]
 mod keys;
+
+#[path = "app_core_rec_meter.rs"]
+mod rec_meter;
 
 #[path = "app_core_track_panel.rs"]
 mod track_panel_core;
 
 #[path = "app_core_history.rs"]
 mod history_core;
-#[path = "app_core_jobs.rs"]
-mod jobs;
-
 
 #[path = "app_core_launcher.rs"]
 mod launcher_core;
@@ -5354,9 +5365,9 @@ mod reference_tests;
 mod zone_tests;
 
 #[cfg(test)]
-#[path = "app_core_param_select_tests.rs"]
-mod param_select_tests;
-#[cfg(test)]
 #[path = "app_core_jobs_tests.rs"]
 mod jobs_tests;
 
+#[cfg(test)]
+#[path = "app_core_param_select_tests.rs"]
+mod param_select_tests;

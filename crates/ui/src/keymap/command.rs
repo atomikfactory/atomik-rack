@@ -3985,6 +3985,13 @@ const COMMANDS: &[CommandDef] = &[
     )
     .menu(),
     cmd(
+        "view.toggle_recording_meter",
+        "Recording Meter",
+        G::View,
+        C::Global,
+    )
+    .menu(),
+    cmd(
         "view.toggle_sample_editor",
         "Sample Editor",
         G::View,

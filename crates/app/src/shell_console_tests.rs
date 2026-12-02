@@ -2261,3 +2261,47 @@ fn route_folder_works_from_the_console_selection_and_is_off_when_it_cannot_apply
     assert!(doc.console.folder_routes.is_empty());
     assert!(doc.console.buses.is_empty(), "the folder's bus is gone");
 }
+
+#[test]
+fn the_recording_meter_window_opens_and_closes_from_the_view_menu_and_is_remembered() {
+    let path = temp("ui-state-recmeter.json");
+    let _ = std::fs::remove_file(&path);
+    let mut s = shell_at(Some(path.clone()));
+    let view: Vec<_> = s.menu_model()[2]
+        .items()
+        .map(|i| i.label.as_ref().to_string())
+        .collect();
+    assert!(view.contains(&"Recording Meter".to_string()), "{view:?}");
+    assert_eq!(
+        AppCommand::ToggleRecordingMeter.command_id(),
+        Some(("view.toggle_recording_meter", None))
+    );
+    assert!(!s.detached(WindowKind::RecordingMeter) && !s.menu_state().recording_meter);
+    s.execute(AppCommand::ToggleRecordingMeter);
+    assert!(s.detached(WindowKind::RecordingMeter) && s.menu_state().recording_meter);
+    assert!(s.windows_wanted().contains(&WindowKind::RecordingMeter));
+    assert_eq!(
+        s.window_of(Pane::RecordingMeter),
+        WindowKind::RecordingMeter
+    );
+    // It fills its own window and says that no track is armed.
+    let (window, rect) = s.pane_rect(Pane::RecordingMeter).unwrap();
+    assert_eq!((window, rect.y0), (WindowKind::RecordingMeter, 0.0));
+    assert!(s.bar_height_in(WindowKind::RecordingMeter) == 0.0);
+    let mut dl = atomik_ui::DisplayList::new();
+    s.paint_in(WindowKind::RecordingMeter, &mut dl);
+    assert!(
+        dl.texts().contains(&"No track is armed"),
+        "{:?}",
+        dl.texts()
+    );
+    // The open window is saved; a new start opens it again, and closing it forgets it.
+    s.flush_ui_state();
+    assert!(UiState::load(&path).windows.recording_meter.detached);
+    let mut s2 = shell_at(Some(path.clone()));
+    assert!(s2.detached(WindowKind::RecordingMeter));
+    s2.execute(AppCommand::ToggleRecordingMeter);
+    assert!(!s2.detached(WindowKind::RecordingMeter));
+    assert!(!s2.windows_wanted().contains(&WindowKind::RecordingMeter));
+    let _ = std::fs::remove_file(&path);
+}

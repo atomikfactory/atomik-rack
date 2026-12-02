@@ -220,6 +220,7 @@ InputChannels(16) | 16
 InputChannels(2) | 2
 InputChannels(32) | 32
 InputChannels(4) | 4
+InputChannels(64) | 64
 InputChannels(8) | 8
 InsertBars | Insert Bars at Locators
 KeepVideoAudio | Keep Audio with Video
@@ -314,6 +315,7 @@ OutputChannels(16) | 16
 OutputChannels(2) | 2
 OutputChannels(32) | 32
 OutputChannels(4) | 4
+OutputChannels(64) | 64
 OutputChannels(8) | 8
 Paste | Paste
 PasteSettings | Paste Channel Settings
@@ -482,6 +484,7 @@ TogglePolarity | Toggle Polarity
 TogglePreCount | Pre-count
 ToggleRack | Rack
 ToggleRackNavigator | Rack Navigator
+ToggleRecordingMeter | Recording Meter
 ToggleReference | Listen to Reference
 ToggleReturnAlignment | Align Returns
 ToggleReturnAlignment | Align Returns

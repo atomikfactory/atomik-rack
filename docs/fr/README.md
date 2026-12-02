@@ -20,11 +20,18 @@ fichiers. Chaque partie explique ses commandes dans le mode aide, qui renvoie ic
 
 - **La barre de transport.** Lecture, Arrêt, Enregistrer, Boucle et le métronome, le tempo et la mesure, les repères
   de la plage de boucle, le tempo au tap et Q Rec (il cale sur une grille les notes que vous enregistrez). La barre
-  garde ce qui tient dans sa largeur, le reste se trouve dans le menu à son extrémité droite.
+  garde ce qui tient dans sa largeur, le reste se trouve dans le menu à son extrémité droite. La petite lampe au coin
+  de l'afficheur du tempo s'allume quand quelque chose tourne en arrière-plan (un rendu, une analyse, une recherche,
+  une indexation ou un calcul de plugin) ; pointez-la pour voir quoi.
 - **L'arrangement.** Une ligne par piste, avec les boutons Mute, Solo et Armer, les voies d'automation dessous et les
   clips dans le temps. Les outils du coin (Sélection, Crayon, Gomme, Rasoir, Enceinte, Mute, Loupe et Main) changent
   ce que font un clic et un glissé, et la grille d'aimantation à côté d'eux règle l'endroit où se posent les clips et
-  les points.
+  les points. L'en-tête d'une piste audio a aussi un bouton TUNE, qui affiche l'accordeur de la piste comme le bouton
+  TUNER de son panneau de rack. Un double-clic sur un en-tête de piste (hors de son nom et de ses boutons) sélectionne
+  l'appareil de la piste et fait défiler le rack jusqu'à lui. Clic droit sur un en-tête puis Étirement à
+  l'enregistrement donne aux nouveaux enregistrements d'une piste audio un type d'étirement (Beats, Tonal ou
+  Rééchantillonnage) : le clip suit alors le tempo du morceau à partir du tempo où il a été enregistré. Désactivé, le
+  choix par défaut, laisse les enregistrements tels quels.
 - **Le piano roll.** S'ouvre sur un clip de notes. Il a les outils de sélection, crayon, gomme et rasoir, une grille
   d'aimantation, la quantification, une gamme avec une tonique et un type sur lesquels les notes peuvent s'aimanter,
   des tampons d'accord, et les voies de contrôleurs sous la voie de vélocité.
@@ -795,7 +802,7 @@ demi pour cent d'un rappel de 64 images pour cent appareils) et il ne change jam
 du temps audio qu'un appareil utilise : 100 % signifie que l'appareil seul prend autant de temps que l'audio qu'il
 produit.
 
-- **Sur les appareils.** Affichage > Afficher la charge CPU des appareils (désactivé au départ, non enregistré) place un
+- **Sur les appareils.** Affichage > Afficher la charge CPU des appareils (désactivé au départ, puis conservé pour le démarrage suivant) place un
   petit chiffre sur la plaque de nom de chaque appareil du rack, comme `3.2%` (une décimale sous 10 %, pourcentage
   entier au-dessus), moyenné sur une seconde environ. Un conteneur montre la somme des appareils qu'il renferme. Un
   chiffre au-dessus de 25 % prend la couleur d'avertissement du thème.
@@ -910,7 +917,15 @@ chacune de ces fenêtres, la même barre que dans la fenêtre principale : les m
   pour les titres de menu.
 - **Taille.** Une fenêtre avec la barre n'est jamais plus étroite que la barre. La taille et la place de la fenêtre sont
   enregistrées comme avant.
-- **Pas de barre.** Les petites fenêtres (Égaliseur à spectre, Clavier de piano, Vidéo) et le navigateur détaché n'ont
+- **Vumètre d'enregistrement.** Affichage > Vumètre d'enregistrement ouvre une petite fenêtre avec un grand vumètre
+  d'entrée pour chaque piste audio armée : une barre gauche et une barre droite (une seule pour une entrée mono), le
+  pic maintenu en dB et un voyant d'écrêtage qui reste allumé jusqu'à un clic sur la ligne. Il lit la même entrée,
+  après le gain d'entrée, que le vumètre de l'en-tête de la piste. Sans piste armée, il le dit. La place et la taille
+  de la fenêtre sont conservées.
+- **Conservé pour le démarrage suivant.** Affichage > Afficher la charge CPU des appareils, Affichage > Grand vumètre et les choix du grand
+  vumètre (VU, PPM ou PEAK, le repère de maintien et la référence VU) sont gardés dans l'état de l'interface : ils sont
+  comme vous les avez laissés.
+- **Pas de barre.** Les petites fenêtres (Égaliseur à spectre, Clavier de piano, Vidéo, Vumètre d'enregistrement) et le navigateur détaché n'ont
   pas de barre de menus. Sur macOS, la barre de menus est celle du système, en haut de l'écran, et les fenêtres n'en
   dessinent aucune.
 

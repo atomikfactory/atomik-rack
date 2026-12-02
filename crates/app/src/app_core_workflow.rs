@@ -35,6 +35,7 @@ impl<S: EngineSink> AppCore<S> {
         self.file_browser.set_theme(theme.clone());
         self.spectrum_eq.set_theme(theme.clone());
         self.video_win.set_theme(theme.clone());
+        self.rec_meter.set_theme(theme.clone());
         self.track_panel.set_theme(theme.clone());
         self.history.set_theme(theme.clone());
         self.launcher_view.set_theme(theme.clone());
