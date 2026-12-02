@@ -76,7 +76,7 @@ fn descriptor_validates_and_ids_are_the_indices() {
     assert_eq!(DESCRIPTOR.validate(), Ok(()));
     assert_eq!(DESCRIPTOR.type_id, "atomik.fm6-synth");
     assert_eq!(DESCRIPTOR.kind, DeviceKind::Instrument);
-    assert_eq!(PARAMS.len(), 3 + OPERATORS * OP_FIELDS + 18);
+    assert_eq!(PARAMS.len(), 3 + OPERATORS * OP_FIELDS + 18 + OPERATORS);
     for (i, p) in DESCRIPTOR.params.iter().enumerate() {
         assert_eq!(p.id.0 as usize, i, "{}", p.key);
     }
@@ -100,7 +100,8 @@ fn descriptor_validates_and_ids_are_the_indices() {
         &["algorithm", "feedback", "index", "op1.fixed", "op1.coarse"]
     );
     assert_eq!(keys[op_param_id(5, F_TIME_1 + 3) as usize], "op6.t4");
-    assert_eq!(keys[keys.len() - 1], "bend.range");
+    assert_eq!(keys[P_BEND_RANGE as usize], "bend.range");
+    assert_eq!(keys[keys.len() - 1], "op6.on");
     assert_keys(&DESCRIPTOR, &keys, &sockets);
 }
 
@@ -239,6 +240,31 @@ fn feedback_adds_harmonics_to_operator_six() {
     };
     let (plain, fb) = (render(0.0), render(0.8));
     assert!(brightness(&fb[4_800..]) > 1.5 * brightness(&plain[4_800..]));
+}
+
+#[test]
+fn an_operator_switched_off_is_silent_and_switching_it_on_again_restores_it() {
+    let render = |off_op: Option<usize>| {
+        let mut h = synth();
+        patch(
+            &mut h,
+            0,
+            [1.0, 0.8, 0.0, 0.0, 0.0, 0.0],
+            [1.0, 2.0, 1.0, 1.0, 1.0, 1.0],
+        );
+        if let Some(op) = off_op {
+            h.set_param(&format!("op{}.on", op + 1), 0.0);
+        }
+        h.push_note("notes_in", on(0, 57, 1.0));
+        h.render(seconds(0.3), &OUT).remove(0)
+    };
+    let (plain, carrier_off, modulator_off) = (render(None), render(Some(0)), render(Some(1)));
+    assert!(rms(&plain) > 0.01);
+    assert!(rms(&carrier_off) < 1e-6, "the carrier is off");
+    // Without its modulator the carrier is a plain sine: duller than the modulated tone.
+    assert!(brightness(&modulator_off[4_800..]) < brightness(&plain[4_800..]));
+    // The switches default to on, so a patch that never sets them sounds as before.
+    assert!(DESCRIPTOR.params[P_OP_ON as usize..].iter().all(|p| p.default == 1.0));
 }
 
 #[test]
