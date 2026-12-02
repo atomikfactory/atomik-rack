@@ -98,6 +98,8 @@ pub enum UiAction {
     Redo,
     /// The selected device changed (the selection is that one device).
     Select(DeviceKey),
+    /// A double-click on a track header: select the track's device and scroll the rack to it.
+    RevealInRack(DeviceKey),
     /// EDIT on an insert row of the console: the rack shows the strip with its insert area
     /// unfolded and the effect selected.
     EditInsert(DeviceKey),

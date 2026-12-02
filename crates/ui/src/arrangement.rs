@@ -194,13 +194,14 @@ const NOTE_BUTTONS_CC: [TrackButton; 7] = [
 const AUTOMATION_BUTTONS: [TrackButton; 3] =
     [TrackButton::Expand, TrackButton::Mute, TrackButton::AddLane];
 /// Header controls of an audio track.
-const AUDIO_BUTTONS: [TrackButton; 6] = [
+const AUDIO_BUTTONS: [TrackButton; 7] = [
     TrackButton::Expand,
     TrackButton::Mute,
     TrackButton::Solo,
     TrackButton::Arm,
     TrackButton::Input,
     TrackButton::Monitor,
+    TrackButton::Tuner,
 ];
 /// Monitor mode `auto` of the audio track device (`off` = 0, `auto` = 1, `on` = 2).
 const MONITOR_AUTO: u8 = 1;
@@ -244,6 +245,8 @@ pub enum TrackButton {
     Input,
     /// Cycle the monitor mode off / auto / on (audio tracks).
     Monitor,
+    /// Show or hide the track's tuner (audio tracks, two-line headers).
+    Tuner,
     /// The arrow that marks the track receiving the master keyboard; in Separated mode a click
     /// sends the keyboard to this track (note tracks).
     Keys,
@@ -1034,6 +1037,8 @@ pub struct ArrangementView {
     outer: Rect,
     input_channels: u16,
     audio_headers: Vec<AudioHeader>,
+    /// The audio tracks whose tuner shows (the app tells: [`Self::set_tuner_tracks`]).
+    tuner_tracks: BTreeSet<DeviceKey>,
     /// The console strips an audio track can record, with their menu labels.
     rec_sources: Vec<(RecSource, String)>,
     drop_hover: Option<DropHover>,
@@ -1161,6 +1166,7 @@ impl ArrangementView {
             outer: Rect::new(0.0, 0.0, 800.0, 300.0),
             input_channels: 0,
             audio_headers: Vec::new(),
+            tuner_tracks: BTreeSet::new(),
             rec_sources: Vec::new(),
             drop_hover: None,
             clip_hover: None,
@@ -2632,6 +2638,7 @@ impl ArrangementView {
                 TrackButton::AddLane
                 | TrackButton::Input
                 | TrackButton::Monitor
+                | TrackButton::Tuner
                 | TrackButton::Keys
                 | TrackButton::Controllers => Rect::ZERO,
             };
@@ -2644,6 +2651,7 @@ impl ArrangementView {
             TrackButton::AddLane => Rect::new(x + 108.0, y + 33.0, x + 162.0, y + 49.0),
             TrackButton::Input => Rect::new(x + 104.0, y + 33.0, x + 164.0, y + 49.0),
             TrackButton::Monitor => Rect::new(x + 168.0, y + 33.0, x + 200.0, y + 49.0),
+            TrackButton::Tuner => Rect::new(x + 168.0, y + 8.0, x + 200.0, y + 24.0),
             TrackButton::Keys => Rect::new(x + 172.0, y + 8.0, x + 187.0, y + 24.0),
             TrackButton::Controllers => Rect::new(x + 144.0, y + 8.0, x + 168.0, y + 24.0),
         }
@@ -2672,7 +2680,10 @@ impl ArrangementView {
                 })
             }
             TrackButton::Input => Rect::new(r.x0 + indent, r.y0, r.x1, r.y1),
-            TrackButton::Monitor | TrackButton::Keys | TrackButton::Controllers => r,
+            TrackButton::Monitor
+            | TrackButton::Tuner
+            | TrackButton::Keys
+            | TrackButton::Controllers => r,
         }
     }
 
@@ -3581,7 +3592,15 @@ impl ArrangementView {
                 id,
                 part,
             } => self.clip_down(track, lane, id, part, pos, button, modifiers, clicks, out),
-            Hit::Header(track) => self.header_down(track, button, modifiers, pos, out),
+            Hit::Header(track) => {
+                self.header_down(track, button, modifiers, pos, out);
+                // A double-click on the header itself (not on its name or a button) shows the
+                // track's device in the rack.
+                if primary && clicks >= 2 && !modifiers.shift && !modifiers.command() {
+                    let device = self.song.tracks[track].device.clone();
+                    out.push(UiAction::RevealInRack(device));
+                }
+            }
             Hit::Lane { track, lane } if button == PointerButton::Secondary => {
                 self.pick_note_lane(track, lane);
                 out.push(UiAction::ContextMenu {
@@ -3775,6 +3794,20 @@ impl ArrangementView {
     }
 
     /// The cached header state of an audio track.
+    /// Tells which audio tracks have their tuner showing (the lamp of the header's TUNE button).
+    pub fn set_tuner_tracks<'a>(&mut self, shown: impl IntoIterator<Item = &'a DeviceKey>) {
+        let shown: BTreeSet<DeviceKey> = shown.into_iter().cloned().collect();
+        if shown != self.tuner_tracks {
+            self.tuner_tracks = shown;
+            self.repaint = true;
+        }
+    }
+
+    /// Whether the TUNE lamp of `device`'s header is lit.
+    pub fn tuner_lamp(&self, device: &DeviceKey) -> bool {
+        self.tuner_tracks.contains(device)
+    }
+
     fn audio_header(&self, device: &DeviceKey) -> Option<&AudioHeader> {
         self.audio_headers.iter().find(|h| &h.device == device)
     }
@@ -3978,6 +4011,18 @@ impl ArrangementView {
                     let next = (self.keys_track.as_ref() != Some(&device)).then_some(device);
                     out.push(UiAction::SetMasterKeyboard(next));
                 }
+            }
+            TrackButton::Tuner => {
+                let device = t.device.clone();
+                let on = !self.tuner_tracks.contains(&device);
+                // The lamp follows at once; the app confirms it with the next [`Self::set_tuner_tracks`].
+                if on {
+                    self.tuner_tracks.insert(device.clone());
+                } else {
+                    self.tuner_tracks.remove(&device);
+                }
+                self.repaint = true;
+                out.push(UiAction::SetTuner { device, on });
             }
             TrackButton::Monitor => {
                 let device = t.device.clone();
@@ -8142,6 +8187,27 @@ impl ArrangementView {
                 t.highlight,
                 Align::Center,
             );
+            let tr_on = self.tuner_tracks.contains(&tr.device);
+            if button_shown(hr, TrackButton::Tuner) {
+                let ur = self.button_rect(hr, TrackButton::Tuner);
+                sp::button(
+                    c,
+                    st,
+                    ur,
+                    "",
+                    tr_on.then_some(t.highlight),
+                    hovered(TrackButton::Tuner),
+                );
+                sp::label(
+                    c,
+                    "TUNE",
+                    ur.center().x,
+                    ur.center().y + 3.0,
+                    7.5,
+                    if tr_on { t.text } else { t.text_muted },
+                    Align::Center,
+                );
+            }
             let mode = header.map_or(MONITOR_AUTO, |h| h.monitor);
             let (text, lit) = match mode {
                 0 => ("OFF", None),

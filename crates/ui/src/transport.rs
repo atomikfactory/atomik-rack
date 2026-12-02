@@ -199,6 +199,8 @@ pub struct TransportBar {
     bounds: Rect,
     scale: f64,
     state: TransportState,
+    /// The background jobs that run (the jobs lamp lights and lists them).
+    jobs: Vec<String>,
     tempo: Vec<TempoEvent>,
     meter: Vec<MeterEvent>,
     /// The song key and its changes (the chords are left out): the Key field shows the key at the
@@ -244,6 +246,7 @@ impl TransportBar {
             bounds: Rect::new(0.0, 0.0, 800.0, TRANSPORT_HEIGHT),
             scale: 1.0,
             state: TransportState::default(),
+            jobs: Vec::new(),
             tempo: vec![TempoEvent::step(0, 120.0)],
             meter: vec![MeterEvent {
                 bar: 1,
@@ -295,6 +298,36 @@ impl TransportBar {
             self.state = state;
             self.repaint = true;
         }
+    }
+
+    /// Tells which background jobs run (names, already in the reader's language); the jobs lamp
+    /// is lit while there are any, and its tooltip lists them.
+    pub fn set_jobs(&mut self, jobs: &[&str]) {
+        if self
+            .jobs
+            .iter()
+            .map(String::as_str)
+            .ne(jobs.iter().copied())
+        {
+            self.jobs = jobs.iter().map(|j| (*j).to_owned()).collect();
+            self.repaint = true;
+        }
+    }
+
+    /// The names of the background jobs that run.
+    pub fn jobs(&self) -> &[String] {
+        &self.jobs
+    }
+
+    /// The jobs lamp: in the top right corner of the tempo readout.
+    pub fn jobs_rect(&self) -> Rect {
+        let r = self.lcd_rects()[2];
+        Rect::new(r.x1 - 14.0, r.y0 + 3.0, r.x1 - 4.0, r.y0 + 13.0)
+    }
+
+    /// Centre of the jobs lamp.
+    pub fn jobs_center(&self) -> Point {
+        self.jobs_rect().center()
     }
 
     /// The shown transport state.
@@ -758,6 +791,9 @@ impl TransportBar {
                     }));
                 } else if self.override_rect().is_some_and(|r| r.contains(*pos)) {
                     out.push(UiAction::Transport(TransportAction::ClearOverride));
+                } else if self.jobs_rect().contains(*pos) {
+                    // The lamp only reports: there is no list of jobs to open, and a press on it
+                    // must not start the tempo entry.
                 } else if let Some(part) = self.cluster_hit(*pos) {
                     self.cluster_press(part, *pos, *clicks, &mut out);
                 } else if *clicks >= 2
@@ -846,6 +882,20 @@ impl TransportBar {
                 )
                 .id("transport.override"),
             );
+        }
+        if self.jobs_rect().contains(pos) {
+            let names = self
+                .jobs
+                .iter()
+                .map(|j| crate::i18n::t(j))
+                .collect::<Vec<_>>()
+                .join(", ");
+            let text = if self.jobs.is_empty() {
+                crate::i18n::t("Nothing runs in the background").to_owned()
+            } else {
+                crate::i18n::tf("Running in the background: {names}", &[("names", &names)])
+            };
+            return Some(Help::new(self.jobs_rect(), text).id("transport.jobs"));
         }
         let [_, _, tempo, meter] = self.lcd_rects();
         if tempo.contains(pos) {
@@ -1049,6 +1099,15 @@ impl TransportBar {
             6.5,
             t.text_muted,
             Align::Start,
+        );
+        // The jobs lamp: lit while anything runs in the background.
+        c.fill_with(
+            Circle::new(self.jobs_rect().center(), 3.5),
+            if self.jobs.is_empty() {
+                t.led_off
+            } else {
+                t.highlight
+            },
         );
         if let Some(field) = editing {
             field.paint_lcd(c, tempo_r, TEMPO_SIZE, t);

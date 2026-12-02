@@ -300,7 +300,7 @@ impl ArrangementView {
             Rect::new(
                 x + 116.0,
                 hr.y0 + 8.0,
-                x + TRACK_LIST_WIDTH - 20.0,
+                x + TRACK_LIST_WIDTH - 44.0,
                 hr.y0 + 26.0,
             )
         })

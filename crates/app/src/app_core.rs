@@ -1337,6 +1337,10 @@ impl<S: EngineSink> AppCore<S> {
             UiAction::EditInsert(key) => {
                 self.view
                     .reveal_insert(self.document.doc(), &self.registry, &key);
+            UiAction::RevealInRack(key) => {
+                self.view.set_selected(Some(key.clone()));
+                self.view.reveal_key(&key);
+            }
             }
             UiAction::AddEmptyChannel => {
                 self.add_mix_channel();
@@ -4419,6 +4423,7 @@ impl<S: EngineSink> AppCore<S> {
             pre_count: self.pre_count_bars,
             count_in: self.sink.transport_state().pre_roll_beat,
             auto_lanes: self.autorec.auto_create,
+        self.transport_bar.set_jobs(&self.background_jobs());
             overrides: self.autorec.overridden.len().min(usize::from(u8::MAX)) as u8,
             quantize: self.quantize.grid(),
             following: self.sink.sync_status().following,
@@ -4620,6 +4625,9 @@ mod track_panel_core;
 
 #[path = "app_core_history.rs"]
 mod history_core;
+#[path = "app_core_jobs.rs"]
+mod jobs;
+
 
 #[path = "app_core_launcher.rs"]
 mod launcher_core;
@@ -5348,3 +5356,7 @@ mod zone_tests;
 #[cfg(test)]
 #[path = "app_core_param_select_tests.rs"]
 mod param_select_tests;
+#[cfg(test)]
+#[path = "app_core_jobs_tests.rs"]
+mod jobs_tests;
+
