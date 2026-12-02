@@ -9,6 +9,14 @@ may break APIs and the patch and project formats.
 ## [Unreleased]
 
 ### Added
+- **Wavetable morph between two tables.** Each oscillator of the Wavetable Synth has a second table and a Morph from
+  0 to 1, which the mod envelope and the LFO can sweep; the frame Position still moves through both. At 0 (the
+  default) the synth sounds as it did.
+- **Wavetable tables of 32 and 64 frames.** A table you drop or draw can have 16, 32 or 64 frames (the new Table frames
+  choice), so a long sample keeps its detail. The table editor takes as many key frames as the table has frames and its
+  list scrolls. Tables of 16 frames are as before.
+- **Wavetable editor brushes.** A Brush button in the table editor steps through the pencil, a smoothing brush, a
+  harmonic brush that draws a rounded curve and a noise brush that roughens the frame near the stroke.
 - **Six-Op FM.** A new instrument: six operators with twelve routings, a feedback path, a ratio or a fixed frequency
   per operator, velocity sensitivity, key level scaling and key rate scaling, and a four-stage envelope per operator
   (four levels and four times, so a note can swell, dip and rise again). Up to 16 voices with stealing, mono and legato

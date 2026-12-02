@@ -699,11 +699,12 @@ every host block size.
 ## Wavetable Synth: `atomik.wavetable-synth` (Instrument)
 
 A wavetable synthesizer with up to 16 voices. Each voice has two wavetable oscillators (each reads
-one of twelve factory tables, or a table imported from a sample, at a frame position you can morph),
-a sub sine and noise, up to seven unison copies of each oscillator spread across the stereo field
-(oscillator 2 can have its own unison settings), a stereo pair of 12 dB/oct state-variable
+one of twelve factory tables, or a table imported from a sample, at a frame position you can morph, and
+each can morph between two tables), a sub sine and noise, up to seven unison copies of each oscillator spread
+across the stereo field (oscillator 2 can have its own unison settings), a stereo pair of 12 dB/oct state-variable
 filters, an amp envelope and a mod envelope. One global LFO and the mod envelope can move both frame
-positions, the cutoff and the pitch. Source:
+positions, both morphs, the cutoff and the pitch. An imported or drawn table can have 16, 32 or 64
+frames. Source:
 [crates/devices/src/wavetable_synth.rs](../crates/devices/src/wavetable_synth.rs); the tables are in
 [crates/dsp/src/wavetable.rs](../crates/dsp/src/wavetable.rs).
 
@@ -737,6 +738,18 @@ The table choice opens a pick list on a click (a right-click steps back). A chan
 not click: every sounding voice keeps reading the old table and fades it out over 12 ms while the
 new one fades in, at the same phase.
 
+### Morph between two tables
+
+Each oscillator has a second table (`oscN.table_b`, any of the 13 choices) and a `oscN.morph` from 0 (table A
+alone) to 1 (table B alone). The oscillator reads both tables at the same frame position and phase and blends the
+two readings linearly by the morph, so the frame position and the morph are two independent sweeps: the position
+moves through the frames of both tables, the morph moves from one table to the other. The morph of a voice is
+`oscN.morph` + `env.mod.to_morphN` × mod envelope + `lfo.to_morphN` × LFO, clamped to 0..1, evaluated every 16
+samples and ramped between (as the position is). A change of table B crossfades over 12 ms like a change of
+table A. At a morph of 0 the second table is not read at all and the output is bit for bit what it was before
+the morph existed (the default, so old patches sound the same); with a morph above 0 the oscillator costs about
+twice as much.
+
 ### Imported table
 
 Drop a WAV (or any sample file the sampler reads) on the panel, or choose it in the file browser,
@@ -746,31 +759,44 @@ device through its sample map like the convolver's impulse; it is saved with the
 its trim (`start` and `end` of the zone, as set in the sample editor) picks the part that is used.
 The channels are averaged. The part is cut into frames of 2048 samples (a remainder shorter than a
 frame is dropped): a sample of one frame or less is one cycle of any length, stretched to the frame
-length; a sample of more than 16 frames contributes 16 evenly spaced frames (the table always has
-16, so `position` morphs through them); one with fewer repeats the nearest frame. Each frame is
+length; a sample of more frames than the table has contributes that many evenly spaced frames, and one
+with fewer repeats the nearest frame. The table has 16 frames unless `table.frames` says 32 or 64 (a choice
+of the device; the factory tables always have 16), so `position` morphs through them. Each frame is
 analysed, scaled to a peak of 1 and stored once per octave of bandwidth like the factory tables, so
 an imported table does not alias either. The table is built where the sample map is built (off
 the audio thread, a few hundred small FFTs), live and in a bounce alike. While the device has no
 sample, the imported table is silent and its display asks for one. A new sample replaces the table
-at once, without a fade. Not done: the frames of a long sample beyond 16.
+at once, without a fade. A change of `table.frames` builds the table again from the same sample. A table of
+64 frames holds about 2.6 MB, held by the sample map.
 
 ### Table editor
 
 A click on a table display of the panel opens the editor (a panel over the window; Escape closes it).
-It edits the device's one table as up to 16 **key frames**. Every finished gesture stores the table
+It edits the device's one table as up to 16, 32 or 64 **key frames** (as many as the table has frames: the
+`table.frames` choice). The list shows sixteen rows and scrolls with the wheel and with the selection. Every
+finished gesture stores the table
 as the device's sample in one undo step, so an edit saves with the project, reloads, undoes and
 redoes like a dropped sample; while the panel is open it follows undo and redo.
 
-- **Stored form.** The key frames are baked into the 16 frames of 2048 samples that the synth cuts a
-  sample into: key frame `i` of `n` sits at frame `round(i * 15 / (n - 1))` and the frames between two
+- **Stored form.** The key frames are baked into the 16 (or 32, or 64) frames of 2048 samples that the synth cuts
+  a sample into: key frame `i` of `n` sits at frame `round(i * (frames - 1) / (n - 1))` and the frames between two
   keys are their linear blend (the blend the synth plays between stored frames), so a table of four
-  key frames morphs over the whole position range. The result is one mono asset of 32768 samples,
-  named `Table frames N aligned` (or `plain`) so that reopening the editor shows the `N` key frames
-  again and not their 16 blends. Each frame still plays at full level, as for every imported table.
+  key frames morphs over the whole position range. The result is one mono asset of 32768 samples (for 16
+  frames), named `Table frames N aligned` (or `plain`) so that reopening the editor shows the `N` key frames
+  again and not their blends. Each frame still plays at full level, as for every imported table.
   A device with no sample starts the editor from four frames of the table oscillator 1 shows; the
   first edit stores them.
 - **Draw.** A press and a drag in the box set the samples under the pointer along straight lines;
-  Escape during a stroke puts the frame back.
+  Escape during a stroke puts the frame back. The BRUSH button steps through four brushes. **Pencil** is the
+  line above. **Smooth** moves the samples near the stroke towards the mean of their neighbours (13 samples), more
+  where the stroke passes, falling away to nothing 64 samples from it: dragging back and forth over a place
+  smooths it further. **Harmonic** draws the stroke as the pencil would, keeps the first 12 harmonics of that
+  drawing and puts them in near the stroke, so the stroke comes out as a clean, rounded curve and the rest of the
+  frame stays as it was. **Noise** adds noise near the stroke, as loud as the stroke is far from the middle line
+  (a stroke on the line adds nothing, one at the top or bottom adds the most) and fading with the distance; each
+  step of a stroke draws different noise, and the same sequence of strokes always draws the same.
+  Smooth, harmonic and noise act on the 64 samples either side of the stroke, round the cycle (the end meets
+  the start); nothing farther moves.
 - **Harmonics.** One bar per harmonic 1 to 64 sets its level (0 to 1.5) and a dot under it its phase
   (in cycles of that harmonic). A drag across several bars sets each. Only the harmonic you touch
   changes; the others, also those above 64, stay as they were. A frame can be rebuilt from harmonics
@@ -877,9 +903,20 @@ patches use a drawn table: Drawn Bell Morph, Aligned Saw Pad and Table Sub Morph
 | `osc2.unison_spread` | 0 to 1 (the widest copy, each way) | 0.5 | percent | Linear | no |
 | `osc.phase` | 0–1: reset, free | 0 (reset) | choice | Linear | yes |
 | `osc.phase_start` | 0 to 360 (degrees; used when the phase is `reset`) | 0 | none | Linear | no |
+| `osc1.table_b` | 0–12: the table names above | 0 (`saw>square`) | choice | Linear | yes |
+| `osc1.morph` | 0 to 1 (table A to table B) | 0 | percent | Linear | no |
+| `osc2.table_b` | 0–12 | 1 (`pulse width`) | choice | Linear | yes |
+| `osc2.morph` | 0 to 1 | 0 | percent | Linear | no |
+| `env.mod.to_morph1` | −1 to 1 | 0 | none | Linear | no |
+| `env.mod.to_morph2` | −1 to 1 | 0 | none | Linear | no |
+| `lfo.to_morph1` | −1 to 1 | 0 | none | Linear | no |
+| `lfo.to_morph2` | −1 to 1 | 0 | none | Linear | no |
+| `table.frames` | 0–2: 16, 32, 64 (frames of an imported or drawn table) | 0 (16) | choice | Linear | yes |
 
-The first four of these params were added after the first release; a project that does not have them plays as
-before (the unison mode is `shared`, so both oscillators use `unison.*`). The last two choose the start
+The params from `unison.mode` to `osc.phase_start` and the nine after them were added after the first release,
+appended so that the ids of the older params stay put; a project that does not have them plays as before (the
+unison mode is `shared`, so both oscillators use `unison.*`; every morph is 0, so table B is never read; the
+imported table has 16 frames). `osc.phase` and `osc.phase_start` choose the start
 phase: reset at 0 degrees is what the synth always did. With reset, copy 0 of each oscillator and the sub
 start at `osc.phase_start` and the other copies at their seeded random offsets from it; with free, every copy
 starts at a seeded random angle. Clean Up Bass (see the Poly Synth) works on it too.
@@ -896,6 +933,8 @@ starts at a seeded random angle. Clean Up Bass (see the Poly Synth) works on it 
 - **Frame position** of oscillator *n* = `oscN.position` + `env.mod.to_posN` × mod envelope +
   `lfo.to_posN` × LFO + `cv.position_amount` × `position_cv_in`, clamped to 0..1. It is evaluated
   every 16 samples per voice and ramps linearly in between.
+- **Morph** of oscillator *n* = `oscN.morph` + `env.mod.to_morphN` × mod envelope + `lfo.to_morphN` × LFO,
+  clamped to 0..1 (see "Morph between two tables"); evaluated every 16 samples and ramped in between.
 - **Pitch** (semitones) = key + the oscillator's octave, semitone and cents + `env.mod.to_pitch` ×
   mod envelope + LFO × (`lfo.to_pitch` + mod wheel) + bend + `pitch_cv_trim` × 24 × `pitch_cv_in`.
 - **Filter.** Cutoff = `filter.cutoff` × 2^(`env_amount`·6·mod envelope + `key_track`·(key −
@@ -1275,9 +1314,9 @@ Global params (ids 0 to 2), then the six operators (`op1.*` to `op6.*`, sixteen 
   scale: positive on the keys above, negative on the keys below.
 - **Modulation index.** `index` scales every modulator; the mod wheel (`wheel.to_index`), the LFO (`lfo.to_index`),
   the index CV (`cv.index_amount`) and a note's slide add to it; the total is held to 0..=3. Every control step (16
-  samples) each modulator's depth is brought in as far as keeps its highest partial under 0.4 of the sample rate, so a
-  bright patch plays duller on a high key instead of aliasing (continuous in the pitch). The feedback is limited the same
-  way. Operator frequencies are held under 0.45 of the sample rate.
+  samples) each modulator's depth is brought in as far as keeps its highest partial under 0.4 of the sample rate,
+  so a bright patch plays duller on a high key instead of aliasing (continuous in the pitch). The feedback is
+  limited the same way. Operator frequencies are held under 0.45 of the sample rate.
 - **Voices.** `poly` plays up to `voices` notes; a note that finds none free steals the oldest, which fades over 2 ms
   before the new note starts. A key struck again retriggers its voice. `mono` plays one voice, every key retriggers the
   envelopes and releasing a key returns to the one still held; `legato` does the same but a key played while another is

@@ -118,6 +118,68 @@ fn a_commit_stores_the_table_as_the_one_sample_in_one_undo_step() {
     assert_ne!(zones(&c)[0].asset, z[0].asset);
 }
 
+/// Sets the `table.frames` choice of the device (0 is 16 frames, 1 is 32, 2 is 64).
+fn set_frames(c: &mut AppCore<RecordingSink>, choice: f32) {
+    c.apply_command(Command::SetParam {
+        key: key("wt"),
+        param: "table.frames".to_owned(),
+        value: choice,
+        merge: None,
+    })
+    .unwrap();
+}
+
+#[test]
+fn a_table_of_sixty_four_frames_stores_forty_key_frames_and_reads_them_back() {
+    let mut c = core();
+    // Sixteen frames take no more than sixteen key frames.
+    let many: Vec<Frame> = (0..40).map(|n| keys()[n % 4].clone()).collect();
+    assert!(c.commit_wavetable(&key("wt"), &many, true).is_err());
+    assert!(zones(&c).is_empty(), "nothing was stored");
+    set_frames(&mut c, 2.0);
+    c.commit_wavetable(&key("wt"), &many, true).unwrap();
+    let z = zones(&c);
+    let meta = &c.doc().assets[&z[0].asset];
+    assert_eq!(meta.original_name, "Table frames 40 aligned");
+    assert_eq!(meta.frames, (64 * FRAME_LEN) as u64);
+    let data = c.wavetable_data(&key("wt")).unwrap();
+    assert_eq!(data.frames, 64);
+    assert_eq!(data.keys.len(), 40);
+    assert!(!data.imported);
+    // The first and the last key frames are the table ends.
+    let ends = [&data.keys[0], &data.keys[39]];
+    for (got, put) in ends.iter().zip([&many[0], &many[39]]) {
+        let shift = atomik_dsp::wavetable::edit::align_fundamental(put);
+        assert!(got.iter().zip(&shift).all(|(a, b)| close(*a, *b, 1.0e-5)));
+    }
+}
+
+#[test]
+fn a_new_frame_count_sends_the_engine_the_map_again_and_the_table_has_that_many_frames() {
+    let mut c = core();
+    c.commit_wavetable(&key("wt"), &keys(), true).unwrap();
+    c.sink_mut().take();
+    set_frames(&mut c, 2.0);
+    let map = c
+        .sink_mut()
+        .take()
+        .into_iter()
+        .rev()
+        .find_map(|call| match call {
+            SinkCall::Samples { map: Some(m), .. } => Some(m),
+            _ => None,
+        })
+        .expect("the map was sent again");
+    let table = map.buffers().last().expect("the table buffer");
+    assert_eq!(
+        table.frames as usize,
+        atomik_dsp::wavetable::pyramid_len(64),
+        "the table has sixty-four frames"
+    );
+    // The key frames of the same stored sample read back at the new count.
+    assert_eq!(c.wavetable_data(&key("wt")).unwrap().frames, 64);
+}
+
 #[test]
 fn the_table_reads_back_as_its_key_frames_and_follows_undo() {
     let mut c = core();
@@ -231,7 +293,7 @@ fn the_engine_gets_a_sample_map_the_synth_turns_into_the_drawn_table() {
             _ => None,
         })
         .expect("a sample map reached the engine");
-    let attached = atomik_devices::wavetable_synth::attach_table(map);
+    let attached = atomik_devices::wavetable_synth::attach_table(map, 16);
     let table = attached
         .buffers()
         .last()

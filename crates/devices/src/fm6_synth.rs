@@ -930,12 +930,20 @@ impl Env {
             Stage::Release => (lv[3], inc[3], Stage::Done),
         };
         let step = rate * mult;
-        if self.l < target {
-            self.l = (self.l + step).min(target);
+        let reached = if self.l < target {
+            let next = self.l + step;
+            let done = next >= target;
+            self.l = if done { target } else { next };
+            done
         } else if self.l > target {
-            self.l = (self.l - step).max(target);
-        }
-        if self.l == target {
+            let next = self.l - step;
+            let done = next <= target;
+            self.l = if done { target } else { next };
+            done
+        } else {
+            true
+        };
+        if reached {
             self.stage = after;
         }
         self.l * self.l

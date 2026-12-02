@@ -21,6 +21,15 @@
 //!   a new drop replaces it; without one the imported table is silent. A change of table does
 //!   not click: each voice reads the old and the new table for [`TABLE_FADE_MS`] and crossfades
 //!   between them.
+//! * **Morph.** Each oscillator has a second table (`oscN.table_b`) and a `oscN.morph` from 0 (table
+//!   A alone) to 1 (table B alone, also moved by the mod envelope and the LFO): both tables are read at
+//!   the same frame position and phase and blended linearly. At 0 the second table is not read and the
+//!   output is bit for bit what it was before the morph existed. A change of table B crossfades like one
+//!   of table A.
+//! * **Table frames.** The factory tables have 16 frames; the imported table (a sample, or a table the
+//!   editor drew) has the number of frames `table.frames` says (16, 32 or 64): the map is made with
+//!   [`attach_table`] and [`frame_count`], and a stored table is read by its length
+//!   ([`atomik_dsp::wavetable::frames_of`]).
 //! * **Position display.** The device publishes the modulated frame position of its newest
 //!   sounding voice, one value per oscillator (`-1` when nothing sounds), for the panel
 //!   ([`Device::meter_values`]).
@@ -64,8 +73,8 @@ use atomik_device_sdk::{
     SampleBuffer, SampleMap, SampleMapRef, SocketDescriptor, SocketId, SocketKind,
 };
 use atomik_dsp::wavetable::{
-    IMPORTED_TABLE, PYRAMID_LEN, TABLE_CHOICES, WavetableBank, build_pyramid, factory_bank,
-    level_for, read_pyramid,
+    FRAME_COUNTS, IMPORTED_TABLE, TABLE_CHOICES, WavetableBank, build_pyramid_frames, factory_bank,
+    frames_of, level_for, read_pyramid,
 };
 use atomik_dsp::{
     Adsr, AdsrStage, FilterMode, Lfo, LfoShape, Rng, Smoother, Svf, balance_gains, note_to_hz,
@@ -171,7 +180,19 @@ const P_OSC2_UNISON_DETUNE: u32 = 51;
 const P_OSC2_UNISON_SPREAD: u32 = 52;
 const P_OSC_PHASE: u32 = 53;
 const P_OSC_PHASE_START: u32 = 54;
-const PARAM_COUNT: usize = 55;
+// Added after the first release, appended so the ids of the older params stay put.
+const P_OSC1_TABLE_B: u32 = 55;
+const P_OSC1_MORPH: u32 = 56;
+const P_OSC2_TABLE_B: u32 = 57;
+const P_OSC2_MORPH: u32 = 58;
+const P_ENV_MORPH1: u32 = 59;
+const P_ENV_MORPH2: u32 = 60;
+const P_LFO_MORPH1: u32 = 61;
+const P_LFO_MORPH2: u32 = 62;
+const P_TABLE_FRAMES: u32 = 63;
+const PARAM_COUNT: usize = 64;
+/// The table frame counts as the `table.frames` choice shows them.
+const FRAME_CHOICES: Unit = Unit::Choice(&["16", "32", "64"]);
 
 use Taper::{Decibel as Db, Exponential as Exp, Linear as Lin};
 
@@ -671,6 +692,87 @@ static PARAMS: [ParamDescriptor; PARAM_COUNT] = [
         Unit::None,
         false,
     ),
+    param(
+        P_OSC1_TABLE_B,
+        "osc1.table_b",
+        "Osc 1 table B",
+        (0.0, LAST_TABLE, 0.0),
+        Lin,
+        TABLES,
+        true,
+    ),
+    param(
+        P_OSC1_MORPH,
+        "osc1.morph",
+        "Osc 1 morph",
+        (0.0, 1.0, 0.0),
+        Lin,
+        Unit::Percent,
+        false,
+    ),
+    param(
+        P_OSC2_TABLE_B,
+        "osc2.table_b",
+        "Osc 2 table B",
+        (0.0, LAST_TABLE, 1.0),
+        Lin,
+        TABLES,
+        true,
+    ),
+    param(
+        P_OSC2_MORPH,
+        "osc2.morph",
+        "Osc 2 morph",
+        (0.0, 1.0, 0.0),
+        Lin,
+        Unit::Percent,
+        false,
+    ),
+    param(
+        P_ENV_MORPH1,
+        "env.mod.to_morph1",
+        "Mod env to osc 1 morph",
+        (-1.0, 1.0, 0.0),
+        Lin,
+        Unit::None,
+        false,
+    ),
+    param(
+        P_ENV_MORPH2,
+        "env.mod.to_morph2",
+        "Mod env to osc 2 morph",
+        (-1.0, 1.0, 0.0),
+        Lin,
+        Unit::None,
+        false,
+    ),
+    param(
+        P_LFO_MORPH1,
+        "lfo.to_morph1",
+        "LFO to osc 1 morph",
+        (-1.0, 1.0, 0.0),
+        Lin,
+        Unit::None,
+        false,
+    ),
+    param(
+        P_LFO_MORPH2,
+        "lfo.to_morph2",
+        "LFO to osc 2 morph",
+        (-1.0, 1.0, 0.0),
+        Lin,
+        Unit::None,
+        false,
+    ),
+    param(
+        P_TABLE_FRAMES,
+        "table.frames",
+        "Table frames",
+        (0.0, (FRAME_COUNTS.len() - 1) as f32, 0.0),
+        Lin,
+        FRAME_CHOICES,
+        true,
+    ),
 ];
 
 const NOTES_IN: SocketId = SocketId(0);
@@ -819,6 +921,11 @@ struct Shared {
     sample_rate: f32,
     bank: &'static WavetableBank,
     tables: [usize; 2],
+    /// The second table of each oscillator, and how far the oscillator morphs towards it.
+    tables_b: [usize; 2],
+    base_morph: [f32; 2],
+    env_to_morph: [f32; 2],
+    lfo_to_morph: [f32; 2],
     base_position: [f32; 2],
     pitch_offset: [f32; 2],
     levels: [f32; 2],
@@ -916,13 +1023,20 @@ fn table_data<'a>(bank: &'a WavetableBank, index: usize, user: Option<&'a [f32]>
     }
 }
 
+/// The number of frames the imported table has for a `table.frames` choice (16 for a choice out
+/// of range).
+pub fn frame_count(choice: f32) -> usize {
+    FRAME_COUNTS[(choice.max(0.0).round() as usize).min(FRAME_COUNTS.len() - 1)]
+}
+
 /// The imported table of a sample map made by [`attach_table`], if it holds one: the buffer
 /// after the zones' own, as a table of stored frames.
 fn imported_of(map: &SampleMap) -> Option<&[f32]> {
     let last = map.buffers().len().checked_sub(1)?;
     let buffer = &map.buffers()[last];
     let own = map.zones().iter().any(|z| z.buffer as usize == last);
-    if own || buffer.channels != 1 || buffer.frames != PYRAMID_LEN as u64 {
+    let whole = usize::try_from(buffer.frames).is_ok_and(|n| frames_of(n).is_some());
+    if own || buffer.channels != 1 || !whole {
         return None;
     }
     buffer.data.first().map(Vec::as_slice)
@@ -931,9 +1045,10 @@ fn imported_of(map: &SampleMap) -> Option<&[f32]> {
 /// The sample map of an imported table: `map` with one more buffer, the table made from the
 /// first zone (its `start..end` frames, the channels averaged) by
 /// [`atomik_dsp::wavetable::build_pyramid`]. The synth plays that buffer as the `imported`
-/// table. `map` itself comes back when it has no zone or the zone holds fewer than two
-/// samples. Builds a few hundred FFTs: call it off the audio thread, where the map is made.
-pub fn attach_table(map: SampleMapRef) -> SampleMapRef {
+/// table, with `frames` frames (see [`frame_count`]). `map` itself comes back when it has no
+/// zone or the zone holds fewer than two samples. Builds a few hundred FFTs: call it off the
+/// audio thread, where the map is made.
+pub fn attach_table(map: SampleMapRef, frames: usize) -> SampleMapRef {
     let Some(zone) = map.zones().first() else {
         return map;
     };
@@ -946,7 +1061,7 @@ pub fn attach_table(map: SampleMapRef) -> SampleMapRef {
     let mono: Vec<f32> = (start..end)
         .map(|i| buffer.data.iter().map(|c| c[i]).sum::<f32>() / channels)
         .collect();
-    let Some(pyramid) = build_pyramid(&mono) else {
+    let Some(pyramid) = build_pyramid_frames(&mono, frames) else {
         return map;
     };
     let Ok(table) = SampleBuffer::new(vec![pyramid].into()) else {
@@ -992,6 +1107,13 @@ struct Voice {
     table: [usize; 2],
     old_table: [usize; 2],
     fade: [f32; 2],
+    /// The same for the second table of each oscillator, and the morph towards it.
+    table_b: [usize; 2],
+    old_table_b: [usize; 2],
+    fade_b: [f32; 2],
+    morph: [f32; 2],
+    morph_target: [f32; 2],
+    morph_step: [f32; 2],
     position: [f32; 2],
     position_target: [f32; 2],
     position_step: [f32; 2],
@@ -1030,6 +1152,12 @@ impl Voice {
             table: [0; 2],
             old_table: [0; 2],
             fade: [0.0; 2],
+            table_b: [0, 1],
+            old_table_b: [0; 2],
+            fade_b: [0.0; 2],
+            morph: [0.0; 2],
+            morph_target: [0.0; 2],
+            morph_step: [0.0; 2],
             position: [0.0; 2],
             position_target: [0.0; 2],
             position_step: [0.0; 2],
@@ -1087,6 +1215,8 @@ impl Voice {
         self.pending = None;
         self.table = p.tables;
         self.fade = [0.0; 2];
+        self.table_b = p.tables_b;
+        self.fade_b = [0.0; 2];
         for osc in &mut self.phase {
             for (u, ph) in osc.iter_mut().enumerate() {
                 *ph = if p.phase_free {
@@ -1144,6 +1274,11 @@ impl Voice {
                 self.table[o] = p.tables[o];
                 self.fade[o] = 1.0;
             }
+            if self.table_b[o] != p.tables_b[o] {
+                self.old_table_b[o] = self.table_b[o];
+                self.table_b[o] = p.tables_b[o];
+                self.fade_b[o] = 1.0;
+            }
             let hz = note_to_hz(key + p.pitch_offset[o] + pitch, p.tune_cents).min(max_hz);
             self.mip[o] = level_for(hz * p.unison[o].top, p.sample_rate);
             for u in 0..p.unison[o].count {
@@ -1164,6 +1299,15 @@ impl Voice {
             };
             self.position_target[o] = target;
             self.position_step[o] = (target - self.position[o]) / CONTROL_INTERVAL as f32;
+            let morph = (p.base_morph[o] + env * p.env_to_morph[o] + c.lfo * p.lfo_to_morph[o])
+                .clamp(0.0, 1.0);
+            self.morph[o] = if self.snap {
+                morph
+            } else {
+                self.morph_target[o]
+            };
+            self.morph_target[o] = morph;
+            self.morph_step[o] = (morph - self.morph[o]) / CONTROL_INTERVAL as f32;
         }
         self.sub_step =
             f64::from(note_to_hz(key + pitch - 12.0, p.tune_cents).min(max_hz) / p.sample_rate);
@@ -1206,13 +1350,17 @@ impl Voice {
 
     /// One sample of the two oscillators and their unison copies, as a stereo pair.
     #[inline]
-    fn oscillators(&mut self, tables: &[[&[f32]; 2]; 2], p: &Shared) -> (f32, f32) {
+    fn oscillators(&mut self, tables: &[[&[f32]; 4]; 2], p: &Shared) -> (f32, f32) {
         let (mut left, mut right) = (0.0f32, 0.0f32);
-        for (o, [table, old]) in tables.iter().enumerate() {
+        for (o, [table, old, table_b, old_b]) in tables.iter().enumerate() {
             let position = self.position[o];
             self.position[o] += self.position_step[o];
             let fade = self.fade[o];
             self.fade[o] = (fade - p.fade_step).max(0.0);
+            let fade_b = self.fade_b[o];
+            self.fade_b[o] = (fade_b - p.fade_step).max(0.0);
+            let morph = self.morph[o];
+            self.morph[o] += self.morph_step[o];
             let level = p.levels[o];
             if level <= 0.0 {
                 continue;
@@ -1224,6 +1372,16 @@ impl Voice {
                 if fade > 0.0 {
                     let was = read_pyramid(old, self.mip[o], position, self.phase[o][u]);
                     s += (was - s) * fade;
+                }
+                // The second table, when the oscillator morphs towards it: read at the same
+                // frame position and phase, so the two tables stay in step.
+                if morph > 0.0 {
+                    let mut b = read_pyramid(table_b, self.mip[o], position, self.phase[o][u]);
+                    if fade_b > 0.0 {
+                        let was = read_pyramid(old_b, self.mip[o], position, self.phase[o][u]);
+                        b += (was - b) * fade_b;
+                    }
+                    s += (b - s) * morph;
                 }
                 let ph = self.phase[o][u] + self.step[o][u];
                 self.phase[o][u] = ph - ph.floor();
@@ -1237,11 +1395,13 @@ impl Voice {
     }
 
     /// The stored cycles of each oscillator's current and old table.
-    fn tables_of<'a>(&self, p: &'a Shared, user: Option<&'a [f32]>) -> [[&'a [f32]; 2]; 2] {
+    fn tables_of<'a>(&self, p: &'a Shared, user: Option<&'a [f32]>) -> [[&'a [f32]; 4]; 2] {
         [0, 1].map(|o| {
             [
                 table_data(p.bank, self.table[o], user),
                 table_data(p.bank, self.old_table[o], user),
+                table_data(p.bank, self.table_b[o], user),
+                table_data(p.bank, self.old_table_b[o], user),
             ]
         })
     }
@@ -1366,6 +1526,10 @@ impl WavetableSynth {
                 sample_rate: 48_000.0,
                 bank: factory_bank(),
                 tables: [0; 2],
+                tables_b: [0, 1],
+                base_morph: [0.0; 2],
+                env_to_morph: [0.0; 2],
+                lfo_to_morph: [0.0; 2],
                 base_position: [0.0; 2],
                 pitch_offset: [0.0; 2],
                 levels: [0.0; 2],
@@ -1452,6 +1616,16 @@ impl WavetableSynth {
                 let i = usize::from(id == P_OSC2_TABLE);
                 self.shared.tables[i] = choice(v).min(IMPORTED_TABLE);
             }
+            P_OSC1_TABLE_B | P_OSC2_TABLE_B => {
+                let i = usize::from(id == P_OSC2_TABLE_B);
+                self.shared.tables_b[i] = choice(v).min(IMPORTED_TABLE);
+            }
+            P_OSC1_MORPH => self.shared.base_morph[0] = v,
+            P_OSC2_MORPH => self.shared.base_morph[1] = v,
+            P_ENV_MORPH1 => self.shared.env_to_morph[0] = v,
+            P_ENV_MORPH2 => self.shared.env_to_morph[1] = v,
+            P_LFO_MORPH1 => self.shared.lfo_to_morph[0] = v,
+            P_LFO_MORPH2 => self.shared.lfo_to_morph[1] = v,
             P_OSC1_POSITION => self.shared.base_position[0] = v,
             P_OSC2_POSITION => self.shared.base_position[1] = v,
             P_OSC1_OCTAVE | P_OSC1_SEMI | P_OSC1_FINE => {
@@ -1820,6 +1994,7 @@ mod tests {
         harness, off, on, sweep_params_min_max,
     };
     use atomik_core::NoteEvent;
+    use atomik_dsp::wavetable::PYRAMID_LEN;
     use atomik_dsp::wavetable::{CYCLE_LEN, TABLE_COUNT};
     use atomik_testkit::harness::DeviceHarness;
     use atomik_testkit::signal::{db, dominant_frequency, magnitude_spectrum, max_step, peak, rms};
@@ -1951,6 +2126,15 @@ mod tests {
                 "osc2.unison_spread",
                 "osc.phase",
                 "osc.phase_start",
+                "osc1.table_b",
+                "osc1.morph",
+                "osc2.table_b",
+                "osc2.morph",
+                "env.mod.to_morph1",
+                "env.mod.to_morph2",
+                "lfo.to_morph1",
+                "lfo.to_morph2",
+                "table.frames",
             ],
             &[
                 "notes_in",
@@ -2789,15 +2973,15 @@ mod tests {
     fn attach_table_adds_the_table_buffer_after_the_zones() {
         let map = sample_map(sine_frames(4, |f| f as f64 + 1.0));
         assert!(imported_of(&map).is_none());
-        let with = attach_table(map.clone());
+        let with = attach_table(map.clone(), 16);
         assert_eq!(with.buffers().len(), 2);
         assert_eq!(with.zones(), map.zones());
         assert_eq!(imported_of(&with).map(<[f32]>::len), Some(PYRAMID_LEN));
         // No zone, or too little audio: the map comes back as it is.
         let empty = Arc::new(SampleMap::new(Vec::new(), Vec::new()).unwrap());
-        assert!(Arc::ptr_eq(&attach_table(empty.clone()), &empty));
+        assert!(Arc::ptr_eq(&attach_table(empty.clone(), 16), &empty));
         let tiny = sample_map(vec![0.5]);
-        assert!(Arc::ptr_eq(&attach_table(tiny.clone()), &tiny));
+        assert!(Arc::ptr_eq(&attach_table(tiny.clone(), 16), &tiny));
     }
 
     #[test]
@@ -2806,17 +2990,188 @@ mod tests {
         let mut h = table_synth(IMPORTED_TABLE as f32);
         let _ = h
             .device_mut()
-            .swap_samples(Some(attach_table(sample_map(sine_frames(1, |_| 5.0)))));
+            .swap_samples(Some(attach_table(sample_map(sine_frames(1, |_| 5.0)), 16)));
         let o = h.render(seconds(1.0), &OUT);
         let f = dominant_frequency(&o[0][4_800..48_000], SR);
         assert!((f - 550.0).abs() < 2.0, "{f} Hz");
         assert!(rms(&o[0]) > 0.05, "audible: {}", rms(&o[0]));
     }
 
+    // ------------------------------------------------------- morph, more frames
+
+    /// Oscillator 1 alone on `a` with a morph towards `b`, a steady note at key 57.
+    fn morph_synth(a: f32, b: f32, morph: f32) -> DeviceHarness {
+        let (mut h, _) = synth();
+        pure_sine(&mut h);
+        h.set_param("osc1.table", a);
+        h.set_param("osc1.table_b", b);
+        h.set_param("osc1.morph", morph);
+        h.set_param("osc1.position", 0.6);
+        h.set_param("env.amp.attack", 0.5);
+        h.set_param("env.amp.sustain", 1.0);
+        h.set_param("master.level", 0.0);
+        h.push_note("notes_in", on(0, 57, 1.0));
+        h
+    }
+
+    fn render_bits(mut h: DeviceHarness, seconds_long: f64) -> Vec<u32> {
+        h.render(seconds(seconds_long), &OUT)[0]
+            .iter()
+            .map(|x| x.to_bits())
+            .collect()
+    }
+
+    #[test]
+    fn a_morph_of_zero_is_the_first_table_bit_for_bit_whatever_the_second_is() {
+        let plain = render_bits(morph_synth(2.0, 0.0, 0.0), 0.3);
+        for other in [1.0, 5.0, 9.0, IMPORTED_TABLE as f32] {
+            assert!(
+                render_bits(morph_synth(2.0, other, 0.0), 0.3) == plain,
+                "table B {other}"
+            );
+        }
+        // The same as a device that has no morph params set at all.
+        let mut h = synth().0;
+        pure_sine(&mut h);
+        h.set_param("osc1.table", 2.0);
+        h.set_param("osc1.position", 0.6);
+        h.set_param("env.amp.attack", 0.5);
+        h.set_param("env.amp.sustain", 1.0);
+        h.set_param("master.level", 0.0);
+        h.push_note("notes_in", on(0, 57, 1.0));
+        assert!(render_bits(h, 0.3) == plain);
+    }
+
+    #[test]
+    fn a_morph_blends_the_two_tables_and_reaches_the_second_at_one() {
+        let one = |m: f32| {
+            morph_synth(2.0, 7.0, m)
+                .render(seconds(0.3), &OUT)
+                .remove(0)
+        };
+        let (a, b) = (
+            morph_synth(2.0, 7.0, 0.0)
+                .render(seconds(0.3), &OUT)
+                .remove(0),
+            morph_synth(7.0, 2.0, 0.0)
+                .render(seconds(0.3), &OUT)
+                .remove(0),
+        );
+        let (full, half) = (one(1.0), one(0.5));
+        let diff = |x: &[f32], y: &[f32]| {
+            x.iter()
+                .zip(y)
+                .map(|(p, q)| (p - q).abs())
+                .fold(0.0f32, f32::max)
+        };
+        // Table B alone is the morph of one (a plain table-B patch has the same position).
+        assert!(diff(&full, &b) < 1.0e-4, "{}", diff(&full, &b));
+        assert!(diff(&a, &b) > 0.05, "the two tables differ");
+        // Half way is the mean of the two (the chain up to the soft limiter is linear).
+        let mean: Vec<f32> = a.iter().zip(&b).map(|(p, q)| 0.5 * (p + q)).collect();
+        assert!(diff(&half, &mean) < 2.0e-3, "{}", diff(&half, &mean));
+    }
+
+    #[test]
+    fn the_mod_envelope_and_the_lfo_move_the_morph() {
+        // The mod envelope at once to its full level, with a morph amount of one: table B.
+        let mut h = morph_synth(2.0, 7.0, 0.0);
+        h.set_param("env.mod.to_morph1", 1.0);
+        h.set_param("env.mod.attack", 0.5);
+        h.set_param("env.mod.sustain", 1.0);
+        let swept = h.render(seconds(0.3), &OUT).remove(0);
+        let b = morph_synth(7.0, 2.0, 0.0)
+            .render(seconds(0.3), &OUT)
+            .remove(0);
+        let tail = swept.len() - 4_800..;
+        let d = swept[tail.clone()]
+            .iter()
+            .zip(&b[tail])
+            .map(|(p, q)| (p - q).abs())
+            .fold(0.0f32, f32::max);
+        assert!(d < 1.0e-3, "{d}");
+        // The LFO swings it: the output differs from the still one.
+        let mut l = morph_synth(2.0, 7.0, 0.5);
+        l.set_param("lfo.to_morph1", 1.0);
+        l.set_param("lfo.rate", 5.0);
+        let moving = render_bits(l, 0.3);
+        assert!(moving != render_bits(morph_synth(2.0, 7.0, 0.5), 0.3));
+    }
+
+    #[test]
+    fn changing_the_second_table_does_not_click() {
+        // Both tables hold a sine at position 0.
+        let mut h = morph_synth(2.0, 2.0, 1.0);
+        h.set_param("osc1.position", 0.0);
+        let first = h.render(seconds(0.1), &OUT).remove(0);
+        h.set_param("osc1.table_b", 3.0);
+        let second = h.render(seconds(0.1), &OUT).remove(0);
+        let all: Vec<f32> = first.into_iter().chain(second).collect();
+        assert!(max_step(&all[1_000..]) < 0.2, "{}", max_step(&all[1_000..]));
+    }
+
+    #[test]
+    fn a_morph_towards_the_imported_table_uses_its_frames() {
+        let map = attach_table(sample_map(sine_frames(8, |f| 1.0 + f as f64)), 16);
+        let mut h = morph_synth(SINE_SAW, IMPORTED_TABLE as f32, 1.0);
+        h.set_param("osc1.position", 1.0);
+        let _ = h.device_mut().swap_samples(Some(map));
+        let o = h.render(seconds(1.0), &OUT);
+        // Key 57 is 220 Hz; the last frame holds eight periods.
+        let f = dominant_frequency(&o[0][4_800..48_000], SR);
+        assert!((f - 1_760.0).abs() < 8.0, "{f} Hz");
+    }
+
+    #[test]
+    fn an_imported_table_can_have_sixty_four_frames() {
+        assert_eq!(frame_count(0.0), 16);
+        assert_eq!(frame_count(1.0), 32);
+        assert_eq!(frame_count(2.0), 64);
+        assert_eq!(frame_count(9.0), 64);
+        assert_eq!(frame_count(-3.0), 16);
+        // Frame f of 64 holds 1 + f / 8 periods.
+        let source = sample_map(sine_frames(64, |f| 1.0 + (f / 8) as f64));
+        let with = attach_table(source.clone(), 64);
+        assert_eq!(
+            imported_of(&with).map(<[f32]>::len),
+            Some(atomik_dsp::wavetable::pyramid_len(64))
+        );
+        let pitch_at = |map: &SampleMapRef, position: f32| {
+            let mut h = table_synth(IMPORTED_TABLE as f32);
+            h.set_param("osc1.position", position);
+            let _ = h.device_mut().swap_samples(Some(map.clone()));
+            let o = h.render(seconds(1.0), &OUT);
+            dominant_frequency(&o[0][4_800..48_000], SR)
+        };
+        // Frame 40 of 64 holds six periods: key 45 (110 Hz) gives 660 Hz.
+        let f = pitch_at(&with, 40.0 / 63.0);
+        assert!((f - 660.0).abs() < 4.0, "{f} Hz");
+        // The same sample in sixteen frames blends frames of five and six periods there.
+        let few = attach_table(source, 16);
+        assert_eq!(
+            imported_of(&few).map(<[f32]>::len),
+            Some(atomik_dsp::wavetable::pyramid_len(16))
+        );
+        let heard = |map: &SampleMapRef| {
+            let mut h = table_synth(IMPORTED_TABLE as f32);
+            h.set_param("osc1.position", 47.0 / 63.0);
+            let _ = h.device_mut().swap_samples(Some(map.clone()));
+            h.render(seconds(0.2), &OUT).remove(0)
+        };
+        assert_ne!(
+            heard(&few),
+            heard(&with),
+            "sixteen frames cannot hold what sixty-four do"
+        );
+        // The ends of the table agree.
+        assert!((pitch_at(&with, 0.0) - 110.0).abs() < 2.0);
+        assert!((pitch_at(&with, 1.0) - 880.0).abs() < 4.0);
+    }
+
     #[test]
     fn the_imported_table_morphs_through_the_frames_of_the_sample() {
         // Frame 0 is one period, the last frame eight: the position moves the pitch.
-        let map = attach_table(sample_map(sine_frames(8, |f| 1.0 + f as f64)));
+        let map = attach_table(sample_map(sine_frames(8, |f| 1.0 + f as f64)), 16);
         let pitch_at = |position: f32| {
             let mut h = table_synth(IMPORTED_TABLE as f32);
             h.set_param("osc1.position", position);
@@ -2842,7 +3197,7 @@ mod tests {
         assert_eq!(peak(&h.render(seconds(0.2), &OUT)[0]), 0.0);
         // Dropping the sample again silences it; the old map comes back for the caller to drop.
         let mut h = table_synth(imported);
-        let map = attach_table(sample_map(sine_frames(1, |_| 3.0)));
+        let map = attach_table(sample_map(sine_frames(1, |_| 3.0)), 16);
         assert!(h.device_mut().swap_samples(Some(map)).is_none());
         assert!(peak(&h.render(seconds(0.2), &OUT)[0]) > 0.1);
         assert!(h.device_mut().swap_samples(None).is_some());
