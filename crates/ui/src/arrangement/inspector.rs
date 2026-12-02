@@ -154,7 +154,7 @@ impl ArrangementView {
 
     /// The strip's rectangle (empty when it is hidden).
     pub fn inspector_rect(&self) -> Rect {
-        let top = if self.insp.visible {
+        let top = if self.insp_on() {
             self.outer.y1 - INSPECTOR_HEIGHT
         } else {
             self.outer.y1
@@ -164,7 +164,7 @@ impl ArrangementView {
 
     /// The rectangle of `field` (`None` when the strip is hidden or too narrow for it).
     pub fn inspector_field_rect(&self, field: ClipField) -> Option<Rect> {
-        if !self.insp.visible {
+        if !self.insp_on() {
             return None;
         }
         let i = FIELDS.iter().position(|f| *f == field)?;
@@ -183,7 +183,7 @@ impl ArrangementView {
 
     /// The Match button's rectangle.
     pub fn inspector_match_rect(&self) -> Option<Rect> {
-        if !self.insp.visible {
+        if !self.insp_on() {
             return None;
         }
         let strip = self.inspector_rect();
@@ -451,7 +451,7 @@ impl ArrangementView {
 
     /// Whether `pos` is over the strip.
     pub(super) fn insp_contains(&self, pos: Point) -> bool {
-        self.insp.visible && self.inspector_rect().contains(pos)
+        self.insp_on() && self.inspector_rect().contains(pos)
     }
 
     fn insp_field_at(&self, pos: Point) -> Option<(ClipField, usize)> {
@@ -619,7 +619,7 @@ impl ArrangementView {
 
     /// Paints the strip.
     pub(super) fn paint_inspector(&self, c: &mut dyn Canvas) {
-        if !self.insp.visible {
+        if !self.insp_on() {
             return;
         }
         let strip = self.inspector_rect();

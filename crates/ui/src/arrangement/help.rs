@@ -146,6 +146,16 @@ impl ArrangementView {
         if let Some(h) = self.insp_help(pos) {
             return Some(h);
         }
+        if let Some(div) = self.divider_rect().filter(|d| d.contains(pos)) {
+            return Some(
+                Help::new(
+                    div,
+                    "Split divider: drag to share the height between the two views",
+                )
+                .with_command("view.toggle_split_arrangement")
+                .id("arrangement.split_divider"),
+            );
+        }
         let rect_of =
             |track: usize, lane: usize| self.row_of(track, lane).map(|r| self.row_rect(r));
         let help = |rect: Rect, text: &'static str| Some(Help::new(rect, text));

@@ -107,7 +107,7 @@ impl ArrangementView {
 
     /// Whether the strip shows points now: some are selected.
     pub fn inspector_shows_points(&self) -> bool {
-        self.insp.visible && self.pt_ctx().is_some()
+        self.insp_on() && self.pt_ctx().is_some()
     }
 
     /// The rectangle of a point field.
