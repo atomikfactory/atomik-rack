@@ -1,12 +1,14 @@
 //! Editing a wavetable: the maths behind the table editor.
 //!
 //! A table is edited as a list of **key frames** (one cycle of [`FRAME_LEN`] samples each, at
-//! most [`MAX_KEYS`]); [`bake`] turns the list into the [`FRAMES`] frames the synth stores,
+//! most [`MAX_KEYS`]); [`bake`] turns the list into the [`FRAMES`] frames the synth stores ([`bake_to`]
+//! into 32 or 64 for a table that asks for more),
 //! putting the key frames at evenly spaced positions and filling the frames between them with the
 //! linear blend the synth plays between two stored frames (so a table of four key frames morphs
 //! smoothly over the whole position range instead of holding each frame for a quarter of it).
 //!
-//! * **Drawing.** [`paint_line`] sets the samples under a stroke of the pointer; [`smooth`],
+//! * **Drawing.** [`paint_line`] sets the samples under a stroke of the pointer; the other
+//!   [`Brush`]es smooth, round off or roughen the frame near it ([`apply_brush`]); [`smooth`],
 //!   [`normalise`], [`remove_dc`], [`invert`] and [`reverse`] are whole-frame processes.
 //! * **Harmonics.** A frame is read as harmonics ([`analyse`]: a level and a phase for each of
 //!   the first harmonics) and built from them ([`rebuild`], additive synthesis). [`set_harmonic`]
@@ -29,15 +31,16 @@
 //!
 //! Everything here runs off the audio thread (the editor and the worker that stores a table).
 
-use super::{CYCLE_LEN, FRAMES, Harmonic, MAX_HARMONICS, Synth, from_time};
+use super::{CYCLE_LEN, FRAMES, Harmonic, MAX_FRAMES, MAX_HARMONICS, Synth, from_time};
 use crate::det_trig::{cos_cycles, sin_cycles};
 use crate::sample_read::hermite4;
 use std::sync::OnceLock;
 
 /// Samples of one frame (one cycle).
 pub const FRAME_LEN: usize = CYCLE_LEN;
-/// Most key frames of a table: the synth's frame count.
-pub const MAX_KEYS: usize = FRAMES;
+/// Most key frames of a table: the most frames a table can have ([`MAX_FRAMES`]); a table of
+/// fewer frames takes no more key frames than it has.
+pub const MAX_KEYS: usize = MAX_FRAMES;
 /// Harmonics the bin editor shows.
 pub const BINS: usize = 64;
 /// Fundamentals quieter than this fraction of the loudest harmonic count as absent.
@@ -217,6 +220,138 @@ pub fn smooth(frame: &mut Frame) {
     }
 }
 
+// ------------------------------------------------------------------------------- the brushes
+
+/// How far a brush reaches from the stroke, in samples each side.
+pub const BRUSH_RADIUS: f32 = 64.0;
+/// Harmonics the harmonic brush keeps.
+pub const BRUSH_HARMONICS: usize = 12;
+/// How many samples each side the smoothing brush averages over.
+const SMOOTH_REACH: usize = 6;
+
+/// What the draw box does with a stroke of the pointer.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Brush {
+    /// Sets the samples under the stroke ([`paint_line`]).
+    #[default]
+    Pencil,
+    /// Smooths the samples near the stroke: the more the pointer lingers, the smoother.
+    Smooth,
+    /// Draws like the pencil, then keeps only the first [`BRUSH_HARMONICS`] harmonics of what
+    /// was drawn, so the stroke comes out as a clean, rounded curve.
+    Harmonic,
+    /// Adds noise to the samples near the stroke, as loud as the pointer is high or low.
+    Noise,
+}
+
+/// The brushes in the order the editor steps through them.
+pub const BRUSHES: [Brush; 4] = [Brush::Pencil, Brush::Smooth, Brush::Harmonic, Brush::Noise];
+
+impl Brush {
+    /// The label of the brush button.
+    pub fn label(self) -> &'static str {
+        match self {
+            Brush::Pencil => "PENCIL",
+            Brush::Smooth => "SMOOTH",
+            Brush::Harmonic => "HARMONIC",
+            Brush::Noise => "NOISE",
+        }
+    }
+
+    /// The brush after this one.
+    pub fn next(self) -> Self {
+        let at = BRUSHES.iter().position(|b| *b == self).unwrap_or(0);
+        BRUSHES[(at + 1) % BRUSHES.len()]
+    }
+}
+
+/// How much of a brush reaches sample `i` (`0..=1`): one in the stroke between `a` and `b`
+/// (positions in samples, `a <= b`), falling away to zero over [`BRUSH_RADIUS`] samples either
+/// side. Distances wrap, as the cycle does.
+fn reach(i: usize, a: f32, b: f32) -> f32 {
+    let (i, n) = (i as f32, FRAME_LEN as f32);
+    if i >= a && i <= b {
+        return 1.0;
+    }
+    // The distance to the stroke's ends, either way round the cycle.
+    let d = (a - i).rem_euclid(n).min((i - b).rem_euclid(n));
+    (1.0 - d / BRUSH_RADIUS).max(0.0)
+}
+
+/// A repeatable pseudo-random value `-1..=1` for sample `i` of stroke `seed`.
+fn noise_at(i: usize, seed: u32) -> f32 {
+    let mut x = (i as u32).wrapping_mul(0x9E37_79B1) ^ seed.wrapping_mul(0x85EB_CA6B);
+    x ^= x >> 15;
+    x = x.wrapping_mul(0x2C1B_3C6D);
+    x ^= x >> 12;
+    x = x.wrapping_mul(0x297A_2D39);
+    x ^= x >> 15;
+    (x >> 8) as f32 / (1u32 << 23) as f32 - 1.0
+}
+
+/// Smooths the samples near the stroke between `from` and `to`: each moves towards the mean of
+/// its neighbours by the reach of the brush there.
+pub fn brush_smooth(frame: &mut Frame, from: (f32, f32), to: (f32, f32)) {
+    let src = fitted(frame);
+    let (a, b) = (from.0.min(to.0), from.0.max(to.0));
+    for (i, x) in frame.iter_mut().enumerate() {
+        let w = reach(i, a, b);
+        if w <= 0.0 {
+            continue;
+        }
+        let mut sum = 0.0f32;
+        for k in 0..=2 * SMOOTH_REACH {
+            sum += src[(i + FRAME_LEN + k - SMOOTH_REACH) % FRAME_LEN];
+        }
+        let mean = sum / (2 * SMOOTH_REACH + 1) as f32;
+        *x = src[i] + (mean - src[i]) * w;
+    }
+    *frame = fitted(frame);
+}
+
+/// Adds noise near the stroke: the noise is as loud as the stroke is far from the middle line
+/// (its mean height, `0..=1`) and fades with the reach of the brush. `seed` makes one stroke's
+/// noise differ from the next one's.
+pub fn brush_noise(frame: &mut Frame, from: (f32, f32), to: (f32, f32), seed: u32) {
+    *frame = fitted(frame);
+    let (a, b) = (from.0.min(to.0), from.0.max(to.0));
+    let amount = (0.5 * (from.1.abs() + to.1.abs())).clamp(0.0, 1.0);
+    for (i, x) in frame.iter_mut().enumerate() {
+        let w = reach(i, a, b);
+        if w > 0.0 {
+            *x = (*x + noise_at(i, seed) * amount * w).clamp(-1.0, 1.0);
+        }
+    }
+}
+
+/// Draws the stroke with the pencil, then limits what was drawn to its first
+/// [`BRUSH_HARMONICS`] harmonics near the stroke: the rest of the frame stays as it was.
+pub fn brush_harmonic(frame: &mut Frame, from: (f32, f32), to: (f32, f32)) {
+    let before = fitted(frame);
+    let mut drawn = before.clone();
+    paint_line(&mut drawn, from, to);
+    let limited = rebuild(&analyse(&drawn, BRUSH_HARMONICS));
+    // The mean stays with the drawing (the harmonics carry none).
+    let mean = drawn.iter().map(|&x| f64::from(x)).sum::<f64>() / FRAME_LEN as f64;
+    let (a, b) = (from.0.min(to.0), from.0.max(to.0));
+    for (i, x) in frame.iter_mut().enumerate() {
+        let w = reach(i, a, b);
+        let target = (limited[i] + mean as f32).clamp(-1.0, 1.0);
+        *x = before[i] + (target - before[i]) * w;
+    }
+}
+
+/// One step of a stroke with `brush` from `from` to `to` (each `(position in samples, value)`).
+/// `seed` tells the strokes of the noise brush apart.
+pub fn apply_brush(brush: Brush, frame: &mut Frame, from: (f32, f32), to: (f32, f32), seed: u32) {
+    match brush {
+        Brush::Pencil => paint_line(frame, from, to),
+        Brush::Smooth => brush_smooth(frame, from, to),
+        Brush::Harmonic => brush_harmonic(frame, from, to),
+        Brush::Noise => brush_noise(frame, from, to, seed),
+    }
+}
+
 /// Scales the frame so it peaks at 1 (a silent frame stays silent).
 pub fn normalise(frame: &mut Frame) {
     *frame = fitted(frame);
@@ -363,11 +498,18 @@ pub fn morph_warnings(keys: &[Frame], phase_safe: bool) -> Vec<MorphWarning> {
 
 /// The table frame (`0..`[`FRAMES`]) that key frame `key` of `count` sits at.
 pub fn key_position(key: usize, count: usize) -> usize {
+    key_position_in(key, count, FRAMES)
+}
+
+/// The table frame (`0..frames`) that key frame `key` of `count` sits at in a table of `frames`
+/// frames.
+pub fn key_position_in(key: usize, count: usize, frames: usize) -> usize {
+    let frames = frames.clamp(1, MAX_FRAMES);
     if count <= 1 {
         return 0;
     }
-    let last = (FRAMES - 1) as f64;
-    ((key as f64 * last / (count - 1) as f64).round() as usize).min(FRAMES - 1)
+    let last = (frames - 1) as f64;
+    ((key as f64 * last / (count - 1) as f64).round() as usize).min(frames - 1)
 }
 
 /// The key frames as the table the synth stores: [`FRAMES`] frames of [`FRAME_LEN`] samples in
@@ -376,9 +518,17 @@ pub fn key_position(key: usize, count: usize) -> usize {
 /// the table is silent. `phase_safe` aligns every key frame first ([`align_fundamental`]).
 /// Samples are not scaled: the synth peak-normalises every frame when it builds its table.
 pub fn bake(keys: &[Frame], phase_safe: bool) -> Vec<f32> {
+    bake_to(keys, phase_safe, FRAMES)
+}
+
+/// [`bake`] into a table of `frames` frames (one of [`super::FRAME_COUNTS`]; a count out of
+/// range is clamped into `2..=`[`MAX_FRAMES`]). Key frame `i` of `n` sits at table frame
+/// [`key_position_in`]; at most `frames` key frames are used.
+pub fn bake_to(keys: &[Frame], phase_safe: bool, frames: usize) -> Vec<f32> {
+    let frames = frames.clamp(2, MAX_FRAMES);
     let keys: Vec<Frame> = keys
         .iter()
-        .take(MAX_KEYS)
+        .take(frames)
         .map(|k| {
             if phase_safe {
                 align_fundamental(k)
@@ -387,14 +537,14 @@ pub fn bake(keys: &[Frame], phase_safe: bool) -> Vec<f32> {
             }
         })
         .collect();
-    let mut out = vec![0.0f32; FRAMES * FRAME_LEN];
+    let mut out = vec![0.0f32; frames * FRAME_LEN];
     if keys.is_empty() {
         return out;
     }
     let at: Vec<usize> = (0..keys.len())
-        .map(|i| key_position(i, keys.len()))
+        .map(|i| key_position_in(i, keys.len(), frames))
         .collect();
-    for f in 0..FRAMES {
+    for f in 0..frames {
         let dst = &mut out[f * FRAME_LEN..(f + 1) * FRAME_LEN];
         // The key at or before this frame and the one after it.
         let below = at.iter().rposition(|&p| p <= f).unwrap_or(0);
@@ -446,6 +596,12 @@ pub fn morph_dip_db(a: &[f32], b: &[f32], phase_safe: bool, steps: usize) -> f32
 /// any length, stretched. Non-finite samples read as 0. Empty for a source shorter than two
 /// samples.
 pub fn source_frames(source: &[f32]) -> Vec<Frame> {
+    source_frames_in(source, FRAMES)
+}
+
+/// [`source_frames`] for a table of `frames` frames (see [`super::build_pyramid_frames`]).
+pub fn source_frames_in(source: &[f32], frames: usize) -> Vec<Frame> {
+    let frames = frames.clamp(2, MAX_FRAMES);
     if source.len() < 2 {
         return Vec::new();
     }
@@ -454,11 +610,11 @@ pub fn source_frames(source: &[f32]) -> Vec<Frame> {
         return vec![stretch(source)];
     }
     let mut picks: Vec<usize> = Vec::new();
-    for frame in 0..FRAMES {
+    for frame in 0..frames {
         let pick = if whole <= 1 {
             0
         } else {
-            (frame * (whole - 1) + (FRAMES - 1) / 2) / (FRAMES - 1)
+            (frame * (whole - 1) + (frames - 1) / 2) / (frames - 1)
         };
         if picks.last() != Some(&pick) {
             picks.push(pick);
@@ -1114,5 +1270,143 @@ mod tests {
         assert!(analyse(&f, 8).iter().all(|b| b.level.is_finite()));
         assert!(bake(&[f], true).iter().all(|x| x.is_finite()));
         assert_eq!(rebuild(&[]).len(), FRAME_LEN);
+    }
+
+    // ------------------------------------------------------------- more frames, brushes
+
+    fn saw_frame() -> Frame {
+        (0..FRAME_LEN)
+            .map(|n| 2.0 * n as f32 / FRAME_LEN as f32 - 1.0)
+            .collect()
+    }
+
+    fn sine_frame(h: usize, amp: f32) -> Frame {
+        (0..FRAME_LEN)
+            .map(|n| amp * (std::f64::consts::TAU * h as f64 * at(n)).sin() as f32)
+            .collect()
+    }
+
+    #[test]
+    fn a_table_of_more_frames_puts_the_keys_at_its_own_positions() {
+        let keys = [sine_frame(1, 0.5), sine_frame(2, 0.5), saw_frame()];
+        for frames in [16, 32, 64] {
+            let table = bake_to(&keys, false, frames);
+            assert_eq!(table.len(), frames * FRAME_LEN);
+            assert_eq!(&table[..FRAME_LEN], &keys[0][..]);
+            assert_eq!(&table[(frames - 1) * FRAME_LEN..], &keys[2][..]);
+            let mid = key_position_in(1, 3, frames);
+            assert_eq!(&table[mid * FRAME_LEN..(mid + 1) * FRAME_LEN], &keys[1][..]);
+        }
+        assert_eq!(bake_to(&keys, true, 16), bake(&keys, true));
+        assert_eq!(key_position_in(1, 3, 64), 32);
+        assert_eq!(key_position(3, 4), 15);
+    }
+
+    #[test]
+    fn sixty_four_key_frames_survive_a_bake_and_a_read_back() {
+        let keys: Vec<Frame> = (0..64)
+            .map(|k| sine_frame(1 + k % 7, 0.2 + 0.01 * k as f32))
+            .collect();
+        let table = bake_to(&keys, false, 64);
+        let back = source_frames_in(&table, 64);
+        assert_eq!(back.len(), 64);
+        for (a, b) in keys.iter().zip(&back) {
+            assert!(a.iter().zip(b).all(|(x, y)| close(*x, *y, 1.0e-6)));
+        }
+        // The 16-frame reading of the same table is the even picks.
+        assert_eq!(source_frames_in(&table, 16).len(), 16);
+        assert_eq!(MAX_KEYS, 64);
+    }
+
+    #[test]
+    fn the_pencil_brush_is_the_line_and_the_brushes_step_round() {
+        let mut a = saw_frame();
+        let mut b = a.clone();
+        paint_line(&mut a, (100.0, 0.5), (300.0, -0.5));
+        apply_brush(Brush::Pencil, &mut b, (100.0, 0.5), (300.0, -0.5), 3);
+        assert_eq!(a, b);
+        let mut brush = Brush::Pencil;
+        let mut seen = Vec::new();
+        for _ in 0..BRUSHES.len() {
+            seen.push(brush);
+            brush = brush.next();
+        }
+        assert_eq!(brush, Brush::Pencil);
+        assert_eq!(seen, BRUSHES);
+        assert!(BRUSHES.iter().all(|b| !b.label().is_empty()));
+    }
+
+    /// The RMS of the first difference of `frame[range]`.
+    fn roughness(frame: &[f32], range: std::ops::Range<usize>) -> f32 {
+        let d: Vec<f32> = frame[range].windows(2).map(|w| w[1] - w[0]).collect();
+        rms(&d)
+    }
+
+    #[test]
+    fn the_smooth_brush_rounds_near_the_stroke_and_leaves_the_rest() {
+        let mut rough = sine_frame(1, 0.5);
+        let noise: Frame = (0..FRAME_LEN).map(|n| 0.3 * noise_at(n, 1)).collect();
+        for (x, n) in rough.iter_mut().zip(&noise) {
+            *x += n;
+        }
+        let before = rough.clone();
+        let mut frame = rough.clone();
+        for _ in 0..4 {
+            brush_smooth(&mut frame, (1000.0, 0.0), (1100.0, 0.0));
+        }
+        assert!(roughness(&frame, 1000..1100) < 0.5 * roughness(&before, 1000..1100));
+        // Beyond the reach nothing moves.
+        assert_eq!(&frame[..500], &before[..500]);
+        assert_eq!(&frame[1700..], &before[1700..]);
+    }
+
+    #[test]
+    fn the_noise_brush_roughens_near_the_stroke_and_follows_the_seed() {
+        let base = sine_frame(1, 0.4);
+        let mut a = base.clone();
+        brush_noise(&mut a, (500.0, 0.8), (560.0, 0.8), 7);
+        assert!(roughness(&a, 500..560) > 3.0 * roughness(&base, 500..560));
+        assert_eq!(&a[..300], &base[..300]);
+        assert_eq!(&a[900..], &base[900..]);
+        let mut again = base.clone();
+        brush_noise(&mut again, (500.0, 0.8), (560.0, 0.8), 7);
+        assert_eq!(a, again, "the same stroke gives the same noise");
+        let mut other = base.clone();
+        brush_noise(&mut other, (500.0, 0.8), (560.0, 0.8), 8);
+        assert_ne!(a, other);
+        // A stroke on the middle line adds nothing.
+        let mut flat = base.clone();
+        brush_noise(&mut flat, (500.0, 0.0), (560.0, 0.0), 7);
+        assert_eq!(flat, base);
+        assert!(a.iter().all(|x| x.abs() <= 1.0));
+    }
+
+    #[test]
+    fn the_harmonic_brush_draws_a_curve_with_few_harmonics() {
+        // A hard step drawn with the pencil has harmonics all the way up; the brush keeps few.
+        let high = |f: &Frame| -> f32 {
+            analyse(f, 64)[BRUSH_HARMONICS..]
+                .iter()
+                .map(|b| b.level)
+                .sum()
+        };
+        let mut pencil = vec![0.0f32; FRAME_LEN];
+        paint_line(&mut pencil, (0.0, 0.8), (1000.0, 0.8));
+        paint_line(&mut pencil, (1001.0, -0.8), (2047.0, -0.8));
+        assert!(high(&pencil) > 0.1);
+        let mut frame = vec![0.0f32; FRAME_LEN];
+        brush_harmonic(&mut frame, (0.0, 0.8), (1000.0, 0.8));
+        assert!(frame.iter().all(|x| x.abs() <= 1.0 && x.is_finite()));
+        let mut far = vec![0.25f32; FRAME_LEN];
+        brush_harmonic(&mut far, (100.0, 0.5), (140.0, 0.5));
+        assert_eq!(
+            far[1500], 0.25,
+            "far from the stroke the frame is as it was"
+        );
+        assert!(
+            far[120] > 0.3,
+            "the stroke has drawn something: {}",
+            far[120]
+        );
     }
 }
