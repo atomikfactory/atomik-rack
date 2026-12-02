@@ -36,6 +36,9 @@ fn more_than_32_channels_need_a_reader_of_49_and_32_or_fewer_do_not() {
         load_project(&ahead, &reg).unwrap();
         let later = ahead.replace("\"compat\": 49", "\"compat\": 50");
         let e = load_project(&later, &reg).expect_err("needs 50");
-        assert!(e.to_string().contains("needs a reader of version 50"), "{e}");
+        assert!(
+            e.to_string().contains("needs a reader of version 50"),
+            "{e}"
+        );
     }
 }
