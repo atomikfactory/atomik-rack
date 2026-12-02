@@ -824,7 +824,7 @@ fn set_input_channels_validates_and_undoes() {
     d.undo().unwrap();
     assert_eq!(d.doc().input_channels, 2);
     assert!(matches!(
-        rejects(&mut d, Command::SetInputChannels(33), &reg),
+        rejects(&mut d, Command::SetInputChannels(65), &reg),
         ModelError::OutOfRange(_)
     ));
 }
