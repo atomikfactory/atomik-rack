@@ -1376,7 +1376,7 @@ fn window_def() -> Value {
             (
                 "window",
                 "string",
-                "main, rack, console, spectrum-eq, browser, piano-keys, video or fretboard: the window to act on.",
+                "main, rack, console, spectrum-eq, browser, piano-keys, video, fretboard or recording-meter: the window to act on.",
             ),
             ("width", "number", "resize: the logical width (200..8192)."),
             (
