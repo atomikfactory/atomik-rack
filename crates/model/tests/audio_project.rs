@@ -330,7 +330,7 @@ fn cables_from_interface_inputs_load_and_follow_input_channels() {
     assert_rejects(
         &edited(&text, |v| v["input_channels"] = json!(65)),
         "input_channels",
-        "0..=32",
+        "0..=64",
     );
     assert_rejects(
         &edited(&text, |v| v["input_channels"] = json!(-1)),
