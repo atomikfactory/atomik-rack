@@ -23,7 +23,9 @@
 use crate::record::InputQuantize;
 use crate::windows::WindowsState;
 use atomik_ui::arrangement::clamp_track_zoom;
-use atomik_ui::big_meter::MeterMode;
+use atomik_ui::big_meter::{
+    DEFAULT_VU_REFERENCE_DB, HoldMode, MAX_VU_REFERENCE_DB, MIN_VU_REFERENCE_DB, MeterMode,
+};
 use atomik_ui::key_rows::Fold;
 use atomik_ui::piano_roll::{KEY_HEIGHT, MAX_KEY_HEIGHT, MIN_KEY_HEIGHT};
 use atomik_ui::timeline::Snap;
@@ -193,6 +195,17 @@ pub struct UiState {
     /// The ballistics of the console strip meters (`"peak"`, `"ppm"` or `"vu"`). An absent key
     /// means peak.
     pub meter_mode: MeterMode,
+    /// View > CPU Meters is on. An absent key means off.
+    pub show_cpu_meters: bool,
+    /// View > Big Meter is on. An absent key means off.
+    pub big_meter_visible: bool,
+    /// The Big Meter's ballistics (`"vu"`, `"ppm"` or `"peak"`). An absent key means VU.
+    pub big_meter_mode: MeterMode,
+    /// The Big Meter's hold marker (`"off"`, `"timed"` or `"infinite"`). An absent key means timed.
+    pub big_meter_hold: HoldMode,
+    /// What 0 VU reads on the Big Meter, dBFS (a value outside -24 to -9 is brought into it). An
+    /// absent key means -18.
+    pub big_meter_reference_db: f32,
     /// How long a snapshot morph takes, in seconds (1 to 8; Mixer > Morph Time). An absent key
     /// means 2.
     pub morph_seconds: u8,
@@ -263,6 +276,11 @@ impl Default for UiState {
             fade_unit: FadeUnit::Ms,
             link_faders: false,
             meter_mode: MeterMode::Peak,
+            show_cpu_meters: false,
+            big_meter_visible: false,
+            big_meter_mode: MeterMode::Vu,
+            big_meter_hold: HoldMode::Timed,
+            big_meter_reference_db: DEFAULT_VU_REFERENCE_DB,
             morph_seconds: 2,
             file_browser_visible: false,
             file_browser_width: FileBrowserView::DEFAULT_WIDTH,
@@ -374,10 +392,17 @@ impl UiState {
         } else {
             KEY_HEIGHT
         };
+        let big_meter_reference_db = if self.big_meter_reference_db.is_finite() {
+            self.big_meter_reference_db
+                .clamp(MIN_VU_REFERENCE_DB, MAX_VU_REFERENCE_DB)
+        } else {
+            DEFAULT_VU_REFERENCE_DB
+        };
         let piano_keys_octave = self.piano_keys_octave.clamp(OCTAVES.0, OCTAVES.1);
         let piano_keys_velocity = self.piano_keys_velocity.clamp(1, 127);
         Self {
             rack_split,
+            big_meter_reference_db,
             piano_keys_octave,
             piano_keys_velocity,
             file_browser_width,

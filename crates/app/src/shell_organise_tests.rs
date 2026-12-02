@@ -153,6 +153,8 @@ fn the_track_menu_follows_the_selection() {
             "Bounce in Place and Mute Originals",
             "Bounce Clips to New Track (Dry)",
             "Bounce Range in Place",
+            "Bounce Clip to Sampler",
+            "Bounce Clip to WAV File\u{2026}",
             "Send Players to Track",
             "Direct Record",
             "Fold All Players",

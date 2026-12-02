@@ -56,7 +56,8 @@ impl MeterMode {
 }
 
 /// How long the hold marker stays.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
 pub enum HoldMode {
     /// No marker.
     Off,
@@ -465,6 +466,18 @@ impl BigMeter {
                 c.reset_hold();
             }
         }
+    }
+
+    /// The ballistics, the hold marker and the VU reference at once (what is kept between
+    /// sessions); the reference is brought within its limits.
+    pub fn set_options(&mut self, mode: MeterMode, hold: HoldMode, vu_reference_db: f32) {
+        self.mode = mode;
+        self.hold = hold;
+        self.vu_reference_db = if vu_reference_db.is_finite() {
+            vu_reference_db.clamp(MIN_VU_REFERENCE_DB, MAX_VU_REFERENCE_DB)
+        } else {
+            DEFAULT_VU_REFERENCE_DB
+        };
     }
 
     /// Changes the VU reference by `delta_db`, within its limits.

@@ -1235,7 +1235,14 @@ impl<B: AudioBackend> Shell<B> {
             let view = self.core.view_mut();
             view.set_show_console_links(self.ui.show_console_links);
             view.set_navigator_visible(self.ui.show_rack_navigator);
+            view.set_big_meter_options(
+                self.ui.big_meter_mode,
+                self.ui.big_meter_hold,
+                self.ui.big_meter_reference_db,
+            );
+            view.set_big_meter_visible(self.ui.big_meter_visible);
         }
+        self.core.set_cpu_meters(self.ui.show_cpu_meters);
         self.core
             .set_import_audio_with_video(self.ui.video_import_audio);
         self.core.console_mut().set_link_faders(self.ui.link_faders);
@@ -8090,6 +8097,29 @@ impl<B: AudioBackend> Shell<B> {
     /// every two seconds, so a run of clicks writes once), at the latest on shutdown.
     fn ui_changed(&mut self) {
         self.geom_dirty = true;
+        self.save_meter_switches();
+    }
+
+    /// View > CPU Meters and the Big Meter (shown or not, ballistics, hold marker, VU reference)
+    /// are saved when an event changed them.
+    fn save_meter_switches(&mut self) {
+        let cpu = self.core.cpu_meters_on();
+        let big = self.core.view().big_meter();
+        let (visible, mode, hold, reference) =
+            (big.visible, big.mode, big.hold, big.vu_reference_db);
+        if cpu != self.ui.show_cpu_meters
+            || visible != self.ui.big_meter_visible
+            || mode != self.ui.big_meter_mode
+            || hold != self.ui.big_meter_hold
+            || (reference - self.ui.big_meter_reference_db).abs() > f32::EPSILON
+        {
+            self.ui.show_cpu_meters = cpu;
+            self.ui.big_meter_visible = visible;
+            self.ui.big_meter_mode = mode;
+            self.ui.big_meter_hold = hold;
+            self.ui.big_meter_reference_db = reference;
+            self.ui_changed();
+        }
     }
 
     /// Writes `ui-state.json` now when something is waiting for the next flush.
@@ -10159,11 +10189,15 @@ impl<B: AudioBackend> Shell<B> {
                 self.ui.show_tempo_lane = show;
                 self.ui_changed();
                 Vec::new()
+                self.ui.big_meter_visible = show;
+                self.ui_changed();
             }
             AppCommand::ToggleEnergyLane => {
                 let show = !self.core.arrangement().energy_lane_visible();
                 self.core.arrangement_mut().set_energy_lane(show);
                 self.ui.show_energy_lane = show;
+                self.ui.show_cpu_meters = on;
+                self.ui_changed();
                 self.ui_changed();
                 // A lane with nothing to show measures the song (the reason is in the status
                 // line when it cannot).
