@@ -65,6 +65,14 @@ controls in Help Mode, which links here.
   point, drag to draw freehand, drag a point to move it, right-click or the eraser to delete it, Ctrl-click to switch
   ramp and step, THIN to clean the lane up. The arrows of the lane chip step through the clip's lanes, and + LANE adds
   a lane for the control you touched last.
+- **Starting a pattern part-way.** A pattern clip (a clip of the Pattern lane of a step sequencer, a CV sequencer or a
+  drum generator) can start its pattern at another step. Open View > Inspector, select the clip and set PATTERN OFFSET
+  (0 to 63 steps; drag or scroll it, or double-click to type): while the clip plays, the device starts the pattern
+  that many steps in, so a clip that begins on a bar line plays its fourth step first with an offset of 3. The offset is saved
+  with the clip, moves, copies and splits with it, and is one undo step; the device's Step offset parameter can also be
+  automated on a lane of its own, which then wins over the clips. At 0 everywhere a song plays and bounces as it
+  always did. A project that uses an offset is project format 49 and cannot be opened by an older version, which says
+  which version it needs; every other project still opens in a version 48.
 - **The expression strip.** A note can carry its own pitch, pressure and timbre curves (the three MPE dimensions,
   recorded from an MPE keyboard or drawn here). Select a note that has curves, or run Edit Note Expression from the
   command palette for any note (it also works with several notes selected), and a strip opens beside it with a tab for

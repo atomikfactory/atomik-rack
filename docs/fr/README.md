@@ -73,6 +73,15 @@ fichiers. Chaque partie explique ses commandes dans le mode aide, qui renvoie ic
   pour le déplacer, clic droit ou gomme pour le supprimer, Ctrl-clic pour passer de la rampe au palier, ALLÉGER pour
   nettoyer la voie. Les flèches de la pastille de voie parcourent les voies du clip, et + VOIE ajoute une voie pour le
   dernier contrôle touché.
+- **Démarrer un pattern en cours de route.** Un clip de pattern (un clip de la voie Pattern d'un séquenceur pas à pas,
+  d'un séquenceur CV ou d'un générateur de batterie) peut démarrer son pattern à un autre pas. Ouvrez Affichage >
+  Inspecteur, sélectionnez le clip et réglez DÉCALAGE PATTERN (0 à 63 pas ; glissez ou faites défiler, ou double-cliquez pour
+  saisir) : pendant que le clip joue, l'appareil démarre le pattern à ce pas, si bien qu'un clip qui commence sur une
+  barre de mesure joue d'abord son quatrième pas avec un décalage de 3. Le décalage est enregistré avec le clip, se déplace, se
+  copie et se coupe avec lui, et forme une seule étape d'annulation ; le paramètre Décalage de pas de l'appareil peut aussi être
+  automatisé sur une voie à lui, qui l'emporte alors sur les clips. À 0 partout, un morceau joue et se bounce comme
+  avant. Un projet qui utilise un décalage est au format de projet 49 et ne peut pas être ouvert par une version plus
+  ancienne, qui dit quelle version il lui faut ; tout autre projet s'ouvre toujours dans une version 48.
 - **Le bandeau d'expression.** Une note peut porter ses propres courbes de hauteur, de pression et de timbre (les
   trois dimensions du MPE, enregistrées depuis un clavier MPE ou dessinées ici). Sélectionnez une note qui a des
   courbes, ou lancez Éditer l'expression des notes depuis la palette de commandes pour n'importe quelle note (cela

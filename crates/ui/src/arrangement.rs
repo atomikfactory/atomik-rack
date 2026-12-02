@@ -71,8 +71,10 @@ mod header_drop;
 mod heights;
 mod help;
 mod inspector;
+mod pattern_offset;
 mod points;
 pub use inspector::{ClipField, INSPECTOR_HEIGHT};
+pub use pattern_offset::PatternOffsetShown;
 pub use points::{PointField, PointShown};
 mod lanes;
 mod loops;
@@ -8378,9 +8380,9 @@ fn new_clip_cmd(
             midi: Default::default(),
             groove: None,
             follow_song_key: true,
+            pattern_offset: 0,
             controllers: Vec::new(),
             name: None,
-            pattern_offset: 0,
             color: None,
             grid: None,
             content,
@@ -8725,9 +8727,9 @@ mod loop_pass_tests {
             midi: Default::default(),
             groove: None,
             follow_song_key: true,
+            pattern_offset: 0,
             controllers: Vec::new(),
             name: None,
-            pattern_offset: 0,
             color: None,
             grid: None,
             content: ClipContent::Notes(Vec::new().into()),

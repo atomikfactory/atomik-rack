@@ -2417,6 +2417,11 @@
     "text": "Gives every selected clip the length, loop offset and loop length of the first clip.",
     "more": "The main window"
   },
+  "arrangement.pattern_offset": {
+    "title": "Pattern offset",
+    "text": "How many steps in the pattern starts while this pattern clip plays, from 0 to 63. At 0 the pattern plays as it always did; at 4 a pattern clip that begins on a bar line starts on its fifth step. Drag or scroll, or double-click to type.",
+    "more": "The main window"
+  },
   "arrangement.point_position": {
     "title": "Point position",
     "text": "Where the automation point is in the clip. Drag or scroll a part, or double-click to type.",

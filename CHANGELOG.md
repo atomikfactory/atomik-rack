@@ -9,6 +9,12 @@ may break APIs and the patch and project formats.
 ## [Unreleased]
 
 ### Added
+- **Start a pattern part-way.** A pattern clip (a clip of the Pattern lane of a step sequencer, a CV sequencer or a
+  drum generator) has a PATTERN OFFSET in the arrangement inspector (View > Inspector, 0 to 63 steps): while the clip
+  plays, the device starts its pattern that many steps in, so a clip that begins on a bar line with an offset of 4 plays
+  the fifth step first. The offset is saved with the clip, moves, copies and splits with it, and is one undo step; the
+  three devices have the matching Step offset parameter, which can also be automated on a lane of its own. At 0 a song
+  plays and bounces as it always did.
 - **Record knob moves into a note clip.** Transport > Record Parameters into Clips makes a take on an armed note
   track write the parameters you move (a knob, a plugin window, a mapped controller) as parameter lanes of the note
   clip it records, not as lanes of the track: the clip then plays them again, and they move, duplicate, split and loop
@@ -45,6 +51,9 @@ may break APIs and the patch and project formats.
   and runs in the sandbox. The plugin list is scanned once more after the update to find them.
 
 ### Changed
+- **Project format 49 (pattern offset).** A project that uses a pattern offset says it needs a reader of version 49;
+  an older version refuses it and tells which version it needs. Every other project differs from its version 48 file in
+  the version line alone and still opens in a version 48.
 - **CLAP plugins use about 10 MiB less memory each.** The buffer that carries a block's events to a CLAP plugin
   reserved about sixteen times what its worst case needs; it now reserves that (about 0.5 MiB) and still never
   allocates while playing.
