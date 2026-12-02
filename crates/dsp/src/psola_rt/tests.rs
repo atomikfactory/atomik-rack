@@ -90,7 +90,7 @@ const A: [(f64, f64); 2] = [(800.0, 90.0), (2_400.0, 160.0)];
 
 #[test]
 fn the_latency_follows_the_lowest_pitch_and_the_rate() {
-    assert_eq!(latency_for(48_000.0, 70.0), 1_886 + 64 + 8);
+    assert_eq!(latency_for(48_000.0, 70.0), 2_058 + 64 + 8);
     let e = RtPsola::new(SR, 130.0, 1_000.0);
     assert_eq!(e.latency(), latency_for(SR, 130.0));
     assert!(latency_for(96_000.0, 130.0) > latency_for(48_000.0, 130.0));
@@ -190,4 +190,23 @@ fn noise_that_is_not_voiced_passes_unchanged() {
         .filter(|n| (y[*n] - x[*n - d]).abs() < 1.0e-6)
         .count();
     assert!(same * 10 > (x.len() - d) * 9, "{same} of {}", x.len() - d);
+}
+
+#[test]
+fn the_formants_move_on_their_own_without_the_pitch() {
+    let x = vowel(150.0, 150.0, A, 96_000);
+    let want = centroid(&x[48_000..96_000]);
+    for (factor, up) in [(1.4f32, true), (0.75, false)] {
+        let mut e = RtPsola::new(SR, 110.0, 1_000.0);
+        e.set_formant_ratio(factor);
+        let y = run(&mut e, &x, &mut FixedRatio(1.0));
+        let got = pitch_of(&y[48_000..]);
+        assert!(cents(got, 150.0).abs() < 15.0, "pitch {got}");
+        let c = centroid(&y[48_000..96_000]);
+        if up {
+            assert!(c / want > 1.15, "up: {c} vs {want}");
+        } else {
+            assert!(c / want < 0.9, "down: {c} vs {want}");
+        }
+    }
 }

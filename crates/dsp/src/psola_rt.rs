@@ -25,13 +25,14 @@
 //! * **Formants.** Grains are not resampled, so the envelope stays where it was while the
 //!   harmonics move. `preserve` below 1 reads the grain at the speed `ratio^(1 - preserve)`, which
 //!   moves the envelope with the pitch by that fraction (0 is the plain resampling of a
-//!   transposed recording).
+//!   transposed recording); `set_formant_ratio` multiplies that speed by a factor of its own, so
+//!   the formants can be moved with or without the pitch.
 //! * **Unvoiced sound** (breath, consonants, silence) passes unshifted, `delay` samples late,
 //!   and fades in and out of the shifted sound over 5 ms.
 //!
 //! # Delay
 //!
-//! Everything lags the input by [`RtPsola::latency`] frames, `ceil(2.75 sr / low_hz) + 72`: a
+//! Everything lags the input by [`RtPsola::latency`] frames, `ceil(3 sr / low_hz) + 72`: a
 //! grain needs the next mark, which needs the next period of the sound. The same delay holds for
 //! the unvoiced sound and for the dry sound of `mix`, and for the shifted sound it holds on
 //! average (the grains stay centred on the analysis marks), so the device's reported latency is
@@ -54,6 +55,9 @@ pub const HIGHEST_HZ: f32 = 1_600.0;
 const HOP_MS: f32 = 5.0;
 /// Fade between the shifted and the unshifted sound, milliseconds.
 const FADE_MS: f32 = 5.0;
+/// Periods of the lowest pitch the output lags the input by (the grains read up to 1.5 periods
+/// beyond the newest mark, and a mark needs the next period of the sound).
+const LOOKAHEAD: f32 = 3.0;
 const MARKS: usize = 512;
 const HISTORY: usize = 64;
 
@@ -79,7 +83,7 @@ impl Retarget for FixedRatio {
 
 /// The delay in frames of an engine that looks for pitches down to `low_hz`.
 pub fn latency_for(sample_rate: f32, low_hz: f32) -> usize {
-    (2.75 * sample_rate / low_hz).ceil() as usize + MAX_BLOCK + 8
+    (LOOKAHEAD * sample_rate / low_hz).ceil() as usize + MAX_BLOCK + 8
 }
 
 #[inline]
@@ -99,6 +103,7 @@ pub struct RtPsola {
     hop: usize,
     since_hop: usize,
     preserve: f32,
+    formant: f32,
     mix: f32,
     mix_now: f32,
     // The input rings.
@@ -152,6 +157,7 @@ impl RtPsola {
             hop: 1,
             since_hop: 0,
             preserve: 1.0,
+            formant: 1.0,
             mix: 1.0,
             mix_now: 1.0,
             xl: vec![0.0; in_len],
@@ -209,6 +215,11 @@ impl RtPsola {
     /// How far the formants follow the pitch: 1 keeps them, 0 moves them with it.
     pub fn set_preserve(&mut self, preserve: f32) {
         self.preserve = finite(preserve).clamp(0.0, 1.0);
+    }
+
+    /// Moves the formants by a factor of their own on top of `preserve` (1 for none, `0.5..=2`).
+    pub fn set_formant_ratio(&mut self, ratio: f32) {
+        self.formant = finite(ratio).clamp(0.5, 2.0);
     }
 
     /// The share of the shifted sound in the output (the rest is the input, `latency` late).
@@ -352,7 +363,7 @@ impl RtPsola {
                 .period_at(last)
                 .unwrap_or(self.last_p)
                 .clamp(self.p_min, self.p_max);
-            if self.have < last + (1.25 * p) as i64 + 4 {
+            if self.have < last + (1.5 * p) as i64 + 4 {
                 return;
             }
             let pred = last as f32 + p;
@@ -463,20 +474,20 @@ impl RtPsola {
                 }
             };
             let unity = (ratio - 1.0).abs() < 1.0e-6;
-            let plain = unity || self.preserve >= 1.0;
+            let follows = !(unity || self.preserve >= 1.0);
+            let moved = (self.formant - 1.0).abs() > 1.0e-6;
+            let plain = !follows && !moved;
             let rho = if plain {
                 1.0
             } else {
-                f64::from(exp2_det(log2_det(ratio) * (1.0 - self.preserve)))
+                let follow = if follows {
+                    f64::from(exp2_det(log2_det(ratio) * (1.0 - self.preserve)))
+                } else {
+                    1.0
+                };
+                (follow * f64::from(self.formant)).clamp(0.5, 1.5)
             };
-            let (l_out, r_out) = if plain {
-                (left, right)
-            } else {
-                (
-                    ((left as f64 / rho).ceil() as i64).max(2),
-                    ((right as f64 / rho).ceil() as i64).max(2),
-                )
-            };
+            let (l_out, r_out) = (left, right);
             if s_i - l_out >= o_end {
                 return;
             }
