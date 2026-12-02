@@ -7,6 +7,9 @@
 //! without notes, what an instrument costs while nothing is played. The mastering device and the
 //! phase meter also run an `unobserved` row (`device/<name>/unobserved/256batches`): the same rig
 //! with the observed flag cleared, what they cost while no panel shows them.
+//! The pitch shifter also runs a row for each of its two engines with formant control
+//! (`device/pitch-shifter-voice/256batches`, `device/pitch-shifter-studio/256batches`): the rig with
+//! the quality set, which the plain row (the time-domain shifter) never runs.
 //! The convolution reverb also runs a `convolver-ir` row (`device/convolver-ir/256batches`): the rig with a
 //! 3 s synthetic impulse response loaded and built, which the other rows never have; a second line
 //! (`device/convolver-ir/batch-max`) gives the dearest single batch of 4096 (the tail of every partition is
@@ -32,6 +35,21 @@ const BATCHES: usize = 256;
 const SKIPPED: [&str; 2] = ["atomik.container", "atomik.audio-track"];
 /// The devices whose display-only metering stops while no panel shows them (the observed flag).
 const OBSERVED: [&str; 2] = ["atomik.mastering", "atomik.phase-meter"];
+/// Rows of a device with some params set: `(type id, row name, params)`.
+type Variant = (&'static str, &'static str, &'static [(&'static str, f32)]);
+const VARIANTS: [Variant; 2] = [
+    (
+        "atomik.pitch-shifter",
+        "pitch-shifter-voice",
+        &[("quality", 3.0), ("semitones", 5.0)],
+    ),
+    (
+        "atomik.pitch-shifter",
+        "pitch-shifter-studio",
+        &[("quality", 4.0), ("semitones", 5.0)],
+    ),
+];
+
 /// The instruments that also get an idle row.
 const INSTRUMENTS: [&str; 7] = [
     "atomik.poly-synth",
@@ -77,6 +95,15 @@ fn rig(registry: &Registry, type_id: &str, chord: bool) -> DeviceHarness {
             }
             SocketKind::Notes => {}
         }
+    }
+    h
+}
+
+/// The rig of a device with `params` set.
+fn variant(registry: &Registry, type_id: &str, params: &[(&str, f32)]) -> DeviceHarness {
+    let mut h = rig(registry, type_id, true);
+    for (key, value) in params {
+        h.set_param(key, *value);
     }
     h
 }
@@ -177,6 +204,10 @@ fn main() {
                 let mut h = unobserved(&registry, id);
                 println!("{id}: unobserved once {:.6} s", time_once(|| run(&mut h)));
             }
+            for (_, name, params) in VARIANTS.iter().filter(|v| v.0 == id) {
+                let mut h = variant(&registry, id, params);
+                println!("{name}: once {:.6} s", time_once(|| run(&mut h)));
+            }
         }
         return;
     }
@@ -200,6 +231,13 @@ fn main() {
                 id.trim_start_matches("atomik.")
             );
             let mut h = rig(&registry, id, false);
+            let rec = Recorder::new();
+            c.bench_function(&name, |b| b.iter_custom(rec.runner(|| run(&mut h))));
+            rec.report(&name);
+        }
+        for (_, row, params) in VARIANTS.iter().filter(|v| v.0 == id) {
+            let name = format!("device/{row}/{BATCHES}batches");
+            let mut h = variant(&registry, id, params);
             let rec = Recorder::new();
             c.bench_function(&name, |b| b.iter_custom(rec.runner(|| run(&mut h))));
             rec.report(&name);
