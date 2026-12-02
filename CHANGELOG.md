@@ -8,6 +8,8 @@ may break APIs and the patch and project formats.
 
 ## [Unreleased]
 
+## [0.5.0-rc.6] - 2026-12-02
+
 ### Added
 - **Pitch Shifter with formants.** Two new qualities, Voice and Studio, keep the spectral envelope of a voice where it
   was while the pitch moves (Keep formants, on by default) and can move it on its own (Formant shift, an octave either
