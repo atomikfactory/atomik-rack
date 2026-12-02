@@ -1260,12 +1260,20 @@ impl<B: AudioBackend> Shell<B> {
             arrangement.set_video_row_collapsed(self.ui.video_row_collapsed);
             arrangement.set_marker_strip(self.ui.show_marker_strip);
             arrangement.set_song_overview(self.ui.show_song_overview);
+            arrangement.set_split_fraction(self.ui.split_fraction);
+            arrangement.set_split(self.ui.show_split_arrangement);
             arrangement.set_inspector(self.ui.show_inspector);
             arrangement.set_marker_list(self.ui.show_marker_list);
         }
         self.core
             .piano_roll_mut()
             .set_inspector(self.ui.show_inspector);
+        self.core
+            .piano_roll_mut()
+            .set_overview(self.ui.show_song_overview);
+        self.core
+            .audio_editor_mut()
+            .set_overview(self.ui.show_song_overview);
         self.core
             .audio_editor_mut()
             .set_mode(self.ui.audio_editor_mode);
@@ -4959,6 +4967,7 @@ impl<B: AudioBackend> Shell<B> {
             video_row: self.core.arrangement().video_row_visible(),
             marker_strip: self.core.arrangement().marker_strip_visible(),
             song_overview: self.core.arrangement().song_overview_visible(),
+            split_arrangement: self.core.arrangement().split_visible(),
             inspector: self.core.arrangement().inspector_visible(),
             marker_list: self.core.arrangement().marker_list_visible(),
             rack_navigator: view.navigator_visible(),
@@ -8072,6 +8081,11 @@ impl<B: AudioBackend> Shell<B> {
             self.ui.piano_keys_velocity = velocity;
             self.ui_changed();
         }
+        let fraction = self.core.arrangement().split_fraction();
+        if (fraction - self.ui.split_fraction).abs() > f64::EPSILON {
+            self.ui.split_fraction = fraction;
+            self.ui_changed();
+        }
         self.save_video_prefs();
         let fade_unit = self.core.transport_bar().fade_unit();
         if fade_unit != self.ui.fade_unit {
@@ -10367,7 +10381,16 @@ impl<B: AudioBackend> Shell<B> {
             AppCommand::ToggleSongOverview => {
                 let show = !self.core.arrangement().song_overview_visible();
                 self.core.arrangement_mut().set_song_overview(show);
+                self.core.piano_roll_mut().set_overview(show);
+                self.core.audio_editor_mut().set_overview(show);
                 self.ui.show_song_overview = show;
+                self.ui_changed();
+                Vec::new()
+            }
+            AppCommand::ToggleSplitArrangement => {
+                let show = !self.core.arrangement().split_visible();
+                self.core.arrangement_mut().set_split(show);
+                self.ui.show_split_arrangement = show;
                 self.ui_changed();
                 Vec::new()
             }
@@ -13190,6 +13213,10 @@ mod marker_tests;
 #[cfg(test)]
 #[path = "shell_nav_tests.rs"]
 mod nav_tests;
+
+#[cfg(test)]
+#[path = "shell_split_tests.rs"]
+mod split_tests;
 
 #[cfg(test)]
 #[path = "shell_scale_tests.rs"]

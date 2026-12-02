@@ -249,6 +249,11 @@
     "text": "The whole song in miniature, with a frame around what the timeline shows. Drag the frame to scroll, drag its edges to zoom, or click to jump there.",
     "more": "The main window"
   },
+  "arrangement.split_divider": {
+    "title": "Split divider",
+    "text": "Splits the arrangement into two views of the same song, each with its own scroll and zoom. Drag the divider up or down to share the height between them; View, Split Arrangement turns the split off.",
+    "more": "The main window"
+  },
   "arrangement.vzoom_in": {
     "title": "Taller tracks",
     "text": "Zooms the tracks in: every track gets taller, about the middle of the view.",
@@ -513,6 +518,11 @@
     "title": "Lane",
     "text": "Shows or hides the notes of this lane behind the open clip. The number is the lane's place in the track; the open clip's lane is outlined and always shown.",
     "more": "The main window"
+  },
+  "roll.overview": {
+    "title": "Clip overview",
+    "text": "The open clip in miniature, with a frame around what the grid shows. Drag the frame to scroll, drag its edges to zoom, or click to jump there. View, Song Overview shows or hides it.",
+    "more": "The piano roll"
   },
   "roll.vzoom_in": {
     "title": "Taller keys",
@@ -1757,6 +1767,10 @@
   "editor.audio.title": {
     "title": "Audio file name",
     "text": "The name of the audio file of the clip. Double-click it to rename the file."
+  },
+  "editor.audio.overview": {
+    "title": "Clip overview",
+    "text": "The whole clip in miniature, with a frame around what the waveform shows. Drag the frame to scroll, drag its edges to zoom, or click to jump there. View, Song Overview shows or hides it."
   },
   "editor.audio.mode": {
     "title": "Editor mode",

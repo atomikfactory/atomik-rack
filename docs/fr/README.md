@@ -47,7 +47,18 @@ fichiers. Chaque partie explique ses commandes dans le mode aide, qui renvoie ic
   derrière le clip ouvert, pour aligner une partie sur ce qui précède et ce qui suit : le bouton VOISINS de la barre de
   gamme (ou Clips voisins dans le menu des notes) les masque. Clip suivant (Page suivante) et Clip précédent (Page
   précédente) ouvrent dans le piano roll le clip de notes suivant ou précédent de la même voie. L'aperçu s'affiche ou
-  se masque pour tous les morceaux, comme le bandeau des marqueurs.
+  se masque pour tous les morceaux, comme le bandeau des marqueurs. Le piano roll et l'éditeur de clip audio montrent
+  le même bandeau sous leur barre d'outils, avec le clip ouvert en miniature (ses notes, ou sa forme d'onde et ses
+  marqueurs de déformation) : le cadre marque ce que montre l'éditeur, et le faire glisser, faire glisser ses bords ou
+  cliquer en dehors fonctionne comme dans l'arrangement.
+- **Deux vues du morceau.** Affichage > Diviser l'arrangement partage l'arrangement en deux vues, l'une au-dessus de
+  l'autre, avec un séparateur que l'on fait glisser pour donner plus de place à l'une. Chaque vue a son propre
+  défilement et son propre zoom horizontaux et son propre défilement vertical : l'une peut montrer tout le morceau
+  pendant que l'autre travaille de près sur une mesure. Les deux partagent le morceau : un clip sélectionné dans l'une
+  l'est dans l'autre, la tête de lecture est la même, et une modification faite dans l'une ou l'autre est une étape
+  du même historique d'annulation. La vue sous le pointeur reçoit les touches et les outils ; un glissement ou un menu
+  ouvert garde sa vue jusqu'à sa fin. La liste des marqueurs et l'inspecteur restent avec la vue du haut. La division et
+  le séparateur sont mémorisés d'une session à l'autre.
 - **Plusieurs voies dans un même piano roll.** Quand une piste a deux voies de notes ou plus qui contiennent des clips,
   une pastille numérotée et colorée par voie apparaît après le bouton VOISINS. Les notes du clip ouvert sont au premier
   plan ; celles des clips des autres voies sont superposées derrière, dans la couleur de leur voie (celle réglée sur la

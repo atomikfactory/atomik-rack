@@ -8,6 +8,14 @@ may break APIs and the patch and project formats.
 
 ## [Unreleased]
 
+### Added
+- **Split arrangement.** View > Split Arrangement shows two views of the song, one above the other, with a divider you
+  drag. Each view has its own scroll and zoom; the selection, the playhead and every edit are shared, and there is
+  still one undo history. The view under the pointer takes the keys and tools. The split and the divider are saved.
+- **Overview strip in the editors.** The piano roll and the audio clip editor show the open clip in miniature under
+  their toolbar (the notes, or the waveform and warp markers) with a frame you drag to scroll or zoom the editor, like the
+  arrangement's song overview. View > Song Overview shows or hides all three.
+
 ## [0.5.0-rc.6] - 2026-12-02
 
 ### Added

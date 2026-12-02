@@ -960,6 +960,7 @@ mod tests {
             video_row: false,
             marker_strip: false,
             song_overview: false,
+            split_arrangement: false,
             inspector: false,
             marker_list: false,
             rack_navigator: true,

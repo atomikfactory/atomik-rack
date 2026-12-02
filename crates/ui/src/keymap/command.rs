@@ -4060,6 +4060,13 @@ const COMMANDS: &[CommandDef] = &[
     )
     .menu(),
     cmd("view.toggle_spectrum_eq", "Spectrum EQ", G::View, C::Global).menu(),
+    cmd(
+        "view.toggle_split_arrangement",
+        "Split Arrangement",
+        G::View,
+        C::Global,
+    )
+    .menu(),
     cmd("view.toggle_step_editor", "Step Editor", G::View, C::Global).menu(),
     cmd("view.toggle_tab_editor", "Tab Editor", G::View, C::Global).menu(),
     cmd("view.toggle_tempo_lane", "Tempo Lane", G::View, C::Global).menu(),

@@ -42,7 +42,16 @@ controls in Help Mode, which links here.
   clip, to line a part up with what comes before and after: the NEIGHBOURS button in the scale bar (or Neighbouring
   Clips in the notes menu) turns them off. Next Clip (Page Down) and Previous Clip (Page Up) open the next or the
   previous note clip of the same lane in the piano roll. The overview is shown or hidden for all songs, like the
-  marker strip.
+  marker strip. The piano roll and the audio clip editor show the same strip under their toolbar, with the open clip
+  in miniature (the notes of the clip, or its waveform and warp markers): the frame marks what the editor shows, and
+  dragging it, dragging its edges or clicking outside it works as in the arrangement.
+- **Two views of the song.** View > Split Arrangement divides the arrangement into two views, one above the other,
+  with a divider between them that you drag to give one more room. Each view has its own horizontal scroll and zoom and
+  its own vertical scroll, so one can show the whole song while the other works close up on a bar. The two share the
+  song: a clip selected in one is selected in the other, the playhead is the same, and an edit made in either is one
+  step of the same undo history. The view under the pointer is the one that takes the keys and the tools; a drag or an
+  open menu keeps its view until it ends. The marker list and the inspector stay with the upper view. The split and
+  the divider are remembered between runs.
 - **Several lanes in one piano roll.** When a track has two or more note lanes that hold clips, a numbered, coloured
   chip for each lane appears after the NEIGHBOURS button. The open clip's notes are on top; the notes of the other
   lanes' clips are layered behind it in their lane's colour (the colour set on the lane, else one chosen from its

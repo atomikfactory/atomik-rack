@@ -1421,6 +1421,15 @@ model, the engine, the bounce and the UI call it instead of keeping copies.
   also has `editor.next_clip` and `editor.previous_clip` commands, which answer with
   `UiAction::OpenPianoRoll`. A touchpad pinch (winit's `PinchGesture`, macOS only) reaches the views as a
   wheel turn with Ctrl held (`translate::pinch_event`).
+- **Split arrangement and the editors' strip.** `arrangement/split.rs` splits the one `ArrangementView` in two panes without
+  a second view: the song, the selection, the tool, the playhead and every edit exist once, and what a pane owns (its
+  rectangle, time axis, vertical scroll, drag, menu, hover, recorded layers and follow pause: `PaneLocal`) is swapped
+  in and out of the view's fields, so every handler works on the active pane unchanged. The pane under the pointer
+  becomes the active one unless a drag or menu holds the other; the divider is dragged by the view itself. The marker
+  list and the inspector belong to the top pane. The split and `split_fraction` are saved in `ui-state.json`
+  (`show_split_arrangement`, `split_fraction`), no project format change. The piano roll and the audio editor
+  (`piano_roll/strip.rs`, `audio_editor/strip.rs`) show a strip of the open clip itself, mapping the clip's own ticks
+  (`clip_strip.rs` over the same `overview.rs` maths), with the same `show_song_overview` setting.
 - **The song End.** `Song.end` (read it with `Song::end_tick()`; saved as `"end"` since format 1, so
   no format change) is the length of the song: what a render covers and what the arrangement's
   scroll extent includes. Playback does not stop there. `SongCommand::SetSongEnd` sets it exactly
