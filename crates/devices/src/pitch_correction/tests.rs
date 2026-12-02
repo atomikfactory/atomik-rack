@@ -71,11 +71,11 @@ fn descriptor_validates() {
 
 #[test]
 fn the_latency_is_reported_for_each_range_and_rate() {
-    for (range, want) in [(0.0, 2_000), (1.0, 1_272), (2.0, 732)] {
+    for (range, want) in [(0.0, 2_130), (1.0, 1_382), (2.0, 792)] {
         let mut h = corrector();
         h.set_param("range", range);
         let got = h.device().latency_frames() as i64;
-        // 2.75 periods of the lowest pitch plus a batch and a margin.
+        // 3 periods of the lowest pitch plus a batch and a margin.
         assert!((got - want).abs() <= 140, "range {range}: {got}");
     }
     assert!(PitchCorrection::new().variable_latency());

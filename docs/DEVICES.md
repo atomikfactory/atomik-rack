@@ -10,10 +10,10 @@ mastering), the guitar amp (with its cabinet, effects and setups), the analysers
 balance and loudness meter), the Character effect, the audio track, the sampler, the drum machine and the loop
 slicer, the utility devices (gain tool, stereo tool,
 gate, gate + compressor, sidechain tool, envelope filter, auto-filter, transient shaper, de-esser, dynamic EQ,
-tuner, pitch correction, pitch shifter, rotary speaker, the CV utilities (CV math, CV quantizer, sample and hold, slew limiter, gate
-processor and envelope follower) and the two spiders), the note players (step sequencer, arpeggiator, note filter,
-key & chord, chord wheel, note repeater and note delay), the container and its internal note split, and the console
-devices `atomik.channel`, `atomik.bus` and `atomik.master`. The tables below are taken from the
+tuner, pitch correction, pitch shifter, rotary speaker, the CV utilities (CV math, CV quantizer, sample and hold,
+slew limiter, gate processor and envelope follower) and the two spiders), the note players (step sequencer,
+arpeggiator, note filter, key & chord, chord wheel, note repeater and note delay), the container and its
+internal note split, and the console devices `atomik.channel`, `atomik.bus` and `atomik.master`. The tables below are taken from the
 static descriptors in [crates/devices/src](../crates/devices/src). Where this document and the code
 differ, the code wins.
 
@@ -6102,8 +6102,8 @@ generic one.
 - **Notes.** Notes on `notes_in` narrow the scale to the pitch classes held: one held note is the target in whatever
   octave you play it (the voice goes to the nearest octave of it), a chord offers its tones. With no note held the scale
   applies again. A note acts at the frame of the sound it arrives on, so a played line follows a sung line.
-- **Retune** is the time the correction takes to follow its target: 1 ms is hard, instant tuning, a slow setting lets the
-  pitch glide into the note. **Amount** scales the correction (0 passes the pitch unchanged).
+- **Retune** is the time the correction takes to follow its target: 1 ms is hard, instant tuning, a slow setting lets
+  the pitch glide into the note. **Amount** scales the correction (0 passes the pitch unchanged).
 - **Humanize** splits the deviation from the target into a slow part (the note's own centre, followed over about 150 ms)
   and a fast part (vibrato, scoops). The output keeps `humanize` of the fast part: 0 flattens the pitch onto the target,
   1 moves only the centre of the note and leaves the vibrato alone.
@@ -6111,8 +6111,8 @@ generic one.
   harmonics move. Below 1 the grains are read at the speed `ratio^(1 - formant)`: at 0 the envelope follows the pitch
   as in a transposed recording.
 - **Range** names the pitches looked for: low 70 to 700 Hz, mid 110 to 1000 Hz, high 200 to 1600 Hz. The sound is
-  delayed by 2.75 periods of the lowest pitch plus a block and a margin, which is the **latency**:
-  1958, 1272 and 732 samples at 48 kHz (41, 26.5 and 15 ms). It is reported to the song's delay compensation
+  delayed by 3 periods of the lowest pitch plus a block and a margin, which is the **latency**:
+  2130, 1382 and 792 samples at 48 kHz (44, 29 and 16.5 ms). It is reported to the song's delay compensation
   (`variable_latency`), and a change of `range` restarts the device. Sound that is not voiced (breath, consonants,
   silence) passes unchanged with the same delay, and fades in and out of the corrected sound over 5 ms. `mix` blends the
   dry input, delayed to line up.
