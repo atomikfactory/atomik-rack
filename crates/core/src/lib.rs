@@ -32,8 +32,8 @@ pub use mpe_out::MpeEncoder;
 pub use note::{BufferFull, ExprKind, NoteBuffer, NoteEvent, NoteKind};
 pub use param::{
     ParamDescriptor, ParamId, REC_CLIP_SAFE_PARAM, REC_GAIN_MAX_DB, REC_GAIN_MIN_DB,
-    REC_GAIN_PARAM, REC_SOURCE_MAX, REC_SOURCE_PARAM, Taper, Unit, VCA_MAX_DB, VCA_MIN_DB,
-    db_to_gain, gain_to_db,
+    REC_GAIN_PARAM, REC_SOURCE_MAX, REC_SOURCE_PARAM, REC_STRETCH_MODES, REC_STRETCH_PARAM, Taper,
+    Unit, VCA_MAX_DB, VCA_MIN_DB, db_to_gain, gain_to_db,
 };
 pub use tempo_map::{MapError, TempoMap, TempoPoint, TempoSegment, TempoTable, compile_tempo};
 pub use time::{

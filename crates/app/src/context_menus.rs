@@ -1031,6 +1031,20 @@ pub fn specs(target: ContextTarget, e: &MenuEnable) -> Vec<Spec> {
                 Spec::Separator,
             ]);
             v.extend(track_submenus());
+            v.push(Spec::submenu(
+                "Record Stretch",
+                [
+                    ("off", "Off"),
+                    ("beats", "Beats"),
+                    ("tonal", "Tonal"),
+                    ("repitch", "Repitch"),
+                ]
+                .into_iter()
+                .map(|(arg, label)| {
+                    meter_item("sequencer.record_stretch", arg, label).enabled(e.org.track_selected)
+                })
+                .collect(),
+            ));
             v.push(meter_item(
                 "sequencer.fold_lanes",
                 "fold",

@@ -446,6 +446,9 @@ pub const CLIP_COLOR_ARGS: &[&str] = &[
 pub const CONVERT_LOOP_ARGS: &[&str] = &["single", "separate"];
 /// The values of `sequencer.track_height`: the height presets.
 pub const TRACK_HEIGHT_ARGS: &[&str] = &["small", "medium", "large", "fit", "minimise"];
+/// The values of `sequencer.record_stretch`: the stretch type new recordings on the selected audio
+/// tracks get (the choices of the track's `rec_stretch` param).
+pub const REC_STRETCH_ARGS: &[&str] = atomik_core::REC_STRETCH_MODES;
 /// The values of `sequencer.fold_lanes`.
 pub const LANE_FOLD_ARGS: &[&str] = &["fold", "unfold"];
 /// The values of `sequencer.audio_fade_shape`.
@@ -3205,6 +3208,14 @@ const COMMANDS: &[CommandDef] = &[
         C::Sequencer,
     )
     .menu()
+    .decline(),
+    cmd(
+        "sequencer.record_stretch",
+        "Record Stretch",
+        G::Sequencer,
+        C::Sequencer,
+    )
+    .arg(REC_STRETCH_ARGS)
     .decline(),
     cmd(
         "sequencer.refreeze_track",

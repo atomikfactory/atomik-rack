@@ -646,7 +646,13 @@ impl<S: EngineSink> AppCore<S> {
     /// clips and the laps become a new group (`GroupAsTakes`); the new takes play over the overlap
     /// and the old clips everywhere else. Every case is one undo step.
     fn add_lap_clips(&mut self, device: DeviceKey, laps: Vec<PlacedLap>) {
-        let content = |asset: String, source_offset: u64| AudioClipContent {
+        // The stretch type the track gives its new recordings (none: the clips stay as recorded).
+        let stretch = self
+            .doc()
+            .param_value(&device, atomik_core::REC_STRETCH_PARAM, &self.registry)
+            .and_then(atomik_model::rec_stretch_mode);
+        let song = &self.doc().song;
+        let content = |asset: String, source_offset: u64, start: i64| AudioClipContent {
             ara: None,
             asset,
             source_offset,
@@ -658,7 +664,9 @@ impl<S: EngineSink> AppCore<S> {
             reverse: false,
             envelope: Vec::new(),
             xfade: None,
-            warp: Default::default(),
+            warp: stretch.map_or_else(Default::default, |mode| {
+                atomik_model::recorded_warp(mode, song.tempo_table().map().bpm(start as f64))
+            }),
             pitch_edits: Vec::new(),
         };
         let clips: Vec<Clip> = laps
@@ -679,7 +687,7 @@ impl<S: EngineSink> AppCore<S> {
                 controllers: Vec::new(),
                 name: None,
                 color: None,
-                content: ClipContent::Audio(content(asset.clone(), *source_offset)),
+                content: ClipContent::Audio(content(asset.clone(), *source_offset, *start)),
             })
             .collect();
         let from = clips.iter().map(|c| c.start).min().unwrap_or(0);
@@ -712,6 +720,18 @@ impl<S: EngineSink> AppCore<S> {
             });
         let commands: Vec<SongCommand> = if let Some(group) = group {
             clips
+        // A lone clip is added without warp settings; the track's record stretch is set on it
+        // right after, in the same undo step.
+        let lone = group.is_none() && loose.is_empty() && laps.len() == 1;
+        let lone_warp = lone
+            .then(|| {
+                stretch.map(|mode| {
+                    let (start, ..) = laps[0];
+                    let bpm = self.doc().song.tempo_table().map().bpm(start as f64);
+                    atomik_model::recorded_warp(mode, bpm)
+                })
+            })
+            .flatten();
                 .into_iter()
                 .map(|clip| SongCommand::AddTake { group, clip })
                 .collect()
@@ -749,9 +769,39 @@ impl<S: EngineSink> AppCore<S> {
         }
         self.document.end_merge();
     }
+        if let Some(warp) = lone_warp {
+            self.warp_last_clip(warp);
+        }
 
     /// Sends `internal.monitor_live` (1 while armed and the transport is stopped or recording) to
     /// the audio tracks whose value the engine does not have yet (module docs).
+    /// Gives the clip just added the warp settings `warp`, as part of the undo step that added it.
+    /// A failure leaves the clip as it was recorded.
+    fn warp_last_clip(&mut self, warp: atomik_model::WarpSettings) {
+        let Some(id) = self.document.last_clip_id() else {
+            return;
+        };
+        let Some((_, _, clip)) = self.doc().song.clip(id) else {
+            return;
+        };
+        let ClipContent::Audio(content) = &clip.content else {
+            return;
+        };
+        let mut content = content.clone();
+        content.warp = warp;
+        let command = Command::Song(SongCommand::SetAudioClip {
+            id,
+            start: clip.start,
+            length: clip.length,
+            muted: clip.muted,
+            content,
+            merge: None,
+        });
+        self.join_next = true;
+        let _ = self.apply_command(command);
+        self.join_next = false;
+    }
+
     pub(super) fn push_monitor_live(&mut self) {
         let Some(pid) = self
             .registry

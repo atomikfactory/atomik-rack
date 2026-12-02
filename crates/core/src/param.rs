@@ -133,6 +133,12 @@ pub const REC_CLIP_SAFE_PARAM: &str = "rec_clip_safe";
 pub const REC_SOURCE_PARAM: &str = "rec_source";
 /// Highest value of [`REC_SOURCE_PARAM`].
 pub const REC_SOURCE_MAX: f32 = 2000.0;
+/// Key of the audio track device's record stretch param: the stretch type new recordings on the
+/// track get (0 none: the clip plays its audio as recorded, then `beats`, `tonal`, `repitch`; the
+/// clip then follows the song tempo from the tempo it was recorded at).
+pub const REC_STRETCH_PARAM: &str = "rec_stretch";
+/// The choices of [`REC_STRETCH_PARAM`], in value order.
+pub const REC_STRETCH_MODES: &[&str] = &["off", "beats", "tonal", "repitch"];
 /// Lowest recording input gain in dB: the bottom of the range is off.
 pub const REC_GAIN_MIN_DB: f32 = -60.0;
 /// Highest recording input gain in dB.

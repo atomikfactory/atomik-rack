@@ -1,7 +1,7 @@
 {"ops":[
-{"fill":{"rrect":[102.00,1314.00,426.80,2297.00,6.00]},"brush":"#0000005a"},
-{"fill":{"rrect":[100.00,1311.00,424.80,2294.00,6.00]},"brush":"#16181bff"},
-{"stroke":{"rrect":[100.00,1311.00,424.80,2294.00,6.00]},"width":1.00,"cap":"round","join":"round","brush":"#ffffff1c"},
+{"fill":{"rrect":[102.00,1314.00,426.80,2321.00,6.00]},"brush":"#0000005a"},
+{"fill":{"rrect":[100.00,1311.00,424.80,2318.00,6.00]},"brush":"#16181bff"},
+{"stroke":{"rrect":[100.00,1311.00,424.80,2318.00,6.00]},"width":1.00,"cap":"round","join":"round","brush":"#ffffff1c"},
 {"text":"Cut","at":[132.00,1331.50],"size":13.00,"weight":400,"align":"start","color":"#ece8e1ff"},
 {"text":"Ctrl+X","at":[410.80,1331.50],"size":12.00,"weight":400,"align":"end","color":"#8f96a0ff"},
 {"text":"Copy","at":[132.00,1355.50],"size":13.00,"weight":400,"align":"start","color":"#ece8e1ff"},
@@ -60,6 +60,8 @@
 {"fill":{"path":"M404.70 2202.00 L404.70 2210.00 L410.30 2206.00 Z"},"brush":"#ece8e1ff"},
 {"text":"Height","at":[132.00,2234.50],"size":13.00,"weight":400,"align":"start","color":"#ece8e1ff"},
 {"fill":{"path":"M404.70 2226.00 L404.70 2234.00 L410.30 2230.00 Z"},"brush":"#ece8e1ff"},
-{"text":"Fold Automation Lanes","at":[132.00,2258.50],"size":13.00,"weight":400,"align":"start","color":"#ece8e1ff"},
-{"text":"Unfold Automation Lanes","at":[132.00,2282.50],"size":13.00,"weight":400,"align":"start","color":"#ece8e1ff"}
+{"text":"Record Stretch","at":[132.00,2258.50],"size":13.00,"weight":400,"align":"start","color":"#ece8e1ff"},
+{"fill":{"path":"M404.70 2250.00 L404.70 2258.00 L410.30 2254.00 Z"},"brush":"#ece8e1ff"},
+{"text":"Fold Automation Lanes","at":[132.00,2282.50],"size":13.00,"weight":400,"align":"start","color":"#ece8e1ff"},
+{"text":"Unfold Automation Lanes","at":[132.00,2306.50],"size":13.00,"weight":400,"align":"start","color":"#ece8e1ff"}
 ]}
