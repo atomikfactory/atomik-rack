@@ -126,6 +126,7 @@ fn song_label(c: &SongCommand) -> &'static str {
             ..
         } => "Colour Clips",
         SongCommand::SetClipMeta { .. } => "Rename Clip",
+        SongCommand::SetClipPatternOffset { .. } => "Set Pattern Offset",
         SongCommand::SetTempoMap(_) | SongCommand::DragTempoMap { .. } => "Edit Tempo Map",
         SongCommand::SetSheets(_) => "Edit Chord Sheets",
         SongCommand::SetMarkers(_) | SongCommand::DragMarkers { .. } => "Edit Markers",

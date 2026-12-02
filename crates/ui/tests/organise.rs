@@ -1435,3 +1435,74 @@ fn ctrl_a_then_typing_replaces_a_folder_name() {
     v.handle(&press(Key::Char('z'), Modifiers::CTRL), d.doc(), &reg);
     assert!(v.is_text_owner(), "undo stays inside the field");
 }
+
+// ------------------------------------------------------------------ record stretch
+
+#[test]
+fn record_stretch_sets_the_param_of_the_selected_audio_tracks_in_one_undo_step() {
+    let (mut d, reg, mut v) = setup();
+    for name in ["Guitar", "Vocal"] {
+        d.apply(
+            Command::Song(SongCommand::AddAudioTrack {
+                name: Some(name.to_owned()),
+            }),
+            &reg,
+        )
+        .unwrap();
+    }
+    v.sync(d.doc(), &reg);
+    let audio: Vec<DeviceKey> = d
+        .doc()
+        .song
+        .tracks
+        .iter()
+        .filter(|t| t.is_audio())
+        .map(|t| t.device.clone())
+        .collect();
+    assert_eq!(audio.len(), 2);
+    let stretch = |d: &Document, k: &DeviceKey| d.doc().param_value(k, "rec_stretch", &reg);
+    assert_eq!(stretch(&d, &audio[0]), Some(0.0), "off by default");
+    // A note track, a missing selection and a word that is no choice do nothing.
+    v.set_selected_track(Some(key("bass")));
+    assert_eq!(
+        command(&d, &reg, &mut v, "sequencer.record_stretch", Some("tonal")),
+        CommandOutcome::Declined
+    );
+    v.set_selected_track(Some(audio[0].clone()));
+    assert_eq!(
+        command(&d, &reg, &mut v, "sequencer.record_stretch", Some("wide")),
+        CommandOutcome::Declined
+    );
+    assert_eq!(
+        command(&d, &reg, &mut v, "sequencer.record_stretch", None),
+        CommandOutcome::Declined
+    );
+    // The selected audio track takes the choice; the other one keeps its own.
+    let actions = do_command(
+        &mut d,
+        &reg,
+        &mut v,
+        "sequencer.record_stretch",
+        Some("tonal"),
+    );
+    assert_eq!(commands(&actions).len(), 1);
+    assert_eq!(stretch(&d, &audio[0]), Some(2.0));
+    assert_eq!(stretch(&d, &audio[1]), Some(0.0));
+    // Several selected tracks (and a note track among them) are one undo step.
+    v.set_selected_track(Some(audio[0].clone()));
+    v.select_track_range(&audio[1], false);
+    let before = d.undo_depth();
+    do_command(
+        &mut d,
+        &reg,
+        &mut v,
+        "sequencer.record_stretch",
+        Some("beats"),
+    );
+    assert_eq!(stretch(&d, &audio[0]), Some(1.0));
+    assert_eq!(stretch(&d, &audio[1]), Some(1.0));
+    assert_eq!(d.undo_depth(), before + 1);
+    d.undo();
+    assert_eq!(stretch(&d, &audio[0]), Some(2.0));
+    assert_eq!(stretch(&d, &audio[1]), Some(0.0));
+}

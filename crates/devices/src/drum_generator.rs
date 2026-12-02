@@ -21,12 +21,16 @@
 //!   an `AllOff` and a bypass drop them, so every On has its Off.
 //! * **Map.** `map.on` blends the first four patterns by `map.x`/`map.y` (see `algo::MapView`);
 //!   `lock.<role>` keeps a role on the playing pattern, `mirror` flips x, `map.density` 0 is silent.
+//! * **Offset.** `step.offset` (0 to 63, 0 by default) rotates the pattern: what a lane plays at step `k` is what
+//!   it plays at step `k + offset` (the position in the bar moves with it, so the fills and the
+//!   accents move too), while the hit timing stays that of step `k`. With a pattern that starts on
+//!   a bar line an offset of `n` plays step `n` first.
 //! * **Bars** are counted from tick 0 with the time signature in effect at the start of the
 //!   batch (a meter change mid-song shifts the bar count, documented).
 //! * **Note safety.** Notes are closed on stop, jump, `mute`, `AllOff` on `notes_in` and bypass,
 //!   a `reset` leaves an `AllOff` for the next batch. A data swap never touches a sounding hit: its
 //!   Off is already scheduled.
-//! * **Bypass** (`bypass`, last param): the pattern stops and `notes_in` goes straight to
+//! * **Bypass** (`bypass`): the pattern stops and `notes_in` goes straight to
 //!   `notes_out` (see `crate::note_fx::PlayerBypass`).
 //! * **Outputs.** `gate_cv_out` is high while a hit sounds, `trig_cv_out` pulses at every step
 //!   that hits, `pitch_cv_out` and `velocity_cv_out` follow the loudest hit of that step.
@@ -106,11 +110,13 @@ const P_MAP_DENSITY: u32 = 16;
 const P_MIRROR: u32 = 17;
 /// First of the ten `lock.<role>` toggles (ids 18..=27, in `DrumRole::ALL` order).
 const P_LOCK0: u32 = 18;
+/// The `step.offset` param (id 28, after the ten lock toggles).
+const P_OFFSET: u32 = 28;
 
 /// Bars per fill group for each `fill.every` choice.
 const FILL_BARS: [u32; 5] = [0, 1, 2, 4, 8];
 
-static PARAMS: [ParamDescriptor; 28] = [
+static PARAMS: [ParamDescriptor; 29] = [
     param(
         P_PATTERN,
         "pattern",
@@ -244,6 +250,14 @@ static PARAMS: [ParamDescriptor; 28] = [
     lock_param(7, "lock.tom-high", "Lock high tom"),
     lock_param(8, "lock.cymbal", "Lock cymbal"),
     lock_param(9, "lock.percussion", "Lock percussion"),
+    param(
+        P_OFFSET,
+        "step.offset",
+        "Step offset",
+        (0.0, 63.0, 0.0),
+        Unit::None,
+        true,
+    ),
 ];
 
 /// Static description of the drum generator.
@@ -281,6 +295,8 @@ pub struct DrumGenerator {
     switch_now: bool,
     gate: f64,
     mute: bool,
+    /// Steps the pattern is rotated by (`step.offset`).
+    phase: i64,
     close_pending: bool,
     // Map mode (see `algo::MapView`).
     map_on: bool,
@@ -327,6 +343,7 @@ impl DrumGenerator {
             switch_now: false,
             gate: 0.25,
             mute: false,
+            phase: 0,
             close_pending: false,
             map_on: false,
             map_x: 0.0,
@@ -455,14 +472,14 @@ impl DrumGenerator {
         };
         let p = *p;
         let len = u64::from(p.length.clamp(1, 64));
-        self.last_step_idx = (k as u64 % len) as u32;
+        self.last_step_idx = ((k + self.phase) as u64 % len) as u32;
         if self.mute {
             return;
         }
         let next = self.grid.start(k + 1);
         let end = self.grid.gate_end_to(tick, next, self.gate * 100.0);
         let mut loudest: Option<(u8, u8)> = None;
-        let velocities = self.lane_velocities(&p, k);
+        let velocities = self.lane_velocities(&p, k + self.phase);
         for (lane, &v) in velocities.iter().enumerate() {
             let l = p.lanes[lane];
             if v == 0 {
@@ -603,7 +620,8 @@ impl StepHost for Run<'_, '_> {
         let s = &mut *self.s;
         s.apply_inputs(self.ctx, frame, true);
         // A queued pattern is adopted at the start of a pass of the playing one.
-        if !s.switch_now && s.queued != s.cur && (k as u64).is_multiple_of(s.cur_len()) {
+        if !s.switch_now && s.queued != s.cur && ((k + s.phase) as u64).is_multiple_of(s.cur_len())
+        {
             s.cur = s.queued;
             let g = s.pattern_grid();
             if g != s.grid {
@@ -673,6 +691,7 @@ impl Device for DrumGenerator {
             P_MAP_DENSITY => self.map_density = f64::from(plain.clamp(0.0, 1.0)),
             P_MIRROR => self.mirror = plain >= 0.5,
             i @ P_LOCK0..=27 => self.locked[(i - P_LOCK0) as usize] = plain >= 0.5,
+            P_OFFSET => self.phase = i64::from((plain.round() as i32).clamp(0, 63)),
             _ => {}
         }
     }

@@ -327,6 +327,9 @@ pub(super) fn write_clip(w: &mut String, c: &Clip, sep: &str) {
             write_clip_groove(w, c, indent);
         }
         ClipContent::Automation(points) => {
+            if c.pattern_offset != 0 {
+                let _ = writeln!(w, "{indent}\"pattern_offset\": {},", c.pattern_offset);
+            }
             let _ = write!(w, "{indent}\"points\": ");
             list_each(w, indent, points, write_point);
         }

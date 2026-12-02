@@ -277,6 +277,12 @@ impl Shaper {
         self.kind
     }
 
+    /// Whether the shaper is at rest: no level estimate, no crossfade and no remembered sample
+    /// (a silent input gives `+0.0` and leaves it so).
+    pub fn is_clear(&self) -> bool {
+        self.env.to_bits() == 0 && self.fade == 0 && self.u1.to_bits() == 0
+    }
+
     /// Clears the level estimate and any running crossfade.
     pub fn reset(&mut self) {
         self.env = 0.0;

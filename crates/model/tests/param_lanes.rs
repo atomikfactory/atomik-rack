@@ -70,7 +70,7 @@ fn flat(d: &Document) -> Vec<(i64, f32, Curve)> {
 
 #[test]
 fn the_project_format_is_still_forty_one() {
-    assert_eq!(PROJECT_VERSION, 48);
+    assert_eq!(PROJECT_VERSION, 49);
 }
 
 #[test]
@@ -564,4 +564,113 @@ fn a_second_move_for_the_same_param_a_looped_clip_and_wrong_kinds_are_refused() 
         )
         .expect_err("lane taken");
     assert!(e.to_string().contains("already has a lane"), "{e}");
+}
+
+// ------------------------------------------------------------------ recorded lanes
+
+#[test]
+fn recorded_stretches_become_lane_points_in_clip_ticks_with_a_hold_between_touches() {
+    use atomik_model::automation_rec::{Segment, lane_points};
+    let seg = |start: i64, end: i64, points: &[(i64, f32)]| Segment {
+        start,
+        end,
+        points: points.to_vec(),
+    };
+    let stretches = [
+        seg(1000, 3001, &[(1000, 1.0), (2000, 2.0), (3000, 3.0)]),
+        seg(5000, 5001, &[(5000, 9.0)]),
+    ];
+    let lane = lane_points(&stretches, 500, 0.0);
+    let flat: Vec<_> = lane.iter().map(|p| (p.tick, p.value, p.curve)).collect();
+    assert_eq!(
+        flat,
+        [
+            (500, 1.0, Curve::Linear),
+            (1500, 2.0, Curve::Linear),
+            (2500, 3.0, Curve::Step),
+            (4500, 9.0, Curve::Linear),
+        ],
+        "the last point before another touch holds until it"
+    );
+    // On a straight line the thinning keeps the ends, and nothing is empty-handed.
+    let thin = lane_points(&stretches[..1], 0, 0.5);
+    assert_eq!(thin.len(), 2);
+    assert!(lane_points(&[], 0, 0.0).is_empty());
+}
+
+#[test]
+fn layering_a_take_replaces_only_the_stretch_of_each_lane_it_wrote() {
+    use atomik_model::merge_param_lanes;
+    let old = vec![
+        ParamLane::new(
+            key("synth"),
+            CUTOFF,
+            vec![
+                point(0, 1.0, Curve::Linear),
+                point(500, 2.0, Curve::Linear),
+                point(1000, 3.0, Curve::Linear),
+                point(2000, 4.0, Curve::Linear),
+            ],
+        ),
+        ParamLane::new(
+            key("synth"),
+            "filter.resonance",
+            vec![point(0, 0.5, Curve::Step)],
+        ),
+    ];
+    let take = vec![ParamLane::new(
+        key("synth"),
+        CUTOFF,
+        vec![
+            point(100, 9.0, Curve::Linear),
+            point(600, 8.0, Curve::Linear),
+        ],
+    )];
+    let merged = merge_param_lanes(&old, &take, 400);
+    let cutoff: Vec<_> = merged
+        .iter()
+        .find(|l| l.param == CUTOFF)
+        .unwrap()
+        .points
+        .iter()
+        .map(|p| (p.tick, p.value))
+        .collect();
+    assert_eq!(cutoff, [(0, 1.0), (500, 9.0), (1000, 8.0), (2000, 4.0)]);
+    assert!(
+        merged.iter().any(|l| l.param == "filter.resonance"),
+        "a lane the take did not touch stays"
+    );
+}
+
+#[test]
+fn layering_a_recording_keeps_the_old_lanes_and_adds_the_new_in_one_clip() {
+    let reg = registry();
+    let mut d = doc(&reg);
+    set(&mut d, 1, vec![sweep()], None, &reg).unwrap();
+    let take = atomik_model::Clip {
+        id: ClipId(0),
+        start: PPQ,
+        length: PPQ,
+        param_lanes: vec![ParamLane::new(
+            key("synth"),
+            "filter.resonance",
+            vec![point(0, 0.4, Curve::Linear)],
+        )],
+        ..notes_clip(PPQ, PPQ, vec![note(0, PPQ / 2, 62, 0.7)])
+    };
+    d.apply(
+        Command::Workflow(WorkflowCommand::LayerRecording {
+            clip: ClipId(1),
+            take,
+        }),
+        &reg,
+    )
+    .unwrap();
+    let c = clip(&d, 1);
+    let params: Vec<&str> = c.param_lanes.iter().map(|l| l.param.as_str()).collect();
+    assert_eq!(params, [CUTOFF, "filter.resonance"]);
+    // The take starts a beat in: its lane's first point lands at that content tick.
+    assert_eq!(c.param_lanes[1].points[0].tick, PPQ);
+    d.undo().unwrap();
+    assert_eq!(clip(&d, 1).param_lanes.len(), 1);
 }

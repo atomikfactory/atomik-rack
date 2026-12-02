@@ -54,11 +54,12 @@
 
 use atomik_core::{ExprKind, MeterTable, NoteKind, PPQ};
 use atomik_engine::{DeviceInstanceId, ScheduledNote, SongPosition, TransportState};
+use atomik_model::automation_rec::{Segment, lane_points};
 use atomik_model::controller::canonical;
 use atomik_model::note_expression::record_curve;
 use atomik_model::{
     AutomationPoint, Clip, ClipContent, ClipId, ControllerKind, ControllerLane, Curve, DeviceKey,
-    ExpressionKind, MidiData, Note, NoteExpression,
+    ExpressionKind, MAX_PARAM_LANES, MidiData, Note, NoteExpression, ParamLane,
 };
 use atomik_ui::quantize_panel::GRIDS;
 use serde::{Deserialize, Serialize};
@@ -330,9 +331,27 @@ pub struct TakePreview {
     pub notes: Vec<PreviewNote>,
 }
 
+/// What a device parameter did during one lap of a take: the stretches written (song ticks, see
+/// [`Segment`]). [`Take::finish_all`] writes it as a parameter lane of the lap's clip.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ParamPass {
+    /// The lap (0 for the first pass, one more after each loop wrap).
+    pub lap: u64,
+    /// The device whose parameter moved.
+    pub device: DeviceKey,
+    /// The parameter's key.
+    pub param: String,
+    /// The stretches written, in order.
+    pub segments: Vec<Segment>,
+    /// The thinning tolerance in value units.
+    pub tolerance: f32,
+}
+
 /// One recording pass over the armed tracks (module docs).
 #[derive(Debug, Clone)]
 pub struct Take {
+    /// Parameter moves to write into the clips as parameter lanes.
+    param_passes: Vec<ParamPass>,
     tracks: BTreeMap<DeviceInstanceId, DeviceKey>,
     /// The note lanes each armed track records to, ascending (picked in the arrangement when
     /// the take began): every pass is written to each of them.
@@ -369,6 +388,7 @@ impl Take {
     ) -> Self {
         let tracks: Vec<_> = tracks.into_iter().collect();
         Self {
+            param_passes: Vec::new(),
             lanes: tracks
                 .iter()
                 .map(|(_, k, l)| (k.clone(), vec![*l]))
@@ -416,6 +436,15 @@ impl Take {
         {
             *slot = lanes;
         }
+        self
+    }
+
+    /// Hands the take the parameter moves of its laps: [`Self::finish_all`] writes each as a
+    /// parameter lane of its lap's clip (the first clip of the lap; a lap without notes makes a
+    /// clip with no notes on the first armed track).
+    #[must_use]
+    pub fn with_param_passes(mut self, passes: Vec<ParamPass>) -> Self {
+        self.param_passes = passes;
         self
     }
 
@@ -621,9 +650,31 @@ impl Take {
         let mut passes = Vec::new();
         let mut note_laps = std::mem::take(&mut self.notes);
         let mut ctl_laps = std::mem::take(&mut self.controllers);
-        let laps: BTreeSet<(DeviceInstanceId, u64)> =
+        let mut laps: BTreeSet<(DeviceInstanceId, u64)> =
             note_laps.keys().chain(ctl_laps.keys()).copied().collect();
+        // The parameter moves of a lap go to its first clip; a lap with moves and no notes gets a
+        // clip of its own on the first armed track.
+        let param_passes = std::mem::take(&mut self.param_passes);
+        let mut param_target: BTreeMap<u64, DeviceInstanceId> = BTreeMap::new();
+        for pass in &param_passes {
+            if param_target.contains_key(&pass.lap) {
+                continue;
+            }
+            let target = laps
+                .iter()
+                .find(|(_, l)| *l == pass.lap)
+                .map(|(d, _)| *d)
+                .or_else(|| self.tracks.keys().next().copied());
+            if let Some(target) = target {
+                param_target.insert(pass.lap, target);
+                laps.insert((target, pass.lap));
+            }
+        }
         for (device, lap) in laps {
+            let here: Vec<&ParamPass> = param_passes
+                .iter()
+                .filter(|p| p.lap == lap && param_target.get(&lap) == Some(&device))
+                .collect();
             let mut notes = note_laps.remove(&(device, lap)).unwrap_or_default();
             let ctl = ctl_laps.remove(&(device, lap)).unwrap_or_default();
             let Some(key) = self.tracks.get(&device).cloned() else {
@@ -645,7 +696,8 @@ impl Take {
                 }
                 None => (origin, stop.tick.0),
             };
-            if self.controllers_to_tracks && notes.is_empty() && !ctl.is_empty() {
+            if self.controllers_to_tracks && notes.is_empty() && !ctl.is_empty() && here.is_empty()
+            {
                 let ticks = || ctl.values().flatten().map(|p| p.0);
                 let first = ticks().min().map_or(from, |t| t.min(from)).max(0);
                 let last = ticks().max().map_or(to, |t| (t + 1).max(to));
@@ -705,6 +757,18 @@ impl Take {
                     .map(|(kind, raw)| ControllerLane::new(kind, record_points(&raw, start)))
                     .collect(),
             );
+            let mut param_lanes = atomik_model::param_lane::canonical_params(
+                here.iter()
+                    .map(|p| {
+                        ParamLane::new(
+                            p.device.clone(),
+                            p.param.clone(),
+                            lane_points(&p.segments, start, p.tolerance),
+                        )
+                    })
+                    .collect(),
+            );
+            param_lanes.truncate(MAX_PARAM_LANES);
             out.push((
                 key,
                 Clip {
@@ -718,7 +782,7 @@ impl Take {
                     color: None,
                     scale: None,
                     controllers,
-                    param_lanes: Vec::new(),
+                    param_lanes,
                     midi: std::sync::Arc::new(
                         MidiData {
                             expression,
@@ -728,6 +792,7 @@ impl Take {
                     ),
                     groove: None,
                     follow_song_key: true,
+                    pattern_offset: 0,
                     grid: None,
                     content: ClipContent::Notes(content),
                 },

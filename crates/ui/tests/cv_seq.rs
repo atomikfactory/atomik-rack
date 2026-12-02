@@ -148,10 +148,14 @@ fn the_cv_panel_is_three_units_with_the_curve_strips_and_every_param_placed() {
         .params
         .iter()
         .map(|p| p.key)
-        .filter(|k| *k != "bypass")
+        // The step offset is set by pattern clips of the song, not by a knob of the panel.
+        .filter(|k| !["bypass", "step.offset"].contains(k))
         .collect();
     want.sort_unstable();
-    assert_eq!(placed, want, "every param but the strip bypass has a knob");
+    assert_eq!(
+        placed, want,
+        "every param but the strip bypass and the clips' step offset has a knob"
+    );
     let _ = doc;
 }
 
@@ -501,4 +505,102 @@ fn the_rack_panel_copies_and_pastes_the_curves_with_the_pattern() {
     let p = button(&v, SeqButton::Copy);
     let _ = click(&mut v, &d, p);
     assert_eq!(v.pattern_curve_clipboard(), Some(&curves_of(d.doc(), 2)));
+}
+
+/// The CV sequencer `seq` with `n` patterns named `P1`...
+fn cv_with(n: usize) -> RackDoc {
+    let mut doc = only("seq");
+    let seq = doc
+        .devices
+        .iter_mut()
+        .find(|d| d.key == key("seq"))
+        .unwrap();
+    seq.steps = Some(atomik_model::StepSeqDoc {
+        patterns: (1..=n)
+            .map(|i| atomik_model::PatternDoc::new(format!("P{i}")))
+            .collect(),
+    });
+    doc
+}
+
+#[test]
+fn the_cv_panel_reaches_all_thirty_two_patterns_through_its_banks() {
+    let reg = registry();
+    let doc = cv_with(20);
+    let d = Document::new(doc.clone());
+    let mut v: RackView = view(&doc, &reg);
+    let button = |v: &RackView, b: SeqButton| v.seq_button_center(&key("seq"), b).unwrap();
+    let click = |v: &mut RackView, p: Point| {
+        let mut a = v.handle(&down(p), d.doc(), &reg);
+        a.extend(v.handle(&up(p), d.doc(), &reg));
+        a
+    };
+    let selected = |a: &[UiAction]| {
+        a.iter()
+            .filter_map(|a| match a {
+                UiAction::SelectPattern { index, .. } => Some(*index),
+                _ => None,
+            })
+            .collect::<Vec<_>>()
+    };
+    // Bank C holds patterns 17 to 20: the same slot (1), or the last pattern when it is short.
+    let p = button(&v, SeqButton::Bank(2));
+    assert_eq!(selected(&click(&mut v, p)), [16]);
+    v.sync(d.doc(), &reg);
+    assert_eq!(v.edited_pattern(&key("seq")), Some(16));
+    // Slot 3 of bank C is pattern 19; slot 6 is past the 20 patterns and does nothing.
+    let p = button(&v, SeqButton::Slot(2));
+    assert_eq!(selected(&click(&mut v, p)), [18]);
+    let p = button(&v, SeqButton::Slot(6));
+    assert!(selected(&click(&mut v, p)).is_empty());
+    // Bank D has no pattern yet: a click on it does nothing. Bank A is back at the same slot.
+    let p = button(&v, SeqButton::Bank(3));
+    assert!(selected(&click(&mut v, p)).is_empty());
+    let p = button(&v, SeqButton::Bank(0));
+    assert_eq!(selected(&click(&mut v, p)), [2]);
+    // Its tooltip names the patterns of the bank, and a slot its own number.
+    let help = v.help_at(button(&v, SeqButton::Bank(1))).unwrap();
+    assert_eq!(help.text, "Patterns 9 to 16");
+    let p = button(&v, SeqButton::Bank(2));
+    let _ = click(&mut v, p);
+    let help = v.help_at(button(&v, SeqButton::Slot(1))).unwrap();
+    assert_eq!(help.text, "Edit pattern 18");
+}
+
+#[test]
+fn the_cv_panel_adds_patterns_up_to_thirty_two_and_the_step_sequencer_stops_at_eight() {
+    let reg = registry();
+    let click = |v: &mut RackView, d: &Document, p: Point| {
+        let mut a = v.handle(&down(p), d.doc(), &reg);
+        a.extend(v.handle(&up(p), d.doc(), &reg));
+        a
+    };
+    let adds = |a: &[UiAction]| {
+        a.iter()
+            .filter(|a| matches!(a, UiAction::Command(Command::AddPattern { .. })))
+            .count()
+    };
+    let doc = cv_with(31);
+    let d = Document::new(doc.clone());
+    let mut v: RackView = view(&doc, &reg);
+    let p = v.seq_button_center(&key("seq"), SeqButton::Add).unwrap();
+    assert_eq!(adds(&click(&mut v, &d, p)), 1);
+    let doc = cv_with(32);
+    let d = Document::new(doc.clone());
+    let mut v: RackView = view(&doc, &reg);
+    let p = v.seq_button_center(&key("seq"), SeqButton::Add).unwrap();
+    assert_eq!(adds(&click(&mut v, &d, p)), 0, "full at 32");
+    // A step sequencer stops at eight.
+    let mut doc = cv_doc();
+    doc.devices.retain(|d| d.key == key("step"));
+    doc.cables.clear();
+    doc.devices[0].steps = Some(atomik_model::StepSeqDoc {
+        patterns: (1..=8)
+            .map(|i| atomik_model::PatternDoc::new(format!("P{i}")))
+            .collect(),
+    });
+    let d = Document::new(doc.clone());
+    let mut v: RackView = view(&doc, &reg);
+    let p = v.seq_button_center(&key("step"), SeqButton::Add).unwrap();
+    assert_eq!(adds(&click(&mut v, &d, p)), 0, "full at 8");
 }

@@ -10,7 +10,7 @@
 //! { "rack_split": 0.5, "show_song": true, "input_quantize": "1/16",
 //!   "show_console": false, "console_maximised": false,
 //!   "show_console_links": false, "show_tempo_lane": false,
-//!   "show_marker_strip": true, "show_inspector": false, "show_marker_list": false,
+//!   "show_marker_strip": true, "show_song_overview": true, "show_inspector": false, "show_marker_list": false,
 //!   "show_rack_navigator": true,
 //!   "track_zoom": 1.0, "piano_roll_key_height": 12.0,
 //!   "piano_roll_snap_scale": false, "piano_roll_fold": "off",
@@ -23,7 +23,9 @@
 use crate::record::InputQuantize;
 use crate::windows::WindowsState;
 use atomik_ui::arrangement::clamp_track_zoom;
-use atomik_ui::big_meter::MeterMode;
+use atomik_ui::big_meter::{
+    DEFAULT_VU_REFERENCE_DB, HoldMode, MAX_VU_REFERENCE_DB, MIN_VU_REFERENCE_DB, MeterMode,
+};
 use atomik_ui::key_rows::Fold;
 use atomik_ui::piano_roll::{KEY_HEIGHT, MAX_KEY_HEIGHT, MIN_KEY_HEIGHT};
 use atomik_ui::timeline::Snap;
@@ -124,6 +126,9 @@ pub struct UiState {
     /// The arrangement shows the marker strip under its ruler. An absent key in the file means
     /// shown.
     pub show_marker_strip: bool,
+    /// The arrangement shows the song overview strip under its ruler. An absent key in the file
+    /// means shown.
+    pub show_song_overview: bool,
     /// The arrangement shows the inspector strip under its lanes. An absent key means hidden.
     pub show_inspector: bool,
     /// The arrangement shows the marker list at its right edge.
@@ -148,6 +153,9 @@ pub struct UiState {
     pub snap_mode: SnapMode,
     /// Drawing, moving or stepping to a note in the piano roll plays it. An absent key means on.
     pub piano_roll_audition: bool,
+    /// The piano roll draws the notes of the other clips of the track faint behind the open
+    /// clip. An absent key means on.
+    pub piano_roll_neighbours: bool,
     /// Which keys the piano roll shows (`"off"`, `"scale"` or `"used"`). An absent key means
     /// every key.
     pub piano_roll_fold: Fold,
@@ -193,6 +201,17 @@ pub struct UiState {
     /// The ballistics of the console strip meters (`"peak"`, `"ppm"` or `"vu"`). An absent key
     /// means peak.
     pub meter_mode: MeterMode,
+    /// View > CPU Meters is on. An absent key means off.
+    pub show_cpu_meters: bool,
+    /// View > Big Meter is on. An absent key means off.
+    pub big_meter_visible: bool,
+    /// The Big Meter's ballistics (`"vu"`, `"ppm"` or `"peak"`). An absent key means VU.
+    pub big_meter_mode: MeterMode,
+    /// The Big Meter's hold marker (`"off"`, `"timed"` or `"infinite"`). An absent key means timed.
+    pub big_meter_hold: HoldMode,
+    /// What 0 VU reads on the Big Meter, dBFS (a value outside -24 to -9 is brought into it). An
+    /// absent key means -18.
+    pub big_meter_reference_db: f32,
     /// How long a snapshot morph takes, in seconds (1 to 8; Mixer > Morph Time). An absent key
     /// means 2.
     pub morph_seconds: u8,
@@ -237,6 +256,7 @@ impl Default for UiState {
             video_row_collapsed: false,
             video_import_audio: false,
             show_marker_strip: true,
+            show_song_overview: true,
             show_inspector: false,
             show_marker_list: false,
             show_rack_navigator: true,
@@ -247,6 +267,7 @@ impl Default for UiState {
             piano_roll_snap: Snap::default(),
             snap_mode: SnapMode::default(),
             piano_roll_audition: true,
+            piano_roll_neighbours: true,
             piano_roll_fold: Fold::Off,
             piano_keys_octave: DEFAULT_OCTAVE,
             piano_keys_velocity: DEFAULT_VELOCITY,
@@ -263,6 +284,11 @@ impl Default for UiState {
             fade_unit: FadeUnit::Ms,
             link_faders: false,
             meter_mode: MeterMode::Peak,
+            show_cpu_meters: false,
+            big_meter_visible: false,
+            big_meter_mode: MeterMode::Vu,
+            big_meter_hold: HoldMode::Timed,
+            big_meter_reference_db: DEFAULT_VU_REFERENCE_DB,
             morph_seconds: 2,
             file_browser_visible: false,
             file_browser_width: FileBrowserView::DEFAULT_WIDTH,
@@ -374,10 +400,17 @@ impl UiState {
         } else {
             KEY_HEIGHT
         };
+        let big_meter_reference_db = if self.big_meter_reference_db.is_finite() {
+            self.big_meter_reference_db
+                .clamp(MIN_VU_REFERENCE_DB, MAX_VU_REFERENCE_DB)
+        } else {
+            DEFAULT_VU_REFERENCE_DB
+        };
         let piano_keys_octave = self.piano_keys_octave.clamp(OCTAVES.0, OCTAVES.1);
         let piano_keys_velocity = self.piano_keys_velocity.clamp(1, 127);
         Self {
             rack_split,
+            big_meter_reference_db,
             piano_keys_octave,
             piano_keys_velocity,
             file_browser_width,
@@ -430,6 +463,7 @@ mod tests {
             video_row_collapsed: true,
             video_import_audio: true,
             show_marker_strip: false,
+            show_song_overview: false,
             show_inspector: true,
             show_marker_list: true,
             show_rack_navigator: false,

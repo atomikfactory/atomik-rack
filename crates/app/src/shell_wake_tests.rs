@@ -85,7 +85,7 @@ fn every_pane_open(s: &mut Shell<NullBackend>) {
     }
 }
 
-const WINDOWS: [WindowKind; 8] = [
+const WINDOWS: [WindowKind; 9] = [
     WindowKind::Main,
     WindowKind::Rack,
     WindowKind::Console,
@@ -93,6 +93,7 @@ const WINDOWS: [WindowKind; 8] = [
     WindowKind::Browser,
     WindowKind::PianoKeys,
     WindowKind::Video,
+    WindowKind::RecordingMeter,
     WindowKind::Fretboard,
 ];
 

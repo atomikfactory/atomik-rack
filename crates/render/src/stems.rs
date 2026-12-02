@@ -31,7 +31,8 @@
 //! engine sums the master's inputs in one order, this sums them in another).
 
 use crate::export::{
-    ExportFormat, ExportRender, ExportReport, ExportSpan, TAIL_FLOOR, span_frames, write_export,
+    ExportFormat, ExportRender, ExportReport, ExportSpan, TAIL_FLOOR, loop_tag, span_frames,
+    span_ticks, write_export,
 };
 use crate::loudness::{LoudnessReport, measure};
 use crate::normalise::{
@@ -61,6 +62,20 @@ pub enum StemStrip {
     Full,
     /// The source's output before the strip (channels only).
     Dry,
+    /// The strip's output before its fader and pan: the inserts, dynamics, EQ, parallel
+    /// compressor and width applied (channels only).
+    PreFader,
+}
+
+impl StemStrip {
+    /// The sockets of `source` this choice reads (`None`: the strip has no such signal).
+    pub fn tap(self, source: &StemSource) -> Option<[atomik_model::SocketRef; 2]> {
+        match self {
+            Self::Full => Some(source.tap.clone()),
+            Self::Dry => source.dry.clone(),
+            Self::PreFader => source.pre_fader.clone(),
+        }
+    }
 }
 
 /// What to render.
@@ -183,10 +198,7 @@ pub fn render_stems(
         .iter()
         .enumerate()
         .filter_map(|(i, s)| {
-            let tap = match request.strip {
-                StemStrip::Full => Some(s.tap.clone()),
-                StemStrip::Dry => s.dry.clone(),
-            }?;
+            let tap = request.strip.tap(s)?;
             Some((i, s, through_exit(&flat, tap)))
         })
         .collect();
@@ -194,6 +206,7 @@ pub fn render_stems(
         return Err(fail(match request.strip {
             StemStrip::Full => "there is no strip to export".to_owned(),
             StemStrip::Dry => "there is no channel with a source to export dry".to_owned(),
+            StemStrip::PreFader => "there is no channel to export before its fader".to_owned(),
         }));
     }
     let (from, to) = span_frames(doc, request.span)?;
@@ -583,6 +596,7 @@ pub fn export_stems_with(
                 span_frames: 0,
                 tail_frames: 0,
                 warnings: Vec::new(),
+                tag: None,
             };
             let finish = Finish {
                 mono: false,
@@ -596,6 +610,10 @@ pub fn export_stems_with(
             span_frames: 0,
             tail_frames: 0,
             warnings: Vec::new(),
+            tag: {
+                let (start, end) = span_ticks(doc, request.span);
+                loop_tag(doc, start, end)
+            },
         };
         let Some(report) = write(&path, &stem.source, &render)? else {
             return Ok(());

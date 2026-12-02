@@ -22,6 +22,7 @@ pub struct Crossover {
     hp: BiquadCoeffs,
     lp_state: [Biquad; 2],
     hp_state: [Biquad; 2],
+    det: bool,
 }
 
 impl Crossover {
@@ -34,9 +35,28 @@ impl Crossover {
             hp: BiquadCoeffs::IDENTITY,
             lp_state: [Biquad::default(); 2],
             hp_state: [Biquad::default(); 2],
+            det: false,
         };
         c.set_freq(1000.0);
         c
+    }
+
+    /// A crossover whose coefficients come from [`BiquadCoeffs::design_det`] (the same bits on
+    /// every platform), at 1 kHz.
+    pub fn new_det(sample_rate: f32) -> Self {
+        let mut c = Self::new(sample_rate);
+        c.det = true;
+        c.freq = 0.0;
+        c.set_freq(1000.0);
+        c
+    }
+
+    /// Whether every filter state is zero (a silent input gives `+0.0` and leaves it so).
+    pub fn is_clear(&self) -> bool {
+        self.lp_state
+            .iter()
+            .chain(&self.hp_state)
+            .all(Biquad::is_clear)
     }
 
     /// Sets the corner frequency in Hz (clamped to `20 Hz..=0.45 fs`; NaN ignored).
@@ -50,8 +70,13 @@ impl Crossover {
         }
         self.freq = f;
         let sr = f64::from(self.sample_rate);
-        self.lp = BiquadCoeffs::design(BiquadShape::Lowpass, f64::from(f), BUTTERWORTH_Q, 0.0, sr);
-        self.hp = BiquadCoeffs::design(BiquadShape::Highpass, f64::from(f), BUTTERWORTH_Q, 0.0, sr);
+        let design = if self.det {
+            BiquadCoeffs::design_det
+        } else {
+            BiquadCoeffs::design
+        };
+        self.lp = design(BiquadShape::Lowpass, f64::from(f), BUTTERWORTH_Q, 0.0, sr);
+        self.hp = design(BiquadShape::Highpass, f64::from(f), BUTTERWORTH_Q, 0.0, sr);
     }
 
     /// The corner frequency.

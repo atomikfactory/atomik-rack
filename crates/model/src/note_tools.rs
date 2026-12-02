@@ -20,6 +20,8 @@ use std::collections::BTreeSet;
 
 /// The largest factor of [`NoteTool::ScaleVelocity`].
 pub const MAX_VELOCITY_SCALE: f32 = 4.0;
+/// The widest [`NoteTool::Legato`] overlap or gap, in ticks (a whole note).
+pub const MAX_LEGATO: i64 = 4 * atomik_core::PPQ;
 /// The widest [`NoteTool::RandomizePitch`] range, in semitones either way.
 pub const MAX_PITCH_RANGE: u8 = 48;
 
@@ -62,6 +64,16 @@ pub enum NoteTool {
     },
     /// Every note gets this key (`0..=127`); notes that would stack keep their key.
     SetPitch(u8),
+    /// Every note moves by this many semitones. The set keeps its shape: the move is cut so
+    /// that no note leaves the keyboard (`0..=127`).
+    Transpose(i8),
+    /// Each note runs on to the start of the next later note (of any key), plus `overlap`
+    /// ticks (negative leaves a gap); the last note keeps its length, and a note never gets
+    /// shorter than one tick.
+    Legato {
+        /// Ticks past the next start, `-`[`MAX_LEGATO`]`..=`[`MAX_LEGATO`].
+        overlap: i64,
+    },
 }
 
 impl NoteTool {
@@ -105,6 +117,16 @@ impl NoteTool {
                     Err(format!("key {key} is outside 0..=127"))
                 }
             }
+            NoteTool::Transpose(_) => Ok(()),
+            NoteTool::Legato { overlap } => {
+                if overlap.abs() <= MAX_LEGATO {
+                    Ok(())
+                } else {
+                    Err(format!(
+                        "legato overlap {overlap} is beyond {MAX_LEGATO} ticks"
+                    ))
+                }
+            }
         }
     }
 
@@ -118,6 +140,8 @@ impl NoteTool {
             NoteTool::AlterNotes { .. } => "Alter Notes",
             NoteTool::RandomizePitch { .. } => "Randomize Notes",
             NoteTool::SetPitch(_) => "Set Pitch",
+            NoteTool::Transpose(_) => "Transpose Notes",
+            NoteTool::Legato { .. } => "Make Legato",
         }
     }
 }
@@ -290,6 +314,29 @@ fn run(
         NoteTool::SetPitch(key) => {
             let wanted = vec![key; notes.len()];
             place_keys(notes, &edited, &wanted)
+        }
+        NoteTool::Transpose(by) => {
+            let (lo, hi) = chosen().fold((127i32, 0i32), |(lo, hi), (_, n)| {
+                (lo.min(i32::from(n.key)), hi.max(i32::from(n.key)))
+            });
+            if lo > hi {
+                return (notes.to_vec(), None);
+            }
+            let by = i32::from(by).clamp(-lo, 127 - hi);
+            map(&|n| Note {
+                key: (i32::from(n.key) + by) as u8,
+                ..*n
+            })
+        }
+        NoteTool::Legato { overlap } => {
+            let starts: BTreeSet<i64> = chosen().map(|(_, n)| n.tick).collect();
+            map(&|n| match starts.range(n.tick + 1..).next() {
+                Some(&next) => Note {
+                    length: (next - n.tick + overlap).max(1),
+                    ..*n
+                },
+                None => *n,
+            })
         }
     }
 }

@@ -20,6 +20,13 @@ use vello::kurbo::{Point, Rect};
 fn seq_button(b: SeqButton) -> Cow<'static, str> {
     Cow::Borrowed(match b {
         SeqButton::Slot(n) => return Cow::Owned(format!("Edit pattern {}", n + 1)),
+        SeqButton::Bank(n) => {
+            return Cow::Owned(format!(
+                "Patterns {} to {}",
+                u32::from(n) * 8 + 1,
+                u32::from(n) * 8 + 8
+            ));
+        }
         SeqButton::Add => "Add an empty pattern",
         SeqButton::Duplicate => "Add a copy of the edited pattern",
         SeqButton::Remove => "Remove the edited pattern",
@@ -381,7 +388,15 @@ impl RackView {
                 None => help,
             });
         }
-        let help = Help::new(rect, text(hit)?);
+        // A pattern slot of a later bank says its own number.
+        let words = match hit {
+            Hit::Player(i, PlayerBtn::Seq(SeqButton::Slot(n))) => Some(Cow::Owned(format!(
+                "Edit pattern {}",
+                crate::seq_panel::slot_pattern(self.devices[i].edit, usize::from(n)) + 1
+            ))),
+            _ => text(hit),
+        };
+        let help = Help::new(rect, words?);
         Some(match id_of(hit) {
             Some(id) => help.id(id),
             None => help,

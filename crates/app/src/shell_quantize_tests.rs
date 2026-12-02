@@ -819,3 +819,65 @@ fn the_panels_controller_switch_decides_whether_points_follow_their_notes() {
         assert_eq!(at, if follow { moved } else { first }, "follow: {follow}");
     }
 }
+
+/// The device of the track that holds clip `id`.
+fn track_of(s: &Shell<NullBackend>, id: ClipId) -> atomik_model::DeviceKey {
+    s.core().doc().song.clip(id).unwrap().0.device.clone()
+}
+
+#[test]
+fn note_tools_on_a_track_reach_every_note_clip_of_the_selected_tracks_in_one_undo_step() {
+    let mut s = shell();
+    let id = loose(&mut s);
+    let device = track_of(&s, id);
+    let others: Vec<ClipId> = s
+        .core()
+        .doc()
+        .song
+        .tracks
+        .iter()
+        .filter(|t| t.device != device)
+        .flat_map(|t| t.lanes.iter().flat_map(|l| l.clips.iter()))
+        .filter(|c| c.content.is_notes())
+        .map(|c| c.id)
+        .collect();
+    let others_before: Vec<Vec<Note>> = others.iter().map(|c| notes(&s, *c)).collect();
+    s.core_mut()
+        .arrangement_mut()
+        .set_selected_track(Some(device));
+    s.core_mut().arrangement_mut().set_selected_clips(&[]);
+    let keys: Vec<u8> = notes(&s, id).iter().map(|n| n.key).collect();
+    let original = notes(&s, id);
+    assert!(
+        s.run_command("sequencer.track_tool", Some("transpose:12"))
+            .is_some()
+    );
+    assert_eq!(
+        notes(&s, id).iter().map(|n| n.key).collect::<Vec<_>>(),
+        keys.iter().map(|k| k + 12).collect::<Vec<_>>()
+    );
+    // Quantize uses the panel's settings (1/16 to begin).
+    assert_ne!(off_grid(&s, id), [0, 0, 0]);
+    s.run_command("sequencer.track_tool", Some("quantize"));
+    assert_eq!(off_grid(&s, id), [0, 0, 0]);
+    // Another track is not touched.
+    let others_after: Vec<Vec<Note>> = others.iter().map(|c| notes(&s, *c)).collect();
+    assert_eq!(others_before, others_after);
+    // Each command is one undo step.
+    s.core_mut().undo();
+    s.core_mut().undo();
+    assert_eq!(notes(&s, id), original);
+}
+
+#[test]
+fn note_tools_on_a_track_say_so_when_no_track_is_selected() {
+    let mut s = shell();
+    let id = loose(&mut s);
+    s.core_mut().arrangement_mut().set_selected_track(None);
+    s.core_mut().arrangement_mut().set_selected_clips(&[]);
+    let before = notes(&s, id);
+    s.run_command("sequencer.track_tool", Some("quantize"));
+    assert!(s.core().last_rejection().is_some());
+    s.run_command("sequencer.track_tool", Some("legato:gap"));
+    assert_eq!(notes(&s, id), before);
+}

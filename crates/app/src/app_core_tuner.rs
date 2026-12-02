@@ -150,6 +150,8 @@ impl<S: EngineSink> AppCore<S> {
             self.engine_result(result);
             self.tuners.sent.insert(key, (id, want));
         }
+        // The TUNE lamps of the track headers follow what shows.
+        self.arrangement.set_tuner_tracks(self.tuners.shown.keys());
     }
 
     /// Reads the tap of every shown tuner and feeds its panel (module docs); once per frame from

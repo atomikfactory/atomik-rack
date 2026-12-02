@@ -17,6 +17,7 @@
 //! [`split_devices`] takes it out before any lookup, and the probe and stat functions skip it
 //! again.
 
+use crate::browser_index::{IndexJob, SharedIndex, index_thread, stat_of};
 use atomik_audio_file::{
     Bundle, StreamDecoder, overview_levels, overview_peaks, probe_file, read_file_meta,
 };
@@ -131,6 +132,14 @@ pub(crate) enum BrowseMsg {
         size: u64,
         levels: Vec<u8>,
     },
+    /// A walk of the followed locations ended (see [`crate::browser_index`]): whether the
+    /// index changed, the locations that could not be reached, and whether the index was full.
+    IndexScanned {
+        roots: Vec<PathBuf>,
+        changed: bool,
+        offline: Vec<PathBuf>,
+        truncated: bool,
+    },
     /// One submitted job (or probe request) ended.
     Done,
 }
@@ -179,6 +188,8 @@ pub(crate) struct Workers {
     library: Sender<CopyAssets>,
     detail: Sender<PathBuf>,
     thumbs: Sender<Vec<PathBuf>>,
+    index: Sender<IndexJob>,
+    shared: Arc<SharedIndex>,
     /// Answers of all the workers.
     pub(crate) rx: Receiver<BrowseMsg>,
     /// Bumped by the core whenever a listing is replaced; walks stop when theirs is stale.
@@ -186,8 +197,9 @@ pub(crate) struct Workers {
 }
 
 impl Workers {
-    /// Starts the threads.
-    pub(crate) fn spawn() -> Self {
+    /// Starts the threads; `index_file` is where the browser index is kept (`None`: only in
+    /// memory).
+    pub(crate) fn spawn(index_file: Option<PathBuf>) -> Self {
         let (tx, rx) = channel();
         let generation = Arc::new(AtomicU64::new(0));
         let (browse, browse_rx) = channel();
@@ -196,6 +208,8 @@ impl Workers {
         let (library, library_rx) = channel();
         let (detail, detail_rx) = channel();
         let (thumbs, thumbs_rx) = channel();
+        let (index, index_rx) = channel();
+        let shared = SharedIndex::new();
         let t = tx.clone();
         let g = Arc::clone(&generation);
         spawn_named("atomik-browse", move || browse_thread(&browse_rx, &t, &g));
@@ -204,7 +218,14 @@ impl Workers {
         let t = tx.clone();
         spawn_named("atomik-library", move || library_thread(&library_rx, &t));
         let t = tx.clone();
-        spawn_named("atomik-detail", move || detail_thread(&detail_rx, &t));
+        let s = Arc::clone(&shared);
+        spawn_named("atomik-detail", move || detail_thread(&detail_rx, &t, &s));
+        let t = tx.clone();
+        let g = Arc::clone(&generation);
+        let s = Arc::clone(&shared);
+        spawn_named("atomik-index", move || {
+            index_thread(&index_rx, &t, &g, &s, index_file);
+        });
         let t = tx.clone();
         spawn_named("atomik-thumbs", move || thumbs_thread(&thumbs_rx, &t));
         spawn_named("atomik-preview", move || preview_thread(&preview_rx, &tx));
@@ -215,6 +236,8 @@ impl Workers {
             library,
             detail,
             thumbs,
+            index,
+            shared,
             rx,
             generation,
         }
@@ -241,6 +264,16 @@ impl Workers {
         self.thumbs.send(paths).is_ok()
     }
 
+    /// Hands a job to the index thread; false when the thread is gone.
+    pub(crate) fn index(&self, job: IndexJob) -> bool {
+        self.index.send(job).is_ok()
+    }
+
+    /// The index the workers share.
+    pub(crate) fn shared(&self) -> &Arc<SharedIndex> {
+        &self.shared
+    }
+
     /// Hands a preview to the decoder thread; false when the thread is gone.
     pub(crate) fn preview(&self, job: PreviewJob) -> bool {
         self.preview.send(job).is_ok()
@@ -259,6 +292,13 @@ impl Workers {
     /// Starts a new generation (older listings and walks become stale) and returns it.
     pub(crate) fn bump(&self) -> u64 {
         self.generation.fetch_add(1, Ordering::AcqRel) + 1
+    }
+}
+
+impl Drop for Workers {
+    fn drop(&mut self) {
+        // A walk in progress stops at its next directory.
+        self.shared.cancel_all();
     }
 }
 
@@ -790,7 +830,29 @@ impl DetailCache {
     }
 }
 
-fn detail_thread(rx: &Receiver<PathBuf>, tx: &Sender<BrowseMsg>) {
+/// [`detail_of`] with the browser index's help: a file the index holds with a picture it still
+/// matches is not decoded again, and a picture just read is kept in the index (so it is there
+/// in the next session too).
+pub(crate) fn detail_with_index(shared: &SharedIndex, path: &Path) -> DetailRead {
+    let (size, mtime) = stat_of(path);
+    let kept = shared
+        .lock()
+        .and_then(|index| index.wave(path, size, mtime));
+    if let Some(peaks) = kept {
+        let levels = peaks.iter().map(|[lo, hi]| lo.abs().max(*hi)).collect();
+        return (read_file_meta(path).tempo_bpm, levels, peaks);
+    }
+    let read = detail_of(path);
+    if !read.2.is_empty()
+        && let Some(mut index) = shared.lock()
+        && index.set_wave(path, &read.2)
+    {
+        shared.touch();
+    }
+    read
+}
+
+fn detail_thread(rx: &Receiver<PathBuf>, tx: &Sender<BrowseMsg>, shared: &SharedIndex) {
     let mut cache = DetailCache::default();
     while let Ok(mut path) = rx.recv() {
         // Only the newest request is worth reading: the pane follows the selection.
@@ -799,7 +861,9 @@ fn detail_thread(rx: &Receiver<PathBuf>, tx: &Sender<BrowseMsg>) {
             path = newer;
             requests += 1;
         }
-        let read = catch_unwind(AssertUnwindSafe(|| cache.get_or_read(&path, detail_of)));
+        let read = catch_unwind(AssertUnwindSafe(|| {
+            cache.get_or_read(&path, |p| detail_with_index(shared, p))
+        }));
         if let Ok((tempo, levels, peaks)) = read
             && tx
                 .send(BrowseMsg::Detail {

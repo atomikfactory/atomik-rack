@@ -195,7 +195,8 @@ fn descriptor_validates_and_orders_params_and_sockets() {
             "curve_a.amount",
             "curve_b.amount",
             "mute",
-            "bypass"
+            "bypass",
+            "step.offset"
         ]
     );
     let sockets: Vec<_> = DESCRIPTOR.sockets.iter().map(|s| s.key).collect();
@@ -965,4 +966,70 @@ fn a_chain_runs_across_banks_and_wraps_at_the_count() {
         .map(|i| 30 + i)
         .collect();
     assert_eq!(&keys[..14], &want[..]);
+}
+
+// ---------------------------------------------------------------------- step.offset
+
+#[test]
+fn the_step_offset_rotates_the_notes_and_the_curves_together() {
+    let steps = [
+        st(60, 100, 50),
+        st(61, 100, 50),
+        st(62, 100, 50),
+        st(63, 100, 50),
+    ];
+    let p = pat(SeqResolution::Sixteenth, 4, 0, &steps);
+    let mut data = cv_data(&[p]);
+    for i in 0..4 {
+        data.curves[0][0][i] = curve(i as i8 * 20, false);
+    }
+    let batches = batches_for(10 * 3_840);
+    let mut reference = rig_with(SR as f64, BPM as f64, data);
+    let want_frames = plain(&collect(&mut reference, batches));
+    for offset in 0..4u64 {
+        let mut h = rig_with(SR as f64, BPM as f64, data);
+        set(&mut h, "step.offset", offset as f32);
+        let evs = collect(&mut h, batches);
+        for (k, (frame, key)) in ons(&evs).iter().take(9).enumerate() {
+            assert_eq!(
+                u64::from(*key),
+                60 + (k as u64 + offset) % 4,
+                "offset {offset}"
+            );
+            assert_eq!(
+                *frame,
+                want_frames
+                    .iter()
+                    .filter(|e| matches!(e.1, K::On(..)))
+                    .nth(k)
+                    .unwrap()
+                    .0
+            );
+        }
+        // The curve of the first step is the one of step `offset`.
+        let mut h = rig_with(SR as f64, BPM as f64, data);
+        set(&mut h, "step.offset", offset as f32);
+        let a = samples(&mut h, "curve_a_cv_out", 1);
+        let want = offset as f32 * 20.0 / 100.0;
+        assert!((a[0] - want).abs() < 1e-6, "offset {offset}: {}", a[0]);
+    }
+}
+
+#[test]
+fn a_zero_step_offset_changes_nothing() {
+    let p = pat(
+        SeqResolution::Sixteenth,
+        4,
+        0,
+        &[
+            st(60, 100, 50),
+            st(61, 100, 50),
+            st(62, 100, 50),
+            st(63, 100, 50),
+        ],
+    );
+    let mut a = rig(&[p]);
+    let mut b = rig(&[p]);
+    set(&mut b, "step.offset", 0.0);
+    assert_eq!(plain(&collect(&mut a, 400)), plain(&collect(&mut b, 400)));
 }

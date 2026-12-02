@@ -8,9 +8,11 @@
 //! transport "always plays" (the engine's song-less tick is a free-running accumulator). Timing
 //! rules and the shared clock are in `crate::note_clock`.
 //!
-//! * **Step index** is the global step number modulo the pattern length. A pattern switch with
-//!   `pattern.switch = at-end` is adopted when the global step is a multiple of the playing
-//!   pattern's length (and at once after a jump or while stopped); `now` adopts at the next batch.
+//! * **Step index** is the global step number plus `step.offset` (0 to 63, 0 by default), modulo the
+//!   pattern length: the offset rotates the pattern, so with a pattern that starts on a bar line an
+//!   offset of `n` plays step `n` first (a pattern clip sets it from the song, see the project
+//!   format). A pattern switch with `pattern.switch = at-end` is adopted when that step is a
+//!   multiple of the playing pattern's length (and at once after a jump or while stopped); `now` adopts at the next batch.
 //!   A pattern with another resolution or swing re-grids the clock at the switch (the next step is
 //!   the first one of the new grid at or after the current position).
 //! * **Notes** are monophonic. A step that plays emits On at its start and an Off at
@@ -23,7 +25,7 @@
 //! * **Note safety.** Notes are closed on stop, jump (locate, loop wrap, start), `mute`, `AllOff`
 //!   on `notes_in`, and a `reset` leaves an `AllOff` for the next batch. A data swap never touches
 //!   a sounding note: its Off is already scheduled in the pending table.
-//! * **Bypass** (`bypass`, last param): the sequencer closes its notes and the pattern stops, then
+//! * **Bypass** (`bypass`): the sequencer closes its notes and the pattern stops, then
 //!   `notes_in` goes straight to `notes_out` (see `crate::note_fx::PlayerBypass`). A key held at a
 //!   switch is not retriggered: it is ignored until its own Off.
 //! * **Outputs.** `gate_cv_out`, `pitch_cv_out` ((key - 60) / 24, +-1), `velocity_cv_out` and a
@@ -80,8 +82,9 @@ const P_MUTE: u32 = 6;
 const P_VELOCITY: u32 = 7;
 const P_GATE: u32 = 8;
 const P_BYPASS: u32 = 9;
+const P_OFFSET: u32 = 10;
 
-static PARAMS: [ParamDescriptor; 10] = [
+static PARAMS: [ParamDescriptor; 11] = [
     param(
         P_PATTERN,
         "pattern",
@@ -141,6 +144,14 @@ static PARAMS: [ParamDescriptor; 10] = [
         false,
     ),
     bypass_param(P_BYPASS),
+    param(
+        P_OFFSET,
+        "step.offset",
+        "Step offset",
+        (0.0, 63.0, 0.0),
+        Unit::None,
+        true,
+    ),
 ];
 
 /// Static description of the step sequencer.
@@ -180,6 +191,8 @@ pub struct StepSequencer {
     mute: bool,
     vel_scale: f64,
     gate_scale: f64,
+    /// Steps the pattern is rotated by (`step.offset`).
+    phase: i64,
     close_pending: bool,
     // Clock state.
     grid: Grid,
@@ -214,6 +227,7 @@ impl StepSequencer {
             mute: false,
             vel_scale: 1.0,
             gate_scale: 1.0,
+            phase: 0,
             close_pending: false,
             grid: Grid::DEFAULT,
             next_step: 0,
@@ -249,7 +263,7 @@ impl StepSequencer {
     /// Step `k` of the playing pattern and its index.
     fn step_at(&self, k: i64) -> Option<(StepData, u32)> {
         let p = self.pattern(self.cur)?;
-        let idx = (k as u64 % u64::from(p.length.clamp(1, 64))) as usize;
+        let idx = ((k + self.phase) as u64 % u64::from(p.length.clamp(1, 64))) as usize;
         Some((p.steps[idx], idx as u32))
     }
 
@@ -344,7 +358,8 @@ impl StepHost for Run<'_, '_> {
         let s = &mut *self.s;
         s.apply_inputs(self.ctx, frame, true);
         // A queued pattern is adopted at the start of a pass of the playing one.
-        if !s.switch_now && s.queued != s.cur && (k as u64).is_multiple_of(s.cur_len()) {
+        if !s.switch_now && s.queued != s.cur && ((k + s.phase) as u64).is_multiple_of(s.cur_len())
+        {
             s.cur = s.queued;
             let g = s.pattern_grid();
             if g != s.grid {
@@ -416,6 +431,7 @@ impl Device for StepSequencer {
             P_VELOCITY => self.vel_scale = f64::from(plain.clamp(0.0, 2.0)),
             P_GATE => self.gate_scale = f64::from(plain.clamp(0.25, 2.0)),
             P_BYPASS => self.bypass.set_param(plain),
+            P_OFFSET => self.phase = i64::from((plain.round() as i32).clamp(0, 63)),
             _ => {}
         }
     }

@@ -2726,3 +2726,37 @@ every autosave); one frame of 2 GiB (the reader would hold a second copy while i
 all projects (a project would not be a folder you can copy).
 
 **Status.** Chosen by the implementing agent for review; the format bump was approved by the owner.
+
+## CP. A pattern clip rotates its pattern by a number of steps, set by an automation lane the song builder adds
+
+**Question.** The step sequencer, the CV sequencer and the drum generator take their step from the song position, so a
+pattern clip (a clip of the `pattern` lane) cannot start its pattern part-way. Where does the start step live, and how
+does the device get it?
+
+**Decision.** A clip has `pattern_offset` (0 to 63 steps; project format 49, only on a clip of a pattern lane, saved
+only while not zero, not ignorable). The three devices have a `step.offset` param (0 to 63, default 0) that is added
+to the step number before the step is looked up in the pattern, so the pattern is rotated and the timing is
+untouched: with a pattern that starts on a bar line an offset of *n* plays step *n* first. The song builder
+(`render::project::song_input`) turns the offsets of a pattern lane's audible clips into an automation lane of
+`step.offset` (`flatten_pattern_offsets`): the clip's offset while it plays, 0 where no clip plays. A song with no
+offset has no such lane, so it plays and bounces as it always did.
+
+**Why.** An offset relative to the song position (rotation) is a function of the step alone, so a locate, a loop pass
+and any block size play the same steps, and 0 is exactly today's behaviour. The param path is the one the pattern
+lane already uses, so playback, bounce and freeze share it and no engine change is needed. The engine applies a lane
+once per batch at the batch's first tick, so a change is put one batch (at the song's fastest tempo, rounded up, and
+under the shortest step) before the tick it is for; otherwise the first step of a clip that starts inside a batch
+would play with the previous offset. A lane of `step.offset` that the track has itself, or a macro that drives it,
+wins over the clips, like a track lane over a clip's parameter lane.
+
+**Older readers.** A project that uses an offset says `"compat": 49`, so a version before 49 refuses it ("needs a
+reader of version 49 or later"); one that does not differs from its version 48 file in the version line alone and has
+`"compat": 44` as before, so a version 48 opens it. A project that uses ARA edits or a plugin state file is, as at
+format 48, written without `"compat"`: a version 48 refuses it.
+
+**Rejected.** An offset that counts from the clip's own start (a clip would start at its step 0 whatever bar it
+sits on, so 0 would no longer be today's behaviour); a separate pattern clip type (the clip is the automation clip of
+the pattern number); a device input that carries the start tick (an engine and device-interface change for what a
+param already does).
+
+**Status.** The format bump was approved by the owner; the rest chosen by the implementing agent for review.

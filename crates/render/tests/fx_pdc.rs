@@ -5,7 +5,7 @@
 //! Each project has two identical click synths, "Click A" hard left (dry) and "Click B" hard
 //! right (an effect on its insert). The effects: the compressor with its 5 ms lookahead (240
 //! frames at 48 kHz), the distortion with 4x oversampling (35), the mastering suite (89, a
-//! constant) and, as zero-latency controls, the EQ, the reverb and the modulation at `mix` 0.
+//! constant), the pitch correction (792, 1382 and 2130 by its range), the pitch shifter's voice engine (1382) and, as zero-latency controls, the EQ, the reverb and the modulation at `mix` 0.
 //! With compensation on both clicks start at the same frame; with it off Click B starts later by
 //! exactly the effect's latency (so the test is sensitive to a missing or wrong delay).
 atomik_testkit::install_alloc_guard!();
@@ -131,6 +131,7 @@ fn click_doc(effect: (&str, &[(&str, f32)])) -> RackDoc {
                 midi: Default::default(),
                 groove: None,
                 follow_song_key: true,
+                pattern_offset: 0,
                 controllers: Vec::new(),
                 name: None,
                 color: None,
@@ -198,6 +199,30 @@ const CASES: &[Case] = &[
         &[("multiband.on", 0.0)],
         89,
     ),
+    (
+        "pitch correction, high range",
+        "atomik.pitch-correction",
+        &[("amount", 0.0), ("range", 2.0)],
+        792,
+    ),
+    (
+        "pitch correction, mid range",
+        "atomik.pitch-correction",
+        &[("amount", 0.0), ("range", 1.0)],
+        1_382,
+    ),
+    (
+        "pitch correction, low range",
+        "atomik.pitch-correction",
+        &[("amount", 0.0), ("range", 0.0)],
+        2_130,
+    ),
+    (
+        "pitch shifter, voice engine",
+        "atomik.pitch-shifter",
+        &[("quality", 3.0), ("semitones", 0.0), ("range", 1.0)],
+        1_382,
+    ),
     ("eq", "atomik.eq", &[], 0),
     ("reverb, dry", "atomik.reverb", &[("mix", 0.0)], 0),
     ("modulation, dry", "atomik.modulation", &[("mix", 0.0)], 0),
@@ -261,6 +286,29 @@ fn the_pdc_bounces_are_bit_identical_across_host_blocks_and_workers() {
                 assert!(got == reference, "{name}: block {block}, workers {workers}");
             }
         }
+    }
+}
+
+/// The pitch shifter's phase-vocoder engine reports its frame, 2048 frames. It smears the edge of
+/// a click over a few milliseconds (a little of it before the click), so its start cannot be compared
+/// with the dry click's; what the compensation does is still exact: the gap between its channel and
+/// the dry one is 2048 frames wider with compensation off than with it on.
+#[test]
+fn the_pitch_shifters_studio_engine_is_compensated_by_its_frame() {
+    let params: &[(&str, f32)] = &[("quality", 4.0), ("semitones", 0.0)];
+    let mut doc = click_doc(("atomik.pitch-shifter", params));
+    let on = render(&doc, 512, 0);
+    doc.console.compensation = false;
+    let off = render(&doc, 512, 0);
+    for beat in 1..8 {
+        let at = beat * BEAT;
+        let apart =
+            |x: &[Vec<f32>]| start_of_click(&x[1], at) as i64 - start_of_click(&x[0], at) as i64;
+        let moved = apart(&off) - apart(&on);
+        assert!(
+            (moved - 2048).abs() <= 1,
+            "beat {beat}: moved {moved}, want 2048"
+        );
     }
 }
 
@@ -381,6 +429,7 @@ fn add_voice(doc: &mut Document, key_name: &str, beats: i64, sustain: f32) -> St
             midi: Default::default(),
             groove: None,
             follow_song_key: true,
+            pattern_offset: 0,
             controllers: Vec::new(),
             name: None,
             color: None,

@@ -437,6 +437,7 @@ pub mod modsrc_panel;
 pub mod note_tool_args;
 pub mod notes_panel;
 pub mod organ_panel;
+pub mod overview;
 pub mod paint;
 pub mod palette_rank;
 pub mod param_search_panel;
@@ -454,6 +455,7 @@ pub mod plugin_settings;
 pub mod practice_bar;
 pub mod quantize_panel;
 pub mod rack;
+pub mod recording_meter;
 pub mod relink_panel;
 pub mod repetition_panel;
 pub mod resonance_marks;
@@ -512,7 +514,7 @@ pub use action::{
 pub use arrangement::{
     ArrangementView, AudioHandle, ClipField, CornerButton, HEIGHT_LARGE, HEIGHT_SMALL,
     INSPECTOR_HEIGHT, LaneButton, LaneMenu, MARKER_LIST_WIDTH, MARKER_STRIP_HEIGHT, MeterSource,
-    PointField, PointShown, TrackButton, TrackLevel, TrackMeterInfo,
+    PatternOffsetShown, PointField, PointShown, TrackButton, TrackLevel, TrackMeterInfo,
 };
 pub use audio_editor::{AudioEditorView, AudioMode};
 pub use backup_panel::{BackupAction, BackupItem, BackupView};
@@ -611,6 +613,7 @@ pub use rack::{
     COLUMN_GAP, CableVisibility, Flip, InsertAreaInfo, JackChoice, JackGroup, JackMenu, JackOp,
     JackPeer, LayoutProvider, NAVIGATOR_WIDTH, RackView, SocketHighlight,
 };
+pub use recording_meter::{RecMeterInput, RecMeterRow, RecordingMeterView};
 pub use relink_panel::{RelinkAction, RelinkEntry, RelinkView};
 pub use repetition_panel::{
     RepetitionAction, RepetitionChoice, RepetitionData, RepetitionRow, RepetitionView,

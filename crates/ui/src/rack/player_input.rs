@@ -8,7 +8,7 @@ use super::{
 use crate::event::{Key, Modifiers};
 use crate::seq_panel::{self, PlayState, RenameKey, SeqButton};
 use crate::widget::current_value;
-use atomik_model::{Command, CurvePatternDoc, DeviceKey, MAX_PATTERNS, PatternDoc};
+use atomik_model::{Command, CurvePatternDoc, DeviceKey, PatternDoc};
 use vello::kurbo::{Point, Rect};
 
 /// Meter values kept per player panel (sequencer 3, arpeggiator 9).
@@ -365,9 +365,10 @@ impl RackView {
         let count = pattern_count(dev);
         let edit = self.devices[i].edit.min(count - 1);
         let key = self.devices[i].key.clone();
+        let cap = seq_panel::pattern_cap(&dev.type_id);
         match b {
             SeqButton::Slot(n) => {
-                let n = usize::from(n);
+                let n = seq_panel::slot_pattern(edit, usize::from(n));
                 if n >= count {
                     return;
                 }
@@ -387,14 +388,19 @@ impl RackView {
                     self.bump(i);
                 }
             }
+            SeqButton::Bank(bank) => {
+                if let Some(n) = seq_panel::bank_target(edit, usize::from(bank), count) {
+                    self.select_pattern(i, n, out);
+                }
+            }
             SeqButton::Add => {
-                if count < MAX_PATTERNS {
+                if count < cap {
                     out.push(UiAction::Command(Command::AddPattern { device: key }));
                     self.select_pattern(i, count, out);
                 }
             }
             SeqButton::Duplicate => {
-                if count < MAX_PATTERNS {
+                if count < cap {
                     out.push(UiAction::Command(Command::DuplicatePattern {
                         device: key,
                         index: edit as u8,

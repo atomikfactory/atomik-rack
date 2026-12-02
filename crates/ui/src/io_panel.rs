@@ -237,6 +237,20 @@ pub fn update_levels(
 
 /// Top of each row (inputs, outputs) in panel coordinates.
 const ROW_Y: [f64; 2] = [4.0, 40.0];
+/// Most sockets on one line of cells; a direction with more continues on a second line.
+pub const LINE_LEN: usize = 32;
+/// Distance between two lines of cells.
+const LINE_PITCH: f64 = ROW_Y[1] - ROW_Y[0];
+
+/// Top of the `slot`-th line of cells (a direction with more than [`LINE_LEN`] sockets takes two).
+fn line_y(slot: usize) -> f64 {
+    ROW_Y[0] + LINE_PITCH * slot as f64
+}
+
+/// The lines a direction with `sockets` sockets takes.
+fn lines_of(sockets: usize) -> usize {
+    sockets.div_ceil(LINE_LEN)
+}
 /// Width reserved at the left of a row for its "IN" / "OUT" tag.
 const TAG_W: f64 = 30.0;
 /// Widest cell.
@@ -268,19 +282,15 @@ pub fn cells(desc: &DeviceDescriptor) -> Vec<IoCell> {
             .map(|(i, _)| i)
             .collect()
     });
-    let longest = rows[0].len().max(rows[1].len()).max(1);
+    let longest = rows[0].len().max(rows[1].len()).clamp(1, LINE_LEN);
     let x0 = CONTENT_X.0 + TAG_W;
     let cw = ((CONTENT_X.1 - x0) / longest as f64).floor().min(CELL_W);
     let mut out = Vec::new();
     let mut slot = 0;
     for (row, sockets) in rows.iter().enumerate() {
-        if sockets.is_empty() {
-            continue;
-        }
-        let y = ROW_Y[slot];
-        slot += 1;
         for (k, &socket) in sockets.iter().enumerate() {
-            let x = x0 + k as f64 * cw;
+            let y = line_y(slot + k / LINE_LEN);
+            let x = x0 + (k % LINE_LEN) as f64 * cw;
             let rect = Rect::new(x, y, x + cw - 4.0, y + CELL_H);
             let clip = Rect::new(rect.x0, y + 14.0, rect.x1, y + CELL_H);
             out.push(IoCell {
@@ -290,6 +300,7 @@ pub fn cells(desc: &DeviceDescriptor) -> Vec<IoCell> {
                 row,
             });
         }
+        slot += lines_of(sockets.len());
     }
     out
 }
@@ -331,12 +342,12 @@ pub fn focus_tip(which: SongFocus, has: bool) -> &'static str {
 
 /// The tag baseline ("IN" or "OUT") of `row` given which rows exist.
 fn tag_y(desc: &DeviceDescriptor, row: usize) -> Option<f64> {
-    let has = |dir| desc.sockets.iter().any(|s| s.direction == dir);
-    let (ins, outs) = (has(Direction::Output), has(Direction::Input));
-    match (row, ins, outs) {
-        (0, true, _) => Some(ROW_Y[0] + 12.0),
-        (1, true, true) => Some(ROW_Y[1] + 12.0),
-        (1, false, true) => Some(ROW_Y[0] + 12.0),
+    let count = |dir| desc.sockets.iter().filter(|s| s.direction == dir).count();
+    let (ins, outs) = (count(Direction::Output), count(Direction::Input));
+    match (row, ins > 0, outs > 0) {
+        (0, true, _) => Some(line_y(0) + 12.0),
+        (1, true, true) => Some(line_y(lines_of(ins)) + 12.0),
+        (1, false, true) => Some(line_y(0) + 12.0),
         _ => None,
     }
 }
@@ -547,7 +558,7 @@ mod tests {
 
     #[test]
     fn states_follow_the_panel_cap_and_order() {
-        let d = doc(40, 40, &[]);
+        let d = doc(99, 99, &[]);
         let s = io_socket_states(&d, None);
         assert_eq!(s.len(), 2 * crate::interface::MAX_OUTPUTS);
         assert!(s.iter().all(|s| *s == Free));
@@ -610,5 +621,14 @@ mod tests {
         let wide = super::cells(&interface_descriptor(32, 32));
         assert!(wide.iter().all(|c| c.rect.x1 <= CONTENT_X.1 + 1e-9));
         assert!(wide[0].rect.width() >= 12.0);
+        // 64 sockets continue on a second line of the same width, below the first.
+        let huge = super::cells(&interface_descriptor(64, 64));
+        assert_eq!(huge.len(), 128);
+        assert!(huge.iter().all(|c| c.rect.x1 <= CONTENT_X.1 + 1e-9));
+        assert!(huge[0].rect.width() >= 12.0);
+        assert_eq!(huge[32].rect.x0, huge[0].rect.x0);
+        let ys: Vec<f64> = [0, 32, 64, 96].iter().map(|&i| huge[i].rect.y0).collect();
+        assert!(ys.windows(2).all(|w| w[1] > w[0]));
+        assert!(huge.iter().all(|c| c.rect.y1 <= 4.0 + 36.0 * 4.0));
     }
 }

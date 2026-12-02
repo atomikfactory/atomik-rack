@@ -210,11 +210,76 @@ pub fn parse_note_tool(arg: &str, seed: u32) -> Option<NoteTool> {
             seed,
         },
         "pitch" => NoteTool::SetPitch(u8::try_from(number()?).ok()?),
+        "transpose" => NoteTool::Transpose(i8::try_from(value.parse::<i32>().ok()?).ok()?),
+        "legato" => NoteTool::Legato {
+            overlap: legato_overlap(Some(value))?,
+        },
         _ => return None,
     };
     tool.validate().ok()?;
     Some(tool)
 }
+
+/// The values of `sequencer.track_tool`: what is applied to every note clip of the selected
+/// tracks at once. `quantize` uses the quantize panel's last settings; the others are the
+/// note tools of [`parse_note_tool`].
+pub const TRACK_TOOL_ARGS: &[&str] = &[
+    "quantize",
+    "transpose:1",
+    "transpose:-1",
+    "transpose:12",
+    "transpose:-12",
+    "legato:none",
+    "legato:overlap",
+    "legato:gap",
+    "velocity_set:32",
+    "velocity_set:64",
+    "velocity_set:96",
+    "velocity_set:127",
+    "velocity_scale:75",
+    "velocity_scale:90",
+    "velocity_scale:110",
+    "velocity_scale:125",
+];
+
+/// The menu of `sequencer.track_tool` after its Quantize entry: the groups and their labels.
+pub const TRACK_GROUPS: &[(&str, &[(&str, &str)])] = &[
+    (
+        "Transpose",
+        &[
+            ("transpose:1", "Up a Semitone"),
+            ("transpose:-1", "Down a Semitone"),
+            ("transpose:12", "Up an Octave"),
+            ("transpose:-12", "Down an Octave"),
+        ],
+    ),
+    (
+        "Legato",
+        &[
+            ("legato:none", "Make Legato"),
+            ("legato:overlap", "Make Legato with Overlap"),
+            ("legato:gap", "Make Legato with Gap"),
+        ],
+    ),
+    (
+        "Set Velocity",
+        &[
+            ("velocity_set:32", "32"),
+            ("velocity_set:64", "64"),
+            ("velocity_set:96", "96"),
+            ("velocity_set:127", "127"),
+        ],
+    ),
+    (
+        "Scale Velocity",
+        &[
+            ("velocity_scale:75", "75 %"),
+            ("velocity_scale:90", "90 %"),
+            ("velocity_scale:110", "110 %"),
+            ("velocity_scale:125", "125 %"),
+        ],
+    ),
+];
 
 /// The label of a pitch entry, from the key naming of the editors.
 pub fn pitch_label(key: u8) -> String {
@@ -232,6 +297,27 @@ mod tests {
             .flat_map(|(_, items)| items.iter().map(|(arg, _)| *arg))
             .collect();
         assert_eq!(flat, NOTE_TOOL_ARGS);
+    }
+
+    #[test]
+    fn the_track_arguments_are_quantize_then_the_track_groups_and_all_parse() {
+        let flat: Vec<&str> = std::iter::once("quantize")
+            .chain(
+                TRACK_GROUPS
+                    .iter()
+                    .flat_map(|(_, items)| items.iter().map(|(arg, _)| *arg)),
+            )
+            .collect();
+        assert_eq!(flat, TRACK_TOOL_ARGS);
+        for arg in &TRACK_TOOL_ARGS[1..] {
+            assert!(parse_note_tool(arg, 1).is_some(), "{arg}");
+        }
+        assert_eq!(
+            parse_note_tool("transpose:-12", 0),
+            Some(NoteTool::Transpose(-12))
+        );
+        assert_eq!(parse_note_tool("transpose:999", 0), None);
+        assert_eq!(parse_note_tool("legato:x", 0), None);
     }
 
     #[test]

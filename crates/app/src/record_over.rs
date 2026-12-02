@@ -253,6 +253,7 @@ pub fn keep_events_follow_up(doc: &RackDoc, id: ClipId, policy: KeepEvents) -> V
                         midi: Default::default(),
                         groove: None,
                         follow_song_key: clip.follow_song_key,
+                        pattern_offset: 0,
                         controllers: Vec::new(),
                         name: None,
                         color: None,

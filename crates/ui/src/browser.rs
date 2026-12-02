@@ -160,6 +160,10 @@ pub struct Browser {
     /// The chips of the plugin tag cloud that are switched on (view state, never saved): a
     /// plugin is listed only when it matches every one of them.
     pub chips_on: Vec<ChipKey>,
+    /// The type ids of the devices (built-in or plugin) the user hid from the palette.
+    pub hidden: std::collections::BTreeSet<String>,
+    /// Hidden devices are listed anyway.
+    pub show_hidden: bool,
 }
 
 /// What a chip of the plugin tag cloud filters on.
@@ -422,6 +426,11 @@ pub fn chip_lines(chips: &[Chip]) -> Vec<Vec<(usize, f64, f64)>> {
 }
 
 impl Browser {
+    /// Whether the device `id` is offered: not hidden from the palette, or hidden ones are shown.
+    pub fn palette_offered(&self, id: &str) -> bool {
+        self.show_hidden || !self.hidden.contains(id)
+    }
+
     /// Matching descriptors in registry (type id) order, the players next as their
     /// own group, the containers last. Inside a container (see
     /// [`Self::scope_depth`]) the list is filtered to the types it may hold.
@@ -430,6 +439,7 @@ impl Browser {
             .type_ids()
             .filter_map(|id| registry.get(id).map(|f| f.descriptor))
             .filter(|d| is_offered(d, self.show_console, self.scope_depth))
+            .filter(|d| self.palette_offered(d.type_id))
             .filter(|d| self.create.is_none_or(|k| k.accepts(d)))
             .filter(|d| matches(d, self.query()))
             .filter(|_| self.chips_on.is_empty() || self.active_chips().is_empty())
@@ -457,6 +467,7 @@ impl Browser {
             .iter()
             .enumerate()
             .filter(|(_, e)| e.matches(&q))
+            .filter(|(_, e)| self.palette_offered(&e.type_id()))
             .filter(|(_, e)| active.iter().all(|k| chip_matches(k, e)))
             .collect();
         let failed_entries: Vec<&PluginEntryInfo> = shown

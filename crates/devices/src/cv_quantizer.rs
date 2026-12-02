@@ -78,7 +78,7 @@ const MIDDLE_C: i32 = 60;
 const LIMIT: f32 = 8.0;
 
 /// The names of [`ScaleKind::ALL`], in order (a test keeps them equal to the piano roll's).
-static SCALES: [&str; 16] = [
+pub(crate) static SCALES: [&str; 16] = [
     "Chromatic",
     "Major",
     "Natural Minor",
@@ -97,7 +97,7 @@ static SCALES: [&str; 16] = [
     "Hungarian Minor",
 ];
 
-static ROOTS: [&str; 12] = [
+pub(crate) static ROOTS: [&str; 12] = [
     "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B",
 ];
 

@@ -254,6 +254,10 @@ pub struct FileBrowserView {
     requested_detail: Option<PathBuf>,
     info_dirty: bool,
     library_folder: Option<PathBuf>,
+    /// The device rows the user hid from the palette (virtual paths).
+    hidden_devices: BTreeSet<PathBuf>,
+    /// Hidden devices are listed (and marked) rather than left out.
+    show_hidden_devices: bool,
     /// The device the panel applies patches to (see [`FileBrowserView::set_patch_target`]).
     target: Option<PatchTarget>,
     // Text fields and pointer state.
@@ -278,6 +282,18 @@ impl FileBrowserView {
     pub fn set_theme(&mut self, theme: Theme) {
         self.theme = theme;
         self.dirty = true;
+    }
+
+    /// Tells the panel which device rows the palette hides (virtual paths) and whether the
+    /// hidden ones are listed anyway. The panel marks hidden rows and offers Hide Device or
+    /// Show Device accordingly; the app leaves hidden rows out of the list it sends unless
+    /// `show_hidden` is set.
+    pub fn set_hidden_devices(&mut self, hidden: BTreeSet<PathBuf>, show_hidden: bool) {
+        if self.hidden_devices != hidden || self.show_hidden_devices != show_hidden {
+            self.hidden_devices = hidden;
+            self.show_hidden_devices = show_hidden;
+            self.dirty = true;
+        }
     }
 
     /// An empty panel; call [`Self::set_bounds`].
@@ -325,6 +341,8 @@ impl FileBrowserView {
             requested_detail: None,
             info_dirty: false,
             library_folder: None,
+            hidden_devices: BTreeSet::new(),
+            show_hidden_devices: false,
             target: None,
             search: TextField::default(),
             search_focused: false,

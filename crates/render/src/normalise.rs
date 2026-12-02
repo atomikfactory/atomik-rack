@@ -464,6 +464,7 @@ mod tests {
             span_frames: audio.frames() as u64,
             tail_frames: 0,
             warnings: Vec::new(),
+            tag: None,
             audio,
         }
     }

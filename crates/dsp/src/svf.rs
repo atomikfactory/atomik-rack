@@ -158,6 +158,13 @@ impl Svf {
         self.ic2 = 0.0;
     }
 
+    /// Whether both integrator states are exactly `+0.0` (the filter is at rest: a silent input
+    /// keeps it there and it outputs `+0.0`).
+    #[inline]
+    pub fn is_clear(&self) -> bool {
+        self.ic1.to_bits() == 0 && self.ic2.to_bits() == 0
+    }
+
     /// Filters one sample and returns all three outputs.
     #[inline]
     pub fn process(&mut self, x: f32) -> SvfOutputs {

@@ -164,8 +164,11 @@ fn the_layout_places_every_param_once_and_every_extra_inside_the_content_area() 
     assert_eq!(spec.height_units, 2);
     let mut params: Vec<usize> = spec.front.iter().map(|c| c.param).collect();
     params.sort_unstable();
-    // The `bypass` param (last) belongs to the name strip's switch.
-    assert_eq!(params, (0..desc.params.len() - 1).collect::<Vec<_>>());
+    // The `bypass` param belongs to the name strip's switch and `step.offset` (the last) is set by the
+    // pattern clips of the song: neither has a knob.
+    assert_eq!(params, (0..desc.params.len() - 2).collect::<Vec<_>>());
+    assert_eq!(desc.params[desc.params.len() - 2].key, "bypass");
+    assert_eq!(desc.params[desc.params.len() - 1].key, "step.offset");
     let mut sockets: Vec<usize> = spec.back.iter().map(|s| s.socket).collect();
     sockets.sort_unstable();
     assert_eq!(sockets, (0..desc.sockets.len()).collect::<Vec<_>>());

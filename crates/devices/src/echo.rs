@@ -35,6 +35,18 @@
 //!   the loop has a gain of at most 1, so the loop is stable (a `roll` held forever stays bounded).
 //! * `mix = 0` is the dry input, bit for bit. Latency is 0. The buffers are allocated in
 //!   `prepare`.
+//! * **Loop breakout.** `loop_send_l/r` carry what leaves the loop's colour, crush and diffusion
+//!   (the repeats about to be fed back), and `loop_return_l/r` take the signal that is fed back
+//!   instead. A device cabled between them (a filter, a pitch shifter, a reverb) sits in the
+//!   feedback loop. The return is the device's second processing stage, so the engine runs the
+//!   echo, then whatever is patched in, then the return, and the cable is not a loop to the
+//!   model. A device in the loop adds one engine batch (64 frames) to the trip, so while a cable
+//!   is in a return the line is shortened by 64 frames (never below two samples) and the input is
+//!   written one batch late: the repeats stay at exact multiples of the echo time, and the echo
+//!   time cannot be shorter than 64 frames plus two samples. Connecting or disconnecting a
+//!   return glides the time like any other change of it. With nothing in the return the echo is
+//!   bit for bit what it was before the jacks existed (the sends are copies of the loop signal
+//!   and are free to leave unconnected).
 //! * Idle: once both lines hold only zeros (every write of the last 2^18 samples at 48 kHz, about 5.5 s, stored
 //!   `+0.0`), the loop filters, the diffusers and the trigger gate have arrived, the glide and the smoothers
 //!   sit on their targets and no trigger cable is connected, a silent batch changes nothing but the wobble phase and
@@ -74,6 +86,10 @@ const IN_R: SocketId = SocketId(1);
 const OUT_L: SocketId = SocketId(2);
 const OUT_R: SocketId = SocketId(3);
 const TRIGGER: SocketId = SocketId(4);
+const LOOP_SEND_L: SocketId = SocketId(5);
+const LOOP_SEND_R: SocketId = SocketId(6);
+const LOOP_RETURN_L: SocketId = SocketId(7);
+const LOOP_RETURN_R: SocketId = SocketId(8);
 
 /// Wobble depth in ms at `wobble.depth = 1`.
 const WOBBLE_MAX_MS: f32 = 8.0;
@@ -259,7 +275,7 @@ static PARAMS: [ParamDescriptor; 16] = [
     bypass_param(15),
 ];
 
-static SOCKETS: [SocketDescriptor; 5] = [
+static SOCKETS: [SocketDescriptor; 9] = [
     SocketDescriptor {
         id: IN_L,
         key: "in_l",
@@ -295,11 +311,41 @@ static SOCKETS: [SocketDescriptor; 5] = [
         kind: SocketKind::Cv,
         direction: Direction::Input,
     },
+    SocketDescriptor {
+        id: LOOP_SEND_L,
+        key: "loop_send_l",
+        name: "Loop send L",
+        kind: SocketKind::Audio,
+        direction: Direction::Output,
+    },
+    SocketDescriptor {
+        id: LOOP_SEND_R,
+        key: "loop_send_r",
+        name: "Loop send R",
+        kind: SocketKind::Audio,
+        direction: Direction::Output,
+    },
+    SocketDescriptor {
+        id: LOOP_RETURN_L,
+        key: "loop_return_l",
+        name: "Loop return L",
+        kind: SocketKind::Audio,
+        direction: Direction::Input,
+    },
+    SocketDescriptor {
+        id: LOOP_RETURN_R,
+        key: "loop_return_r",
+        name: "Loop return R",
+        kind: SocketKind::Audio,
+        direction: Direction::Input,
+    },
 ];
 
 /// Static description of the echo.
 pub static DESCRIPTOR: DeviceDescriptor = DeviceDescriptor {
-    stages: &[],
+    // The loop return is the second stage: the send, the inputs and the outputs run first, then
+    // whatever the loop is patched through, then the return (see the module docs).
+    stages: &[0, 0, 0, 0, 0, 0, 0, 1, 1],
     type_id: "atomik.echo",
     name: "Echo",
     kind: DeviceKind::Effect,
@@ -388,6 +434,12 @@ pub struct Echo {
     /// The state the last batch left is a fixed point of a silent batch up to the wobble phase
     /// and the duck follower (see `quiescent`).
     rest: bool,
+    /// What the loop came back with in the last batch, and the input that went with it (see
+    /// `process_stage`); both `+0.0` unless a cable is in the loop return.
+    ret: [[f32; BATCH]; 2],
+    src_prev: [[f32; BATCH]; 2],
+    /// The rest of the last stage 0 before the return is looked at.
+    rest0: bool,
 }
 
 impl Default for Echo {
@@ -427,6 +479,9 @@ impl Echo {
             gate_k: 0.0,
             fresh: true,
             rest: false,
+            ret: [[0.0; BATCH]; 2],
+            src_prev: [[0.0; BATCH]; 2],
+            rest0: false,
         };
         e.setup(48_000.0);
         e
@@ -517,6 +572,9 @@ impl Device for Echo {
         self.gate = 1.0;
         self.fresh = true;
         self.rest = false;
+        self.rest0 = false;
+        self.ret = [[0.0; BATCH]; 2];
+        self.src_prev = [[0.0; BATCH]; 2];
     }
 
     fn set_param(&mut self, id: ParamId, plain: f32) {
@@ -569,7 +627,17 @@ impl Device for Echo {
         } else {
             self.time_ms
         };
-        self.line.set_time_ms(ms);
+        // A cable in the loop return puts a patched device in the feedback loop; the loop then
+        // takes one engine batch more, which the line gives back (never less than two samples).
+        let ret_on = ctx.is_connected(LOOP_RETURN_L) || ctx.is_connected(LOOP_RETURN_R);
+        if ret_on {
+            self.line.set_time_ms_less(ms, BATCH as f32);
+        } else {
+            self.line.set_time_ms(ms);
+        }
+        let mut send_l = [0.0f32; BATCH];
+        let mut send_r = [0.0f32; BATCH];
+        let mut src_cur = [[0.0f32; BATCH]; 2];
         if self.fresh {
             self.line.snap_time();
             self.feedback.set_immediate(self.feedback.target());
@@ -621,15 +689,33 @@ impl Device for Echo {
             } else {
                 (x_l, x_r)
             };
-            self.line.write_pair(src_l + fb * pl, src_r + fb * pr);
+            send_l[n] = pl;
+            send_r[n] = pr;
+            if ret_on {
+                // With a cable in the loop return the loop is one batch longer: what is written
+                // now is the input and the return of the batch before, and the line is that much
+                // shorter (see the module docs).
+                src_cur[0][n] = src_l;
+                src_cur[1][n] = src_r;
+                self.line.write_pair(
+                    self.src_prev[0][n] + fb * self.ret[0][n],
+                    self.src_prev[1][n] + fb * self.ret[1][n],
+                );
+            } else {
+                self.line.write_pair(src_l + fb * pl, src_r + fb * pr);
+            }
 
             out_l[n] = x_l * (1.0 - mix) + wl * wet_g * mix;
             out_r[n] = x_r * (1.0 - mix) + wr * wet_g * mix;
         }
         *ctx.output(OUT_L) = out_l;
         *ctx.output(OUT_R) = out_r;
+        *ctx.output(LOOP_SEND_L) = send_l;
+        *ctx.output(LOOP_SEND_R) = send_r;
         self.line.end_batch(BATCH);
-        self.rest = !ctx.is_connected(TRIGGER) && self.at_rest();
+        self.rest0 = !ctx.is_connected(TRIGGER) && self.at_rest();
+        self.rest = self.rest0 && self.loop_is_silent();
+        self.src_prev = if ret_on { src_cur } else { [[0.0; BATCH]; 2] };
     }
 
     /// At rest when a silent batch would write `+0.0` to both outputs and change nothing but the
@@ -642,6 +728,26 @@ impl Device for Echo {
     /// cabling. A connected trigger is read every sample, so it never rests.
     fn quiescent(&self) -> bool {
         self.rest
+    }
+
+    /// Stage 0 is `process`; stage 1 takes what came back from the loop (a device patched between
+    /// `loop_send_*` and `loop_return_*` has run in between) and keeps it for the next batch's
+    /// write. Unconnected, the return is silence and nothing changes.
+    fn process_stage(&mut self, stage: u8, ctx: &mut ProcessContext<'_>) {
+        if stage == 0 {
+            self.process(ctx);
+        } else {
+            self.ret = [*ctx.input(LOOP_RETURN_L), *ctx.input(LOOP_RETURN_R)];
+            self.rest = self.rest0 && self.loop_is_silent();
+        }
+    }
+
+    /// Stage 1 changes nothing a silent batch would not (its input is silent, or the device would
+    /// not be at rest).
+    fn idle_advance_stage(&mut self, stage: u8, frames: usize) {
+        if stage == 0 {
+            self.idle_advance(frames);
+        }
     }
 
     /// What a silent batch changes: the wobble phase and the duck follower, step by step as
@@ -660,6 +766,15 @@ impl Device for Echo {
 }
 
 impl Echo {
+    /// Whether the loop return and the input that waits with it are `+0.0` (always, with nothing
+    /// cabled to the return).
+    fn loop_is_silent(&self) -> bool {
+        self.ret
+            .iter()
+            .chain(&self.src_prev)
+            .all(|b| b.iter().all(|x| x.to_bits() == 0))
+    }
+
     /// The conditions of `quiescent` that read the state (see there).
     fn at_rest(&self) -> bool {
         // Smoothers on their targets, finite (a NaN knob would make NaN of the dry path); the
@@ -744,7 +859,17 @@ mod tests {
                 "ping_pong",
                 "bypass",
             ],
-            &["in_l", "in_r", "out_l", "out_r", "trigger_in"],
+            &[
+                "in_l",
+                "in_r",
+                "out_l",
+                "out_r",
+                "trigger_in",
+                "loop_send_l",
+                "loop_send_r",
+                "loop_return_l",
+                "loop_return_r",
+            ],
         );
         assert_eq!(DESCRIPTOR.type_id, "atomik.echo");
         assert_eq!(DESCRIPTOR.kind, DeviceKind::Effect);
@@ -1201,5 +1326,163 @@ mod idle_tests {
             },
         );
         assert!(skipped > 3_000, "{skipped}");
+    }
+}
+
+#[cfg(test)]
+mod loop_tests {
+    //! The loop breakout: a device patched between the sends and the returns, run stage by stage
+    //! the way the engine does.
+    use super::*;
+    use crate::test_support::StageRig;
+
+    fn rig(params: &[(&str, f32)]) -> StageRig {
+        let mut r = StageRig::new(Box::new(Echo::new()));
+        for (k, v) in [("time.mode", 0.0), ("time.ms", 100.0), ("mix", 1.0)]
+            .iter()
+            .chain(params)
+        {
+            let id = DESCRIPTOR.param_by_key(k).unwrap().id;
+            r.device.set_param(id, *v);
+        }
+        r
+    }
+
+    fn id(key: &str) -> usize {
+        DESCRIPTOR.socket_by_key(key).unwrap().id.0 as usize
+    }
+
+    /// Runs `samples` of an impulse at 0 on the left input. With `loop_gain` `Some(g)` the loop
+    /// returns the send times `g` in the same batch (a cable through a device that scales it);
+    /// `None` leaves the return unconnected. Returns the left output.
+    fn run(r: &mut StageRig, loop_gain: Option<f32>, samples: usize) -> Vec<f32> {
+        if loop_gain.is_some() {
+            r.set_input("loop_return_l", 0.0);
+            r.set_input("loop_return_r", 0.0);
+        }
+        let mut out = Vec::new();
+        for b in 0..samples / BATCH {
+            let mut x = [0.0f32; BATCH];
+            if b == 0 {
+                x[0] = 1.0;
+            }
+            r.signals[id("in_l")] = x;
+            r.stage(0);
+            if let Some(g) = loop_gain {
+                for side in ["l", "r"] {
+                    let send = *r.get(&format!("loop_send_{side}"));
+                    r.signals[id(&format!("loop_return_{side}"))] = send.map(|v| v * g);
+                }
+            }
+            r.stage(1);
+            out.extend_from_slice(r.get("out_l"));
+        }
+        out
+    }
+
+    #[test]
+    fn the_stages_are_the_sends_and_inputs_then_the_returns() {
+        crate::test_support::assert_stages(
+            &DESCRIPTOR,
+            &[
+                vec![
+                    "in_l",
+                    "in_r",
+                    "out_l",
+                    "out_r",
+                    "trigger_in",
+                    "loop_send_l",
+                    "loop_send_r",
+                ],
+                vec!["loop_return_l", "loop_return_r"],
+            ],
+        );
+    }
+
+    #[test]
+    fn with_nothing_in_the_return_the_stages_leave_the_echo_as_it_was() {
+        let (mut a, mut b) = (rig(&[("feedback", 0.5)]), rig(&[("feedback", 0.5)]));
+        let staged = run(&mut a, None, 4800 * 3 + 64);
+        let mut h = crate::test_support::harness(Box::new(Echo::new()));
+        for (k, v) in [
+            ("time.mode", 0.0),
+            ("time.ms", 100.0),
+            ("mix", 1.0),
+            ("feedback", 0.5),
+        ] {
+            h.set_param(k, v);
+        }
+        let plain = crate::test_support::run_signal(
+            &mut h,
+            &["in_l", "in_r"],
+            |n| if n == 0 { 1.0 } else { 0.0 },
+            (4800 * 3 + 64) / BATCH,
+            &["out_l"],
+        );
+        assert!(
+            staged
+                .iter()
+                .zip(&plain[0])
+                .all(|(x, y)| x.to_bits() == y.to_bits())
+        );
+        let _ = &mut b;
+    }
+
+    #[test]
+    fn a_cable_in_the_return_keeps_the_repeats_at_exact_multiples_of_the_time() {
+        let mut r = rig(&[("feedback", 0.5)]);
+        let y = run(&mut r, Some(1.0), 4800 * 4 + 64);
+        for k in 1..4usize {
+            assert_eq!(y[4800 * k], 0.5f32.powi(k as i32 - 1), "repeat {k}");
+        }
+        assert!(
+            y.iter()
+                .enumerate()
+                .all(|(i, v)| i % 4800 == 0 || *v == 0.0)
+        );
+    }
+
+    #[test]
+    fn a_device_in_the_loop_shapes_every_pass() {
+        let mut r = rig(&[("feedback", 0.95)]);
+        let y = run(&mut r, Some(0.5), 4800 * 4 + 64);
+        for k in 1..4usize {
+            let want = (0.5f32 * 0.95).powi(k as i32 - 1);
+            assert!(
+                (y[4800 * k] - want).abs() < 1e-5,
+                "repeat {k}: {} vs {want}",
+                y[4800 * k]
+            );
+        }
+    }
+
+    #[test]
+    fn a_short_time_is_held_at_the_batch_and_a_bit() {
+        // 1 ms is 48 frames: with a cable in the return the loop cannot be shorter than 66.
+        let mut r = rig(&[("time.ms", 1.0), ("feedback", 0.5)]);
+        let y = run(&mut r, Some(1.0), 640);
+        let first = y.iter().position(|v| *v != 0.0).unwrap();
+        assert_eq!(first, BATCH + 2);
+    }
+
+    #[test]
+    fn it_rests_when_the_loop_is_silent_and_not_while_something_comes_back() {
+        let mut r = rig(&[("feedback", 0.5)]);
+        run(&mut r, Some(1.0), 64);
+        assert!(!r.device.quiescent(), "the impulse is in the line");
+        let mut quiet = 0;
+        for _ in 0..4_300 {
+            r.signals[id("in_l")] = [0.0; BATCH];
+            r.stage(0);
+            r.stage(1);
+            if r.device.quiescent() {
+                quiet += 1;
+            }
+        }
+        assert!(quiet > 100, "{quiet}");
+        // Something comes back from the cable while the echo is idle.
+        r.signals[id("loop_return_l")] = [0.25; BATCH];
+        r.stage(1);
+        assert!(!r.device.quiescent());
     }
 }

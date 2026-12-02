@@ -84,13 +84,22 @@ pub(super) fn timed_notes(clip: &Clip, bpm: f64) -> Vec<TimedNote> {
     let ClipContent::Notes(notes) = &clip.content else {
         return Vec::new();
     };
+    timed_notes_of(notes.iter(), clip.length, bpm)
+}
+
+/// The unmuted notes that start before tick `length`, in seconds at a constant `bpm`, sorted by
+/// start; a note that runs past `length` is cut there.
+pub(super) fn timed_notes_of<'a>(
+    notes: impl Iterator<Item = &'a atomik_model::Note>,
+    length: i64,
+    bpm: f64,
+) -> Vec<TimedNote> {
     let seconds = |ticks: i64| ticks as f64 * 60.0 / (bpm.max(1.0) * PPQ as f64);
     let mut out: Vec<TimedNote> = notes
-        .iter()
-        .filter(|n| !n.muted && n.tick >= 0 && n.tick < clip.length && n.length > 0)
+        .filter(|n| !n.muted && n.tick >= 0 && n.tick < length && n.length > 0)
         .map(|n| TimedNote {
             start: seconds(n.tick),
-            end: seconds((n.tick + n.length).min(clip.length)),
+            end: seconds((n.tick + n.length).min(length)),
             key: n.key,
             velocity: n.velocity,
         })
@@ -240,6 +249,47 @@ impl<S: EngineSink> AppCore<S> {
         if let Err(message) = self.start_clip_preview(path) {
             self.reject(message);
         }
+    }
+
+    /// `BrowseAction::Preview` of a MIDI file row: every track of the file plays together once,
+    /// at the file's first tempo (the song's tempo at the playhead when it states none), the
+    /// way a clip preview plays. A refusal goes to the status line.
+    pub(super) fn preview_midi_file(&mut self, path: &Path) {
+        if let Err(message) = self.start_midi_preview(path) {
+            self.reject(message);
+        }
+    }
+
+    fn start_midi_preview(&mut self, path: &Path) -> Result<(), String> {
+        let name = path
+            .file_name()
+            .map_or_else(String::new, |n| n.to_string_lossy().into_owned());
+        let song = super::midi_ops::read_midi(path)
+            .map_err(|e| format!("'{name}' cannot be read: {e}"))?;
+        self.stop_preview();
+        if self.playing {
+            return Err("Stop the song to preview a MIDI file: it plays with the transport".into());
+        }
+        if !self.sink.has_engine() {
+            return Err("Previewing needs audio: it is off or its stream did not open".into());
+        }
+        let bpm = song.tempo.as_ref().and_then(|t| t.first()).map_or_else(
+            || {
+                self.doc()
+                    .song
+                    .tempo
+                    .get(self.tempo_event_at_playhead())
+                    .map_or(120.0, |e| e.bpm)
+            },
+            |e| e.bpm,
+        );
+        let all: Vec<&atomik_model::Note> =
+            song.tracks.iter().flat_map(|t| t.notes.iter()).collect();
+        let notes = timed_notes_of(all.into_iter(), i64::MAX, bpm);
+        if notes.is_empty() {
+            return Err(format!("'{name}' has no notes to preview"));
+        }
+        self.start_notes_preview(path, notes)
     }
 
     fn start_clip_preview(&mut self, path: &Path) -> Result<(), String> {
@@ -510,6 +560,7 @@ mod tests {
             midi: Default::default(),
             groove: None,
             follow_song_key: true,
+            pattern_offset: 0,
             controllers: Vec::new(),
             name: None,
             color: None,

@@ -20,14 +20,75 @@ fichiers. Chaque partie explique ses commandes dans le mode aide, qui renvoie ic
 
 - **La barre de transport.** Lecture, Arrêt, Enregistrer, Boucle et le métronome, le tempo et la mesure, les repères
   de la plage de boucle, le tempo au tap et Q Rec (il cale sur une grille les notes que vous enregistrez). La barre
-  garde ce qui tient dans sa largeur, le reste se trouve dans le menu à son extrémité droite.
+  garde ce qui tient dans sa largeur, le reste se trouve dans le menu à son extrémité droite. La petite lampe au coin
+  de l'afficheur du tempo s'allume quand quelque chose tourne en arrière-plan (un rendu, une analyse, une recherche,
+  une indexation ou un calcul de plugin) ; pointez-la pour voir quoi.
 - **L'arrangement.** Une ligne par piste, avec les boutons Mute, Solo et Armer, les voies d'automation dessous et les
   clips dans le temps. Les outils du coin (Sélection, Crayon, Gomme, Rasoir, Enceinte, Mute, Loupe et Main) changent
   ce que font un clic et un glissé, et la grille d'aimantation à côté d'eux règle l'endroit où se posent les clips et
-  les points.
-- **Le piano roll.** S'ouvre sur un clip de notes. Il a les outils de sélection, crayon, gomme et rasoir, une grille
+  les points. L'en-tête d'une piste audio a aussi un bouton TUNE, qui affiche l'accordeur de la piste comme le bouton
+  TUNER de son panneau de rack. Un double-clic sur un en-tête de piste (hors de son nom et de ses boutons) sélectionne
+  l'appareil de la piste et fait défiler le rack jusqu'à lui. Clic droit sur un en-tête puis Étirement à
+  l'enregistrement donne aux nouveaux enregistrements d'une piste audio un type d'étirement (Beats, Tonal ou
+  Rééchantillonnage) : le clip suit alors le tempo du morceau à partir du tempo où il a été enregistré. Désactivé, le
+  choix par défaut, laisse les enregistrements tels quels.
+- **Le piano roll.** S'ouvre sur un clip de notes. Il a les outils de sélection, crayon, gomme, rasoir et mute, une grille
   d'aimantation, la quantification, une gamme avec une tonique et un type sur lesquels les notes peuvent s'aimanter,
   des tampons d'accord, et les voies de contrôleurs sous la voie de vélocité.
+- **S'orienter dans un long morceau.** Affichage > Aperçu du morceau montre le morceau entier en miniature sous la
+  règle de l'arrangement : un bloc par clip, la boucle et ses repères, la fin du morceau, les marqueurs et la tête de
+  lecture, avec un cadre autour de ce que montre la ligne de temps. Faites glisser le cadre pour défiler, faites
+  glisser l'un de ses bords pour zoomer (le bord opposé reste en place), ou cliquez n'importe où sur le bandeau pour
+  amener cette partie du morceau au milieu de la vue (gardez le bouton enfoncé pour continuer à défiler). Une fine
+  barre de défilement longe le bord droit des pistes, et les boutons moins et plus qui la suivent rendent toutes les
+  pistes plus basses ou plus hautes ; le piano roll a les mêmes barre et boutons pour ses touches. Sur un pavé tactile
+  qui envoie des gestes de pincement (celui d'un Mac), pincer zoome l'axe du temps autour du pointeur, comme Ctrl et la
+  molette de la souris. Dans le piano roll, les notes des autres clips de la même piste apparaissent en filigrane
+  derrière le clip ouvert, pour aligner une partie sur ce qui précède et ce qui suit : le bouton VOISINS de la barre de
+  gamme (ou Clips voisins dans le menu des notes) les masque. Clip suivant (Page suivante) et Clip précédent (Page
+  précédente) ouvrent dans le piano roll le clip de notes suivant ou précédent de la même voie. L'aperçu s'affiche ou
+  se masque pour tous les morceaux, comme le bandeau des marqueurs.
+- **Plusieurs voies dans un même piano roll.** Quand une piste a deux voies de notes ou plus qui contiennent des clips,
+  une pastille numérotée et colorée par voie apparaît après le bouton VOISINS. Les notes du clip ouvert sont au premier
+  plan ; celles des clips des autres voies sont superposées derrière, dans la couleur de leur voie (celle réglée sur la
+  voie, sinon une couleur tirée de son numéro). Cliquez sur une pastille pour masquer ou afficher les notes de cette
+  voie (la voie du clip ouvert, entourée, reste toujours affichée). Avec l'outil de sélection, cliquez sur une note
+  d'une autre voie pour ouvrir son clip et le modifier ; les autres outils dessinent par-dessus, comme sur la grille
+  vide.
+- **Mettre des notes en mute et dessiner des suites de notes.** Le piano roll a l'outil Mute (MUT dans la barre
+  d'outils, touche Y) : cliquez sur une note pour la mettre ou la sortir du mute, ou sur une note d'une sélection pour
+  inverser toute la sélection. Une note en mute reste dans le clip, est dessinée creuse et n'est pas jouée. Avec le
+  crayon, maintenez Maj et faites glisser sur la grille pour peindre une suite de notes sur la rangée où vous avez
+  appuyé, une par pas de grille franchi (revenir en arrière garde ce qui a été peint) ; glisser vers le haut ou le bas
+  depuis le point d'appui change la vélocité des notes peintes ensuite. Un glissement simple du crayon dessine toujours
+  une seule note plus longue.
+- **Outils de notes sur des pistes entières.** Le menu de l'en-tête de piste propose Outils de notes sur la piste :
+  quantifier (avec les derniers réglages du panneau de quantification), transposer d'un demi-ton ou d'une octave, rendre
+  legato (avec un chevauchement ou un espace) et fixer ou mettre à l'échelle la vélocité, sur tous les clips de notes
+  des pistes sélectionnées à la fois, en une seule étape d'annulation. Une transposition s'arrête quand la note la plus
+  haute ou la plus basse atteint le bout du clavier, de sorte que les notes gardent leur forme.
+- **Voies de paramètres dans un clip de notes.** Un clip de notes peut porter des voies de paramètres d'appareils (un
+  balayage de filtre, un niveau d'envoi) qui jouent avec lui et qui se déplacent, se dupliquent, se coupent et bouclent
+  avec lui ; la voie d'automation propre à la piste pour le même paramètre joue par-dessus. Transport > Enregistrer les
+  paramètres dans les clips fait qu'une prise sur une piste de notes armée écrit les paramètres que vous bougez (un
+  bouton, la fenêtre d'un plugin, un contrôleur assigné) dans le clip enregistré plutôt que dans la piste : Transport >
+  Mode d'enregistrement des paramètres du clip choisit comment, comme pour les voies d'automation (Touch écrit tant que
+  le contrôle est tenu et garde la valeur entre deux touches ; Écraser et Latch écrivent du premier mouvement d'un
+  paramètre à la fin de la passe). Une prise de mouvements de boutons sans notes fait un clip sans notes. Dans le piano
+  roll, la pastille PARAM de la zone sous la voie de vélocité montre les voies du clip ouvert sur l'axe du temps, à
+  l'échelle propre du paramètre : cliquez pour ajouter un point, glissez pour dessiner à main levée, glissez un point
+  pour le déplacer, clic droit ou gomme pour le supprimer, Ctrl-clic pour passer de la rampe au palier, ALLÉGER pour
+  nettoyer la voie. Les flèches de la pastille de voie parcourent les voies du clip, et + VOIE ajoute une voie pour le
+  dernier contrôle touché.
+- **Démarrer un pattern en cours de route.** Un clip de pattern (un clip de la voie Pattern d'un séquenceur pas à pas,
+  d'un séquenceur CV ou d'un générateur de batterie) peut démarrer son pattern à un autre pas. Ouvrez Affichage >
+  Inspecteur, sélectionnez le clip et réglez DÉCALAGE PATTERN (0 à 63 pas ; glissez ou faites défiler, ou double-cliquez pour
+  saisir) : pendant que le clip joue, l'appareil démarre le pattern à ce pas, si bien qu'un clip qui commence sur une
+  barre de mesure joue d'abord son quatrième pas avec un décalage de 3. Le décalage est enregistré avec le clip, se déplace, se
+  copie et se coupe avec lui, et forme une seule étape d'annulation ; le paramètre Décalage de pas de l'appareil peut aussi être
+  automatisé sur une voie à lui, qui l'emporte alors sur les clips. À 0 partout, un morceau joue et se bounce comme
+  avant. Un projet qui utilise un décalage est au format de projet 49 et ne peut pas être ouvert par une version plus
+  ancienne, qui dit quelle version il lui faut ; tout autre projet s'ouvre toujours dans une version 48.
 - **Le bandeau d'expression.** Une note peut porter ses propres courbes de hauteur, de pression et de timbre (les
   trois dimensions du MPE, enregistrées depuis un clavier MPE ou dessinées ici). Sélectionnez une note qui a des
   courbes, ou lancez Éditer l'expression des notes depuis la palette de commandes pour n'importe quelle note (cela
@@ -45,7 +106,13 @@ fichiers. Chaque partie explique ses commandes dans le mode aide, qui renvoie ic
   fader), les emplacements d'insert, le choix de la sortie, des instantanés de tout le mixage et des groupes qui
   déplacent plusieurs faders ensemble.
 - **L'explorateur de fichiers.** Les emplacements à gauche, les fichiers à droite. Il trie par nom, durée ou taille,
-  écoute un aperçu de l'audio quand vous sélectionnez un fichier, et avance et recule comme un navigateur web.
+  écoute un aperçu de l'audio quand vous sélectionnez un fichier, et avance et recule comme un navigateur web. Tous les
+  emplacements liste d'un coup les fichiers du dossier de la bibliothèque et de chaque dossier en signet, d'après un
+  index tenu à jour en arrière-plan (un disque absent garde ses fichiers listés) : une seule recherche trouve un
+  fichier où qu'il soit. Espace sur une rangée `.mid` joue ses notes. Dans la section Appareils, le menu du clic droit
+  propose Masquer l'appareil et Afficher les appareils masqués pour garder la palette aux appareils que vous utilisez.
+  Réglages > Workflow > Placement au dépôt choisit si l'audio déposé commence à la position de dépôt, à la tête de
+  lecture ou au début du morceau.
 - **Le rack.** Chaque appareil a un nom, un bouton de repli et ses propres commandes. Survolez un bouton en mode aide
   pour lire sa plage et ce que fait son appareil.
 
@@ -107,6 +174,54 @@ se placent dans le rack de la même façon (voir [Plugins](#plugins)).
 La référence de chaque appareil intégré est [DEVICES.md](../DEVICES.md) : ses prises, ses paramètres, ses plages, son
 comportement et ses limites. Elle est longue, le manuel renvoie donc vers elle sur la page du projet au lieu d'en
 contenir une copie.
+
+### Six-Op FM et le synthé à tables d'ondes {#six-op-fm-and-the-wavetable-synth}
+
+**Six-Op FM** est un instrument à six opérateurs. Chaque opérateur est une onde sinusoïdale dont la hauteur est un
+rapport de la touche jouée (ou une fréquence fixe) et dont la sortie peut déformer la phase d'un autre opérateur,
+ce qui donne les cloches, pianos électriques et basses de la modulation de fréquence. Le choix Algorithme sélectionne
+l'une des douze façons de relier les opérateurs, et Retour laisse l'opérateur 6 se moduler lui-même. Chaque
+opérateur a son niveau, sa sensibilité à la vélocité, son échelle de touche (plus faible d'un côté du do central) et
+son échelle de vitesse (enveloppes plus rapides sur les touches aiguës), et une enveloppe à quatre étages faite de
+quatre niveaux et quatre temps : une note part du niveau 4, monte au niveau 1, passe aux niveaux 2 et 3 et s'y
+maintient tant que la touche est enfoncée, et le relâchement va au niveau 4. C'est plus qu'une attaque, un déclin, un
+maintien et un relâchement : un son peut gonfler, se creuser et remonter. L'appareil joue jusqu'à 16 voix (ou une
+seule, avec glissando), a une enveloppe de hauteur, un LFO et une molette qui ouvre l'indice de modulation, et part
+d'un patch initial à deux opérateurs. Le Synthé FM à quatre opérateurs reste dans le navigateur tel qu'il était.
+
+Le **synthé à tables d'ondes** reçoit trois ajouts, tous inactifs par défaut pour que les patchs existants sonnent
+pareil. Chaque oscillateur peut **morpher entre deux tables** : choisissez une seconde table (Table B) et tournez
+Morphing de 0 (la première table) à 1 (la seconde) ; l'enveloppe de mod et le LFO peuvent le balayer, et la Position
+parcourt toujours les images des deux tables. Une table déposée ou dessinée peut avoir **16, 32 ou 64 images** (le
+choix Images de la table), si bien qu'un long échantillon ou un long balayage dessiné garde plus de détails. Et
+l'éditeur de table a des **pinceaux** : le bouton Pinceau passe du crayon à un pinceau de lissage, un pinceau
+harmonique qui dessine une courbe arrondie et un pinceau de bruit qui rend l'image rugueuse près du trait. Avec plus
+de 16 images, la liste de l'éditeur défile à la molette.
+
+### Correction de hauteur {#pitch-correction}
+
+**Correction de hauteur** accorde une voix ou un instrument monophonique pendant qu'il joue. Elle écoute la hauteur de
+son entrée, trouve la note la plus proche d'une gamme et amène le son dessus, en gardant la voyelle (les formants) où
+elle était pour que la voix ne devienne pas un dessin animé. Choisissez la gamme et la fondamentale sur l'appareil, ou
+prenez-la dans le morceau : la Source de la gamme propose la tonalité du morceau, les notes de l'accord qui joue à cet
+instant, ou l'une des gammes nommées du morceau. Les notes envoyées à son entrée de notes prennent le dessus : tenez
+une note et la voix est tirée vers elle (dans l'octave la plus proche), tenez un accord et la voix choisit parmi ses
+notes ; relâchez et la gamme s'applique de nouveau. La Vitesse de correction est la rapidité avec laquelle la
+correction arrive (à gauche, l'effet dur et instantané, à droite la hauteur glisse dans chaque note), la Quantité
+dose toute la correction, et l'Humanisation garde le mouvement naturel de la voix : à 0 la hauteur est aplatie sur la
+note, à 1 seul le centre de chaque note est déplacé et le vibrato reste. Les Formants à leur valeur maximale gardent
+la voyelle ; en les baissant, la voyelle suit la hauteur. La Plage dit ce que vous accordez (voix graves et basses, la
+plupart des voix, ou voix aiguës et instruments) : plus la plage est basse, plus l'appareil doit voir de son avant
+d'agir, donc plus la latence grandit, et l'appareil la signale au morceau pour que tout reste en place. Les souffles,
+les consonnes et le silence passent sans changement.
+
+Le **Transpositeur** a deux qualités de plus, Voix et Studio, qui gardent la voyelle d'une voix où elle était pendant
+que la hauteur bouge, ce qui évite qu'une voix transposée devienne un chipmunk ou un géant. Garder les formants (actif
+par défaut) maintient la voyelle en place, et le Décalage des formants la déplace à part, vers le haut ou le bas,
+avec ou sans changement de hauteur. Voix convient à une voix ou un instrument seul et a les mêmes plages, et la même
+latence, que la Correction de hauteur ; Studio travaille sur tout, un accord ou un mix entier compris, et a toujours
+une latence d'une trame, environ 43 ms. Les deux signalent leur latence au morceau. Rapide, Équilibrée et Lisse
+fonctionnent comme avant et ignorent ces commandes.
 
 ## Le lanceur {#launcher}
 
@@ -288,6 +403,33 @@ et les fichiers de stems vont dans le dossier audio du projet comme n'importe qu
   donc que la bande de 200 Hz à 5 kHz, à un poids plus faible (la boîte de dialogue le dit). Tout le fichier du clip
   est séparé, pas seulement la partie que joue le clip. Un fichier mono donne des stems mono ; avec plus de deux canaux,
   les deux premiers sont utilisés. Un clip sur une piste gelée est refusé, ainsi que plusieurs clips à la fois.
+
+## Rendre des canaux et des clips {#bouncing-channels-and-clips}
+
+- **Rendre les canaux en pistes.** Sélectionnez des canaux ou des bus dans la table de mixage, puis Mixer > Rendre les
+  canaux. Chaque tranche sélectionnée est rendu sur tout le morceau (plus la queue tant que Geler avec la queue est
+  activé) dans un clip sur une **nouvelle piste audio** juste après la piste de la tranche, qui porte son nom (« Lead
+  (bounce) ») ; les originaux restent. Les trois entrées choisissent le signal : **Rendre les canaux en pistes** prend
+  la tranche telle qu'elle sonne (fader et panoramique appliqués), **(avant le fader)** prend tout ce que fait la tranche sauf
+  son fader et son panoramique (ses inserts, sa dynamique, son égaliseur, sa compression parallèle et sa largeur sont
+  pris en compte), et **(secs)** prend la source du canal avant la tranche. Un bus n'a que le premier signal. Le rendu
+  est celui de l'export des stems, sur un thread de travail avec la progression dans la barre d'état et Annuler le
+  gel pour l'arrêter : une tranche rendue est donc le même audio que son stem, au bit près, avec ou sans le bac à sable des
+  plugins. Une tranche muette est laissée de côté et nommé ; toutes les nouvelles pistes forment une seule étape d'annulation.
+  Une modification du tempo ou de la mesure pendant le rendu le jette.
+- **Rendre un clip en échantillon.** Piste > Rendre > **Rendre le clip dans un sampler** rend les clips sélectionnés
+  d'une piste à travers son instrument et ses inserts (comme Rendre sur place) en un échantillon : le sampler
+  sélectionné du rack le prend comme nouvelle zone, et sans sélection un nouveau sampler est ajouté avec l'échantillon
+  sur son clavier, en une seule étape d'annulation.
+- **Rendre un clip en fichier.** Piste > Rendre > **Rendre le clip en fichier WAV...** écrit le même rendu dans un
+  fichier WAV 32 bits flottant sur le disque (rien n'est ajouté au morceau).
+- **Le tempo dans les fichiers exportés.** Un fichier WAV issu de l'export du morceau, de la boucle ou des stems porte
+  le tempo au début de la plage, le nombre de temps quand la plage en fait un nombre entier, la mesure et la tonalité
+  dans le bloc `acid` ; un fichier AIFF les porte dans un bloc `basc` et une note comme `120 BPM`. Un sampler ou un
+  éditeur qui lit ces blocs propose le fichier à son tempo, et l'import du fichier dans Atomik Rack retrouve le tempo
+  (et cale la boucle sur le morceau). Les fichiers FLAC n'ont pas de tempo.
+- **Fichiers M4A.** Un fichier M4A (AAC ou Apple Lossless) s'importe comme tout autre fichier audio, depuis la boîte
+  d'import, un glisser-déposer ou le navigateur.
 
 ## Mode voix {#vocal-mode}
 
@@ -762,7 +904,7 @@ demi pour cent d'un rappel de 64 images pour cent appareils) et il ne change jam
 du temps audio qu'un appareil utilise : 100 % signifie que l'appareil seul prend autant de temps que l'audio qu'il
 produit.
 
-- **Sur les appareils.** Affichage > Afficher la charge CPU des appareils (désactivé au départ, non enregistré) place un
+- **Sur les appareils.** Affichage > Afficher la charge CPU des appareils (désactivé au départ, puis conservé pour le démarrage suivant) place un
   petit chiffre sur la plaque de nom de chaque appareil du rack, comme `3.2%` (une décimale sous 10 %, pourcentage
   entier au-dessus), moyenné sur une seconde environ. Un conteneur montre la somme des appareils qu'il renferme. Un
   chiffre au-dessus de 25 % prend la couleur d'avertissement du thème.
@@ -877,7 +1019,15 @@ chacune de ces fenêtres, la même barre que dans la fenêtre principale : les m
   pour les titres de menu.
 - **Taille.** Une fenêtre avec la barre n'est jamais plus étroite que la barre. La taille et la place de la fenêtre sont
   enregistrées comme avant.
-- **Pas de barre.** Les petites fenêtres (Égaliseur à spectre, Clavier de piano, Vidéo) et le navigateur détaché n'ont
+- **Vumètre d'enregistrement.** Affichage > Vumètre d'enregistrement ouvre une petite fenêtre avec un grand vumètre
+  d'entrée pour chaque piste audio armée : une barre gauche et une barre droite (une seule pour une entrée mono), le
+  pic maintenu en dB et un voyant d'écrêtage qui reste allumé jusqu'à un clic sur la ligne. Il lit la même entrée,
+  après le gain d'entrée, que le vumètre de l'en-tête de la piste. Sans piste armée, il le dit. La place et la taille
+  de la fenêtre sont conservées.
+- **Conservé pour le démarrage suivant.** Affichage > Afficher la charge CPU des appareils, Affichage > Grand vumètre et les choix du grand
+  vumètre (VU, PPM ou PEAK, le repère de maintien et la référence VU) sont gardés dans l'état de l'interface : ils sont
+  comme vous les avez laissés.
+- **Pas de barre.** Les petites fenêtres (Égaliseur à spectre, Clavier de piano, Vidéo, Vumètre d'enregistrement) et le navigateur détaché n'ont
   pas de barre de menus. Sur macOS, la barre de menus est celle du système, en haut de l'écran, et les fenêtres n'en
   dessinent aucune.
 

@@ -72,8 +72,11 @@ struct Proc {
 struct Tally {
     /// Seconds on a clock that is shared by two tallies.
     at: f64,
-    /// The processes below this one, not counting console hosts.
+    /// The plugin host processes below this one: not the console hosts, and not the other
+    /// processes the system or the runner may start below a process (see `others`).
     children: usize,
+    /// The processes below this one that are neither plugin hosts nor console hosts.
+    others: Vec<String>,
     /// The console hosts below this one: on Windows the system starts a hidden one for each
     /// child that has a console it did not inherit; the children here are detached and have none.
     consoles: usize,
@@ -242,6 +245,12 @@ fn is_console_host(name: &str) -> bool {
     name.eq_ignore_ascii_case("conhost.exe") || name.eq_ignore_ascii_case("OpenConsole.exe")
 }
 
+/// Whether a process is a plugin host (the child of the sandbox). The name is matched by a
+/// stem the kernel's 15 character limit and a full path in a process list both keep.
+fn is_plugin_host(name: &str) -> bool {
+    name.to_ascii_lowercase().contains("atomik-plugin-h")
+}
+
 /// This process and everything below it now, or `None` where the table cannot be read.
 fn tally() -> Option<Tally> {
     let (table, at, probe) = processes()?;
@@ -265,10 +274,12 @@ fn tally() -> Option<Tally> {
         {
             if is_console_host(&p.name) {
                 t.consoles += 1;
-            } else {
+            } else if is_plugin_host(&p.name) {
                 t.children += 1;
                 t.names.push(format!("{} ({})", p.name, p.pid));
                 t.child_threads.extend(p.threads);
+            } else {
+                t.others.push(format!("{} ({})", p.name, p.pid));
             }
             t.threads = t.threads.zip(p.threads).map(|(a, b)| a + b);
             t.handles = t.handles.zip(p.handles).map(|(a, b)| a + b);
@@ -640,7 +651,8 @@ fn three_instances_have_the_expected_child_processes_and_threads() {
         let t = read_where(THREE, &|t| t.child_threads.windows(2).all(|w| w[0] == w[1]));
         assert_eq!(
             t.children, THREE,
-            "one child each: processes below this one"
+            "one child each: processes below this one (others: {:?})",
+            t.others
         );
         assert_eq!(t.consoles, 0, "no console host for a child: {t:?}");
         assert!(

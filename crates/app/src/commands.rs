@@ -16,10 +16,10 @@ use atomik_model::{FadeCurve, ThinLevel, WarpMode};
 use atomik_ui::arrangement::{AudioMenu, HeightPreset, LaneMenu, OrgMenu};
 use atomik_ui::big_meter::MeterMode;
 use atomik_ui::keymap::{
-    APP_ZOOM_ARGS, ARA_EDIT_ARGS, EXPORT_FOR_ARGS, INPUT_CHANNEL_ARGS, Keymap, MAP_COMMAND_ARGS,
-    MORPH_TIME_ARGS, OUTPUT_CHANNEL_ARGS, PRACTICE_COUNT_IN_ARGS, PRACTICE_SPEED_ARGS, RATE_ARGS,
-    RECENT_ARGS, REFERENCE_BAND_ARGS, REFERENCE_CUE_ARGS, REFERENCE_SELECT_ARGS,
-    REFERENCE_SOLO_ARGS, SONG_ARGS, TEMPLATE_ARGS,
+    APP_ZOOM_ARGS, ARA_EDIT_ARGS, CLIP_PARAM_MODE_ARGS, EXPORT_FOR_ARGS, INPUT_CHANNEL_ARGS,
+    Keymap, MAP_COMMAND_ARGS, MORPH_TIME_ARGS, OUTPUT_CHANNEL_ARGS, PRACTICE_COUNT_IN_ARGS,
+    PRACTICE_SPEED_ARGS, RATE_ARGS, RECENT_ARGS, REFERENCE_BAND_ARGS, REFERENCE_CUE_ARGS,
+    REFERENCE_SELECT_ARGS, REFERENCE_SOLO_ARGS, SONG_ARGS, TEMPLATE_ARGS,
 };
 use atomik_ui::{CableVisibility, Flip, ThemeChoice, TrainerValue, TransportAction};
 use std::borrow::Cow;
@@ -360,6 +360,9 @@ pub enum AppCommand {
     /// View > Marker Strip: the strip of markers and ranges under the arrangement's ruler
     /// (saved with the view state).
     ToggleMarkerStrip,
+    /// View > Song Overview: the whole song in miniature under the arrangement's ruler, with
+    /// the frame that shows what the timeline shows (saved with the view state).
+    ToggleSongOverview,
     /// View > Editors > Launcher: the clip launcher in the lower pane (not saved).
     ToggleLauncher,
     /// Launcher > Back to Arrangement: every track plays its arrangement again, now.
@@ -606,6 +609,9 @@ pub enum AppCommand {
     /// View ▸ Video: the song's film at the song position, in a window of its own; again closes
     /// it.
     ToggleVideo,
+    /// View ▸ Recording Meter: large input meters of the armed tracks, in a window of its own;
+    /// again closes it.
+    ToggleRecordingMeter,
     /// File ▸ Video ▸ Video Overlay: the timecode and frame number over the picture, off or on.
     ToggleVideoOverlay,
     /// View ▸ Sequencer Only (F7): hide the rack and the console; again restores the layout.
@@ -719,6 +725,19 @@ pub enum AppCommand {
     /// Track ▸ Bounce Clips to New Track (Dry): the selected clips as the instrument plays them,
     /// before the channel strip, on a new audio track.
     BounceClipDry,
+    /// Track ▸ Bounce ▸ Bounce Clip to Sampler: the selected clips of a track rendered through
+    /// its chain into a sample of the selected sampler (a new one when none is selected).
+    BounceClipToSampler,
+    /// Track ▸ Bounce ▸ Bounce Clip to WAV File...: the selected clips of a track rendered
+    /// through its chain into a WAV file on disk.
+    BounceClipToFile,
+    /// Mixer ▸ Bounce Channels to Tracks: each selected strip as it sounds, on a new audio track.
+    BounceChannels,
+    /// Mixer ▸ Bounce Channels to Tracks (Before Fader): each selected channel with all its strip
+    /// does but the fader and the pan.
+    BounceChannelsPreFader,
+    /// Mixer ▸ Bounce Channels to Tracks (Dry): each selected channel's source before the strip.
+    BounceChannelsDry,
     /// Edit ▸ Reverse Audio: the selected audio clips play backwards (forwards again when they
     /// all do).
     AudioReverse,
@@ -926,6 +945,7 @@ fn window_arg(kind: WindowKind) -> &'static str {
         WindowKind::Browser => "browser",
         WindowKind::PianoKeys => "piano-keys",
         WindowKind::Video => "video",
+        WindowKind::RecordingMeter => "recording-meter",
         WindowKind::Fretboard => "fretboard",
     }
 }
@@ -1106,6 +1126,12 @@ impl AppCommand {
             AppCommand::Transport(TransportAction::ClearOverride) => {
                 ("transport.clear_override", None)
             }
+            AppCommand::Transport(TransportAction::ToggleClipParams) => {
+                ("transport.clip_param_recording", None)
+            }
+            AppCommand::Transport(TransportAction::ClipParamMode(m)) => {
+                ("transport.clip_param_mode", Some(m.name()))
+            }
             AppCommand::Transport(
                 TransportAction::Locate(_)
                 | TransportAction::Bars(_)
@@ -1184,6 +1210,7 @@ impl AppCommand {
             AppCommand::ToggleVideoRow => ("view.toggle_video_row", None),
             AppCommand::FindRepetition => ("sequencer.find_repetition", None),
             AppCommand::ToggleMarkerStrip => ("view.toggle_marker_strip", None),
+            AppCommand::ToggleSongOverview => ("view.toggle_song_overview", None),
             AppCommand::ToggleInspector => ("view.toggle_inspector", None),
             AppCommand::ToggleLauncher => ("view.toggle_launcher", None),
             AppCommand::LauncherBack => ("launcher.back_to_arrangement", None),
@@ -1318,6 +1345,7 @@ impl AppCommand {
             AppCommand::DetachBrowser => ("view.detach_browser", None),
             AppCommand::ToggleSpectrumEq => ("view.toggle_spectrum_eq", None),
             AppCommand::ToggleVideo => ("view.toggle_video", None),
+            AppCommand::ToggleRecordingMeter => ("view.toggle_recording_meter", None),
             AppCommand::ToggleVideoOverlay => ("video.toggle_overlay", None),
             AppCommand::ToggleEditor => ("view.toggle_editor", None),
             AppCommand::GroupTracks => ("sequencer.group_tracks", None),
@@ -1365,6 +1393,11 @@ impl AppCommand {
             AppCommand::PatternLaneToNotes => ("sequencer.pattern_lane_to_notes", None),
             AppCommand::EditTrackControllers => ("sequencer.track_controllers", None),
             AppCommand::BounceClipDry => ("sequencer.bounce_clip_dry", None),
+            AppCommand::BounceClipToSampler => ("sequencer.bounce_clip_to_sampler", None),
+            AppCommand::BounceClipToFile => ("sequencer.bounce_clip_to_file", None),
+            AppCommand::BounceChannels => ("mixer.bounce_channels", None),
+            AppCommand::BounceChannelsPreFader => ("mixer.bounce_channels_pre_fader", None),
+            AppCommand::BounceChannelsDry => ("mixer.bounce_channels_dry", None),
             AppCommand::FoldLanes(true) => ("sequencer.fold_lanes", Some("fold")),
             AppCommand::FoldLanes(false) => ("sequencer.fold_lanes", Some("unfold")),
             AppCommand::TrackHeight(p) => ("sequencer.track_height", Some(p.arg())),
@@ -1598,6 +1631,14 @@ impl AppCommand {
             ("transport.clear_override", None) => {
                 AppCommand::Transport(TransportAction::ClearOverride)
             }
+            ("transport.clip_param_recording", None) => {
+                AppCommand::Transport(TransportAction::ToggleClipParams)
+            }
+            ("transport.clip_param_mode", Some(a)) if CLIP_PARAM_MODE_ARGS.contains(&a) => {
+                AppCommand::Transport(TransportAction::ClipParamMode(
+                    atomik_model::WriteMode::from_name(a)?,
+                ))
+            }
             ("practice.speed", Some(a)) => {
                 AppCommand::Practice(PracticeAction::Speed(num_arg(PRACTICE_SPEED_ARGS, a)?))
             }
@@ -1672,6 +1713,7 @@ impl AppCommand {
             ("view.toggle_video_row", None) => AppCommand::ToggleVideoRow,
             ("sequencer.find_repetition", None) => AppCommand::FindRepetition,
             ("view.toggle_marker_strip", None) => AppCommand::ToggleMarkerStrip,
+            ("view.toggle_song_overview", None) => AppCommand::ToggleSongOverview,
             ("view.toggle_inspector", None) => AppCommand::ToggleInspector,
             ("view.toggle_launcher", None) => AppCommand::ToggleLauncher,
             ("launcher.back_to_arrangement", None) => AppCommand::LauncherBack,
@@ -1840,6 +1882,7 @@ impl AppCommand {
             ("view.detach_browser", None) => AppCommand::DetachBrowser,
             ("view.toggle_spectrum_eq", None) => AppCommand::ToggleSpectrumEq,
             ("view.toggle_video", None) => AppCommand::ToggleVideo,
+            ("view.toggle_recording_meter", None) => AppCommand::ToggleRecordingMeter,
             ("video.toggle_overlay", None) => AppCommand::ToggleVideoOverlay,
             ("view.toggle_editor", None) => AppCommand::ToggleEditor,
             ("sequencer.group_tracks", None) => AppCommand::GroupTracks,
@@ -1893,6 +1936,11 @@ impl AppCommand {
             ("sequencer.pattern_lane_to_notes", None) => AppCommand::PatternLaneToNotes,
             ("sequencer.track_controllers", None) => AppCommand::EditTrackControllers,
             ("sequencer.bounce_clip_dry", None) => AppCommand::BounceClipDry,
+            ("sequencer.bounce_clip_to_sampler", None) => AppCommand::BounceClipToSampler,
+            ("sequencer.bounce_clip_to_file", None) => AppCommand::BounceClipToFile,
+            ("mixer.bounce_channels", None) => AppCommand::BounceChannels,
+            ("mixer.bounce_channels_pre_fader", None) => AppCommand::BounceChannelsPreFader,
+            ("mixer.bounce_channels_dry", None) => AppCommand::BounceChannelsDry,
             ("sequencer.fold_lanes", Some("fold")) => AppCommand::FoldLanes(true),
             ("sequencer.fold_lanes", Some("unfold")) => AppCommand::FoldLanes(false),
             ("sequencer.track_height", Some(arg)) => {
@@ -2482,6 +2530,10 @@ pub struct MenuState {
     pub metronome: bool,
     /// A take also creates the lanes of the parameters moved during it.
     pub auto_lanes: bool,
+    /// A take also records parameter moves into the parameter lanes of its clips.
+    pub clip_params: bool,
+    /// How those moves are written.
+    pub clip_param_mode: atomik_model::WriteMode,
     /// The pre-count (the count-in of a recording) is on.
     pub pre_count: bool,
     /// The practice speed in percent.
@@ -2548,6 +2600,8 @@ pub struct MenuState {
     pub video_row: bool,
     /// The arrangement shows the marker strip.
     pub marker_strip: bool,
+    /// The arrangement shows the song overview strip.
+    pub song_overview: bool,
     /// The arrangement shows the inspector strip.
     pub inspector: bool,
     /// The arrangement shows the marker list.
@@ -2566,6 +2620,8 @@ pub struct MenuState {
     pub spectrum_eq: bool,
     /// The Video window is open.
     pub video_window: bool,
+    /// The Recording Meter window is open.
+    pub recording_meter: bool,
     /// The Video window shows its overlay (timecode, frame number).
     pub video_overlay: bool,
     /// The fretboard strip shows under the Tab Editor staff or in its window.
@@ -2853,6 +2909,8 @@ pub struct FreezeMenu {
     /// A selected clip can be bounced (a note or audio clip of an unfrozen track), and no render
     /// runs.
     pub can_bounce: bool,
+    /// Strips are selected in the mixer and no render runs (Bounce Channels to Tracks works).
+    pub can_bounce_channels: bool,
     /// A selected track plays something in the range to bounce (the range selected on a lane, or
     /// the one between the locators), and no render runs.
     pub can_bounce_range: bool,
@@ -3640,6 +3698,11 @@ fn menus_in_english(
                             state.spectrum_eq,
                         ),
                         check("Video", AppCommand::ToggleVideo, state.video_window),
+                        check(
+                            "Recording Meter",
+                            AppCommand::ToggleRecordingMeter,
+                            state.recording_meter,
+                        ),
                         check("Camera", AppCommand::ToggleCamera, state.camera),
                         check(
                             "Camera Preview",
@@ -3819,6 +3882,11 @@ fn menus_in_english(
                             state.marker_strip,
                         ),
                         check(
+                            "Song Overview",
+                            AppCommand::ToggleSongOverview,
+                            state.song_overview,
+                        ),
+                        check(
                             "Marker List",
                             AppCommand::ToggleMarkerList,
                             state.marker_list,
@@ -3881,6 +3949,28 @@ fn menus_in_english(
                     transport(TransportAction::ToggleAutoLanes),
                     state.auto_lanes,
                 ),
+                check(
+                    "Record Parameters into Clips",
+                    transport(TransportAction::ToggleClipParams),
+                    state.clip_params,
+                ),
+                MenuEntry::Submenu(Submenu {
+                    label: "Clip Parameter Recording Mode",
+                    entries: atomik_model::WriteMode::ALL
+                        .into_iter()
+                        .map(|m| {
+                            check(
+                                match m {
+                                    atomik_model::WriteMode::Overwrite => "Overwrite",
+                                    atomik_model::WriteMode::Touch => "Touch",
+                                    atomik_model::WriteMode::Latch => "Latch",
+                                },
+                                transport(TransportAction::ClipParamMode(m)),
+                                state.clip_param_mode == m,
+                            )
+                        })
+                        .collect(),
+                }),
                 MenuEntry::Separator,
                 MenuEntry::Submenu(Submenu {
                     label: "Practice",
@@ -4369,6 +4459,26 @@ fn menus_in_english(
                 item("Find Repetition\u{2026}", AppCommand::FindRepetition),
                 MenuEntry::Separator,
                 item("Delivery Targets\u{2026}", AppCommand::DeliveryTargets),
+                MenuEntry::Submenu(Submenu {
+                    label: "Bounce Channels",
+                    entries: vec![
+                        enabled(
+                            "Bounce Channels to Tracks",
+                            AppCommand::BounceChannels,
+                            state.freeze.can_bounce_channels,
+                        ),
+                        enabled(
+                            "Bounce Channels to Tracks (Before Fader)",
+                            AppCommand::BounceChannelsPreFader,
+                            state.freeze.can_bounce_channels,
+                        ),
+                        enabled(
+                            "Bounce Channels to Tracks (Dry)",
+                            AppCommand::BounceChannelsDry,
+                            state.freeze.can_bounce_channels,
+                        ),
+                    ],
+                }),
             ],
         },
         Menu {
@@ -4526,6 +4636,17 @@ fn menus_in_english(
                             AppCommand::BounceRange,
                             state.freeze.can_bounce_range,
                         ),
+                        MenuEntry::Separator,
+                        enabled(
+                            "Bounce Clip to Sampler",
+                            AppCommand::BounceClipToSampler,
+                            state.freeze.can_bounce,
+                        ),
+                        enabled(
+                            "Bounce Clip to WAV File\u{2026}",
+                            AppCommand::BounceClipToFile,
+                            state.freeze.can_bounce,
+                        ),
                     ],
                 }),
                 MenuEntry::Submenu(Submenu {
@@ -4673,6 +4794,7 @@ fn menus_in_english(
                         ("8", 8),
                         ("16", 16),
                         ("32", 32),
+                        ("64", 64),
                     ]
                     .into_iter()
                     .map(|(label, n)| {
@@ -4693,6 +4815,7 @@ fn menus_in_english(
                         ("8", 8),
                         ("16", 16),
                         ("32", 32),
+                        ("64", 64),
                     ]
                     .into_iter()
                     .map(|(label, n)| {
@@ -5233,6 +5356,8 @@ mod tests {
             loop_enabled: false,
             metronome: false,
             auto_lanes: false,
+            clip_params: false,
+            clip_param_mode: atomik_model::WriteMode::Touch,
             pre_count: false,
             practice_speed: 100,
             practice_count_in: 0,
@@ -5266,6 +5391,7 @@ mod tests {
             chord_lane: false,
             video_row: false,
             marker_strip: false,
+            song_overview: false,
             inspector: false,
             marker_list: false,
             rack_navigator: true,
@@ -5275,6 +5401,7 @@ mod tests {
             browser_detached: false,
             spectrum_eq: false,
             video_window: false,
+            recording_meter: false,
             video_overlay: true,
             fretboard: false,
             fretboard_detached: false,
@@ -5444,6 +5571,7 @@ mod tests {
             AppCommand::SeparateStems,
             AppCommand::ToggleVideoRow,
             AppCommand::ToggleMarkerStrip,
+            AppCommand::ToggleSongOverview,
             AppCommand::ToggleInspector,
             AppCommand::ToggleLauncher,
             AppCommand::LauncherBack,
@@ -5533,6 +5661,7 @@ mod tests {
             AppCommand::DetachBrowser,
             AppCommand::ToggleSpectrumEq,
             AppCommand::ToggleVideo,
+            AppCommand::ToggleRecordingMeter,
             AppCommand::ToggleVideoOverlay,
             AppCommand::ToggleEditor,
             AppCommand::GroupTracks,
@@ -5569,6 +5698,11 @@ mod tests {
             AppCommand::WheelToChordLane,
             AppCommand::WheelToClip,
             AppCommand::BounceClipDry,
+            AppCommand::BounceClipToSampler,
+            AppCommand::BounceClipToFile,
+            AppCommand::BounceChannels,
+            AppCommand::BounceChannelsPreFader,
+            AppCommand::BounceChannelsDry,
             AppCommand::AddPatternLane,
             AppCommand::PatternLaneToNotes,
             AppCommand::EditTrackControllers,
@@ -5769,6 +5903,10 @@ mod tests {
             TransportAction::ToggleRecord,
             TransportAction::ToggleMetronome,
             TransportAction::ToggleAutoLanes,
+            TransportAction::ToggleClipParams,
+            TransportAction::ClipParamMode(atomik_model::WriteMode::Overwrite),
+            TransportAction::ClipParamMode(atomik_model::WriteMode::Touch),
+            TransportAction::ClipParamMode(atomik_model::WriteMode::Latch),
             TransportAction::ClearOverride,
         ] {
             v.push(AppCommand::Transport(t));
@@ -6501,6 +6639,8 @@ mod tests {
                 loop_enabled: true,
                 metronome: false,
                 auto_lanes: false,
+                clip_params: false,
+                clip_param_mode: atomik_model::WriteMode::Touch,
                 pre_count: false,
                 practice_speed: 100,
                 practice_count_in: 0,
@@ -6534,6 +6674,7 @@ mod tests {
                 chord_lane: false,
                 video_row: false,
                 marker_strip: false,
+                song_overview: false,
                 inspector: false,
                 marker_list: false,
                 rack_navigator: true,
@@ -6543,6 +6684,7 @@ mod tests {
                 browser_detached: false,
                 spectrum_eq: false,
                 video_window: false,
+                recording_meter: false,
                 video_overlay: true,
                 fretboard: false,
                 fretboard_detached: false,

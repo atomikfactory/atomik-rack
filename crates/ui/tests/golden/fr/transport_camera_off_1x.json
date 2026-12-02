@@ -49,6 +49,7 @@
 {"fill":{"rrect":[522.00,8.00,614.00,36.00,3.00]},"brush":"#0f1214ff"},
 {"stroke":{"rrect":[522.50,8.50,613.50,35.50,3.50]},"width":1.00,"cap":"round","join":"round","brush":"#0000008c"},
 {"text":"BPM","at":[528.00,18.00],"size":6.50,"weight":400,"align":"start","color":"#8f96a0ff"},
+{"fill":{"circle":[605.00,16.00,3.50]},"brush":"#26292dff"},
 {"text":"120.00","at":[606.00,29.00],"size":13.00,"weight":600,"align":"end","color":"#ffe08aff"},
 {"fill":{"rrect":[620.00,8.00,666.00,36.00,3.00]},"brush":"#0f1214ff"},
 {"stroke":{"rrect":[620.50,8.50,665.50,35.50,3.50]},"width":1.00,"cap":"round","join":"round","brush":"#0000008c"},

@@ -10,7 +10,7 @@ authors.workspace = true
 publish = false
 
 [dependencies]
-symphonia = { workspace = true, features = ["wav", "aiff", "flac", "mp3", "ogg", "vorbis", "pcm", "id3v1", "id3v2"] }
+symphonia = { workspace = true, features = ["wav", "aiff", "flac", "mp3", "ogg", "vorbis", "pcm", "id3v1", "id3v2", "isomp4", "aac", "alac"] }
 rubato.workspace = true
 hound.workspace = true
 sha2.workspace = true

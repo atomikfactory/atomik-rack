@@ -54,6 +54,9 @@ pub enum WindowKind {
     /// The Video window (the song's film at the song position): a floating window of its own
     /// while open.
     Video,
+    /// The Recording Meter window (large input meters of the armed tracks): a floating window of
+    /// its own while open.
+    RecordingMeter,
     /// The fretboard, while detached from under the Tab Editor staff: a window of its own.
     Fretboard,
 }
@@ -71,6 +74,7 @@ impl WindowKind {
             Self::Browser => format!("Browser \u{2014} {project}"),
             Self::PianoKeys => format!("Piano Keys \u{2014} {project}"),
             Self::Video => format!("Video \u{2014} {project}"),
+            Self::RecordingMeter => format!("Recording Meter \u{2014} {project}"),
             Self::Fretboard => format!("Fretboard \u{2014} {project}"),
         }
     }
@@ -145,6 +149,8 @@ pub struct WindowsState {
     pub piano_keys: DetachState,
     /// The Video window (`detached` means open).
     pub video: DetachState,
+    /// The Recording Meter window (`detached` means open).
+    pub recording_meter: DetachState,
     /// The Fretboard window (`detached` means it left the Tab Editor).
     pub fretboard: DetachState,
 }
@@ -160,6 +166,7 @@ impl WindowsState {
             WindowKind::Browser => self.browser.detached,
             WindowKind::PianoKeys => self.piano_keys.detached,
             WindowKind::Video => self.video.detached,
+            WindowKind::RecordingMeter => self.recording_meter.detached,
             WindowKind::Fretboard => self.fretboard.detached,
         }
     }
@@ -174,6 +181,7 @@ impl WindowsState {
             WindowKind::Browser => self.browser.detached = detached,
             WindowKind::PianoKeys => self.piano_keys.detached = detached,
             WindowKind::Video => self.video.detached = detached,
+            WindowKind::RecordingMeter => self.recording_meter.detached = detached,
             WindowKind::Fretboard => self.fretboard.detached = detached,
         }
     }
@@ -188,6 +196,7 @@ impl WindowsState {
             WindowKind::Browser => self.browser.geom.as_ref(),
             WindowKind::PianoKeys => self.piano_keys.geom.as_ref(),
             WindowKind::Video => self.video.geom.as_ref(),
+            WindowKind::RecordingMeter => self.recording_meter.geom.as_ref(),
             WindowKind::Fretboard => self.fretboard.geom.as_ref(),
         }
     }
@@ -202,6 +211,7 @@ impl WindowsState {
             WindowKind::Browser => self.browser.geom = Some(geom),
             WindowKind::PianoKeys => self.piano_keys.geom = Some(geom),
             WindowKind::Video => self.video.geom = Some(geom),
+            WindowKind::RecordingMeter => self.recording_meter.geom = Some(geom),
             WindowKind::Fretboard => self.fretboard.geom = Some(geom),
         }
     }
@@ -216,6 +226,7 @@ impl WindowsState {
             WindowKind::Browser,
             WindowKind::PianoKeys,
             WindowKind::Video,
+            WindowKind::RecordingMeter,
             WindowKind::Fretboard,
         ]
         .into_iter()
@@ -234,6 +245,7 @@ impl WindowsState {
         self.browser.geom = keep(self.browser.geom);
         self.piano_keys.geom = keep(self.piano_keys.geom);
         self.video.geom = keep(self.video.geom);
+        self.recording_meter.geom = keep(self.recording_meter.geom);
         self.fretboard.geom = keep(self.fretboard.geom);
         self
     }

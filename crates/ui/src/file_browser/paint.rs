@@ -18,6 +18,10 @@ const SMALL_FONT: f32 = 9.0;
 /// Width of the waveform thumbnail at the end of an audio row's name column.
 const THUMB_W: f64 = 64.0;
 
+/// What an empty All Locations list says.
+const EMPTY_ALL_LOCATIONS_HINT: &str =
+    "Nothing indexed yet: bookmark a folder and it is indexed in the background";
+
 /// What an empty library section says.
 const EMPTY_SECTION_HINT: &str =
     "Nothing saved yet: right-click a device or clip and choose Save to Library";
@@ -331,7 +335,10 @@ impl FileBrowserView {
                 );
             }
             tree::Key::Folder { .. } => folder_glyph(c, ix, cy, t.text_muted),
-            tree::Key::Heading(_) | tree::Key::Library(_) | tree::Key::Factory(_) => {}
+            tree::Key::Heading(_)
+            | tree::Key::AllLocations
+            | tree::Key::Library(_)
+            | tree::Key::Factory(_) => {}
         }
         let lx = ix + 11.0;
         let count = item.count.map(|n| n.to_string());
@@ -461,6 +468,9 @@ impl FileBrowserView {
                             t.text,
                         ));
                     }
+                }
+                Some(Place::AllLocations) => {
+                    self.paint_place_title(c, lay.path_text, "All Locations")
                 }
                 Some(Place::Favorites) => self.paint_place_title(c, lay.path_text, "Favourites"),
                 Some(Place::Tag(tag)) => {
@@ -703,6 +713,8 @@ impl FileBrowserView {
                 Some(Place::Library(s)) if s != LibrarySection::Devices
             ) {
                 EMPTY_SECTION_HINT
+            } else if self.location == Some(Place::AllLocations) {
+                EMPTY_ALL_LOCATIONS_HINT
             } else {
                 "Nothing here"
             };

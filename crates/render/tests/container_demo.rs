@@ -291,6 +291,7 @@ pub fn demo_doc() -> RackDoc {
             midi: Default::default(),
             groove: None,
             follow_song_key: true,
+            pattern_offset: 0,
             controllers: Vec::new(),
             name: None,
             color: None,
@@ -317,6 +318,7 @@ pub fn demo_doc() -> RackDoc {
             midi: Default::default(),
             groove: None,
             follow_song_key: true,
+            pattern_offset: 0,
             controllers: Vec::new(),
             name: None,
             color: None,
@@ -455,7 +457,7 @@ fn the_committed_project_is_the_generated_one_and_canonical() {
     assert_eq!(text, save_project(&demo_doc()), "regenerate the demo");
     assert_eq!(save_project(&doc), text);
     assert_eq!(load_project(&save_project(&doc), &registry).unwrap(), doc);
-    assert!(text.contains("\"version\": 48"));
+    assert!(text.contains("\"version\": 49"));
     assert!(text.contains("\"inner\""));
 }
 
@@ -709,6 +711,7 @@ fn a_macro_automation_lane_equals_lanes_written_on_each_target() {
                     midi: Default::default(),
                     groove: None,
                     follow_song_key: true,
+                    pattern_offset: 0,
                     controllers: Vec::new(),
                     name: None,
                     color: None,

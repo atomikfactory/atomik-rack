@@ -196,6 +196,7 @@ fn load_clip_body(v: &Value, path: &JsonPath) -> Result<Clip, ModelError> {
         midi: Default::default(),
         groove: None,
         follow_song_key: true,
+        pattern_offset: 0,
         controllers: match obj.get("controllers") {
             Some(c) => load_controllers(c, &path.field("controllers"))?,
             None => Vec::new(),
@@ -225,6 +226,7 @@ mod tests {
             midi: Default::default(),
             groove: None,
             follow_song_key: true,
+            pattern_offset: 0,
             controllers: Vec::new(),
             name: None,
             color: None,

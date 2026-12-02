@@ -20,12 +20,64 @@ controls in Help Mode, which links here.
 
 - **The transport bar.** Play, Stop, Record, Loop and the metronome, the tempo and the time signature, the locators of
   the loop range, tap tempo and Q Rec (it snaps the notes you record to a grid). The bar holds what it has room for and
-  the rest sits in the menu at its right end.
+  the rest sits in the menu at its right end. The small lamp in the corner of the tempo readout lights while something
+  runs in the background (a render, an analysis, a scan, indexing or a plugin calculation); point at it to see what.
 - **The arrangement.** One row per track, with Mute, Solo and Arm buttons, the automation lanes under it and the clips
   in time. The tools in the corner (Select, Pencil, Eraser, Razor, Speaker, Mute, Magnifier and Hand) change what a
-  click and a drag do, and the snap grid next to them sets where clips and points land.
-- **The piano roll.** Opens on a note clip. It has the select, pencil, eraser and razor tools, a snap grid, quantize,
+  click and a drag do, and the snap grid next to them sets where clips and points land. An audio track header also has
+  a TUNE button, which shows the track's tuner as the TUNER button of its rack panel does. A double-click on a track
+  header (away from its name and buttons) selects the track's device and scrolls the rack to it. Right-click a header
+  and choose Record Stretch to give the new recordings of an audio track a stretch type (Beats, Tonal or Repitch): the
+  clip then follows the song tempo from the tempo it was recorded at. Off, the default, leaves recordings as they are.
+- **The piano roll.** Opens on a note clip. It has the select, pencil, eraser, razor and mute tools, a snap grid, quantize,
   a scale with a root and a kind that notes can snap to, chord stamps, and the controller lanes under the velocity lane.
+- **Finding your way around a long song.** View > Song Overview shows the whole song in miniature under the
+  arrangement's ruler: a block for each clip, the loop and its locators, the song end, the markers and the playhead,
+  with a frame around what the timeline shows. Drag the frame to scroll, drag one of its edges to zoom (the opposite
+  edge stays where it is), or click anywhere on the strip to bring that part of the song to the middle of the view
+  (keep the button down to go on scrolling). A thin scrollbar runs down the right edge of the tracks, and the minus
+  and plus buttons under it make every track shorter or taller; the piano roll has the same bar and buttons for its
+  keys. On a touchpad that sends pinch gestures (a Mac's), pinching zooms the time axis around the pointer, as Ctrl and
+  the mouse wheel do. In the piano roll the notes of the other clips of the same track show faint behind the open
+  clip, to line a part up with what comes before and after: the NEIGHBOURS button in the scale bar (or Neighbouring
+  Clips in the notes menu) turns them off. Next Clip (Page Down) and Previous Clip (Page Up) open the next or the
+  previous note clip of the same lane in the piano roll. The overview is shown or hidden for all songs, like the
+  marker strip.
+- **Several lanes in one piano roll.** When a track has two or more note lanes that hold clips, a numbered, coloured
+  chip for each lane appears after the NEIGHBOURS button. The open clip's notes are on top; the notes of the other
+  lanes' clips are layered behind it in their lane's colour (the colour set on the lane, else one chosen from its
+  number). Click a chip to hide or show that lane's notes (the open clip's lane, outlined, always shows). With the
+  Select tool, click a note of another lane to make its clip the open one and edit it; the other tools draw over it as
+  they do on the empty grid.
+- **Muting notes and drawing runs of notes.** The piano roll has the Mute tool (MUT in the toolbar, key Y): click a
+  note to mute or unmute it, or a note of a selection to flip the whole selection. A muted note stays in the clip, is
+  drawn hollow and is not played. With the pencil, hold Shift and drag across the grid to paint a run of notes on the
+  row you pressed on, one for each grid step the pointer crosses (the pointer going back keeps what was painted);
+  dragging up or down from the press changes the velocity of the notes painted from there on. A plain pencil drag
+  still draws one longer note.
+- **Note tools on whole tracks.** The track header menu has Note Tools on Track: quantize (with the quantize panel's
+  last settings), transpose by a semitone or an octave, make legato (with an overlap or a gap) and set or scale the
+  velocity, on every note clip of the selected tracks at once, as one undo step. A transpose stops where the highest
+  or the lowest note reaches the end of the keyboard, so the notes keep their shape.
+- **Parameter lanes in a note clip.** A note clip can carry lanes of device parameters (a filter sweep, a send level)
+  that play with it and move, duplicate, split and loop with it; a track's own automation lane of the same parameter
+  plays over them. Transport > Record Parameters into Clips makes a take on an armed note track write the parameters you
+  move (a knob, a plugin window, a mapped controller) into the clip it records instead of the track: Transport > Clip
+  Parameter Recording Mode picks how, as for automation lanes (Touch writes while the control is held and keeps the
+  value between two touches; Overwrite and Latch write from the first move of a parameter to the end of the pass). A
+  take of knob moves with no notes makes a clip with no notes. In the piano roll the PARAM chip of the lane area under
+  the velocity lane shows the open clip's lanes on the time axis, scaled by the parameter's own range: click to add a
+  point, drag to draw freehand, drag a point to move it, right-click or the eraser to delete it, Ctrl-click to switch
+  ramp and step, THIN to clean the lane up. The arrows of the lane chip step through the clip's lanes, and + LANE adds
+  a lane for the control you touched last.
+- **Starting a pattern part-way.** A pattern clip (a clip of the Pattern lane of a step sequencer, a CV sequencer or a
+  drum generator) can start its pattern at another step. Open View > Inspector, select the clip and set PATTERN OFFSET
+  (0 to 63 steps; drag or scroll it, or double-click to type): while the clip plays, the device starts the pattern
+  that many steps in, so a clip that begins on a bar line plays its fourth step first with an offset of 3. The offset is saved
+  with the clip, moves, copies and splits with it, and is one undo step; the device's Step offset parameter can also be
+  automated on a lane of its own, which then wins over the clips. At 0 everywhere a song plays and bounces as it
+  always did. A project that uses an offset is project format 49 and cannot be opened by an older version, which says
+  which version it needs; every other project still opens in a version 48.
 - **The expression strip.** A note can carry its own pitch, pressure and timbre curves (the three MPE dimensions,
   recorded from an MPE keyboard or drawn here). Select a note that has curves, or run Edit Note Expression from the
   command palette for any note (it also works with several notes selected), and a strip opens beside it with a tab for
@@ -40,7 +92,12 @@ controls in Help Mode, which links here.
 - **The mixer.** One strip per channel, with its sections (input, EQ, compressor, sends, pan and fader), the insert
   slots, the output choice, snapshots of the whole mix and groups that move several faders together.
 - **The file browser.** The places on the left, the files on the right. It sorts by name, length or size, previews
-  audio when you select a file, and goes back and forward like a web browser.
+  audio when you select a file, and goes back and forward like a web browser. All Locations lists the files of the
+  library folder and of every bookmarked folder at once from an index kept up to date in the background (a drive that
+  is not there keeps its files listed), so one search finds a file wherever it is. Space on a `.mid` row plays its
+  notes. In the Devices section the right-click menu has Hide Device and Show Hidden Devices to keep the palette to the
+  devices you use. Settings > Workflow > Drop placement chooses whether dropped audio starts at the drop position, the
+  playhead or the start of the song.
 - **The rack.** Each device has a name, a fold button and its own controls. Hover a knob in Help Mode to read its
   range and what its device does.
 
@@ -94,6 +151,51 @@ and a line about the device it belongs to. Plugins in the VST3 and CLAP formats 
 
 The reference of every built-in device is [DEVICES.md](DEVICES.md): its sockets, parameters, ranges, behaviour and
 limits. It is long, so the manual links to it on the project page instead of holding a copy.
+
+### Six-Op FM and the Wavetable Synth
+
+**Six-Op FM** is an instrument with six operators. Each operator is a sine wave whose pitch is a ratio of the key you
+play (or a fixed frequency) and whose output can bend the phase of another operator, which is what makes the
+bell, electric piano and bass tones of frequency modulation. The Algorithm choice picks one of twelve ways to wire
+the operators together, and Feedback lets operator 6 modulate itself. Every operator has its own level, velocity
+sensitivity, key scaling (quieter on one side of middle C) and rate scaling (faster envelopes on high keys), and a
+four-stage envelope made of four levels and four times: a note starts at level 4, rises to level 1, moves on to
+levels 2 and 3 and holds there while the key is down, and the release goes to level 4. That is more than an
+attack, decay, sustain and release: a tone can swell, dip and rise again. The device plays up to 16 voices (or one,
+with glide), has a pitch envelope, an LFO and a mod wheel that opens the modulation index, and starts from a plain
+two-operator init patch. The four-operator FM Synth stays in the browser as it was.
+
+The **Wavetable Synth** has three additions, all off by default so that existing patches sound the same. Each
+oscillator can **morph between two tables**: choose a second table (Table B) and turn Morph from 0 (the first
+table) to 1 (the second); the mod envelope and the LFO can sweep it, and the frame Position still moves through the
+frames of both. A table you drop or draw can have **16, 32 or 64 frames** (the Table frames choice), so a long
+sample or a long drawn sweep keeps more of its detail. And the table editor has **brushes**: the Brush button steps
+through the pencil, a smoothing brush, a harmonic brush that draws a rounded curve and a noise brush that roughens
+the frame near the stroke. With more than 16 frames the editor's list scrolls with the mouse wheel.
+
+### Pitch Correction
+
+**Pitch Correction** tunes a voice or a single-note instrument while it plays. It listens to the pitch of its input,
+finds the nearest note of a scale and moves the sound there, keeping the vowel (the formants) where it was so the voice
+does not turn into a cartoon. Choose the scale and root on the device, or take it from the song: Scale source offers
+the song's key, the tones of the chord that plays at that moment, or one of the song's named scales. Notes you send to
+its note input take over: hold one note and the voice is pulled to it (in whichever octave is nearest), hold a chord
+and the voice picks among its tones; let go and the scale applies again. Retune speed is how fast the correction
+arrives (the left end is the hard, instant effect, the right end lets the pitch glide into each note), Amount scales
+the whole correction, and Humanize keeps the natural movement of the voice: at 0 the pitch is flattened onto the
+note, at 1 only the centre of each note is moved and the vibrato stays. Formant at its full value keeps the vowel;
+lower it and the vowel follows the pitch. Range says what you are tuning (low voices and basses, most voices, or high
+voices and instruments): the lower the range, the more sound the device needs to see before it can act, so the
+latency grows, and the device reports it to the song so that everything stays in time. Breath, consonants and silence
+pass through unchanged.
+
+The **Pitch Shifter** has two more qualities, Voice and Studio, that keep the vowel of a voice where it was while the
+pitch moves, which is what stops a shifted voice from turning into a chipmunk or a giant. Keep formants (on by
+default) holds the vowel in place, and Formant shift moves it on its own, up or down, with or without changing the
+pitch. Voice is for a single voice or instrument and has the same ranges, and the same latency, as Pitch
+Correction; Studio works on anything, a chord or a whole mix included, and always has a latency of one frame, about
+43 ms. Both report their latency to the song. Fast, Balanced and Smooth work as they always did and ignore these
+controls.
 
 ## Launcher
 
@@ -243,6 +345,31 @@ folder like any rendered audio.
   from the rest, so its vocals are only the 200 Hz to 5 kHz band, at a lower weight (the dialog says so). The whole file
   of the clip is separated, not just the part the clip plays. A mono file gives mono stems; with more than two channels
   the first two are used. A clip on a frozen track is refused, and so are several clips at once.
+
+## Bouncing channels and clips
+
+- **Bounce Channels to Tracks.** Select channels or buses in the mixer, then Mixer > Bounce Channels. Each selected
+  strip is rendered over the whole song (plus the tail while Freeze with Tail is on) into a clip on a **new audio
+  track** right after the strip's own track, named after it ("Lead (bounce)"); the originals stay. The three items
+  choose the signal: **Bounce Channels to Tracks** takes the strip as it sounds (fader and pan applied),
+  **(Before Fader)** takes everything the strip does except its fader and pan (its inserts, dynamics, EQ, parallel
+  compressor and width are in), and **(Dry)** takes the channel's source before the strip. A bus has only the first
+  signal. The render is the one of Export Stems, on a worker with progress in the status line and Cancel Freeze to stop
+  it, so a bounced strip is the same audio as its stem, to the bit, with the plugin sandbox on or off. A strip that
+  makes no sound is left out and named; all the new tracks are one undo step. A tempo or meter edit while it renders
+  throws the render away.
+- **Bounce a clip to a sample.** Track > Bounce > **Bounce Clip to Sampler** renders the selected clips of a track
+  through its instrument and inserts (as Bounce in Place does) into a sample: the selected sampler of the rack takes it
+  as a new zone, and with none selected a new sampler is added with the sample on its keyboard, in one undo step.
+- **Bounce a clip to a file.** Track > Bounce > **Bounce Clip to WAV File...** writes the same render to a 32-bit float
+  WAV file on disk (nothing is added to the song).
+- **The tempo in exported files.** A WAV file from Export Song, Export Loop or the stems carries the tempo at the
+  start of the range, the number of beats when the range is a whole number of them, the meter and the key in the `acid`
+  chunk; an AIFF file carries them in a `basc` chunk and a note such as `120 BPM`. A sampler or an editor that reads
+  those chunks offers the file at its tempo, and importing the file in Atomik Rack finds the tempo again (and warps the
+  loop to the song). FLAC files carry no tempo.
+- **M4A files.** An M4A file (AAC or Apple Lossless) imports like any other audio file, from the Import dialog, a drop
+  or the browser.
 
 ## Vocal mode
 
@@ -670,9 +797,10 @@ The program times every device in the rack on the audio thread all the time; the
 of a 64-frame callback for a hundred devices) and it never changes the sound. What it shows is the share of the
 audio time a device uses: 100 % means the device alone takes as long as the audio it makes.
 
-- **On the devices.** View > Show Device CPU (off at the start, not saved) puts a small figure on the name plate of
-  every device in the rack, such as `3.2%` (one decimal below 10 %, whole percent above), averaged over about a second.
-  A container shows the sum of the devices inside it. A figure above 25 % turns the warning colour of the theme.
+- **On the devices.** View > Show Device CPU (off at the start, then kept for the next start) puts a small figure on
+  the name plate of every device in the rack, such as `3.2%` (one decimal below 10 %, whole percent above), averaged
+  over about a second. A container shows the sum of the devices inside it. A figure above 25 % turns the warning
+  colour of the theme.
 - **On the mixer.** With the same switch on, each channel strip shows the total of its track in the top right corner of
   the name plate: the instrument, the channel and its insert effects.
 - **The status line.** Rest the pointer on the status line at the foot of the window: the tooltip gives the engine load
@@ -772,7 +900,13 @@ you work in.
   a menu closes when its window loses the focus. While a menu is open the arrow keys, Home, End, Enter and Escape work
   it, in whichever window it is; there are no Alt or letter shortcuts for the menu titles.
 - **Size.** A window with the bar is never narrower than the bar. The window's size and place are saved as before.
-- **No bar.** The small windows (Spectrum EQ, Piano Keys, Video) and the detached browser have no menu bar. On macOS the
+- **Recording Meter.** View > Recording Meter opens a small window of its own with a large input meter for every armed
+  audio track: a left and a right bar (one for a mono input), the held peak in dB and a clip lamp that stays lit until
+  you click the row. It reads the same input, after the input gain, as the meter in the track's header. With no track
+  armed it says so. The window's place and size are remembered.
+- **Kept for the next start.** View > Show Device CPU, View > Big Meter and the Big Meter's choices (VU, PPM or PEAK, the
+  hold marker and the VU reference) are kept in the interface state, so they are as you left them.
+- **No bar.** The small windows (Spectrum EQ, Piano Keys, Video, Recording Meter) and the detached browser have no menu bar. On macOS the
   menu bar is the system's, at the top of the screen, and the windows draw none.
 
 ## Privacy

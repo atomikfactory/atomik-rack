@@ -58,6 +58,9 @@ pub(crate) enum Post {
     /// The impact of the render (a hit): saturated, with a reverb of `decay` seconds that goes on
     /// after the render ends, so the result is `decay` seconds longer ([`atomik_dsp::transition`]).
     Impact { decay: f32 },
+    /// The render is also written, as it is, to a 32-bit float WAV file at `path` (the file of
+    /// **Bounce Clip to WAV File**).
+    File { path: std::path::PathBuf },
 }
 
 /// One render.
@@ -260,6 +263,21 @@ fn render(work: Work, control: RenderControl<'_>) -> Result<Option<Done>, String
             render.audio = AudioData::new(render.audio.sample_rate, trimmed)
                 .map_err(|e| format!("cannot make the swell: {e}"))?;
             (render.start, render.length, render.tail_frames) = (start, length, 0);
+        }
+        Some(Post::File { path }) => {
+            // Written under a temporary name and renamed when it is complete.
+            let partial = {
+                let mut name = path.file_name().map(ToOwned::to_owned).unwrap_or_default();
+                name.push(".partial");
+                path.with_file_name(name)
+            };
+            let written = atomik_audio_file::write_wav_f32(&partial, &render.audio)
+                .map_err(|e| e.to_string())
+                .and_then(|()| std::fs::rename(&partial, &path).map_err(|e| e.to_string()));
+            if let Err(e) = written {
+                let _ = std::fs::remove_file(&partial);
+                return Err(format!("cannot write {}: {e}", path.display()));
+            }
         }
         Some(Post::Impact { decay }) => {
             render.audio = impact_of(&render.audio, decay)?;

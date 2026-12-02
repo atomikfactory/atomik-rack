@@ -886,6 +886,7 @@ fn the_song_sent_to_the_engine_enters_at_the_player() {
             midi: Default::default(),
             groove: None,
             follow_song_key: true,
+            pattern_offset: 0,
             controllers: Vec::new(),
             name: None,
             color: None,

@@ -160,7 +160,8 @@ fn descriptor_validates_and_orders_params_and_sockets() {
             "lock.tom-mid",
             "lock.tom-high",
             "lock.cymbal",
-            "lock.percussion"
+            "lock.percussion",
+            "step.offset"
         ]
     );
     let sockets: Vec<_> = DESCRIPTOR.sockets.iter().map(|s| s.key).collect();
@@ -1302,4 +1303,37 @@ fn the_map_lands_on_the_same_hits_after_a_locate() {
     let want = pick(all);
     assert!(!want.is_empty());
     assert_eq!(pick(got), want);
+}
+
+// ---------------------------------------------------------------------- step.offset
+
+#[test]
+fn the_step_offset_rotates_the_pattern_and_zero_changes_nothing() {
+    let (sr, bpm) = (48_000u64, 120u64);
+    // A kick on step 0, a snare on step 2 and a hat on step 3 of a pattern of four steps.
+    let p = pat(4, &[(0, 0, 100), (2, 2, 110), (6, 3, 90)]);
+    let batches = batches_for(12 * 3_840, sr, bpm);
+    let mut reference = rig(sr as f64, bpm as f64, &[p]);
+    let base = collect(&mut reference, batches);
+    let mut zero = rig(sr as f64, bpm as f64, &[p]);
+    set(&mut zero, "step.offset", 0.0);
+    assert_eq!(plain(&collect(&mut zero, batches)), plain(&base));
+    for offset in 1..4i64 {
+        let mut h = rig(sr as f64, bpm as f64, &[p]);
+        set(&mut h, "step.offset", offset as f32);
+        let got = hits(&collect(&mut h, batches));
+        // What the unshifted pattern plays at step `k + offset` plays at step `k`.
+        let shifted: Vec<(i64, u8, u8)> = hits(&base)
+            .into_iter()
+            .map(|(step, key, v)| ((step - offset).rem_euclid(4), key, v))
+            .collect();
+        let pass: Vec<(i64, u8, u8)> = got.iter().copied().filter(|h| h.0 < 4).collect();
+        let mut want: Vec<(i64, u8, u8)> = shifted.into_iter().filter(|h| h.0 < 4).collect();
+        want.sort();
+        want.dedup();
+        let mut pass_sorted = pass;
+        pass_sorted.sort();
+        pass_sorted.dedup();
+        assert_eq!(pass_sorted, want, "offset {offset}");
+    }
 }

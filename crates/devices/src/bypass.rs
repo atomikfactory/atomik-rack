@@ -200,6 +200,9 @@ pub struct Bypassable<D: Device> {
     /// zeros once this reaches its length, which a quiescent wrapper needs (see
     /// `Device::quiescent`).
     quiet: usize,
+    /// The effect ran its first stage in this batch (a later stage of a multi-stage effect runs only
+    /// then; a stopped effect has no stage to run).
+    inner_ran: bool,
 }
 
 impl<D: Device> Bypassable<D> {
@@ -216,8 +219,8 @@ impl<D: Device> Bypassable<D> {
     }
 
     /// Wraps `inner`, or says why its descriptor cannot be bypassed: it lacks the `bypass`
-    /// param or one of the `in_l`, `in_r`, `out_l`, `out_r` sockets, or it is a multi-stage
-    /// device.
+    /// param or one of the `in_l`, `in_r`, `out_l`, `out_r` sockets, or it is a multi-stage device
+    /// whose main sockets are not all in its first stage.
     pub fn try_new(inner: D) -> Result<Self, BypassError> {
         let d = inner.descriptor();
         let desc = matched(d);
@@ -231,7 +234,13 @@ impl<D: Device> Bypassable<D> {
             .param_by_key("bypass")
             .ok_or(BypassError::MissingParam { type_id })?
             .id;
-        if !d.stages.is_empty() {
+        // A multi-stage effect is wrapped when its main sockets all belong to the first stage: the
+        // wrapper's dry ring and blend live there, and a later stage (the echo's loop return) is
+        // run by the wrapper whenever the effect ran its first.
+        let main_in_first_stage = ["in_l", "in_r", "out_l", "out_r"]
+            .iter()
+            .all(|k| d.socket_by_key(k).is_some_and(|s| d.stage_of(s.id) == 0));
+        if !d.stages.is_empty() && !main_in_first_stage {
             return Err(BypassError::MultiStage { type_id });
         }
         let (in_l, in_r, out_l, out_r) = (
@@ -278,6 +287,7 @@ impl<D: Device> Bypassable<D> {
             stop_after: 0,
             stopped: false,
             quiet: 0,
+            inner_ran: false,
         })
     }
 
@@ -394,6 +404,7 @@ impl<D: Device> Device for Bypassable<D> {
         let dry_in: [Batch; 2] = [*ctx.input(self.in_l), *ctx.input(self.in_r)];
         let target = self.target();
         if self.stopped && target >= 1.0 {
+            self.inner_ran = false;
             // Stopped: nothing of the effect is heard, so it costs nothing (module docs).
             self.pass_dry(ctx, &dry_in);
             return;
@@ -403,6 +414,7 @@ impl<D: Device> Device for Bypassable<D> {
             self.stopped = false;
             self.settled = 0;
         }
+        self.inner_ran = true;
         self.inner.process(ctx);
         if self.snap {
             self.mix = target;
@@ -457,6 +469,9 @@ impl<D: Device> Device for Bypassable<D> {
     fn process_stage(&mut self, stage: u8, ctx: &mut ProcessContext<'_>) {
         if stage == 0 {
             self.process(ctx);
+        } else if self.inner_ran {
+            // A later stage of a multi-stage effect (the echo's loop return).
+            self.inner.process_stage(stage, ctx);
         }
     }
 
@@ -487,6 +502,16 @@ impl<D: Device> Device for Bypassable<D> {
         self.quiet = self.quiet.saturating_add(frames);
         if !self.stopped {
             self.inner.idle_advance(frames);
+        }
+    }
+
+    /// The wrapper's own state moves with stage 0; a stage of the effect does what it would do
+    /// itself.
+    fn idle_advance_stage(&mut self, stage: u8, frames: usize) {
+        if stage == 0 {
+            self.idle_advance(frames);
+        } else if !self.stopped {
+            self.inner.idle_advance_stage(stage, frames);
         }
     }
 

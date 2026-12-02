@@ -1084,8 +1084,8 @@ fn output_options_list_master_buses_and_every_pair_with_their_availability() {
     assert_eq!(pair(3), OutputAvail::InUse);
     assert_eq!(pair(4), OutputAvail::Available);
     assert_eq!(pair(5), OutputAvail::BeyondOutputs);
-    assert_eq!(pair(16), OutputAvail::BeyondOutputs);
-    assert_eq!(o.len(), 3 + 16);
+    assert_eq!(pair(32), OutputAvail::BeyondOutputs);
+    assert_eq!(o.len(), 3 + 32);
     // The strip's own pair stays selectable.
     let own = options(&d, "channel");
     assert_eq!(

@@ -678,6 +678,15 @@ impl SeqEditorView {
         )
     }
 
+    /// How many patterns the edited device holds at most.
+    pub(crate) fn pattern_cap(&self) -> usize {
+        if self.is_cv {
+            atomik_model::MAX_CV_PATTERNS
+        } else {
+            MAX_PATTERNS
+        }
+    }
+
     fn pattern_button_rect(&self, b: PatternButton) -> Rect {
         let l = self.layout();
         let widths = [34.0, 34.0, 34.0, 42.0, 48.0, 48.0];
@@ -908,7 +917,10 @@ impl SeqEditorView {
             Hit::Close => help(self.layout().close, "Close the sequencer editor"),
             Hit::Slot(i) => Some(Help::new(
                 self.slot_rect(usize::from(i)),
-                format!("Edit pattern {}", u32::from(i) + 1),
+                format!(
+                    "Edit pattern {}",
+                    seq_panel::slot_pattern(self.index, usize::from(i)) + 1
+                ),
             )),
             Hit::Button(b) => help(
                 self.pattern_button_rect(b),
@@ -1138,7 +1150,10 @@ impl SeqEditorView {
         };
         match self.hit(pos) {
             Hit::Close => out.push(UiAction::CloseSeqEditor),
-            Hit::Slot(i) => self.slot_down(usize::from(i), clicks, out),
+            Hit::Slot(i) => {
+                let pattern = seq_panel::slot_pattern(self.index, usize::from(i));
+                self.slot_down(pattern, clicks, out)
+            }
             Hit::Button(b) => self.button_down(b, &p, out),
             Hit::LengthDec => self.set_length(&p, i32::from(p.length) - 1, out),
             Hit::LengthInc => self.set_length(&p, i32::from(p.length) + 1, out),
@@ -1222,7 +1237,7 @@ impl SeqEditorView {
         };
         match b {
             PatternButton::Add => {
-                if count < MAX_PATTERNS {
+                if count < self.pattern_cap() {
                     out.push(UiAction::Command(Command::AddPattern {
                         device: device.clone(),
                     }));
@@ -1230,7 +1245,7 @@ impl SeqEditorView {
                 }
             }
             PatternButton::Duplicate => {
-                if count < MAX_PATTERNS {
+                if count < self.pattern_cap() {
                     out.push(UiAction::Command(Command::DuplicatePattern {
                         device: device.clone(),
                         index: edit as u8,

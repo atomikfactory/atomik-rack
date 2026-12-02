@@ -36,9 +36,9 @@ pub const INSPECTOR_HEIGHT: f64 = 38.0;
 /// Pixels between two fields.
 pub(super) const GAP: f64 = 8.0;
 /// Width of the Match button.
-const MATCH_W: f64 = 54.0;
+pub(super) const MATCH_W: f64 = 54.0;
 /// Height of a field.
-const FIELD_H: f64 = 30.0;
+pub(super) const FIELD_H: f64 = 30.0;
 
 /// A field of the strip.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -53,7 +53,7 @@ pub enum ClipField {
     Loop,
 }
 
-const FIELDS: [ClipField; 4] = [
+pub(super) const FIELDS: [ClipField; 4] = [
     ClipField::Position,
     ClipField::Length,
     ClipField::Offset,
@@ -118,6 +118,8 @@ pub(super) struct InspectorUi {
     pub visible: bool,
     drag: Option<InspDrag>,
     edit: Option<(ClipField, SegmentEdit)>,
+    /// The pattern offset box (see [`super::pattern_offset`]).
+    pub(super) pat: super::pattern_offset::PatternUi,
 }
 
 impl InspectorUi {
@@ -142,6 +144,7 @@ impl ArrangementView {
             if !on {
                 self.insp.edit = None;
                 self.insp.drag = None;
+                self.insp.pat = Default::default();
             }
             self.apply_bounds();
             self.clamp_scroll();
@@ -399,6 +402,9 @@ impl ArrangementView {
         // Selected points replace the clip fields; a gesture begun on one goes on.
         if self.inspector_shows_points() || self.pts.editing() || self.pts.dragging() {
             return self.pt_event(event, out);
+        }
+        if self.pat_event(event, out) {
+            return true;
         }
         match event {
             UiEvent::PointerDown {
@@ -681,6 +687,7 @@ impl ArrangementView {
             let on = self.selection.items().len() > 1;
             sp::button(c, &self.st, r, "MATCH", on.then_some(t.focus), false);
         }
+        self.paint_pattern_offset(c);
     }
 
     /// The tooltip of the strip under `pos`.
@@ -697,6 +704,9 @@ impl ArrangementView {
                 "Match Values: give every selected clip the first clip's length, loop offset and loop length",
             )
             .id("arrangement.clip_match"));
+        }
+        if let Some(h) = self.pat_help(pos) {
+            return Some(h);
         }
         let (field, _) = self.insp_field_at(pos)?;
         let r = self.inspector_field_rect(field)?;

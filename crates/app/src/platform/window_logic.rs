@@ -232,6 +232,7 @@ pub(super) fn screenshot_path(base: &Path, kind: WindowKind) -> PathBuf {
         WindowKind::Browser => "browser",
         WindowKind::PianoKeys => "piano-keys",
         WindowKind::Video => "video",
+        WindowKind::RecordingMeter => "recording-meter",
         WindowKind::Fretboard => "fretboard",
     };
     let stem = base

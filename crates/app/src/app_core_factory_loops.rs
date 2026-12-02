@@ -334,6 +334,7 @@ pub(in crate::app_core) fn render_loop(def: &LoopDef) -> Vec<Vec<f32>> {
             midi: Default::default(),
             groove: None,
             follow_song_key: true,
+            pattern_offset: 0,
             controllers: Vec::new(),
             name: None,
             color: None,

@@ -316,6 +316,7 @@ fn lead_with_a_clip<S: EngineSink>(c: &mut AppCore<S>) {
             midi: Default::default(),
             groove: None,
             follow_song_key: true,
+            pattern_offset: 0,
             controllers: Vec::new(),
             name: None,
             color: None,

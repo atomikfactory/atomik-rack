@@ -461,6 +461,58 @@ pub fn flatten_automation(track: &Track, lane: usize) -> Vec<(i64, f32, Curve)> 
     out
 }
 
+/// The step offset a pattern lane's clips ask for, as a lane of the device's `step.offset` param:
+/// `(song tick, offset, Step)` with strictly increasing ticks, empty when no audible clip of lane
+/// `lane` has a [`Clip::pattern_offset`] (so a project without offsets plays as it always did).
+///
+/// The offset of a clip holds over its audible pieces and is `0` where no clip plays. The engine
+/// applies a lane once per batch, at the batch's first tick, so every change is put `lead` ticks
+/// before the tick it is for (a batch's worth of ticks, see `atomik_render`): the batch that holds
+/// the first step of a clip already has the clip's offset. A change never moves before the
+/// previous one or tick 0. Two clips that follow each other with the same offset make no change
+/// between them.
+pub fn flatten_pattern_offsets(track: &Track, lane: usize, lead: i64) -> Vec<(i64, f32, Curve)> {
+    let Some(lane) = track.lanes.get(lane).filter(|l| {
+        !l.muted && matches!(&l.kind, LaneKind::Automation(p) if p == crate::steps::PATTERN_PARAM)
+    }) else {
+        return Vec::new();
+    };
+    // `(tick, offset)`: from `tick` on the offset is `offset`.
+    let mut changes: Vec<(i64, u8)> = Vec::new();
+    let (mut now, mut end) = (0u8, 0i64);
+    let mut push = |tick: i64, offset: u8, now: &mut u8| {
+        if *now != offset {
+            changes.push((tick, offset));
+            *now = offset;
+        }
+    };
+    for (clip, s, e, _) in audible_pieces(lane) {
+        if !matches!(clip.content, ClipContent::Automation(ref p) if !p.is_empty()) {
+            continue;
+        }
+        if s > end {
+            push(end, 0, &mut now);
+        }
+        push(s, clip.pattern_offset, &mut now);
+        end = e;
+    }
+    push(end, 0, &mut now);
+    if changes.is_empty() {
+        return Vec::new();
+    }
+    let mut out: Vec<(i64, f32, Curve)> = Vec::with_capacity(changes.len() + 1);
+    let lead = lead.max(0);
+    for (tick, offset) in changes {
+        let floor = out.last().map_or(0, |p| p.0 + 1);
+        let at = (tick - lead).max(floor);
+        if out.is_empty() && at > 0 {
+            out.push((0, 0.0, Curve::Step));
+        }
+        out.push((at, f32::from(offset), Curve::Step));
+    }
+    out
+}
+
 /// One kind's flattened controller points: `(song tick, value, curve)`.
 pub type FlatController = (ControllerKind, Vec<(i64, f32, Curve)>);
 

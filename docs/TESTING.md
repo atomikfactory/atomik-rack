@@ -379,6 +379,14 @@ rewrites one.
   `sh scripts/format-corpus.sh 42 42` after the example project is saved at the new version, then
   regenerate the two summary goldens above.
 
+The pattern offset (format 49) is covered by
+[the model test](../crates/model/tests/pattern_offset.rs) (the command, undo, the field, `"compat"`, the lane its
+clips flatten to) and [the render test](../crates/render/tests/pattern_offset.rs) (a clip with offset *n* renders as
+the pattern rotated by hand, at block sizes 64, 333 and 1024; an offset of 0 renders byte for byte as no clip); the
+three devices test the rotation in their own test modules. The other reason a project says `"compat": 49`, more than
+32 audio interface channels, has [its own model test](../crates/model/tests/wide_interface.rs) (33 or more says 49, 32
+or fewer keeps today's compat).
+
 Plugin states kept as files of the bundle (format 48) have their own tests. The model's
 [plugin_state_files.rs](../crates/model/tests/plugin_state_files.rs) covers the text, the loader's source and the
 refusals; [state_files.rs](../crates/audio-file/tests/state_files.rs) and the archive tests cover the folder, the hash
@@ -3106,3 +3114,23 @@ device, no plugins and no reopened project; the title bar ends in `[Safe mode]`.
 read). Hand check: with a settings file in place, run `atomik --safe`, change a setting, quit, and confirm the real
 `settings.json`, `recent.json` and `recovery` folder are untouched and the temporary folder is gone. Never combine it
 with `--play`.
+
+## Track, recording and panel refinements
+
+- `cargo test -p atomik-ui --test recording_meter` paints the Recording Meter window with the display list: the rows of
+  the armed tracks, the console's ballistics and hold, the clip latch and its click, the repaint rule, the tooltips
+  (also in French) and a golden. `cargo test -p atomik-app --lib -- recording_meter` opens and closes the window from
+  the View menu and keeps it in `ui-state.json`, and checks that the window and the track headers show the same input
+  and clear the same latch.
+- `cargo test -p atomik-ui --test audio_arrangement -- tuner` clicks the TUNE button of a track header; the app core
+  test `the_header_lamp_follows_the_tuner_whoever_switched_it` checks the lamp against the rack panel's switch.
+- `cargo test -p atomik-model --test rec_stretch` and `cargo test -p atomik-app --lib -- stretch` cover the record
+  stretch: the values, and that a take on a track with a stretch type is placed with warp on at the tempo it was
+  recorded at, while a track without one records clips as before. `cargo test -p atomik-ui --test organise --
+  record_stretch` runs `sequencer.record_stretch` on the selected tracks.
+- `cargo test -p atomik-ui --test transport -- jobs` and `cargo test -p atomik-app --lib -- jobs_tests` cover the jobs
+  lamp and the list of background jobs.
+- `cargo test -p atomik-ui --test interface_panel` and `cargo test -p atomik-ui --lib io_panel` cover the Audio I/O panel
+  with 64 channels each way; `cargo test -p atomik-ui --test cv_seq` covers the CV sequencer's banks of patterns.
+- `cargo test -p atomik-app --lib -- meter_switches` checks that View > Show Device CPU, View > Big Meter and the Big
+  Meter's choices are kept across a restart.

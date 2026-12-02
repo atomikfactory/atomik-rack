@@ -8,13 +8,14 @@
 //! 1  ~~~~           |  draw here: the pointer sets the samples it crosses   |
 //! 2  ~~~~  <-       +------------------------------------------------------+
 //! 3  ~~~~           HARMONICS 1-64: drag the bars (level), the dots (phase)
-//! ...               [NORM] [DC] [INV] [REV] [SMOOTH] [ALL]
+//! ...               [NORM] [DC] [INV] [REV] [SMOOTH] [ALL] [BRUSH PENCIL]
 //!                   CYCLE 441.0 samples (100 Hz)  [CUT] [DEDUPE] [EDGE] [128]  [USE OSC 1]
 //!                   the morph warning or the level dip
 //! ```
 //!
 //! The panel holds a working copy of the key frames ([`WavetableData::keys`], at most
-//! [`MAX_KEYS`]) and reports every finished gesture as one [`WavetableAction::Commit`] with the
+//! [`WavetableData::frames`], the number of frames the table has, which is at most [`MAX_KEYS`]
+//! (64)) and reports every finished gesture as one [`WavetableAction::Commit`] with the
 //! whole list: a stroke of the pointer in the box, a drag of the bars, a click on a frame or
 //! process button. The host stores the table (one undo step per commit) and feeds the stored
 //! table back with [`WavetableView::set_data`]; while a gesture runs the panel ignores that.
@@ -23,9 +24,14 @@
 //!
 //! * **Frame list.** `ADD` inserts the blend of the selected frame and the next one (a copy at
 //!   the end) after the selected frame, `DUP` a copy, `DEL` removes it (the last one stays),
-//!   `UP`/`DOWN` move it. The list never goes past [`MAX_KEYS`] frames.
+//!   `UP`/`DOWN` move it. The list never goes past the table's frame count. It shows sixteen
+//!   rows; the wheel over it (and the selection) scrolls a longer one.
 //! * **Draw.** The pointer sets the samples it crosses to its height (the box runs from -1 to 1)
-//!   along straight lines between the pointer positions.
+//!   along straight lines between the pointer positions. The `BRUSH` button steps through four
+//!   brushes ([`edit::Brush`]): the pencil (that), a smoothing brush, a harmonic brush that
+//!   draws a rounded curve of the first few harmonics, and a noise brush as loud as the pointer
+//!   is far from the middle line. The last three work near the stroke and leave the rest of the
+//!   frame as it was.
 //! * **Harmonics.** A bar is a harmonic's level (0 to [`LEVEL_FULL`]), the dot under it its phase
 //!   (a full height is half a cycle either way); a press and a drag across several bars sets
 //!   each one. Every other harmonic of the frame stays as it was.
@@ -44,8 +50,9 @@ use crate::paint::fit_label;
 use crate::seq_paint::{self as sp, SeqTheme};
 use crate::theme::{Theme, mix};
 use crate::tooltip::Help;
+use atomik_dsp::wavetable::FRAMES;
 use atomik_dsp::wavetable::edit::{
-    self, BINS, Bin, DUPLICATE_TOLERANCE, FRAME_LEN, Frame, MAX_KEYS, MorphWarning, Warning,
+    self, BINS, Bin, Brush, DUPLICATE_TOLERANCE, FRAME_LEN, Frame, MAX_KEYS, MorphWarning, Warning,
 };
 use vello::kurbo::{Affine, BezPath, Point, Rect};
 use vello::peniko::Color;
@@ -54,6 +61,8 @@ const PAD: f64 = 14.0;
 const HEADER_H: f64 = 34.0;
 const LIST_W: f64 = 148.0;
 const ROW_H: f64 = 24.0;
+/// Rows of the frame list that show at once.
+const VISIBLE_ROWS: usize = 16;
 const TOOL_H: f64 = 22.0;
 const CANVAS_H: f64 = 170.0;
 const LEVEL_H: f64 = 86.0;
@@ -92,6 +101,8 @@ pub struct WavetableData {
     pub cycle: Option<(f32, f32)>,
     /// An oscillator plays the imported table.
     pub plays: bool,
+    /// The number of frames the table has (16, 32 or 64): the most key frames it can take.
+    pub frames: usize,
 }
 
 impl Default for WavetableData {
@@ -104,6 +115,7 @@ impl Default for WavetableData {
             imported: false,
             cycle: None,
             plays: false,
+            frames: FRAMES,
         }
     }
 }
@@ -162,6 +174,11 @@ pub struct WavetableView {
     drag: Option<(Drag, Vec<Frame>)>,
     hover: Option<Point>,
     repaint: bool,
+    /// The first key frame the list shows.
+    list_top: usize,
+    /// The brush of the draw box, and a count that tells the steps of the noise brush apart.
+    brush: Brush,
+    strokes: u32,
 }
 
 impl WavetableView {
@@ -182,6 +199,9 @@ impl WavetableView {
             drag: None,
             hover: None,
             repaint: true,
+            list_top: 0,
+            brush: Brush::Pencil,
+            strokes: 0,
         }
     }
 
@@ -217,6 +237,7 @@ impl WavetableView {
         self.phase_safe = data.phase_safe;
         self.data = data;
         self.sel = self.sel.min(self.keys.len().saturating_sub(1));
+        self.show_selection();
         self.refresh();
         self.repaint = true;
     }
@@ -242,9 +263,42 @@ impl WavetableView {
         let n = n.min(self.keys.len().saturating_sub(1));
         if n != self.sel {
             self.sel = n;
+            self.show_selection();
             self.refresh_bins();
             self.repaint = true;
         }
+    }
+
+    /// The brush the draw box uses.
+    pub fn brush(&self) -> Brush {
+        self.brush
+    }
+
+    /// The first key frame the list shows.
+    pub fn list_top(&self) -> usize {
+        self.list_top
+    }
+
+    /// The most key frames the table takes: its frame count.
+    pub fn max_keys(&self) -> usize {
+        self.data.frames.clamp(1, MAX_KEYS)
+    }
+
+    /// Scrolls the list so the selected frame shows, and keeps it inside the list.
+    fn show_selection(&mut self) {
+        let last_top = self.keys.len().saturating_sub(VISIBLE_ROWS);
+        if self.sel < self.list_top {
+            self.list_top = self.sel;
+        } else if self.sel >= self.list_top + VISIBLE_ROWS {
+            self.list_top = self.sel + 1 - VISIBLE_ROWS;
+        }
+        self.list_top = self.list_top.min(last_top);
+    }
+
+    /// The key frames the list shows now.
+    fn visible(&self) -> std::ops::Range<usize> {
+        let first = self.list_top.min(self.keys.len());
+        first..(first + VISIBLE_ROWS).min(self.keys.len())
     }
 
     /// Whether the frames are aligned when stored.
@@ -415,10 +469,10 @@ impl WavetableView {
         self.tool_button(4)
     }
 
-    /// The row of key frame `n` in the list.
+    /// The row of key frame `n` in the list (the row it has while it shows: the list scrolls).
     pub fn row_rect(&self, n: usize) -> Rect {
         let x = self.panel().x0 + PAD;
-        let y = self.top() + TOOL_H + 4.0 + n as f64 * ROW_H;
+        let y = self.top() + TOOL_H + 4.0 + n.saturating_sub(self.list_top) as f64 * ROW_H;
         Rect::new(x, y, x + LIST_W, y + ROW_H)
     }
 
@@ -456,6 +510,24 @@ impl WavetableView {
     /// The ALL toggle (processes act on every frame).
     pub fn all_rect(&self) -> Rect {
         self.process_rect(5)
+    }
+
+    /// The BRUSH button (step through the brushes of the draw box).
+    pub fn brush_rect(&self) -> Rect {
+        let x = self.center_x() + 6.0 * 60.0;
+        let y = self.row1_y();
+        Rect::new(x, y, x + 118.0, y + BTN_H)
+    }
+
+    /// The area of the frame list.
+    pub fn list_rect(&self) -> Rect {
+        let first = self.row_rect(self.list_top);
+        Rect::new(
+            first.x0,
+            first.y0,
+            first.x1,
+            first.y0 + VISIBLE_ROWS as f64 * ROW_H,
+        )
     }
 
     fn cleanup_rect(&self, x: f64, w: f64) -> Rect {
@@ -496,10 +568,6 @@ impl WavetableView {
         self.cleanup_rect(r - 96.0, 96.0)
     }
 
-    fn usable_rows(&self) -> usize {
-        self.keys.len().min(MAX_KEYS)
-    }
-
     // ------------------------------------------------------------------ editing
 
     fn can_cut(&self) -> bool {
@@ -533,7 +601,7 @@ impl WavetableView {
     }
 
     fn add_frame(&mut self) -> bool {
-        if self.keys.is_empty() || self.keys.len() >= MAX_KEYS {
+        if self.keys.is_empty() || self.keys.len() >= self.max_keys() {
             return false;
         }
         let at = self.sel;
@@ -551,7 +619,7 @@ impl WavetableView {
     }
 
     fn dup_frame(&mut self) -> bool {
-        if self.keys.is_empty() || self.keys.len() >= MAX_KEYS {
+        if self.keys.is_empty() || self.keys.len() >= self.max_keys() {
             return false;
         }
         let copy = self.keys[self.sel].clone();
@@ -639,7 +707,7 @@ impl WavetableView {
 
     /// What the control under `pos` does, for its tooltip.
     pub fn help_at(&self, pos: Point) -> Option<Help> {
-        let tips: [(Rect, &'static str, &'static str); 21] = [
+        let tips: [(Rect, &'static str, &'static str); 22] = [
             (self.close_rect(), "Close the editor", "editor.close"),
             (
                 self.safe_rect(),
@@ -717,6 +785,11 @@ impl WavetableView {
                 "editor.wavetable.all",
             ),
             (
+                self.brush_rect(),
+                "The brush of the draw box: pencil, smooth, harmonic or noise. Click for the next",
+                "editor.wavetable.brush",
+            ),
+            (
                 self.cut_rect(),
                 "Cut the sample again with one cycle per frame, at the length found",
                 "editor.wavetable.cut",
@@ -746,7 +819,7 @@ impl WavetableView {
             .find(|(r, _, _)| r.contains(pos))
             .map(|(r, t, id)| Help::new(r, t).id(id))
             .or_else(|| {
-                let rows = (0..self.usable_rows()).map(|n| self.row_rect(n));
+                let rows = self.visible().map(|n| self.row_rect(n));
                 rows.into_iter().find(|r| r.contains(pos)).map(|r| {
                     Help::new(r, "A key frame of the table: click to select it")
                         .id("editor.wavetable.frame")
@@ -818,17 +891,21 @@ impl WavetableView {
             }
         } else if self.edge_amount_rect().contains(pos) {
             self.edge = (self.edge + 1) % EDGE_STEPS.len();
+        } else if self.brush_rect().contains(pos) {
+            self.brush = self.brush.next();
         } else if self.use_rect().contains(pos) {
             if !self.data.plays {
                 out.push(act(WavetableAction::UseOnOsc1));
             }
-        } else if let Some(n) = (0..self.usable_rows()).find(|n| self.row_rect(*n).contains(pos)) {
+        } else if let Some(n) = self.visible().find(|n| self.row_rect(*n).contains(pos)) {
             self.select(n);
         } else if self.canvas_rect().contains(pos) && !self.keys.is_empty() {
             let at = self.sample_at(pos);
             self.drag = Some((Drag::Draw(at), self.keys.clone()));
+            self.strokes = self.strokes.wrapping_add(1);
+            let (brush, seed) = (self.brush, self.strokes);
             if let Some(frame) = self.keys.get_mut(self.sel) {
-                edit::paint_line(frame, at, at);
+                edit::apply_brush(brush, frame, at, at, seed);
             }
             self.refresh_bins();
         } else if self.level_rect().contains(pos) && !self.keys.is_empty() {
@@ -848,8 +925,10 @@ impl WavetableView {
         match drag.clone() {
             Drag::Draw(last) => {
                 let at = self.sample_at(pos);
+                self.strokes = self.strokes.wrapping_add(1);
+                let (brush, seed) = (self.brush, self.strokes);
                 if let Some(frame) = self.keys.get_mut(self.sel) {
-                    edit::paint_line(frame, last, at);
+                    edit::apply_brush(brush, frame, last, at, seed);
                 }
                 if let Some((d, _)) = &mut self.drag {
                     *d = Drag::Draw(at);
@@ -904,6 +983,16 @@ impl WavetableView {
                 button: PointerButton::Primary,
                 ..
             } => self.release(&mut out),
+            UiEvent::Wheel { delta, pos, .. }
+                if self.drag.is_none()
+                    && self.list_rect().contains(*pos)
+                    && self.keys.len() > VISIBLE_ROWS =>
+            {
+                let rows = (-delta.y * 3.0).round() as i64;
+                let last = self.keys.len() - VISIBLE_ROWS;
+                self.list_top = (self.list_top as i64 + rows).clamp(0, last as i64) as usize;
+                self.repaint = true;
+            }
             UiEvent::Key {
                 key, pressed: true, ..
             } => match key {
@@ -988,7 +1077,7 @@ impl WavetableView {
             true,
         );
         let editable = !self.keys.is_empty();
-        let room = self.keys.len() < MAX_KEYS && editable;
+        let room = self.keys.len() < self.max_keys() && editable;
         btn(c, self.add_rect(), "ADD", None, room);
         btn(c, self.dup_rect(), "DUP", None, room);
         btn(c, self.del_rect(), "DEL", None, self.keys.len() > 1);
@@ -1013,6 +1102,13 @@ impl WavetableView {
             btn(c, r, text, None, editable);
         }
         btn(c, self.all_rect(), "ALL", lit(self.all), true);
+        btn(
+            c,
+            self.brush_rect(),
+            &format!("BRUSH {}", self.brush.label()),
+            lit(self.brush != Brush::Pencil),
+            editable,
+        );
         self.paint_cleanup(c, &btn);
         self.paint_lines(c);
         c.pop_clip();
@@ -1022,15 +1118,22 @@ impl WavetableView {
     fn paint_list(&self, c: &mut dyn Canvas) {
         let st = &self.st;
         let t = &st.base;
-        let first = self.row_rect(0);
-        let area = Rect::new(
-            first.x0,
-            first.y0,
-            first.x1,
-            first.y0 + MAX_KEYS as f64 * ROW_H,
-        );
+        let area = self.list_rect();
         sp::lcd(c, st, area.inflate(2.0, 2.0), None);
-        for (n, frame) in self.keys.iter().enumerate().take(MAX_KEYS) {
+        let shown = self.visible();
+        if self.keys.len() > VISIBLE_ROWS {
+            sp::label(
+                c,
+                &format!("{}-{} of {}", shown.start + 1, shown.end, self.keys.len()),
+                area.x0 + 2.0,
+                area.y1 + 14.0,
+                9.0,
+                t.text_muted,
+                Align::Start,
+            );
+        }
+        for n in shown {
+            let frame = &self.keys[n];
             let r = self.row_rect(n);
             if n == self.sel {
                 sp::rect(c, r, mix(t.lcd, t.focus, 0.45));

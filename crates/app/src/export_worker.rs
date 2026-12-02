@@ -149,7 +149,7 @@ fn export_stems_lossy(
     let total = stems
         .sources
         .iter()
-        .filter(|s| stems.strip == StemStrip::Full || s.dry.is_some())
+        .filter(|s| stems.strip.tap(s).is_some())
         .count()
         .max(1);
     // The render and the encoding take turns, so the bar is the two shares together: each only

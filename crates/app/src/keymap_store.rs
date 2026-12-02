@@ -12,7 +12,7 @@
 //!   phase, such as the rack layout flags), so saving never drops them.
 
 use crate::focus_follows::FocusFollows;
-use crate::import_warp::WarpImports;
+use crate::import_warp::{ImportPlacement, WarpImports};
 use crate::master_keyboard::MasterKeyboard;
 use crate::midi_file::MidiResolution;
 use crate::performance::Performance;
@@ -90,6 +90,8 @@ pub struct WorkflowPrefs {
     pub keep_events: KeepEvents,
     /// Which imported audio files are warped to the song tempo (default Loops only).
     pub warp_imports: WarpImports,
+    /// Where audio files dropped into the arrangement start.
+    pub import_placement: ImportPlacement,
     /// How the master keyboard picks its track (default Standard: it follows the selection).
     pub master_keyboard: MasterKeyboard,
     /// Which of the two foci of the open songs (Play and Input) go to the song you work in
@@ -536,6 +538,7 @@ impl Default for WorkflowPrefs {
             record_mode: RecordMode::default(),
             keep_events: KeepEvents::default(),
             warp_imports: WarpImports::default(),
+            import_placement: ImportPlacement::default(),
             master_keyboard: MasterKeyboard::default(),
             focus_follows: FocusFollows::default(),
             theme: ThemeChoice::default(),
@@ -626,6 +629,11 @@ impl WorkflowPrefs {
                 .and_then(Value::as_str)
                 .and_then(WarpImports::from_id)
                 .unwrap_or(defaults.warp_imports),
+            import_placement: obj
+                .get("import_placement")
+                .and_then(Value::as_str)
+                .and_then(ImportPlacement::from_id)
+                .unwrap_or(defaults.import_placement),
             master_keyboard: obj
                 .get("master_keyboard")
                 .and_then(Value::as_str)
@@ -729,6 +737,7 @@ impl WorkflowPrefs {
                             | "record_mode"
                             | "keep_events"
                             | "warp_imports"
+                            | "import_placement"
                             | "master_keyboard"
                             | "focus_follows"
                             | "theme"
@@ -806,6 +815,10 @@ impl WorkflowPrefs {
         map.insert(
             "warp_imports".into(),
             Value::String(self.warp_imports.id().into()),
+        );
+        map.insert(
+            "import_placement".into(),
+            Value::String(self.import_placement.id().into()),
         );
         map.insert(
             "master_keyboard".into(),

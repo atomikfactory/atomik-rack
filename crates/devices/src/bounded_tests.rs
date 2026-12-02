@@ -215,6 +215,12 @@ proptest! {
         check_bounded("atomik.organ", &s)?;
     }
 
+    /// The six-operator FM synth: any params and notes.
+    #[test]
+    fn qa_fm6_synth_any_params_bounded_at_every_sample_rate(s in scene()) {
+        check_bounded("atomik.fm6-synth", &s)?;
+    }
+
     /// Plucked Strings: any params and notes.
     #[test]
     fn qa_plucked_any_params_bounded_at_every_sample_rate(s in scene()) {
@@ -282,6 +288,31 @@ proptest! {
         check_bounded("atomik.saturation", &s)?;
     }
 
+    /// The bass amp: any params and loud noise (the DI path at +24 dB pre-gain and +12 dB output
+    /// is the loudest thing it can say).
+    #[test]
+    fn qa_bass_amp_any_params_bounded_at_every_sample_rate(s in scene()) {
+        check_bounded_to("atomik.bass-amp", &s, 140.0)?;
+    }
+
+    /// The gated filter: any params, loud noise on the input and the sidechain.
+    #[test]
+    fn qa_gated_filter_any_params_bounded_at_every_sample_rate(s in scene()) {
+        check_bounded("atomik.gated-filter", &s)?;
+    }
+
+    /// The crusher: any params, loud noise and CV.
+    #[test]
+    fn qa_crusher_any_params_bounded_at_every_sample_rate(s in scene()) {
+        check_bounded_to("atomik.crusher", &s, 600.0)?;
+    }
+
+    /// The ensemble: any params and loud noise.
+    #[test]
+    fn qa_ensemble_any_params_bounded_at_every_sample_rate(s in scene()) {
+        check_bounded("atomik.ensemble", &s)?;
+    }
+
     /// The loudness meter: any params, loud noise, every preset and rate.
     #[test]
     fn qa_loudness_meter_any_params_bounded_at_every_sample_rate(s in scene()) {
@@ -311,6 +342,12 @@ proptest! {
     #[test]
     fn qa_pitch_shifter_any_params_bounded_at_every_sample_rate(s in scene()) {
         check_bounded("atomik.pitch-shifter", &s)?;
+    }
+
+    /// The pitch correction: any params, notes and loud noise.
+    #[test]
+    fn qa_pitch_correction_any_params_bounded_at_every_sample_rate(s in scene()) {
+        check_bounded("atomik.pitch-correction", &s)?;
     }
 
     /// The tuner: any params and loud noise.

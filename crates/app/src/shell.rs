@@ -287,6 +287,10 @@ pub enum ShellRequest {
     /// Show a save dialog for a MIDI file (File > Export MIDI), then call
     /// [`Shell::export_midi_to`] with the scope and the path.
     PickExportMidi(MidiExport),
+    /// Show a save dialog for a WAV file (Track > Bounce > Bounce Clip to WAV File), named by
+    /// [`Shell::bounce_clip_file_name`], starting in [`Shell::export_audio_dir`], then call
+    /// [`Shell::bounce_clip_to`] with the path.
+    PickBounceClipFile,
     /// Show a multi-select open dialog for audio files (the sample editor's Load button), then
     /// call [`Shell::load_samples`] with the picked paths.
     PickLoadSamples,
@@ -1231,7 +1235,14 @@ impl<B: AudioBackend> Shell<B> {
             let view = self.core.view_mut();
             view.set_show_console_links(self.ui.show_console_links);
             view.set_navigator_visible(self.ui.show_rack_navigator);
+            view.set_big_meter_options(
+                self.ui.big_meter_mode,
+                self.ui.big_meter_hold,
+                self.ui.big_meter_reference_db,
+            );
+            view.set_big_meter_visible(self.ui.big_meter_visible);
         }
+        self.core.set_cpu_meters(self.ui.show_cpu_meters);
         self.core
             .set_import_audio_with_video(self.ui.video_import_audio);
         self.core.console_mut().set_link_faders(self.ui.link_faders);
@@ -1248,6 +1259,7 @@ impl<B: AudioBackend> Shell<B> {
             arrangement.set_video_row(self.ui.show_video_row);
             arrangement.set_video_row_collapsed(self.ui.video_row_collapsed);
             arrangement.set_marker_strip(self.ui.show_marker_strip);
+            arrangement.set_song_overview(self.ui.show_song_overview);
             arrangement.set_inspector(self.ui.show_inspector);
             arrangement.set_marker_list(self.ui.show_marker_list);
         }
@@ -1281,6 +1293,7 @@ impl<B: AudioBackend> Shell<B> {
             roll.set_fold(self.ui.piano_roll_fold);
             roll.set_snap(self.ui.piano_roll_snap);
             roll.set_note_audition(self.ui.piano_roll_audition);
+            roll.set_neighbours(self.ui.piano_roll_neighbours);
             roll.set_snap_mode(self.ui.snap_mode);
         }
         self.core
@@ -4315,6 +4328,8 @@ impl<B: AudioBackend> Shell<B> {
         self.core.set_keep_events(self.workflow.keep_events);
         self.core.set_warp_imports(self.workflow.warp_imports);
         self.core
+            .set_import_placement(self.workflow.import_placement);
+        self.core
             .set_master_keyboard_mode(self.workflow.master_keyboard);
         self.core.set_follow(self.workflow.follow_song);
         self.core
@@ -4848,6 +4863,7 @@ impl<B: AudioBackend> Shell<B> {
             | Pane::PluginParams
             | Pane::SpectrumEq
             | Pane::Video
+            | Pane::RecordingMeter
             | Pane::Fretboard
             | Pane::TrackPanel
             | Pane::History => ContextStack::global(),
@@ -4907,6 +4923,8 @@ impl<B: AudioBackend> Shell<B> {
             loop_enabled: song.loop_enabled,
             metronome: self.core.metronome(),
             auto_lanes: self.core.auto_create_lanes(),
+            clip_params: self.core.clip_param_recording(),
+            clip_param_mode: self.core.clip_param_mode(),
             pre_count: self.core.pre_count_bars() > 0,
             practice_speed: self.core.practice().speed(),
             practice_count_in: self.core.practice().count_in(),
@@ -4940,6 +4958,7 @@ impl<B: AudioBackend> Shell<B> {
             chord_lane: self.core.arrangement().chord_lane_visible(),
             video_row: self.core.arrangement().video_row_visible(),
             marker_strip: self.core.arrangement().marker_strip_visible(),
+            song_overview: self.core.arrangement().song_overview_visible(),
             inspector: self.core.arrangement().inspector_visible(),
             marker_list: self.core.arrangement().marker_list_visible(),
             rack_navigator: view.navigator_visible(),
@@ -4948,6 +4967,7 @@ impl<B: AudioBackend> Shell<B> {
             console_detached: self.console_detached(),
             spectrum_eq: self.detached(WindowKind::SpectrumEq),
             video_window: self.detached(WindowKind::Video),
+            recording_meter: self.detached(WindowKind::RecordingMeter),
             video_overlay: self.core.video_window().prefs().overlay.any(),
             fretboard: self.ui.show_fretboard || self.detached(WindowKind::Fretboard),
             fretboard_detached: self.detached(WindowKind::Fretboard),
@@ -5208,6 +5228,9 @@ impl<B: AudioBackend> Shell<B> {
         }
         if let Some((_, rect)) = self.pane_rect(Pane::Video) {
             self.core.video_window_mut().set_bounds(rect);
+        }
+        if let Some((_, rect)) = self.pane_rect(Pane::RecordingMeter) {
+            self.core.recording_meter_mut().set_bounds(rect);
         }
         if let Some((_, rect)) = self.pane_rect(Pane::Console)
             && self.console_detached()
@@ -5609,6 +5632,7 @@ impl<B: AudioBackend> Shell<B> {
                 WindowKind::Browser => Pane::FileBrowser,
                 WindowKind::PianoKeys => Pane::PianoKeys,
                 WindowKind::Video => Pane::Video,
+                WindowKind::RecordingMeter => Pane::RecordingMeter,
                 WindowKind::Fretboard => Pane::Fretboard,
                 _ => Pane::Rack,
             };
@@ -7440,6 +7464,20 @@ impl<B: AudioBackend> Shell<B> {
                 let pane = self.live_pane(self.focus);
                 self.apply_last_quantize(pane);
             }
+            // Quantize on every note clip of the selected tracks, with the panel's last settings.
+            ("sequencer.track_tool", Some("quantize")) => {
+                let params = self.quantize_values().params();
+                self.core.apply_quantize_tracks(params);
+                self.sync_quantize();
+                self.repaint = true;
+            }
+            // The other note tools on tracks belong to the arrangement whichever pane has the
+            // focus (the command palette and the menus do not move it).
+            ("sequencer.track_tool", Some(_)) => {
+                let actions = self.core.pane_command(Pane::Arrangement, id, arg)?;
+                self.pane_actions(&actions);
+                self.repaint = true;
+            }
             ("automation.edit_control", None) => {
                 if let Some((device, param)) = self.control_target.clone()
                     && self.core.show_lane_of(&device, &param)
@@ -8045,6 +8083,11 @@ impl<B: AudioBackend> Shell<B> {
             self.ui.piano_roll_audition = audition;
             self.ui_changed();
         }
+        let neighbours = self.core.piano_roll().neighbours_on();
+        if neighbours != self.ui.piano_roll_neighbours {
+            self.ui.piano_roll_neighbours = neighbours;
+            self.ui_changed();
+        }
         if arr_mode != snap_mode {
             self.core.arrangement_mut().set_snap_mode(snap_mode);
         }
@@ -8076,6 +8119,29 @@ impl<B: AudioBackend> Shell<B> {
         let collapsed = self.core.arrangement().video_row_collapsed();
         if collapsed != self.ui.video_row_collapsed {
             self.ui.video_row_collapsed = collapsed;
+            self.ui_changed();
+        }
+        self.save_meter_switches();
+    }
+
+    /// View > CPU Meters and the Big Meter (shown or not, ballistics, hold marker, VU reference)
+    /// are saved when an event changed them.
+    fn save_meter_switches(&mut self) {
+        let cpu = self.core.cpu_meters_on();
+        let big = self.core.view().big_meter();
+        let (visible, mode, hold, reference) =
+            (big.visible, big.mode, big.hold, big.vu_reference_db);
+        if cpu != self.ui.show_cpu_meters
+            || visible != self.ui.big_meter_visible
+            || mode != self.ui.big_meter_mode
+            || hold != self.ui.big_meter_hold
+            || (reference - self.ui.big_meter_reference_db).abs() > f32::EPSILON
+        {
+            self.ui.show_cpu_meters = cpu;
+            self.ui.big_meter_visible = visible;
+            self.ui.big_meter_mode = mode;
+            self.ui.big_meter_hold = hold;
+            self.ui.big_meter_reference_db = reference;
             self.ui_changed();
         }
     }
@@ -9411,6 +9477,34 @@ impl<B: AudioBackend> Shell<B> {
                 self.close_menubars();
                 Vec::new()
             }
+            // Bounce Clip to a sampler or a file: the same worker, a sample or a file for result.
+            AppCommand::BounceClipToSampler => {
+                self.core.bounce_clips_to_sampler();
+                self.close_menubars();
+                Vec::new()
+            }
+            AppCommand::BounceClipToFile => {
+                self.close_menubars();
+                if self.core.freeze_menu().can_bounce {
+                    vec![ShellRequest::PickBounceClipFile]
+                } else {
+                    self.notify("Select the clips to bounce");
+                    Vec::new()
+                }
+            }
+            // Bounce Channels to Tracks: the strips selected in the mixer, one render.
+            AppCommand::BounceChannels
+            | AppCommand::BounceChannelsPreFader
+            | AppCommand::BounceChannelsDry => {
+                use atomik_render::stems::StemStrip;
+                self.core.bounce_channels(match command {
+                    AppCommand::BounceChannels => StemStrip::Full,
+                    AppCommand::BounceChannelsPreFader => StemStrip::PreFader,
+                    _ => StemStrip::Dry,
+                });
+                self.close_menubars();
+                Vec::new()
+            }
             // The player stack commands act on the selected tracks and are one undo step each.
             AppCommand::DirectRecord
             | AppCommand::SendPlayersToTrack
@@ -9945,6 +10039,13 @@ impl<B: AudioBackend> Shell<B> {
                 self.set_detached(WindowKind::Video, !self.detached(WindowKind::Video));
                 Vec::new()
             }
+            AppCommand::ToggleRecordingMeter => {
+                self.set_detached(
+                    WindowKind::RecordingMeter,
+                    !self.detached(WindowKind::RecordingMeter),
+                );
+                Vec::new()
+            }
             AppCommand::ToggleFretboard => {
                 if self.detached(WindowKind::Fretboard) {
                     // Closing the window leaves the strip off too: the toggle hides the neck.
@@ -10112,11 +10213,15 @@ impl<B: AudioBackend> Shell<B> {
                 let view = self.core.view_mut();
                 let show = !view.big_meter_visible();
                 view.set_big_meter_visible(show);
+                self.ui.big_meter_visible = show;
+                self.ui_changed();
                 Vec::new()
             }
             AppCommand::ToggleCpuMeters => {
                 let on = !self.core.cpu_meters_on();
                 self.core.set_cpu_meters(on);
+                self.ui.show_cpu_meters = on;
+                self.ui_changed();
                 Vec::new()
             }
             AppCommand::ToggleTempoLane => {
@@ -10256,6 +10361,13 @@ impl<B: AudioBackend> Shell<B> {
                 let show = !self.core.arrangement().marker_strip_visible();
                 self.core.arrangement_mut().set_marker_strip(show);
                 self.ui.show_marker_strip = show;
+                self.ui_changed();
+                Vec::new()
+            }
+            AppCommand::ToggleSongOverview => {
+                let show = !self.core.arrangement().song_overview_visible();
+                self.core.arrangement_mut().set_song_overview(show);
+                self.ui.show_song_overview = show;
                 self.ui_changed();
                 Vec::new()
             }
@@ -11133,6 +11245,18 @@ impl<B: AudioBackend> Shell<B> {
         } else {
             self.core.import_midi(path, as_song);
         }
+        self.repaint = true;
+    }
+
+    /// The file name (without extension) the Bounce Clip to WAV File dialog offers.
+    pub fn bounce_clip_file_name(&self) -> String {
+        self.core.bounce_clip_file_name()
+    }
+
+    /// Renders the selected clips to the WAV file at `path` (see
+    /// [`AppCore::bounce_clips_to_file`]).
+    pub fn bounce_clip_to(&mut self, path: &Path) {
+        self.core.bounce_clips_to_file(path);
         self.repaint = true;
     }
 
@@ -12437,6 +12561,9 @@ impl<B: AudioBackend> Shell<B> {
             WindowKind::Video => {
                 return self.repaint || win.dirty || self.core.video_window().needs_repaint();
             }
+            WindowKind::RecordingMeter => {
+                return self.repaint || win.dirty || self.core.recording_meter().needs_repaint();
+            }
             WindowKind::Main => {}
         }
         self.repaint
@@ -12490,6 +12617,7 @@ impl<B: AudioBackend> Shell<B> {
             | WindowKind::Console
             | WindowKind::SpectrumEq
             | WindowKind::Video
+            | WindowKind::RecordingMeter
             | WindowKind::Fretboard
             | WindowKind::PianoKeys
             | WindowKind::Browser => {
@@ -13058,6 +13186,10 @@ mod tempo_tests;
 #[cfg(test)]
 #[path = "shell_marker_tests.rs"]
 mod marker_tests;
+
+#[cfg(test)]
+#[path = "shell_nav_tests.rs"]
+mod nav_tests;
 
 #[cfg(test)]
 #[path = "shell_scale_tests.rs"]

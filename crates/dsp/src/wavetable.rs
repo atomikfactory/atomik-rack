@@ -33,8 +33,12 @@ use crate::det_math::exp2_det_f64;
 use crate::det_trig::{cos_cycles, sin_cycles};
 use crate::sample_read::hermite4;
 
-/// Number of frames in every table.
+/// Number of frames in every factory table (and in an imported one unless it asks for more).
 pub const FRAMES: usize = 16;
+/// Most frames an imported or edited table can have.
+pub const MAX_FRAMES: usize = 64;
+/// The frame counts an imported or edited table can be built with.
+pub const FRAME_COUNTS: [usize; 3] = [FRAMES, 32, MAX_FRAMES];
 /// Number of factory tables.
 pub const TABLE_COUNT: usize = 12;
 /// The device's table choices: the factory tables, then the imported one (index
@@ -83,9 +87,23 @@ const FRAME_FLOATS: usize = 10224;
 const LEVEL_OFFSET: [usize; LEVELS] = [
     0, 2048, 4096, 6144, 8192, 9216, 9728, 9984, 10112, 10176, 10208,
 ];
-/// Floats of a whole table: [`FRAMES`] frames over all their mip levels (see
+/// Floats of a whole table of [`FRAMES`] frames over all their mip levels (see
 /// [`build_pyramid`]).
 pub const PYRAMID_LEN: usize = FRAMES * FRAME_FLOATS;
+
+/// Floats of a table of `frames` frames over all their mip levels (see
+/// [`build_pyramid_frames`]).
+pub const fn pyramid_len(frames: usize) -> usize {
+    frames * FRAME_FLOATS
+}
+
+/// The number of frames of a table stored as `len` floats: `None` unless `len` is a whole
+/// number of frames, from two to [`MAX_FRAMES`].
+#[inline]
+pub fn frames_of(len: usize) -> Option<usize> {
+    let frames = len / FRAME_FLOATS;
+    (len == frames * FRAME_FLOATS && (2..=MAX_FRAMES).contains(&frames)).then_some(frames)
+}
 /// Size of the time-domain drawing of the hard-sync sweep (four times the cycle, to keep the
 /// jumps from folding into the harmonics we keep).
 const SYNC_DRAW_LEN: usize = 4096;
@@ -135,21 +153,22 @@ impl Wavetable {
     }
 }
 
-/// Reads a table stored as [`PYRAMID_LEN`] floats (a [`Wavetable::pyramid`], or one made by
-/// [`build_pyramid`]) at frame `position` (`0..=1`, clamped) and `phase` (cycles) from mip
-/// `level`. Allocation-free; any other length reads as silence.
+/// Reads a table stored as a whole number of frames (a [`Wavetable::pyramid`], or one made by
+/// [`build_pyramid`] or [`build_pyramid_frames`]; see [`frames_of`]) at frame `position`
+/// (`0..=1`, clamped) and `phase` (cycles) from mip `level`. Allocation-free; any other length
+/// reads as silence.
 #[inline]
 pub fn read_pyramid(data: &[f32], level: usize, position: f32, phase: f64) -> f32 {
-    if data.len() != PYRAMID_LEN {
+    let Some(frames) = frames_of(data.len()) else {
         return 0.0;
-    }
+    };
     let level = level.min(LEVELS - 1);
     let len = LEVEL_LEN[level];
     let x = (phase - phase.floor()) * len as f64;
     let i = (x as usize).min(len - 1);
     let frac = (x - i as f64) as f32;
-    let at = position.clamp(0.0, 1.0) * (FRAMES - 1) as f32;
-    let a = (at as usize).min(FRAMES - 2);
+    let at = position.clamp(0.0, 1.0) * (frames - 1) as f32;
+    let a = (at as usize).min(frames - 2);
     let blend = at - a as f32;
     let first = read_frame(data, level, a, i, frac);
     if blend == 0.0 {
@@ -185,19 +204,28 @@ fn read_frame(data: &[f32], level: usize, frame: usize, i: usize, frac: f32) -> 
 /// The result is [`PYRAMID_LEN`] floats for [`read_pyramid`]. It runs a few hundred FFTs: call
 /// it off the audio thread.
 pub fn build_pyramid(source: &[f32]) -> Option<Vec<f32>> {
+    build_pyramid_frames(source, FRAMES)
+}
+
+/// [`build_pyramid`] for a table of `frames` frames (one of [`FRAME_COUNTS`], or any count from
+/// two to [`MAX_FRAMES`]; a count out of range is clamped into it): a source of more than that
+/// many frames contributes that many evenly spaced ones, fewer frames repeat the nearest one.
+/// The result is [`pyramid_len`]`(frames)` floats. With [`FRAMES`] it is [`build_pyramid`].
+pub fn build_pyramid_frames(source: &[f32], frames: usize) -> Option<Vec<f32>> {
     if source.len() < 2 {
         return None;
     }
+    let frames = frames.clamp(2, MAX_FRAMES);
     let clean = |x: f32| if x.is_finite() { f64::from(x) } else { 0.0 };
     let whole = source.len() / CYCLE_LEN;
     let mut synth = Synth::new();
-    let mut data = vec![0.0f32; PYRAMID_LEN];
+    let mut data = vec![0.0f32; pyramid_len(frames)];
     let mut frame_cache: Vec<(usize, Spectrum, f64)> = Vec::new();
-    for frame in 0..FRAMES {
+    for frame in 0..frames {
         let pick = if whole <= 1 {
             0
         } else {
-            (frame * (whole - 1) + (FRAMES - 1) / 2) / (FRAMES - 1)
+            (frame * (whole - 1) + (frames - 1) / 2) / (frames - 1)
         };
         let at = match frame_cache.iter().position(|(p, _, _)| *p == pick) {
             Some(at) => at,
@@ -1262,5 +1290,55 @@ mod tests {
         let a = build_pyramid(&sine_frames(8)).unwrap();
         let b = build_pyramid(&sine_frames(8)).unwrap();
         assert_eq!(a, b);
+    }
+
+    #[test]
+    fn a_table_can_have_more_frames_and_reads_across_all_of_them() {
+        assert_eq!(frames_of(PYRAMID_LEN), Some(FRAMES));
+        assert_eq!(frames_of(pyramid_len(64)), Some(64));
+        assert_eq!(frames_of(pyramid_len(65)), None);
+        assert_eq!(
+            frames_of(FRAME_FLOATS),
+            None,
+            "one frame cannot be interpolated"
+        );
+        assert_eq!(frames_of(PYRAMID_LEN + 1), None);
+        // Sixty-four frames of sines: frame f holds harmonic 1 + f / 8.
+        let mut source = vec![0.0f32; 64 * CYCLE_LEN];
+        for f in 0..64 {
+            let h = 1 + f / 8;
+            for n in 0..CYCLE_LEN {
+                source[f * CYCLE_LEN + n] =
+                    (std::f64::consts::TAU * (h * n) as f64 / CYCLE_LEN as f64).sin() as f32;
+            }
+        }
+        let table = build_pyramid_frames(&source, 64).unwrap();
+        assert_eq!(table.len(), pyramid_len(64));
+        assert_eq!(
+            build_pyramid_frames(&source, 16).unwrap(),
+            build_pyramid(&source).unwrap()
+        );
+        // Position 1 reads the last frame (harmonic 8), 0 the first (harmonic 1).
+        let read = |t: &[f32], p: f32, ph: f64| read_pyramid(t, 0, p, ph);
+        for ph in [0.1, 0.3, 0.77] {
+            let first = (std::f64::consts::TAU * ph).sin() as f32;
+            let last = (std::f64::consts::TAU * 8.0 * ph).sin() as f32;
+            assert!((read(&table, 0.0, ph) - first).abs() < 0.01);
+            assert!((read(&table, 1.0, ph) - last).abs() < 0.01);
+        }
+        // Frame 8 of 64 holds harmonic 2.
+        let at8 = 8.0 / 63.0;
+        let want = (std::f64::consts::TAU * 2.0 * 0.3).sin() as f32;
+        assert!((read(&table, at8, 0.3) - want).abs() < 0.01);
+        // A length that is not a whole number of frames reads as silence.
+        assert_eq!(read_pyramid(&table[..table.len() - 1], 0, 0.5, 0.3), 0.0);
+    }
+
+    #[test]
+    fn sixteen_frames_read_as_they_always_did() {
+        let t = bank().table(5);
+        for (p, ph) in [(0.0f32, 0.1f64), (0.37, 0.5), (1.0, 0.9)] {
+            assert_eq!(t.read(3, p, ph), read_pyramid(t.pyramid(), 3, p, ph));
+        }
     }
 }

@@ -235,9 +235,9 @@ pub const REFERENCE_SELECT_ARGS: &[&str] = &[
     "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16",
 ];
 /// The values of `audio.input_channels`: the host inputs the project asks for.
-pub const INPUT_CHANNEL_ARGS: &[&str] = &["0", "1", "2", "4", "8", "16", "32"];
+pub const INPUT_CHANNEL_ARGS: &[&str] = &["0", "1", "2", "4", "8", "16", "32", "64"];
 /// The values of `audio.output_channels`: the host outputs the project asks for.
-pub const OUTPUT_CHANNEL_ARGS: &[&str] = &["1", "2", "4", "8", "16", "32"];
+pub const OUTPUT_CHANNEL_ARGS: &[&str] = &["1", "2", "4", "8", "16", "32", "64"];
 /// The values of `midi.map_command`: the commands a control can be mapped to.
 pub const MAP_COMMAND_ARGS: &[&str] = &[
     "undo",
@@ -366,6 +366,8 @@ pub const PRACTICE_SPEED_ARGS: &[&str] = &[
 ];
 /// The values of `practice.count_in`: bars of count-in before a plain playback.
 pub const PRACTICE_COUNT_IN_ARGS: &[&str] = &["off", "1", "2"];
+/// The values of `transport.clip_param_mode`: how parameter moves are written into the clips.
+pub const CLIP_PARAM_MODE_ARGS: &[&str] = &["overwrite", "touch", "latch"];
 /// The values of `view.fretboard_labels`: what the dots of the fretboard say.
 pub const FRETBOARD_LABELS_ARGS: &[&str] = &["notes", "frets", "intervals"];
 /// The values of the `practice.trainer_*` commands: a value of the speed trainer up or down.
@@ -446,6 +448,9 @@ pub const CLIP_COLOR_ARGS: &[&str] = &[
 pub const CONVERT_LOOP_ARGS: &[&str] = &["single", "separate"];
 /// The values of `sequencer.track_height`: the height presets.
 pub const TRACK_HEIGHT_ARGS: &[&str] = &["small", "medium", "large", "fit", "minimise"];
+/// The values of `sequencer.record_stretch`: the stretch type new recordings on the selected audio
+/// tracks get (the choices of the track's `rec_stretch` param).
+pub const REC_STRETCH_ARGS: &[&str] = atomik_core::REC_STRETCH_MODES;
 /// The values of `sequencer.fold_lanes`.
 pub const LANE_FOLD_ARGS: &[&str] = &["fold", "unfold"];
 /// The values of `sequencer.audio_fade_shape`.
@@ -499,7 +504,7 @@ pub const AUDIO_FADES_ARGS: &[&str] = &["declick", "clear"];
 /// The values of `sequencer.meter_insert` and `sequencer.meter_set`.
 pub const METER_ARGS: &[&str] = &["2/4", "3/4", "4/4", "5/4", "6/8", "7/8", "12/8"];
 
-use crate::note_tool_args::{CHOP_NOTE_ARGS, LEGATO_ARGS, NOTE_TOOL_ARGS};
+use crate::note_tool_args::{CHOP_NOTE_ARGS, LEGATO_ARGS, NOTE_TOOL_ARGS, TRACK_TOOL_ARGS};
 use Context as C;
 use Group as G;
 
@@ -794,6 +799,7 @@ const COMMANDS: &[CommandDef] = &[
     cmd("editor.legato", "Make Legato", G::Editor, C::Editor)
         .arg(LEGATO_ARGS)
         .decline(),
+    cmd("editor.next_clip", "Next Clip", G::Editor, C::Editor).decline(),
     cmd("editor.note_tool", "Note Tool", G::Editor, C::Editor)
         .arg(NOTE_TOOL_ARGS)
         .decline(),
@@ -841,6 +847,13 @@ const COMMANDS: &[CommandDef] = &[
         C::Editor,
     )
     .rep(),
+    cmd(
+        "editor.previous_clip",
+        "Previous Clip",
+        G::Editor,
+        C::Editor,
+    )
+    .decline(),
     cmd("editor.quantize", "Quantize", G::Editor, C::Editor).menu(),
     cmd(
         "editor.scale_snap_toggle",
@@ -1086,6 +1099,12 @@ const COMMANDS: &[CommandDef] = &[
     cmd(
         "editor.toggle_controllers",
         "Show Controller Lanes",
+        G::Editor,
+        C::Editor,
+    ),
+    cmd(
+        "editor.toggle_neighbour_clips",
+        "Neighbouring Clips",
         G::Editor,
         C::Editor,
     ),
@@ -1703,6 +1722,27 @@ const COMMANDS: &[CommandDef] = &[
     cmd(
         "mixer.bass_read",
         "Will the Bass Read?...",
+        G::Mixer,
+        C::Global,
+    )
+    .menu(),
+    cmd(
+        "mixer.bounce_channels",
+        "Bounce Channels to Tracks",
+        G::Mixer,
+        C::Global,
+    )
+    .menu(),
+    cmd(
+        "mixer.bounce_channels_dry",
+        "Bounce Channels to Tracks (Dry)",
+        G::Mixer,
+        C::Global,
+    )
+    .menu(),
+    cmd(
+        "mixer.bounce_channels_pre_fader",
+        "Bounce Channels to Tracks (Before Fader)",
         G::Mixer,
         C::Global,
     )
@@ -2640,6 +2680,22 @@ const COMMANDS: &[CommandDef] = &[
     .menu()
     .decline(),
     cmd(
+        "sequencer.bounce_clip_to_file",
+        "Bounce Clip to WAV File\u{2026}",
+        G::Sequencer,
+        C::Sequencer,
+    )
+    .menu()
+    .decline(),
+    cmd(
+        "sequencer.bounce_clip_to_sampler",
+        "Bounce Clip to Sampler",
+        G::Sequencer,
+        C::Sequencer,
+    )
+    .menu()
+    .decline(),
+    cmd(
         "sequencer.bounce_in_place",
         "Bounce in Place",
         G::Sequencer,
@@ -3170,6 +3226,14 @@ const COMMANDS: &[CommandDef] = &[
     .menu()
     .decline(),
     cmd(
+        "sequencer.record_stretch",
+        "Record Stretch",
+        G::Sequencer,
+        C::Sequencer,
+    )
+    .arg(REC_STRETCH_ARGS)
+    .decline(),
+    cmd(
         "sequencer.refreeze_track",
         "Re-render Frozen Track",
         G::Sequencer,
@@ -3453,6 +3517,14 @@ const COMMANDS: &[CommandDef] = &[
     .arg(TRACK_HEIGHT_ARGS)
     .menu(),
     cmd(
+        "sequencer.track_tool",
+        "Note Tool on Tracks",
+        G::Sequencer,
+        C::Sequencer,
+    )
+    .arg(TRACK_TOOL_ARGS)
+    .decline(),
+    cmd(
         "sequencer.unfreeze_track",
         "Unfreeze Track",
         G::Sequencer,
@@ -3588,6 +3660,21 @@ const COMMANDS: &[CommandDef] = &[
         G::Transport,
         C::Global,
     ),
+    cmd(
+        "transport.clip_param_mode",
+        "Clip Parameter Recording Mode",
+        G::Transport,
+        C::Global,
+    )
+    .arg(CLIP_PARAM_MODE_ARGS)
+    .menu(),
+    cmd(
+        "transport.clip_param_recording",
+        "Record Parameters into Clips",
+        G::Transport,
+        C::Global,
+    )
+    .menu(),
     cmd(
         "transport.detect_key",
         "Detect Song Key",
@@ -3937,6 +4024,13 @@ const COMMANDS: &[CommandDef] = &[
     )
     .menu(),
     cmd(
+        "view.toggle_recording_meter",
+        "Recording Meter",
+        G::View,
+        C::Global,
+    )
+    .menu(),
+    cmd(
         "view.toggle_sample_editor",
         "Sample Editor",
         G::View,
@@ -3958,6 +4052,13 @@ const COMMANDS: &[CommandDef] = &[
     )
     .menu(),
     cmd("view.toggle_song", "Arrangement", G::View, C::Global).menu(),
+    cmd(
+        "view.toggle_song_overview",
+        "Song Overview",
+        G::View,
+        C::Global,
+    )
+    .menu(),
     cmd("view.toggle_spectrum_eq", "Spectrum EQ", G::View, C::Global).menu(),
     cmd("view.toggle_step_editor", "Step Editor", G::View, C::Global).menu(),
     cmd("view.toggle_tab_editor", "Tab Editor", G::View, C::Global).menu(),

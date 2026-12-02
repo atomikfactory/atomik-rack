@@ -45,7 +45,7 @@ fn every_committed_project_is_format_10_and_saves_back_byte_for_byte() {
     for path in &files {
         let text = std::fs::read_to_string(path).unwrap();
         assert!(
-            text.contains("\"version\": 48"),
+            text.contains("\"version\": 49"),
             "{}: current format",
             path.display()
         );
@@ -163,6 +163,7 @@ fn the_starter_bounces_silently_and_one_synth_sounds_on_outputs_one_and_two() {
                 midi: Default::default(),
                 groove: None,
                 follow_song_key: true,
+                pattern_offset: 0,
                 controllers: Vec::new(),
                 name: None,
                 color: None,

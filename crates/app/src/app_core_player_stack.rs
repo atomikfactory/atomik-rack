@@ -254,6 +254,7 @@ impl<S: EngineSink> AppCore<S> {
             midi: Default::default(),
             groove: None,
             follow_song_key: true,
+            pattern_offset: 0,
             controllers: Vec::new(),
             content: ClipContent::Notes(notes.into()),
         };

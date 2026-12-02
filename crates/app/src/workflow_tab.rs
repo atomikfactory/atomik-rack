@@ -97,6 +97,8 @@ pub enum Cycle {
     KeepEvents,
     /// Which imported audio files are warped to the song tempo.
     WarpImports,
+    /// Where audio files dropped into the arrangement start.
+    ImportPlacement,
     /// How the master keyboard picks its track.
     MasterKeyboard,
     /// Which foci of the open songs go to the song you work in.
@@ -358,6 +360,12 @@ impl WorkflowTab {
                 "Which of the Play Focus (audio) and the Input Focus (MIDI keyboard) go to the song you work in.",
                 self.prefs.focus_follows.label(),
             ),
+            (
+                Cycle::ImportPlacement,
+                "Drop placement",
+                "Where audio files dropped into the arrangement start: at the drop position, at the playhead, or at the start of the song.",
+                self.prefs.import_placement.label(),
+            ),
         ] {
             cycles.push(CycleRow {
                 rect: Rect::new(x0, y, x0 + inner, y + ROW),
@@ -436,6 +444,9 @@ impl WorkflowTab {
                             }
                             Cycle::WarpImports => {
                                 self.prefs.warp_imports = self.prefs.warp_imports.next();
+                            }
+                            Cycle::ImportPlacement => {
+                                self.prefs.import_placement = self.prefs.import_placement.next();
                             }
                         }
                     }

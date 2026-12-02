@@ -45,6 +45,9 @@ pub struct FileMeta {
     pub one_shot: bool,
     /// The file carries at least one sample loop (`smpl`).
     pub has_loop: bool,
+    /// The root pitch class (`0..12`, C = 0) of the key the file says it is in (`acid` with its
+    /// root-note flag, or an AIFF `basc` chunk with a scale type).
+    pub key_root: Option<u8>,
 }
 
 impl FileMeta {
@@ -144,7 +147,7 @@ fn scan_aiff<R: Read + Seek>(r: &mut R, len: u64) -> Result<FileMeta> {
                 break;
             }
             match &id {
-                b"basc" => meta.beats = u32_be(&buf, 4).filter(|n| (1..=65_536).contains(n)),
+                b"basc" => read_basc(&buf, &mut meta),
                 b"INST" => read_inst(&buf, &mut meta),
                 b"COMT" => read_comments(&buf, &mut meta),
                 _ => read_text_tempo(&buf, &mut meta),
@@ -153,6 +156,18 @@ fn scan_aiff<R: Read + Seek>(r: &mut R, len: u64) -> Result<FileMeta> {
         pos = body.saturating_add(size).saturating_add(size & 1);
     }
     Ok(meta)
+}
+
+/// `basc`: a version (`u32`), the beats (`u32`), the root note (`u16`) and the scale type
+/// (`u16`, not zero when the file has a key).
+fn read_basc(b: &[u8], meta: &mut FileMeta) {
+    meta.beats = u32_be(b, 4).filter(|n| (1..=65_536).contains(n));
+    let u16_be = |at: usize| b.get(at..at + 2).map(|s| u16::from_be_bytes([s[0], s[1]]));
+    if u16_be(10).is_some_and(|scale| scale != 0)
+        && let Some(root) = u16_be(8).filter(|r| *r < 12)
+    {
+        meta.key_root = Some(root as u8);
+    }
 }
 
 fn u32_be(b: &[u8], at: usize) -> Option<u32> {
@@ -211,6 +226,11 @@ fn read_acid(b: &[u8], meta: &mut FileMeta) {
     meta.beats = u32_at(b, 12).filter(|n| (1..=65_536).contains(n));
     let tempo = f32::from_bits(u32_at(b, 20).unwrap_or(0));
     meta.tempo_bpm = plausible(f64::from(tempo)).or(meta.tempo_bpm);
+    if flags & crate::loop_tag::ACID_ROOT_SET != 0
+        && let Some(note) = b.get(4..6).map(|s| u16::from_le_bytes([s[0], s[1]]))
+    {
+        meta.key_root = Some((note % 12) as u8);
+    }
 }
 
 /// `smpl`: nine u32 fields, the ninth is the loop count.

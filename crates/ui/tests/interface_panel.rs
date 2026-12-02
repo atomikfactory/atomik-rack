@@ -461,3 +461,27 @@ fn the_plate_has_a_play_and_an_input_button_that_light_up_and_ask_for_their_focu
     let _ = v.handle(&up(at), doc, &reg);
     assert!(v.io_clips().iter().all(|c| *c));
 }
+
+#[test]
+fn sixty_four_channels_each_way_have_a_lamp_a_meter_and_a_clip_lamp_each() {
+    let reg = registry();
+    let mut d = starter();
+    d.apply(Command::SetInputChannels(64), &reg).unwrap();
+    d.apply(Command::SetOutputChannels(64), &reg).unwrap();
+    let mut v = fresh(d.doc(), &reg);
+    assert_eq!(v.io_socket_count(), 128);
+    // A peak on the last input and the last output reaches their meters and latches their lamps.
+    let mut peaks = vec![0.0f32; 128];
+    peaks[63] = 1.5;
+    peaks[127] = 1.5;
+    v.set_io_peaks(&peaks);
+    assert!(v.io_clips()[63] && v.io_clips()[127]);
+    assert_eq!(v.io_clips().iter().filter(|c| **c).count(), 2);
+    // Every socket has a clip lamp the pointer finds, none off the panel.
+    for socket in [0, 31, 32, 63, 64, 95, 96, 127] {
+        let at = v.io_clip_center(socket).unwrap();
+        assert!(at.x.is_finite() && at.y.is_finite(), "socket {socket}");
+    }
+    let json = paint_json(&mut v, d.doc(), &reg);
+    assert!(json.contains("64"), "the last socket is numbered");
+}

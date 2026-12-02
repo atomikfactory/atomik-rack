@@ -112,6 +112,8 @@ pub enum Pane {
     SpectrumEq,
     /// The Video window: it fills a window of its own.
     Video,
+    /// The Recording Meter window: it fills a window of its own.
+    RecordingMeter,
     /// The Fretboard window: it fills a window of its own.
     Fretboard,
 }
@@ -460,6 +462,7 @@ pub struct AppCore<S: EngineSink> {
     keep_events: KeepEvents,
     /// Which imported audio files are warped to the song tempo.
     warp_imports: crate::import_warp::WarpImports,
+    import_placement: crate::import_warp::ImportPlacement,
     /// The note clip an open drag edited, to complete under `keep_events` when the drag ends.
     keep_pending: Option<ClipId>,
     /// The next applied command is folded into the undo step before it (a follow-up).
@@ -569,6 +572,8 @@ pub struct AppCore<S: EngineSink> {
     /// The Spectrum EQ window: its view and what the analyser feed remembers.
     spectrum_eq: atomik_ui::spectrum_eq::SpectrumEqView,
     video_win: atomik_ui::VideoView,
+    /// The Recording Meter window: large input meters of the armed tracks.
+    rec_meter: atomik_ui::RecordingMeterView,
     viewer: video_view::ViewerState,
     /// The video row of the arrangement: its thumbnail worker.
     thumbs: video_thumbs::ThumbState,
@@ -799,6 +804,7 @@ impl<S: EngineSink> AppCore<S> {
             history_opened: 0.0,
             spectrum_eq: atomik_ui::spectrum_eq::SpectrumEqView::new(Theme::dark()),
             video_win: atomik_ui::VideoView::new(Theme::dark()),
+            rec_meter: atomik_ui::RecordingMeterView::new(Theme::dark()),
             viewer: video_view::ViewerState::default(),
             thumbs: video_thumbs::ThumbState::default(),
             speq: spectrum_eq::SpectrumEqState::default(),
@@ -834,6 +840,7 @@ impl<S: EngineSink> AppCore<S> {
             record_mode: RecordMode::default(),
             keep_events: KeepEvents::default(),
             warp_imports: crate::import_warp::WarpImports::default(),
+            import_placement: crate::import_warp::ImportPlacement::default(),
             keep_pending: None,
             join_next: false,
             auto_color: false,
@@ -1330,6 +1337,10 @@ impl<S: EngineSink> AppCore<S> {
             }
             // A device picked in the console (an insert slot) is selected in the rack too.
             UiAction::Select(key) => self.view.set_selected(Some(key)),
+            UiAction::RevealInRack(key) => {
+                self.view.set_selected(Some(key.clone()));
+                self.view.reveal_key(&key);
+            }
             // EDIT on an insert row of the console: the rack scrolls to the strip with its
             // insert area unfolded and the effect selected.
             UiAction::EditInsert(key) => {
@@ -1346,6 +1357,7 @@ impl<S: EngineSink> AppCore<S> {
                 Some(device) => self.open_step_editor(device, Some(id)),
                 None => self.open_piano_roll(id),
             },
+            UiAction::AddClipParamLane { clip } => self.add_clip_param_lane(clip),
             UiAction::OpenTrackControllers(device) => {
                 self.open_track_controllers(device);
             }
@@ -1487,7 +1499,10 @@ impl<S: EngineSink> AppCore<S> {
                 paths,
                 target,
                 tick,
-            } => self.import_audio(paths, target, tick),
+            } => {
+                let tick = self.import_placement.tick(tick, self.snapped_playhead());
+                self.import_audio(paths, target, tick);
+            }
             UiAction::ImportMidi { paths, lane, tick } => {
                 for path in &paths {
                     self.import_midi_at(path, lane.clone(), tick);
@@ -1569,6 +1584,7 @@ impl<S: EngineSink> AppCore<S> {
             Pane::Launcher => self.launcher_view.help_at(pos),
             Pane::SpectrumEq => self.spectrum_eq.help_at(pos),
             Pane::Video => self.video_win.help_at(pos),
+            Pane::RecordingMeter => self.rec_meter.help_at(pos),
             Pane::Fretboard => self.fretboard.help_at(pos),
         }
     }
@@ -1627,6 +1643,7 @@ impl<S: EngineSink> AppCore<S> {
             Pane::Launcher => self.launcher_view.handle(event),
             Pane::SpectrumEq => self.spectrum_eq.handle(event),
             Pane::Video => self.video_win.handle(event),
+            Pane::RecordingMeter => self.rec_meter.handle(event),
             Pane::Fretboard => self.fretboard.handle(event),
         };
         for action in &actions {
@@ -2425,6 +2442,16 @@ impl<S: EngineSink> AppCore<S> {
                         }
                     } else {
                         self.send_param(key, param, *value);
+                        // The number of frames of an imported table is made where the map is
+                        // made: a new count sends the wavetable synth its map again.
+                        if param == "table.frames"
+                            && self
+                                .doc()
+                                .resolve(key)
+                                .is_some_and(|d| d.type_id == samples::WAVETABLE)
+                        {
+                            self.send_samples(key);
+                        }
                     }
                 }
                 SyncOp::TempoChanged(bpm) => {
@@ -3671,6 +3698,7 @@ impl<S: EngineSink> AppCore<S> {
             Pane::Launcher => self.launcher_view.paint(canvas),
             Pane::SpectrumEq => self.spectrum_eq.paint(canvas),
             Pane::Video => self.video_win.paint(canvas),
+            Pane::RecordingMeter => self.rec_meter.paint(canvas),
             Pane::Fretboard => {
                 self.sync_fretboard();
                 self.fretboard.paint(canvas)
@@ -3986,6 +4014,16 @@ impl<S: EngineSink> AppCore<S> {
         self.warp_imports
     }
 
+    /// Where audio files dropped into the arrangement start.
+    pub fn import_placement(&self) -> crate::import_warp::ImportPlacement {
+        self.import_placement
+    }
+
+    /// Sets where the next dropped audio files start.
+    pub fn set_import_placement(&mut self, mode: crate::import_warp::ImportPlacement) {
+        self.import_placement = mode;
+    }
+
     /// Sets the warp-on-import choice for the next imports.
     pub fn set_warp_imports(&mut self, mode: crate::import_warp::WarpImports) {
         self.warp_imports = mode;
@@ -4086,6 +4124,11 @@ impl<S: EngineSink> AppCore<S> {
                 let on = !self.autorec.auto_create;
                 self.set_auto_create_lanes(on);
             }
+            TransportAction::ToggleClipParams => {
+                let on = !self.autorec.clip_params;
+                self.set_clip_param_recording(on);
+            }
+            TransportAction::ClipParamMode(mode) => self.set_clip_param_mode(mode),
             TransportAction::ClearOverride => self.clear_override(),
         }
         self.push_monitor_live();
@@ -4268,7 +4311,8 @@ impl<S: EngineSink> AppCore<S> {
         self.sink.set_recording(&[]);
         self.sink.set_note_taps(&[]);
         self.finish_audio_take();
-        self.finish_automation_take(state);
+        let param_passes = self.finish_automation_take(state);
+        let take = take.with_param_passes(param_passes);
         let stop = SongPosition {
             song_frame: state.song_frame,
             tick: Ticks(state.tick),
@@ -4396,6 +4440,7 @@ impl<S: EngineSink> AppCore<S> {
         self.sync_fretboard();
         self.chord_sheet.set_practice(practice);
         self.push_listen_grades();
+        self.transport_bar.set_jobs(&self.background_jobs());
         self.transport_bar.set_state(atomik_ui::TransportState {
             playing: self.playing,
             recording,
@@ -4597,8 +4642,14 @@ mod resonance_finder;
 #[path = "app_core_tuner.rs"]
 mod tuner;
 
+#[path = "app_core_jobs.rs"]
+mod jobs;
+
 #[path = "app_core_keys.rs"]
 mod keys;
+
+#[path = "app_core_rec_meter.rs"]
+mod rec_meter;
 
 #[path = "app_core_track_panel.rs"]
 mod track_panel_core;
@@ -5007,6 +5058,10 @@ mod repetition_tests;
 mod freeze_tests;
 
 #[cfg(test)]
+#[path = "app_core_channels_tests.rs"]
+mod channels_tests;
+
+#[cfg(test)]
 #[path = "app_core_join_tests.rs"]
 mod join_tests;
 
@@ -5085,6 +5140,10 @@ mod tests;
 #[cfg(test)]
 #[path = "app_core_autorec_tests.rs"]
 mod autorec_tests;
+
+#[cfg(test)]
+#[path = "app_core_clip_params_tests.rs"]
+mod clip_params_tests;
 
 #[cfg(test)]
 #[path = "app_core_autoview_tests.rs"]
@@ -5239,6 +5298,10 @@ mod starter_tests;
 mod browser_tests;
 
 #[cfg(test)]
+#[path = "app_core_index_tests.rs"]
+mod index_tests;
+
+#[cfg(test)]
 #[path = "app_core_library_tests.rs"]
 mod library_tests;
 
@@ -5321,6 +5384,10 @@ mod reference_tests;
 #[cfg(test)]
 #[path = "app_core_zone_tests.rs"]
 mod zone_tests;
+
+#[cfg(test)]
+#[path = "app_core_jobs_tests.rs"]
+mod jobs_tests;
 
 #[cfg(test)]
 #[path = "app_core_param_select_tests.rs"]

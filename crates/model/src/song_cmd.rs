@@ -10,9 +10,10 @@ use crate::song::{
     AUDIO_GAIN_DB_MAX, AUDIO_GAIN_DB_MIN, AUDIO_TRACK_TYPE, AudioClipContent, BEAT_UNITS, Clip,
     ClipContent, ClipId, FadeCurve, GainPoint, Lane, LaneKind, MAX_AUDIO_FRAMES, MAX_BEATS_PER_BAR,
     MAX_CLIP_NAME_CHARS, MAX_GAIN_POINTS, MAX_LANE_NAME_CHARS, MAX_LOOP_REPEATS, MAX_MARKER_NAME,
-    MAX_NOTE_LANES, MAX_TICK, Marker, MetaChange, MeterEvent, RangeMarker, SongCommand, TempoEvent,
-    Track,
+    MAX_NOTE_LANES, MAX_TICK, Marker, MetaChange, MeterEvent, PATTERN_OFFSET_MAX, RangeMarker,
+    SongCommand, TempoEvent, Track,
 };
+use crate::steps::PATTERN_PARAM;
 use crate::{
     Cable, DeviceKey, INTERFACE_KEY, ModelError, RackDevice, RackDoc, SocketRef, TEMPO_MAX,
     TEMPO_MIN, rules,
@@ -711,6 +712,15 @@ pub(crate) fn check_end(end: i64) -> Result<(), String> {
 }
 
 /// The clip `id` with its track's device and lane index.
+/// Whether lane `lane` of `device`'s track is a pattern lane (the automation lane of the `pattern`
+/// param).
+pub(crate) fn is_pattern_lane(doc: &RackDoc, device: &DeviceKey, lane: usize) -> bool {
+    doc.song
+        .track(device)
+        .and_then(|t| t.lanes.get(lane))
+        .is_some_and(|l| matches!(&l.kind, LaneKind::Automation(p) if p == PATTERN_PARAM))
+}
+
 pub(crate) fn find_clip(
     doc: &RackDoc,
     id: ClipId,
@@ -747,6 +757,17 @@ pub(crate) fn check_new_clip(
     }
     if clip.scale.is_some() && !kind.is_notes() {
         return Err(bad("only a note clip can have a scale"));
+    }
+    if clip.pattern_offset > PATTERN_OFFSET_MAX {
+        return Err(range(format!(
+            "pattern offset {} is outside 0..={PATTERN_OFFSET_MAX}",
+            clip.pattern_offset
+        )));
+    }
+    if clip.pattern_offset != 0 && !matches!(&kind, LaneKind::Automation(p) if p == PATTERN_PARAM) {
+        return Err(bad(
+            "only a clip of a pattern lane can have a pattern offset",
+        ));
     }
     if !clip.follow_song_key && !kind.is_notes() {
         return Err(bad("only a note clip can opt out of the song key"));
@@ -1696,6 +1717,42 @@ pub(crate) fn plan(
             }
             Edit::Compound(edits)
         }
+        SongCommand::SetClipPatternOffset { ids, offset } => {
+            if offset > PATTERN_OFFSET_MAX {
+                return Err(range(format!(
+                    "pattern offset {offset} is outside 0..={PATTERN_OFFSET_MAX}"
+                )));
+            }
+            let wanted: std::collections::BTreeSet<ClipId> = ids.iter().copied().collect();
+            if wanted.is_empty() {
+                return Err(bad("no clips are selected"));
+            }
+            let mut edits = Vec::new();
+            for id in &wanted {
+                let (device, lane, c) = find_clip(doc, *id)?;
+                if !is_pattern_lane(doc, &device, lane) {
+                    return Err(bad(format!(
+                        "clip {} is not on a pattern lane, so it has no pattern offset",
+                        id.0
+                    )));
+                }
+                if c.pattern_offset != offset {
+                    edits.push(Edit::Clip {
+                        device,
+                        lane,
+                        old: Some(c.clone()),
+                        new: Some(Clip {
+                            pattern_offset: offset,
+                            ..c.clone()
+                        }),
+                    });
+                }
+            }
+            if edits.is_empty() {
+                return Err(bad("the clips already have that pattern offset"));
+            }
+            Edit::Compound(edits)
+        }
         SongCommand::SplitClip { id, at } => {
             let (device, lane, c) = find_clip(doc, id)?;
             let (left, right) = split_pair(doc, c, at)?;
@@ -1762,6 +1819,7 @@ pub(crate) fn plan(
                 midi: Default::default(),
                 groove: None,
                 follow_song_key: true,
+                pattern_offset: 0,
                 controllers: Vec::new(),
                 name: None,
                 color: None,

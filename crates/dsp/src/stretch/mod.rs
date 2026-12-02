@@ -27,6 +27,10 @@
 //! ([`StretchParams::formant_ratio`]): a transposed chord or a whole clip then keeps its
 //! timbre. It works on any material, where the [`psola`] module below needs a single voice.
 //!
+//! [`RtShifter`] is the other real-time companion (see the [`pv_rt`] module): a streaming phase
+//! vocoder that shifts the pitch of any material with the formants kept, moved with the pitch or
+//! moved on their own, at a latency of one frame.
+//!
 //! The [`psola`] module shifts the notes of monophonic audio one by one while keeping the
 //! formants (TD-PSOLA): the pitch edits of the audio clip editor's Vocal mode, applied to the
 //! asset before the time map.
@@ -41,6 +45,7 @@ pub(crate) mod fft;
 mod formant;
 mod map;
 pub mod psola;
+pub mod pv_rt;
 pub mod realtime;
 mod repitch;
 mod tonal;
@@ -55,6 +60,7 @@ mod realtime_tests;
 mod tests;
 
 pub use map::TimeMap;
+pub use pv_rt::RtShifter;
 pub use realtime::{RT_MAX_SAMPLE_RATE, RtStretcher};
 
 use repitch::{repitch, resample_by};

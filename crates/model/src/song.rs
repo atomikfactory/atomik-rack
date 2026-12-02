@@ -479,6 +479,13 @@ pub struct Clip {
     /// (highlight and snap). `true` for every clip unless it opted out; only a note clip can
     /// opt out. It changes nothing about how the clip plays. Saved only when `false`.
     pub follow_song_key: bool,
+    /// How many steps a pattern clip rotates the pattern its device plays. Always `0` on a clip
+    /// that is not a pattern-select automation clip (a clip of the `pattern` lane of a step
+    /// sequencer, a CV sequencer or a drum generator). While the clip plays the device starts
+    /// its pattern this many steps in: a clip that begins on a bar line with a 16-step pattern
+    /// starts at step `pattern_offset`. At most [`PATTERN_OFFSET_MAX`]; saved only when not zero
+    /// (project format 49).
+    pub pattern_offset: u8,
     /// Pitch bend, aftertouch and controller lanes, in content ticks: non-empty only on a note
     /// clip (see [`crate::controller`]). Sorted by kind, one lane per kind. They follow the
     /// clip's offset, loop and audible span like its notes do.
@@ -500,6 +507,10 @@ pub struct Clip {
     /// Content.
     pub content: ClipContent,
 }
+
+/// The largest [`Clip::pattern_offset`]: a pattern has at most 64 steps, so 63 steps in reach every
+/// step of it.
+pub const PATTERN_OFFSET_MAX: u8 = 63;
 
 /// The longest clip name, in characters.
 pub const MAX_CLIP_NAME_CHARS: usize = 64;
@@ -1419,6 +1430,18 @@ pub enum SongCommand {
         /// Whether the clip follows the song key.
         follow: bool,
     },
+    /// Sets the pattern offset of pattern clips (see [`Clip::pattern_offset`]): every listed clip
+    /// must be a clip of a `pattern` lane and `offset` is at most [`PATTERN_OFFSET_MAX`]. A clip
+    /// that already has the offset is left alone; a command that changes no clip is rejected, like
+    /// an unknown clip or an empty list. One undo step with one clip edit per clip that changes.
+    /// The engine's view of the song changes (the device starts its pattern at another step).
+    /// Reports [`crate::SyncOp::SongChanged`].
+    SetClipPatternOffset {
+        /// The clips.
+        ids: Vec<ClipId>,
+        /// The new offset in steps.
+        offset: u8,
+    },
     /// Names and colours clips: each listed clip gets the new name and colour (a field left at
     /// [`MetaChange::Keep`] stays as it is). A name is trimmed and a blank one clears it; it has
     /// at most [`MAX_CLIP_NAME_CHARS`] characters without control characters. One undo step
@@ -1911,7 +1934,7 @@ pub use flatten::{
     AudioRegion, Crossfade, FlatExpression, FlatMidiData, FlatParam, audible_pieces, audible_spans,
     crossfades, effective_tracks, flatten_audio, flatten_automation, flatten_clip_controllers,
     flatten_controllers, flatten_expression, flatten_midi_data, flatten_notes, flatten_notes_with,
-    flatten_param_lanes, flatten_track_notes,
+    flatten_param_lanes, flatten_pattern_offsets, flatten_track_notes,
 };
 pub(crate) use flatten::{automation_piece, controller_piece};
 

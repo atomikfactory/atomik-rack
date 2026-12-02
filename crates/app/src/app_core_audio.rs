@@ -691,6 +691,11 @@ impl<S: EngineSink> AppCore<S> {
                     job,
                     result,
                 } if generation == current => self.apply_frozen(job, *result),
+                Msg::Bounced {
+                    generation,
+                    job,
+                    result,
+                } if generation == current => self.apply_bounced(job, *result),
                 Msg::Exported {
                     generation,
                     job,
@@ -806,6 +811,7 @@ impl<S: EngineSink> AppCore<S> {
                 | Msg::Sliced { .. }
                 | Msg::Warped { .. }
                 | Msg::Frozen { .. }
+                | Msg::Bounced { .. }
                 | Msg::Exported { .. }
                 | Msg::Masked { .. }
                 | Msg::Checked { .. }
@@ -1018,6 +1024,7 @@ impl<S: EngineSink> AppCore<S> {
             midi: Default::default(),
             groove: None,
             follow_song_key: true,
+            pattern_offset: 0,
             controllers: Vec::new(),
             name: Some(info.original_name.clone()).filter(|n| atomik_model::clip_name_ok(n)),
             color: None,
@@ -1087,6 +1094,7 @@ impl<S: EngineSink> AppCore<S> {
             midi: Default::default(),
             groove: None,
             follow_song_key: true,
+            pattern_offset: 0,
             controllers: Vec::new(),
             name: None,
             color: None,

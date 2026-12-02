@@ -24,7 +24,7 @@ pub const PATCH_VERSION: u32 = 2;
 /// Accepted sample rates in Hz.
 pub const SAMPLE_RATES: [u32; 3] = [44_100, 48_000, 96_000];
 /// Most host output channels a patch may ask for.
-pub const MAX_OUTPUT_CHANNELS: u16 = 32;
+pub const MAX_OUTPUT_CHANNELS: u16 = 64;
 /// `length_beats` written by [`crate::save_patch`]. The rack document has no song length;
 /// the field is written so a saved rack stays a valid render input.
 pub const SAVE_LENGTH_BEATS: f64 = 16.0;

@@ -47,7 +47,7 @@ The picture shows the main arrows only; the table below is exact.
 | `atomik-download` | [crates/download](../crates/download) | none (sha2, ureq, thiserror) | none | The one-time download of model files, shared by the hand models and the stem models: `ModelFile` (name, one fixed HTTPS address, exact size and SHA-256, all constants in the crate that owns the files), `ModelStore` (`status`, `verified_paths` which checks again before a file is loaded, and `download`, which writes under temporary names, checks each file and only then renames them all into place, so a failure, a mismatch or a cancel leaves nothing behind), the `Fetcher` trait with `UreqFetcher` (rustls, HTTPS only, no redirect, a generic User-Agent, nothing about the user or the machine) and `FakeFetcher` for tests |
 | `atomik-stems` | [crates/stems](../crates/stems) | none (thiserror) | none | Stem separation by signal processing, pure and deterministic, with no model and no download: an STFT (`Stft`, 2048 points, hop 512) and `separate`: chunks of 20 s with 1 s of context and a linear crossfade, a harmonic/percussive split by median filters across time and across frequency (soft masks) for the drums, the harmonic part below a 150 Hz crossover for the bass, the centred harmonic part above it for the vocals (a mono input gets the 200 Hz to 5 kHz band at a lower weight) and the residual for the other stem, so the four add up to the mix; a progress callback, a cancel flag and a `StemSink` that receives the finished samples in order |
 | `atomik-tab` | [crates/tab](../crates/tab) | core (thiserror, quick-xml, flate2, pdf-writer) | none | Fretted-instrument tablature, pure and headless: the instrument catalogue (`instrument.rs`: strings in tab order with re-entrant tunings, the banjo drone with its start fret, doubled courses, capo and partial capo, custom tunings of 1 to 12 strings), cost-based fretting with a Viterbi pass over sequences (`fretting.rs`), the spelled chord-name grammar (`chord.rs`) and key-aware transposer with capo shapes (`transpose.rs`), the grader of a played pass (`grade.rs`: verdicts, accuracy, session, latency calibration), the chord trainer's chord sets, timed and listen drills and best scores per chord pair (`trainer.rs`, see 6zb), the voicing generator for any tuning with fingers, barres, ranking and a cache (`voicing.rs`), chord sheets in the chords-over-lyrics and bracket forms (`sheet.rs`), the neutral `TabScore` with tracks, notes and techniques (`score.rs`), ASCII tab read and write (`ascii.rs`), the Guitar Pro readers for `.gp3`, `.gp4`, `.gp5`, `.gpx` and `.gp` (`gp/`, see 6t) and MusicXML read and write (`musicxml/`, see 6v), and the PDF printouts of a tab and of a chord sheet (`pdf/`, see 6zc) |
-| `atomik-model` | [crates/model](../crates/model) | core, device-sdk, tab | none | The document: rack, cables, console, song, sample pool, sampler zones, clip step grids; commands, undo, `.atomik` files (format v48), track folders, colours and comments (`organise.rs`), the music theory of the note editors (`theory.rs`), sequencer patterns (`steps.rs`), auto-mapping, pad helpers and slicing helpers (`slices.rs`), the generated documents of the stress options and benches (`stress.rs`), the tab sidecar of note clips (`tab_data.rs`), its edit operations (`tab_edit.rs`) and the technique renderer (`tab_render.rs`), the song chord sheets (`chord_sheets.rs`) |
+| `atomik-model` | [crates/model](../crates/model) | core, device-sdk, tab | none | The document: rack, cables, console, song, sample pool, sampler zones, clip step grids; commands, undo, `.atomik` files (format v49), track folders, colours and comments (`organise.rs`), the music theory of the note editors (`theory.rs`), sequencer patterns (`steps.rs`), auto-mapping, pad helpers and slicing helpers (`slices.rs`), the generated documents of the stress options and benches (`stress.rs`), the tab sidecar of note clips (`tab_data.rs`), its edit operations (`tab_edit.rs`) and the technique renderer (`tab_render.rs`), the song chord sheets (`chord_sheets.rs`) |
 | `atomik-audio-io` | [crates/audio-io](../crates/audio-io) | core, engine | none | cpal streams driving the engine, duplex input, telemetry |
 | `atomik-midi-io` | [crates/midi-io](../crates/midi-io) | core, device-sdk, engine | none | MIDI input and exact event timing, the timed MIDI output scheduler (`out`: a queue per port, the frame-to-time conversion and the output thread), the parser of the control path (`parse_message`), raw ports for control surfaces (`ports`), the control-surface drivers (`surface`: pure, bytes in, actions out, bytes out) and the Standard MIDI File reader and writer (`smf`, pure bytes) |
 | `atomik-plugin-host` | [crates/plugin-host](../crates/plugin-host) | core, device-sdk | `src/fpenv.rs`, `src/ole.rs`, `src/procgroup.rs` | Format-neutral plugin hosting: `PluginDevice`, `PluginManager`, slot and hand-shake, scan, cache, catalog, journal, settings, stand-ins, and detached instances (instances that are in no device: their owner drives the processor, the manager polls, reports and ends them like any other); a catalog entry carries the plugin's ARA info from the scan (`PluginEntry::ara`) |
@@ -266,7 +266,12 @@ WAV ◄──wav::write── Vec<Vec<f32>> ◄──render_offline── Engine
   (`view.toggle_rack_navigator`, no default key) toggles it; the choice is `show_rack_navigator` in
   `ui-state.json` (default on). A new `RackView` has it off, so hosts and goldens that do not ask
   for it are unchanged.
-- **Project files** are `.atomik` JSON, format version 48 (older versions still load; version 48 adds the plugin object's
+- **Project files** are `.atomik` JSON, format version 49 (older versions still load; version 49 adds the automation
+  clip's `"pattern_offset"` (`1..=63`, the steps a clip of a pattern lane rotates its pattern by, see
+  `Clip::pattern_offset`), written only while not zero and not ignorable, and the interface may have up to 64 channels
+  in a direction (32 before): a project that uses a pattern offset or has more than 32 input or output channels says
+  `"compat": 49`, so an older version refuses it ("needs a reader of version 49 or later"), and any other project differs from its
+  version 48 file in the version line alone, `"compat": 44` included; version 48 adds the plugin object's
   `"state_file"` (`{"hash", "bytes"}`): a plugin state above 1 MiB is a file `PluginState/<sha256>.state` of the bundle
   folder, read when the project opens through a source the caller gives (`load_project_with_state_files`) and written
   before the text on every save (`save_project_collecting` returns the files the text names); see
@@ -858,6 +863,19 @@ without them loads at 0 dB with clip-safe off).
   a scratch copy of the document that applies them first, a lane that cannot be added is dropped
   with its clips), so one undo removes lanes and clips. A parameter that already has a lane records
   only when that lane is armed.
+- **Recording into clip parameter lanes.** With `AppCore::set_clip_param_recording` on (Transport >
+  Record Parameters into Clips; session state, never saved) and a note track armed, a take also
+  keeps the parameter moves in `AutoTake::clip_lanes` (a `PassRecorder` per `(device, param)`, in the
+  mode of `AppCore::set_clip_param_mode`, Touch by default), for a parameter `lane_host` names itself
+  and that has no automation lane on a track (the track's lane plays over a clip's). A loop wrap ends
+  the pass and numbers the lap like the note take does. `finish_automation_take` returns the passes
+  as `ParamPass`es, `finish_take` hands them to `Take::with_param_passes`, and `Take::finish_all` writes
+  each lap's moves as `Clip::param_lanes` of that lap's first clip (`automation_rec::lane_points`:
+  clip ticks, thinned, the last point before another touch `Step`), or as a clip with no notes on the
+  first armed track when the lap has no notes. The clips go through `note_take_command` unchanged,
+  so a take is one undo step, loop passes are takes of one group and Layer recording merges the lanes
+  with `record_over::merge_param_lanes` (a lane replaces the old points between its own first and
+  last point). The lane being written is held in the engine like a track lane. No format change.
 - **Override.** A `SetParam` with a drag-merge id, while the song plays and no take runs, on a param
   that has a playing lane puts `(device, param)` in `AutoRec::overridden`. `update_automation_hold`
   sends the union of the lanes a take writes and the overridden ones to
@@ -1008,8 +1026,17 @@ the lane's static value takes over at the clip end. Playback, bounce and old pro
   device offline, as Send Players to Track does, and writes the notes the patterns played, in the order the
   lane chose them, into a clip on a new note lane named "Pattern". The stack keeps playing: mute it to hear
   the copy alone.
-- **Not there yet.** A clip with its own pattern *offset* (starting the pattern part-way) and a bank view of
-  the device's patterns are not built: a pattern clip is the automation clip of the number.
+- **Pattern offset.** A pattern clip has `Clip::pattern_offset` (0 to `PATTERN_OFFSET_MAX` = 63 steps, project format
+  49, set by `SongCommand::SetClipPatternOffset`, shown in the arrangement inspector's PATTERN OFFSET box). The
+  three devices take a `step.offset` param (rotation of the step index, see DEVICES.md) and the song builder
+  (`render::project`) adds an automation lane of it from the clips of the pattern lane
+  (`flatten_pattern_offsets`: the offset of the audible clip, 0 where no clip plays, each change `lead` ticks early,
+  one batch at the song's fastest tempo, because the engine applies a lane once per batch at its first tick). A
+  lane of `step.offset` of the track's own, or a macro driving it, wins over the clips; with no offset the song
+  has no such lane and plays and bounces as before. Playback and bounce both
+  go through that builder.
+- **Not there yet.** A bank view of the device's patterns is not built: a pattern clip is the automation clip of the
+  number.
 
 ### 2.7 Save and bounce
 
@@ -1258,6 +1285,20 @@ AIFF or FLAC only).
   bounce in place through zero insert effects: the freeze render with `effects: 0` taps the
   instrument's own output (an audio clip's gain, fades and warp included), so neither the inserts,
   the fader, the pan nor the sends are in it.
+- **Bounce Channels to Tracks, and the clip bounces.** Mixer > Bounce Channels
+  (`mixer.bounce_channels`, `mixer.bounce_channels_pre_fader`, `mixer.bounce_channels_dry`) is the stems render
+  ([stems.rs](../crates/render/src/stems.rs)) with a [`channels_worker`](../crates/app/src/channels_worker.rs) that
+  stores each stem in the bundle and the app core ([app_core_channels.rs](../crates/app/src/app_core_channels.rs))
+  adding one `AddRenderedTrack` per strip in one undo step. `StemStrip::PreFader` taps the channel's
+  `parallel_out` (everything but the fader and pan); `Dry` is the dry tap above. A tempo or meter edit during the
+  render throws it away. Bounce Clip to Sampler and to WAV File are two more kinds of the freeze job
+  ([app_core_freeze.rs](../crates/app/src/app_core_freeze.rs)): the render of Bounce in Place becomes a zone of a
+  sampler (`SetZones`, in the same step as a new sampler's creation) or, through `Post::File` on the worker, a WAV
+  file written under `<name>.partial` and renamed.
+- **Tempo in exported files.** `ExportRender::tag` (a [`LoopTag`](../crates/audio-file/src/loop_tag.rs): tempo at the
+  first tick of the range, beats when whole, meter, key) is appended to a finished WAV file as an `acid` chunk and to
+  an AIFF file as `basc` plus an `ANNO` note, after the samples were written: the audio and its headers are the
+  bytes they were. `read_file_meta` reads the same chunks, which is how the import finds the tempo. FLAC carries none.
 - **No partial file.** The file is written under `<name>.partial` next to the target and renamed
   when complete, and the render checks the cancel flag once per 64-frame batch: a cancelled or
   failed export removes the temporary file and leaves an existing target untouched.
@@ -1366,6 +1407,20 @@ model, the engine, the bounce and the UI call it instead of keeping copies.
   and the two `view.toggle_marker_*` commands have no default key. Previous and next look at point
   markers only, strictly before and after the playhead. The strip and the list are view settings
   (`show_marker_strip`, `show_marker_list` in `ui-state.json`).
+- **Navigation chrome.** `arrangement/nav.rs` holds the song overview strip (View, Song Overview,
+  `show_song_overview` in `ui-state.json`, default on; a new `ArrangementView` has it off like the marker
+  strip) and the vertical scrollbar with its two zoom buttons, which overlays the right edge of the lanes and
+  steps the vertical zoom. The strip sits between the ruler and the marker strip; its maths (tick to pixel,
+  the frame, edge grabs, jumps, the zoom an edge drag asks for) is the pure `overview.rs`, with proptests.
+  All of it is view state: nothing here touches the document. The piano roll has its own scrollbar and
+  key zoom buttons (`piano_roll/nav.rs`), faint copies of the notes of the track's other clips
+  (`neighbour_notes`, `piano_roll_neighbours` in `ui-state.json`, in the open clip's content ticks). Each
+  copy remembers its clip and lane: a chip per note lane of the track (`lane_chips`, shown when two lanes hold
+  note clips, view state only) hides a lane's copies and tints them with the lane's colour, and a press on a
+  copy with the Select tool answers `UiAction::OpenPianoRoll` for its clip (`Hit::Ghost`). The roll
+  also has `editor.next_clip` and `editor.previous_clip` commands, which answer with
+  `UiAction::OpenPianoRoll`. A touchpad pinch (winit's `PinchGesture`, macOS only) reaches the views as a
+  wheel turn with Ctrl held (`translate::pinch_event`).
 - **The song End.** `Song.end` (read it with `Song::end_tick()`; saved as `"end"` since format 1, so
   no format change) is the length of the song: what a render covers and what the arrangement's
   scroll extent includes. Playback does not stop there. `SongCommand::SetSongEnd` sets it exactly
@@ -1983,7 +2038,12 @@ a note and is applied first.
   skipped, and a command that changes no note is refused. The random tools take a seed and derive
   each note's offset from `hash64` of the seed, the clip id and the note's tick and key before the
   edit, so the same command on the same notes always gives the same notes. The pitch tools keep
-  one note per tick and key: a note that would stack keeps its old key. The roll and the
+  one note per tick and key: a note that would stack keeps its old key. `Transpose` moves a clip's
+  notes by semitones as a block (cut at the ends of the keyboard so the shape stays) and `Legato` runs each
+  note to the next start. `sequencer.track_tool` (the track header menu's Note Tools on Track, arguments
+  in `TRACK_TOOL_ARGS`) sends the command for every note clip of the selected tracks; its `quantize`
+  argument is run by the shell with the quantize panel's last settings (`apply_quantize_tracks`, one
+  `ApplyQuantize`). The roll and the
   arrangement send the command (`editor.note_tool` and `sequencer.note_tool`, one argument per
   menu entry, listed in [note_tool_args.rs](../crates/ui/src/note_tool_args.rs)); the roll counts
   its uses and passes the count as the seed, so each run is a new take, and it computes the same
@@ -5994,7 +6054,7 @@ the context menus in the **Clipboard, selection and context menus** bullet, and 
 creation chain in the **Creation chain** bullet.
 
 - **Registry and keymap data** ([ui/src/keymap](../crates/ui/src/keymap), pure, no window system).
-  `Registry::bundled()` lists every command (673) by a stable dotted id with label, group, default
+  `Registry::bundled()` lists every command (687) by a stable dotted id with label, group, default
   context, an optional choice argument, and the flags `repeatable`, `menu` and `can_decline`.
   `default_keymap.json` (embedded) holds two profiles, `standard` and `legacy` (the keys of earlier
   versions), as `{ command, arg?, context, chords, os? }`. `Cmd` in a chord is the logical primary
@@ -7435,6 +7495,16 @@ octave and velocity are `ui-state.json` fields applied at start and saved by `sa
 about unsaved changes (`ShellRequest::ConfirmSave`) is a message box with the buttons in `SAVE_BUTTONS` on every
 platform (`save_answer` reads the result); on Windows rfd makes it a task dialog, which needs Common Controls 6, so
 the build scripts of the app and of the MCP server embed `windows/atomik.manifest` in every program they link.
+
+The Recording Meter (`Pane::RecordingMeter` in `WindowKind::RecordingMeter`, a floating window like the Video window
+that the main layout gives no room) shows the input of the armed audio tracks as large bars. `AppCore` owns its
+`RecordingMeterView`; `feed_track_meters` hands it the `TrackLevel`s that read an input once per frame, the ones the
+track headers already show, so the two agree, and a click on a row clears the same latch in the header
+(`ArrangementView::clear_meter_latch`). The view has no clock; it is told the time with each feed.
+
+`AppCore::background_jobs` (`app_core_jobs.rs`) reads the state of every background job (workers, queues, scans) once
+per frame and names the ones that run; the transport bar's jobs lamp lights and lists them. It starts and stops
+nothing.
 
 The rack and the console (the mixer) can leave the main window (View > Panels > Detach Rack, Detach Mixer, or
 `--detach rack,console`). A `Shell` is one song: one document, one view per pane and its undo history; the
@@ -8894,7 +8964,7 @@ schedule (see [TESTING.md](TESTING.md#fuzzing)).
   where an audio track's input cables start.
 - Its sockets `out_1..out_M` are Audio **inputs**: host output leaves the graph through them.
 - It is a pure source and a pure sink, so `in_k → … → out_j` is never a cycle.
-- At most 32 channels each way (`MAX_INTERFACE_CHANNELS`).
+- At most 64 channels each way (`MAX_INTERFACE_CHANNELS`).
 - Its descriptor is built once per channel combination and cached. This happens off the render path.
   See [crates/engine/src/interface.rs](../crates/engine/src/interface.rs); the UI and the model name
   the same sockets.

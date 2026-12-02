@@ -9,11 +9,151 @@ may break APIs and the patch and project formats.
 ## [Unreleased]
 
 ### Added
+- **Pitch Shifter with formants.** Two new qualities, Voice and Studio, keep the spectral envelope of a voice where it
+  was while the pitch moves (Keep formants, on by default) and can move it on its own (Formant shift, an octave either
+  way). Voice uses pitch-synchronous grains for a single voice or instrument, with a Voice range that sets its latency;
+  Studio is a phase vocoder for any material, a chord or a mix included, with a latency of one frame. Both report
+  their latency to the song. Fast, Balanced and Smooth are unchanged.
+- **Pitch Correction.** A new real-time pitch corrector for a voice or a monophonic instrument: it follows the pitch
+  of the input and moves it to the nearest note of a scale (its own, the song key, the song chord or a named song
+  scale), or to the notes you play on its note input, while keeping the formants. Retune speed, humanize (keeps the
+  vibrato), amount, a formant control, three pitch ranges (which set its latency, reported to the song) and a mix.
+- **Wavetable morph between two tables.** Each oscillator of the Wavetable Synth has a second table and a Morph from
+  0 to 1, which the mod envelope and the LFO can sweep; the frame Position still moves through both. At 0 (the
+  default) the synth sounds as it did.
+- **Wavetable tables of 32 and 64 frames.** A table you drop or draw can have 16, 32 or 64 frames (the new Table frames
+  choice), so a long sample keeps its detail. The table editor takes as many key frames as the table has frames and its
+  list scrolls. Tables of 16 frames are as before.
+- **Wavetable editor brushes.** A Brush button in the table editor steps through the pencil, a smoothing brush, a
+  harmonic brush that draws a rounded curve and a noise brush that roughens the frame near the stroke.
+- **Six-Op FM.** A new instrument: six operators with twelve routings, a feedback path, a ratio or a fixed frequency
+  per operator, velocity sensitivity, key level scaling and key rate scaling, and a four-stage envelope per operator
+  (four levels and four times, so a note can swell, dip and rise again). Up to 16 voices with stealing, mono and legato
+  with glide, a pitch envelope, an LFO and the mod wheel on the modulation index. It starts from an init patch; the
+  FM Synth is unchanged.
+- **Echo loop jacks.** The echo has a send and a return for its feedback loop: patch a filter, a pitch shifter or a
+  reverb between `loop_send` and `loop_return` and it works inside the repeats. The repeats stay at exact multiples of
+  the echo time. An echo with nothing cabled to the jacks sounds as it did.
+- **Ensemble.** A new multi-voice chorus: one to eight voices read one modulated delay line, each with its own phase
+  and a slightly different rate, spread across the stereo field. Two curve controls bend the shape of the modulation
+  from a sine to a triangle and from even to skewed, and a CV input adds to the depth.
+- **Crusher.** A new four-stage effect: a squashing compressor, one of five distortions (overdrive, fold, crush,
+  rectify, fuzz), a resonant multimode filter, and an envelope follower and an LFO that move the filter's cutoff.
+  It has CV inputs for the cutoff and the drive and CV outputs for the envelope and the LFO.
+- **Gated Filter.** A new effect that splits the sound into a low, a mid and a high band and gates each one with its
+  own envelope follower, driven by the band itself or by a sidechain, with a range, attack, release and mix per band.
+  Each band's envelope is also a CV output.
+- **Bass Amp.** A new effect for bass: a pre-gain, a compressor stage, a Clean, Tube or Fuzz character with a drive, a
+  bass, sweepable mid and treble tone control, a cabinet you can switch out, and a blend between the clean direct
+  signal and the amp. It has no latency and no oversampling, and it can be bypassed like the other effects.
+- **Recording Meter window.** View > Recording Meter opens a small window of its own with a large input meter for
+  every armed audio track: a left and a right bar, the held peak in dB and a clip lamp that stays lit until you click
+  the row. It reads the input after the input gain, the same as the meter in the track header, and a click clears both.
+  Its place and size are remembered, and `view.toggle_recording_meter` and the `--detach recording-meter` option
+  open it.
+- **Record Stretch.** Right-click an audio track header and choose Record Stretch (Off, Beats, Tonal or Repitch), or run
+  `sequencer.record_stretch`: the new recordings on the track then arrive with warp on at the tempo they were recorded
+  at, with that engine, so they follow later tempo changes. Off, the default, records clips as before. The choice is
+  the track's new `rec_stretch` setting (an undo step like the track's other settings); a project without it records as
+  before and the project format is unchanged.
+- **TUNE button in the audio track header.** The header of an audio track has a TUNE button that shows or hides the
+  track's tuner, the same switch as the TUNER button on the track's rack panel; it lights while the tuner shows. The
+  level meter of the header is a little shorter to make room.
+- **Double-click a track header to find its device.** A double-click on a track header, away from the name and the
+  buttons, selects the track's device and scrolls the rack to it.
+- **Background jobs lamp.** A small lamp in the corner of the tempo readout lights while something runs in the
+  background (loading, saving, backup, export, renders, plugin calculations, indexing, scans and analyses); its tooltip
+  lists what runs. There is no list of jobs to open yet, so a click does nothing.
+- **CV sequencer: all 32 patterns on the panel.** The CV sequencer panel has four bank buttons, A to D, at the right of
+  the name line: each shows eight of the 32 patterns on the slot buttons, a click on a bank selects the same slot in
+  it (or its last pattern when it is not full), and ADD and DUP go on up to 32. The slot row of the sequencer editor
+  follows the same bank. A step sequencer keeps its eight.
+- **64-channel audio interface.** The Audio I/O panel and the Input Channels and Output Channels menus go up to 64
+  channels each way (32 before). Past 32 the panel puts a direction on two lines of cells, the mixer lists 32 output
+  pairs and the engine, the patch files and the audio device adapter take 64. Existing projects are unchanged; a
+  project that uses more than 32 channels says it needs a reader of version 49 (see Project format 49 below).
+- **Bounce Channels to Tracks.** Select channels or buses in the mixer and use Mixer > Bounce Channels: each one is
+  rendered over the whole song onto a new audio track right after its own track. Three choices pick the signal: the
+  strip as it sounds, everything the strip does except its fader and pan, or the channel's source before the strip.
+  The audio is the same, to the bit, as the strip's stem, with the plugin sandbox on or off; all the tracks are one
+  undo step.
+- **Bounce a clip to a sampler or to a file.** Track > Bounce > Bounce Clip to Sampler renders the selected clips of a
+  track into a sample of the selected sampler (or of a new one), and Bounce Clip to WAV File... writes the render to a
+  WAV file on disk.
+- **The tempo in exported WAV and AIFF files.** Exported songs, loops, selections and stems carry the tempo, the number
+  of beats, the meter and the key as loop information (an `acid` chunk in WAV, a `basc` chunk and a note in AIFF), so
+  other programs offer the file at its tempo, and importing it again finds the tempo.
+- **M4A import.** M4A files (AAC and Apple Lossless) can be imported, dropped and browsed like other audio files.
+- **All Locations in the browser.** The top of the browser's tree has a new place, All Locations, that lists the files
+  of your library folder and of every bookmarked folder at once, so one search (words, `#tag`, `kind:midi`, `fav`)
+  finds a file wherever it is. The files are remembered in an index (`browser-index.json` next to the library file)
+  that a background thread keeps up to date: it looks at each folder again when you open the place or press Refresh,
+  reads only the files that are new or whose size or time changed, and never holds up the window. A folder or drive
+  that cannot be reached is not forgotten: its files stay listed (a message says so) and the walk resumes when it
+  is back. The index holds up to 250,000 files; deleting the file only makes the next walk start from nothing.
+- **Waveform pictures are remembered.** The waveform the info pane draws for a file selected in the browser is kept
+  in the index (for the files it holds, up to 600 of the most recent), so selecting the file again in a later session
+  shows it at once instead of decoding the file again.
+- **Hide devices from the palette.** In the Devices section, right-click a device and choose Hide Device: it leaves the
+  Devices list, the Favourites and tag places and the rack's device browser, in every project, until you choose Show
+  Device. Show Hidden Devices lists them again so one can be shown. The choice is kept in
+  `device-palette.json` in the application data folder. A project that already uses a hidden device keeps it. (Favourites,
+  tags and categories of devices were already there; a plugin is hidden with Disable in the Plugin Manager.)
+- **MIDI file previews.** Space on a `.mid` row in the browser plays its notes once (all tracks together, at the
+  file's own first tempo) through the selected note track's instrument or the built-in voice, as a note clip row does.
+  A file without notes says so.
+- **Drop placement setting.** Settings > Workflow > Drop placement chooses where audio files dropped into the
+  arrangement start: at the drop position (as before), at the playhead, or at the start of the song. Warp on import,
+  which was already there, still decides whether they follow the song tempo.
+- **Start a pattern part-way.** A pattern clip (a clip of the Pattern lane of a step sequencer, a CV sequencer or a
+  drum generator) has a PATTERN OFFSET in the arrangement inspector (View > Inspector, 0 to 63 steps): while the clip
+  plays, the device starts its pattern that many steps in, so a clip that begins on a bar line with an offset of 4 plays
+  the fifth step first. The offset is saved with the clip, moves, copies and splits with it, and is one undo step; the
+  three devices have the matching Step offset parameter, which can also be automated on a lane of its own. At 0 a song
+  plays and bounces as it always did.
+- **Record knob moves into a note clip.** Transport > Record Parameters into Clips makes a take on an armed note
+  track write the parameters you move (a knob, a plugin window, a mapped controller) as parameter lanes of the note
+  clip it records, not as lanes of the track: the clip then plays them again, and they move, duplicate, split and loop
+  with it. Transport > Clip Parameter Recording Mode picks Overwrite, Touch or Latch like the automation lanes: Touch
+  writes while the control is held and keeps the value between two touches, Overwrite and Latch write from the first
+  move of a parameter to the end of the pass. A take of knob moves with no notes makes a clip with no notes. A
+  parameter that has an automation lane of its own on a track is left to that lane. Loop passes stack as takes, each
+  with its own lanes, and Layer recording replaces only the stretch each lane wrote. One undo step per take. No project
+  format change.
+- **Parameter lanes in the piano roll.** The PARAM chip of the lane area under the velocity lane shows the open clip's
+  parameter lanes on the roll's time axis, scaled by the parameter's own range and taper. Click to add a point, drag to
+  draw freehand, drag a point to move it, right-click or the eraser to delete it, Ctrl-click to switch ramp and step,
+  and THIN to clean the lane up. The arrows of the lane chip step through the clip's lanes, and + LANE adds a lane for
+  the control you touched last.
+- **Several lanes in the piano roll.** When a track has two or more note lanes with clips, the piano roll shows a
+  numbered, coloured chip for each lane: the other lanes' notes are layered behind the open clip in their lane's colour,
+  a chip hides or shows a lane, and a click on another lane's note (Select tool) opens its clip for editing.
+- **Mute tool for notes.** The piano roll has the Mute tool: click a note to mute or unmute it (a selection flips as
+  one). Muted notes are drawn hollow and are not played.
+- **Draw many notes.** With the pencil, Shift and a drag paint a run of notes on the pressed row, one per grid step;
+  dragging up or down sets their velocity.
+- **Note tools on whole tracks.** Track header menu > Note Tools on Track: quantize, transpose, legato and velocity on
+  every note clip of the selected tracks, as one undo step.
+- **Song overview and zoom buttons.** View > Song Overview shows the whole song in miniature under the arrangement's
+  ruler (a block per clip, the loop, the end, the markers and the playhead) with a frame around what the timeline
+  shows: drag the frame to scroll, drag its edges to zoom, click to jump there. The tracks have a vertical scrollbar
+  with minus and plus buttons that zoom them, and so does the piano roll for its keys. On a touchpad that sends pinch
+  gestures, pinching zooms the time axis.
+- **Neighbouring clips in the piano roll.** The notes of the other clips of the same track show faint behind the open
+  clip (the NEIGHBOURS button, or Neighbouring Clips in the notes menu, turns them off). Next Clip (Page Down) and
+  Previous Clip (Page Up) move the piano roll to the next or the previous clip of the lane.
 - **ARA with CLAP plugins.** A CLAP plugin that offers ARA (through the library's ARA factory) works the same way as
   a VST3 one: it appears under Audio > Edit with ARA Plugin, reads `CLAP ARA` in the browser and the Plugin Manager,
   and runs in the sandbox. The plugin list is scanned once more after the update to find them.
 
 ### Changed
+- **The meter switches are kept.** View > Show Device CPU, View > Big Meter and the Big Meter's choices (VU, PPM or
+  PEAK, the hold marker and the VU reference) are saved with the interface state and come back at the next start; they
+  were lost each time before. The project format is unchanged.
+- **Project format 49 (pattern offset, wide interface).** A project that uses a pattern offset, or that has more than
+  32 audio input or output channels (the interface goes up to 64 now), says it needs a reader of version 49; an older
+  version refuses it and tells which version it needs, instead of failing on a channel it does not have. Every other
+  project differs from its version 48 file in the version line alone and still opens in a version 48.
 - **CLAP plugins use about 10 MiB less memory each.** The buffer that carries a block's events to a CLAP plugin
   reserved about sixteen times what its worst case needs; it now reserves that (about 0.5 MiB) and still never
   allocates while playing.

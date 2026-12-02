@@ -71,8 +71,10 @@ mod header_drop;
 mod heights;
 mod help;
 mod inspector;
+mod pattern_offset;
 mod points;
 pub use inspector::{ClipField, INSPECTOR_HEIGHT};
+pub use pattern_offset::PatternOffsetShown;
 pub use points::{PointField, PointShown};
 mod lanes;
 mod loops;
@@ -81,6 +83,8 @@ mod lane_move;
 mod lane_range;
 mod markers;
 mod meters;
+mod nav;
+pub use nav::{OVERVIEW_HEIGHT, VSCROLL_WIDTH};
 mod organise;
 mod paint_cache;
 mod pattern_lane;
@@ -194,13 +198,14 @@ const NOTE_BUTTONS_CC: [TrackButton; 7] = [
 const AUTOMATION_BUTTONS: [TrackButton; 3] =
     [TrackButton::Expand, TrackButton::Mute, TrackButton::AddLane];
 /// Header controls of an audio track.
-const AUDIO_BUTTONS: [TrackButton; 6] = [
+const AUDIO_BUTTONS: [TrackButton; 7] = [
     TrackButton::Expand,
     TrackButton::Mute,
     TrackButton::Solo,
     TrackButton::Arm,
     TrackButton::Input,
     TrackButton::Monitor,
+    TrackButton::Tuner,
 ];
 /// Monitor mode `auto` of the audio track device (`off` = 0, `auto` = 1, `on` = 2).
 const MONITOR_AUTO: u8 = 1;
@@ -244,6 +249,8 @@ pub enum TrackButton {
     Input,
     /// Cycle the monitor mode off / auto / on (audio tracks).
     Monitor,
+    /// Show or hide the track's tuner (audio tracks, two-line headers).
+    Tuner,
     /// The arrow that marks the track receiving the master keyboard; in Separated mode a click
     /// sends the keyboard to this track (note tracks).
     Keys,
@@ -429,6 +436,12 @@ enum Hit {
     AddTrack(DeviceKey),
     AddAudio,
     HScroll,
+    /// The overview strip under the ruler.
+    Overview,
+    /// The vertical scrollbar along the right edge of the lanes.
+    VScroll,
+    /// A vertical zoom button under it: `true` is the plus.
+    VZoom(bool),
     Menu(usize),
     Clip {
         track: usize,
@@ -841,6 +854,14 @@ enum Drag {
     HScroll {
         grab: f64,
     },
+    /// Dragging the vertical scrollbar thumb.
+    VScroll(nav::VGrab),
+    /// Dragging the visible-range rectangle of the overview strip (or one of its edges);
+    /// `total` is the span the strip showed when the drag began.
+    Overview {
+        grab: crate::overview::OverviewGrab,
+        total: f64,
+    },
     /// A fade, gain or left-trim gesture on an audio clip.
     Audio {
         start: Point,
@@ -1018,6 +1039,8 @@ pub struct ArrangementView {
     /// The marker strip, the marker list and their state.
     mk: markers::MarkerUi,
     insp: inspector::InspectorUi,
+    /// The song overview strip and the vertical scrollbar.
+    nav: nav::NavUi,
     pts: points::PointInspectorUi,
     /// Vertical zoom and the track height drag.
     th: heights::HeightUi,
@@ -1034,6 +1057,8 @@ pub struct ArrangementView {
     outer: Rect,
     input_channels: u16,
     audio_headers: Vec<AudioHeader>,
+    /// The audio tracks whose tuner shows (the app tells: [`Self::set_tuner_tracks`]).
+    tuner_tracks: BTreeSet<DeviceKey>,
     /// The console strips an audio track can record, with their menu labels.
     rec_sources: Vec<(RecSource, String)>,
     drop_hover: Option<DropHover>,
@@ -1152,6 +1177,7 @@ impl ArrangementView {
             ctx_meter: None,
             mk: markers::MarkerUi::default(),
             insp: inspector::InspectorUi::default(),
+            nav: nav::NavUi::default(),
             pts: points::PointInspectorUi::default(),
             th: heights::HeightUi::default(),
             og: organise::OrgUi::default(),
@@ -1161,6 +1187,7 @@ impl ArrangementView {
             outer: Rect::new(0.0, 0.0, 800.0, 300.0),
             input_channels: 0,
             audio_headers: Vec::new(),
+            tuner_tracks: BTreeSet::new(),
             rec_sources: Vec::new(),
             drop_hover: None,
             clip_hover: None,
@@ -2431,7 +2458,7 @@ impl ArrangementView {
 
     /// The bottom of the marker strip (the ruler's bottom when it is hidden).
     fn markers_bottom(&self) -> f64 {
-        self.ruler_bottom()
+        self.overview_bottom()
             + if self.mk.strip {
                 MARKER_STRIP_HEIGHT
             } else {
@@ -2632,6 +2659,7 @@ impl ArrangementView {
                 TrackButton::AddLane
                 | TrackButton::Input
                 | TrackButton::Monitor
+                | TrackButton::Tuner
                 | TrackButton::Keys
                 | TrackButton::Controllers => Rect::ZERO,
             };
@@ -2644,6 +2672,7 @@ impl ArrangementView {
             TrackButton::AddLane => Rect::new(x + 108.0, y + 33.0, x + 162.0, y + 49.0),
             TrackButton::Input => Rect::new(x + 104.0, y + 33.0, x + 164.0, y + 49.0),
             TrackButton::Monitor => Rect::new(x + 168.0, y + 33.0, x + 200.0, y + 49.0),
+            TrackButton::Tuner => Rect::new(x + 168.0, y + 8.0, x + 200.0, y + 24.0),
             TrackButton::Keys => Rect::new(x + 172.0, y + 8.0, x + 187.0, y + 24.0),
             TrackButton::Controllers => Rect::new(x + 144.0, y + 8.0, x + 168.0, y + 24.0),
         }
@@ -2672,7 +2701,10 @@ impl ArrangementView {
                 })
             }
             TrackButton::Input => Rect::new(r.x0 + indent, r.y0, r.x1, r.y1),
-            TrackButton::Monitor | TrackButton::Keys | TrackButton::Controllers => r,
+            TrackButton::Monitor
+            | TrackButton::Tuner
+            | TrackButton::Keys
+            | TrackButton::Controllers => r,
         }
     }
 
@@ -2728,6 +2760,7 @@ impl ArrangementView {
             || (self.mk.list && self.marker_list_rect().contains(pos))
             || !self.bounds.contains(pos)
             || self.hscroll_rect().contains(pos)
+            || self.vscroll_zone().contains(pos)
             || pos.x < self.timeline_rect().x0
         {
             return None;
@@ -2806,6 +2839,9 @@ impl ArrangementView {
         if self.hscroll_rect().contains(pos) {
             return Hit::HScroll;
         }
+        if let Some(h) = self.nav_hit(pos) {
+            return h;
+        }
         if pos.y < self.ruler_bottom() {
             if pos.x < tl.x0 {
                 if let Some(t) = Tool::ALL
@@ -2835,6 +2871,10 @@ impl ArrangementView {
                 return Hit::RulerLabel;
             }
             return Hit::RulerBand;
+        }
+        if pos.y < self.overview_bottom() {
+            // The overview strip's header cell (the strip itself answered above).
+            return Hit::Empty;
         }
         if pos.y < self.markers_bottom() {
             // The marker strip (only when it is shown).
@@ -3266,6 +3306,12 @@ impl ArrangementView {
             self.drag = Drag::Pan { last: pos };
             return;
         }
+        if self.menu.is_none() {
+            let nav = self.hit(pos);
+            if self.nav_down(pos, button, &nav) {
+                return;
+            }
+        }
         if button == PointerButton::Primary && self.menu.is_none() && self.hit(pos) == Hit::HScroll
         {
             let thumb = self.hscroll_thumb();
@@ -3581,7 +3627,15 @@ impl ArrangementView {
                 id,
                 part,
             } => self.clip_down(track, lane, id, part, pos, button, modifiers, clicks, out),
-            Hit::Header(track) => self.header_down(track, button, modifiers, pos, out),
+            Hit::Header(track) => {
+                self.header_down(track, button, modifiers, pos, out);
+                // A double-click on the header itself (not on its name or a button) shows the
+                // track's device in the rack.
+                if primary && clicks >= 2 && !modifiers.shift && !modifiers.command() {
+                    let device = self.song.tracks[track].device.clone();
+                    out.push(UiAction::RevealInRack(device));
+                }
+            }
             Hit::Lane { track, lane } if button == PointerButton::Secondary => {
                 self.pick_note_lane(track, lane);
                 out.push(UiAction::ContextMenu {
@@ -3775,6 +3829,20 @@ impl ArrangementView {
     }
 
     /// The cached header state of an audio track.
+    /// Tells which audio tracks have their tuner showing (the lamp of the header's TUNE button).
+    pub fn set_tuner_tracks<'a>(&mut self, shown: impl IntoIterator<Item = &'a DeviceKey>) {
+        let shown: BTreeSet<DeviceKey> = shown.into_iter().cloned().collect();
+        if shown != self.tuner_tracks {
+            self.tuner_tracks = shown;
+            self.repaint = true;
+        }
+    }
+
+    /// Whether the TUNE lamp of `device`'s header is lit.
+    pub fn tuner_lamp(&self, device: &DeviceKey) -> bool {
+        self.tuner_tracks.contains(device)
+    }
+
     fn audio_header(&self, device: &DeviceKey) -> Option<&AudioHeader> {
         self.audio_headers.iter().find(|h| &h.device == device)
     }
@@ -3978,6 +4046,18 @@ impl ArrangementView {
                     let next = (self.keys_track.as_ref() != Some(&device)).then_some(device);
                     out.push(UiAction::SetMasterKeyboard(next));
                 }
+            }
+            TrackButton::Tuner => {
+                let device = t.device.clone();
+                let on = !self.tuner_tracks.contains(&device);
+                // The lamp follows at once; the app confirms it with the next [`Self::set_tuner_tracks`].
+                if on {
+                    self.tuner_tracks.insert(device.clone());
+                } else {
+                    self.tuner_tracks.remove(&device);
+                }
+                self.repaint = true;
+                out.push(UiAction::SetTuner { device, on });
             }
             TrackButton::Monitor => {
                 let device = t.device.clone();
@@ -4774,6 +4854,10 @@ impl ArrangementView {
             self.repaint = true;
             return;
         }
+        if self.nav_move(pos) {
+            self.repaint = true;
+            return;
+        }
         if matches!(self.drag, Drag::TempoPoint { .. } | Drag::Meter { .. }) {
             self.tempo_drag_move(pos, modifiers, out);
             return;
@@ -4888,6 +4972,8 @@ impl ArrangementView {
             | Drag::Zoom { .. }
             | Drag::Pan { .. }
             | Drag::HScroll { .. }
+            | Drag::VScroll(_)
+            | Drag::Overview { .. }
             | Drag::Snap { .. }
             | Drag::TempoPoint { .. }
             | Drag::Height
@@ -5341,6 +5427,11 @@ impl ArrangementView {
             Drag::Razor { .. } => CursorHint::Razor,
             Drag::Audition => CursorHint::Speaker,
             Drag::Pan { .. } => CursorHint::Grabbing,
+            Drag::Overview {
+                grab: crate::overview::OverviewGrab::Move { .. },
+                ..
+            } => CursorHint::Grabbing,
+            Drag::Overview { .. } => CursorHint::ResizeHorizontal,
             // Clips, tracks and note lanes carried to another place: the closed hand, or the
             // copy cursor while the drop leaves the originals where they are.
             Drag::TrackMove | Drag::LaneMove => CursorHint::Dragging,
@@ -5399,7 +5490,12 @@ impl ArrangementView {
         let drag = std::mem::replace(&mut self.drag, Drag::None);
         self.repaint = true;
         match drag {
-            Drag::None | Drag::Pan { .. } | Drag::HScroll { .. } | Drag::Playhead { .. } => {}
+            Drag::None
+            | Drag::Pan { .. }
+            | Drag::HScroll { .. }
+            | Drag::VScroll(_)
+            | Drag::Overview { .. }
+            | Drag::Playhead { .. } => {}
             Drag::Snap { steps } => {
                 if !steps.moved() {
                     self.snap = self.snap.cycle(true);
@@ -6602,6 +6698,7 @@ impl ArrangementView {
         self.paint_harmony_lanes(canvas);
         self.paint_video_row(canvas);
         self.paint_ruler(canvas);
+        self.paint_overview(canvas, doc);
         let list = cache.headers(stamp, self.repaint || self.headers_dirty, |l| {
             self.paint_track_list(l, doc);
         });
@@ -6609,6 +6706,7 @@ impl ArrangementView {
         self.pc = cache;
         self.paint_corner(canvas);
         self.paint_hscroll(canvas);
+        self.paint_vscroll(canvas);
         let sep = self.st.separator;
         sp::line(canvas, tl.x0 - 0.5, b.y0, tl.x0 - 0.5, b.y1, sep);
         sp::line(canvas, b.x0, tl.y0 - 0.5, b.x1, tl.y0 - 0.5, sep);
@@ -8142,6 +8240,27 @@ impl ArrangementView {
                 t.highlight,
                 Align::Center,
             );
+            let tr_on = self.tuner_tracks.contains(&tr.device);
+            if button_shown(hr, TrackButton::Tuner) {
+                let ur = self.button_rect(hr, TrackButton::Tuner);
+                sp::button(
+                    c,
+                    st,
+                    ur,
+                    "",
+                    tr_on.then_some(t.highlight),
+                    hovered(TrackButton::Tuner),
+                );
+                sp::label(
+                    c,
+                    "TUNE",
+                    ur.center().x,
+                    ur.center().y + 3.0,
+                    7.5,
+                    if tr_on { t.text } else { t.text_muted },
+                    Align::Center,
+                );
+            }
             let mode = header.map_or(MONITOR_AUTO, |h| h.monitor);
             let (text, lit) = match mode {
                 0 => ("OFF", None),
@@ -8327,6 +8446,7 @@ fn new_clip_cmd(
             midi: Default::default(),
             groove: None,
             follow_song_key: true,
+            pattern_offset: 0,
             controllers: Vec::new(),
             name: None,
             color: None,
@@ -8673,6 +8793,7 @@ mod loop_pass_tests {
             midi: Default::default(),
             groove: None,
             follow_song_key: true,
+            pattern_offset: 0,
             controllers: Vec::new(),
             name: None,
             color: None,

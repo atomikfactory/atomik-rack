@@ -128,6 +128,26 @@ const CASES: &[Case] = &[
         min_skipped: [10_000, 10_000],
     },
     Case {
+        name: "fm6-synth",
+        type_id: "atomik.fm6-synth",
+        outs: ["out_l", "out_r"],
+        params: &[
+            ("lfo.wave", 4.0),
+            ("lfo.rate", 7.3),
+            ("lfo.to_pitch", 2.0),
+            ("lfo.to_amp", 0.6),
+            ("lfo.to_index", 0.4),
+            ("pitch.env_amount", 5.0),
+            ("op2.rate_scale", 0.5),
+        ],
+        keys: &[48, 55, 64],
+        change: ("master.level", -3.0),
+        samples: false,
+        // The release (the default patch rests a fraction of a second after the keys) is spent
+        // a second after each chord.
+        min_skipped: [10_000, 10_000],
+    },
+    Case {
         name: "wavetable-synth",
         type_id: "atomik.wavetable-synth",
         outs: ["out_l", "out_r"],
@@ -450,6 +470,11 @@ fn the_granular_synth_renders_the_same_bytes_skipped_or_not() {
 #[test]
 fn the_fm_synth_renders_the_same_bytes_skipped_or_not() {
     scenarios(case("fm-synth"));
+}
+
+#[test]
+fn the_six_operator_fm_synth_renders_the_same_bytes_skipped_or_not() {
+    scenarios(case("fm6-synth"));
 }
 
 #[test]

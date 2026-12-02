@@ -52,11 +52,11 @@ use atomik_engine::{
 use atomik_model::console::{SOLO_SILENCE_PARAM, VCA_DB_PARAM, VCA_MUTE_PARAM, VCA_SOLO_PARAM};
 use atomik_model::song::{
     effective_tracks, flatten_audio, flatten_automation, flatten_controllers, flatten_expression,
-    flatten_param_lanes, flatten_track_notes,
+    flatten_param_lanes, flatten_pattern_offsets, flatten_track_notes,
 };
 use atomik_model::{
     AutomationPoint, ControllerKind, Curve, DeviceKey, ExpandedRack, FadeCurve, LaneKind,
-    PROJECT_FORMAT, RackDoc, expand_bank_lane, expand_macro_lane,
+    PATTERN_PARAM, PROJECT_FORMAT, RackDoc, expand_bank_lane, expand_macro_lane,
 };
 use atomik_plugin_host::InstantiateRequest;
 use std::collections::BTreeMap;
@@ -181,6 +181,56 @@ fn push_macro_lane(
             controllers: Vec::new(),
             expression: Vec::new(),
         }),
+    }
+}
+
+/// The param a pattern clip's offset drives on the three step players.
+const STEP_OFFSET_PARAM: &str = "step.offset";
+
+/// How many ticks ahead of a pattern clip its offset is applied: the engine applies a lane once
+/// per batch, at the batch's first tick, so the offset of a clip that starts inside a batch has
+/// to be on the lane by the batch before it (see `flatten_pattern_offsets`). One batch at the
+/// fastest tempo of the song, rounded up, and under the shortest step (a 32nd triplet).
+fn pattern_offset_lead(doc: &RackDoc) -> i64 {
+    let fastest = doc
+        .song
+        .tempo
+        .iter()
+        .map(|e| e.bpm)
+        .fold(doc.tempo_bpm, f64::max);
+    let ticks = BATCH as f64 * PPQ as f64 * fastest / (60.0 * f64::from(doc.sample_rate.max(1)));
+    (ticks.ceil() as i64 + 1).clamp(1, PPQ / 12 - 1)
+}
+
+/// Adds the `step.offset` lane a pattern lane's clips ask for (see
+/// [`atomik_model::song::flatten_pattern_offsets`]), unless the device lacks the param or the
+/// track's own lane or a macro already drives it: the track's lane wins.
+fn pattern_offset_lane(
+    doc: &RackDoc,
+    desc: &DeviceDescriptor,
+    track: &atomik_model::song::Track,
+    (lane, lead): (usize, i64),
+    automation: &mut Vec<SongAutomation>,
+) {
+    let Some(param) = desc.param_by_key(STEP_OFFSET_PARAM).map(|p| p.id) else {
+        return;
+    };
+    let own = track
+        .lanes
+        .iter()
+        .any(|l| matches!(&l.kind, LaneKind::Automation(k) if k == STEP_OFFSET_PARAM));
+    if own
+        || automation.iter().any(|a| a.param == param)
+        || doc.bank_driver(&track.device, STEP_OFFSET_PARAM).is_some()
+    {
+        return;
+    }
+    let points: Vec<SongPoint> = flatten_pattern_offsets(track, lane, lead)
+        .into_iter()
+        .map(|(tick, value, curve)| song_point(tick, value, curve))
+        .collect();
+    if !points.is_empty() {
+        automation.push(SongAutomation { param, points });
     }
 }
 
@@ -407,6 +457,7 @@ fn song_input_inner(
     let mut macro_tracks: Vec<SongTrack> = Vec::new();
     // The lanes a macro bank's lanes expand to: `(target, param, points)`.
     let mut bank_lanes: Vec<(DeviceKey, String, Vec<AutomationPoint>)> = Vec::new();
+    let lead = pattern_offset_lead(doc);
     let mut tracks: Vec<SongTrack> = Vec::new();
     for track in effective_tracks(song) {
         // A frozen track plays its render through its player (below), not its own devices.
@@ -523,6 +574,9 @@ fn song_input_inner(
                 .map(|(tick, value, curve)| song_point(tick, value, curve))
                 .collect();
             automation.push(SongAutomation { param, points });
+            if key == PATTERN_PARAM {
+                pattern_offset_lane(doc, desc, track, (i, lead), &mut automation);
+            }
         }
         let controllers = flatten_controllers(track)
             .into_iter()
@@ -915,7 +969,7 @@ pub fn sampler_maps(
                 .or_insert_with(|| song_asset_buffer(found))
                 .clone()
         });
-        let built = finish_map(&device.type_id, built);
+        let built = finish_map(&device.type_id, &device.params, built);
         warnings.extend(built.rejected.into_iter().map(|message| Warning {
             path: format!("devices.{}.zones", device.key),
             message,
@@ -1580,6 +1634,7 @@ mod tests {
                 midi: Default::default(),
                 groove: None,
                 follow_song_key: true,
+                pattern_offset: 0,
                 controllers: Vec::new(),
                 name: None,
                 color: None,
@@ -1606,6 +1661,7 @@ mod tests {
                 midi: Default::default(),
                 groove: None,
                 follow_song_key: true,
+                pattern_offset: 0,
                 controllers: Vec::new(),
                 name: None,
                 color: None,

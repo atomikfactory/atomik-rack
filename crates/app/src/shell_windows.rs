@@ -26,6 +26,8 @@ const CONSOLE_SIZE: Size = Size::new(1280.0, 520.0);
 const BROWSER_SIZE: Size = Size::new(420.0, 720.0);
 /// The size the Spectrum EQ window opens with when no geometry was saved.
 const SPECTRUM_EQ_SIZE: (f64, f64) = atomik_ui::spectrum_eq::DEFAULT_SIZE;
+/// The size the Recording Meter window opens with when no geometry was saved.
+const RECORDING_METER_SIZE: (f64, f64) = atomik_ui::recording_meter::DEFAULT_SIZE;
 /// The size the Video window opens with when no geometry was saved.
 const VIDEO_SIZE: (f64, f64) = atomik_ui::video_view::DEFAULT_SIZE;
 /// The size the Fretboard window opens with when no geometry was saved.
@@ -76,6 +78,7 @@ fn pane_of(kind: WindowKind) -> Pane {
         WindowKind::Browser => Pane::FileBrowser,
         WindowKind::PianoKeys => Pane::PianoKeys,
         WindowKind::Video => Pane::Video,
+        WindowKind::RecordingMeter => Pane::RecordingMeter,
         WindowKind::Fretboard => Pane::Fretboard,
         WindowKind::Main | WindowKind::Rack => Pane::Rack,
     }
@@ -206,6 +209,7 @@ impl<B: AudioBackend> Shell<B> {
             Pane::SpectrumEq => WindowKind::SpectrumEq,
             Pane::PianoKeys => WindowKind::PianoKeys,
             Pane::Video => WindowKind::Video,
+            Pane::RecordingMeter => WindowKind::RecordingMeter,
             Pane::Fretboard => WindowKind::Fretboard,
             Pane::FileBrowser if self.browser_detached() => WindowKind::Browser,
             _ => WindowKind::Main,
@@ -270,6 +274,7 @@ impl<B: AudioBackend> Shell<B> {
             WindowKind::Browser,
             WindowKind::PianoKeys,
             WindowKind::Video,
+            WindowKind::RecordingMeter,
             WindowKind::Fretboard,
         ] {
             if self.detached(kind) {
@@ -325,6 +330,7 @@ impl<B: AudioBackend> Shell<B> {
             WindowKind::Browser => BROWSER_SIZE,
             WindowKind::PianoKeys => PIANO_KEYS_SIZE,
             WindowKind::Video => Size::new(VIDEO_SIZE.0, VIDEO_SIZE.1),
+            WindowKind::RecordingMeter => Size::new(RECORDING_METER_SIZE.0, RECORDING_METER_SIZE.1),
             WindowKind::Fretboard => Size::new(FRETBOARD_SIZE.0, FRETBOARD_SIZE.1),
             WindowKind::Main | WindowKind::Rack => RACK_SIZE,
         });
@@ -348,6 +354,7 @@ impl<B: AudioBackend> Shell<B> {
             WindowKind::Browser => self.core.file_browser_mut().set_scale(scale),
             WindowKind::PianoKeys => self.core.piano_keys_mut().set_scale(scale),
             WindowKind::Video => self.core.video_window_mut().set_scale(scale),
+            WindowKind::RecordingMeter => self.core.recording_meter_mut().set_scale(scale),
             WindowKind::Fretboard => self.core.fretboard_mut().set_scale(scale),
             WindowKind::Main => {
                 self.core.arrangement_mut().set_scale(scale);
@@ -560,6 +567,23 @@ impl<B: AudioBackend> Shell<B> {
             self.repaint = true;
             return;
         }
+        if kind == WindowKind::RecordingMeter {
+            // A floating window with no place in the main layout: it opens and closes on its own.
+            if detached {
+                self.open_window(kind);
+            } else {
+                self.wins.remove(&kind);
+                if self.focus == pane {
+                    let back = self.live_pane(Pane::Arrangement);
+                    self.set_focus(back);
+                }
+            }
+            self.layout_view();
+            self.focused = self.window_of(self.focus);
+            self.write_ui_state();
+            self.repaint = true;
+            return;
+        }
         if kind == WindowKind::Video {
             // A floating window with no place in the main layout: it opens and closes on its own.
             // Open, it decodes the picture of the film; closed, nothing is held.
@@ -618,6 +642,7 @@ impl<B: AudioBackend> Shell<B> {
                 WindowKind::Main
                 | WindowKind::SpectrumEq
                 | WindowKind::Video
+                | WindowKind::RecordingMeter
                 | WindowKind::Fretboard
                 | WindowKind::PianoKeys
                 | WindowKind::Browser => {}
@@ -696,6 +721,7 @@ impl<B: AudioBackend> Shell<B> {
                 WindowKind::Browser => Pane::FileBrowser,
                 WindowKind::PianoKeys => Pane::PianoKeys,
                 WindowKind::Video => Pane::Video,
+                WindowKind::RecordingMeter => Pane::RecordingMeter,
                 WindowKind::Fretboard => Pane::Fretboard,
             }
         };

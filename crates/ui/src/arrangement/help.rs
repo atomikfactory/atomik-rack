@@ -19,6 +19,7 @@ fn track_button(b: TrackButton, rect: Rect) -> Help {
         TrackButton::AddLane => "arrangement.add_lane",
         TrackButton::Input => "arrangement.track_input",
         TrackButton::Monitor => "arrangement.track_monitor",
+        TrackButton::Tuner => "arrangement.track_tuner",
         TrackButton::Controllers => "arrangement.track_controllers",
         TrackButton::Keys => "arrangement.track_keys",
     };
@@ -31,6 +32,9 @@ fn track_button(b: TrackButton, rect: Rect) -> Help {
         TrackButton::AddLane => help("Add an automation lane for a parameter"),
         TrackButton::Input => help("Choose the audio input this track records from"),
         TrackButton::Monitor => help("Input monitoring: click to cycle off, auto, on"),
+        TrackButton::Tuner => help(
+            "Tuner: show or hide this track's tuner, which reads the track's input (the track can be muted while it shows)",
+        ),
         TrackButton::Controllers => help(
             "This track holds controller lanes of its own: click to edit them in the piano roll",
         ),
@@ -158,6 +162,29 @@ impl ArrangementView {
                 .id("arrangement.snap"),
             ),
             Hit::Tool(t) => Some(tool(t, self.tool_rect(t))),
+            Hit::Overview => Some(
+                Help::new(
+                    self.overview_rect(),
+                    "Song overview: drag the frame to scroll, drag its edges to zoom, click to jump there",
+                )
+                .with_command("view.toggle_song_overview")
+                .id("arrangement.overview"),
+            ),
+            Hit::VZoom(plus) => Some(
+                Help::new(
+                    self.vzoom_button_rect(plus),
+                    if plus {
+                        "Make the tracks taller"
+                    } else {
+                        "Make the tracks shorter"
+                    },
+                )
+                .id(if plus {
+                    "arrangement.vzoom_in"
+                } else {
+                    "arrangement.vzoom_out"
+                }),
+            ),
             Hit::CornerButton(b) => Some(corner_button(b, self.corner_button_rect(b))),
             Hit::Button(track, b) => {
                 let rr = rect_of(track, 0)?;

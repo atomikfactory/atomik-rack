@@ -67,8 +67,10 @@ fn toolbars(v: &SeqEditorView, c: &mut dyn Canvas, p: &PatternDoc) {
     };
     let x0 = v.bounds.x0 + super::PAD;
     label(c, "PATTERN", l.patterns, x0);
-    for i in 0..super::MAX_PATTERNS {
-        let r = v.slot_rect(i);
+    for slot in 0..super::MAX_PATTERNS {
+        // The row shows the bank of eight that holds the edited pattern.
+        let i = crate::seq_panel::slot_pattern(v.index, slot);
+        let r = v.slot_rect(slot);
         let exists = i < v.patterns.len();
         let edited = i == v.index;
         let lit = (exists && edited).then_some(v.accent);
@@ -79,7 +81,7 @@ fn toolbars(v: &SeqEditorView, c: &mut dyn Canvas, p: &PatternDoc) {
                 r,
                 &(i + 1).to_string(),
                 lit,
-                v.hover == Hit::Slot(i as u8),
+                v.hover == Hit::Slot(slot as u8),
             );
         } else {
             sp::lcd(c, st, r, None);
@@ -103,7 +105,7 @@ fn toolbars(v: &SeqEditorView, c: &mut dyn Canvas, p: &PatternDoc) {
     let count = v.patterns.len();
     for b in PatternButton::ALL {
         let enabled = match b {
-            PatternButton::Add | PatternButton::Duplicate => count < super::MAX_PATTERNS,
+            PatternButton::Add | PatternButton::Duplicate => count < v.pattern_cap(),
             PatternButton::Remove => count > 1,
             _ => true,
         };

@@ -25,6 +25,8 @@ pub const COEFF_UPDATE_INTERVAL: u32 = 16;
 
 /// Lowest supported centre/corner frequency in Hz.
 const MIN_FREQ: f64 = 10.0;
+/// `log2(10) / 40`: `10^(db/40) = 2^(db * LOG2_10_OVER_40)`.
+const LOG2_10_OVER_40: f64 = 0.083_048_202_372_184_06;
 /// Highest supported frequency as a fraction of the sample rate.
 const MAX_FREQ_RATIO: f64 = 0.49;
 /// Lowest Q.
@@ -82,6 +84,29 @@ impl BiquadCoeffs {
 
     /// Designs a section per the RBJ cookbook (see the module docs for the clamps).
     pub fn design(shape: BiquadShape, freq: f64, q: f64, gain_db: f64, sample_rate: f64) -> Self {
+        Self::design_impl(shape, freq, q, gain_db, sample_rate, false)
+    }
+
+    /// [`BiquadCoeffs::design`] with the sine, cosine and power taken from the deterministic
+    /// functions (the same bits on every platform; the first-order shapes still use `tan`).
+    pub fn design_det(
+        shape: BiquadShape,
+        freq: f64,
+        q: f64,
+        gain_db: f64,
+        sample_rate: f64,
+    ) -> Self {
+        Self::design_impl(shape, freq, q, gain_db, sample_rate, true)
+    }
+
+    fn design_impl(
+        shape: BiquadShape,
+        freq: f64,
+        q: f64,
+        gain_db: f64,
+        sample_rate: f64,
+        det: bool,
+    ) -> Self {
         use std::f64::consts::PI;
         let hi = MAX_FREQ_RATIO * sample_rate;
         let f = if freq.is_nan() {
@@ -96,9 +121,18 @@ impl BiquadCoeffs {
         };
         let gain_db = if gain_db.is_finite() { gain_db } else { 0.0 };
         let w0 = 2.0 * PI * f / sample_rate;
-        let (sn, cs) = w0.sin_cos();
+        let (sn, cs) = if det {
+            let cycles = f / sample_rate;
+            (crate::sin_cycles(cycles), crate::sin_cycles(cycles + 0.25))
+        } else {
+            w0.sin_cos()
+        };
         let alpha = sn / (2.0 * q);
-        let a = 10f64.powf(gain_db / 40.0);
+        let a = if det {
+            crate::exp2_det_f64(gain_db * LOG2_10_OVER_40)
+        } else {
+            10f64.powf(gain_db / 40.0)
+        };
         // (b0, b1, b2, a0, a1, a2) before normalisation.
         let (b0, b1, b2, a0, a1, a2) = match shape {
             BiquadShape::Peaking => (

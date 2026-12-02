@@ -81,7 +81,12 @@ AudioWarpPanel | Warp Settings…
 AudioWarpTempo | Warp to Song Tempo
 AutomationIntoClip | Move Automation into Note Clip
 BassRead | Will the Bass Read?…
+BounceChannels | Bounce Channels to Tracks
+BounceChannelsDry | Bounce Channels to Tracks (Dry)
+BounceChannelsPreFader | Bounce Channels to Tracks (Before Fader)
 BounceClipDry | Bounce Clips to New Track (Dry)
+BounceClipToFile | Bounce Clip to WAV File…
+BounceClipToSampler | Bounce Clip to Sampler
 BounceInPlace | Bounce in Place
 BounceInPlaceMute | Bounce in Place and Mute Originals
 BounceRange | Bounce Range in Place
@@ -215,6 +220,7 @@ InputChannels(16) | 16
 InputChannels(2) | 2
 InputChannels(32) | 32
 InputChannels(4) | 4
+InputChannels(64) | 64
 InputChannels(8) | 8
 InsertBars | Insert Bars at Locators
 KeepVideoAudio | Keep Audio with Video
@@ -309,6 +315,7 @@ OutputChannels(16) | 16
 OutputChannels(2) | 2
 OutputChannels(32) | 32
 OutputChannels(4) | 4
+OutputChannels(64) | 64
 OutputChannels(8) | 8
 Paste | Paste
 PasteSettings | Paste Channel Settings
@@ -477,6 +484,7 @@ TogglePolarity | Toggle Polarity
 TogglePreCount | Pre-count
 ToggleRack | Rack
 ToggleRackNavigator | Rack Navigator
+ToggleRecordingMeter | Recording Meter
 ToggleReference | Listen to Reference
 ToggleReturnAlignment | Align Returns
 ToggleReturnAlignment | Align Returns
@@ -485,6 +493,7 @@ ToggleSendFollow | Sends Follow Bus
 ToggleSingleColumn | Single Column
 ToggleSliceEditor | Slice Editor
 ToggleSong | Arrangement
+ToggleSongOverview | Song Overview
 ToggleSpectrumEq | Spectrum EQ
 ToggleStepEditor | Step Editor
 ToggleTabEditor | Tab Editor
@@ -500,8 +509,12 @@ TrackHeight(Large) | Track Height: Large
 TrackHeight(Medium) | Track Height: Medium
 TrackHeight(Minimise) | Track Height: Minimise / Restore
 TrackHeight(Small) | Track Height: Small
+Transport(ClipParamMode(Latch)) | Latch
+Transport(ClipParamMode(Overwrite)) | Overwrite
+Transport(ClipParamMode(Touch)) | Touch
 Transport(ReturnToZero) | Return to Zero
 Transport(ToggleAutoLanes) | Auto-create Lanes
+Transport(ToggleClipParams) | Record Parameters into Clips
 Transport(ToggleLoop) | Loop
 Transport(ToggleMetronome) | Click
 Transport(ToggleMetronome) | Metronome

@@ -49,6 +49,7 @@ fn song() -> Document {
                     midi: Default::default(),
                     groove: None,
                     follow_song_key: true,
+                    pattern_offset: 0,
                     controllers: Vec::new(),
                     name: None,
                     color: None,
@@ -148,7 +149,7 @@ fn a_group_at_zero_db_or_no_group_is_bit_identical_to_the_plain_project() {
     let text = save_project(d.doc());
     let loaded = load_project(&text, &default_registry()).unwrap();
     assert_eq!(bits(&bounce(&loaded)), bits(&plain));
-    let old = save_project(song().doc()).replace("\"version\": 48", "\"version\": 25");
+    let old = save_project(song().doc()).replace("\"version\": 49", "\"version\": 25");
     let loaded = load_project(&old, &default_registry()).unwrap();
     assert_eq!(bits(&bounce(&loaded)), bits(&plain), "a version 25 file");
 }
@@ -302,6 +303,7 @@ fn with_level_lane(d: &mut Document, points: &[(i64, f32, atomik_model::Curve)])
                 midi: Default::default(),
                 groove: None,
                 follow_song_key: true,
+                pattern_offset: 0,
                 controllers: Vec::new(),
                 name: None,
                 color: None,

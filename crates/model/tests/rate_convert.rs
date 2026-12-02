@@ -193,7 +193,7 @@ fn output_channels_change_in_one_step_and_drop_the_cables_above() {
         Err(ModelError::OutOfRange(_))
     ));
     assert!(matches!(
-        d.apply(Command::SetOutputChannels(33), &reg),
+        d.apply(Command::SetOutputChannels(65), &reg),
         Err(ModelError::OutOfRange(_))
     ));
 }

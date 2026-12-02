@@ -113,6 +113,23 @@ fn instantiated() -> TestParent {
     p
 }
 
+/// Everything the child wrote to stderr once it holds `text`, or after 30 seconds without it.
+fn wait_for_stderr(p: &TestParent, text: &str) -> String {
+    // Justification: the child writes its log line on its own clock, after it has answered.
+    #[allow(clippy::disallowed_methods)]
+    let limit = std::time::Instant::now() + Duration::from_secs(30);
+    loop {
+        let said = p.stderr();
+        // Justification: a bounded wait for the child's stderr against the wall clock.
+        #[allow(clippy::disallowed_methods)]
+        let late = std::time::Instant::now() >= limit;
+        if said.contains(text) || late {
+            return said;
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    }
+}
+
 /// The child answers a request again after a state stream it refused.
 fn assert_alive(p: &mut TestParent) {
     match p.call(|id| ToChild::LatencyFrames { id }, None).0 {
@@ -133,11 +150,9 @@ fn a_malformed_state_stream_is_answered_with_an_error_and_the_child_lives() {
         FromChild::Err { kind, .. } => assert_eq!(kind, WireErrorKind::Failed),
         other => panic!("{other:?}"),
     }
-    assert!(
-        p.stderr().contains("state stream was refused"),
-        "{}",
-        p.stderr()
-    );
+    // The child answers before it has written its log line: wait for the text.
+    let said = wait_for_stderr(&p, "state stream was refused");
+    assert!(said.contains("state stream was refused"), "{said}");
     assert_alive(&mut p);
     // A chunk with no head is ignored, and the child goes on.
     p.send_blob(&ToChild::StateChunk { id: 99, offset: 0 }, Some(&[1; 10]));

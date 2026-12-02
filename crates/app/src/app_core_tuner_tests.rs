@@ -427,3 +427,24 @@ fn the_master_tune_shifts_the_reference_the_tuner_reads_against() {
     assert_eq!(reference, shown_ref);
     assert!((reference - want).abs() < 0.01);
 }
+
+#[test]
+fn the_header_lamp_follows_the_tuner_whoever_switched_it() {
+    let mut core = AppCore::with_doc(RecordingSink::new(), empty_doc(), None);
+    let key = add_audio_track(&mut core);
+    assert!(!core.arrangement().tuner_lamp(&key));
+    // The button in the header asks for it like the one on the rack panel does.
+    show(&mut core, &key, true);
+    assert!(core.arrangement().tuner_lamp(&key));
+    show(&mut core, &key, false);
+    assert!(!core.arrangement().tuner_lamp(&key));
+    // A track that goes away takes its lamp with it.
+    show(&mut core, &key, true);
+    assert!(core.arrangement().tuner_lamp(&key));
+    core.apply_command(Command::Song(SongCommand::RemoveTrack {
+        device: key.clone(),
+    }))
+    .unwrap();
+    core.push_tuner_live();
+    assert!(!core.arrangement().tuner_lamp(&key));
+}

@@ -20,7 +20,7 @@ use std::sync::Arc;
 use std::sync::mpsc::Sender;
 
 /// File extensions the import dialog offers (decoded by `atomik-audio-file`).
-pub const AUDIO_EXTENSIONS: [&str; 6] = ["wav", "aif", "aiff", "flac", "mp3", "ogg"];
+pub const AUDIO_EXTENSIONS: [&str; 7] = ["wav", "aif", "aiff", "flac", "mp3", "ogg", "m4a"];
 
 /// True if `path` has one of the [`AUDIO_EXTENSIONS`] (any case).
 pub fn is_audio_path(path: &Path) -> bool {
@@ -170,6 +170,13 @@ pub(crate) enum Msg {
         generation: u64,
         job: u64,
         result: Box<Result<Option<crate::freeze_worker::Done>, String>>,
+    },
+    /// A bounce of mixer channels finished, each strip stored in the bundle (`Ok(None)`: it was
+    /// cancelled), or failed: see [`crate::channels_worker`].
+    Bounced {
+        generation: u64,
+        job: u64,
+        result: Box<Result<Option<crate::channels_worker::Done>, String>>,
     },
     /// An audio export finished and wrote its file (`Ok(None)`: it was cancelled, nothing was
     /// written), or failed: see [`crate::export_worker`].
@@ -1129,11 +1136,11 @@ mod tests {
     #[test]
     fn audio_extensions_are_recognised_in_any_case() {
         for name in [
-            "a.wav", "a.WAV", "a.aif", "a.aiff", "a.flac", "a.Mp3", "a.ogg",
+            "a.wav", "a.WAV", "a.aif", "a.aiff", "a.flac", "a.Mp3", "a.ogg", "a.m4a", "a.M4A",
         ] {
             assert!(is_audio_path(Path::new(name)), "{name}");
         }
-        for name in ["a.txt", "a", "a.atomik", "wav", ".wav.bak", "a.m4a"] {
+        for name in ["a.txt", "a", "a.atomik", "wav", ".wav.bak", "a.mp4"] {
             assert!(!is_audio_path(Path::new(name)), "{name}");
         }
     }

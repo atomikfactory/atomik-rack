@@ -150,7 +150,8 @@ fn descriptor_validates_and_orders_params_and_sockets() {
             "mute",
             "velocity.scale",
             "gate.scale",
-            "bypass"
+            "bypass",
+            "step.offset"
         ]
     );
     let sockets: Vec<_> = DESCRIPTOR.sockets.iter().map(|s| s.key).collect();
@@ -1112,5 +1113,110 @@ fn step_sequencer_bypass_passes_notes_through_and_stops_the_pattern() {
             K::Off(k) => assert!(down.remove(&k), "Off of silent {k}"),
             K::AllOff => down.clear(),
         }
+    }
+}
+
+// ---------------------------------------------------------------------- step.offset
+
+/// Four steps with the keys 60 to 63, a sixteenth each.
+fn four_keys() -> PatternData {
+    pat(
+        SeqResolution::Sixteenth,
+        4,
+        0,
+        &[
+            st(60, 100, 50),
+            st(61, 100, 50),
+            st(62, 100, 50),
+            st(63, 100, 50),
+        ],
+    )
+}
+
+fn on_keys(evs: &[Ev]) -> Vec<u8> {
+    evs.iter()
+        .filter_map(|e| match e.k {
+            K::On(k, _) => Some(k),
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn the_step_offset_rotates_the_pattern_and_zero_changes_nothing() {
+    let (sr, bpm, s) = (48_000u64, 120u64, 3_840u64);
+    let batches = batches_for(10 * s, sr, bpm);
+    let mut plain_rig = rig(sr as f64, bpm as f64, &[four_keys()]);
+    let reference = plain(&collect(&mut plain_rig, batches));
+    for offset in 0..8u64 {
+        let mut h = rig(sr as f64, bpm as f64, &[four_keys()]);
+        set(&mut h, "step.offset", offset as f32);
+        let evs = collect(&mut h, batches);
+        let keys = on_keys(&evs);
+        for (k, key) in keys.iter().take(9).enumerate() {
+            assert_eq!(
+                u64::from(*key),
+                60 + (k as u64 + offset) % 4,
+                "offset {offset} step {k}"
+            );
+        }
+        // Only the keys move: the frames of every event are those of the unshifted pattern.
+        let frames: Vec<u64> = evs.iter().map(|e| e.frame).collect();
+        let want: Vec<u64> = reference.iter().map(|e| e.0).collect();
+        assert_eq!(frames, want, "offset {offset}");
+        if offset % 4 == 0 {
+            assert_eq!(plain(&evs), reference, "offset {offset}");
+        }
+    }
+}
+
+#[test]
+fn the_step_offset_follows_a_change_while_playing() {
+    let (sr, bpm, s) = (48_000u64, 120u64, 3_840u64);
+    let mut h = rig(sr as f64, bpm as f64, &[four_keys()]);
+    let first = collect(&mut h, batches_for(2 * s, sr, bpm));
+    let changed_at = h.frame();
+    set(&mut h, "step.offset", 2.0);
+    let next = collect(&mut h, batches_for(6 * s, sr, bpm));
+    // Before the change the pattern plays as written, from it on the keys are two steps further.
+    for e in first.iter().filter(|e| matches!(e.k, K::On(..))) {
+        let step = (e.tick / s as f64).round() as u64;
+        assert_eq!(e.k, K::On(60 + (step % 4) as u8, 100), "step {step}");
+    }
+    let after: Vec<&Ev> = next
+        .iter()
+        .filter(|e| e.frame >= changed_at && matches!(e.k, K::On(..)))
+        .collect();
+    assert!(after.len() >= 5, "{after:?}");
+    for e in after {
+        let step = (e.tick / s as f64).round() as u64;
+        assert_eq!(e.k, K::On(60 + ((step + 2) % 4) as u8, 100), "step {step}");
+    }
+    // A value past the range is clamped and a fraction rounds: neither panics.
+    set(&mut h, "step.offset", 99.0);
+    set(&mut h, "step.offset", 1.4);
+    let _ = collect(&mut h, 20);
+}
+
+#[test]
+fn a_pattern_switch_at_the_end_counts_the_pass_with_the_offset() {
+    let (sr, bpm, s) = (48_000u64, 120u64, 3_840u64);
+    let a = full(SeqResolution::Sixteenth, 4, 0, 60, 50);
+    let b = full(SeqResolution::Sixteenth, 4, 0, 72, 50);
+    for offset in [0u64, 1, 3] {
+        let mut h = rig(sr as f64, bpm as f64, &[a, b]);
+        set(&mut h, "step.offset", offset as f32);
+        set(&mut h, "pattern.switch", 1.0);
+        // Run past the first step, then ask for pattern 2: it starts where (step + offset) is
+        // a multiple of the pattern length.
+        let _ = collect(&mut h, 1);
+        set(&mut h, "pattern", 2.0);
+        let evs = collect(&mut h, batches_for(10 * s, sr, bpm));
+        let first_new = evs
+            .iter()
+            .find(|e| matches!(e.k, K::On(72, _)))
+            .expect("the new pattern plays");
+        let step = (first_new.tick / s as f64).round() as u64;
+        assert_eq!((step + offset) % 4, 0, "offset {offset}");
     }
 }

@@ -24,13 +24,20 @@ pub struct BuiltMap {
 }
 
 /// Gives a device its final map: a wavetable synth gets its imported table attached to the map
-/// of its sample (see [`atomik_devices::wavetable_synth::attach_table`]); every other device
+/// of its sample, with the number of frames its `table.frames` param in `params` asks for (see
+/// [`atomik_devices::wavetable_synth::attach_table`]); every other device
 /// keeps the map as built. The app and the bounce both call it, so the table sounds the same
 /// live and offline. Builds a few hundred FFTs for a wavetable synth: call it off the audio
 /// thread.
-pub fn finish_map(type_id: &str, mut built: BuiltMap) -> BuiltMap {
+pub fn finish_map(type_id: &str, params: &BTreeMap<String, f32>, mut built: BuiltMap) -> BuiltMap {
     if type_id == atomik_devices::wavetable_synth::DESCRIPTOR.type_id {
-        built.map = built.map.map(atomik_devices::wavetable_synth::attach_table);
+        // The table has as many frames as the device's `table.frames` choice says.
+        let frames = atomik_devices::wavetable_synth::frame_count(
+            params.get("table.frames").copied().unwrap_or(0.0),
+        );
+        built.map = built
+            .map
+            .map(|map| atomik_devices::wavetable_synth::attach_table(map, frames));
     }
     built
 }
@@ -183,7 +190,14 @@ mod tests {
     fn a_wavetable_synth_gets_its_table_and_other_devices_keep_their_map() {
         let a = buffer(4_096);
         let zones = [zone('a', 4_096, (0, 127))];
-        let plain = |ty: &str| finish_map(ty, build_sample_map(&zones, |_| Some(Arc::clone(&a))));
+        let none_params = BTreeMap::new();
+        let plain = |ty: &str| {
+            finish_map(
+                ty,
+                &none_params,
+                build_sample_map(&zones, |_| Some(Arc::clone(&a))),
+            )
+        };
         let sampler = plain("atomik.sampler").map.unwrap();
         assert_eq!(sampler.buffers().len(), 1);
         let table = plain("atomik.wavetable-synth").map.unwrap();
@@ -191,7 +205,11 @@ mod tests {
         assert!(Arc::ptr_eq(&table.buffers()[0], &a));
         assert_eq!(table.zones(), sampler.zones());
         // No map stays no map.
-        let none = finish_map("atomik.wavetable-synth", build_sample_map(&[], |_| None));
+        let none = finish_map(
+            "atomik.wavetable-synth",
+            &none_params,
+            build_sample_map(&[], |_| None),
+        );
         assert!(none.map.is_none());
     }
 }

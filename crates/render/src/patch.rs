@@ -24,7 +24,7 @@ pub struct Patch {
     pub seed: u64,
     /// Musical length in beats; the render adds a [`TAIL_BEATS`] tail.
     pub length_beats: f64,
-    /// Host output channels (`interface:out_1..out_N`), 1..=32.
+    /// Host output channels (`interface:out_1..out_N`), 1..=64.
     pub output_channels: u16,
     /// Device instances, in order.
     pub devices: Vec<DeviceSpec>,
@@ -624,8 +624,8 @@ pub(crate) mod tests {
             ("tempo_bpm", json!(1000), "20..=999"),
             ("length_beats", json!(0), "greater than 0"),
             ("length_beats", json!(100_000), "1 hour"),
-            ("output_channels", json!(0), "1..=32"),
-            ("output_channels", json!(33), "1..=32"),
+            ("output_channels", json!(0), "1..=64"),
+            ("output_channels", json!(65), "1..=64"),
         ];
         for (field, value, needle) in cases {
             let text = edited(|v| v[field] = value);

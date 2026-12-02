@@ -89,6 +89,8 @@ impl KindTerm {
             Self::Format(AudioFormat::Mp3)
         } else if is("ogg") {
             Self::Format(AudioFormat::Ogg)
+        } else if is("m4a") {
+            Self::Format(AudioFormat::M4a)
         } else if is("patch") {
             Self::Patch
         } else if is("container") {

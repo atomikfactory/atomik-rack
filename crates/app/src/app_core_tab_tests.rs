@@ -203,6 +203,7 @@ fn a_clip_without_tab_is_fretted_for_the_instrument_its_track_name_suggests() {
         midi: Default::default(),
         groove: None,
         follow_song_key: true,
+        pattern_offset: 0,
         controllers: Vec::new(),
         content: ClipContent::Notes(
             vec![Note::new(0, PPQ, 40, 0.8), Note::new(PPQ, PPQ, 43, 0.8)].into(),
