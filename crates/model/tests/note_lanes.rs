@@ -192,9 +192,11 @@ fn add_note_lane_rejects_bad_names_audio_tracks_unknown_tracks_and_the_limit() {
     let e = rejected(&mut d, &r, add_lane("a", Some("bad\nname")));
     assert!(e.to_string().contains("control characters"), "{e}");
     rejected(&mut d, &r, add_lane("nope", None));
+    // On an audio track the command adds an audio lane (project format 51).
     let audio = d.doc().song.tracks[0].device.0.clone();
-    let e = rejected(&mut d, &r, add_lane(&audio, None));
-    assert!(e.to_string().contains("audio track"), "{e}");
+    d.apply(add_lane(&audio, None), &r).unwrap();
+    assert!(track(&d, &audio).lanes.iter().all(|l| l.kind.is_audio()));
+    assert_eq!(track(&d, &audio).lanes.len(), 2);
     for _ in 1..MAX_NOTE_LANES {
         d.apply(add_lane("a", None), &r).unwrap();
     }
@@ -229,7 +231,7 @@ fn remove_note_lane_rejects_the_last_note_lane_automation_and_missing_lanes() {
     let e = rejected(&mut d, &r, remove_lane("a", 0));
     assert!(e.to_string().contains("at least one note lane"), "{e}");
     let e = rejected(&mut d, &r, remove_lane("a", 1));
-    assert!(e.to_string().contains("not a note lane"), "{e}");
+    assert!(e.to_string().contains("not a note or audio lane"), "{e}");
     let e = rejected(&mut d, &r, remove_lane("a", 9));
     assert!(e.to_string().contains("no lane 9"), "{e}");
     rejected(&mut d, &r, remove_lane("nope", 0));
@@ -260,7 +262,7 @@ fn rename_lane_rejects_bad_names_and_lanes_that_are_not_note_lanes() {
     rejected(&mut d, &r, rename("a", 0, Some(&long)));
     rejected(&mut d, &r, rename("a", 0, Some("a\tb")));
     let e = rejected(&mut d, &r, rename("a", 1, Some("Cut")));
-    assert!(e.to_string().contains("not a note lane"), "{e}");
+    assert!(e.to_string().contains("not a note or audio lane"), "{e}");
     rejected(&mut d, &r, rename("a", 7, Some("Cut")));
     rejected(&mut d, &r, rename("nope", 0, Some("Cut")));
     let ok = "y".repeat(MAX_LANE_NAME_CHARS);

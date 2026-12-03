@@ -272,7 +272,9 @@ pub fn devices_to_text(s: &DeviceSnapshot, rate: u32, tempo: f64) -> String {
     song.tracks = s.tracks.clone();
     for t in &mut song.tracks {
         t.groove = None;
+        t.lane_split = None;
         for lane in &mut t.lanes {
+            lane.groove = None;
             for c in lane
                 .clips
                 .iter_mut()

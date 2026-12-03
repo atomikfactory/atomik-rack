@@ -266,7 +266,13 @@ WAV ◄──wav::write── Vec<Vec<f32>> ◄──render_offline── Engine
   (`view.toggle_rack_navigator`, no default key) toggles it; the choice is `show_rack_navigator` in
   `ui-state.json` (default on). A new `RackView` has it off, so hosts and goldens that do not ask
   for it are unchanged.
-- **Project files** are `.atomik` JSON, format version 50 (older versions still load; version 50 adds the project rates
+- **Project files** are `.atomik` JSON, format version 51 (older versions still load; version 51 adds a note track's
+  saved `"lane_split"` (`{"by": "key" | "velocity", "point"}`), a note lane's `"groove"` and `"groove_strength"` (the
+  live groove of every clip of the lane, `Lane::groove`; a clip's own groove wins over it and it over the track's), and
+  stacked audio lanes (one to 64 `"audio"` lanes on an audio track that play together, each with the optional `"name"`,
+  `"muted"`, `"solo"` and `"color"` of a notes lane): none is ignorable, so a project that uses one says `"compat": 51`
+  and an older version refuses it ("needs a reader of version 51 or later"), while any other project differs from its
+  version 50 file in the version line alone (the `"compat"` it had stays); version 50 adds the project rates
   88200 and 192000 Hz (the rates were 44100, 48000 and 96000) and the root `"disabled_inputs"` and `"disabled_outputs"`
   (the audio interface channels switched off, as ascending lists of channel numbers `1..=64`, each written only while
   not empty, `ChannelsOff` in `atomik-core`): neither is ignorable, so a project at one of the new rates or with a

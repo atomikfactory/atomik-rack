@@ -109,6 +109,7 @@ pub(crate) fn new_track(device: DeviceKey) -> Track {
         chase: true,
         notes_to: None,
         direct_record: false,
+        lane_split: None,
         controllers: Vec::new(),
         groove: None,
         frozen: None,
@@ -122,6 +123,7 @@ pub(crate) fn new_note_track(doc: &RackDoc, registry: &Registry, device: DeviceK
     Track {
         notes_to: crate::workflow_create::stack_top(doc, registry, &device),
         direct_record: false,
+        lane_split: None,
         ..new_track(device)
     }
 }
@@ -136,6 +138,7 @@ pub(crate) fn new_audio_track(device: DeviceKey) -> Track {
         chase: true,
         notes_to: None,
         direct_record: false,
+        lane_split: None,
         controllers: Vec::new(),
         groove: None,
         frozen: None,
@@ -154,6 +157,7 @@ pub(crate) fn new_automation_track(device: DeviceKey, lane: Lane) -> Track {
         chase: true,
         notes_to: None,
         direct_record: false,
+        lane_split: None,
         controllers: Vec::new(),
         groove: None,
         frozen: None,
@@ -170,6 +174,21 @@ pub(crate) fn note_lane_of(track: &Track, lane: usize) -> Result<&Lane, ModelErr
         .ok_or_else(|| bad(format!("{device} has no lane {lane}")))?;
     if !l.kind.is_notes() {
         return Err(bad(format!("lane {lane} of {device} is not a note lane")));
+    }
+    Ok(l)
+}
+
+/// Lane `lane` of `track`, which must be a note lane or a lane of an audio track (a stack lane).
+pub(crate) fn stack_lane_of(track: &Track, lane: usize) -> Result<&Lane, ModelError> {
+    let device = &track.device;
+    let l = track
+        .lanes
+        .get(lane)
+        .ok_or_else(|| bad(format!("{device} has no lane {lane}")))?;
+    if !track.is_stack_lane(lane) {
+        return Err(bad(format!(
+            "lane {lane} of {device} is not a note or audio lane"
+        )));
     }
     Ok(l)
 }
@@ -1238,23 +1257,22 @@ pub(crate) fn plan(
         }
         SongCommand::AddNoteLane { device, name } => {
             let t = &song.tracks[track_index(doc, &device)?];
-            if t.is_audio() {
-                return Err(bad(format!(
-                    "{device} is an audio track, so it has no note lanes"
-                )));
-            }
             if t.is_automation_only() {
                 return Err(bad(format!(
                     "{device} is an automation track, so it has no note lanes"
                 )));
             }
-            let count = t.note_lane_count();
+            let count = t.stack_lane_count();
             if count >= MAX_NOTE_LANES {
                 return Err(range(format!(
                     "a track has at most {MAX_NOTE_LANES} note lanes"
                 )));
             }
-            let mut lane = Lane::notes();
+            let mut lane = if t.is_audio() {
+                Lane::audio()
+            } else {
+                Lane::notes()
+            };
             lane.name = checked_lane_name(name)?;
             Edit::Lane {
                 index: count,
@@ -1265,8 +1283,8 @@ pub(crate) fn plan(
         }
         SongCommand::RemoveNoteLane { device, lane } => {
             let t = &song.tracks[track_index(doc, &device)?];
-            note_lane_of(t, lane)?;
-            if t.note_lane_count() == 1 {
+            stack_lane_of(t, lane)?;
+            if t.stack_lane_count() == 1 {
                 return Err(bad("a track needs at least one note lane"));
             }
             Edit::Lane {
@@ -1278,7 +1296,7 @@ pub(crate) fn plan(
         }
         SongCommand::RenameLane { device, lane, name } => {
             let t = &song.tracks[track_index(doc, &device)?];
-            let l = note_lane_of(t, lane)?;
+            let l = stack_lane_of(t, lane)?;
             Edit::LaneMeta {
                 old: (l.name.clone(), l.muted),
                 new: (checked_lane_name(name)?, l.muted),
@@ -1292,15 +1310,11 @@ pub(crate) fn plan(
             muted,
         } => {
             let t = &song.tracks[track_index(doc, &device)?];
-            let l = t
-                .lanes
-                .get(lane)
-                .filter(|l| !l.kind.is_audio())
-                .ok_or_else(|| {
-                    bad(format!(
-                        "lane {lane} of {device} is not a note or automation lane"
-                    ))
-                })?;
+            let l = t.lanes.get(lane).ok_or_else(|| {
+                bad(format!(
+                    "lane {lane} of {device} is not a note, audio or automation lane"
+                ))
+            })?;
             if l.muted == muted {
                 return Err(bad(format!(
                     "lane {lane} of {device} is already {}",
@@ -1316,7 +1330,7 @@ pub(crate) fn plan(
         }
         SongCommand::SetLaneSolo { device, lane, solo } => {
             let t = &song.tracks[track_index(doc, &device)?];
-            if note_lane_of(t, lane)?.solo == solo {
+            if stack_lane_of(t, lane)?.solo == solo {
                 return Err(bad(format!(
                     "lane {lane} of {device} is already {}",
                     if solo { "soloed" } else { "not soloed" }
@@ -1335,7 +1349,7 @@ pub(crate) fn plan(
             color,
         } => {
             let t = &song.tracks[track_index(doc, &device)?];
-            let old = note_lane_of(t, lane)?.color;
+            let old = stack_lane_of(t, lane)?.color;
             if old == color {
                 return Err(bad(format!(
                     "lane {lane} of {device} already has that colour"
@@ -1346,6 +1360,59 @@ pub(crate) fn plan(
                 lane,
                 old,
                 new: color,
+            })
+        }
+        SongCommand::SetLaneSplit { device, split } => {
+            let t = &song.tracks[track_index(doc, &device)?];
+            if t.is_audio() || t.is_automation_only() {
+                return Err(bad(format!("{device} plays no notes for a split to share")));
+            }
+            if let Some(s) = &split
+                && !(1..=127).contains(&s.point)
+            {
+                return Err(range(format!(
+                    "the split point {} is outside 1..=127",
+                    s.point
+                )));
+            }
+            if t.lane_split == split {
+                return Err(bad(format!("{device} already has that split rule")));
+            }
+            Edit::Swap(Swap::TrackLaneSplit {
+                device,
+                old: t.lane_split,
+                new: split,
+            })
+        }
+        SongCommand::SetLaneGroove {
+            device,
+            lane,
+            groove,
+        } => {
+            let t = &song.tracks[track_index(doc, &device)?];
+            let old = note_lane_of(t, lane)?.groove.clone();
+            if let Some(g) = &groove {
+                if song.groove(&g.name).is_none() {
+                    return Err(ModelError::UnknownKey(format!("groove {}", g.name)));
+                }
+                if g.strength > crate::groove::GROOVE_STRENGTH_MAX {
+                    return Err(range(format!(
+                        "groove strength {} is outside 0..={}",
+                        g.strength,
+                        crate::groove::GROOVE_STRENGTH_MAX
+                    )));
+                }
+            }
+            if old == groove {
+                return Err(bad(format!(
+                    "lane {lane} of {device} already has that groove"
+                )));
+            }
+            Edit::Swap(Swap::LaneGroove {
+                device,
+                lane,
+                old,
+                new: groove,
             })
         }
         SongCommand::RemoveAutomationLane { device, param } => {

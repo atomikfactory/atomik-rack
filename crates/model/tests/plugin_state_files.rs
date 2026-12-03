@@ -85,7 +85,7 @@ fn plugin_json(v: &Value, index: usize) -> &Value {
 
 #[test]
 fn the_format_is_48_and_a_small_state_stays_inline_in_the_same_text_as_before() {
-    assert_eq!(PROJECT_VERSION, 50);
+    assert_eq!(PROJECT_VERSION, 51);
     let r = plugin_registry();
     let state = big(INLINE_STATE_BYTES as usize, 1);
     let d = project(&r, &state);
@@ -99,7 +99,7 @@ fn the_format_is_48_and_a_small_state_stays_inline_in_the_same_text_as_before() 
     assert!(!text.contains("state_file"));
     // A project that uses no file differs from its version 47 file in the version line alone: it
     // still says an older reader may open it.
-    assert!(text.contains("\"version\": 50,"), "{}", &text[..120]);
+    assert!(text.contains("\"version\": 51,"), "{}", &text[..120]);
     assert!(text.contains("\"compat\": 44,"), "{}", &text[..120]);
     // And loads without any source.
     assert_eq!(load_project(&text, &r).unwrap(), d.compacted());
@@ -126,7 +126,7 @@ fn a_state_above_the_inline_size_is_a_file_named_by_its_hash_and_not_in_the_text
     );
     assert!(plugin.get("state").is_none());
     // An older reader must refuse it: no compat, so the version 48 is above what it reads.
-    assert!(text.contains("\"version\": 50,"));
+    assert!(text.contains("\"version\": 51,"));
     assert!(!text.contains("\"compat\""), "no older reader may open it");
     // The other plugin's small state is inline.
     assert!(plugin_json(&v, 1).get("state").is_some());

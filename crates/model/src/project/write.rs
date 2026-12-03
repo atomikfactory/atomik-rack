@@ -17,11 +17,15 @@ pub(crate) fn save(doc: &RackDoc) -> String {
     // can be read by this version only. One that uses a pattern offset or more than 32 interface
     // channels (format 49) needs a reader of 49, and one at 88.2 or 192 kHz or with an interface
     // channel switched off (format 50) a reader of 50: an older reader would drop them, play
-    // them wrongly or fail on a channel index.
+    // them wrongly or fail on a channel index. One that uses a saved lane split, a lane groove
+    // or stacked audio lanes (format 51) needs a reader of 51.
+    let needs_51 = uses_format_51(doc);
     let needs_50 = uses_high_rate(doc) || !doc.channels_off.is_none();
     let needs_49 = uses_pattern_offset(doc) || uses_wide_interface(doc);
-    let compat = if needs_50 || doc.ara.has_data() || doc.uses_state_files() {
+    let compat = if needs_51 || doc.ara.has_data() || doc.uses_state_files() {
         PROJECT_VERSION
+    } else if needs_50 {
+        50
     } else if needs_49 {
         49
     } else {
@@ -37,8 +41,8 @@ pub(crate) fn save(doc: &RackDoc) -> String {
                 .collect();
             let _ = writeln!(w, "  \"ignorable\": {{\n{}\n  }},", rows.join(",\n"));
         }
-    } else if needs_50 {
-        // Said outright, so a reader before 50 answers "needs a reader of version 50 or later".
+    } else if needs_51 {
+        // Said outright, so a reader before 51 answers "needs a reader of version 51 or later".
         let _ = writeln!(w, "  \"compat\": {PROJECT_VERSION},");
     }
     let _ = writeln!(w, "  \"sample_rate\": {},", doc.sample_rate);
@@ -250,7 +254,7 @@ pub(super) fn write_song(w: &mut String, song: &Song) {
         let sep = if i == 0 { "" } else { "," };
         let _ = write!(
             w,
-            "{sep}\n      {{\n        \"device\": {}, \"muted\": {}, \"solo\": {}, \"armed\": {},{}{}{}{}{}{}{}{}{}\n        \"lanes\": [",
+            "{sep}\n      {{\n        \"device\": {}, \"muted\": {}, \"solo\": {}, \"armed\": {},{}{}{}{}{}{}{}{}{}{}\n        \"lanes\": [",
             json_str(&t.device.0),
             t.muted,
             t.solo,
@@ -269,6 +273,14 @@ pub(super) fn write_song(w: &mut String, song: &Song) {
                 };
                 format!(" \"groove\": {},{strength}", json_str(&g.name))
             }),
+            t.lane_split.map_or(String::new(), |s| format!(
+                " \"lane_split\": {{\"by\": \"{}\", \"point\": {}}},",
+                match s.by {
+                    crate::SplitBy::Key => "key",
+                    crate::SplitBy::Velocity => "velocity",
+                },
+                s.point
+            )),
             t.notes_to
                 .as_ref()
                 .filter(|k| **k != t.device)
@@ -316,20 +328,32 @@ pub(super) fn write_song(w: &mut String, song: &Song) {
         );
         for (j, lane) in t.lanes.iter().enumerate() {
             let sep = if j == 0 { "" } else { "," };
+            // The optional fields of a note or audio lane (an audio lane's are format 51).
+            let stack_fields = || {
+                let name = lane
+                    .name
+                    .as_ref()
+                    .map_or(String::new(), |n| format!(", \"name\": {}", json_str(n)));
+                let muted = if lane.muted { ", \"muted\": true" } else { "" };
+                let solo = if lane.solo { ", \"solo\": true" } else { "" };
+                let color = lane.color.map_or(String::new(), |[r, g, b]| {
+                    format!(", \"color\": \"#{r:02x}{g:02x}{b:02x}\"")
+                });
+                format!("{name}{muted}{solo}{color}")
+            };
             let kind = match &lane.kind {
                 LaneKind::Notes => {
-                    let name = lane
-                        .name
-                        .as_ref()
-                        .map_or(String::new(), |n| format!(", \"name\": {}", json_str(n)));
-                    let muted = if lane.muted { ", \"muted\": true" } else { "" };
-                    let solo = if lane.solo { ", \"solo\": true" } else { "" };
-                    let color = lane.color.map_or(String::new(), |[r, g, b]| {
-                        format!(", \"color\": \"#{r:02x}{g:02x}{b:02x}\"")
+                    let groove = lane.groove.as_ref().map_or(String::new(), |g| {
+                        let strength = if g.strength == GROOVE_STRENGTH_MAX {
+                            String::new()
+                        } else {
+                            format!(", \"groove_strength\": {}", g.strength)
+                        };
+                        format!(", \"groove\": {}{strength}", json_str(&g.name))
                     });
-                    format!("\"kind\": \"notes\"{name}{muted}{solo}{color}")
+                    format!("\"kind\": \"notes\"{}{groove}", stack_fields())
                 }
-                LaneKind::Audio => "\"kind\": \"audio\"".to_owned(),
+                LaneKind::Audio => format!("\"kind\": \"audio\"{}", stack_fields()),
                 LaneKind::Automation(p) => {
                     let write = match song.write_mode(&t.device, p) {
                         WriteMode::Touch => String::new(),
@@ -384,6 +408,22 @@ pub(super) fn write_song(w: &mut String, song: &Song) {
     }
     let _ = writeln!(w, "{}]", if song.tracks.is_empty() { "" } else { "\n    " });
     let _ = writeln!(w, "  }}");
+}
+
+/// Whether the project uses something of format 51: a note track's saved split rule, a note
+/// lane's groove, an audio track with more than one lane, or a name, mute, solo or colour on an
+/// audio lane. The file is then written with `"compat": 51`, so a reader before 51 refuses it
+/// instead of playing the lanes without them.
+fn uses_format_51(doc: &RackDoc) -> bool {
+    doc.song.tracks.iter().any(|t| {
+        t.lane_split.is_some()
+            || (t.is_audio() && t.lanes.len() > 1)
+            || t.lanes.iter().any(|l| {
+                l.groove.is_some()
+                    || (l.kind.is_audio()
+                        && (l.name.is_some() || l.muted || l.solo || l.color.is_some()))
+            })
+    })
 }
 
 /// Whether the project runs at 88.2 or 192 kHz (format 50): the file is written with
