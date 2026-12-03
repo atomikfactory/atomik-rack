@@ -21,6 +21,11 @@ impl<B: AudioBackend> Shell<B> {
 
     /// Hands the dialog the core's state; called once a frame.
     pub(super) fn sync_stems_ui(&mut self) {
+        if let Some(method) = self.core.take_stems_method_changed() {
+            // The method the user chose is remembered.
+            self.workflow.stems_method = method;
+            self.save_workflow();
+        }
         let size = self.size();
         match self.core.stems_dialog() {
             Some(state) => {

@@ -1,14 +1,19 @@
-//! The **Separate Stems** dialog: which stems to make, a note that the split is signal processing
-//! with some bleed, the separation's progress and a failure.
+//! The **Separate Stems** dialog: the method (the built-in split or the Spleeter model), which
+//! stems to make, a note on what the method can and cannot do, the consent to download the model,
+//! the separation's progress and a failure.
 //!
 //! It is a pure view drawn by the app: the host hands it a [`StemsDialogState`] and acts on the
 //! [`UiAction::StemsDialog`] choices it returns. It never reads a file or touches the network, so
-//! a test renders it from a plain state. There is no model to download: the split is computed from
-//! the audio alone.
+//! a test renders it from a plain state.
 //!
-//! * Options: four check boxes (vocals, drums, bass, other), "Mute the original clip" and the
-//!   buttons **Separate** and **Cancel**, under the note about bleed (and, for a mono clip, about
-//!   the vocals).
+//! * Options: the two methods (the built-in signal-processing split is the default and needs
+//!   nothing; the Spleeter model needs a download of about 146 MB, asked for once), four check
+//!   boxes (vocals, drums, bass, other), "Mute the original clip" and the buttons **Separate**
+//!   and **Cancel**, under the note about the method.
+//! * Consent: what the model is, where it comes from, how big it is, its licence as its authors
+//!   state it and what is known about its training data; **Download** or **No** (which keeps the
+//!   built-in split).
+//! * Downloading: a bar with **Cancel**.
 //! * Working: a bar with **Cancel**.
 //! * Failed: a plain message with **Close**.
 
@@ -26,6 +31,46 @@ pub const STEM_COUNT: usize = 4;
 /// The names of the stems, in the order of the check boxes.
 pub const STEM_LABELS: [&str; STEM_COUNT] = ["Vocals", "Drums", "Bass", "Other"];
 
+/// How the stems are made.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum StemsMethod {
+    /// The built-in signal-processing split: fast, no download, some bleed between stems.
+    #[default]
+    Builtin,
+    /// The Spleeter 4-stem model, downloaded once: better separation, slower.
+    Spleeter,
+}
+
+impl StemsMethod {
+    /// Both methods, in the order of the dialog.
+    pub const ALL: [StemsMethod; 2] = [StemsMethod::Builtin, StemsMethod::Spleeter];
+
+    /// The id kept in the settings.
+    pub fn id(self) -> &'static str {
+        match self {
+            StemsMethod::Builtin => "builtin",
+            StemsMethod::Spleeter => "spleeter",
+        }
+    }
+
+    /// The method with this id.
+    pub fn from_id(id: &str) -> Option<StemsMethod> {
+        StemsMethod::ALL.into_iter().find(|m| m.id() == id)
+    }
+}
+
+/// Whether the model file is on the computer.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum StemsModelState {
+    /// Not downloaded.
+    #[default]
+    Missing,
+    /// Downloaded and checked.
+    Ready,
+    /// There, but damaged: it has to be downloaded again.
+    Corrupt,
+}
+
 /// What the separation is doing.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum StemsPhase {
@@ -40,7 +85,7 @@ pub enum StemsPhase {
 /// What the dialog says.
 #[derive(Debug, Clone, PartialEq)]
 pub enum StemsDialogState {
-    /// The choices: which stems, and whether the original is muted.
+    /// The choices: which method, which stems, and whether the original is muted.
     Options {
         /// The name of the clip.
         clip: String,
@@ -48,8 +93,32 @@ pub enum StemsDialogState {
         stems: [bool; STEM_COUNT],
         /// Mute the original clip.
         mute_original: bool,
-        /// The clip is mono: the vocals are a band at a lower weight, and the dialog says so.
+        /// The clip is mono: the built-in vocals are a band at a lower weight, and the dialog
+        /// says so.
         mono: bool,
+        /// How the stems are made.
+        method: StemsMethod,
+        /// Whether the Spleeter model is on the computer.
+        model: StemsModelState,
+    },
+    /// The first use of the model: what is downloaded, from where, how big and under which
+    /// licence, asked before anything is fetched.
+    Consent {
+        /// Where the file comes from (the project's name and its page).
+        source: String,
+        /// The bytes of the download.
+        bytes: u64,
+        /// The statements about the licence, quoted as the authors wrote them.
+        licence: Vec<String>,
+        /// The file is there but damaged: it is fetched again.
+        again: bool,
+    },
+    /// The model is downloading.
+    Downloading {
+        /// Bytes received.
+        received: u64,
+        /// Bytes expected.
+        total: u64,
     },
     /// The separation is running.
     Working {
@@ -65,15 +134,21 @@ pub enum StemsDialogState {
     },
 }
 
-/// A button or box of the dialog.
+/// A box or button of the dialog.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum StemsDialogChoice {
+    /// Choose how the stems are made.
+    SetMethod(StemsMethod),
     /// Switch a stem on or off.
     Toggle(usize),
     /// Switch "Mute the original clip".
     ToggleMute,
     /// Start.
     Separate,
+    /// Download the model.
+    Download,
+    /// Do not download it: the built-in split is used.
+    Decline,
     /// Close the dialog, or stop what runs.
     Cancel,
     /// Close the message.
@@ -81,27 +156,38 @@ pub enum StemsDialogChoice {
 }
 
 impl StemsDialogChoice {
-    /// The button label (check boxes have their own text).
-    pub fn label(self) -> &'static str {
+    /// The button or box label, in the interface language.
+    pub fn label(self) -> String {
         match self {
-            StemsDialogChoice::Separate => "Separate",
-            StemsDialogChoice::Cancel => "Cancel",
-            StemsDialogChoice::Close => "Close",
-            StemsDialogChoice::Toggle(i) => STEM_LABELS[i.min(STEM_COUNT - 1)],
-            StemsDialogChoice::ToggleMute => "Mute the original clip",
+            StemsDialogChoice::Separate => tr("Separate").into_owned(),
+            StemsDialogChoice::Cancel => tr("Cancel").into_owned(),
+            StemsDialogChoice::Close => tr("Close").into_owned(),
+            StemsDialogChoice::Download => tr("Download").into_owned(),
+            StemsDialogChoice::Decline => tr("No, use the built-in split").into_owned(),
+            StemsDialogChoice::Toggle(i) => tr(STEM_LABELS[i.min(STEM_COUNT - 1)]).into_owned(),
+            StemsDialogChoice::ToggleMute => tr("Mute the original clip").into_owned(),
+            StemsDialogChoice::SetMethod(StemsMethod::Builtin) => {
+                tr("Built-in (fast)").into_owned()
+            }
+            StemsDialogChoice::SetMethod(StemsMethod::Spleeter) => {
+                tr("Spleeter 4-stem (download, ~146 MB)").into_owned()
+            }
         }
     }
 }
 
 const DIALOG_W: f64 = 520.0;
-/// The height of the options below their text, and the room the text takes above them.
-const OPTIONS_BELOW: f64 = 210.0;
 const OTHER_H: f64 = 190.0;
 const BUTTON_W: f64 = 96.0;
 const BUTTON_H: f64 = 28.0;
 const PAD: f64 = 8.0;
 const ROW_H: f64 = 24.0;
 const BOX: f64 = 14.0;
+/// The room the options take below their text: two methods, four stems, the mute box, the
+/// gaps between them and the buttons.
+const OPTIONS_BELOW: f64 = 2.0 * ROW_H + 10.0 + 4.0 * ROW_H + 10.0 + ROW_H + 18.0 + BUTTON_H + PAD;
+/// The characters of a line of the card's text.
+const WRAP: usize = 66;
 
 /// The dialog. See the module documentation.
 #[derive(Debug)]
@@ -163,14 +249,14 @@ impl StemsDialogView {
     }
 
     fn height(&self) -> f64 {
-        if matches!(self.state, StemsDialogState::Options { .. }) {
-            self.boxes_top() + OPTIONS_BELOW
-        } else {
-            OTHER_H
+        match self.state {
+            StemsDialogState::Options { .. } => self.boxes_top() + OPTIONS_BELOW,
+            StemsDialogState::Consent { .. } => self.boxes_top() + 10.0 + BUTTON_H + PAD * 2.0,
+            _ => OTHER_H,
         }
     }
 
-    /// The top of the first check box, below the lines of text of the options.
+    /// The top of the first row below the lines of text.
     fn boxes_top(&self) -> f64 {
         let lines = self.lines().1.len() as f64;
         56.0 + 18.0 * (lines - 1.0) + 8.0
@@ -184,26 +270,32 @@ impl StemsDialogView {
         Rect::new(x0, y0, x0 + DIALOG_W, y0 + h)
     }
 
-    /// The check boxes (with their text) of the options, top to bottom: the four stems, then
-    /// the mute box. Empty in the other states.
+    /// The boxes (with their text) of the options, top to bottom: the two methods, the four
+    /// stems, then the mute box. Empty in the other states.
     pub fn boxes(&self) -> Vec<(StemsDialogChoice, Rect)> {
         if !matches!(self.state, StemsDialogState::Options { .. }) {
             return Vec::new();
         }
         let card = self.card();
         let top = self.boxes_top();
+        let row = |y: f64| Rect::new(card.x0 + 18.0, y, card.x1 - 18.0, y + ROW_H);
         let mut out = Vec::new();
-        for i in 0..STEM_COUNT {
-            let y = card.y0 + top + i as f64 * ROW_H;
+        for (i, method) in StemsMethod::ALL.into_iter().enumerate() {
             out.push((
-                StemsDialogChoice::Toggle(i),
-                Rect::new(card.x0 + 18.0, y, card.x1 - 18.0, y + ROW_H),
+                StemsDialogChoice::SetMethod(method),
+                row(card.y0 + top + i as f64 * ROW_H),
             ));
         }
-        let y = card.y0 + top + STEM_COUNT as f64 * ROW_H + 10.0;
+        let stems_top = card.y0 + top + 2.0 * ROW_H + 10.0;
+        for i in 0..STEM_COUNT {
+            out.push((
+                StemsDialogChoice::Toggle(i),
+                row(stems_top + i as f64 * ROW_H),
+            ));
+        }
         out.push((
             StemsDialogChoice::ToggleMute,
-            Rect::new(card.x0 + 18.0, y, card.x1 - 18.0, y + ROW_H),
+            row(stems_top + STEM_COUNT as f64 * ROW_H + 10.0),
         ));
         out
     }
@@ -215,15 +307,27 @@ impl StemsDialogView {
             StemsDialogState::Options { .. } => {
                 vec![StemsDialogChoice::Separate, StemsDialogChoice::Cancel]
             }
-            StemsDialogState::Working { .. } => vec![StemsDialogChoice::Cancel],
+            StemsDialogState::Consent { .. } => {
+                vec![StemsDialogChoice::Download, StemsDialogChoice::Decline]
+            }
+            StemsDialogState::Downloading { .. } | StemsDialogState::Working { .. } => {
+                vec![StemsDialogChoice::Cancel]
+            }
             StemsDialogState::Failed { .. } => vec![StemsDialogChoice::Close],
         };
         let y = card.y1 - PAD * 2.0 - BUTTON_H;
+        let mut x1 = card.x1 - 2.0 * PAD;
         list.iter()
-            .enumerate()
-            .map(|(n, choice)| {
-                let x1 = card.x1 - 2.0 * PAD - n as f64 * (BUTTON_W + PAD);
-                (*choice, Rect::new(x1 - BUTTON_W, y, x1, y + BUTTON_H))
+            .map(|choice| {
+                // The button that declines is wider: its label is longer.
+                let w = if *choice == StemsDialogChoice::Decline {
+                    BUTTON_W + 140.0
+                } else {
+                    BUTTON_W
+                };
+                let r = Rect::new(x1 - w, y, x1, y + BUTTON_H);
+                x1 -= w + PAD;
+                (*choice, r)
             })
             .collect()
     }
@@ -231,19 +335,116 @@ impl StemsDialogView {
     /// The title and the lines of text of the state, in the interface language.
     pub fn lines(&self) -> (String, Vec<String>) {
         match &self.state {
-            StemsDialogState::Options { clip, mono, .. } => {
+            StemsDialogState::Options {
+                clip,
+                mono,
+                method,
+                model,
+                ..
+            } => {
                 let mut lines = vec![
                     tf("Clip: {name}", &[("name", clip)]),
                     tr("Each stem becomes a new track under the clip.").into_owned(),
-                    tr("Signal-processing split: expect some bleed between stems.").into_owned(),
                 ];
-                if *mono {
-                    lines.push(
-                        tr("Mono clip: the vocals are the 200 Hz-5 kHz band, at a lower weight.")
-                            .into_owned(),
-                    );
+                match method {
+                    StemsMethod::Builtin => {
+                        lines.push(
+                            tr("Signal-processing split: expect some bleed between stems.")
+                                .into_owned(),
+                        );
+                        if *mono {
+                            lines.push(
+                                tr("Mono clip: the vocals are the 200 Hz-5 kHz band, at a lower weight.")
+                                    .into_owned(),
+                            );
+                        }
+                    }
+                    StemsMethod::Spleeter => {
+                        for text in [
+                            tr(
+                                "Spleeter model: cleaner stems, but slower (a few seconds per minute of music).",
+                            ),
+                            tr(
+                                "Nothing above about 11 kHz is separated: it stays in the Other stem.",
+                            ),
+                            tr("The result differs a little from one computer to another."),
+                        ] {
+                            lines.extend(wrap(&text, WRAP));
+                        }
+                        if *model != StemsModelState::Ready {
+                            lines.extend(wrap(
+                                &tr("The model is downloaded the first time you separate with it, after you agree."),
+                                WRAP,
+                            ));
+                        }
+                    }
                 }
                 (tr("Separate Stems").into_owned(), lines)
+            }
+            StemsDialogState::Consent {
+                source,
+                bytes,
+                licence,
+                again,
+            } => {
+                let mb = format!("{:.0}", *bytes as f64 / 1_000_000.0);
+                let mut lines = Vec::new();
+                if *again {
+                    lines.extend(wrap(
+                        &tr("The downloaded model is damaged: it has to be downloaded again."),
+                        WRAP,
+                    ));
+                }
+                lines.extend(wrap(
+                    &tr("Spleeter 4-stem is a stem separation model made by Deezer Research."),
+                    WRAP,
+                ));
+                lines.extend(wrap(
+                    &tf(
+                        "It is downloaded once, {size} MB, from {source}. It is kept in the app's data folder.",
+                        &[("size", &mb), ("source", source)],
+                    ),
+                    WRAP,
+                ));
+                lines.extend(wrap(&tr("Nothing about you or your music is sent."), WRAP));
+                lines.extend(wrap(&tr("Its licence, as its authors state it:"), WRAP));
+                for statement in licence {
+                    lines.extend(
+                        wrap(&format!("\u{201c}{statement}\u{201d}"), WRAP - 4)
+                            .into_iter()
+                            .map(|l| format!("    {l}")),
+                    );
+                }
+                lines.extend(wrap(
+                    &tr("The models were trained on Deezer's internal data, whose terms are not published."),
+                    WRAP,
+                ));
+                lines.extend(wrap(
+                    &tr("It is fetched only if you choose Download. If you say No, the built-in split is used."),
+                    WRAP,
+                ));
+                (tr("Download the Spleeter model?").into_owned(), lines)
+            }
+            StemsDialogState::Downloading { received, total } => {
+                let percent = if *total == 0 {
+                    0.0
+                } else {
+                    *received as f64 / *total as f64 * 100.0
+                };
+                (
+                    tr("Downloading the Spleeter model").into_owned(),
+                    vec![
+                        tf(
+                            "Downloading: {percent}% ({done} of {total} MB)",
+                            &[
+                                ("percent", &format!("{percent:.0}")),
+                                ("done", &format!("{:.0}", *received as f64 / 1_000_000.0)),
+                                ("total", &format!("{:.0}", *total as f64 / 1_000_000.0)),
+                            ],
+                        ),
+                        tr("Cancel stops it and deletes what was fetched.").into_owned(),
+                    ],
+                )
             }
             StemsDialogState::Working { phase, progress } => (
                 tr("Separating stems").into_owned(),
@@ -344,13 +545,15 @@ impl StemsDialogView {
         if let StemsDialogState::Options {
             stems,
             mute_original,
+            method,
             ..
         } = &self.state
         {
             for (choice, r) in self.boxes() {
-                let on = match choice {
-                    StemsDialogChoice::Toggle(i) => stems[i.min(STEM_COUNT - 1)],
-                    _ => *mute_original,
+                let (on, round) = match choice {
+                    StemsDialogChoice::Toggle(i) => (stems[i.min(STEM_COUNT - 1)], false),
+                    StemsDialogChoice::SetMethod(m) => (m == *method, true),
+                    _ => (*mute_original, false),
                 };
                 let lit = self.hover.is_some_and(|p| r.contains(p));
                 if lit {
@@ -362,11 +565,16 @@ impl StemsDialogView {
                     r.x0 + 6.0 + BOX,
                     r.y0 + (ROW_H + BOX) / 2.0,
                 );
-                c.stroke_with(RoundedRect::from_rect(bx, 3.0), 1.0, t.section_line);
+                let (outer, inner) = if round {
+                    (BOX / 2.0, (BOX - 6.0) / 2.0)
+                } else {
+                    (3.0, 2.0)
+                };
+                c.stroke_with(RoundedRect::from_rect(bx, outer), 1.0, t.section_line);
                 if on {
-                    c.fill_with(RoundedRect::from_rect(bx.inset(-3.0), 2.0), t.focus);
+                    c.fill_with(RoundedRect::from_rect(bx.inset(-3.0), inner), t.focus);
                 }
-                c.text(&TextRun::new(
+                c.text(&TextRun::verbatim(
                     choice.label(),
                     Point::new(bx.x1 + 10.0, r.y0 + 16.5),
                     12.0,
@@ -379,6 +587,11 @@ impl StemsDialogView {
                 StemsPhase::Reading => 0.0,
                 StemsPhase::Separating => f64::from(progress.clamp(0.0, 1.0)),
                 StemsPhase::Storing => 1.0,
+            }),
+            StemsDialogState::Downloading { received, total } => Some(if *total == 0 {
+                0.0
+            } else {
+                (*received as f64 / *total as f64).clamp(0.0, 1.0)
             }),
             _ => None,
         };
@@ -402,7 +615,7 @@ impl StemsDialogView {
                 if lit { t.selection } else { t.browser_row },
             );
             c.text(
-                &TextRun::new(
+                &TextRun::verbatim(
                     choice.label(),
                     Point::new(r.center().x, r.y0 + 18.0),
                     12.0,
@@ -423,6 +636,14 @@ impl StemsDialogView {
                     "Mute the clip that is separated, so only the stems play",
                     "modal.stems.mute",
                 ),
+                StemsDialogChoice::SetMethod(StemsMethod::Builtin) => (
+                    "Fast split by signal processing: nothing to download, some bleed between stems",
+                    "modal.stems.method.builtin",
+                ),
+                StemsDialogChoice::SetMethod(StemsMethod::Spleeter) => (
+                    "Cleaner stems with the Spleeter model: about 146 MB to download once, and slower",
+                    "modal.stems.method.spleeter",
+                ),
                 _ => ("Make this stem as a new track", "modal.stems.stem"),
             };
             return Some(Help::new(r, text).id(id));
@@ -437,7 +658,17 @@ impl StemsDialogView {
                 ("Close this, or stop what is running", "modal.stems.cancel")
             }
             StemsDialogChoice::Close => ("Close this message", "modal.stems.close"),
-            StemsDialogChoice::Toggle(_) | StemsDialogChoice::ToggleMute => return None,
+            StemsDialogChoice::Download => (
+                "Download the Spleeter model now, then separate",
+                "modal.stems.download",
+            ),
+            StemsDialogChoice::Decline => (
+                "Download nothing and use the built-in split",
+                "modal.stems.decline",
+            ),
+            StemsDialogChoice::Toggle(_)
+            | StemsDialogChoice::ToggleMute
+            | StemsDialogChoice::SetMethod(_) => return None,
         };
         Some(Help::new(r, text).id(id))
     }

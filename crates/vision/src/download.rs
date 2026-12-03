@@ -18,6 +18,7 @@ pub const PALM_DETECTOR: ModelFile = ModelFile {
     url: "https://storage.googleapis.com/mediapipe-assets/palm_detection_full.tflite",
     size: 2_339_846,
     sha256: "1b14e9422c6ad006cde6581a46c8b90dd573c07ab7f3934b5589e7cea3f89a54",
+    redirect_hosts: &[],
 };
 
 /// The hand landmark model: the 21 points of one hand in a crop.
@@ -26,6 +27,7 @@ pub const HAND_LANDMARKS: ModelFile = ModelFile {
     url: "https://storage.googleapis.com/mediapipe-assets/hand_landmark_full.tflite",
     size: 5_478_917,
     sha256: "11c272b891e1a99ab034208e23937a8008388cf11ed2a9d776ed3d01d0ba00e3",
+    redirect_hosts: &[],
 };
 
 /// Every file the hand tracker needs, in the order they are downloaded.

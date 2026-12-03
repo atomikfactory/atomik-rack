@@ -3061,6 +3061,21 @@ output shapes, that a synthetic input gives finite numbers, that two runs are bi
 checksums match the files, and print the time of the detector and the landmark model (a release build only means
 something: about 35 ms and 19 ms on a desktop CPU, so a followed hand costs about 20 ms a frame).
 
+The Spleeter stem model (`atomik-stems-ml`) is tested the same way: everything that runs in CI uses a tiny checkpoint
+made by the tests (`atomik_stems_ml::testing`) and never the real weights. To check the real file, download Deezer's
+`4stems.tar.gz` by hand once (the address, size and checksum are in [DEPENDENCIES.md](DEPENDENCIES.md#stem-separation))
+and point `ATOMIK_SPLEETER_ARCHIVE` at it:
+
+```sh
+ATOMIK_SPLEETER_ARCHIVE=/path/to/4stems.tar.gz cargo test --release -p atomik-stems-ml --test real_model -- --ignored --nocapture
+```
+
+The tests are `#[ignore]` without it (and skip when the variable is not a file). They check the pinned size and
+checksum, the layout of the checkpoint, and that each stem of a synthetic mix (drum hits, a bass line, a voiced tone)
+correlates best with its own source, and they print the time to load and to separate (`ATOMIK_SPLEETER_SECONDS` sets
+the length of the generated song, 24 s by default; `ATOMIK_SPLEETER_SERIAL=1` runs the four networks one after the
+other). The output is not bit-identical across computers: the checks have margins.
+
 The stem separation tests need no model and no network (`crates/stems/tests/separation.rs`): synthetic mixtures (a sine
 bass below the crossover, noise-burst drums, a centred formant tone and a hard-panned pad) must give each stem a
 correlation above 0.8 with its source (it measures 0.96 and up) and clearly more than with any other source, the four

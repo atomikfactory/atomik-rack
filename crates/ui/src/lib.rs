@@ -639,7 +639,8 @@ pub use sound_analyst_panel::{
     Curve, Distance, MatchRow, SoundAnalystAction, SoundAnalystData, SoundAnalystView,
 };
 pub use stems_dialog::{
-    STEM_COUNT, STEM_LABELS, StemsDialogChoice, StemsDialogState, StemsDialogView, StemsPhase,
+    STEM_COUNT, STEM_LABELS, StemsDialogChoice, StemsDialogState, StemsDialogView, StemsMethod,
+    StemsModelState, StemsPhase,
 };
 pub use step_editor::{StepEditorView, ToolButton, ToolKind, VelocityLevel};
 pub use tab_editor::{NoteValue, TabEditorView};

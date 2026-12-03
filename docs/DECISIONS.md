@@ -1022,6 +1022,8 @@ both allow commercial use and redistribution in a GPL-3.0 program. None is known
 
 **Owner's answer, 2026-12-02.** Signal processing stays the default for stem separation. A model the user downloads and opts into is planned for later; it is not built yet.
 
+**Later, 2026-12-03.** The opt-in model was built: see CS (Spleeter 4-stem, downloaded by the user, the built-in split still the default).
+
 ## AL. Meter taps: a point flag and a large ring on request, and the device curve beside the device
 
 **Question.** How can a meter panel show a strip before its fader, and a window of 65536 points, without a megabyte
@@ -2839,3 +2841,86 @@ would not have it).
 
 **Status.** The format bump was approved by the owner; the rest chosen by the implementing agent for review. Open: Alt mutes
 the lane of the last pass, as on note tracks, not every other lane; an audio take with several lanes armed goes to the first.
+
+## CS. Optional learned stem separation: Spleeter 4-stem, downloaded by the user, with the built-in split still the default
+
+**Question.** Rule AK left the built-in signal-processing split as the only separator because no model was known whose
+weights and training data both allow commercial use. Can a learned separator be offered as an opt-in, and how?
+
+**Owner's decision, 2026-12-03.** Offer Deezer's own Spleeter 4-stem file, downloaded by the user and run in Rust (the
+other options studied were a converted copy of the weights hosted by us, a native runtime and a model that rule AK
+rejects). The statement of the authors' JOSS paper that the source code and the pre-trained models are distributed
+under a MIT license is accepted as enough, although the project's README says only that the code is MIT-licensed
+(and the open question about the weights, issue 898, has no answer from the maintainers) and the training data are
+Deezer's internal ones, whose terms are not published. The built-in split stays the default.
+
+**Licence basis.** MIT on the code and the pre-trained models as the authors state it in their paper; training data
+Deezer's own, not a known non-commercial set (not MUSDB18, which rule AK rejects). The consent dialog quotes the paper's
+and the README's statements and says what is not published, so the user knows what they download. Nothing is
+re-hosted, converted or shipped: the program only downloads the publisher's file.
+
+**Decision.**
+- **The file.** `4stems.tar.gz` of the Spleeter v1.4.0 release (146,308,147 bytes), SHA-256 pinned in
+  `crates/stems-ml/src/model.rs` (and in DEPENDENCIES.md), fetched from the one fixed GitHub address, checked after the
+  download and before every load (not once per run: it is 146 MB and the check takes about 0.3 s). The archive is read
+  in place: no unpacking, so there is no second set of files to check and no second copy on disk.
+- **The download.** `atomik-download` gained what this file needs and no more: a file may name the exact hosts its
+  address may be redirected to (HTTPS only, no port, no credentials, at most two hops, here only
+  `release-assets.githubusercontent.com`; any other redirect is refused), is read up to its own pinned size (not a
+  global raise of the 64 MiB limit), and fails when no byte has arrived for 45 seconds, whatever the total time (a slow
+  link can finish; a dead one cannot hold the dialog). A plain `fetch` and the hand models keep their rules (no
+  redirect, 64 MiB, 600 s), and the redirect policy and the timeouts are tested against a server on this computer.
+- **The model.** The checkpoint is a TensorFlow 1 file: `model.index` is a LevelDB-style table (uncompressed, one shard,
+  `float32`) and `model.data-00000-of-00001` holds the bytes. The variables are named by layer in creation order, not
+  by stem (`conv2d`, `conv2d_1`, ...): the four networks are, in order, vocals, drums, bass and other, 7 convolutions, 6
+  transposed convolutions and 12 batch norms each (the layout was read from the file's index and its graph). Each
+  U-Net is built on `tract-core`: strided 5x5 `Conv` (SAME), transposed `Deconv` with the padding of the convolution it
+  inverts, a batch norm as a multiply and add, ELU as `max(x,0)+exp(min(x,0))-1`, the skip connections taken before the
+  norm and activation as in the checkpoint's graph, a dilated 4x4 mask convolution and a sigmoid. A test checks the
+  network on a tiny checkpoint against a plain Rust reference of the same layers; the real file is checked by an
+  ignored test (set `ATOMIK_SPLEETER_ARCHIVE`).
+- **The signal path.** 4096-point periodic Hann STFT, hop 1024, the first 1024 bins (11 kHz) in patches of 512 frames
+  (about 12 s). The song is front-padded with three hops of silence so every sample has four frames and the inverse
+  is exact (Spleeter itself loses the first 70 ms). The mask is the ratio mask of the checkpoint's graph,
+  `(m_s^2 + e/4) / (sum m^2 + e)`, `e = 1e-10`, applied to the complex spectrum of the mix; above 11 kHz a stem's mask
+  is zero, as in the checkpoint's own setting. All four networks always run (each mask needs the others), on four
+  threads when the free memory allows, one after the other otherwise; the patches stream into a sliding overlap-add
+  buffer, so the memory of the separation follows the patch and not the song.
+- **Other.** The mix minus the vocals, drums and bass, in the time domain: the four stems add up to the mix to the
+  rounding of a float, and everything above 11 kHz (cymbals, air) lands in Other, like the built-in split's residual.
+  The alternative (spread the mask over the top bins, Spleeter's own `average` extension) was not taken: it is a
+  taste decision to make by ear, and this one keeps the sum exact.
+- **Memory.** The model needs about 0.9 GB for a 3-minute song with four networks at once (measured: 894 MB of working
+  set in a release run that also held the test's own copies of the song and stems; 709 MB one network at a time). The
+  plan reads `MemoryInfo`: the four networks run at once from about 1.5 GB free, one by one below that, and under
+  about 0.7 GB (or what the song needs) the separation stops with a message that says why. The model is loaded when a
+  separation starts and dropped when it ends.
+- **Measured, 2026-12-03,** AMD Ryzen 9 3950X (16 cores), release build, a generated 3-minute mix: loading the model
+  1.5 s, separating 12.6 s with four threads (14 times real time) and 33 s with one (5.4 times real time).
+- **The UI.** Separate Stems offers Built-in (fast) and Spleeter 4-stem (download, ~146 MB), the default is the built-in
+  split and the choice is remembered in `workflow.json`. The first Separate with the model and no file opens the
+  consent: what, from where, how big, the licence as its authors state it, the training data; Download (progress,
+  Cancel, then the separation goes on) or No (the built-in split). French for every text; the manual says what the
+  model does and does not do.
+- **Tests, with no network and no weights.** The downloader behind its fake and against a local server, the hash and
+  size refusals, the consent flow in the core, the checkpoint reader on tables made by the test (several block and
+  restart layouts, damaged files), the network against a plain reference, the transform and masks with the networks
+  replaced, the whole run through the real store and loader on a tiny model, and (only with the real file, ignored
+  otherwise) the layout, the pinned hash and a synthetic mix whose three stems each correlate best with their own
+  source. The model is not bit-identical across computers, so the tests are tolerance-based.
+
+**Rejected.** Another model: every other candidate fails rule AK (non-commercial data or terms) or is gated. A
+third-party ONNX conversion (it relabels the weights Apache-2.0 and we would redistribute them): the user fetches the
+publisher's own file instead. A native runtime (`ort`): a C++ library per platform to ship and sign. Unpacking the
+archive after the download: a second copy and a second set of hashes for nothing. Checking the hash once per run, as
+the hand models do: the file is the one thing here that is large and executed as weights, so it is checked every time.
+
+**Limits, said in the dialog and the manual.** It hears up to about 11 kHz (the rest stays in Other); it is slower and
+needs more memory than the built-in split; the result differs a little from one computer to another; a 2019 model is
+cleaner than the built-in split but well short of current research systems, none of which passes rule AK.
+
+**Status.** Chosen and accepted by the owner on 2026-12-03 (the publisher's own file, the paper's MIT statement as the basis); the
+details above were chosen by the implementing agent for review. Hand checks left to the owner: the real download from
+GitHub in the application window (the program's own client was tested against a local server and the pinned file was
+fetched once by hand to pin the hash, but the real redirect was not exercised by it), the sound of the stems on real
+music, and the dialog in the window.

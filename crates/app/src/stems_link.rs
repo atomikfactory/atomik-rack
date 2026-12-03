@@ -3,8 +3,8 @@
 //!
 //! * [`DspStems`] is the one the app uses: the signal-processing split of `atomik-stems`. It needs
 //!   no model and no download, so nothing is fetched and nothing is stored but the stems.
-//! * The trait stays so that a learned model can be plugged in later (none is: no model is known
-//!   whose weights and training data both allow commercial use, see DECISIONS).
+//! * The trait is also what the optional learned model plugs into: the Spleeter separation of
+//!   [`crate::stems_ml_link`], which the user downloads and chooses (see DECISIONS AK and CS).
 //! * `FakeStems` (tests only) separates a signal into scaled copies of itself and can hold until
 //!   cancelled, so a test can cancel a run.
 

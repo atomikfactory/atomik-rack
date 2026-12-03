@@ -155,11 +155,34 @@ was run through the tests of `crates/vision` (set `ATOMIK_VISION_MODELS` to the 
 
 ### Stem separation
 
-Stem separation uses no model: `atomik-stems` is a signal-processing split written in house (an STFT, median filters
-and masks), so there is no weight file, no download, no data licence and nothing to host. A model whose weights or
-training data carry non-commercial terms is not used (see [DECISIONS.md](DECISIONS.md) AK). The crates
-`atomik-download` (the shared store and download, used by the hand models) and `atomik-stems` add no third-party
-dependency: `atomik-stems` uses `thiserror` only.
+The default stem separation uses no model: `atomik-stems` is a signal-processing split written in house (an STFT,
+median filters and masks), so there is no weight file, no download, no data licence and nothing to host. The crates
+`atomik-download` (the shared store and download) and `atomik-stems` add no third-party dependency: `atomik-stems`
+uses `thiserror` only.
+
+The optional learned separation (`atomik-stems-ml`, [DECISIONS.md](DECISIONS.md) CS) runs Deezer's Spleeter 4-stem
+model. The file is not part of the installer, the repository or `Cargo.lock`; the user downloads it once, after the
+consent dialog, into `models/spleeter-4stems/` of the settings folder. The size and SHA-256 are pinned in
+`crates/stems-ml/src/model.rs` and nowhere else, checked after the download and before every load.
+
+| File | Size | SHA-256 | Source |
+| --- | --- | --- | --- |
+| `4stems.tar.gz` | 146,308,147 bytes | `3adb4a50ad4eb18c7c4d65fcf4cf2367a07d48408a5eb7d03cd20067429dfaa8` | `https://github.com/deezer/spleeter/releases/download/v1.4.0/4stems.tar.gz` (one redirect, to `release-assets.githubusercontent.com`) |
+
+It is Deezer's own release asset, unchanged: the program reads the TensorFlow checkpoint inside the archive in place and
+does not convert, re-host or copy it. The licence is MIT as its authors state it (the JOSS paper, "source code and
+pre-trained models ... distributed under a MIT license"; the README says "The code of Spleeter is MIT-licensed"); the
+models were trained on Deezer's internal data, whose terms are not published. The notice that goes with it, shown in the
+consent dialog:
+
+> Stem separation model: Spleeter 4-stem by Deezer Research, MIT licence as stated by its authors. Downloaded by the
+> user from the publisher's GitHub release; used without changes.
+
+The new crate adds no third-party dependency that was not already in `Cargo.lock`: `tract-core` 0.23 (already linked
+for the hand models, `MIT OR Apache-2.0`), `flate2` (the gzip of the archive, already used by `atomik-tab`), `rustfft`
+(already a workspace dependency) and `thiserror`. There is no `tar` crate: the reader of the archive is a few lines
+that read the 512-byte headers. The TensorFlow checkpoint reader is written in house (no TensorFlow, no protobuf
+crate). `cargo deny check licenses bans sources` passes with the licences the policy already allows.
 
 ## Packaging tools
 

@@ -446,19 +446,41 @@ edit, not a transcription: a dense mix, a distorted guitar or two notes an octav
 ## Stem separation
 
 Right-click an audio clip and choose **Separate Stems** (also in the command palette, `audio.separate_stems`, with no
-default key) to split it into vocals, drums, bass and everything else. Select one audio clip first. A dialog asks which
-stems to make (all four are checked) and whether to **Mute the original clip** (on). Each stem becomes a new audio
+default key) to split it into vocals, drums, bass and everything else. Select one audio clip first. A dialog asks how
+to separate it (see below) and which stems to make (all four are checked) and whether to **Mute the original clip** (on). Each stem becomes a new audio
 track right under the clip's track, named after the clip ("Verse Vocals", "Verse Drums"...), with a copy of the clip
 at the same place that has the same offset, gain, fades and warp but plays the stem's file; the four stems add up to
 the clip where the models hear anything. The whole is one undo step, and the stem files go into the project's audio
 folder like any rendered audio.
 
-- **How it works, and why there is no model.** It is a fast signal-processing split, not a learned model, so there is
-  nothing to download and nothing leaves your computer. The drums are the percussive part of a harmonic/percussive
-  split, the bass is the harmonic part below about 150 Hz, the vocals are the harmonic part above that which sits in the
-  centre of the stereo image, and other is what is left, so the four stems add up to the clip. A model whose weights or
-  training data carry non-commercial terms is not used, and none is known whose weights and data are free of them; the
-  dialog says "Signal-processing split: expect some bleed between stems."
+- **Two methods.** The dialog offers **Built-in (fast)**, the default, and **Spleeter 4-stem (download, ~146 MB)**.
+  Your choice is remembered. The built-in split needs nothing; the model is optional and is asked for once.
+- **The built-in split.** It is a fast signal-processing split, not a learned model, so there is nothing to download
+  and nothing leaves your computer. The drums are the percussive part of a harmonic/percussive split, the bass is the
+  harmonic part below about 150 Hz, the vocals are the harmonic part above that which sits in the centre of the stereo
+  image, and other is what is left, so the four stems add up to the clip. The dialog says "Signal-processing split:
+  expect some bleed between stems."
+- **The Spleeter model (optional).** A learned separator made by Deezer Research, with cleaner stems than the built-in
+  split (the kick stays out of the bass, a centred guitar out of the vocals) at the price of a one-time download and
+  more time. The first time you choose it and press **Separate**, a dialog says what is downloaded (Deezer's own
+  `4stems.tar.gz` of the Spleeter v1.4.0 release, unchanged), from where (GitHub, `github.com/deezer/spleeter`), how big
+  it is (about 146 MB, kept in the app data folder under `models/spleeter-4stems/`), its licence (MIT, quoted as its
+  authors state it: their paper says the source code and pre-trained models are distributed under a MIT license, their
+  README that the code is MIT-licensed) and that the models were trained on Deezer's internal data, whose terms are not
+  published. **Download** fetches it with a progress bar and **Cancel** (nothing stays on disk after a cancel or a
+  failure) and then separates; **No** keeps the built-in split. Nothing is fetched before you press Download and
+  nothing about you or your music is sent. The file is checked against its size and checksum after the download and
+  before every use; a damaged file is not used and the dialog offers to download it again. The model cannot be fetched
+  by anything else than that button.
+- **What the model does and does not do.** It hears up to about 11 kHz: what is above (cymbals, air) is not separated
+  and stays in the Other stem, which is the mix minus the other three, so the four stems still add up to the clip. The
+  result differs a little from one computer to another (it is not bit for bit the same), but a project never runs the
+  model again: the stems are audio files. It is slower than the built-in split: a 3-minute song takes about 13 seconds
+  (plus 1.5 seconds to load the model) with its four networks on four threads on a 16-core desktop in a release build,
+  and about 33 seconds on one thread. It needs about 0.9 GB of free memory for a 3-minute song; it runs the four
+  networks one after the other when memory is tight, and says so and stops when less than about 0.7 GB is free. The
+  progress bar and Cancel work as for the built-in split, Cancel taking effect within one patch of about 12 seconds of
+  music.
 - **Speed and memory.** It runs on a worker with progress and Cancel while the song keeps playing. A 3-minute stereo
   song takes a few seconds in a release build; the work is done in pieces of 20 seconds, so a long file does not need
   more memory for the separation. The same clip always gives the same stems.

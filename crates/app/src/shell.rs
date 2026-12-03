@@ -4376,6 +4376,7 @@ impl<B: AudioBackend> Shell<B> {
         );
         self.core.set_preview_db(self.workflow.preview_db);
         self.core.set_camera_prefs(self.workflow.camera.clone());
+        self.core.set_stems_method(self.workflow.stems_method);
         self.core
             .view_mut()
             .set_value_tips(self.workflow.value_tooltips);
@@ -13327,6 +13328,10 @@ mod backup_tests;
 #[cfg(test)]
 #[path = "shell_camera_tests.rs"]
 mod camera_tests;
+
+#[cfg(test)]
+#[path = "shell_stems_tests.rs"]
+mod stems_tests;
 
 #[cfg(test)]
 #[path = "shell_meter_panels_tests.rs"]

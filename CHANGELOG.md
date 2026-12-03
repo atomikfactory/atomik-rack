@@ -19,6 +19,15 @@ may break APIs and the patch and project formats.
   loaded last and `>` for a plugin that offers presets (CLAP presets, preset files, the program lists of a VST3 plugin):
   the arrows load the previous and the next preset and the name opens the list. On a narrow strip the name is dropped
   before the arrows.
+- **Spleeter stem separation (optional).** Separate Stems can now use Deezer's Spleeter 4-stem model instead of the
+  built-in split: the stems are cleaner (the kick stays out of the bass, a centred guitar out of the vocals), and it
+  takes a few seconds per minute of music. The dialog has a choice, **Built-in (fast)**, still the default, or
+  **Spleeter 4-stem (download, ~146 MB)**, and remembers it. The first time the model is used a dialog says what is
+  downloaded (Deezer's own file, unchanged), from where (GitHub), how big it is, its MIT licence as its authors state
+  it and that it was trained on Deezer's internal data; **Download** fetches it once with a progress bar and Cancel,
+  **No** keeps the built-in split. The file is checked against its size and checksum after the download and before
+  every use. The model hears up to about 11 kHz: what is above stays in the Other stem, so the four stems still add up
+  to the clip.
 
 ### Changed
 
@@ -50,6 +59,9 @@ may break APIs and the patch and project formats.
   `"compat": 51`, so an older version (0.5.0-rc.7 reads up to format 50) refuses it and says it needs a reader of
   version 51 or later instead of playing the lanes without them; every other project differs from its format 50 file
   in the version line alone and opens in the older version as before.
+- The model download follows the one redirect GitHub makes (to its own release asset host and to nothing else), reads
+  a file up to its own pinned size instead of 64 MiB, and gives up when no byte has arrived for 45 seconds instead of
+  after ten minutes, so a slow link can finish a large file. Downloads of the hand models are unchanged.
 
 ## [0.5.0-rc.7] - 2026-12-03
 

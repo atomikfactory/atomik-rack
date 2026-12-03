@@ -520,20 +520,46 @@ un mixage dense, une guitare saturée ou deux notes à l'octave peuvent perdre u
 
 Faites un clic droit sur un clip audio et choisissez **Séparer les stems** (aussi dans la palette de commandes,
 `audio.separate_stems`, sans touche par défaut) pour le scinder en voix, batterie, basse et tout le reste.
-Sélectionnez d'abord un clip audio. Une boîte de dialogue demande quels stems créer (les quatre sont cochés) et s'il
+Sélectionnez d'abord un clip audio. Une boîte de dialogue demande comment séparer (voir plus bas) et quels stems créer (les quatre sont cochés) et s'il
 faut **Couper le son du clip d'origine** (activé). Chaque stem devient une nouvelle piste audio juste sous la piste du
 clip, nommée d'après le clip (« Verse Vocals », « Verse Drums »...), avec une copie du clip au même endroit qui a le
 même décalage, le même gain, les mêmes fondus et le même warp mais joue le fichier du stem ; les quatre stems
 s'additionnent pour redonner le clip là où les modèles entendent quelque chose. L'ensemble est une étape d'annulation,
 et les fichiers de stems vont dans le dossier audio du projet comme n'importe quel audio rendu.
 
-- **Comment cela marche, et pourquoi il n'y a pas de modèle.** C'est une séparation rapide par traitement du signal,
-  pas un modèle appris : il n'y a donc rien à télécharger et rien ne quitte votre ordinateur. La batterie est la partie
-  percussive d'une séparation harmonique/percussive, la basse est la partie harmonique sous 150 Hz environ, la voix est
-  la partie harmonique au-dessus qui se trouve au centre de l'image stéréo, et le reste est ce qui reste, si bien que
-  les quatre stems s'additionnent pour donner le clip. Un modèle dont les poids ou les données d'entraînement portent
-  des conditions non commerciales n'est pas utilisé, et aucun n'est connu dont les poids et les données en soient
-  exempts ; la boîte de dialogue dit « Signal-processing split: expect some bleed between stems. ».
+- **Deux méthodes.** La boîte de dialogue propose **Intégrée (rapide)**, par défaut, et **Spleeter 4 stems
+  (téléchargement, ~146 Mo)**. Votre choix est retenu. La séparation intégrée n'a besoin de rien ; le modèle est
+  facultatif et n'est demandé qu'une fois.
+- **La séparation intégrée.** C'est une séparation rapide par traitement du signal, pas un modèle appris : il n'y a donc
+  rien à télécharger et rien ne quitte votre ordinateur. La batterie est la partie percussive d'une séparation
+  harmonique/percussive, la basse est la partie harmonique sous 150 Hz environ, la voix est la partie harmonique
+  au-dessus qui se trouve au centre de l'image stéréo, et le reste est ce qui reste, si bien que les quatre stems
+  s'additionnent pour donner le clip. La boîte de dialogue dit « Séparation par traitement du signal : attendez-vous à
+  un peu de fuite entre les stems. ».
+- **Le modèle Spleeter (facultatif).** Un séparateur appris, créé par Deezer Research, aux stems plus propres que la
+  séparation intégrée (la grosse caisse reste hors de la basse, une guitare au centre hors de la voix), au prix d'un
+  téléchargement unique et de plus de temps. La première fois que vous le choisissez et que vous appuyez sur
+  **Séparer**, une boîte de dialogue dit ce qui est téléchargé (le fichier `4stems.tar.gz` de Deezer lui-même, dans la
+  version Spleeter v1.4.0, sans modification), d'où il vient (GitHub, `github.com/deezer/spleeter`), sa taille (environ
+  146 Mo, conservé dans le dossier de données de l'application sous `models/spleeter-4stems/`), sa licence (MIT, citée
+  comme ses auteurs l'énoncent : leur article dit que le code source et les modèles pré-entraînés sont distribués sous
+  licence MIT, leur README que le code est sous licence MIT) et que les modèles ont été entraînés sur des données
+  internes de Deezer, dont les conditions ne sont pas publiées. **Télécharger** le récupère avec une barre de
+  progression et **Annuler** (rien ne reste sur le disque après une annulation ou un échec) puis sépare ; **Non**
+  garde la séparation intégrée. Rien n'est téléchargé avant que vous appuyiez sur Télécharger et rien sur vous ni sur
+  votre musique n'est envoyé. Le fichier est vérifié (taille et somme de contrôle) après le téléchargement et avant
+  chaque utilisation ; un fichier abîmé n'est pas utilisé et la boîte de dialogue propose de le télécharger de nouveau.
+  Rien d'autre que ce bouton ne peut le télécharger.
+- **Ce que fait et ne fait pas le modèle.** Il entend jusqu'à 11 kHz environ : ce qui est au-dessus (cymbales, air)
+  n'est pas séparé et reste dans le stem Autre, qui est le mix moins les trois autres, si bien que les quatre stems
+  s'additionnent toujours pour donner le clip. Le résultat diffère un peu d'un ordinateur à l'autre (il n'est pas
+  identique bit à bit), mais un projet ne relance jamais le modèle : les stems sont des fichiers audio. Il est plus
+  lent que la séparation intégrée : un morceau de 3 minutes prend environ 13 secondes (plus 1,5 seconde pour charger le
+  modèle) avec ses quatre réseaux sur quatre threads sur un ordinateur de bureau à 16 cœurs en version release, et
+  environ 33 secondes sur un seul thread. Il demande environ 0,9 Go de mémoire libre pour un morceau de 3 minutes ; il
+  fait tourner les quatre réseaux l'un après l'autre quand la mémoire est juste, et le dit puis s'arrête quand il reste
+  moins de 0,7 Go environ. La barre de progression et Annuler fonctionnent comme pour la séparation intégrée, Annuler
+  agissant en un patch d'environ 12 secondes de musique.
 - **Vitesse et mémoire.** Elle tourne sur un thread de travail avec une progression et Annuler pendant que le morceau
   continue de jouer. Un morceau stéréo de 3 minutes prend quelques secondes dans une version release ; le travail se
   fait par morceaux de 20 secondes, un long fichier n'a donc pas besoin de plus de mémoire pour la séparation. Le même

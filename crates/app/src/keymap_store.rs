@@ -153,6 +153,8 @@ pub struct WorkflowPrefs {
     pub backup_audio: bool,
     /// The webcam controller's settings.
     pub camera: CameraPrefs,
+    /// How Separate Stems makes the stems: the built-in split (default) or the Spleeter model.
+    pub stems_method: atomik_ui::StemsMethod,
     /// Fields this build does not know, kept as they were.
     pub extra: BTreeMap<String, Value>,
 }
@@ -565,6 +567,7 @@ impl Default for WorkflowPrefs {
             backup_keep: DEFAULT_BACKUP_KEEP,
             backup_audio: true,
             camera: CameraPrefs::default(),
+            stems_method: atomik_ui::StemsMethod::Builtin,
             extra: BTreeMap::new(),
         }
     }
@@ -724,6 +727,11 @@ impl WorkflowPrefs {
                 }),
             backup_audio: flag("backup_audio", defaults.backup_audio),
             camera: CameraPrefs::from_value(obj.get("camera")),
+            stems_method: obj
+                .get("stems_method")
+                .and_then(Value::as_str)
+                .and_then(atomik_ui::StemsMethod::from_id)
+                .unwrap_or_default(),
             extra: obj
                 .iter()
                 .filter(|(k, _)| {
@@ -770,6 +778,7 @@ impl WorkflowPrefs {
                             | "backup_keep"
                             | "backup_audio"
                             | "camera"
+                            | "stems_method"
                     )
                 })
                 .map(|(k, v)| (k.clone(), v.clone()))
@@ -879,6 +888,12 @@ impl WorkflowPrefs {
         map.insert("backup_keep".into(), Value::from(self.backup_keep));
         map.insert("backup_audio".into(), Value::Bool(self.backup_audio));
         map.insert("camera".into(), self.camera.to_value());
+        if self.stems_method != atomik_ui::StemsMethod::Builtin {
+            map.insert(
+                "stems_method".into(),
+                Value::String(self.stems_method.id().into()),
+            );
+        }
         if let Some(folder) = &self.library_folder {
             map.insert(
                 "library_folder".into(),
@@ -1842,6 +1857,32 @@ mod camera_tests {
             "the field is known, not kept as extra"
         );
         assert_eq!(back.to_json(), text, "the text is canonical");
+    }
+
+    #[test]
+    fn the_stem_method_is_remembered_and_the_default_writes_nothing() {
+        use atomik_ui::StemsMethod;
+        let default = WorkflowPrefs::default();
+        assert_eq!(default.stems_method, StemsMethod::Builtin);
+        assert!(
+            !default.to_json().contains("stems_method"),
+            "the default is not written"
+        );
+        let set = WorkflowPrefs {
+            stems_method: StemsMethod::Spleeter,
+            ..WorkflowPrefs::default()
+        };
+        let text = set.to_json();
+        assert!(text.contains("\"stems_method\": \"spleeter\""), "{text}");
+        let back = WorkflowPrefs::from_json(&text).unwrap();
+        assert_eq!(back, set);
+        assert!(back.extra.is_empty(), "known, not kept as extra");
+        assert_eq!(back.to_json(), text, "the text is canonical");
+        // A value this build does not know falls back to the built-in split.
+        let bad = WorkflowPrefs::from_json(r#"{"stems_method": "magic"}"#).unwrap();
+        assert_eq!(bad.stems_method, StemsMethod::Builtin);
+        let bad = WorkflowPrefs::from_json(r#"{"stems_method": 3}"#).unwrap();
+        assert_eq!(bad.stems_method, StemsMethod::Builtin);
     }
 
     #[test]
