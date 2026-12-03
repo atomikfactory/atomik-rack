@@ -891,3 +891,86 @@ fn the_spectral_and_synchronous_engines_are_deterministic() {
         assert_eq!(run(), run(), "engine {engine}");
     }
 }
+
+// ------------------------------------------------------------------ the panel's live peaks
+
+/// The bins the device's tap holds, oldest first (at most `n`).
+fn bins(h: &mut DeviceHarness, n: usize) -> Vec<f32> {
+    let tap = h.device_mut().scope_tap().expect("a tap");
+    let (mut l, mut r) = (vec![0.0; n], vec![0.0; n]);
+    let (got, _) = tap.read_latest(&mut l, &mut r);
+    l.truncate(got);
+    l
+}
+
+#[test]
+fn the_tap_is_written_only_while_the_interface_says_it_is_live() {
+    let mut h = synth();
+    let tap = h.device_mut().scope_tap().expect("a tap");
+    assert!(!tap.has_ring(), "no ring until somebody asks");
+    run_signal(&mut h, &INS, sine(300.0, 0.5), batches(0.2), &OUT);
+    assert_eq!(tap.head(), 0, "a tap nobody looks at is not written");
+    tap.set_live(true);
+    run_signal(&mut h, &INS, sine(300.0, 0.5), batches(0.2), &OUT);
+    // 0.2 s of 8 ms bins.
+    let got = bins(&mut h, 64);
+    assert!(
+        (24..=26).contains(&got.len()),
+        "{} bins for 0.2 s of input",
+        got.len()
+    );
+    assert!(got.iter().all(|p| (*p - 0.5).abs() < 0.02), "{got:?}");
+    // Not observed: nothing more is written.
+    let head = tap.head();
+    tap.set_observed(false);
+    run_signal(&mut h, &INS, sine(300.0, 0.5), batches(0.1), &OUT);
+    assert_eq!(tap.head(), head);
+    tap.set_observed(true);
+    run_signal(&mut h, &INS, sine(300.0, 0.5), batches(0.1), &OUT);
+    assert!(tap.head() > head);
+}
+
+#[test]
+fn the_bins_follow_the_loudness_and_stop_while_the_input_is_frozen() {
+    let mut h = live_only();
+    let tap = h.device_mut().scope_tap().expect("a tap");
+    tap.set_live(true);
+    run_signal(&mut h, &INS, |_| 0.25, batches(0.1), &OUT);
+    run_signal(&mut h, &INS, |_| 0.75, batches(0.1), &OUT);
+    let got = bins(&mut h, 64);
+    let (quiet, loud) = (got[2], got[got.len() - 2]);
+    assert!(
+        (quiet - 0.25).abs() < 0.01 && (loud - 0.75).abs() < 0.01,
+        "{got:?}"
+    );
+    h.set_param("live.freeze", 1.0);
+    let head = tap.head();
+    run_signal(&mut h, &INS, |_| 0.1, batches(0.2), &OUT);
+    assert_eq!(tap.head(), head, "a frozen input writes no bins");
+    h.set_param("live.freeze", 0.0);
+    run_signal(&mut h, &INS, |_| 0.1, batches(0.2), &OUT);
+    assert!(tap.head() > head);
+}
+
+#[test]
+fn the_live_peaks_do_not_allocate_once_the_ring_is_made() {
+    let mut h = live_only();
+    h.device_mut().scope_tap().expect("a tap").set_live(true);
+    // `process` runs under the allocation guard: a bin written per 8 ms must not allocate.
+    run_signal(&mut h, &INS, sine(200.0, 0.5), batches(0.5), &OUT);
+    assert!(!bins(&mut h, 8).is_empty());
+    // Skipped stretches write bins too, from the idle path.
+    assert_no_alloc(|| h.device_mut().idle_advance(4_800));
+}
+
+#[test]
+fn the_peaks_leave_the_audio_untouched() {
+    let run = |live: bool| {
+        let mut h = live_only();
+        h.device_mut().scope_tap().expect("a tap").set_live(live);
+        h.push_note("notes_in", on(0, 60, 1.0));
+        let out = run_signal(&mut h, &INS, sine(220.0, 0.5), batches(0.4), &OUT);
+        bits(&out[0])
+    };
+    assert_eq!(run(false), run(true));
+}
