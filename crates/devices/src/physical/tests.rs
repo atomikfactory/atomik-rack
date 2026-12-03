@@ -3,6 +3,8 @@
 //! strike position and hardness, the bow, the breath, the audio input), the release, the expression
 //! lanes, voices and stealing, the controllers, and the real-time, rest and determinism contracts.
 
+#![allow(clippy::needless_range_loop, clippy::float_cmp)]
+
 use super::*;
 use crate::test_support::{
     SR, assert_bend_range, assert_keys, assert_sustain_pedal, assert_volume_and_expression, on,

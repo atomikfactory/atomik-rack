@@ -2,6 +2,8 @@
 //! exact spectral fit at every sample rate, the decay of a bar and of the material, the mallet, the
 //! bow, and the numerics (bounded, finite, deterministic).
 
+#![allow(clippy::needless_range_loop, clippy::float_cmp)]
+
 use super::*;
 use crate::pluck::{PluckString, StringTone};
 
