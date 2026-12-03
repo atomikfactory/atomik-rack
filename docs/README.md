@@ -791,6 +791,28 @@ of at least 4.5 to 1 against every panel, and a theme you make is not checked.
 The theme in use is a preference, not part of a project: songs look the same in every theme, and nothing about the
 theme is saved in them.
 
+## Sample rates and audio channels
+
+- **Project rate.** A project runs at 44.1, 48, 88.2, 96 or 192 kHz. File > New at Sample Rate starts a project at one
+  of them, and File > Convert Sample Rate moves the open project to another (every audio file the project uses is
+  resampled into the project's folder, the originals stay, and the change is one undo step). Every device, the
+  engine, the bounces and the exports work at all five rates; a bounce at 192 kHz is exactly as repeatable as one at 48
+  kHz. Audio that is already at the project's rate is used as it is, so a project at 192 kHz holds four times the
+  samples of one at 48 kHz: the memory limits are counted in samples and bytes, not in seconds, and a long project at a
+  high rate may be refused on a machine with little memory. The audio device
+  has to offer the project's rate to play it: when it does not, the audio does not start and its message lists the
+  rates the device supports (a project can still be bounced and exported at any of the five).
+- **Export rates.** The Export panel's SAMPLE RATE row offers PROJECT, 44.1, 48, 88.2, 96 and 192 kHz. MP3 and Opus
+  files stop at 48 kHz and AAC at 96 kHz: the file is written at the highest rate its format holds.
+- **Switching channels off.** On the Audio I/O panel at the top of the rack, click a channel's cell (the lamp and meter
+  above its number) to switch that input or output off; it turns grey, and clicking it again switches it on. A
+  switched-off input reads silence and a switched-off output sends silence, whatever is cabled to it, and when the
+  highest channels are off the audio device is opened with fewer channels (no input is opened at all when every input
+  is off). The choice is saved in the project and is one undo step. A bounce or an export ignores it: it renders what
+  the project makes, not what the interface plays. A project with a channel switched off, or one at 88.2 or 192 kHz,
+  is project format 50 and cannot be opened by an older version, which says which version it needs; every other
+  project still opens in a version 49.
+
 ## CPU use
 
 The program times every device in the rack on the audio thread all the time; the cost is small (about half a percent

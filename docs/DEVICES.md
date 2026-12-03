@@ -548,8 +548,8 @@ key click, the scanner sidebands against the Bessel values, drive, level, master
 wheel frequencies, foldback at the top and bottom wheel, the mod wheel on the scanner depth and on a rotary
 speaker, the pedal and volume contracts, determinism and reset, every param at its extremes and the
 factory sounds. A proptest in
-[bounded_tests.rs](../crates/devices/src/bounded_tests.rs) drives random params and notes at 44.1, 48 and
-96 kHz, and
+[bounded_tests.rs](../crates/devices/src/bounded_tests.rs) drives random params and notes at 44.1, 48, 88.2,
+96 and 192 kHz, and
 [crates/render/tests/organ.rs](../crates/render/tests/organ.rs) bounces the organ into the rotary speaker at
 every host block size.
 
@@ -690,8 +690,8 @@ comb, the bodies and their bypass, the course, the stereo spread, the voice limi
 repeated key, the pedal, volume, expression and bend-range contracts, a note shifted by whole batches, bit
 identical repeats and the seed, denormal-free tails, every param at its extremes and a storm of random notes and
 expression at two sample rates, all under the allocation guard. A proptest in
-[bounded_tests.rs](../crates/devices/src/bounded_tests.rs) drives random params and notes at 44.1, 48 and
-96 kHz, and [crates/render/tests/plucked.rs](../crates/render/tests/plucked.rs) bounces a strummed patch at
+[bounded_tests.rs](../crates/devices/src/bounded_tests.rs) drives random params and notes at 44.1, 48, 88.2,
+96 and 192 kHz, and [crates/render/tests/plucked.rs](../crates/render/tests/plucked.rs) bounces a strummed patch at
 every host block size.
 
 ---
@@ -1209,7 +1209,8 @@ aliasing, a switch during a note, the reported latency), the unison (beating, le
 the stereo spread, a full chord bounded and freed, fixed operators not detuned), the slope (a fall of
 60 dB over its time at every oversampling, continuity on a retrigger, the release) and the plain
 defaults (every factory sound renders bit for bit as before the stages existed, pinned on Windows).
-A proptest (`qa_devices`) drives random params, CVs and notes at 44.1, 48 and 96 kHz. The panel is tested in
+A proptest (`qa_devices`) drives random params, CVs and notes at 44.1, 48, 88.2, 96 and 192 kHz. The panel is
+tested in
 [crates/ui/tests/fm_panel.rs](../crates/ui/tests/fm_panel.rs) and the demo patch
 `examples/patches/fm-demo.json` bounces in
 [crates/render/tests/fm_demo.rs](../crates/render/tests/fm_demo.rs).

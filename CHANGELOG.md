@@ -8,6 +8,19 @@ may break APIs and the patch and project formats.
 
 ## [Unreleased]
 
+### Added
+- **88.2 and 192 kHz projects.** File > New at Sample Rate and File > Convert Sample Rate offer 88.2 and 192 kHz
+  besides 44.1, 48 and 96, patches and the command line accept them, the Export panel can write a file at 192 kHz, and
+  the devices' tests now run at all five rates. A project at one of the new rates is project format 50 and cannot be
+  opened by an older version, which says which version it needs.
+- **Switch audio interface channels off.** A click on a channel's cell of the Audio I/O panel switches that input or
+  output off (grey): an input reads silence, an output sends silence, and the audio device is opened with only the
+  channels up to the last one that is on. Saved with the project (one undo step); bounces and exports ignore it. A
+  project with a channel off is project format 50; every other project still opens in a version 49.
+
+### Changed
+- The Export panel's rate buttons are narrower to make room for 192 kHz.
+
 ## [0.5.0-rc.6] - 2026-12-02
 
 ### Added

@@ -94,6 +94,7 @@ pub fn reference_doc() -> RackDoc {
         seed: 0,
         output_channels: 2,
         input_channels: 0,
+        channels_off: Default::default(),
         assets: BTreeMap::new(),
         devices: vec![synth, delay, mixer],
         columns: 1,

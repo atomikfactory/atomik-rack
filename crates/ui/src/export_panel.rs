@@ -7,7 +7,7 @@
 //!   PRESET      [ (NONE)            v ] [ SAVE PRESET... ] [ DELETE PRESET ]
 //!   BIT DEPTH   [ 16-BIT ] [ 24-BIT ] [ 32-BIT FLOAT ]
 //!   DITHER      [ NONE ] [ TPDF ] [ SHAPED ]
-//!   SAMPLE RATE [ PROJECT ] [ 44.1 kHz ] [ 48 kHz ] [ 88.2 kHz ] [ 96 kHz ]
+//!   SAMPLE RATE [ PROJECT ] [ 44.1 kHz ] [ 48 kHz ] [ 88.2 kHz ] [ 96 kHz ] [ 192 kHz ]
 //!   FILE FORMAT [ WAV ] [ AIFF ] [ FLAC ] [ MP3 ] [ AAC ] [ OPUS ]
 //!   QUALITY     [ 128 kbps ] [ 192 kbps ] [ 256 kbps ] [ 320 kbps ] [ V0 ] [ V2 ] [ V4 ]
 //!   TAIL        [ KEEP EFFECT TAIL ]
@@ -176,7 +176,7 @@ pub enum ExportDither {
 }
 
 /// The sample rates the panel offers besides the project's, in Hz.
-pub const EXPORT_RATES: [u32; 4] = [44_100, 48_000, 88_200, 96_000];
+pub const EXPORT_RATES: [u32; 5] = [44_100, 48_000, 88_200, 96_000, 192_000];
 
 /// What an export does about loudness. The fixed choices are a whole number of LUFS; a custom
 /// target has a tenth of a LUFS. The true-peak ceiling of a target is
@@ -1016,7 +1016,7 @@ impl ExportView {
                 dither_on,
             ));
         }
-        let rw = 76.0;
+        let rw = 62.0;
         out.push((
             Hit::Rate(None),
             self.button(rate_row, 0, rw),

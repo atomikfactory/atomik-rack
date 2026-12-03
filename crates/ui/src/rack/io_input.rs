@@ -2,6 +2,7 @@
 //! that drive the lamp colours, the per-frame peak feed, the clip lamps and their reset.
 
 use super::{Flip, Hit, RackView};
+use crate::UiAction;
 use crate::interface::INTERFACE_TYPE_ID;
 use crate::io_panel::{self, IoSocketState};
 use vello::kurbo::Point;
@@ -46,6 +47,7 @@ impl RackView {
         let now = io_panel::states_of(
             self.input_channels,
             self.output_channels,
+            self.channels_off,
             &self.cables,
             self.io.host,
         );
@@ -148,6 +150,20 @@ impl RackView {
         Some(self.rack_to_view(cell.clip.center() + self.devices[i].offset()))
     }
 
+    /// A point on the lamp of Audio I/O socket `socket` (logical view coordinates), above its
+    /// clip lamp, front side only: a click there switches the channel off or on.
+    pub fn io_cell_center(&self, socket: usize) -> Option<Point> {
+        let i = self.io_index()?;
+        if self.flip != Flip::Front {
+            return None;
+        }
+        let cell = io_panel::cells(self.devices[i].desc.as_ref()?)
+            .into_iter()
+            .find(|c| c.socket == socket)?;
+        let at = Point::new(cell.rect.center().x, cell.rect.y0 + 5.0);
+        Some(self.rack_to_view(at + self.devices[i].offset()))
+    }
+
     /// Centre of the Audio I/O panel's name plate (logical view coordinates).
     pub fn io_header_center(&self) -> Option<Point> {
         let i = self.io_index()?;
@@ -165,6 +181,24 @@ impl RackView {
         }
     }
 
+    /// A press on a socket cell (outside its clip lamp) switches that channel off, or on again.
+    pub(super) fn io_cell_down(&mut self, i: usize, socket: usize, out: &mut Vec<UiAction>) {
+        let Some(desc) = self.devices.get(i).and_then(|d| d.desc) else {
+            return;
+        };
+        let Some(key) = desc.sockets.get(socket).map(|s| s.key) else {
+            return;
+        };
+        let (input, number) = match (key.strip_prefix("in_"), key.strip_prefix("out_")) {
+            (Some(n), _) => (true, n),
+            (_, Some(n)) => (false, n),
+            _ => return,
+        };
+        if let Ok(channel) = number.parse::<u16>() {
+            out.push(UiAction::ToggleIoChannel { input, channel });
+        }
+    }
+
     /// The tooltip of an Audio I/O socket cell or of its plate.
     pub(super) fn io_tooltip(&self, hit: Hit) -> Option<String> {
         match hit {
@@ -177,7 +211,7 @@ impl RackView {
                 let name = desc.sockets.get(socket)?.name;
                 let state = self.io.states.get(socket).copied().unwrap_or_default();
                 let clipped = self.io.clips.get(socket).copied().unwrap_or(false);
-                Some(if clipped {
+                Some(if clipped && state != IoSocketState::Disabled {
                     format!(
                         "{name}: {}. It clipped: click the lamp to reset",
                         state.word()
