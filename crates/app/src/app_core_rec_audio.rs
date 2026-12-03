@@ -264,9 +264,17 @@ impl<S: EngineSink> AppCore<S> {
         };
         let take = self.audio.next_take;
         self.audio.next_take += 1;
-        if let Some(layer) = self.audio.next_layer.take() {
-            self.audio.take_layers.insert(take, layer);
-        }
+        // The lane each track's pass is written to is the one picked now: a Dub or Alt pressed
+        // while the take runs moves the next pass to a lane of its own, not this one.
+        let lanes: Vec<(DeviceKey, usize)> = plan
+            .tracks
+            .iter()
+            .map(|t| {
+                let lane = self.arrangement.take_lanes(&t.device).first().copied();
+                (t.device.clone(), lane.unwrap_or(0))
+            })
+            .collect();
+        self.audio.take_lanes.insert(take, lanes);
         let tracks = plan
             .tracks
             .iter()
@@ -567,8 +575,7 @@ impl<S: EngineSink> AppCore<S> {
             self.audio.cancelled.push(rec.writer);
             self.audio.rec_pending = self.audio.rec_pending.saturating_sub(1);
         }
-        self.audio.next_layer = None;
-        self.audio.take_layers.clear();
+        self.audio.take_lanes.clear();
         self.stop_tap_when_idle();
     }
 
@@ -585,7 +592,7 @@ impl<S: EngineSink> AppCore<S> {
         match result {
             Err(e) => self.reject(format!("audio recording: {e}")),
             Ok(take) => {
-                let layer = self.audio.take_layers.remove(&take.take);
+                let lanes = self.audio.take_lanes.remove(&take.take).unwrap_or_default();
                 let mut placed: Vec<(DeviceKey, Vec<PlacedLap>)> = Vec::new();
                 for lap in &take.laps {
                     let Some((start, length, source_offset)) = self.place_lap_clip(lap) else {
@@ -598,7 +605,11 @@ impl<S: EngineSink> AppCore<S> {
                     }
                 }
                 for (device, laps) in placed {
-                    self.add_lap_clips(device, laps, layer);
+                    let lane = lanes
+                        .iter()
+                        .find(|(d, _)| *d == device)
+                        .map_or(0, |(_, l)| *l);
+                    self.add_lap_clips(device, laps, lane);
                 }
                 if take.overflow_frames > 0 || take.gap_frames > 0 {
                     self.reject(format!(
@@ -646,19 +657,15 @@ impl<S: EngineSink> AppCore<S> {
         Some((placement.start_tick, length, placement.source_offset))
     }
 
-    /// Adds the placed laps of one track. On a lane with nothing under the take: a single lap is
-    /// one `AddAudioClip`; several laps (a loop recording) become the stacked takes of one
+    /// Adds the placed laps of one track to its lane `lane` (the lane the take began on; the first
+    /// when that lane is gone). On a lane with nothing under the take: a single lap is
+    /// one clip (`AddAudioClip` on the first lane); several laps (a loop recording) become the stacked takes of one
     /// `NewTakeGroup`, later laps on top, so the last lap plays until the user picks or comps
     /// another. A take over existing clips never hides, or is hidden by, them: the laps join the
     /// take group whose comp clips they overlap (`AddTake`, one per lap), or the overlapped plain
     /// clips and the laps become a new group (`GroupAsTakes`); the new takes play over the overlap
     /// and the old clips everywhere else. Every case is one undo step.
-    fn add_lap_clips(
-        &mut self,
-        device: DeviceKey,
-        laps: Vec<PlacedLap>,
-        layer: Option<AudioLayer>,
-    ) {
+    fn add_lap_clips(&mut self, device: DeviceKey, laps: Vec<PlacedLap>, lane: usize) {
         // The stretch type the track gives its new recordings (none: the clips stay as recorded).
         let stretch = self
             .doc()
@@ -706,7 +713,16 @@ impl<S: EngineSink> AppCore<S> {
             .collect();
         let from = clips.iter().map(|c| c.start).min().unwrap_or(0);
         let to = clips.iter().map(Clip::end).max().unwrap_or(0);
-        let lane = 0;
+        let lane = if self
+            .doc()
+            .song
+            .track(&device)
+            .is_some_and(|t| t.lanes.get(lane).is_some_and(|l| l.kind.is_audio()))
+        {
+            lane
+        } else {
+            0
+        };
         // What the lane holds under the take: the take group whose comp clips overlap it, else
         // the plain clips that do.
         let (group, loose) = self
@@ -734,7 +750,7 @@ impl<S: EngineSink> AppCore<S> {
             });
         // A lone clip is added without warp settings; the track's record stretch is set on it
         // right after, in the same undo step.
-        let lone = group.is_none() && loose.is_empty() && laps.len() == 1;
+        let lone = group.is_none() && loose.is_empty() && laps.len() == 1 && lane == 0;
         let lone_warp = lone
             .then(|| {
                 stretch.map(|mode| {
@@ -744,37 +760,6 @@ impl<S: EngineSink> AppCore<S> {
                 })
             })
             .flatten();
-        // What played before the take, for Dub (the comp the group had, or the layering of the
-        // plain clips that become its first takes).
-        let before: Vec<atomik_model::takes::CompSegment> = if layer.is_none() {
-            Vec::new()
-        } else if let Some(group) = group {
-            self.doc()
-                .song
-                .track(&device)
-                .and_then(|t| t.lanes.get(lane))
-                .and_then(|l| l.take_groups.iter().find(|g| g.id == group))
-                .map(|g| g.comp.clone())
-                .unwrap_or_default()
-        } else {
-            let mut old: Vec<Clip> = self
-                .doc()
-                .song
-                .track(&device)
-                .and_then(|t| t.lanes.get(lane))
-                .map(|l| {
-                    l.clips
-                        .iter()
-                        .filter(|c| loose.contains(&c.id))
-                        .cloned()
-                        .collect()
-                })
-                .unwrap_or_default();
-            old.sort_by_key(|c| (c.start, c.id));
-            atomik_model::takes::layered_comp(&old)
-        };
-        let layer_device = device.clone();
-        let known_group = group;
         let commands: Vec<SongCommand> = if let Some(group) = group {
             clips
                 .into_iter()
@@ -787,7 +772,7 @@ impl<S: EngineSink> AppCore<S> {
                 clips: loose,
                 extra: clips,
             }]
-        } else if let [(start, length, asset, source_offset)] = laps.as_slice() {
+        } else if let ([(start, length, asset, source_offset)], 0) = (laps.as_slice(), lane) {
             vec![SongCommand::AddAudioClip {
                 device,
                 start: *start,
@@ -798,6 +783,13 @@ impl<S: EngineSink> AppCore<S> {
                 fade_in: 0,
                 fade_out: 0,
                 fade_curve: atomik_model::FadeCurve::Linear,
+            }]
+        } else if let [clip] = clips.as_slice() {
+            // A single pass on a lane after the first: the clip as it was built.
+            vec![SongCommand::AddClip {
+                device,
+                lane,
+                clip: clip.clone(),
             }]
         } else {
             vec![SongCommand::NewTakeGroup {
@@ -812,65 +804,10 @@ impl<S: EngineSink> AppCore<S> {
             let _ = self.apply_command(Command::Song(command));
             self.join_next = false;
         }
-        if let Some(layer) = layer {
-            self.apply_audio_layer(&layer_device, known_group, layer, &before);
-        }
         if let Some(warp) = lone_warp {
             self.warp_last_clip(warp);
         }
         self.document.end_merge();
-    }
-
-    /// Dub and Alt on the pass just added to `device`'s audio lane, as part of its undo step. The
-    /// pass is in `known_group` (the group it joined), else in the lane's newest take group. With nothing under the pass before (`before` is
-    /// empty) there is nothing to keep or to silence and the takes stay as they were added. Dub
-    /// puts the comp `before` back over the new takes, so the takes that played keep playing and
-    /// the pass waits as a take to pick or comp; Alt picks the last take, so it plays alone over
-    /// the group and the earlier takes stay as silent takes.
-    fn apply_audio_layer(
-        &mut self,
-        device: &DeviceKey,
-        known_group: Option<u32>,
-        layer: AudioLayer,
-        before: &[atomik_model::takes::CompSegment],
-    ) {
-        if before.is_empty() {
-            return;
-        }
-        let Some((group, takes)) = self
-            .doc()
-            .song
-            .track(device)
-            .and_then(|t| t.lanes.first())
-            .and_then(|l| match known_group {
-                Some(id) => l.take_groups.iter().find(|g| g.id == id),
-                None => l.take_groups.iter().max_by_key(|g| g.id),
-            })
-            .map(|g| (g.id, g.takes.len()))
-        else {
-            return;
-        };
-        let commands: Vec<SongCommand> = match layer {
-            AudioLayer::Dub => before
-                .iter()
-                .map(|s| SongCommand::SetCompSegment {
-                    group,
-                    take: s.take,
-                    start: s.start,
-                    end: s.end,
-                })
-                .collect(),
-            AudioLayer::Alt => vec![SongCommand::PickTake {
-                group,
-                take: takes.saturating_sub(1),
-            }],
-        };
-        for command in commands {
-            self.join_next = true;
-            // A rejection is already reported.
-            let _ = self.apply_command(Command::Song(command));
-            self.join_next = false;
-        }
     }
 
     /// Gives the clip just added the warp settings `warp`, as part of the undo step that added it.

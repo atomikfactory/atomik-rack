@@ -93,18 +93,28 @@ controls in Help Mode, which links here.
   exactly two lanes armed, Lane Split in the track header menu sends each note to one of them instead: No Split, Split
   by Key (the notes below the split point go to the lower lane, the others to the upper one) or Split by Velocity, with
   Lower the Split Point and Raise the Split Point to move the point (a semitone, or 8 for a velocity); the two
-  headers show what each lane takes (`<60` and `>=60`). The rule is kept for the session and is not saved with the song.
+  headers show what each lane takes (`<60` and `>=60`). The rule belongs to the track: it is saved with the song, comes
+  back when the song is opened and is one undo step.
   Settings > Workflow > Recording over clips has a third choice, Alt lanes: a loop recording writes each pass to a new
   note lane of its own, the lanes of the earlier passes muted and the last pass playing, in one undo step (a recording
   of one pass is written as in Replace, and a track without room for a lane per pass keeps its passes as takes).
-  Groove Lane and Clear Lane Groove (track header menu) give every note clip of the selected lane the groove chosen in
-  the Quantize panel, at its strength, as the clips' live groove (clips that are part of a take group keep the track's
-  groove), or hand them back to the track's, in one undo step.
-- **Dub and Alt on audio tracks.** Dub and Alt (Numpad 3 and 6) also work on armed audio tracks. An audio track has a
-  single lane, so they work on its takes: the pass that starts at the key press, over audio already on the track,
-  becomes a take of the take group; after Dub the takes that played before it keep playing and the new take waits to
-  be picked or comped, and after Alt the new take plays alone over the group and the earlier ones stay as silent
-  takes. Over nothing, the pass is an ordinary clip. Each is one undo step with the recording.
+  Groove Lane and Clear Lane Groove (track header menu) give the selected lane the groove chosen in the Quantize panel,
+  at its strength, or hand the lane back to the track's, in one undo step. The groove is a setting of the lane, saved with
+  it: every clip of the lane plays it, the clips added later too, and the notes are not changed. The most specific groove
+  plays: a clip's own groove (Quantize panel, on a clip) wins over the lane's, and the lane's over the track's; they never
+  add up.
+- **Stacked audio lanes, Dub and Alt on audio tracks.** An audio track can have several lanes, like a note track: Add
+  Note Lane, Rename Note Lane, Delete Note Lane, Mute Lane, Solo Lane, Record to Lane and Lane Colour in the track
+  header menu work on them (on an audio track the lane they add is an audio lane), and
+  each lane after the first has a header with its name, M, S and a record dot. The lanes play together (their sound is
+  added in the track's channel before its strip) and takes and comping still work inside each lane. Dub and Alt
+  (Numpad 3 and 6) work on armed audio tracks as they do on note tracks: Dub adds a lane and the next pass is recorded on
+  it while the older lanes keep playing, and Alt does the same and mutes the lane of the last pass, so the new pass
+  replaces it. A take is written to the lane that is picked when it starts, so a pass that is still being written when
+  you press Dub lands on the lane it began on; an audio take goes to one lane, the first armed one. Each is one undo step
+  with the recording. A project that has a saved lane split, a lane groove or several audio lanes (or a name, mute, solo
+  or colour on an audio lane) is project format 51 and cannot be opened by an older version, which says which version it
+  needs; every other project still opens in a version 50.
 - **A timing offset for each MIDI input.** Settings > Audio > MIDI input timing offsets lists the enabled keyboard
   inputs, each with an offset in milliseconds; a click steps it through -50, -20, -10, -5, 0, +5, +10, +20 and +50 (a
   value written in `settings.json`, up to 200 either way, is kept). A positive offset places everything the port

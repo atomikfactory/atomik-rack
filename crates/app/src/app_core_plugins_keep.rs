@@ -88,6 +88,8 @@ fn song_keeps_plugins(command: &SongCommand) -> bool {
         | SongCommand::SetLaneMuted { .. }
         | SongCommand::SetLaneSolo { .. }
         | SongCommand::SetLaneColor { .. }
+        | SongCommand::SetLaneSplit { .. }
+        | SongCommand::SetLaneGroove { .. }
         | SongCommand::RemoveAutomationLane { .. }
         | SongCommand::SetLaneStatic { .. }
         | SongCommand::SetLaneWriteMode { .. }
