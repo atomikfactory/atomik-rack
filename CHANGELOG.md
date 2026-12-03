@@ -18,9 +18,9 @@ may break APIs and the patch and project formats.
   audio input. A bow, a breath and the input hold the note while the key is held and the pressure of the key swells
   them; the release is a damper. It has a body, up to 16 voices with stealing, per-note expression and a panel of
   its own, and it is in tune within a few cents at 44.1, 48, 96 and 192 kHz.
-- **Organ second manual and pedal bass.** A Split point gives the organ a lower manual with nine drawbars of its
-  own, and a Pedal top gives it a pedal bass with a 16' and an 8' and its own level. Both are off by default, so organs sound
-  as before; the percussion stays on the upper manual.
+- **Organ second manual and pedal bass.** A Split point gives the organ a lower manual with nine drawbars of
+  its own, and a Pedal top gives it a pedal bass with a 16' and an 8' and its own level. Both are off by
+  default, so organs sound as before; the percussion stays on the upper manual.
 - **Graintable.** A new instrument with two sound engines per voice and a Mix that crossfades between them. The
   engines are Grain (a cloud of short grains with position, size, density, spray, scan, pitch, window and reverse),
   Wavetable (the twelve factory tables of the Wavetable Synth), Spectral (frames of the spectrum of the sound, with a
