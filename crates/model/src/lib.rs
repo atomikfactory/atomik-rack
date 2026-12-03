@@ -64,6 +64,7 @@ mod history_size;
 pub mod key_detect;
 mod labels;
 mod lane_cmd;
+pub mod lane_split;
 pub mod launcher;
 mod library_io;
 mod loop_convert;
@@ -184,6 +185,7 @@ pub use freeze::{
     frozen_tap, strip_blocker, ticks_for_frames, track_chain, within,
 };
 pub use lane_cmd::ExtractMode;
+pub use lane_split::{LaneSplit, SplitBy, split_clip};
 pub use loop_convert::LoopConvert;
 pub use macro_lane::{BEND_PARTS, compose as compose_driven_lane, lane_value};
 pub use macros::{
