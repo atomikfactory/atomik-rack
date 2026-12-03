@@ -5225,17 +5225,27 @@ so PDC, multicore levels, summing order, seeds and hot edits work on the exact f
   shows after the step; the Edit menu enables Combine from the same scratch-document plan the context
   menu uses (`combine_menu`, computed once per revision and selection). The moves work on top-level
   devices and top-level containers.
-- **Bypass.** The container's `bypass` param (a toggle) is read by `RackDoc::expand`, so the engine
-  needs no change: a bypassed container has no inner devices, cables or macros in the flat graph,
-  and a signal into `in_l`, `in_r` goes straight to whatever `out_l`, `out_r` feed (its `~split`
-  stays, with nothing behind it). The app inserts or removes the inner engine devices on the
-  switch (`AppCore::sync_bypass`) and submits the routing between the two. The inside is cut at
-  once: there is no crossfade and no tail, unlike the effect bypass of
-  [decision J](DECISIONS.md#j-bypass-tail-policy). The param is a normal saved device param, so
-  the project format is unchanged.
+- **Bypass.** The container's `bypass` param (a toggle) is a normal saved device param (the project format
+  is unchanged). The expansion hands it to the container's `~split` device, which is also the bypass mix:
+  what feeds `in_l`, `in_r` is cabled to its `dry_l`, `dry_r`, what the inside sends to the boundary outputs to
+  its `wet_l`, `wet_r`, and its `out_l`, `out_r` feed whatever the container's outputs feed (an `exits` tap is
+  the split's output). The split crossfades wet to dry over the same 5 ms per-sample ramp as an effect's bypass
+  (`bypass::fade_step_for`, `bypass::mix`: wet bit for bit at rest, dry bit for bit when bypassed), in both
+  directions. The inside stays in the flat graph and keeps running (no parking after two seconds, unlike the
+  effect bypass of [decision J](DECISIONS.md#j-bypass-tail-policy)), so a toggle adds or removes no engine
+  device or cable: the app only sends the split its `bypass` (`AppCore::send_split_params`). With Align Returns
+  on, the engine's delay compensation lines the dry signal up with the inside's latency (off, the dry signal is
+  early by it). Device ids and seeds do not move with the switch. The split has two stages (the notes, then the
+  mix), so the loop notes out, inside, audio in is no cycle. A container output the inside does not wire to its
+  boundary has no cable (a silent edge, as before); a wired one connects the container's input to its output in
+  the cycle check (the bypass does), so a cable from such an output back to its own input is refused as a loop.
+  A project saved by an older build that has a bypassed container bounces with different bits once (the inside
+  is now in the flat list, so devices after it take other seeds); a container that is not bypassed bounces as
+  before, bit for bit.
 - **Split device** ([devices/src/note_split.rs](../crates/devices/src/note_split.rs)).
   `atomik.note-split` is internal (`INTERNAL_TYPE_IDS`, never in the browser): one Notes input,
-  eight Notes outputs, six params per slot (`sK.on`, key and velocity ranges, transpose). A Note-On
+  eight Notes outputs, the bypass mix (`dry_l`, `dry_r`, `wet_l`, `wet_r` in, `out_l`, `out_r` out, and the
+  `bypass` param), six params per slot (`sK.on`, key and velocity ranges, transpose). A Note-On
   goes to every enabled slot whose ranges contain it; each slot keeps a per-key route (and an owner
   table per output key) so the matching Off follows the same route even after a param change, a
   retrigger closes the old note first and `AllOff` clears every table. Allocation-free, latency 0.

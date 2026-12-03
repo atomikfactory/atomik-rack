@@ -23,6 +23,13 @@ may break APIs and the patch and project formats.
   unit's program-change parameter, like a change made in the plugin's own editor.
 
 ### Changed
+- **A container's bypass fades instead of cutting.** The BYPASS switch of a container now crossfades to the dry signal
+  over 5 ms, in both directions, like the bypass of an effect, so a toggle no longer clicks. The inside keeps running
+  while the container is bypassed (it costs its CPU, and a switch back finds it warm). A project with a bypassed
+  container renders with different bits once (the inside is in the signal flow again, so the seeded devices after it
+  draw other random patterns); a project whose containers are not bypassed renders as before. Combining devices into a
+  container, or uncombining one, still reshuffles the random patterns of the seeded devices after it. The project
+  format is unchanged.
 - **A bounced channel plays at the level of its stem.** The clip made by Bounce Channels to Tracks now carries +3 dB of
   clip gain, which cancels the constant-power centre pan of its new channel: before, the new track played 3 dB below
   the strip it was bounced from. The audio file is unchanged, so it is still the same as the stem, bit for bit.
