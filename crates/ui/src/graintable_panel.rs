@@ -599,7 +599,7 @@ pub fn env_values(device: &RackDevice, desc: &DeviceDescriptor, env: usize) -> [
 }
 
 /// The four params of an envelope, in the order of [`env_values`].
-fn env_params<'a>(desc: &'a DeviceDescriptor, env: usize) -> Option<[&'a ParamDescriptor; 4]> {
+fn env_params(desc: &DeviceDescriptor, env: usize) -> Option<[&ParamDescriptor; 4]> {
     let get = |f: &str| desc.param_by_key(&env_key(env, f));
     Some([
         get("attack")?,
