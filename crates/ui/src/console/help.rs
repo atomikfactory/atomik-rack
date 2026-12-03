@@ -198,6 +198,7 @@ impl ConsoleView {
                         l.plate,
                         "Select the group's members: double-click to rename, right-click for more",
                     ),
+                    VcaPart::Fold => (l.fold, "Fold or unfold the groups inside this group"),
                     VcaPart::Mute => (l.mute, "Mute the group"),
                     VcaPart::Solo => (l.solo, "Solo the group"),
                     VcaPart::Readout => (l.lcd, "Group level offset: double-click to reset"),
