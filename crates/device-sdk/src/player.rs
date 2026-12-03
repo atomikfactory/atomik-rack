@@ -372,11 +372,13 @@ impl Default for DrumPattern {
     }
 }
 
-/// The patterns of one drum generator.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// The patterns of one drum generator. The patterns live on the heap: the array is about
+/// 150 KB, and a value of that size on the stack (every temporary of a start, a clone, a
+/// hand-over) is what overflowed the main thread of a Windows start.
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DrumData {
     /// Pattern slots; only the first `count` are valid.
-    pub patterns: [DrumPattern; MAX_PATTERNS],
+    pub patterns: Box<[DrumPattern; MAX_PATTERNS]>,
     /// Number of valid patterns, 1..=[`MAX_DRUM_PATTERNS`].
     pub count: u8,
 }
@@ -384,10 +386,20 @@ pub struct DrumData {
 impl Default for DrumData {
     fn default() -> Self {
         Self {
-            patterns: [DrumPattern::default(); MAX_PATTERNS],
+            patterns: default_patterns(),
             count: 1,
         }
     }
+}
+
+/// [`MAX_PATTERNS`] default patterns built on the heap, one pattern at a time (the array itself
+/// never exists on the stack).
+#[inline(never)]
+fn default_patterns() -> Box<[DrumPattern; MAX_PATTERNS]> {
+    vec![DrumPattern::default(); MAX_PATTERNS]
+        .into_boxed_slice()
+        .try_into()
+        .expect("MAX_PATTERNS patterns")
 }
 
 impl DrumData {
@@ -559,6 +571,17 @@ mod tests {
                 .drums()
                 .is_none()
         );
+    }
+
+    #[test]
+    fn player_data_is_small_enough_to_pass_by_value_on_the_stack() {
+        // A start builds and moves these by value many times; the drum patterns are on the heap.
+        assert!(
+            std::mem::size_of::<PlayerData>() <= 32 * 1024,
+            "{} bytes",
+            std::mem::size_of::<PlayerData>()
+        );
+        assert!(std::mem::size_of::<DrumData>() <= 64);
     }
 
     #[test]

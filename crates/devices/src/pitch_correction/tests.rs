@@ -46,6 +46,18 @@ fn hard_c_major() -> DeviceHarness {
 }
 
 #[test]
+fn a_new_corrector_listens_for_the_mid_range() {
+    let range = DESCRIPTOR
+        .params
+        .iter()
+        .find(|p| p.key == "range")
+        .expect("the range param");
+    assert_eq!(range.default, 1.0, "Mid is the second of low, mid, high");
+    assert_eq!(RANGES[range.default as usize], (110.0, 1_000.0));
+    assert_eq!(PitchCorrection::new().range, 1);
+}
+
+#[test]
 fn descriptor_validates() {
     assert_keys(
         &DESCRIPTOR,

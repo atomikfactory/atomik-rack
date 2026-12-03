@@ -64,28 +64,25 @@ impl std::fmt::Debug for SharedBlock {
 }
 
 impl SharedBlock {
-    /// Parent: creates the file (it must not exist: `O_EXCL`, mode `0600` on Unix), sizes it,
+    /// Parent: creates the file (it must not exist: `O_EXCL`; mode `0600` on Unix, a descriptor
+    /// for the current user alone on Windows), sizes it,
     /// maps it, and writes the magic and the version. The rest of the block is zero.
     pub fn create(path: &Path) -> io::Result<Self> {
-        let mut options = OpenOptions::new();
-        options.read(true).write(true).create_new(true);
         #[cfg(unix)]
-        {
+        let file = {
             use std::os::unix::fs::OpenOptionsExt;
-            options.mode(0o600);
-        }
+            OpenOptions::new()
+                .read(true)
+                .write(true)
+                .create_new(true)
+                .mode(0o600)
+                .open(path)?
+        };
+        // Read, write and delete rights (delete-on-close needs DELETE), shared with the child
+        // (the same user), deleted when the last handle closes whatever happens to the process,
+        // and a descriptor that grants the current user only (see `acl`).
         #[cfg(windows)]
-        {
-            use std::os::windows::fs::OpenOptionsExt;
-            // GENERIC_READ | GENERIC_WRITE | DELETE (delete-on-close needs the DELETE right);
-            // share read, write and delete so the child can open it; delete the file when the
-            // last handle closes (FILE_FLAG_DELETE_ON_CLOSE), whatever happens to the process.
-            options
-                .access_mode(0x8000_0000 | 0x4000_0000 | 0x0001_0000)
-                .share_mode(0x7)
-                .custom_flags(0x0400_0000);
-        }
-        let file = options.open(path)?;
+        let file = crate::acl::create_private_file(path)?;
         file.set_len(BLOCK_SIZE as u64)?;
         let block = Self::map(file, path, true)?;
         let ptr = block.raw();
@@ -482,6 +479,22 @@ mod tests {
         assert_eq!(err.kind(), io::ErrorKind::AlreadyExists);
         assert_eq!(std::fs::read(&path).unwrap(), b"planted");
         std::fs::remove_file(&path).unwrap();
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn the_block_file_grants_the_current_user_and_nobody_else() {
+        let path = temp_path("dacl");
+        let block = SharedBlock::create(&path).unwrap();
+        // Another handle on the same file reads its descriptor.
+        let file = OpenOptions::new().read(true).open(&path).unwrap();
+        let text = crate::acl::dacl_text(&file).unwrap();
+        let sid = crate::acl::current_user_sid().unwrap();
+        // A protected DACL (no inherited entries) with the one entry for the user.
+        assert_eq!(text, crate::acl::private_descriptor(&sid));
+        assert_eq!(text.matches("(A;").count(), 1, "{text}");
+        drop(file);
+        drop(block);
     }
 
     #[cfg(unix)]

@@ -8,7 +8,17 @@ may break APIs and the patch and project formats.
 
 ## [Unreleased]
 
+### Changed
+
+- The start of the app builds its big values on the heap, so it now needs about half the stack it did (about 550 KB
+  instead of 1.1 MB), and the start runs
+  inside the 1 MiB the Windows main thread had before this build raised it to 8 MiB. CI starts the built program
+  headless (a hidden `--self-test-start` flag) and checks it.
+- The file the plugin sandbox shares with its helper program is now readable and writable by your Windows user only,
+  as it already was on Linux and macOS.
+
 ### Added
+
 - **Middle C naming.** Settings > Workflow > Middle C (note 60) is chooses C4 (the default) or C3 for every note name:
   the piano roll keys and ruler, the note inspector (typed names too), the zone and sample editors, the tuner, the
   piano keys, the Set Pitch entries of the note tools and the MIDI mapping names. It is a display choice kept in
