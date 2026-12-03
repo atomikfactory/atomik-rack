@@ -9,6 +9,14 @@ may break APIs and the patch and project formats.
 ## [Unreleased]
 
 ### Added
+- **Physical Model.** A new instrument that sounds like a thing that is played, made of a resonator and an exciter that a
+  key brings together. The resonators are a string (a waveguide with loss, stiffness and an exact tuning), a struck bar
+  (twelve modes with a marimba, free bar, bell or harmonic tuning, and a material from wood to metal) and a pipe (a reed
+  tube or a flute with a jet). The exciters are a pluck and a strike (with a position and a hardness), a bow (stick-slip
+  friction with a pressure and a speed), a breath and the sound on the device's own audio input. A bow, a breath and the
+  input hold the note while the key is held and the pressure of the key swells them; the release is a damper. It has a
+  body, up to 16 voices with stealing, per-note expression and a panel of its own, and it is in tune within a few cents
+  at 44.1, 48, 96 and 192 kHz.
 - **Graintable.** A new instrument with two sound engines per voice and a Mix that crossfades between them. The
   engines are Grain (a cloud of short grains with position, size, density, spray, scan, pitch, window and reverse),
   Wavetable (the twelve factory tables of the Wavetable Synth), Spectral (frames of the spectrum of the sound, with a

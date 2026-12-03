@@ -133,6 +133,26 @@ const CASES: &[Case] = &[
         min_skipped: [10_000, 10_000],
     },
     Case {
+        name: "physical",
+        type_id: "atomik.physical",
+        outs: ["out_l", "out_r"],
+        params: &[
+            ("model", 1.0),
+            ("exciter", 1.0),
+            ("res.decay", 800.0),
+            ("res.release", 200.0),
+            ("body", 1.0),
+            ("body.mix", 0.8),
+            ("bar.material", 0.8),
+        ],
+        keys: &[48, 55, 64],
+        change: ("out.gain", -3.0),
+        samples: false,
+        // The bars ring for a second and a half at most, the damper takes 200 ms and the body
+        // rings out in 0.6 s: skipped from about 3 s to the chord at 14 s.
+        min_skipped: [9_000, 9_000],
+    },
+    Case {
         name: "fm-synth",
         type_id: "atomik.fm-synth",
         outs: ["out_l", "out_r"],
@@ -498,6 +518,11 @@ fn the_granular_synth_renders_the_same_bytes_skipped_or_not() {
 #[test]
 fn the_graintable_renders_the_same_bytes_skipped_or_not() {
     scenarios(case("graintable"));
+}
+
+#[test]
+fn the_physical_model_renders_the_same_bytes_skipped_or_not() {
+    scenarios(case("physical"));
 }
 
 #[test]

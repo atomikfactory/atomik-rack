@@ -11,8 +11,8 @@ atomik_testkit::install_alloc_guard!();
 
 use atomik_core::{BATCH, NoteEvent, NoteKind};
 use atomik_devices::{
-    fm_synth, fm6_synth, graintable, granular, guitar_amp, line_mixer::LineMixer, poly_synth,
-    stereo_delay::StereoDelay, wavetable_synth,
+    fm_synth, fm6_synth, graintable, granular, guitar_amp, line_mixer::LineMixer, physical,
+    poly_synth, stereo_delay::StereoDelay, wavetable_synth,
 };
 use atomik_testkit::harness::DeviceHarness;
 use atomik_testkit::signal::{max_step, rms};
@@ -412,6 +412,57 @@ proptest! {
         h.push_note("notes_in", NoteEvent { offset: 0, kind: NoteKind::PitchBend { value: bend } });
         h.push_note("notes_in", NoteEvent {
             offset: 0, kind: NoteKind::Cc { controller: 1, value: wheel } });
+        let mut notes = notes;
+        notes.sort_by_key(|(b, o, _, _)| (*b, *o));
+        let batches = (sr / BATCH as f64).ceil() as usize; // 1 s
+        let mut next = 0;
+        for b in 0..batches {
+            while next < notes.len() && notes[next].0 == b {
+                let (_, offset, key, velocity) = notes[next];
+                h.push_note("notes_in", NoteEvent { offset, kind: NoteKind::On { key, velocity } });
+                next += 1;
+            }
+            let mut x = [0.0f32; BATCH];
+            for (i, s) in x.iter_mut().enumerate() {
+                *s = input * (((b * BATCH + i) * 37 % 101) as f32 / 50.0 - 1.0);
+            }
+            *h.input_mut("in_l") = x;
+            *h.input_mut("in_r") = x;
+            h.process();
+            for key in ["out_l", "out_r"] {
+                for s in h.output(key) {
+                    prop_assert!(s.is_finite() && s.abs() <= 4.0, "{} Hz, {}: {}", sr, key, s);
+                }
+            }
+        }
+    }
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig::with_cases(16))]
+    /// Physical Model at 44.1 / 48 / 96 / 192 kHz, with a loud random audio input for the input
+    /// exciter: any params (every resonator and exciter pair, the extremes of the bow, the breath,
+    /// the loss and the body), random notes, pitch bends, pressure and note expression stay finite
+    /// and |x| <= 4.
+    #[test]
+    fn qa_physical_any_params_bounded_at_every_sample_rate(
+        sr_index in 0usize..4,
+        norms in prop::collection::vec(0.0f32..=1.0, physical::DESCRIPTOR.params.len()),
+        notes in prop::collection::vec((0usize..200, 0u16..64, 0u8..=127, 0.01f32..=1.0), 1..40),
+        bend in -1.0f32..=1.0,
+        pressure in 0.0f32..=1.0,
+        input in 0.0f32..=50.0,
+        seed in any::<u64>(),
+    ) {
+        let sr = [44_100.0, 48_000.0, 96_000.0, 192_000.0][sr_index];
+        let mut h = DeviceHarness::with_options(
+            Box::new(physical::PhysicalModel::new()), sr, 120.0, seed);
+        for (p, n) in physical::DESCRIPTOR.params.iter().zip(&norms) {
+            h.set_param(p.key, p.from_normalized(*n));
+        }
+        h.push_note("notes_in", NoteEvent { offset: 0, kind: NoteKind::PitchBend { value: bend } });
+        h.push_note("notes_in", NoteEvent {
+            offset: 0, kind: NoteKind::ChannelPressure { value: pressure } });
         let mut notes = notes;
         notes.sort_by_key(|(b, o, _, _)| (*b, *o));
         let batches = (sr / BATCH as f64).ceil() as usize; // 1 s

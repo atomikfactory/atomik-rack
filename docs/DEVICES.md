@@ -1,7 +1,7 @@
 # Device reference
 
 Atomik Rack ships seventy-three original devices: the poly synth (with its mono bass and dual layer
-variants), the semi-modular synth, the organ, the wavetable synth, the FM synth, the grain sampler, the graintable,
+variants), the semi-modular synth, the organ, the wavetable synth, the FM synth, the grain sampler, the graintable, the physical model,
 line mixer and stereo delay, the Mod Source (LFOs and envelope as CV), the Macro
 Bank (eight macro knobs that drive params of other devices), the MIDI Out (notes and controllers to
 a hardware synth or a virtual port), the effects (reverb, space reverb, convolution reverb, vocoder, compressor, EQ,
@@ -693,6 +693,149 @@ expression at two sample rates, all under the allocation guard. A proptest in
 [bounded_tests.rs](../crates/devices/src/bounded_tests.rs) drives random params and notes at 44.1, 48 and
 96 kHz, and [crates/render/tests/plucked.rs](../crates/render/tests/plucked.rs) bounces a strummed patch at
 every host block size.
+
+---
+
+## Physical Model: `atomik.physical` (Instrument)
+
+A physical-modelling instrument made of two parts that a key brings together: a **resonator** that the key tunes
+and an **exciter** that sets it going. The resonators are a string, a struck bar and a pipe; the exciters are a
+pluck, a strike, a bow, a breath and the sound on the device's own audio input. Every pair makes a sound, and the
+pairs that are real instruments (a plucked or bowed string, a mallet on a bar, a reed pipe or a flute) are the
+ones that have a model of their own behind them. Source:
+[crates/devices/src/physical.rs](../crates/devices/src/physical.rs); the blocks are in
+[crates/dsp/src/physical.rs](../crates/dsp/src/physical.rs) and, for the string and the pick,
+[pluck.rs](../crates/dsp/src/pluck.rs). It is polyphonic (up to 16 keys), deterministic and allocation-free.
+An original design from the textbook of digital waveguides and modal synthesis; Plucked Strings above stays as it
+is.
+
+### Sockets
+
+`notes_in` (notes in), `in_l` and `in_r` (the audio the input exciter plays; a mono input on `in_l` alone feeds
+both sides, with both cabled the input is their mean), `out_l`, `out_r` (audio out).
+
+### Params
+
+The ids are the indices in this order.
+
+| Key | Name | Range | Default | Notes |
+|---|---|---|---|---|
+| `voices` | Voices | 1 to 16 | 8 | Keys that can sound at once |
+| `model` | Model | String, Struck bar, Pipe | String | The resonator; read when a note starts |
+| `exciter` | Exciter | Pluck, Strike, Bow, Breath, Input | Pluck | What sets it going; read when a note starts |
+| `res.decay` | Decay | 50 ms to 20 s | 2.5 s | 60 dB fall of the fundamental at A3, shorter for higher keys (a pipe: as set) |
+| `res.brightness` | Brightness | 0 to 1 | 0.55 | The loss of the loop (string, pipe) or of the higher modes (bar) |
+| `res.release` | Release | 20 ms to 20 s | 600 ms | The most a 60 dB fall may take once the key is up (the damper) |
+| `exc.position` | Position | 0 to 1 | 0.3 | Where a pluck or a strike lands, or a bow sits (see below) |
+| `exc.hardness` | Hardness | 0 to 1 | 0.5 | The pick's cutoff, or how short the mallet's contact is |
+| `exc.attack` | Attack | 5 ms to 2 s | 60 ms | How long a bow, a breath and the input take to rise |
+| `vel.sens` | Velocity | 0 to 1 | 0.7 | How much the velocity sets level and strength |
+| `press.amount` | Pressure | 0 to 1 | 0.5 | How much key pressure adds to the bow pressure and the breath pressure |
+| `string.stiffness` | Stiffness | 0 to 1 | 0.2 | Dispersion: the higher partials run sharp (bell-like at 1) |
+| `bar.tuning` | Bar tuning | Free bar, Marimba, Bell, Harmonic | Marimba | The partials of the bar |
+| `bar.material` | Bar material | 0 to 1 | 0.6 | Wood (0: the higher modes die at once) to metal (1: they ring) |
+| `pipe.type` | Pipe type | Reed, Flute | Reed | Closed at one end with a reed, or open at both with a jet |
+| `breath.pressure` | Breath pressure | 0 to 1 | 0.65 | The blowing pressure; a reed sounds above about 0.35 |
+| `breath.noise` | Breath noise | 0 to 1 | 0.2 | The noise of the breath |
+| `breath.stiffness` | Reed / jet | 0 to 1 | 0.5 | The stiffness of the reed, or how much the jet amplifies |
+| `bow.pressure` | Bow pressure | 0 to 1 | 0.5 | Light (0, a squeaky bow) to heavy (1, a grinding one) |
+| `bow.speed` | Bow speed | 0 to 1 | 0.5 | The speed of the bow |
+| `input.level` | Input level | -60 to +12 dB | 0 | The level of the input exciter |
+| `body` | Body | None, Steel, Nylon, Electric, Bass, Upright, Ukulele, Banjo, Mandolin, Resonator, Harp | None | The instrument body the sum goes through |
+| `body.mix` | Body mix | 0 to 1 | 0.6 | How much of the body's filtering is heard |
+| `out.gain` | Output gain | -24 to +12 dB | 0 | After the body |
+| `out.width` | Stereo width | 0 to 1 | 0.4 | Spreads the keys, low to the left and high to the right |
+| `bend.range` | Bend range | 0 to 24 semitones | 2 | The pitch-bend range (RPN 0 changes it) |
+
+### Behaviour (as built)
+
+- **String.** The loop of Plucked Strings (`PluckString` in [pluck.rs](../crates/dsp/src/pluck.rs)): a delay line
+  read with a four-point Lagrange interpolator, up to four allpass sections (`string.stiffness`) and a one-pole
+  low-pass (`res.brightness`), scaled by a loop gain that gives the decay. The line is shortened by the exact phase
+  delay of the loss and of the dispersion at the fundamental, so the pitch is within a fraction of a cent at every
+  sample rate. A bowed string is a different loop, in two parts: a line from the nut to the bow and one from the
+  bow to the bridge (the loss and the dispersion are in the bridge path), with the friction at the bow; the bow
+  sits at `0.04 + 0.3 * exc.position` of the string from the bridge. The sound of a bowed string is the wave on its
+  way to the bridge.
+- **Bar.** Twelve two-pole resonators (`Bar` in [physical.rs](../crates/dsp/src/physical.rs)) at the ratios of
+  `bar.tuning`: the free bar of the uniform beam (1, 2.756, 5.404, 8.933...), a marimba bar (1 : 4 : 10 : 18...), a
+  bell without its hum (1, 1.19, 1.5, 2...) and the harmonic series. The first mode is at the pitch of the key.
+  Each mode decays at the rate of `res.decay` plus a loss that grows with the square of its frequency and that
+  `bar.material` and `res.brightness` set; its level follows where the bar is struck (`exc.position`: 0 at an end,
+  1 in the middle, which loses the even modes) and falls with the square root of its ratio. The coefficients and
+  states are `f64`, so a low bar is in tune at 192 kHz, and modes above 45 % of the sample rate or 20 kHz are left
+  out, so the sound does not depend on the sample rate.
+- **Pipe.** The string's loop closed as a pipe (`Bore` in [physical.rs](../crates/dsp/src/physical.rs)). A **Reed**
+  pipe is closed at one end: half a period round the loop, the sign turned, so the odd partials. A **Flute** is open
+  at both ends: a whole period, with a jet delay of 30 % of it in the loop. The line is shortened by the exact delay
+  of the loss and of the jet. Blown (the Breath exciter), the reed is the pressure-difference table of Smith with a
+  slope of `0.1 + 0.4 * breath.stiffness` and the jet is a cubic whose gain grows with the breath; the breath rises
+  over `exc.attack` and has its noise from `breath.noise` (a flute always has a little, so that it starts). The
+  value in the loop is held to +-4 and the pipe's output has its own DC blocker.
+- **Exciters.** *Pluck*: a burst of noise as long as the period through a low-pass (`1.2 kHz * 2^(3.6 *
+  hardness)`, lowered for a soft strike) and a comb at the position (string and pipe: `0.03 + 0.47 * position` of
+  the length, which cancels the partials with a node there). *Strike*: a half-sine pulse of the mallet's contact
+  time (`0.3 ms * 2^(4.5 * (1 - hardness))`, 7 ms soft to 0.3 ms hard, shorter for a harder blow) whose sum is the
+  same whatever the hardness, so a hard mallet is brighter and not louder. *Bow*: the stick-slip friction
+  `d * (|slope * d| + 0.75)^-4` of the difference `d` between the speed of the bow and of the resonator, the slope
+  going from 5 (light) to 1 (heavy) with `bow.pressure`; the bow takes up only a share of the difference so the
+  loop cannot grow. On a bar the bow reads the speed of the lowest three modes. *Breath*: on a pipe the reed or the
+  jet, on a string or a bar a band of noise that the resonator rings with. *Input*: the audio on `in_l` and
+  `in_r` (limited to +-4 and scaled by `input.level` and the velocity) drives the resonator of every key held. A
+  bow, a breath and the input rise over `exc.attack` while a key is held and fall over `res.release` after it.
+- **Release.** A key-off damps the resonator: the fall of 60 dB takes at most `res.release` (a long release lets it
+  ring), and the bow, the breath and the input fall away over the same time. A released voice is freed when it is
+  inaudible.
+- **Voices.** Up to `voices`. A key takes a free voice; with none free the quietest released voice (else the oldest)
+  is stolen and fades out over 2 ms before the new note starts. A key struck again while its voice sounds excites
+  that resonator again (no click, no voice used). Sustain (CC 64), volume (CC 7), expression (CC 11), pitch bend and
+  its range (`bend.range` or RPN 0) work as in the [MIDI](#midi) chart; the mod wheel is ignored. The master tune
+  shifts every key.
+- **Tuning.** Within a cent for a plucked or struck string and for a struck bar over MIDI 28 to 100 at 44.1, 48, 96
+  and 192 kHz (an exact spectral fit); a blown reed within 1 cent and a blown flute within 5 cents (the jet's
+  nonlinearity pulls it a little); a bowed string within 8 cents (the stick-slip pulls it a little at the top of
+  the keyboard).
+- **Body.** A cascade of up to six peaking, shelving and pass sections per body (the bodies of Plucked Strings),
+  mixed in parallel with the dry sum by `body.mix`; None is a bit-exact bypass.
+- **Output.** The sum goes through volume and expression, a DC blocker (8 Hz), the body, the output gain and a soft
+  limit (|x| < 4 whatever the params and the input are). `out.width` places a key between left (low) and right
+  (high), up to 60 % of the width.
+- **Idle.** With no voice taken or waiting and nothing sounded for 0.6 s (the body and the DC blocker are cleared
+  then, so the output is exactly zero from there), the device says it is quiescent and the engine leaves it
+  uncalled while its inputs are silent and nothing reaches it; a skipped batch is bit for bit a processed one.
+- **Deterministic.** Each note seeds its noise from the patch seed, the key and a note counter, so two renders of
+  the same notes are the same samples at every host block size, with the plugin sandbox on or off.
+
+### Per-note expression
+
+- **Tuning** (semitones) adds to the pitch beside the bend. A change glides over 6 ms, so a bend curve with sparse
+  points does not click; in the first 64 samples of a note it applies at once, so a pre-bend starts on pitch.
+- **Slide** (0 to 1) moves the strike or pluck position of that note towards the middle.
+- **Pressure** (and channel and key pressure: the larger of the three) adds `press.amount` of itself to the bow
+  pressure and to the breath pressure, so a swell on a key is a crescendo of a bow or a breath. A plucked or
+  struck note does not read it.
+
+### Panel
+
+The panel is the generated one with its own sections, in the order a sound is made: MODEL (voices, model,
+exciter), RESONATOR (decay, brightness, release), EXCITER (position, hardness, attack), then STRING (stiffness),
+BAR (tuning, material), PIPE (type), BREATH (pressure, noise, reed / jet), BOW (pressure, speed) and INPUT (level),
+BODY, OUTPUT (gain, width) and PLAY (velocity, pressure, bend range). See
+[physical_panel.rs](../crates/ui/src/physical_panel.rs).
+
+### Tests
+
+The unit tests in [physical/tests.rs](../crates/devices/src/physical/tests.rs) and
+[the blocks' tests](../crates/dsp/src/physical/tests.rs) measure the pitch of every resonator over the keyboard at
+44.1, 48, 96 and 192 kHz, the fall of the decay, the damper, the strike position and hardness, the material and
+tunings of the bar, the bow (held, then stopped; its pressure), the breath (the threshold of a reed, the noise),
+the input exciter (on and off the pitch of the key), a bend and a pre-bend, velocity, the body, the stereo spread,
+the voice limit with stealing and its fade, the pedal, volume, expression and bend-range contracts, the rest and
+its bit-identical skip, determinism, and every param at its extremes under the allocation guard for every pair. A
+proptest in [qa_devices.rs](../crates/devices/tests/qa_devices.rs) drives random params, notes, pressure and loud
+input at 44.1, 48, 96 and 192 kHz and [bounded_tests.rs](../crates/devices/src/bounded_tests.rs) at three rates;
+[crates/render/tests/physical_demo.rs](../crates/render/tests/physical_demo.rs) bounces patches at every host block
+size and [idle_instruments.rs](../crates/render/tests/idle_instruments.rs) bounces with the skip on and off.
 
 ---
 
@@ -6704,6 +6847,7 @@ without it (`cargo test -p atomik-devices midi_chart`), so this table cannot dri
 | `atomik.semi-modular` | yes | yes | yes | yes | yes | yes | yes |
 | `atomik.organ` | no | no | no | yes | yes | yes | no |
 | `atomik.plucked` | yes | yes | no | yes | yes | yes | no |
+| `atomik.physical` | yes | yes | no | yes | yes | yes | yes |
 | `atomik.wavetable-synth` | yes | yes | yes | yes | yes | yes | yes |
 | `atomik.fm-synth` | yes | yes | yes | yes | yes | yes | yes |
 | `atomik.fm6-synth` | yes | yes | yes | yes | yes | yes | no |
@@ -6714,8 +6858,8 @@ without it (`cargo test -p atomik-devices midi_chart`), so this table cannot dri
 | `atomik.drum-machine` | no | no | no | no | no | no | no |
 | `atomik.loop-slicer` | no | no | no | no | no | no | no |
 
-The nine melodic instruments (poly synth, mono bass, dual layer, semi-modular, wavetable synth, FM synth,
-grain sampler, graintable and sampler) share one helper, `ControllerState`
+The ten melodic instruments (poly synth, mono bass, dual layer, semi-modular, wavetable synth, FM synth,
+grain sampler, graintable, physical model and sampler) share one helper, `ControllerState`
 ([crates/devices/src/controller_state.rs](../crates/devices/src/controller_state.rs)); the organ uses it
 for the pedal, volume and expression only. What it does, identically in each:
 
@@ -6766,6 +6910,7 @@ key; a new note on a key starts from rest, and a note without expression is bit 
 | `atomik.fm-synth` | Added to the voice's pitch beside the bend | Raises the voice's gain by up to 6 dB (ramped over a control step) | Adds up to 1 to the modulation index before its clamp to 0..=3 |
 | `atomik.fm6-synth` | As the FM synth | As the FM synth | As the FM synth |
 | `atomik.plucked` | Added to the pitch of the string beside the bend, gliding over 6 ms | A technique code: below 0.25 normal, up to 0.75 a harmonic, above that a dead note | The palm-mute amount of the note |
+| `atomik.physical` | Added to the pitch beside the bend, gliding over 6 ms | Adds to the bow pressure and the breath pressure (with channel and key pressure) | Moves the strike or pluck position towards the middle |
 
 The other melodic instruments (the grain sampler, the sampler, the semi-modular synth) take a note's pressure
 as their pressure source and ignore its tuning and slide; the organ and the drum devices ignore all three.

@@ -221,6 +221,12 @@ proptest! {
         check_bounded("atomik.graintable", &s)?;
     }
 
+    /// Physical Model: any params, notes and loud input.
+    #[test]
+    fn qa_physical_any_params_bounded_at_every_sample_rate(s in scene()) {
+        check_bounded("atomik.physical", &s)?;
+    }
+
     /// The six-operator FM synth: any params and notes.
     #[test]
     fn qa_fm6_synth_any_params_bounded_at_every_sample_rate(s in scene()) {

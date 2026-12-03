@@ -22,7 +22,7 @@ const COLUMNS: [&str; 6] = [
 
 /// The instruments that keep channel and key pressure as a modulation source (the last column;
 /// each has a test of its own that sends the messages and reads the source).
-const PRESSURE: [&str; 9] = [
+const PRESSURE: [&str; 10] = [
     "atomik.poly-synth",
     "atomik.mono-bass",
     "atomik.dual-layer",
@@ -31,6 +31,7 @@ const PRESSURE: [&str; 9] = [
     "atomik.fm-synth",
     "atomik.granular",
     "atomik.graintable",
+    "atomik.physical",
     "atomik.sampler",
 ];
 
