@@ -1086,7 +1086,10 @@ mod tests {
         let mut bar = MenuBar::new();
         bar.handle(&down(MenuBar::title_rects(&m)[1].center()), &m);
         let undo = item_center(&m, 1, "Undo");
-        assert_eq!(bar.handle(&up(undo), &m), MenuBarOutcome::Consumed);
+        assert_eq!(
+            bar.handle(&up(undo), &m),
+            MenuBarOutcome::Refused(AppCommand::Undo)
+        );
         assert!(bar.is_open());
         bar.handle(&down(MenuBar::title_rects(&m)[0].center()), &m);
         bar.handle(&down(MenuBar::title_rects(&m)[0].center()), &m);
@@ -1417,7 +1420,10 @@ mod tests {
         let clear = entries.last().unwrap().center();
         bar.handle(&mv(clear), &empty);
         bar.handle(&down(clear), &empty);
-        assert_eq!(bar.handle(&up(clear), &empty), MenuBarOutcome::Consumed);
+        assert_eq!(
+            bar.handle(&up(clear), &empty),
+            MenuBarOutcome::Refused(AppCommand::ClearRecent)
+        );
         assert!(bar.is_open());
     }
 

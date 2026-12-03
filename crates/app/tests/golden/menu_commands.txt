@@ -83,6 +83,7 @@ AutomationIntoClip | Move Automation into Note Clip
 BassRead | Will the Bass Read?…
 BounceChannels | Bounce Channels to Tracks
 BounceChannelsDry | Bounce Channels to Tracks (Dry)
+BounceChannelsMute | Mute Originals
 BounceChannelsPreFader | Bounce Channels to Tracks (Before Fader)
 BounceClipDry | Bounce Clips to New Track (Dry)
 BounceClipToFile | Bounce Clip to WAV File…
