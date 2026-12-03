@@ -6,13 +6,17 @@
 //! gain (the **calibration bounce**) is the only factor between the lanes and the output.
 #![allow(clippy::needless_range_loop)] // Justification: sample-index loops read clearer than zipped iterators in these checks.
 
+atomik_testkit::install_alloc_guard!();
+
+mod common;
+
 use atomik_audio_file::{AudioData, Bundle};
 use atomik_core::PPQ;
 use atomik_model::{
     AssetMeta, AudioClipContent, Clip, ClipContent, ClipId, Command, DeviceKey, Document, RackDoc,
     SongCommand,
 };
-use atomik_render::project::{ProjectOptions, render_doc_in};
+use atomik_render::project::ProjectOptions;
 use atomik_render::{Rendered, default_registry};
 use std::num::NonZeroUsize;
 use std::path::PathBuf;
@@ -142,7 +146,7 @@ fn song(tag: &str, two: bool, frames: usize) -> Song {
 }
 
 fn render(s: &Song, block: usize, workers: u16) -> Rendered {
-    render_doc_in(
+    common::render_guarded_in(
         &s.doc,
         &default_registry(),
         &ProjectOptions {
