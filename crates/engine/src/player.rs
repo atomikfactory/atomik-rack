@@ -613,8 +613,16 @@ fn click_table(sr: f64, hz: f64, level: f64) -> Box<[f32]> {
 /// Hands each audio track's rendered playback to its device and records where each stream
 /// lane's playback ended.
 fn publish_audio(arena: &mut Arena, tracks: &[CompiledAudio], rts: &mut [AudioRt], pos: u64) {
+    let mut previous = None;
     for (t, rt) in tracks.iter().zip(rts.iter_mut()) {
-        arena.set_playback(t.device, &rt.pb);
+        // The lanes of one device are next to each other: the first hands its buffer over, the
+        // others add theirs (a device with one lane hears its buffer unchanged).
+        if previous == Some(t.device) {
+            arena.add_playback(t.device, &rt.pb);
+        } else {
+            arena.set_playback(t.device, &rt.pb);
+        }
+        previous = Some(t.device);
         if let Some(lane) = rt.stream.as_mut() {
             lane.end_batch(pos);
         }

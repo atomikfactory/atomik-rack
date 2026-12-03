@@ -135,8 +135,11 @@ pub(crate) struct LaunchTrack {
     pub(crate) link: Option<usize>,
     /// An audio track: its slots play audio, and `audio_link` is its arrangement.
     pub(crate) is_audio: bool,
-    /// The arrangement audio track of the same device, if the song has one.
+    /// The first arrangement audio lane of the same device, if the song has one.
     pub(crate) audio_link: Option<usize>,
+    /// How many audio lanes follow `audio_link` for the device (they are adjacent): a slot
+    /// silences all of them and adds its audio to the first.
+    pub(crate) audio_lanes: usize,
     pub(crate) slots: Vec<Option<CompiledSlot>>,
 }
 
@@ -372,12 +375,14 @@ pub(crate) fn compile_launch(
             .iter()
             .position(|a| a.device == t.device && a.socket == t.notes_socket);
         let audio_link = audio.iter().position(|a| a.device == t.device);
+        let audio_lanes = audio.iter().filter(|a| a.device == t.device).count();
         out.push(LaunchTrack {
             device: t.device,
             socket: t.notes_socket,
             link: if is_audio { None } else { link },
             is_audio,
             audio_link: if is_audio { audio_link } else { None },
+            audio_lanes: if is_audio { audio_lanes } else { 0 },
             slots,
         });
     }
@@ -535,8 +540,15 @@ pub(crate) fn mark_silent(
         if let Some(c) = t.link.and_then(|l| cursors.get_mut(l)) {
             c.silent = r.slot.is_some();
         }
-        if let Some(a) = t.audio_link.and_then(|l| audio.get_mut(l)) {
-            a.silent = r.slot.is_some();
+        silence_audio(t, audio, r.slot.is_some());
+    }
+}
+
+/// Silences or un-silences every arrangement audio lane of a launch track's device.
+fn silence_audio(t: &LaunchTrack, audio: &mut [AudioRt], silent: bool) {
+    if let Some(l) = t.audio_link {
+        for a in audio.iter_mut().skip(l).take(t.audio_lanes) {
+            a.silent = silent;
         }
     }
 }
@@ -653,9 +665,7 @@ fn switch(
                 r.start_frame = map.song_frame(tick, sr);
                 r.cycle_frames = (map.song_frame(tick + len, sr) - r.start_frame).max(1);
             }
-            if let Some(a) = t.audio_link.and_then(|l| audio.get_mut(l)) {
-                a.silent = true;
-            }
+            silence_audio(t, audio, true);
         }
         None => {
             // The arrangement audio of this track comes back with the next batch (`mix_audio`).
@@ -863,11 +873,9 @@ pub(crate) fn mix_audio(
         if !t.is_audio {
             continue;
         }
-        if r.slot.is_none()
-            && let Some(a) = t.audio_link.and_then(|l| audio.get_mut(l))
-        {
+        if r.slot.is_none() {
             // The slot stopped in this batch: the arrangement plays again from the next.
-            a.silent = false;
+            silence_audio(t, audio, false);
         }
         match t.audio_link.and_then(|l| audio.get_mut(l)) {
             Some(a) => {
