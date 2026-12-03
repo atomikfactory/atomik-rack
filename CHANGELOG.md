@@ -8,6 +8,8 @@ may break APIs and the patch and project formats.
 
 ## [Unreleased]
 
+## [0.5.0-rc.7] - 2026-12-03
+
 ### Added
 
 - **Physical Model.** A new instrument that sounds like a thing that is played, made of a resonator and an exciter
