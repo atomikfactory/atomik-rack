@@ -283,7 +283,8 @@ fn a_cable_that_arrives_early_gets_a_warning_dot_and_the_dot_goes_when_aligned()
     let early = cable("a", "out_l", "comp", "in_l");
     let key_cable = cable("b", "out_l", "comp", "sc_in_l");
     c.apply_command(Command::Connect(early.clone())).unwrap();
-    c.apply_command(Command::Connect(key_cable.clone())).unwrap();
+    c.apply_command(Command::Connect(key_cable.clone()))
+        .unwrap();
     // The key comes from a latent source: the main cable reaches the compressor 480 frames early.
     let b = c.device_id(&key("b")).unwrap();
     c.sink_mut().latencies.insert(b, 480);
@@ -291,7 +292,11 @@ fn a_cable_that_arrives_early_gets_a_warning_dot_and_the_dot_goes_when_aligned()
     c.frame();
     assert!(!c.doc().console.align_returns);
     assert_eq!(c.view().early_cable(&early).map(|e| e.0), Some(480));
-    assert_eq!(c.view().early_cable(&key_cable), None, "the slowest cable is on time");
+    assert_eq!(
+        c.view().early_cable(&key_cable),
+        None,
+        "the slowest cable is on time"
+    );
     // Switched on, every cable lands with the slowest one: no dot.
     c.apply_command(Command::Console(ConsoleCommand::SetAlignReturns(true)))
         .unwrap();
