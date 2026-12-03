@@ -1281,6 +1281,13 @@ pub(crate) fn render_core(
     warnings.extend(asset_warnings);
     warnings.extend(sampler_warnings);
     let ids = expanded_ids(&expanded);
+    let mut topology = topology;
+    for (head, members) in &expanded.park_groups {
+        if let Some(head) = ids.get(head) {
+            let members = members.iter().filter_map(|m| ids.get(m).copied()).collect();
+            topology.set_park_group(*head, members);
+        }
+    }
     let input = song_input_inner(
         doc,
         registry,

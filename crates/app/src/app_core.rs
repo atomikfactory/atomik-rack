@@ -2872,6 +2872,15 @@ impl<S: EngineSink> AppCore<S> {
                 problems.push(format!("{} -> {}: {e}", cable.from, cable.to));
             }
         }
+        for (head, members) in &expanded.park_groups {
+            if let Some(head) = self.ids.get(head) {
+                let members = members
+                    .iter()
+                    .filter_map(|m| self.ids.get(m).copied())
+                    .collect();
+                topology.set_park_group(*head, members);
+            }
+        }
         let console = &doc.console;
         let strips = console
             .channels

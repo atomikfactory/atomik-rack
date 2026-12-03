@@ -42,8 +42,8 @@ use std::collections::BTreeMap;
 
 /// The container param that bypasses it: at 0.5 or more the container's `~split` device sends
 /// what feeds `in_l`/`in_r` to whatever `out_l`/`out_r` feed, after a 5 ms crossfade. The inside
-/// stays in the flat graph and keeps running (so the fade has a signal to fade from and a switch
-/// back finds it warm); the split gets the param as its own `bypass` (written only when on).
+/// stays in the flat graph and keeps running under the fade (the engine parks it after ten
+/// seconds of full bypass, see [`ExpandedRack::park_groups`]); the split gets the param as its own `bypass` (written only when on).
 pub const BYPASS_PARAM: &str = "bypass";
 
 /// One flat device (a device of the engine graph).
@@ -104,6 +104,10 @@ pub struct ExpandedRack {
     /// container's `~split` output, where the bypass crossfade has been applied). A freeze taps a
     /// container effect there.
     pub exits: BTreeMap<SocketRef, SocketRef>,
+    /// For every container, its `~split` device and every flat device inside it (nested containers
+    /// included, their splits too): the devices the engine parks while the split's bypass has been
+    /// on for a while. Outermost container first.
+    pub park_groups: Vec<(DeviceKey, Vec<DeviceKey>)>,
 }
 
 impl ExpandedRack {
@@ -290,8 +294,23 @@ pub(crate) fn expand_with_loops(
         }
     }
     let looped = b.looped;
+    let park_groups = b
+        .alias
+        .iter()
+        .map(|(container, split)| {
+            let inside = format!("{}/", container.0);
+            let members = b
+                .devices
+                .iter()
+                .filter(|d| d.key != *split && d.key.0.starts_with(&inside))
+                .map(|d| d.key.clone())
+                .collect();
+            (split.clone(), members)
+        })
+        .collect();
     (
         ExpandedRack {
+            park_groups,
             devices: b.devices,
             cables: b.cables,
             alias: b.alias,

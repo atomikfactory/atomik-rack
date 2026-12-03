@@ -1093,6 +1093,11 @@ fn a_container_split_mixes_what_feeds_the_container_with_its_inside() {
             .to_string(),
         "c/~split:out_l"
     );
+    assert_eq!(
+        flat.park_groups,
+        [(key("c/~split"), vec![key("c/fx")])],
+        "the engine parks the split's group"
+    );
     assert!(!flat.devices[1].params.contains_key("bypass"));
     // Bypassed: the same devices and cables, and the split carries the switch.
     run(&mut d, &r, [set_param("c", "bypass", 1.0)]);
