@@ -1,17 +1,23 @@
 //! A project at 88.2 and 192 kHz bounces deterministically: the demo project of the format corpus,
 //! moved to each rate the way File > Convert Sample Rate moves it (its ticks do not change), gives
-//! the same bytes at every host block size and worker count and when it is bounced twice, plays
-//! as long and about as loud as at 48 kHz, and its exact bytes are pinned on Windows x86-64 only
-//! (the other platforms' math libraries differ in the last bits; see `docs/TESTING.md`, "Golden
-//! files"). After an intentional change to the sound, regenerate the pins on Windows x86-64 with
+//! the same bytes at every host block size and worker count (with the render path under the
+//! allocation guard), plays as long and about as loud as at 48 kHz, and its exact bytes are pinned
+//! on Windows x86-64 only (the other platforms' math libraries differ in the last bits; see
+//! `docs/TESTING.md`, "Golden files"). After an intentional change to the sound, regenerate the
+//! pins on Windows x86-64 with
 //!
 //! ```text
 //! ATOMIK_UPDATE_GOLDEN=1 cargo test -p atomik-render --test high_rates
 //! ```
 
+atomik_testkit::install_alloc_guard!();
+
+mod common;
+
 use atomik_model::{Command, Document, load_project, save_project};
 use atomik_render::default_registry;
-use atomik_render::project::{ProjectOptions, render_project_json};
+use atomik_render::project::ProjectOptions;
+use common::render_guarded;
 use std::num::NonZeroUsize;
 
 const RATES: [u32; 2] = [88_200, 192_000];
@@ -48,7 +54,11 @@ fn bounce(text: &str, block: usize, workers: u16) -> Vec<Vec<f32>> {
         workers,
         loop_count: None,
     };
-    render_project_json(text, &default_registry(), &options)
+    // Every batch of the render runs under the allocation guard: the bounce also shows that the
+    // render path allocates nothing at these rates.
+    let registry = default_registry();
+    let doc = load_project(text, &registry).expect("the project loads");
+    render_guarded(&doc, &registry, &options)
         .expect("the project bounces")
         .channels
 }

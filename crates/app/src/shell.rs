@@ -8801,6 +8801,9 @@ impl<B: AudioBackend> Shell<B> {
                 UiAction::TakeFocus(atomik_ui::SongFocus::Input) => {
                     self.pending.push(ShellRequest::TakeInputFocus);
                 }
+                UiAction::ToggleIoChannel { input, channel } => {
+                    self.core.toggle_channel_off(*input, *channel);
+                }
                 UiAction::OpenSampleEditor(_) => self.show_sample_editor(),
                 UiAction::CloseSampleEditor => {
                     if self.focus == Pane::SampleEditor {

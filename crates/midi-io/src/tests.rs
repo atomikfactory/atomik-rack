@@ -358,6 +358,7 @@ mod forwarder {
             input_channels: 0,
             output_channels: 1,
             seed: 1,
+            channels_off: Default::default(),
         };
         let mut g = Graph::new(&cfg);
         let id = g.add_device(ImpulseOnNote::boxed());

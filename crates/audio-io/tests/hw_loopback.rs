@@ -148,6 +148,7 @@ fn hw_vb_cable_impulse_round_trip() {
         input_channels: 0,
         output_channels: 2,
         seed: 1,
+        channels_off: Default::default(),
     };
     let mut g = Graph::new(&cfg);
     let imp = g.add_device(ImpulseOnNote::boxed());

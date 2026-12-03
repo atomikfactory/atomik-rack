@@ -13,6 +13,7 @@ fn engine() -> Engine {
         input_channels: 0,
         output_channels: 2,
         seed: 0,
+        channels_off: Default::default(),
     })
     .0
 }

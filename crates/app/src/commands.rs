@@ -29,7 +29,7 @@ use std::borrow::Cow;
 pub enum AppCommand {
     /// File ▸ New.
     New,
-    /// File ▸ New at Sample Rate: a new project at this rate in Hz (44100, 48000 or 96000).
+    /// File ▸ New at Sample Rate: a new project at this rate in Hz (44100, 48000, 88200, 96000 or 192000).
     NewAtRate(u32),
     /// File ▸ Convert Sample Rate: moves the open project to this rate (resamples its audio, one
     /// undo step).
@@ -3252,7 +3252,9 @@ fn menus_in_english(
                     entries: vec![
                         item("44.1 kHz", AppCommand::NewAtRate(44_100)),
                         item("48 kHz", AppCommand::NewAtRate(48_000)),
+                        item("88.2 kHz", AppCommand::NewAtRate(88_200)),
                         item("96 kHz", AppCommand::NewAtRate(96_000)),
+                        item("192 kHz", AppCommand::NewAtRate(192_000)),
                     ],
                 }),
                 MenuEntry::Submenu(Submenu {
@@ -3269,9 +3271,19 @@ fn menus_in_english(
                             state.sample_rate == 48_000,
                         ),
                         check(
+                            "88.2 kHz",
+                            AppCommand::ConvertRate(88_200),
+                            state.sample_rate == 88_200,
+                        ),
+                        check(
                             "96 kHz",
                             AppCommand::ConvertRate(96_000),
                             state.sample_rate == 96_000,
+                        ),
+                        check(
+                            "192 kHz",
+                            AppCommand::ConvertRate(192_000),
+                            state.sample_rate == 192_000,
                         ),
                     ],
                 }),
@@ -5778,7 +5790,7 @@ mod tests {
         for p in crate::keymap_store::ZOOM_STEPS {
             v.push(AppCommand::AppZoom(ZoomChange::To(p)));
         }
-        for rate in [44_100, 48_000, 96_000] {
+        for rate in [44_100, 48_000, 88_200, 96_000, 192_000] {
             v.push(AppCommand::NewAtRate(rate));
             v.push(AppCommand::ConvertRate(rate));
         }

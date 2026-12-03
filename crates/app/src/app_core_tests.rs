@@ -104,6 +104,7 @@ fn new_core_resets_the_engine_for_the_empty_document_and_routes_once() {
                 tempo_bpm: 120.0,
                 output_channels: 2,
                 seed: 0,
+                channels_off: Default::default(),
             },
             SinkCall::Routing(vec![]),
         ]
@@ -462,6 +463,7 @@ fn opening_a_v2_patch_inserts_ids_in_rack_order_with_params_then_routes_once() {
             tempo_bpm: 120.0,
             output_channels: 2,
             seed: 1,
+            channels_off: Default::default(),
         }
     );
     let types: Vec<_> = calls[1..5]

@@ -47,11 +47,15 @@ Fichier
   Nouveau à la fréquence >
     44,1 kHz
     48 kHz
+    88,2 kHz
     96 kHz
+    192 kHz
   Convertir la fréquence d'échantillonnage >
     44,1 kHz
     48 kHz
+    88,2 kHz
     96 kHz
+    192 kHz
   Écran de démarrage…
   ---
   Importer >

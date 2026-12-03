@@ -20,6 +20,7 @@ fn passthrough_engine(channels: u16) -> (Engine, EngineHandle) {
         input_channels: channels,
         output_channels: channels,
         seed: 1,
+        channels_off: Default::default(),
     };
     let mut g = Graph::new(&cfg);
     for k in 0..channels {

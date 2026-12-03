@@ -47,11 +47,15 @@ File
   New at Sample Rate >
     44.1 kHz
     48 kHz
+    88.2 kHz
     96 kHz
+    192 kHz
   Convert Sample Rate >
     44.1 kHz
     48 kHz
+    88.2 kHz
     96 kHz
+    192 kHz
   Start Screen…
   ---
   Import >

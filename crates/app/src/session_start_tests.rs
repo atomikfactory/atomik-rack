@@ -31,6 +31,7 @@ fn config(rate: f64) -> EngineConfig {
         input_channels: 0,
         output_channels: 2,
         seed: 0,
+        channels_off: Default::default(),
     }
 }
 
