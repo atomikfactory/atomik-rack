@@ -8,6 +8,15 @@ may break APIs and the patch and project formats.
 
 ## [Unreleased]
 
+### Changed
+
+- The start of the app builds its big values on the heap, so it now needs about half the stack it did (about 550 KB
+  instead of 1.1 MB), and the start runs
+  inside the 1 MiB the Windows main thread had before this build raised it to 8 MiB. CI starts the built program
+  headless (a hidden `--self-test-start` flag) and checks it.
+- The file the plugin sandbox shares with its helper program is now readable and writable by your Windows user only,
+  as it already was on Linux and macOS.
+
 ## [0.5.0-rc.6] - 2026-12-02
 
 ### Added

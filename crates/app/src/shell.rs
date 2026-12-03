@@ -629,7 +629,9 @@ enum Capture {
 
 /// The window content.
 pub struct Shell<B: AudioBackend> {
-    core: AppCore<LiveSession<B>>,
+    // On the heap: the core is about 100 KB, and a start that moves it into the shell by value
+    // used that much stack for every copy (see `crates/app/tests/startup_stack.rs`).
+    core: Box<AppCore<LiveSession<B>>>,
     menubar: Option<MenuBar>,
     /// The menu bars of the detached windows that have one (see `shell_windows`): each window
     /// has its own bar state over the one menu model, and only one bar is open at a time.
@@ -1023,7 +1025,7 @@ impl<B: AudioBackend> Shell<B> {
             .is_some_and(|p| !p.exists());
         let library_override = options.library_root.clone();
         let mut shell = Self {
-            core,
+            core: Box::new(core),
             menubar: options.in_window_menu.then(MenuBar::new),
             window_bars: BTreeMap::new(),
             context_menu: None,

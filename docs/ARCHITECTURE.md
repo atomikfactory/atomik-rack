@@ -5825,7 +5825,8 @@ take the app down; Settings > Plugins can switch back to running plugins inside 
     blobs only on the state, log lines at 4 KiB and editor sizes at 16 384 pixels (others are
     refused and counted). A burst of parameter edits reaches the app as the last value per
     parameter, in order with the gesture's begin and end. The block file has a random name, is
-    created exclusively with mode `0600` on Unix, and files of apps that crashed are swept at the
+    created exclusively with mode `0600` on Unix and, on Windows, with a descriptor that grants the current user alone
+    (`acl.rs`), and files of apps that crashed are swept at the
     next start. The scanner's output is read to its end whatever its length, and over the cap the
     scan fails at once as too large. A hostile app process that shares the user account is out of
     scope: the block is validated by the child, not protected from its own parent.
