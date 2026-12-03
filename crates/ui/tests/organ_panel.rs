@@ -92,7 +92,12 @@ fn the_nine_drawbars_are_faders_in_footage_order_and_nothing_overlaps() {
     let bars: Vec<_> = s
         .front
         .iter()
-        .filter(|pc| op::is_drawbar_key(desc.params[pc.param].key))
+        .filter(|pc| {
+            matches!(
+                op::drawbar_of(desc.params[pc.param].key),
+                Some((op::Manual::Upper, _))
+            )
+        })
         .collect();
     assert_eq!(bars.len(), 9);
     for (n, pc) in bars.iter().enumerate() {
@@ -117,6 +122,68 @@ fn the_nine_drawbars_are_faders_in_footage_order_and_nothing_overlaps() {
     // A track long enough to show nine positions.
     let (_, top, bottom) = op::drawbar_travel(bars[0].rect);
     assert!(bottom - top >= 60.0, "{}", bottom - top);
+}
+
+#[test]
+fn the_lower_manual_and_the_pedal_have_drawbars_too() {
+    let reg = registry();
+    let desc = reg.get(ORGAN_TYPE).unwrap().descriptor;
+    let s = spec();
+    let cell = |key: &str| {
+        s.front
+            .iter()
+            .find(|pc| desc.params[pc.param].key == key)
+            .unwrap_or_else(|| panic!("{key} has no control"))
+    };
+    for (n, up) in BARS.iter().enumerate() {
+        let lower = format!("lower.drawbar.{}", &up["drawbar.".len()..]);
+        let (u, l) = (cell(up), cell(&lower));
+        assert_eq!(l.kind, ControlKind::Fader, "{lower}");
+        assert_eq!(op::drawbar_of(&lower), Some((op::Manual::Lower, n)));
+        // Directly below the upper drawbar of the same footage.
+        assert_eq!(l.rect.x0, u.rect.x0);
+        assert!(l.rect.y0 >= u.rect.y1, "{:?} {:?}", l.rect, u.rect);
+        let (_, top, bottom) = op::drawbar_travel(l.rect);
+        assert!(bottom - top >= 60.0, "{}", bottom - top);
+    }
+    let (p16, p8) = (cell("pedal.16"), cell("pedal.8"));
+    assert_eq!(p16.kind, ControlKind::Fader);
+    assert_eq!(p8.kind, ControlKind::Fader);
+    assert!(p8.rect.x0 > p16.rect.x1);
+    assert_eq!(op::drawbar_index("pedal.16"), 0);
+    assert_eq!(op::drawbar_index("pedal.8"), 2);
+    // The split key, the top key and the pedal level stay knobs.
+    for k in ["split.point", "pedal.point", "pedal.level"] {
+        assert_ne!(cell(k).kind, ControlKind::Fader, "{k}");
+    }
+}
+
+#[test]
+fn a_lower_drawbar_is_pulled_down_like_an_upper_one() {
+    let (doc, mut v) = setup(&[]);
+    let start = v
+        .control_center(&key("organ"), "lower.drawbar.2_2_3")
+        .unwrap();
+    let reg = registry();
+    let desc = reg.get(ORGAN_TYPE).unwrap().descriptor;
+    let rect = spec()
+        .front
+        .iter()
+        .find(|pc| desc.params[pc.param].key == "lower.drawbar.2_2_3")
+        .unwrap()
+        .rect;
+    let (_, top, bottom) = op::drawbar_travel(rect);
+    let _ = pointer(&mut v, &doc, down(start));
+    let a = pointer(
+        &mut v,
+        &doc,
+        mv(Point::new(start.x, start.y + (bottom - top) / 2.0)),
+    );
+    let moved = set_params(&a);
+    assert_eq!(moved.len(), 1, "{a:?}");
+    assert_eq!(moved[0].0, "lower.drawbar.2_2_3");
+    assert!((moved[0].1 - 4.0).abs() < 0.01, "{}", moved[0].1);
+    let _ = pointer(&mut v, &doc, up(start));
 }
 
 #[test]
@@ -214,6 +281,10 @@ fn the_new_controls_have_labels_and_tooltips() {
     }
     for k in BARS {
         assert!(op::organ_help(k).is_some(), "{k}");
+        assert!(op::organ_help(&format!("lower.drawbar.{}", &k[8..])).is_some());
+    }
+    for k in ["pedal.16", "pedal.8", "pedal.point", "pedal.level"] {
+        assert!(op::organ_help(k).is_some(), "{k}");
     }
     assert!(op::organ_help("nonsense").is_none());
 }
@@ -231,6 +302,8 @@ fn the_panel_shows_the_position_numbers_and_footage_names() {
     }
     assert!(texts.contains(&"5"), "the position of the 4' drawbar");
     assert!(texts.contains(&"DRAWBARS"));
+    assert!(texts.contains(&"LOWER MANUAL"));
+    assert!(texts.contains(&"PEDAL"));
 }
 
 #[test]

@@ -33,7 +33,7 @@ pub fn folder_clips(song: &Song, group: u32) -> Vec<FolderClip> {
     let mut spans: Vec<(i64, i64, ClipId)> = Vec::new();
     for i in song.group_tracks(group) {
         let track = &song.tracks[i];
-        for lane in track.lanes.iter().take(track.note_lane_count().max(1)) {
+        for lane in track.lanes.iter().take(track.stack_lane_count().max(1)) {
             spans.extend(
                 lane.clips
                     .iter()

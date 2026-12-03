@@ -314,6 +314,12 @@ pub fn run(cli: Cli) -> Result<(), String> {
     shell
         .core_mut()
         .set_vision(Arc::new(crate::vision_link::SystemVision::new(&config.dir)));
+    // The Spleeter model and its one-time download (only after the user agrees in the dialog).
+    shell
+        .core_mut()
+        .set_stem_model(Arc::new(crate::stems_ml_link::SystemStemModel::new(
+            &config.dir,
+        )));
     if cli.screenshot.is_none() && !cli.stress && !cli.stress_song_loads() && plan.first_run_prompts
     {
         shell.start_update_check();

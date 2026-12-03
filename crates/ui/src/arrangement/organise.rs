@@ -446,7 +446,9 @@ impl ArrangementView {
         let gone = match self.og.edit.as_ref().map(|e| &e.target) {
             Some(EditTarget::Folder(g)) => song.org.group(*g).is_none(),
             Some(EditTarget::Comment(d) | EditTarget::Track(d)) => song.track(d).is_none(),
-            Some(EditTarget::Lane(d, lane)) => song.track(d).is_none_or(|t| !t.is_note_lane(*lane)),
+            Some(EditTarget::Lane(d, lane)) => {
+                song.track(d).is_none_or(|t| !t.is_stack_lane(*lane))
+            }
             Some(EditTarget::Clip(id)) => song.clip(*id).is_none(),
             None => false,
         };
@@ -482,7 +484,7 @@ impl ArrangementView {
             .song
             .tracks
             .get(track)
-            .filter(|t| lane == 0 || t.is_note_lane(lane))
+            .filter(|t| lane == 0 || t.is_stack_lane(lane))
         {
             self.track_row_height(&t.device)
         } else if self.is_lane_folded(track, lane) {

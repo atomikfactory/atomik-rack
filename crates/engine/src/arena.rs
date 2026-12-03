@@ -652,6 +652,25 @@ impl Arena {
         }
     }
 
+    /// Adds `pb` to the playback already handed to a routed device in this batch (another lane
+    /// of the same track), or hands it over as [`Self::set_playback`] does when there is none.
+    pub(crate) fn add_playback(&mut self, id: DeviceInstanceId, pb: &[Batch; 2]) {
+        if let Some(node) = self.node_by_id(id)
+            && node.routed
+        {
+            if node.playback_on {
+                for (dst, src) in node.playback.iter_mut().zip(pb) {
+                    for (d, s) in dst.iter_mut().zip(src) {
+                        *d += *s;
+                    }
+                }
+            } else {
+                node.playback = *pb;
+                node.playback_on = true;
+            }
+        }
+    }
+
     /// Delivers a note to a routed device. Returns false (the caller counts a drop) for unknown
     /// or unrouted devices, non-Notes sockets and full buffers.
     pub(crate) fn deliver_note(

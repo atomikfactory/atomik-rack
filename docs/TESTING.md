@@ -398,6 +398,16 @@ rewrites one.
   `sh scripts/format-corpus.sh 42 42` after the example project is saved at the new version, then
   regenerate the two summary goldens above.
 
+Format 51 (the saved lane split, the lane groove, stacked audio lanes) is covered by
+[the model test](../crates/model/tests/lanes_format51.rs) (the commands and their undo, the flattening of a lane groove
+and of the lanes of an audio track, the fields, `"compat": 51` only when one is used, the refusals), the engine test
+`the_lanes_of_one_audio_track_are_added_and_overlap_freely` in `crates/engine/tests/audio_clips.rs`, the render test
+[`audio_lanes.rs`](../crates/render/tests/audio_lanes.rs) (a one-lane track renders the bits it always did, two lanes
+render as the sum of the two lanes alone), the arrangement test
+[`audio_lanes.rs`](../crates/ui/tests/audio_lanes.rs) and the app tests of Dub and Alt on audio tracks
+(`app_core_rec_audio_tests.rs`) and of the saved split and lane groove (`app_core_song_tests.rs`); the corpus file
+`atomik-v51.atomik` and its two goldens follow the rules above.
+
 Format 50 (the rates 88.2 and 192 kHz, the switched-off interface channels) is covered by
 [the model test](../crates/model/tests/high_rates.rs) (the five rates, `"compat": 50` only when one of the new things
 is used, the lists, their refusals, undo, a reader that needs a later version); the corpus file `atomik-v50.atomik`
@@ -3050,6 +3060,21 @@ Without the variable every test in `tests/models.rs` prints that it was skipped 
 output shapes, that a synthetic input gives finite numbers, that two runs are bit-identical, that the pinned
 checksums match the files, and print the time of the detector and the landmark model (a release build only means
 something: about 35 ms and 19 ms on a desktop CPU, so a followed hand costs about 20 ms a frame).
+
+The Spleeter stem model (`atomik-stems-ml`) is tested the same way: everything that runs in CI uses a tiny checkpoint
+made by the tests (`atomik_stems_ml::testing`) and never the real weights. To check the real file, download Deezer's
+`4stems.tar.gz` by hand once (the address, size and checksum are in [DEPENDENCIES.md](DEPENDENCIES.md#stem-separation))
+and point `ATOMIK_SPLEETER_ARCHIVE` at it:
+
+```sh
+ATOMIK_SPLEETER_ARCHIVE=/path/to/4stems.tar.gz cargo test --release -p atomik-stems-ml --test real_model -- --ignored --nocapture
+```
+
+The tests are `#[ignore]` without it (and skip when the variable is not a file). They check the pinned size and
+checksum, the layout of the checkpoint, and that each stem of a synthetic mix (drum hits, a bass line, a voiced tone)
+correlates best with its own source, and they print the time to load and to separate (`ATOMIK_SPLEETER_SECONDS` sets
+the length of the generated song, 24 s by default; `ATOMIK_SPLEETER_SERIAL=1` runs the four networks one after the
+other). The output is not bit-identical across computers: the checks have margins.
 
 The stem separation tests need no model and no network (`crates/stems/tests/separation.rs`): synthetic mixtures (a sine
 bass below the crossover, noise-burst drums, a centred formant tone and a hard-panned pad) must give each stem a

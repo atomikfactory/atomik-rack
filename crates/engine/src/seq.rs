@@ -181,7 +181,8 @@ pub enum SongError {
     /// An audio region names an asset that is not in `SongInput::assets`.
     #[error("audio region uses unknown asset {0:?}")]
     UnknownAsset(crate::AssetId),
-    /// Two audio tracks target the same device.
+    /// Two audio tracks target the same device without being listed next to each other (the
+    /// lanes of one device are).
     #[error("two audio tracks target device {0:?}")]
     DuplicateAudioTrack(DeviceInstanceId),
     /// An asset's data does not match its channel count and frames.

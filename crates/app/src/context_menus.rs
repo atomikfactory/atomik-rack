@@ -280,7 +280,7 @@ fn lane_split_menu(lane: LaneMenu) -> Spec {
         command: "sequencer.lane_split",
         arg: Some(arg),
         label: Some(label),
-        enabled: lane.can_delete,
+        enabled: lane.can_delete && lane.notes,
         checked: Some(on),
     };
     Spec::submenu(
@@ -299,12 +299,12 @@ fn lane_split_menu(lane: LaneMenu) -> Spec {
             ),
             Spec::Separator,
             meter_item("sequencer.lane_split", "lower", "Lower the Split Point")
-                .enabled(lane.can_delete),
+                .enabled(lane.can_delete && lane.notes),
             meter_item("sequencer.lane_split", "raise", "Raise the Split Point")
-                .enabled(lane.can_delete),
+                .enabled(lane.can_delete && lane.notes),
         ],
     )
-    .enabled(lane.can_delete)
+    .enabled(lane.can_delete && lane.notes)
 }
 
 /// The Add Transition submenu of the marker, range and ruler menus: the same choices as the
@@ -1053,8 +1053,11 @@ pub fn specs(target: ContextTarget, e: &MenuEnable) -> Vec<Spec> {
                     checked: Some(e.lane.recording),
                 },
                 lane_split_menu(e.lane),
-                item("sequencer.lane_groove", e.lane.can_rename),
-                item("sequencer.clear_lane_groove", e.lane.can_rename),
+                item("sequencer.lane_groove", e.lane.can_rename && e.lane.notes),
+                item(
+                    "sequencer.clear_lane_groove",
+                    e.lane.can_rename && e.lane.notes,
+                ),
                 Spec::submenu(
                     "Track Colour",
                     TRACK_COLORS

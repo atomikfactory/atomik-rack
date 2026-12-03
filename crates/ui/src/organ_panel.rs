@@ -1,5 +1,5 @@
-//! The organ's rack panel: the nine drawbars drawn as real drawbars, the other controls in the
-//! generated sections to their right.
+//! The organ's rack panel: the drawbars of the upper manual, the lower manual and the pedal drawn
+//! as real drawbars, the other controls in the generated sections to their right.
 //!
 //! ```text
 //! DRAWBARS                                    PERC   KEY   SCANNER  ...
@@ -7,6 +7,7 @@
 //!  8    8    8   0    0    0    0      0    0     <- the position, 0 to 8
 //!  |    |    |   |    |    |    |      |    |
 //! [#]  [#]  [#]  |    |    |    |      |    |     <- pulled down to raise the level
+//! LOWER MANUAL (nine more)   PEDAL (16' and 8')
 //! ```
 //!
 //! A drawbar is a vertical slider of nine positions, 0 (pushed in, at the top) to 8 (pulled all
@@ -15,8 +16,14 @@
 //! instrument. They are placed as [`ControlKind::Fader`] cells, so they take the gestures of every
 //! fader (drag, Shift for fine, double-click to reset, wheel, the MIDI, automation and macro
 //! menu), except that a drag follows the pointer along the track and a pull down raises the value.
+//! The nine drawbars of the lower manual (`lower.drawbar.*`) have the same footages and colours
+//! in a second row, and the two drawbars of the pedal bass (`pedal.16`, `pedal.8`) sit beside
+//! them; the split key, the pedal's top key and its level stay knobs in the sections to the
+//! right.
 
-use crate::autolayout::{self, CONTENT_X, MARGIN_BOTTOM, MARGIN_TOP, PanelSpec, Section, TITLE_H};
+use crate::autolayout::{
+    self, CONTENT_X, MARGIN_BOTTOM, MARGIN_TOP, PanelSpec, SECTION_GAP, Section, TITLE_H,
+};
 use crate::canvas::{Align, Canvas, CanvasExt, TextRun, pt};
 use crate::theme::{Theme, mix};
 use atomik_core::ParamDescriptor;
@@ -26,38 +33,68 @@ use vello::peniko::Color;
 
 /// Type id of the organ (it has its own panel, [`organ_layout`]).
 pub const ORGAN_TYPE: &str = "atomik.organ";
-/// The key prefix of the drawbar params.
+/// The key prefix of the drawbar params of the upper manual.
 const DRAWBAR_PREFIX: &str = "drawbar.";
+/// The key prefix of the drawbar params of the lower manual.
+const LOWER_PREFIX: &str = "lower.drawbar.";
+/// The keys of the two pedal drawbars (16' and 8').
+const PEDAL_KEYS: [&str; 2] = ["pedal.16", "pedal.8"];
 /// Width of one drawbar cell and the gap between two.
 const BAR_W: f64 = 26.0;
 const BAR_GAP: f64 = 3.0;
-/// Number of drawbars.
+/// Number of drawbars of a manual.
 const BARS: usize = 9;
 /// Width of the drawbar block: nine cells and the gaps between them.
 const BLOCK_W: f64 = BARS as f64 * BAR_W + (BARS as f64 - 1.0) * BAR_GAP;
+/// The width of the pedal block: two drawbar cells and the gap between them.
+const PEDAL_W: f64 = 2.0 * BAR_W + BAR_GAP;
+/// The least height of the panel in rack units: two rows of drawbars need it.
+const MIN_UNITS: u8 = 3;
+/// The gap between the two rows of drawbars.
+const ROW_GAP: f64 = 4.0;
 /// Space above the track (the position number) and below it (the footage name).
 const TOP_PAD: f64 = 14.0;
 const BOTTOM_PAD: f64 = 14.0;
 
-/// Whether a param key is one of the nine drawbars.
+/// Which manual a drawbar belongs to.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Manual {
+    /// The upper manual (`drawbar.*`).
+    Upper,
+    /// The lower manual (`lower.drawbar.*`).
+    Lower,
+    /// The pedal bass (`pedal.16`, `pedal.8`).
+    Pedal,
+}
+
+/// The footage keys, in drawbar order (16' is 0), without the manual's prefix.
+const FOOTAGES: [&str; BARS] = ["16", "5_1_3", "8", "4", "2_2_3", "2", "1_3_5", "1_1_3", "1"];
+
+/// The manual and the footage index (16' is 0) of a drawbar key; `None` for any other key.
+pub fn drawbar_of(key: &str) -> Option<(Manual, usize)> {
+    let footage = |rest: &str| FOOTAGES.iter().position(|k| *k == rest);
+    if let Some(rest) = key.strip_prefix(DRAWBAR_PREFIX) {
+        return footage(rest).map(|n| (Manual::Upper, n));
+    }
+    if let Some(rest) = key.strip_prefix(LOWER_PREFIX) {
+        return footage(rest).map(|n| (Manual::Lower, n));
+    }
+    // The pedal's 16' and 8' are the first and third footage.
+    PEDAL_KEYS
+        .iter()
+        .position(|k| *k == key)
+        .map(|i| (Manual::Pedal, i * 2))
+}
+
+/// Whether a param key is one of the drawbars (the nine of the upper manual, the nine of the
+/// lower manual or the two of the pedal).
 pub fn is_drawbar_key(key: &str) -> bool {
-    key.starts_with(DRAWBAR_PREFIX)
+    drawbar_of(key).is_some()
 }
 
 /// The index of a drawbar key in footage order (16' is 0); 0 for any other key.
 pub fn drawbar_index(key: &str) -> usize {
-    const KEYS: [&str; BARS] = [
-        "drawbar.16",
-        "drawbar.5_1_3",
-        "drawbar.8",
-        "drawbar.4",
-        "drawbar.2_2_3",
-        "drawbar.2",
-        "drawbar.1_3_5",
-        "drawbar.1_1_3",
-        "drawbar.1",
-    ];
-    KEYS.iter().position(|k| *k == key).unwrap_or(0)
+    drawbar_of(key).map_or(0, |(_, n)| n)
 }
 
 /// The colour of the drawbar `n` (0 is the 16'): brown for the sub footages, white for the
@@ -74,9 +111,9 @@ pub fn bar_color(n: usize) -> Color {
 fn section_prefix(key: &str) -> &str {
     match key {
         "sound" => "sound",
-        // The second manual: the split and the nine lower drawbars; the pedal has its own.
-        "split.point" => "lower_manual",
-        k if k.starts_with("lower.drawbar.") => "lower_manual",
+        // The split key and the pedal's top key and level: knobs beside the drawbar blocks.
+        "split.point" => "split_key",
+        "pedal.point" | "pedal.level" => "pedal_bass",
         _ => autolayout::group_prefix(key),
     }
 }
@@ -110,15 +147,20 @@ pub fn organ_label(key: &str) -> Option<&'static str> {
 /// The tooltip of a control: one short line. `None` for a key without one.
 pub fn organ_help(key: &str) -> Option<&'static str> {
     Some(match key {
-        "drawbar.16" | "drawbar.5_1_3" | "drawbar.8" | "drawbar.4" | "drawbar.2_2_3"
-        | "drawbar.2" | "drawbar.1_3_5" | "drawbar.1_1_3" | "drawbar.1" => {
+        "pedal.16" | "pedal.8" => {
+            "A footage of the pedal bass: pull down to raise it, 0 is off, 8 is full level. Double-click resets, Shift drags finely"
+        }
+        k if matches!(drawbar_of(k), Some((Manual::Lower, _))) => {
+            "Lower manual drawbar: pull down to raise the level, 0 to 8 in steps of 3 dB. Double-click resets, Shift drags finely"
+        }
+        k if is_drawbar_key(k) => {
             "Drawbar: pull down to raise the level, 0 to 8 in steps of 3 dB. Double-click resets, Shift drags finely"
         }
         "split.point" => {
             "The lowest key of the upper manual: the keys below it play the lower drawbars. 0 turns the second manual off"
         }
         "pedal.point" => "The keys below this one play the pedal bass. 0 turns the pedal off",
-        "pedal.16" | "pedal.8" => "A footage of the pedal bass: 0 is off, 8 is full level",
+        "pedal.level" => "The volume of the pedal bass, in dB",
         "tone.leak" => "Faint crosstalk of the tonewheels a semitone either side of each note",
         "tone.fold" => {
             "Folds the highest partials back an octave below the top tonewheel, and the 16' of low keys up"
@@ -130,24 +172,41 @@ pub fn organ_help(key: &str) -> Option<&'static str> {
     })
 }
 
-/// The cell of drawbar `n` for a panel of `height` units: from below the title to the bottom
-/// margin.
-fn bar_cell(n: usize, height: f64) -> Rect {
-    let x = CONTENT_X.0 + n as f64 * (BAR_W + BAR_GAP);
-    Rect::new(
-        x,
-        MARGIN_TOP + TITLE_H + 2.0,
-        x + BAR_W,
-        height - MARGIN_BOTTOM,
-    )
+/// The vertical spans (top, bottom) of the two rows of drawbars of a panel of `height` units:
+/// the upper manual on top, the lower manual and the pedal below it.
+fn rows(height: f64) -> [(f64, f64); 2] {
+    let area = height - MARGIN_TOP - MARGIN_BOTTOM;
+    let row = (area - ROW_GAP) / 2.0;
+    [
+        (MARGIN_TOP, MARGIN_TOP + row),
+        (MARGIN_TOP + row + ROW_GAP, height - MARGIN_BOTTOM),
+    ]
 }
 
-/// The panel of `atomik.organ`: the drawbar block at the left, the other controls packed to its
-/// right; the back is the generic socket layout.
+/// The x of the pedal block: after the lower manual and a section gap.
+fn pedal_x() -> f64 {
+    CONTENT_X.0 + BLOCK_W + SECTION_GAP
+}
+
+/// The cell of drawbar `n` of `manual` for a panel of `height` units; `slot` is the place of a
+/// pedal drawbar in its block.
+fn bar_cell(manual: Manual, n: usize, height: f64, slot: usize) -> Rect {
+    let [upper, lower] = rows(height);
+    let step = BAR_W + BAR_GAP;
+    let (row, x) = match manual {
+        Manual::Upper => (upper, CONTENT_X.0 + n as f64 * step),
+        Manual::Lower => (lower, CONTENT_X.0 + n as f64 * step),
+        Manual::Pedal => (lower, pedal_x() + slot as f64 * step),
+    };
+    Rect::new(x, row.0 + TITLE_H + 2.0, x + BAR_W, row.1)
+}
+
+/// The panel of `atomik.organ`: the drawbar blocks at the left, the other controls packed to
+/// their right; the back is the generic socket layout.
 pub fn organ_layout(desc: &DeviceDescriptor) -> PanelSpec {
     let mut spec = autolayout::auto_layout_skipping(
         desc,
-        BLOCK_W,
+        BLOCK_W + SECTION_GAP + PEDAL_W,
         section_prefix,
         &[
             "sound",
@@ -157,32 +216,40 @@ pub fn organ_layout(desc: &DeviceDescriptor) -> PanelSpec {
             "tone",
             "wheel",
             "out",
-            "lower_manual",
-            "pedal",
+            "split_key",
+            "pedal_bass",
         ],
         is_drawbar_key,
     );
+    spec.height_units = spec.height_units.max(MIN_UNITS);
     let height = spec.height();
+    let [upper, lower] = rows(height);
     let x0 = CONTENT_X.0;
-    spec.front_sections.insert(
-        0,
-        Section {
-            label: "DRAWBARS".to_string(),
-            rect: Rect::new(x0, MARGIN_TOP, x0 + BLOCK_W, MARGIN_TOP + TITLE_H),
-        },
-    );
-    for (n, key) in desc
-        .params
-        .iter()
-        .enumerate()
-        .filter(|(_, p)| is_drawbar_key(p.key))
-        .enumerate()
-        .map(|(n, (i, _))| (n, i))
-    {
+    let titled = |label: &str, x: f64, w: f64, row: (f64, f64)| Section {
+        label: label.to_string(),
+        rect: Rect::new(x, row.0, x + w, row.0 + TITLE_H),
+    };
+    spec.front_sections
+        .insert(0, titled("DRAWBARS", x0, BLOCK_W, upper));
+    spec.front_sections
+        .insert(1, titled("LOWER MANUAL", x0, BLOCK_W, lower));
+    spec.front_sections
+        .insert(2, titled("PEDAL", pedal_x(), PEDAL_W, lower));
+    let mut pedal_slot = 0;
+    for (index, p) in desc.params.iter().enumerate() {
+        let Some((manual, n)) = drawbar_of(p.key) else {
+            continue;
+        };
+        let slot = if manual == Manual::Pedal {
+            pedal_slot += 1;
+            pedal_slot - 1
+        } else {
+            0
+        };
         spec.front.push(autolayout::PlacedControl {
-            param: key,
+            param: index,
             kind: ControlKind::Fader,
-            rect: bar_cell(n, height),
+            rect: bar_cell(manual, n, height, slot),
         });
     }
     spec

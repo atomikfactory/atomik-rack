@@ -31,8 +31,10 @@
 //!   is cut at the piece end as before.
 //! - **Live groove.** After all of the above, a track's [`Track::groove`] moves each flattened
 //!   note by the offset of the slot of the song-grid position nearest to it and scales its
-//!   velocity, both by the track's strength ([`flatten_track_notes`]); lengths stay. A clip with a
-//!   groove of its own ([`Clip::groove`]) plays that instead of the track's.
+//!   velocity, both by the track's strength ([`flatten_track_notes`]); lengths stay. A note lane
+//!   with a groove of its own ([`Lane::groove`]) plays that instead of the track's for all its
+//!   clips, and a clip with a groove of its own ([`Clip::groove`]) plays that instead of both:
+//!   the most specific groove plays, they never add up.
 //! - **Automation.** Each piece emits a point at its start carrying the content value there
 //!   (interpolated if between points, the first value before the first point), then every
 //!   content point inside the piece. A ramp still running at the end of a piece gets a closing
@@ -62,7 +64,8 @@
 //!   of a piece is repeated there, the messages inside the piece keep their place. Only a MIDI
 //!   file export reads it.
 //! - **Audio.** See [`flatten_audio`]: the same audible spans, converted from ticks to
-//!   frames with the tempo map, one [`AudioRegion`] per span.
+//!   frames with the tempo map, one [`AudioRegion`] per span. The lanes of an audio track play
+//!   together ([`Track::played_audio_lanes`]), each as a lane of its own ([`flatten_audio_lane`]).
 
 use super::{
     AudioClipContent, AutomationPoint, Clip, ClipContent, ClipId, Curve, FadeCurve, Lane, LaneKind,
@@ -149,15 +152,15 @@ pub fn flatten_notes(track: &Track) -> Vec<(i64, i64, u8, f32)> {
 /// end, the loop end or the start of a later clip); without it the note is cut at the end of
 /// its piece.
 pub fn flatten_notes_with(track: &Track, tails: bool) -> Vec<(i64, i64, u8, f32)> {
-    flatten_notes_of(track, tails, |_| true)
+    flatten_notes_of(track, tails, |_, _| true)
 }
 
-/// [`flatten_notes_with`] for the clips `keep` accepts only. Which clips hide which is decided
+/// [`flatten_notes_with`] for the clips `keep` accepts only (it is given the lane and the clip). Which clips hide which is decided
 /// first, over all of them, so a note a later clip hides stays hidden whatever `keep` says.
 fn flatten_notes_of(
     track: &Track,
     tails: bool,
-    keep: impl Fn(&Clip) -> bool,
+    keep: impl Fn(&Lane, &Clip) -> bool,
 ) -> Vec<(i64, i64, u8, f32)> {
     let mut out = Vec::new();
     for lane in track.played_note_lanes() {
@@ -165,7 +168,7 @@ fn flatten_notes_of(
             let ClipContent::Notes(notes) = &clip.content else {
                 continue;
             };
-            if !keep(clip) {
+            if !keep(lane, clip) {
                 continue;
             }
             let ce = cs + (e - s);
@@ -192,10 +195,14 @@ fn flatten_notes_of(
 /// is the one flattening the engine, the offline render and the MIDI export all use.
 pub fn flatten_track_notes(song: &Song, track: &Track) -> Vec<(i64, i64, u8, f32)> {
     let live = |g: &TrackGroove| Some((song.groove(&g.name)?, g.strength));
+    // The groove a clip names itself, else its lane's: the most specific wins, the track's is
+    // the fallback of the clips that name none.
+    fn own_of<'a>(lane: &'a Lane, clip: &'a Clip) -> Option<&'a TrackGroove> {
+        clip.groove.as_deref().or(lane.groove.as_ref())
+    }
     let own: Vec<&TrackGroove> = track
         .played_note_lanes()
-        .flat_map(|l| &l.clips)
-        .filter_map(|c| c.groove.as_deref())
+        .flat_map(|l| l.clips.iter().filter_map(move |c| own_of(l, c)))
         .collect();
     let apply = |notes, groove: Option<&TrackGroove>| match groove.and_then(live) {
         Some((groove, strength)) => crate::groove::groove_notes(notes, &groove, strength),
@@ -204,9 +211,10 @@ pub fn flatten_track_notes(song: &Song, track: &Track) -> Vec<(i64, i64, u8, f32
     if own.is_empty() {
         return apply(flatten_notes_with(track, song.tails), track.groove.as_ref());
     }
-    // Clips with a groove of their own play it instead of the track's; the rest play the track's.
+    // Clips with a groove of their own (or on a lane with one) play it instead of the track's;
+    // the rest play the track's.
     let mut out = apply(
-        flatten_notes_of(track, song.tails, |c| c.groove.is_none()),
+        flatten_notes_of(track, song.tails, |l, c| own_of(l, c).is_none()),
         track.groove.as_ref(),
     );
     let mut seen: Vec<&TrackGroove> = Vec::new();
@@ -215,7 +223,7 @@ pub fn flatten_track_notes(song: &Song, track: &Track) -> Vec<(i64, i64, u8, f32
             continue;
         }
         seen.push(g);
-        let notes = flatten_notes_of(track, song.tails, |c| c.groove.as_deref() == Some(g));
+        let notes = flatten_notes_of(track, song.tails, |l, c| own_of(l, c) == Some(g));
         out.extend(apply(notes, Some(g)));
     }
     // Stable: equal `(tick, key)` keep the order of the groups above.
@@ -260,6 +268,7 @@ pub fn flatten_expression(song: &Song, track: &Track) -> Vec<FlatExpression> {
             let groove = clip
                 .groove
                 .as_deref()
+                .or(lane.groove.as_ref())
                 .or(track.groove.as_ref())
                 .and_then(|g| Some((song.groove(&g.name)?, g.strength)));
             let ce = cs + (e - s);
@@ -898,8 +907,30 @@ pub fn crossfades(lane: &Lane) -> Vec<Crossfade> {
 ///   repetition is cut by a later clip like any span: it gives several regions. A looped clip
 ///   crossfades with the clip before it only when the whole overlap lies inside its first
 ///   repetition, and a looped clip never fades out under a later clip's crossfade (hard cut).
+///
+/// The regions of every played lane of the track, lane after lane (see
+/// [`flatten_audio_lane`] for one lane, whose regions the engine mixes by themselves: the rules
+/// above hold inside a lane, regions of different lanes overlap freely).
 pub fn flatten_audio(
     track: &Track,
+    song: &Song,
+    sample_rate: u32,
+    ara: &AraDoc,
+) -> Vec<AudioRegion> {
+    track
+        .lanes
+        .iter()
+        .enumerate()
+        .filter(|(i, _)| track.plays_audio_lane(*i))
+        .flat_map(|(i, _)| flatten_audio_lane(track, i, song, sample_rate, ara))
+        .collect()
+}
+
+/// [`flatten_audio`] for lane `lane` of `track` alone, played or not (empty when it is not an
+/// audio lane, or the track is silenced by another's solo).
+pub fn flatten_audio_lane(
+    track: &Track,
+    lane: usize,
     song: &Song,
     sample_rate: u32,
     ara: &AraDoc,
@@ -910,7 +941,7 @@ pub fn flatten_audio(
     {
         return Vec::new();
     }
-    let Some(lane) = track.lanes.iter().find(|l| l.kind.is_audio()) else {
+    let Some(lane) = track.lanes.get(lane).filter(|l| l.kind.is_audio()) else {
         return Vec::new();
     };
     let by_id: BTreeMap<ClipId, &Clip> = lane.clips.iter().map(|c| (c.id, c)).collect();

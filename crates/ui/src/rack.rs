@@ -54,6 +54,7 @@ mod duck_input;
 mod eq_input;
 mod fm6_input;
 mod fx_input;
+mod graintable_input;
 mod group_chip;
 mod handles;
 mod headphone_input;
@@ -209,6 +210,8 @@ enum Hit {
     TableEdit(usize),
     /// The algorithm diagram or an envelope display of a Six-Op FM panel.
     Fm6(usize, fm6_input::Fm6Part),
+    /// An envelope display of a Graintable panel (envelope 0 amp, 1 mod).
+    Graintable(usize, u8),
     /// The TUNER button of an audio track panel.
     TunerButton(usize),
     /// A button of the Character preset matrix (device index, preset 0..16).
@@ -311,6 +314,7 @@ impl Hit {
             | Hit::DuckLearn(i)
             | Hit::TableEdit(i)
             | Hit::Fm6(i, _)
+            | Hit::Graintable(i, _)
             | Hit::TunerButton(i)
             | Hit::Preset(i, _)
             | Hit::PresetGrid(i)
@@ -606,6 +610,8 @@ enum Drag {
     Duck(duck_input::DuckDrag),
     /// A breakpoint of a Six-Op FM envelope is dragged (see [`fm6_input`]).
     Fm6(fm6_input::Fm6Drag),
+    /// A breakpoint of a Graintable envelope is dragged (see [`graintable_input`]).
+    Graintable(graintable_input::GraintableDrag),
     /// A cell of a drum generator grid is pressed (see [`drum_input::DrumDrag`]).
     Drum(drum_input::DrumDrag),
     /// The length of a Chord Wheel slot is dragged (see [`wheel_input::BeatsDrag`]).
@@ -1651,6 +1657,9 @@ impl RackView {
             (Some(d), _) if type_id == crate::fm6_panel::FM6_TYPE => {
                 crate::fm6_panel::fm6_layout(d)
             }
+            (Some(d), _) if type_id == crate::graintable_panel::GRAINTABLE_TYPE => {
+                crate::graintable_panel::graintable_layout(d)
+            }
             (Some(d), _) if type_id == crate::organ_panel::ORGAN_TYPE => {
                 crate::organ_panel::organ_layout(d)
             }
@@ -1700,6 +1709,7 @@ impl RackView {
                 wavetable: None,
                 fm: None,
                 fm6: None,
+                graintable: None,
                 granular: None,
                 container: None,
                 plugin: None,
@@ -2338,6 +2348,12 @@ impl RackView {
                             tree.add(dn, f.diagram + off, diagram, false);
                             for (n, r) in f.envelopes.iter().enumerate() {
                                 let hit = Hit::Fm6(i, fm6_input::Fm6Part::Envelope(n as u8));
+                                tree.add(dn, r.inflate(4.0, 2.0) + off, hit, false);
+                            }
+                        }
+                        if let Some(g) = d.spec.graintable {
+                            for (n, r) in g.envelopes.iter().enumerate() {
+                                let hit = Hit::Graintable(i, n as u8);
                                 tree.add(dn, r.inflate(4.0, 2.0) + off, hit, false);
                             }
                         }
@@ -4127,6 +4143,7 @@ impl RackView {
             Drag::Wave(w) => self.wave_move(w, rp, out),
             Drag::Duck(d) => self.duck_move(d, rp, out),
             Drag::Fm6(d) => self.fm6_move(d, rp, out),
+            Drag::Graintable(d) => self.graintable_move(d, rp, out),
             Drag::Drum(d) => self.drum_move(d, pos, out),
             Drag::Beats(d) => self.beats_move(d, pos, out),
             Drag::Value {
@@ -4567,6 +4584,9 @@ impl RackView {
                 self.select(i, out);
                 out.push(UiAction::EditWavetable(self.devices[i].key.clone()));
             }
+            (Hit::Graintable(i, env), PointerButton::Primary | PointerButton::Secondary) => {
+                self.graintable_down(i, usize::from(env), rp, button, clicks, out);
+            }
             (Hit::Fm6(i, part), PointerButton::Primary | PointerButton::Secondary) => {
                 self.fm6_down(i, part, rp, button, clicks, out);
             }
@@ -4622,6 +4642,7 @@ impl RackView {
                 | Hit::HeadphoneRemove(i)
                 | Hit::TableEdit(i)
                 | Hit::Fm6(i, _)
+                | Hit::Graintable(i, _)
                 | Hit::Preview(i)
                 | Hit::TunerButton(i),
                 _,
@@ -4892,7 +4913,12 @@ impl RackView {
             Drag::Pad { device, key } => out.push(audition_off(device, key)),
             Drag::Sens { .. } => {}
             Drag::Assign { device, param, .. } => self.assign_up(&device, &param, pos, out),
-            Drag::Eq(_) | Drag::EqBand(_) | Drag::Wave(_) | Drag::Duck(_) | Drag::Fm6(_) => {
+            Drag::Eq(_)
+            | Drag::EqBand(_)
+            | Drag::Wave(_)
+            | Drag::Duck(_)
+            | Drag::Fm6(_)
+            | Drag::Graintable(_) => {
                 out.push(UiAction::EndMerge);
             }
             Drag::Drum(d) => self.drum_up(&d, out),
@@ -5565,6 +5591,7 @@ impl RackView {
             Drag::Wave(w) => self.wave_cancel(&w, out),
             Drag::Duck(d) => self.duck_cancel(&d, out),
             Drag::Fm6(d) => self.fm6_cancel(&d, out),
+            Drag::Graintable(d) => self.graintable_cancel(&d, out),
             Drag::Drum(d) => self.drum_cancel(&d, out),
             Drag::Beats(d) => self.beats_cancel(&d, out),
             _ => {}

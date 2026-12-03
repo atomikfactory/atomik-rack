@@ -172,6 +172,16 @@ swaps! {
         lane_mut(doc, device, *lane)?.color = *new;
         Ok(vec![SyncOp::SongChanged])
     };
+    /// The split rule of a note track's armed lanes (`None`: the whole take goes to each).
+    TrackLaneSplit { device: DeviceKey }: Option<crate::lane_split::LaneSplit> => |doc, new| {
+        track_mut(doc, device)?.lane_split = *new;
+        Ok(vec![SyncOp::SongChanged])
+    };
+    /// The live groove of a note lane (`None`: the track's).
+    LaneGroove { device: DeviceKey, lane: usize }: Option<crate::song::TrackGroove> => |doc, new| {
+        lane_mut(doc, device, *lane)?.groove.clone_from(new);
+        Ok(vec![SyncOp::SongChanged])
+    };
     /// Where a track's notes enter (`None`: its own device).
     TrackEntry { device: DeviceKey }: Option<DeviceKey> => |doc, new| {
         track_mut(doc, device)?.notes_to.clone_from(new);

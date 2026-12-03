@@ -9,7 +9,10 @@
 //!   (determinism).
 //! * [`SongAudioTrack`] is the list of [`SongAudioRegion`]s one audio-track device plays. The
 //!   fields mirror the model's `AudioRegion`: song-frame start, source offset, length, linear
-//!   gain, fades measured inside the *original clip* (`clip_pos`, `clip_frames`).
+//!   gain, fades measured inside the *original clip* (`clip_pos`, `clip_frames`). A device may
+//!   have several entries, one per lane of its track, listed next to each other: each renders
+//!   its own playback buffer and the device hears their sum (the first lane's buffer plus the
+//!   second's, and so on; a device with one entry hears that buffer as it always did).
 //!
 //! # Rendering (RT, allocation-free)
 //!
@@ -587,13 +590,20 @@ pub(crate) fn start_handoffs(
     sr: f64,
 ) {
     let total = (sr * HANDOFF_SECONDS).round().max(1.0) as u32;
-    for (n, rt) in new.iter().zip(rts.iter_mut()) {
+    for (i, (n, rt)) in new.iter().zip(rts.iter_mut()).enumerate() {
         if n.streams || rt.handoff.is_some() {
             continue;
         }
+        // A lane of a device hands over from the same lane of the old song (the lanes of a
+        // device are listed next to each other, in order).
+        let lane = new[..i].iter().filter(|o| o.device == n.device).count();
         if let Some(k) = old
             .iter()
-            .position(|o| o.device == n.device && o.interim && !o.streams)
+            .enumerate()
+            .filter(|(_, o)| o.device == n.device)
+            .map(|(k, _)| k)
+            .nth(lane)
+            .filter(|k| old[*k].interim && !old[*k].streams)
             && !Arc::ptr_eq(&old[k].data, &n.data)
         {
             // The old stretchers leave with the old track (an empty bank stays behind).
@@ -638,11 +648,14 @@ pub(crate) fn compile_audio(
     }
     let shared: Arc<[SongAsset]> = assets.to_vec().into();
     let mut devices = std::collections::BTreeSet::new();
+    let mut previous = None;
     let mut out = Vec::with_capacity(audio.len());
     for track in audio {
-        if !devices.insert(track.device) {
+        // The lanes of one device are listed together; the device appears once otherwise.
+        if previous != Some(track.device) && !devices.insert(track.device) {
             return Err(SongError::DuplicateAudioTrack(track.device));
         }
+        previous = Some(track.device);
         let mut regions = track.regions.clone();
         regions.sort_by_key(|r| (r.song_start_frame, r.end())); // stable
         for e in &track.envelopes {
@@ -1210,8 +1223,20 @@ mod tests {
         };
         let sorted = compile_audio(&[track(vec![touching, good])], &assets).unwrap();
         assert_eq!(sorted[0].data.regions[0].song_start_frame, 0);
+        // Two entries of one device next to each other are two lanes of it; apart they are a
+        // duplicate.
+        assert_eq!(
+            compile_audio(&[track(vec![good]), track(vec![good])], &assets)
+                .unwrap()
+                .len(),
+            2
+        );
+        let other = SongAudioTrack {
+            device: DeviceInstanceId(2),
+            ..track(vec![good])
+        };
         assert!(matches!(
-            compile_audio(&[track(vec![good]), track(vec![good])], &assets),
+            compile_audio(&[track(vec![good]), other, track(vec![good])], &assets),
             Err(SongError::DuplicateAudioTrack(DeviceInstanceId(1)))
         ));
         let broken = [SongAsset::Memory {

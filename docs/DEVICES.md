@@ -506,9 +506,10 @@ Rotary, else 0).
   positions each, at `pedal.level`. A key is a pedal key before it is a lower key, and its manual is decided
   when it is struck. The manuals share the one tone generator, the sixteen voices, the key click, the scanner and
   the output; the percussion belongs to the upper manual (a lower or pedal key does not strike it and has none).
-  With both points at 0 every key is on the upper manual and the sound is bit for bit what it was. The lower
-  manual and the pedal have no drawbar widgets of their own on the panel: their params are in the sections LOWER
-  DRAWBAR, SPLIT and PEDAL.
+  With both points at 0 every key is on the upper manual and the sound is bit for bit what it was. The panel draws
+  the lower manual's nine drawbars in a row under the upper ones, in the same colours and with the same gestures, and
+  the two pedal drawbars with a PEDAL block beside them; the split key, the pedal's top key and its level are knobs
+  in the sections SPLIT KEY and PEDAL BASS.
 - **Percussion.** The 2nd or 3rd harmonic (the 4' or the 2 2/3' wheel) of every sounding key of the upper manual,
   under one envelope that restarts only when an upper key is struck while none is held. The 1' drawbar is silent while
   percussion is on.
@@ -1794,8 +1795,10 @@ The ids are the indices in this order; the matrix slots come last (ids 57 to 88)
   on and writes silence into the live ring (unless frozen), so the audio is bit for bit what a processed batch gives.
 - **Deterministic.** Each note seeds its own random streams from the patch seed and the note's start number, so two
   renders of the same notes are the same samples at every host block size, with the plugin sandbox on or off.
-- **Panel.** The device uses the generated panel (a section per prefix of the keys: the two slots, grain, live,
-  spectral, pitch, filter, envelopes, LFOs, CV) and the generic modulation matrix panel; it has no panel of its own.
+- **Panel.** A panel of its own (`crates/ui/src/graintable_panel.rs`): the two slots as columns, the live input with a
+  big FREEZE button, the grain, pitch sync, filter, pitch and spectral sections, the two envelopes drawn and draggable
+  and the LFOs on the front, controls no engine uses dimmed; the envelope knobs, voices, bend, wheel spray and the CV
+  trims on the back beside the sockets; and the generic modulation matrix panel.
 
 ### Tests
 

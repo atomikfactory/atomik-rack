@@ -1502,6 +1502,7 @@ impl<S: EngineSink> AppCore<S> {
             | UiAction::AutomatePluginParam { .. }
             | UiAction::LoadPluginPreset { .. }
             | UiAction::StepPluginPreset { .. }
+            | UiAction::OpenPluginPresets { .. }
             | UiAction::PluginParamTexts { .. }
             | UiAction::PluginSettings(_)
             | UiAction::PluginBanner(_)
@@ -2169,6 +2170,7 @@ impl<S: EngineSink> AppCore<S> {
         self.plugins_frame();
         self.poll_background();
         self.camera_frame();
+        self.stems_frame();
         self.poll_live_follow();
         // The kick and bass worker's answer is taken before the panels read it: the platform
         // stops ticking once nothing is busy, so a frame that read the old progress would be
@@ -4639,8 +4641,8 @@ pub use fault_ops::FaultBypass;
 
 #[path = "app_core_audio.rs"]
 mod audio;
+use audio::AudioState;
 pub use audio::CollectPreview;
-use audio::{AudioLayer, AudioState};
 
 #[path = "app_core_rec_audio.rs"]
 mod rec;
@@ -5095,6 +5097,9 @@ mod delivery_tests;
 #[path = "app_core_energy_tests.rs"]
 mod energy_tests;
 
+#[cfg(test)]
+#[path = "app_core_stems_ml_tests.rs"]
+mod stems_ml_tests;
 #[cfg(test)]
 #[path = "app_core_stems_tests.rs"]
 mod stems_tests;

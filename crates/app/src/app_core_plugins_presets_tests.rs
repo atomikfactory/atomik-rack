@@ -250,3 +250,35 @@ fn a_preset_loaded_into_a_plugin_that_is_removed_meanwhile_is_dropped_quietly() 
     assert_eq!(core.plugin_preset_current(&dev), None);
     assert!(!core.plugin_preset_loading(&dev));
 }
+
+// ------------------------------------------------------------------ the Learn strip
+
+#[test]
+fn the_learn_strip_shows_the_presets_once_listed_and_its_name_opens_the_list() {
+    let (mut core, _stats, dev) = preset_core();
+    assert_eq!(core.plugin_learn_state(&dev).presets, None, "not asked yet");
+    // Opening the editor asks for the list; the strip then has the buttons and no name.
+    core.open_plugin_gui(&dev);
+    let shown = core.plugin_learn_state(&dev).presets;
+    assert_eq!(shown, Some(atomik_ui::PluginPresetsUi { name: None }));
+    // A preset loaded from anywhere is the one the strip names.
+    assert!(core.load_plugin_preset(&dev, "warm"));
+    core.frame();
+    let name = core.plugin_learn_state(&dev).presets.and_then(|p| p.name);
+    assert_eq!(name.as_deref(), Some("Warm"));
+    // The arrows of the strip are the steps of the pane's bar.
+    core.handle_action(UiAction::StepPluginPreset {
+        device: dev.clone(),
+        delta: 1,
+    });
+    frames_until(&mut core, 50, |c| {
+        c.plugin_preset_current(&dev) != Some("warm")
+    });
+    // The name opens the pane with its preset list.
+    assert!(!core.plugin_params().preset_list_open());
+    core.handle_action(UiAction::OpenPluginPresets {
+        device: dev.clone(),
+    });
+    assert_eq!(core.plugin_params_device(), Some(&dev));
+    assert!(core.plugin_params().preset_list_open());
+}

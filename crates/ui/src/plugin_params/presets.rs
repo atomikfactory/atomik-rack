@@ -58,6 +58,17 @@ impl PluginParamsView {
         self.presets.open
     }
 
+    /// Opens the preset list, as a click on the name button does (the Learn strip of a plugin
+    /// window asks for it). Nothing happens for a plugin without presets.
+    pub fn open_preset_list(&mut self) {
+        if self.presets.list.is_empty() {
+            return;
+        }
+        self.presets.open = true;
+        self.scroll_current_into_view();
+        self.repaint = true;
+    }
+
     /// The name of the preset loaded last, when it is one of the list.
     pub fn preset_name(&self) -> Option<&str> {
         let id = self.presets.current.as_deref()?;

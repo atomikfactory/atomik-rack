@@ -293,6 +293,7 @@ pub fn plugin_layout(desc: &DeviceDescriptor, doc: &PluginDoc) -> PanelSpec {
         wavetable: None,
         fm: None,
         fm6: None,
+        graintable: None,
         granular: None,
         container: None,
         plugin: Some(panel),

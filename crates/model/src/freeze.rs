@@ -194,6 +194,7 @@ impl Track {
             chase: false,
             notes_to: None,
             direct_record: false,
+            lane_split: None,
             controllers: Vec::new(),
             groove: None,
             frozen: None,
@@ -591,6 +592,8 @@ pub(crate) fn guard(doc: &RackDoc, command: &Command) -> Result<(), ModelError> 
                 | SongCommand::SetLaneMuted { device, .. }
                 | SongCommand::SetLaneSolo { device, .. }
                 | SongCommand::SetTrackControllers { device, .. }
+                | SongCommand::SetLaneSplit { device, .. }
+                | SongCommand::SetLaneGroove { device, .. }
                 | SongCommand::SetLaneColor { device, .. } => track_frozen(device),
                 SongCommand::MoveTracks { devices, .. }
                 | SongCommand::MergeNoteLanes { devices } => devices.iter().find_map(track_frozen),

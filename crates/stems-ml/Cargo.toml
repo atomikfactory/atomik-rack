@@ -1,0 +1,24 @@
+[package]
+name = "atomik-stems-ml"
+description = "Atomik Rack optional learned stem separation: reads the Spleeter 4-stem checkpoint (a TensorFlow 1 file) in Rust, builds the four U-Nets on tract, and runs the STFT, the masks and the inverse transform, in patches, cancellable. The weights are downloaded by the user, never shipped."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+publish = false
+
+[dependencies]
+atomik-stems.workspace = true
+atomik-download.workspace = true
+tract-core = "0.23.10"
+flate2.workspace = true
+rustfft.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+proptest.workspace = true
+
+[lints]
+workspace = true

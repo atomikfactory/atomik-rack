@@ -8,6 +8,61 @@ may break APIs and the patch and project formats.
 
 ## [Unreleased]
 
+### Added
+
+- **Graintable panel.** The Graintable has a front panel of its own instead of the generated grid of 57 knobs: slot
+  A and slot B as two columns (engine, source, table, position, transpose, pan), a big FREEZE button for the live
+  input, the grain, filter, pitch and spectral sections, the amp and mod envelopes drawn as pictures whose points
+  can be dragged (one undo step, Escape and a double click as on the Six-Op FM), and the LFOs. Controls that no
+  engine uses are dimmed but still work. The envelope knobs, voices, bend, wheel spray and CV trims are on the back.
+- **Presets on the plugin window's strip.** The strip above a plugin editor window gets `<`, the name of the preset
+  loaded last and `>` for a plugin that offers presets (CLAP presets, preset files, the program lists of a VST3 plugin):
+  the arrows load the previous and the next preset and the name opens the list. On a narrow strip the name is dropped
+  before the arrows.
+- **Spleeter stem separation (optional).** Separate Stems can now use Deezer's Spleeter 4-stem model instead of the
+  built-in split: the stems are cleaner (the kick stays out of the bass, a centred guitar out of the vocals), and it
+  takes a few seconds per minute of music. The dialog has a choice, **Built-in (fast)**, still the default, or
+  **Spleeter 4-stem (download, ~146 MB)**, and remembers it. The first time the model is used a dialog says what is
+  downloaded (Deezer's own file, unchanged), from where (GitHub), how big it is, its MIT licence as its authors state
+  it and that it was trained on Deezer's internal data; **Download** fetches it once with a progress bar and Cancel,
+  **No** keeps the built-in split. The file is checked against its size and checksum after the download and before
+  every use. The model hears up to about 11 kHz: what is above stays in the Other stem, so the four stems still add up
+  to the clip.
+
+### Changed
+
+- **Organ panel: three sets of drawbars.** The lower manual's nine drawbars are drawn as real drawbars in a row under
+  the upper manual's (pull to set, footage names, the same colours and gestures), and the pedal bass has its two
+  drawbars (16' and 8') in a block of its own. The split key, the pedal's top key and its level stay knobs.
+- **Switched-off channels show everywhere.** An Audio I/O channel switched off in the project is no longer only grey on
+  the Audio I/O panel: its jack on the back of the panel is dimmed and says "off", a mixer strip that plays into a pair
+  with an off channel greys its output selector and writes "off" in it, and the selector's menu marks the pair
+  "off: silent". Choosing it is still allowed.
+- **Stacked audio lanes.** An audio track can have several lanes, like a note track: each has a header with its name,
+  M and S buttons and a record dot, and a name and a colour of its own (Add Lane, Rename Lane, Mute, Solo and Delete
+  Lane in the track menu work on audio lanes too). The lanes play together and are added into the track's channel
+  before its strip; a track with one lane sounds, bit for bit, as it did. Takes and comping still work inside each
+  lane. **Dub** on an armed audio track now records the next pass on a new lane while the old ones keep playing, and
+  **Alt** does the same and mutes the lane of the last pass, as they do on note tracks (before, they were about the
+  takes of the single lane). A take is written to the lane that is picked when it starts, so a pass that is still
+  being written when you press Dub lands on the lane it began on. A lane records one audio take: with several lanes
+  armed, the take goes to the first.
+- **A lane groove is saved with the lane.** Groove Lane and Clear Lane Groove in the track menu now set a groove (a
+  template and a strength) on the lane itself instead of writing it to every clip: every clip of the lane plays it,
+  the clips you add later too, and one undo step takes it away. The most specific groove plays: a clip's own groove
+  wins over the lane's, and the lane's over the track's, they never add up.
+- **The lane split is saved with the song.** The rule that shares a take between two armed note lanes (by key or by
+  velocity, with its point) belongs to the track now: it is saved, comes back when the song is opened, is one undo
+  step, and the `<60` and `>=60` tags on the lane headers come from it.
+- **Project format 51.** A track's saved lane split, a note lane's groove and stacked audio lanes (several audio
+  lanes, or a name, mute, solo or colour on an audio lane) are new in format 51. A project that uses one of them says
+  `"compat": 51`, so an older version (0.5.0-rc.7 reads up to format 50) refuses it and says it needs a reader of
+  version 51 or later instead of playing the lanes without them; every other project differs from its format 50 file
+  in the version line alone and opens in the older version as before.
+- The model download follows the one redirect GitHub makes (to its own release asset host and to nothing else), reads
+  a file up to its own pinned size instead of 64 MiB, and gives up when no byte has arrived for 45 seconds instead of
+  after ten minutes, so a slow link can finish a large file. Downloads of the hand models are unchanged.
+
 ## [0.5.0-rc.7] - 2026-12-03
 
 ### Added

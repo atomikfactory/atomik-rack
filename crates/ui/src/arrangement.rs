@@ -959,8 +959,6 @@ pub struct ArrangementView {
     /// The note lanes armed to record together, per track (view state, not saved): a take goes
     /// to each of them. A track without any records to its selected lane only.
     note_lane_rec: BTreeMap<DeviceKey, BTreeSet<usize>>,
-    /// The rule that splits a take between the two armed lanes of a track (view state).
-    lane_split: BTreeMap<DeviceKey, atomik_model::LaneSplit>,
     /// The automation lane whose header was pressed last (view state): what the lane items of
     /// the track header menu act on.
     picked_lane: Option<(DeviceKey, String)>,
@@ -1143,7 +1141,6 @@ impl ArrangementView {
             selected_track: None,
             note_lane_sel: BTreeMap::new(),
             note_lane_rec: BTreeMap::new(),
-            lane_split: BTreeMap::new(),
             picked_lane: None,
             picked_note_lane: None,
             point_sel: None,
@@ -2403,7 +2400,7 @@ impl ArrangementView {
             }
             // The note lanes after the first stay when the track collapses; the automation
             // lanes behind them fold away.
-            let notes = t.note_lane_count().max(1);
+            let notes = t.stack_lane_count().max(1);
             for li in 1..t.lanes.len() {
                 if li >= notes && self.collapsed.contains(&t.device) {
                     break;
@@ -3055,7 +3052,7 @@ impl ArrangementView {
                     return Hit::Empty;
                 };
                 // The clips of a frozen track are hidden behind its render: nothing to grab.
-                if (lane == 0 || self.is_note_lane(track, lane))
+                if (lane == 0 || self.is_stack_lane(track, lane))
                     && self.song.tracks[track].frozen.is_some()
                 {
                     return Hit::Lane { track, lane };
@@ -3921,7 +3918,7 @@ impl ArrangementView {
             self.lane_solo_button(track, lane, out);
             return;
         }
-        if b == LaneButton::Arm && self.is_note_lane(track, lane) {
+        if b == LaneButton::Arm && self.is_stack_lane(track, lane) {
             // The record dot of a note lane header.
             if let Some(device) = self.song.tracks.get(track).map(|t| t.device.clone()) {
                 self.toggle_lane_record(&device, lane);
@@ -6046,8 +6043,8 @@ impl ArrangementView {
                         if let Some((device, lane)) = self.picked_note_lane.take() {
                             let can = self.song.track(&device).is_some_and(|t| {
                                 t.frozen.is_none()
-                                    && t.is_note_lane(lane)
-                                    && t.note_lane_count() > 1
+                                    && t.is_stack_lane(lane)
+                                    && t.stack_lane_count() > 1
                             });
                             return CommandOutcome::Handled(if can {
                                 vec![song_cmd(SongCommand::RemoveNoteLane { device, lane })]
@@ -6427,7 +6424,7 @@ impl ArrangementView {
         let (over_track, over_lane) = over?;
         let delta = over_track as i64 - grab.0 as i64;
         let note_delta =
-            if self.is_note_lane(grab.0, grab.1) && self.is_note_lane(over_track, over_lane) {
+            if self.is_stack_lane(grab.0, grab.1) && self.is_stack_lane(over_track, over_lane) {
                 over_lane as i64 - grab.1 as i64
             } else {
                 0
@@ -6442,11 +6439,13 @@ impl ArrangementView {
                 let kind = &self.song.tracks[track].lanes[lane].kind;
                 let to = usize::try_from(track as i64 + delta).ok()?;
                 let target = self.song.tracks.get(to)?;
-                let lane_to = if kind.is_notes() {
-                    let last = target.note_lane_count().checked_sub(1)?;
-                    usize::try_from(lane as i64 + note_delta)
+                let lane_to = if kind.is_notes() || kind.is_audio() {
+                    let last = target.stack_lane_count().checked_sub(1)?;
+                    let to = usize::try_from(lane as i64 + note_delta)
                         .unwrap_or(0)
-                        .min(last)
+                        .min(last);
+                    // A note clip stays on note lanes and an audio clip on audio lanes.
+                    (&target.lanes.get(to)?.kind == kind).then_some(to)?
                 } else {
                     target.lanes.iter().position(|l| &l.kind == kind)?
                 };
@@ -6898,7 +6897,7 @@ impl ArrangementView {
             let name = sp::track_name(doc, &t.device);
             let param = self.param_of(track, lane);
             // A frozen track shows its render in place of its own clips (they are still there).
-            if (lane == 0 || self.is_note_lane(track, lane))
+            if (lane == 0 || self.is_stack_lane(track, lane))
                 && let Some(frozen) = &t.frozen
             {
                 // Its render stands in for lane 0; the other note lanes show nothing.
@@ -8152,7 +8151,7 @@ impl ArrangementView {
         // Expand chevron (dim when the track has no automation lanes).
         let er = self.track_button_rect(hr, track, TrackButton::Expand);
         let expanded = !self.collapsed.contains(&tr.device);
-        let has_lanes = tr.lanes.len() > tr.note_lane_count().max(1);
+        let has_lanes = tr.lanes.len() > tr.stack_lane_count().max(1);
         let col = if has_lanes {
             t.text
         } else {

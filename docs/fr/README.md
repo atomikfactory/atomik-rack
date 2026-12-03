@@ -107,21 +107,33 @@ fichiers. Chaque partie explique ses commandes dans le mode aide, qui renvoie ic
   voies armées, Répartition des voies, dans le menu de l'en-tête de piste, envoie chaque note à l'une des deux : Pas de
   répartition, Répartir par touche (les notes sous le point de répartition vont à la voie du bas, les autres à celle
   du haut) ou Répartir par vélocité, avec Abaisser et Relever le point de répartition pour le déplacer (d'un demi-ton,
-  ou de 8 pour une vélocité) ; les deux en-têtes montrent ce que prend chaque voie (`<60` et `>=60`). La règle est
-  gardée pour la session et n'est pas enregistrée avec le morceau. Réglages > Workflow > Enregistrement sur des
+  ou de 8 pour une vélocité) ; les deux en-têtes montrent ce que prend chaque voie (`<60` et `>=60`). La règle
+  appartient à la piste : elle est enregistrée avec le morceau, revient à son ouverture et forme une seule étape
+  d'annulation. Réglages > Workflow > Enregistrement sur des
   clips propose un troisième choix, Voies alt : un enregistrement en boucle écrit chaque passe sur une nouvelle voie de
   notes à elle, les voies des passes précédentes coupées et la dernière passe jouant, en une seule étape d'annulation
   (un enregistrement d'une seule passe est écrit comme en Remplacer, et une piste sans la place d'une voie par passe
   garde ses passes comme prises). Groove de la voie et Retirer le groove de la voie (menu de l'en-tête de piste)
-  donnent à chaque clip de notes de la voie sélectionnée le groove choisi dans le panneau Quantifier, à sa force, comme
-  groove en direct des clips (les clips d'un groupe de prises gardent le groove de la piste), ou les rendent à celui de
-  la piste, en une seule étape d'annulation.
-- **Dub et Alt sur les pistes audio.** Dub et Alt (Pavé num. 3 et 6) marchent aussi sur les pistes audio armées. Une
-  piste audio n'a qu'une voie, ils agissent donc sur ses prises : la passe qui commence à la pression de la touche,
-  par-dessus de l'audio déjà présent sur la piste, devient une prise du groupe de prises ; après Dub, les prises qui
-  jouaient avant elle continuent de jouer et la nouvelle attend d'être choisie ou compilée, et après Alt la nouvelle
-  prise joue seule sur le groupe et les précédentes restent comme prises silencieuses. Sur du vide, la passe est un
-  clip ordinaire. Chacun forme une seule étape d'annulation avec l'enregistrement.
+  donnent à la voie sélectionnée le groove choisi dans le panneau Quantifier, à sa force, ou la rendent à celui de la
+  piste, en une seule étape d'annulation. Le groove est un réglage de la voie, enregistré avec elle : chaque clip de la
+  voie le joue, les clips ajoutés plus tard aussi, et les notes ne changent pas. Le groove le plus précis joue : celui
+  d'un clip (panneau Quantifier, sur un clip) l'emporte sur celui de la voie, et celui de la voie sur celui de la piste ;
+  ils ne s'additionnent jamais.
+- **Voies audio empilées, Dub et Alt sur les pistes audio.** Une piste audio peut avoir plusieurs voies, comme une piste
+  de notes : Ajouter une voie de notes, Renommer la voie de notes, Supprimer la voie de notes, Couper la voie, Solo de
+  la voie, Enregistrer sur la voie et Couleur de la voie, dans le menu de l'en-tête de piste, marchent sur elles (sur
+  une piste audio, la voie ajoutée est une voie audio), et chaque voie après la première a un en-tête avec son
+  nom, M, S et un point d'enregistrement. Les voies jouent ensemble (leur son est additionné dans le canal de la piste
+  avant sa tranche) et les prises et le montage de prises marchent toujours à l'intérieur de chaque voie. Dub et Alt
+  (Pavé num. 3 et 6) marchent sur les pistes audio armées comme sur les pistes de notes : Dub ajoute une voie et la
+  passe suivante y est enregistrée pendant que les voies plus anciennes continuent de jouer, et Alt fait de même et coupe
+  la voie de la dernière passe, si bien que la nouvelle passe la remplace. Une prise est écrite sur la voie choisie au
+  moment où elle commence : une passe encore en cours d'écriture quand vous appuyez sur Dub arrive donc sur la voie où
+  elle a commencé ; une prise audio va sur une seule voie, la première voie armée. Les fichiers audio déposés ou importés sur une piste audio existante, et l'audio collé, arrivent sur sa voie sélectionnée. Chacun forme une seule étape
+  d'annulation avec l'enregistrement. Un projet qui a une répartition de voies enregistrée, un groove de voie ou
+  plusieurs voies audio (ou un nom, un muet, un solo ou une couleur sur une voie audio) est au format de projet 51 et ne
+  peut pas être ouvert par une version plus ancienne, qui dit quelle version il lui faut ; tout autre projet s'ouvre
+  toujours dans une version 50.
 - **Un décalage de temps pour chaque entrée MIDI.** Réglages > Audio > Décalages de temps des entrées MIDI liste les
   entrées de clavier activées, chacune avec un décalage en millisecondes ; un clic le fait passer par -50, -20, -10, -5,
   0, +5, +10, +20 et +50 (une valeur écrite dans `settings.json`, jusqu'à 200 de chaque côté, est conservée). Un décalage
@@ -280,7 +292,19 @@ la Longueur du direct dit combien en lisent les moteurs, et **Gel** arrête l'en
 alors de jouer le son de cet instant, quoi que devienne l'entrée. Chaque case a sa Transposition et son Pan, et les
 deux cases peuvent jouer le même moteur avec des réglages différents. Un filtre, deux enveloppes, deux LFO, une matrice
 de modulation à huit emplacements, la molette de modulation (qui ouvre la dispersion), l'expression par note et
-jusqu'à 16 voix complètent l'ensemble. L'appareil utilise le panneau généré.
+jusqu'à 16 voix complètent l'ensemble.
+
+Le Graintable a un panneau à lui. La case A et la case B sont deux colonnes (le moteur, la source et le choix de table,
+puis la position, la transposition et le pan), avec le Mélange et le Niveau entre elles et l'entrée directe à droite :
+un gros bouton GEL qui s'allume tant que l'entrée est figée, et la Longueur du direct. En dessous viennent la section
+des grains, la plage du Pitch sync, le filtre, les sections de hauteur et de spectre, les deux enveloppes dessinées et
+les deux LFO. Une commande qu'aucun moteur n'utilise est assombrie (la section des grains tant qu'aucune case ne joue
+de grains, le choix de table d'une case qui n'est pas une table d'ondes, etc.) ; une commande assombrie fonctionne
+quand même, elle n'est simplement pas entendue. Dans le dessin d'une enveloppe, faites glisser le point A, D ou R vers
+la gauche ou la droite pour le temps d'attaque, de decay ou de relâchement ; le point D règle aussi le sustain quand on
+le déplace vers le haut ou le bas. Un glissement entier est une seule étape d'annulation, Échap remet les valeurs, et
+un double clic sur un point le remet à zéro. Les boutons d'enveloppe, les voix, la plage de pitch bend, la dispersion
+de la molette et les réglages CV sont sur la face arrière, à côté des prises.
 
 ### Modèle physique {#physical-model}
 
@@ -496,20 +520,46 @@ un mixage dense, une guitare saturée ou deux notes à l'octave peuvent perdre u
 
 Faites un clic droit sur un clip audio et choisissez **Séparer les stems** (aussi dans la palette de commandes,
 `audio.separate_stems`, sans touche par défaut) pour le scinder en voix, batterie, basse et tout le reste.
-Sélectionnez d'abord un clip audio. Une boîte de dialogue demande quels stems créer (les quatre sont cochés) et s'il
+Sélectionnez d'abord un clip audio. Une boîte de dialogue demande comment séparer (voir plus bas) et quels stems créer (les quatre sont cochés) et s'il
 faut **Couper le son du clip d'origine** (activé). Chaque stem devient une nouvelle piste audio juste sous la piste du
 clip, nommée d'après le clip (« Verse Vocals », « Verse Drums »...), avec une copie du clip au même endroit qui a le
 même décalage, le même gain, les mêmes fondus et le même warp mais joue le fichier du stem ; les quatre stems
 s'additionnent pour redonner le clip là où les modèles entendent quelque chose. L'ensemble est une étape d'annulation,
 et les fichiers de stems vont dans le dossier audio du projet comme n'importe quel audio rendu.
 
-- **Comment cela marche, et pourquoi il n'y a pas de modèle.** C'est une séparation rapide par traitement du signal,
-  pas un modèle appris : il n'y a donc rien à télécharger et rien ne quitte votre ordinateur. La batterie est la partie
-  percussive d'une séparation harmonique/percussive, la basse est la partie harmonique sous 150 Hz environ, la voix est
-  la partie harmonique au-dessus qui se trouve au centre de l'image stéréo, et le reste est ce qui reste, si bien que
-  les quatre stems s'additionnent pour donner le clip. Un modèle dont les poids ou les données d'entraînement portent
-  des conditions non commerciales n'est pas utilisé, et aucun n'est connu dont les poids et les données en soient
-  exempts ; la boîte de dialogue dit « Signal-processing split: expect some bleed between stems. ».
+- **Deux méthodes.** La boîte de dialogue propose **Intégrée (rapide)**, par défaut, et **Spleeter 4 stems
+  (téléchargement, ~146 Mo)**. Votre choix est retenu. La séparation intégrée n'a besoin de rien ; le modèle est
+  facultatif et n'est demandé qu'une fois.
+- **La séparation intégrée.** C'est une séparation rapide par traitement du signal, pas un modèle appris : il n'y a donc
+  rien à télécharger et rien ne quitte votre ordinateur. La batterie est la partie percussive d'une séparation
+  harmonique/percussive, la basse est la partie harmonique sous 150 Hz environ, la voix est la partie harmonique
+  au-dessus qui se trouve au centre de l'image stéréo, et le reste est ce qui reste, si bien que les quatre stems
+  s'additionnent pour donner le clip. La boîte de dialogue dit « Séparation par traitement du signal : attendez-vous à
+  un peu de fuite entre les stems. ».
+- **Le modèle Spleeter (facultatif).** Un séparateur appris, créé par Deezer Research, aux stems plus propres que la
+  séparation intégrée (la grosse caisse reste hors de la basse, une guitare au centre hors de la voix), au prix d'un
+  téléchargement unique et de plus de temps. La première fois que vous le choisissez et que vous appuyez sur
+  **Séparer**, une boîte de dialogue dit ce qui est téléchargé (le fichier `4stems.tar.gz` de Deezer lui-même, dans la
+  version Spleeter v1.4.0, sans modification), d'où il vient (GitHub, `github.com/deezer/spleeter`), sa taille (environ
+  146 Mo, conservé dans le dossier de données de l'application sous `models/spleeter-4stems/`), sa licence (MIT, citée
+  comme ses auteurs l'énoncent : leur article dit que le code source et les modèles pré-entraînés sont distribués sous
+  licence MIT, leur README que le code est sous licence MIT) et que les modèles ont été entraînés sur des données
+  internes de Deezer, dont les conditions ne sont pas publiées. **Télécharger** le récupère avec une barre de
+  progression et **Annuler** (rien ne reste sur le disque après une annulation ou un échec) puis sépare ; **Non**
+  garde la séparation intégrée. Rien n'est téléchargé avant que vous appuyiez sur Télécharger et rien sur vous ni sur
+  votre musique n'est envoyé. Le fichier est vérifié (taille et somme de contrôle) après le téléchargement et avant
+  chaque utilisation ; un fichier abîmé n'est pas utilisé et la boîte de dialogue propose de le télécharger de nouveau.
+  Rien d'autre que ce bouton ne peut le télécharger.
+- **Ce que fait et ne fait pas le modèle.** Il entend jusqu'à 11 kHz environ : ce qui est au-dessus (cymbales, air)
+  n'est pas séparé et reste dans le stem Autre, qui est le mix moins les trois autres, si bien que les quatre stems
+  s'additionnent toujours pour donner le clip. Le résultat diffère un peu d'un ordinateur à l'autre (il n'est pas
+  identique bit à bit), mais un projet ne relance jamais le modèle : les stems sont des fichiers audio. Il est plus
+  lent que la séparation intégrée : un morceau de 3 minutes prend environ 13 secondes (plus 1,5 seconde pour charger le
+  modèle) avec ses quatre réseaux sur quatre threads sur un ordinateur de bureau à 16 cœurs en version release, et
+  environ 33 secondes sur un seul thread. Il demande environ 0,9 Go de mémoire libre pour un morceau de 3 minutes ; il
+  fait tourner les quatre réseaux l'un après l'autre quand la mémoire est juste, et le dit puis s'arrête quand il reste
+  moins de 0,7 Go environ. La barre de progression et Annuler fonctionnent comme pour la séparation intégrée, Annuler
+  agissant en un patch d'environ 12 secondes de musique.
 - **Vitesse et mémoire.** Elle tourne sur un thread de travail avec une progression et Annuler pendant que le morceau
   continue de jouer. Un morceau stéréo de 3 minutes prend quelques secondes dans une version release ; le travail se
   fait par morceaux de 20 secondes, un long fichier n'a donc pas besoin de plus de mémoire pour la séparation. Le même
@@ -1040,6 +1090,10 @@ rien du thème n'y est enregistré.
   d'annulation. Un rendu ou un export l'ignore : il rend ce que fait le projet, pas ce que joue l'interface. Un projet
   avec un canal désactivé, ou à 88,2 ou 192 kHz, est au format de projet 50 et ne peut pas être ouvert par une version plus
   ancienne, qui dit quelle version il faut ; tout autre projet s'ouvre encore dans une version 49.
+  Une sortie désactivée est montrée de la même façon ailleurs : sa prise au dos du panneau Audio I/O est assombrie et
+  indique « off », et une tranche de la console qui joue vers une paire Audio I/O dont un canal est désactivé grise son
+  sélecteur de sortie et y écrit « désactivée ». Le menu du sélecteur permet encore de choisir une telle paire ; sa ligne
+  porte « désactivée : silencieuse » pour que vous sachiez pourquoi vous n'entendez rien.
 
 ## Charge CPU {#cpu-use}
 
@@ -1100,6 +1154,11 @@ L'activation des plugins, les dossiers d'analyse et le bac à sable restent dans
   palette de commandes ont Apprendre l'automation depuis la fenêtre du plugin et Apprendre le MIDI depuis la fenêtre du
   plugin. Là où la bande ne peut pas être affichée (une session Wayland), le panneau de paramètres (PARAMS) a les deux
   mêmes boutons, et un toucher sur l'une de ses rangées fonctionne de la même façon.
+  Un plugin qui offre des préréglages (préréglages CLAP, fichiers de préréglages, listes de programmes d'un plugin VST3)
+  a aussi sur la bande `<`, le nom du dernier préréglage chargé et `>` : les flèches chargent le préréglage précédent et
+  le suivant, et un clic sur le nom ouvre la liste des préréglages (celle du panneau PARAMS, qui apparaît dans la
+  fenêtre principale). Sur une bande étroite, le nom disparaît d'abord, puis les flèches, pour que le texte d'état
+  reste lisible.
 - **Programmes VST3.** Un plugin VST3 dont les unités offrent des listes de programmes les montre dans son menu de
   préréglages, groupés par liste, avant ses fichiers `.vstpreset`. En choisir un règle le paramètre de changement de
   programme de l'unité, comme le ferait un changement dans l'éditeur propre du plugin.

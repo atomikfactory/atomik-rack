@@ -201,7 +201,7 @@
   },
   "arrangement.lane_record": {
     "title": "Record dot",
-    "text": "Arms this note lane for recording, or disarms it. A take is written to every armed lane of the track; with none armed it goes to the selected lane.",
+    "text": "Arms this lane for recording, or disarms it. A note take is written to every armed lane of the track and an audio take to the first armed one; with none armed it goes to the selected lane.",
     "more": "The main window"
   },
   "arrangement.lane_mode": {
@@ -702,6 +702,11 @@
   "rack.six_op_algorithm": {
     "title": "Operator routing",
     "text": "Draws how the six operators modulate each other. Click an operator to switch it on or off. Click the arrows, the free space or turn the wheel to step through the twelve routings.",
+    "more": "Devices"
+  },
+  "rack.graintable_envelope": {
+    "title": "Voice envelope",
+    "text": "The attack, decay, sustain and release of the voice. Drag a breakpoint left and right for its time; the decay point also sets the sustain level when dragged up and down. Double-click a breakpoint to reset it.",
     "more": "Devices"
   },
   "rack.six_op_envelope": {
@@ -1465,6 +1470,26 @@
     "text": "Turns this note of the scale on or off. Every quantizer that uses the scale follows.",
     "more": "Key and chords"
   },
+  "modal.stems.method.builtin": {
+    "title": "Built-in split",
+    "text": "Splits the song by signal processing: fast, nothing to download, with some bleed between the stems.",
+    "more": "Stem separation"
+  },
+  "modal.stems.method.spleeter": {
+    "title": "Spleeter model",
+    "text": "Splits the song with the Spleeter model: cleaner stems, but slower. It is downloaded once (about 146 MB), after you agree.",
+    "more": "Stem separation"
+  },
+  "modal.stems.download": {
+    "title": "Download the model",
+    "text": "Downloads the Spleeter model once, then makes the stems with it.",
+    "more": "Stem separation"
+  },
+  "modal.stems.decline": {
+    "title": "Keep the built-in split",
+    "text": "Downloads nothing and makes the stems with the built-in split.",
+    "more": "Stem separation"
+  },
   "modal.stems.stem": {
     "title": "Stem to make",
     "text": "Check the stems you want. Each checked stem becomes a track of its own.",
@@ -1723,6 +1748,21 @@
   "modal.plugin_learn.shut": {
     "title": "Close the editor",
     "text": "Closes the plugin editor. The plugin keeps playing.",
+    "more": "Plugins"
+  },
+  "modal.plugin_learn.preset_prev": {
+    "title": "Previous preset",
+    "text": "Loads the previous preset of the plugin.",
+    "more": "Plugins"
+  },
+  "modal.plugin_learn.preset_next": {
+    "title": "Next preset",
+    "text": "Loads the next preset of the plugin.",
+    "more": "Plugins"
+  },
+  "modal.plugin_learn.preset_name": {
+    "title": "Preset",
+    "text": "Chooses a preset of this plugin from its list.",
     "more": "Plugins"
   },
   "modal.plugin_params.dec": {

@@ -66,6 +66,7 @@ fn launcher_doc() -> RackDoc {
             muted: false,
             solo: false,
             color: None,
+            groove: None,
             static_value: None,
             clips: Vec::new(),
             take_groups: Vec::new(),
