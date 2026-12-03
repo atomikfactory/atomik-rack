@@ -1723,6 +1723,9 @@ impl Engine {
         self.player.begin_batch();
         self.apply_control();
         self.apply_params();
+        if let Some(routing) = &self.routing {
+            routing.apply_parking(&mut self.arena);
+        }
         let bt = self.player.run(
             &mut self.arena,
             self.frame,

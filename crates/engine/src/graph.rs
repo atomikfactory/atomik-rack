@@ -102,6 +102,8 @@ pub struct Graph {
     pub(crate) compensation: bool,
     /// Align plain audio inputs too (off by default).
     pub(crate) align_inputs: bool,
+    /// Park groups (see [`Graph::set_park_group`]).
+    pub(crate) parks: BTreeMap<DeviceInstanceId, Vec<DeviceInstanceId>>,
     next_id: u32,
 }
 
@@ -130,7 +132,18 @@ impl Graph {
             cables: BTreeMap::new(),
             compensation: true,
             align_inputs: false,
+            parks: BTreeMap::new(),
             next_id: 1,
+        }
+    }
+
+    /// Makes `members` the devices that `head` parks while its `Device::parked` answers true (a
+    /// container's split and what is inside it). An empty list removes the group.
+    pub fn set_park_group(&mut self, head: DeviceInstanceId, members: Vec<DeviceInstanceId>) {
+        if members.is_empty() {
+            self.parks.remove(&head);
+        } else {
+            self.parks.insert(head, members);
         }
     }
 
