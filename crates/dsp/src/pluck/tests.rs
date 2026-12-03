@@ -143,7 +143,14 @@ fn the_pitch_is_within_a_cent_over_the_keyboard_at_every_sample_rate() {
             let scale = (f64::from(sr) / 48_000.0).max(1.0);
             let (skip, window) = ((8_000.0 * scale) as usize, (16_384.0 * scale) as usize);
             for (b, st) in [(0.2f32, 0.0f32), (0.9, 0.0), (0.5, 0.5)] {
-                let x = plucked(sr, want as f32, &tone(10.0, b, st), 0.2, 5, skip + window + 1_000);
+                let x = plucked(
+                    sr,
+                    want as f32,
+                    &tone(10.0, b, st),
+                    0.2,
+                    5,
+                    skip + window + 1_000,
+                );
                 // Skip the attack, fit the rest.
                 let got = fit_hz(&x[skip..skip + window], f64::from(sr), want);
                 let off = cents(got, want).abs();

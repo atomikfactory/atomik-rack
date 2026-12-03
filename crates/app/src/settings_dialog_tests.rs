@@ -309,7 +309,8 @@ fn an_enabled_keyboard_input_has_a_timing_offset_a_click_steps() {
             .any(|(_, _, c)| matches!(c, Choice::MidiOffset(_))),
         "the offset row"
     );
-    let click_offset = |d: &mut SettingsDialog| d.pick(Choice::MidiOffset("Example Keyboard".into()));
+    let click_offset =
+        |d: &mut SettingsDialog| d.pick(Choice::MidiOffset("Example Keyboard".into()));
     click_offset(&mut d);
     assert_eq!(d.draft().midi_inputs[0].offset_ms, 5);
     assert_eq!(labels(&d, title), ["Example Keyboard: +5 ms"]);
