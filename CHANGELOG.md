@@ -9,25 +9,29 @@ may break APIs and the patch and project formats.
 ## [Unreleased]
 
 ### Added
-- **Bounce Channels to Tracks can mute the originals.** Mixer > Bounce Channels has a new check item, **Mute Originals**
-  (on by default, kept for the session). With it on, the bounced channels and buses are muted in the same undo step as
-  the new tracks, so the song sounds the same right after the bounce and one undo brings the originals back; a strip that
-  was muted already is left as it was. Switch it off to keep the originals playing. The project format is unchanged.
-- **A cable that arrives early shows a warning dot.** When Mixer > Align Returns is off and an audio cable reaches a device
-  earlier than another cable into the same device, the back of the rack draws an amber dot on that cable (as well as the
-  status line saying how many cables are out of step), and hovering the cable says by how many frames and milliseconds and
-  that Align Returns lines it up.
-- **VST3 programs in the plugin preset menu.** A VST3 plugin that offers program lists in its units now lists those programs
-  in the preset menu, grouped by list, next to its `.vstpreset` files; choosing one selects it through the unit's
-  program-change parameter, like a change made in the plugin's own editor.
+- **Bounce Channels to Tracks can mute the originals.** Mixer > Bounce Channels has a new check item, **Mute
+  Originals** (on by default, kept for the session). With it on, the bounced channels and buses are muted in the same
+  undo step as the new tracks, so the song sounds the same right after the bounce and one undo brings the originals
+  back; a strip that was muted already is left as it was. Switch it off to keep the originals playing. The project
+  format is unchanged.
+- **A cable that arrives early shows a warning dot.** When Mixer > Align Returns is off and an audio cable reaches a
+  device earlier than another cable into the same device, the back of the rack draws an amber dot on that cable (as
+  well as the status line saying how many cables are out of step), and hovering the cable says by how many frames and
+  milliseconds and that Align Returns lines it up.
+- **VST3 programs in the plugin preset menu.** A VST3 plugin that offers program lists in its units now lists those
+  programs in the preset menu, grouped by list, next to its `.vstpreset` files; choosing one selects it through the
+  unit's program-change parameter, like a change made in the plugin's own editor.
 
 ### Changed
-- **Combine and Uncombine say why they cannot run.** Clicking (or pressing Enter on) a dimmed Combine or Uncombine in the
-  Edit menu now puts the reason in the status line, as the key does ("Select the devices to combine", the device that
-  cannot go inside a container, and so on).
-- **Decision log reviewed.** Every entry of `docs/DECISIONS.md` that was a default is now confirmed by the owner as shipped
-  (2026-12-02), with the owner's answers noted on the update check, the undo budget, the webcam, stem separation, stems
-  loudness, bypass parking and the Performance setting.
+- **A bounced channel plays at the level of its stem.** The clip made by Bounce Channels to Tracks now carries +3 dB of
+  clip gain, which cancels the constant-power centre pan of its new channel: before, the new track played 3 dB below
+  the strip it was bounced from. The audio file is unchanged, so it is still the same as the stem, bit for bit.
+- **Combine and Uncombine say why they cannot run.** Clicking (or pressing Enter on) a dimmed Combine or Uncombine in
+  the Edit menu now puts the reason in the status line, as the key does ("Select the devices to combine", the device
+  that cannot go inside a container, and so on).
+- **Decision log reviewed.** Every entry of `docs/DECISIONS.md` that was a default is now confirmed by the owner as
+  shipped (2026-12-02), with the owner's answers noted on the update check, the undo budget, the webcam, stem
+  separation, stems loudness, bypass parking and the Performance setting.
 
 ## [0.5.0-rc.6] - 2026-12-02
 
