@@ -297,9 +297,13 @@ fn an_outer_cable_to_a_container_socket_follows_the_top_level_rules() {
     assert!(matches!(e, ModelError::BadCable(_)), "{e}");
     let e = err(&mut d, &r, connect("pre:out_r", "c:notes_in"));
     assert!(matches!(e, ModelError::BadCable(_)), "{e}");
-    // A container fed by itself is a cycle only when its inside connects the two sockets;
-    // here it passes none, so this is legal.
-    d.apply(connect("c:out_l", "c:in_r"), &r).unwrap();
+    // A container fed by itself is a loop whatever its inside does with the signal: its bypass
+    // connects the sockets, so the loop has to pass through a Feedback Route.
+    let e = err(&mut d, &r, connect("c:out_l", "c:in_r"));
+    assert!(
+        matches!(&e, ModelError::BadCable(m) if m.contains("cycle")),
+        "{e}"
+    );
 }
 
 #[test]
@@ -324,8 +328,8 @@ fn a_cycle_is_judged_on_the_expanded_graph() {
         matches!(&e, ModelError::BadCable(m) if m.contains("cycle")),
         "{e}"
     );
-    // The same shape with an inside that does not connect the sockets is fine: the container
-    // is judged by what its inside does, not as a black box.
+    // The same shape with an inside that does not connect the sockets is a loop too: the
+    // container can be bypassed, which connects them, so it is judged as the black box it can be.
     let mut d = Document::new(empty_doc());
     run(
         &mut d,
@@ -338,11 +342,9 @@ fn a_cycle_is_judged_on_the_expanded_graph() {
             connect("c/boundary:in_l", "c/fx:in_l"),
             connect("c/other:out_l", "c/boundary:out_l"),
             connect("pre:out_l", "c:in_l"),
-            connect("c:out_l", "pre:in_l"),
         ],
     );
-    // Closing the inside afterwards would make the loop: refused.
-    let e = err(&mut d, &r, connect("c/fx:out_l", "c/other:in_l"));
+    let e = err(&mut d, &r, connect("c:out_l", "pre:in_l"));
     assert!(
         matches!(&e, ModelError::BadCable(m) if m.contains("cycle")),
         "{e}"
@@ -374,7 +376,7 @@ fn an_inner_loop_is_a_cycle() {
 }
 
 #[test]
-fn two_paths_into_one_summing_input_may_not_be_the_same_cable() {
+fn two_containers_into_one_summing_input_are_two_paths() {
     let r = common::console_registry();
     let mut d = Document::new(empty_doc());
     run(
@@ -392,7 +394,9 @@ fn two_paths_into_one_summing_input_may_not_be_the_same_cable() {
             connect("a:out_l", "master:bus_l"),
         ],
     );
-    // `b` would resolve to the very same flat cable `src:out_l -> master:bus_l`.
+    // Each container has its own bypass mix, so `b` is a second, distinct path into the summing
+    // input (no flat cable is the same twice).
+    d.apply(connect("b:out_l", "master:bus_l"), &r).unwrap();
     let e = err(&mut d, &r, connect("b:out_l", "master:bus_l"));
     assert!(matches!(e, ModelError::BadCable(_)), "{e}");
 }
