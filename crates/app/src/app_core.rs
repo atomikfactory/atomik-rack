@@ -2423,12 +2423,10 @@ impl<S: EngineSink> AppCore<S> {
                     } else if param == atomik_model::BYPASS_PARAM
                         && containers::is_container(self.doc(), key)
                     {
-                        // A container's bypass switch changes which devices the engine has:
-                        // the inside comes or goes, the routing follows.
+                        // A container's bypass is its split's `bypass` param: the engine crossfades
+                        // and the inside keeps running, so no device or cable comes or goes.
                         let exp = expanded.get_or_insert_with(|| self.doc().expand(&self.registry));
-                        self.sync_bypass(exp, key, &mut inserted);
-                        // Macro automation expands per target, and a bypassed inside has none.
-                        stale.0 = true;
+                        self.send_split_params(exp, key);
                     } else if self.doc().resolve(key).is_some_and(|d| {
                         d.inner.is_some() || d.type_id == atomik_model::MACRO_BANK_TYPE
                     }) {
