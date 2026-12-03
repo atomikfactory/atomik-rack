@@ -350,12 +350,15 @@ folder like any rendered audio.
 
 - **Bounce Channels to Tracks.** Select channels or buses in the mixer, then Mixer > Bounce Channels. Each selected
   strip is rendered over the whole song (plus the tail while Freeze with Tail is on) into a clip on a **new audio
-  track** right after the strip's own track, named after it ("Lead (bounce)"); the originals stay. The three items
+  track** right after the strip's own track, named after it ("Lead (bounce)"). The check item **Mute Originals** (on by
+  default, kept for the session) mutes the bounced channels and buses in the same undo step as the new tracks, so the
+  song sounds the same right after and one undo brings the originals back; switch it off to keep them playing, and a
+  strip that was muted already is left as it is. The three items
   choose the signal: **Bounce Channels to Tracks** takes the strip as it sounds (fader and pan applied),
   **(Before Fader)** takes everything the strip does except its fader and pan (its inserts, dynamics, EQ, parallel
   compressor and width are in), and **(Dry)** takes the channel's source before the strip. A bus has only the first
   signal. The render is the one of Export Stems, on a worker with progress in the status line and Cancel Freeze to stop
-  it, so a bounced strip is the same audio as its stem, to the bit, with the plugin sandbox on or off. A strip that
+  it, so a bounced strip is the same audio as its stem, to the bit, with the plugin sandbox on or off (the clip is raised by 3 dB to cancel the centre pan of its new channel, so the track plays at the level of the stem). A strip that
   makes no sound is left out and named; all the new tracks are one undo step. A tempo or meter edit while it renders
   throws the render away.
 - **Bounce a clip to a sample.** Track > Bounce > **Bounce Clip to Sampler** renders the selected clips of a track
@@ -845,6 +848,12 @@ plugins on, the scan folders and the sandbox stay in Audio > Plugins.
   Learn to stop. The plugin device's right-click menu and the command palette have Learn Automation from Plugin Window
   and Learn MIDI from Plugin Window. Where the strip cannot be shown (a Wayland session), the parameter pane (PARAMS)
   has the same two buttons, and a touch on one of its rows works the same way.
+- **VST3 programs.** A VST3 plugin whose units offer program lists shows those programs in its preset menu, grouped by
+  list, before its `.vstpreset` files. Choosing one sets the unit's program-change parameter, as a change in the
+  plugin's own editor would.
+- **Early cables.** With Mixer > Align Returns off, an audio cable that reaches a device earlier than another cable into
+  the same device (a sidechain key from a latent source, say) gets an amber dot on the back of the rack. Hover the cable
+  for the delay in frames and milliseconds; switching Align Returns on lines the cables up and the dot goes.
 - **Rescan.** Rescan All scans every plugin folder again, Rescan Selected only the files of the chosen rows. The scan
   runs in the background: the panel shows how far it is and the same button becomes Cancel.
 - **Show in Folder.** Opens the file manager at the file of the first chosen row.
