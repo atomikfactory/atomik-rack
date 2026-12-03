@@ -310,6 +310,8 @@ pub enum SinkCall {
         output_channels: u16,
         /// Patch seed.
         seed: u64,
+        /// The interface channels that are switched off.
+        channels_off: atomik_core::ChannelsOff,
     },
     /// [`EngineSink::insert_device`].
     Insert {
@@ -529,6 +531,7 @@ impl EngineSink for RecordingSink {
             tempo_bpm: config.tempo.bpm(),
             output_channels: config.output_channels,
             seed: config.seed,
+            channels_off: config.channels_off,
         });
     }
 

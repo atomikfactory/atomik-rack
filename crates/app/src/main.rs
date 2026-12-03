@@ -21,6 +21,21 @@ fn main() -> std::process::ExitCode {
     {
         return atomik_plugin_hostd::run(args.collect());
     }
+    // Hidden: `atomik --self-test-start` builds the start state (settings, app core, shell) in a
+    // temporary folder on this main thread, prints `start ok` and exits: no window, no audio.
+    // CI runs it on the built program (see `crates/app/tests/self_test_start.rs`).
+    if first.as_deref() == Some(std::ffi::OsStr::new("--self-test-start")) {
+        return match atomik_app::platform::self_test_start() {
+            Ok(()) => {
+                println!("{}", atomik_app::platform::START_OK);
+                std::process::ExitCode::SUCCESS
+            }
+            Err(e) => {
+                atomik_app::logging::fatal(&e);
+                std::process::ExitCode::FAILURE
+            }
+        };
+    }
     run_app();
     std::process::ExitCode::SUCCESS
 }

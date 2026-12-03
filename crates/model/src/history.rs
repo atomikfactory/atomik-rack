@@ -322,6 +322,11 @@ pub(crate) enum Edit {
         old: u16,
         new: u16,
     },
+    /// The switched-off interface channels.
+    ChannelsOff {
+        old: atomik_core::ChannelsOff,
+        new: atomik_core::ChannelsOff,
+    },
     /// The project's sample rate (the audio and positions follow in the same compound edit).
     SampleRate {
         old: u32,
@@ -822,6 +827,7 @@ impl Edit {
             },
             Edit::InputChannels { old, new } => Edit::InputChannels { old: new, new: old },
             Edit::OutputChannels { old, new } => Edit::OutputChannels { old: new, new: old },
+            Edit::ChannelsOff { old, new } => Edit::ChannelsOff { old: new, new: old },
             Edit::SampleRate { old, new } => Edit::SampleRate { old: new, new: old },
             Edit::InnerInsert {
                 container,
@@ -1404,6 +1410,10 @@ impl Edit {
             }
             Edit::OutputChannels { new, .. } => {
                 doc.output_channels = *new;
+                vec![SyncOp::RoutingChanged]
+            }
+            Edit::ChannelsOff { new, .. } => {
+                doc.channels_off = *new;
                 vec![SyncOp::RoutingChanged]
             }
             Edit::SampleRate { new, .. } => {

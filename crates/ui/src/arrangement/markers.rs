@@ -181,7 +181,7 @@ impl ArrangementView {
 
     /// The list's rectangle (empty when it is hidden).
     pub fn marker_list_rect(&self) -> Rect {
-        if self.mk.list {
+        if self.list_on() {
             Rect::new(
                 self.outer.x1 - MARKER_LIST_WIDTH,
                 self.outer.y0,
@@ -441,7 +441,7 @@ impl ArrangementView {
     }
 
     fn list_row_at(&self, i: usize) -> Option<Rect> {
-        if !self.mk.list {
+        if !self.list_on() {
             return None;
         }
         let body = self.list_body();
@@ -486,7 +486,7 @@ impl ArrangementView {
 
     /// Scrolls the list with the wheel; true when `pos` is over it.
     pub(super) fn list_wheel(&mut self, dy: f64, pos: Point) -> bool {
-        if !self.mk.list || !self.marker_list_rect().contains(pos) {
+        if !self.list_on() || !self.marker_list_rect().contains(pos) {
             return false;
         }
         let max = self.list_max_scroll();
@@ -1414,7 +1414,7 @@ impl ArrangementView {
 
     /// The list docked at the right edge.
     pub(super) fn paint_marker_list(&self, c: &mut dyn Canvas) {
-        if !self.mk.list {
+        if !self.list_on() {
             return;
         }
         let st = &self.st;

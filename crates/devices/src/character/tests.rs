@@ -273,7 +273,7 @@ fn the_tail_after_a_burst_decays_to_nothing_without_denormals() {
 
 #[test]
 fn mix_zero_is_the_input_delayed_by_the_latency_bit_for_bit_for_any_input_gain() {
-    for sr in [44_100.0, 48_000.0, 96_000.0] {
+    for sr in [44_100.0, 48_000.0, 88_200.0, 96_000.0, 192_000.0] {
         for preset in 0..16 {
             for gain in [0.0f32, 0.3, 0.5, 1.0] {
                 let mut h = dev_at(sr);
@@ -416,7 +416,7 @@ const WORST_SWITCH_SHARE: f64 = 0.995;
 
 #[test]
 fn every_preset_declares_its_class_latency_at_every_rate() {
-    for sr in [44_100.0f64, 48_000.0, 96_000.0] {
+    for sr in [44_100.0f64, 48_000.0, 88_200.0, 96_000.0, 192_000.0] {
         for preset in 0..16 {
             let mut h = dev_at(sr);
             set_preset(&mut h, preset);
@@ -439,7 +439,7 @@ fn every_preset_declares_its_class_latency_at_every_rate() {
 
 #[test]
 fn the_wet_impulse_arrives_at_the_declared_latency_within_the_filter_delay() {
-    for sr in [44_100.0f64, 48_000.0, 96_000.0] {
+    for sr in [44_100.0f64, 48_000.0, 88_200.0, 96_000.0, 192_000.0] {
         for preset in 0..16 {
             let mut h = dev_at(sr);
             set_preset(&mut h, preset);
@@ -451,7 +451,8 @@ fn the_wet_impulse_arrives_at_the_declared_latency_within_the_filter_delay() {
             // The onset (first sample above 10 % of the peak): nothing but the linear-phase
             // pre-ringing of the oversampler sounds before the declared latency, and the response
             // starts within a few frames of it.
-            let tol = if sr > 60_000.0 { 12 } else { 6 }; // filter delays scale with the rate
+            // Filter delays scale with the rate: 6 frames up to 48 kHz, 12 at 88.2 and 96, 24 at 192.
+            let tol = ((6.0 * sr / 48_000.0).ceil() as usize).max(6);
             let pk = peak(&l);
             let onset = l.iter().position(|v| v.abs() > 0.1 * pk).unwrap();
             assert!(
@@ -1052,7 +1053,7 @@ fn the_embedded_tables_are_complete_and_every_rack_program_compiles() {
         let p = v.preset(i);
         assert_eq!(p.has_rows(), i < chain::IMPLEMENTED_PRESETS, "preset {i}");
         assert!(p.morph_count() <= 8, "preset {i}");
-        for sr in [44_100.0, 48_000.0, 96_000.0] {
+        for sr in [44_100.0, 48_000.0, 88_200.0, 96_000.0, 192_000.0] {
             assert_eq!(chain_i.check(p, sr), Ok(()), "preset {i} sr {sr}");
         }
     }
@@ -1390,7 +1391,7 @@ fn the_saturating_presets_meet_the_alias_bound_at_transform_one_and_plus_12_db()
     // is at -24 dB: the output safety beyond +-4.0 is a nonlinearity of its own (see the next
     // test), and Volume is the user's compensation for a high Input Gain.
     let mut worst = (f64::MIN, 0, 0.0, 0.0);
-    for sr in [44_100.0f64, 48_000.0, 96_000.0] {
+    for sr in [44_100.0f64, 48_000.0, 88_200.0, 96_000.0, 192_000.0] {
         for preset in [0usize, 2, 3, 5, 10] {
             for f in [5_000.0f64, 18_000.0] {
                 let a = alias_level(preset, sr, f, 0.125);
@@ -1402,9 +1403,13 @@ fn the_saturating_presets_meet_the_alias_bound_at_transform_one_and_plus_12_db()
                 if sr < 60_000.0 && a > worst.0 {
                     worst = (a, preset, sr, f);
                 }
-                // The achieved levels are far below the bounds at 96 kHz.
-                if sr > 60_000.0 {
-                    assert!(a <= -80.0, "preset {preset} {f} Hz at 96 kHz: {a:.1}");
+                // The achieved levels are far below the bounds from 96 kHz up (at 88.2 kHz the
+                // harmonics fold back closer and only the bound above holds).
+                if sr > 90_000.0 {
+                    assert!(
+                        a <= -80.0,
+                        "preset {preset} {f} Hz at {sr} Hz: {a:.1} dBFS above -80"
+                    );
                 }
             }
         }

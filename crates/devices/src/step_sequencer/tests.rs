@@ -171,7 +171,7 @@ fn descriptor_validates_and_orders_params_and_sockets() {
 
 #[test]
 fn step_on_and_off_land_on_the_integer_tick_rule_for_every_rate_and_tempo() {
-    for sr in [44_100u64, 48_000, 96_000] {
+    for sr in [44_100u64, 48_000, 88_200, 96_000, 192_000] {
         for bpm in [60u64, 133, 300] {
             for res in SeqResolution::ALL {
                 let s = u64::from(res.step_ticks());

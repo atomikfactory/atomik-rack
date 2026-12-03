@@ -47,7 +47,7 @@ The picture shows the main arrows only; the table below is exact.
 | `atomik-download` | [crates/download](../crates/download) | none (sha2, ureq, thiserror) | none | The one-time download of model files, shared by the hand models and the stem models: `ModelFile` (name, one fixed HTTPS address, exact size and SHA-256, all constants in the crate that owns the files), `ModelStore` (`status`, `verified_paths` which checks again before a file is loaded, and `download`, which writes under temporary names, checks each file and only then renames them all into place, so a failure, a mismatch or a cancel leaves nothing behind), the `Fetcher` trait with `UreqFetcher` (rustls, HTTPS only, no redirect, a generic User-Agent, nothing about the user or the machine) and `FakeFetcher` for tests |
 | `atomik-stems` | [crates/stems](../crates/stems) | none (thiserror) | none | Stem separation by signal processing, pure and deterministic, with no model and no download: an STFT (`Stft`, 2048 points, hop 512) and `separate`: chunks of 20 s with 1 s of context and a linear crossfade, a harmonic/percussive split by median filters across time and across frequency (soft masks) for the drums, the harmonic part below a 150 Hz crossover for the bass, the centred harmonic part above it for the vocals (a mono input gets the 200 Hz to 5 kHz band at a lower weight) and the residual for the other stem, so the four add up to the mix; a progress callback, a cancel flag and a `StemSink` that receives the finished samples in order |
 | `atomik-tab` | [crates/tab](../crates/tab) | core (thiserror, quick-xml, flate2, pdf-writer) | none | Fretted-instrument tablature, pure and headless: the instrument catalogue (`instrument.rs`: strings in tab order with re-entrant tunings, the banjo drone with its start fret, doubled courses, capo and partial capo, custom tunings of 1 to 12 strings), cost-based fretting with a Viterbi pass over sequences (`fretting.rs`), the spelled chord-name grammar (`chord.rs`) and key-aware transposer with capo shapes (`transpose.rs`), the grader of a played pass (`grade.rs`: verdicts, accuracy, session, latency calibration), the chord trainer's chord sets, timed and listen drills and best scores per chord pair (`trainer.rs`, see 6zb), the voicing generator for any tuning with fingers, barres, ranking and a cache (`voicing.rs`), chord sheets in the chords-over-lyrics and bracket forms (`sheet.rs`), the neutral `TabScore` with tracks, notes and techniques (`score.rs`), ASCII tab read and write (`ascii.rs`), the Guitar Pro readers for `.gp3`, `.gp4`, `.gp5`, `.gpx` and `.gp` (`gp/`, see 6t) and MusicXML read and write (`musicxml/`, see 6v), and the PDF printouts of a tab and of a chord sheet (`pdf/`, see 6zc) |
-| `atomik-model` | [crates/model](../crates/model) | core, device-sdk, tab | none | The document: rack, cables, console, song, sample pool, sampler zones, clip step grids; commands, undo, `.atomik` files (format v49), track folders, colours and comments (`organise.rs`), the music theory of the note editors (`theory.rs`), sequencer patterns (`steps.rs`), auto-mapping, pad helpers and slicing helpers (`slices.rs`), the generated documents of the stress options and benches (`stress.rs`), the tab sidecar of note clips (`tab_data.rs`), its edit operations (`tab_edit.rs`) and the technique renderer (`tab_render.rs`), the song chord sheets (`chord_sheets.rs`) |
+| `atomik-model` | [crates/model](../crates/model) | core, device-sdk, tab | none | The document: rack, cables, console, song, sample pool, sampler zones, clip step grids; commands, undo, `.atomik` files (format v50), track folders, colours and comments (`organise.rs`), the music theory of the note editors (`theory.rs`), sequencer patterns (`steps.rs`), auto-mapping, pad helpers and slicing helpers (`slices.rs`), the generated documents of the stress options and benches (`stress.rs`), the tab sidecar of note clips (`tab_data.rs`), its edit operations (`tab_edit.rs`) and the technique renderer (`tab_render.rs`), the song chord sheets (`chord_sheets.rs`) |
 | `atomik-audio-io` | [crates/audio-io](../crates/audio-io) | core, engine | none | cpal streams driving the engine, duplex input, telemetry |
 | `atomik-midi-io` | [crates/midi-io](../crates/midi-io) | core, device-sdk, engine | none | MIDI input and exact event timing, the timed MIDI output scheduler (`out`: a queue per port, the frame-to-time conversion and the output thread), the parser of the control path (`parse_message`), raw ports for control surfaces (`ports`), the control-surface drivers (`surface`: pure, bytes in, actions out, bytes out) and the Standard MIDI File reader and writer (`smf`, pure bytes) |
 | `atomik-plugin-host` | [crates/plugin-host](../crates/plugin-host) | core, device-sdk | `src/fpenv.rs`, `src/ole.rs`, `src/procgroup.rs` | Format-neutral plugin hosting: `PluginDevice`, `PluginManager`, slot and hand-shake, scan, cache, catalog, journal, settings, stand-ins, and detached instances (instances that are in no device: their owner drives the processor, the manager polls, reports and ends them like any other); a catalog entry carries the plugin's ARA info from the scan (`PluginEntry::ara`) |
@@ -266,7 +266,13 @@ WAV ◄──wav::write── Vec<Vec<f32>> ◄──render_offline── Engine
   (`view.toggle_rack_navigator`, no default key) toggles it; the choice is `show_rack_navigator` in
   `ui-state.json` (default on). A new `RackView` has it off, so hosts and goldens that do not ask
   for it are unchanged.
-- **Project files** are `.atomik` JSON, format version 49 (older versions still load; version 49 adds the automation
+- **Project files** are `.atomik` JSON, format version 50 (older versions still load; version 50 adds the project rates
+  88200 and 192000 Hz (the rates were 44100, 48000 and 96000) and the root `"disabled_inputs"` and `"disabled_outputs"`
+  (the audio interface channels switched off, as ascending lists of channel numbers `1..=64`, each written only while
+  not empty, `ChannelsOff` in `atomik-core`): neither is ignorable, so a project at one of the new rates or with a
+  channel off says `"compat": 50` and an older version refuses it ("needs a reader of version 50 or later"), while any
+  other project differs from its version 49 file in the version line alone (`"compat": 44` included; one that uses a
+  pattern offset or more than 32 channels says `"compat": 49`, as before); version 49 adds the automation
   clip's `"pattern_offset"` (`1..=63`, the steps a clip of a pattern lane rotates its pattern by, see
   `Clip::pattern_offset`), written only while not zero and not ignorable, and the interface may have up to 64 channels
   in a direction (32 before): a project that uses a pattern offset or has more than 32 input or output channels says
@@ -458,7 +464,13 @@ playback in small chunks costs one read per block (`read_calls` counts them).
 
 **The project's sample rate and channel counts** are document fields with commands.
 `Command::SetInputChannels` and `SetOutputChannels` change a count (cables to the channels that go
-away leave in the same step). File > New at Sample Rate starts a project at 44.1, 48 or 96 kHz.
+away leave in the same step). File > New at Sample Rate starts a project at 44.1, 48, 88.2, 96 or 192 kHz
+(`SAMPLE_RATES`).
+`Command::SetChannelOff { input, channel, off }` switches one interface channel off or on (one undo step,
+`RoutingChanged`): `EngineConfig::channels_off` makes the engine read silence from a switched-off input and send silence
+to a switched-off output, and `LiveSession` opens the stream with `ChannelsOff::host_inputs` / `host_outputs` channels
+(up to the last that is on); a bounce builds its engine from the patch and ignores the switches. The Audio I/O panel
+greys such a cell (`IoSocketState::Disabled`) and a click on it sends `UiAction::ToggleIoChannel`.
 File > Convert Sample Rate (`AppCore::convert_sample_rate`, `app_core_rate.rs`) resamples every
 asset the project uses on a worker (`Bundle::convert_rate`, the sinc resampler; the originals
 stay), registers the copies and applies one `Command::ConvertSampleRate { rate, assets }` step: the
@@ -1289,7 +1301,8 @@ AIFF or FLAC only).
   (`mixer.bounce_channels`, `mixer.bounce_channels_pre_fader`, `mixer.bounce_channels_dry`) is the stems render
   ([stems.rs](../crates/render/src/stems.rs)) with a [`channels_worker`](../crates/app/src/channels_worker.rs) that
   stores each stem in the bundle and the app core ([app_core_channels.rs](../crates/app/src/app_core_channels.rs))
-  adding one `AddRenderedTrack` per strip in one undo step. `StemStrip::PreFader` taps the channel's
+  adding one `AddRenderedTrack` per strip in one undo step; `mixer.bounce_channels_mute` (Mute Originals, a session
+  check item, on by default) adds a `mute` param edit per bounced strip to that same step. `StemStrip::PreFader` taps the channel's
   `parallel_out` (everything but the fader and pan); `Dry` is the dry tap above. A tempo or meter edit during the
   render throws it away. Bounce Clip to Sampler and to WAV File are two more kinds of the freeze job
   ([app_core_freeze.rs](../crates/app/src/app_core_freeze.rs)): the render of Bounce in Place becomes a zone of a
@@ -1421,6 +1434,15 @@ model, the engine, the bounce and the UI call it instead of keeping copies.
   also has `editor.next_clip` and `editor.previous_clip` commands, which answer with
   `UiAction::OpenPianoRoll`. A touchpad pinch (winit's `PinchGesture`, macOS only) reaches the views as a
   wheel turn with Ctrl held (`translate::pinch_event`).
+- **Split arrangement and the editors' strip.** `arrangement/split.rs` splits the one `ArrangementView` in two panes without
+  a second view: the song, the selection, the tool, the playhead and every edit exist once, and what a pane owns (its
+  rectangle, time axis, vertical scroll, drag, menu, hover, recorded layers and follow pause: `PaneLocal`) is swapped
+  in and out of the view's fields, so every handler works on the active pane unchanged. The pane under the pointer
+  becomes the active one unless a drag or menu holds the other; the divider is dragged by the view itself. The marker
+  list and the inspector belong to the top pane. The split and `split_fraction` are saved in `ui-state.json`
+  (`show_split_arrangement`, `split_fraction`), no project format change. The piano roll and the audio editor
+  (`piano_roll/strip.rs`, `audio_editor/strip.rs`) show a strip of the open clip itself, mapping the clip's own ticks
+  (`clip_strip.rs` over the same `overview.rs` maths), with the same `show_song_overview` setting.
 - **The song End.** `Song.end` (read it with `Song::end_tick()`; saved as `"end"` since format 1, so
   no format change) is the length of the song: what a render covers and what the arrangement's
   scroll extent includes. Playback does not stop there. `SongCommand::SetSongEnd` sets it exactly
@@ -2863,7 +2885,8 @@ show: the name, else "Notes", "Notes 2", ...
   Lane..., Delete Note Lane (two lanes or more), Mute Lane, Solo Lane (`sequencer.toggle_lane_solo`,
   also an S button on each lane header after the first), Record to Lane
   (`sequencer.toggle_lane_record`: a take goes to every armed lane of its track, `Take::to_lanes`,
-  one undo step), a Lane Colour submenu
+  one undo step; a record dot on each header after the first does the same, `LaneButton::Arm`),
+  a Lane Split submenu (`sequencer.lane_split`), Groove Lane and Clear Lane Groove, a Lane Colour submenu
   (`sequencer.lane_color`, in the track header menu), Merge Note Lanes (Ctrl+R) and Explode
   Notes to Lanes (also in the clip menu); the piano roll's Notes menu has Extract Notes to a New
   Lane. A press on a lane's label and a drag (`Drag::LaneMove`, [lane_move.rs](../crates/ui/src/arrangement/lane_move.rs))
@@ -2872,7 +2895,24 @@ show: the name, else "Notes", "Notes 2", ...
   (Numpad3) adds a note lane to each armed, unfrozen note track and selects it; with a take
   running the take so far is finished as a locate does and a new one starts on the new lane at
   once, so each note lands on exactly one layer. `transport.alt` (Numpad6) also mutes the lane the
-  last pass went to. The lane and the mute are one undo step. Armed audio tracks are not dubbed.
+  last pass went to. The lane and the mute are one undo step. An armed audio track has a single lane,
+  so for it the press sets `AudioState::next_layer`, which the next audio take picks up
+  (`take_layers`, by take id); when that take is placed over audio already on the lane,
+  `apply_audio_layer` follows `AddTake`/`GroupAsTakes` in the same undo step: Dub puts the comp the
+  group had back over the new take (`SetCompSegment` per old segment), Alt picks the new take
+  (`PickTake`).
+- **Record rules** ([app_core_dub.rs](../crates/app/src/app_core_dub.rs),
+  [lane_split.rs](../crates/model/src/lane_split.rs)). *Lane split:* `ArrangementView::lane_split` holds a
+  `LaneSplit` (by key or velocity, a point) per track, view state like the armed lanes and not saved;
+  `take_split` is the rule only while exactly two lanes are armed. `finish_take` cuts each recorded
+  clip with `split_clip` (the notes of a side, with their expression curves; controllers, parameter
+  lanes and messages stay with the lower lane) and writes each side to its lane, in the one undo step
+  of the take. *Alt lanes:* `RecordMode::AltLanes` makes `write_alt_lane_passes` add one note lane per
+  pass after the last note lane, put each pass's clip on it and mute all but the last, as one undo
+  step; one pass, or no room for a lane per pass, writes as Replace. *Lane groove:*
+  `AppCore::set_lane_groove` sends `SetClipGroove` for the note clips of the selected lane that are
+  not compiled from takes (`sequencer.lane_groove` takes the groove and strength of the quantize
+  panel; there is no lane-level groove field, so a clip added later is not grooved).
 - **App.** A take records to the lane selected when it began (`Take::new` captures it per armed
   track; a lane deleted meanwhile falls back to lane 0), and MIDI import into a track, Audio to
   Notes on an existing track and Paste use the selected lane. Drum, slicer and new-track imports use
@@ -3370,9 +3410,13 @@ start-up or in Apply, the session opens the remembered one instead and `Shell` s
 never saved. Without a remembered configuration audio stays off with the error and the file keeps
 the old devices.
 
-**Several MIDI inputs.** `settings.json` holds `midi_inputs`, a list of `{name, enabled, role, mpe}`
+**Several MIDI inputs.** `settings.json` holds `midi_inputs`, a list of `{name, enabled, role, mpe, offset_ms}`
 (`MidiInputSetting`; `mpe` is `{enabled, side, members}`, left out of the file while it is the default, see
-"6p. Per-note expression"); every enabled port is open at once. `role` is `keyboard` (its notes play the
+"6p. Per-note expression"; `offset_ms`, 0 by default and left out of the file then, is the port's timing offset
+in milliseconds, kept within `MAX_INPUT_OFFSET_MS`: `NoteForwarder` moves the frame of every event of the
+port by it, once the frame clock is known, so it shifts what the port plays and what the recording tap
+holds; the Audio tab steps it through `INPUT_OFFSET_CHOICES`, and a changed offset reopens just that port);
+every enabled port is open at once. `role` is `keyboard` (its notes play the
 selected device and feed the mappings) or `mapping` (it feeds the mappings only, its notes play
 nothing). A file with the old single `midi_input` and no `midi_inputs` loads as that input,
 enabled, and is saved in the new form. The engine has one live note queue with one producer, so
@@ -5224,17 +5268,33 @@ so PDC, multicore levels, summing order, seeds and hot edits work on the exact f
   shows after the step; the Edit menu enables Combine from the same scratch-document plan the context
   menu uses (`combine_menu`, computed once per revision and selection). The moves work on top-level
   devices and top-level containers.
-- **Bypass.** The container's `bypass` param (a toggle) is read by `RackDoc::expand`, so the engine
-  needs no change: a bypassed container has no inner devices, cables or macros in the flat graph,
-  and a signal into `in_l`, `in_r` goes straight to whatever `out_l`, `out_r` feed (its `~split`
-  stays, with nothing behind it). The app inserts or removes the inner engine devices on the
-  switch (`AppCore::sync_bypass`) and submits the routing between the two. The inside is cut at
-  once: there is no crossfade and no tail, unlike the effect bypass of
-  [decision J](DECISIONS.md#j-bypass-tail-policy). The param is a normal saved device param, so
-  the project format is unchanged.
+- **Bypass.** The container's `bypass` param (a toggle) is a normal saved device param (the project format
+  is unchanged). The expansion hands it to the container's `~split` device, which is also the bypass mix:
+  what feeds `in_l`, `in_r` is cabled to its `dry_l`, `dry_r`, what the inside sends to the boundary outputs to
+  its `wet_l`, `wet_r`, and its `out_l`, `out_r` feed whatever the container's outputs feed (an `exits` tap is
+  the split's output). The split crossfades wet to dry over the same 5 ms per-sample ramp as an effect's bypass
+  (`bypass::fade_step_for`, `bypass::mix`: wet bit for bit at rest, dry bit for bit when bypassed), in both
+  directions. The inside stays in the flat graph and keeps running under the fade; once the bypass has been fully on for
+  ten seconds (`PARK_AFTER_SECONDS`, counted in batches like the plugin effect bypass of
+  [decision J](DECISIONS.md#j-bypass-tail-policy)) the split answers `Device::parked` and the engine stops the
+  inside. The expansion lists the group (`ExpandedRack::park_groups`: each split and every flat device under its
+  container, nested splits included), the app and the bounce hand it to the engine (`Topology::set_park_group`), and
+  `RoutingPlan::apply_parking` runs at every batch boundary after the params: the members of a parked group are
+  reset once, then skipped whatever `idle_skip` says (outputs `+0.0`, notes dropped, nothing advanced, no
+  allocation); when the split's bypass goes off they run again from the reset state. A toggle adds or removes no engine
+  device or cable: the app only sends the split its `bypass` (`AppCore::send_split_params`). With Align Returns
+  on, the engine's delay compensation lines the dry signal up with the inside's latency (off, the dry signal is
+  early by it). Device ids and seeds do not move with the switch. The split has two stages (the notes, then the
+  mix), so the loop notes out, inside, audio in is no cycle. A container output the inside does not wire to its
+  boundary has no cable (a silent edge, as before); a wired one connects the container's input to its output in
+  the cycle check (the bypass does), so a cable from such an output back to its own input is refused as a loop.
+  A project saved by an older build that has a bypassed container bounces with different bits once (the inside
+  is now in the flat list, so devices after it take other seeds); a container that is not bypassed bounces as
+  before, bit for bit.
 - **Split device** ([devices/src/note_split.rs](../crates/devices/src/note_split.rs)).
   `atomik.note-split` is internal (`INTERNAL_TYPE_IDS`, never in the browser): one Notes input,
-  eight Notes outputs, six params per slot (`sK.on`, key and velocity ranges, transpose). A Note-On
+  eight Notes outputs, the bypass mix (`dry_l`, `dry_r`, `wet_l`, `wet_r` in, `out_l`, `out_r` out, and the
+  `bypass` param), six params per slot (`sK.on`, key and velocity ranges, transpose). A Note-On
   goes to every enabled slot whose ranges contain it; each slot keeps a per-key route (and an owner
   table per output key) so the matching Off follows the same route even after a param change, a
   retrigger closes the old note first and `AllOff` clears every table. Allocation-free, latency 0.
@@ -5825,7 +5885,8 @@ take the app down; Settings > Plugins can switch back to running plugins inside 
     blobs only on the state, log lines at 4 KiB and editor sizes at 16 384 pixels (others are
     refused and counted). A burst of parameter edits reaches the app as the last value per
     parameter, in order with the gesture's begin and end. The block file has a random name, is
-    created exclusively with mode `0600` on Unix, and files of apps that crashed are swept at the
+    created exclusively with mode `0600` on Unix and, on Windows, with a descriptor that grants the current user alone
+    (`acl.rs`), and files of apps that crashed are swept at the
     next start. The scanner's output is read to its end whatever its length, and over the cap the
     scan fails at once as too large. A hostile app process that shares the user account is out of
     scope: the block is validated by the child, not protected from its own parent.
@@ -6054,7 +6115,7 @@ the context menus in the **Clipboard, selection and context menus** bullet, and 
 creation chain in the **Creation chain** bullet.
 
 - **Registry and keymap data** ([ui/src/keymap](../crates/ui/src/keymap), pure, no window system).
-  `Registry::bundled()` lists every command (687) by a stable dotted id with label, group, default
+  `Registry::bundled()` lists every command (692) by a stable dotted id with label, group, default
   context, an optional choice argument, and the flags `repeatable`, `menu` and `can_decline`.
   `default_keymap.json` (embedded) holds two profiles, `standard` and `legacy` (the keys of earlier
   versions), as `{ command, arg?, context, chords, os? }`. `Cmd` in a chord is the logical primary

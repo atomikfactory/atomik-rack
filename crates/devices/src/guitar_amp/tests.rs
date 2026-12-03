@@ -589,7 +589,7 @@ fn it_is_deterministic() {
         let noise: Vec<f32> = (0..BATCH * 200).map(|_| rng.next_bipolar() * 0.3).collect();
         render(&mut h, |n| noise[n], 200)
     };
-    for sr in [44_100.0, 48_000.0, 96_000.0] {
+    for sr in [44_100.0, 48_000.0, 88_200.0, 96_000.0, 192_000.0] {
         let (a, b) = (run(sr), run(sr));
         assert!(
             a.0.iter()

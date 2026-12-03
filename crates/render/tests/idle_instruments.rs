@@ -105,6 +105,54 @@ const CASES: &[Case] = &[
         min_skipped: [10_000, 10_000],
     },
     Case {
+        name: "graintable",
+        type_id: "atomik.graintable",
+        outs: ["out_l", "out_r"],
+        params: &[
+            ("lfo1.wave", 4.0),
+            ("lfo1.rate", 7.3),
+            ("lfo2.rate", 3.1),
+            ("internal.mod1_source", 3.0),
+            ("internal.mod1_target", 1.0),
+            ("mod1_amount", 0.3),
+            ("internal.mod2_source", 4.0),
+            ("internal.mod2_target", 8.0),
+            ("mod2_amount", 0.4),
+            ("mix", 0.5),
+            ("grain.spray", 0.3),
+            ("pitch.random", 20.0),
+            ("grain.reverse", 0.3),
+            ("filter.enabled", 1.0),
+            ("filter.cutoff", 3_000.0),
+        ],
+        keys: &[48, 55, 64],
+        change: ("master.level", -3.0),
+        samples: false,
+        // The built-in source and a wavetable play; the voices release over 400 ms after each
+        // chord.
+        min_skipped: [10_000, 10_000],
+    },
+    Case {
+        name: "physical",
+        type_id: "atomik.physical",
+        outs: ["out_l", "out_r"],
+        params: &[
+            ("model", 1.0),
+            ("exciter", 1.0),
+            ("res.decay", 800.0),
+            ("res.release", 200.0),
+            ("body", 1.0),
+            ("body.mix", 0.8),
+            ("bar.material", 0.8),
+        ],
+        keys: &[48, 55, 64],
+        change: ("out.gain", -3.0),
+        samples: false,
+        // The bars ring for a second and a half at most, the damper takes 200 ms and the body
+        // rings out in 0.6 s: skipped from about 3 s to the chord at 14 s.
+        min_skipped: [9_000, 9_000],
+    },
+    Case {
         name: "fm-synth",
         type_id: "atomik.fm-synth",
         outs: ["out_l", "out_r"],
@@ -291,6 +339,7 @@ fn render(
         input_channels: 0,
         output_channels: 2,
         seed: 7,
+        channels_off: Default::default(),
     };
     let registry = default_registry();
     let mut g = Graph::new(&c);
@@ -465,6 +514,16 @@ fn the_sampler_renders_the_same_bytes_skipped_or_not() {
 #[test]
 fn the_granular_synth_renders_the_same_bytes_skipped_or_not() {
     scenarios(case("granular"));
+}
+
+#[test]
+fn the_graintable_renders_the_same_bytes_skipped_or_not() {
+    scenarios(case("graintable"));
+}
+
+#[test]
+fn the_physical_model_renders_the_same_bytes_skipped_or_not() {
+    scenarios(case("physical"));
 }
 
 #[test]

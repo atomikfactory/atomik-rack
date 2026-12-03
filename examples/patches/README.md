@@ -41,7 +41,7 @@ For example, `cargo run --release -p atomik-render -- examples/patches/slice-dem
 | Field | Rules |
 |---|---|
 | `format`, `version` | Must be `"atomik-patch"` and `1` (or `2`, see below). |
-| `sample_rate` | 44100, 48000 or 96000. |
+| `sample_rate` | 44100, 48000, 88200, 96000 or 192000. |
 | `tempo_bpm` | 20 to 999. |
 | `seed` | Optional (default 0). Seeds every pseudo-random source, so a render is reproducible. |
 | `length_beats` | Greater than 0. The render lasts `length_beats` plus a 2-beat tail, at most 1 hour. |

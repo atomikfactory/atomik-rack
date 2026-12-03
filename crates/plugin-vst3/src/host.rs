@@ -80,7 +80,7 @@ impl Hub {
         *lock(&self.edits) = sink;
     }
 
-    fn edit(&self, id: u32, normalized: f64) {
+    pub(crate) fn edit(&self, id: u32, normalized: f64) {
         if let Some(sink) = lock(&self.edits).as_mut()
             && sink.push((id, normalized)).is_err()
         {

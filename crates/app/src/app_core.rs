@@ -295,6 +295,8 @@ pub struct AppCore<S: EngineSink> {
     /// A render that may not fit was asked about, and this is its key: asking again for the
     /// same one goes on.
     memory_ack: Option<String>,
+    /// The note that older undo steps were dropped was shown (once per session).
+    undo_trim_noted: bool,
     view: RackView,
     ids: BTreeMap<DeviceKey, DeviceInstanceId>,
     /// The MIDI Out ports last handed to the sink (see `app_core_midi_out.rs`).
@@ -527,9 +529,9 @@ pub struct AppCore<S: EngineSink> {
     meter_capacity: usize,
     /// Project bundle, imported assets, peaks and background workers.
     audio: AudioState,
-    /// Host inputs, host outputs and sample rate the running engine was built with (a change
-    /// of any of them in the document restarts the engine).
-    engine_shape: (u16, u16, u32),
+    /// Host inputs, host outputs, sample rate and switched-off channels the running engine was
+    /// built with (a change of any of them in the document restarts the engine).
+    engine_shape: (u16, u16, u32, atomik_core::ChannelsOff),
     /// A Play waiting for the streamer's read-ahead: UI frames waited so far.
     pending_play: Option<u32>,
     /// The count-in the waiting Play starts with, if any.
@@ -634,6 +636,9 @@ pub fn engine_config(doc: &RackDoc) -> EngineConfig {
         input_channels: doc.input_channels,
         output_channels: doc.output_channels,
         seed: doc.seed,
+        // The switched-off channels belong to the device the project plays on: an offline sink
+        // keeps them, and a bounce (which is built by the render crate) ignores them.
+        channels_off: doc.channels_off,
     }
 }
 
@@ -702,6 +707,7 @@ impl<S: EngineSink> AppCore<S> {
             // The unit tests do not depend on the machine they run on.
             memory: cfg!(test).then_some(crate::platform::memory::MemoryInfo::UNKNOWN),
             memory_ack: None,
+            undo_trim_noted: false,
             view,
             ids: BTreeMap::new(),
             midi_out_sent: Vec::new(),
@@ -779,7 +785,7 @@ impl<S: EngineSink> AppCore<S> {
             cv_taps: io_ops::CvTaps::default(),
             meter_capacity: atomik_engine::METER_CAPACITY,
             audio: AudioState::new(),
-            engine_shape: (0, 0, 0),
+            engine_shape: (0, 0, 0, atomik_core::ChannelsOff::NONE),
             pending_play: None,
             pending_pre_roll: None,
             fx_meter_seq: BTreeMap::new(),
@@ -902,6 +908,14 @@ impl<S: EngineSink> AppCore<S> {
     /// Forgets the render that was asked about (its dialog closed without going on).
     pub fn forget_memory_question(&mut self) {
         self.memory_ack = None;
+    }
+
+    /// Says once per session that the undo history dropped its oldest steps.
+    fn note_undo_trim(&mut self) {
+        if self.document.take_undo_trimmed() && !self.undo_trim_noted {
+            self.undo_trim_noted = true;
+            self.report("Older undo steps were dropped to keep memory in check");
+        }
     }
 
     /// Gives the open document the undo budget that fits the machine.
@@ -2027,7 +2041,12 @@ impl<S: EngineSink> AppCore<S> {
     /// True when the document's channel counts or sample rate differ from the running engine's.
     fn engine_shape_changed(&self) -> bool {
         let d = self.doc();
-        (d.input_channels, d.output_channels, d.sample_rate) != self.engine_shape
+        (
+            d.input_channels,
+            d.output_channels,
+            d.sample_rate,
+            d.channels_off,
+        ) != self.engine_shape
     }
 
     /// [`Self::rebuild_engine`] for an edit of the document (a rate, a channel count):
@@ -2070,6 +2089,7 @@ impl<S: EngineSink> AppCore<S> {
             config.input_channels,
             config.output_channels,
             self.doc().sample_rate,
+            config.channels_off,
         );
         self.audio.monitor_sent.clear();
         self.plugins_before_reset();
@@ -2145,6 +2165,7 @@ impl<S: EngineSink> AppCore<S> {
     pub fn frame(&mut self) {
         self.sink.collect_garbage();
         self.release_pulses();
+        self.note_undo_trim();
         self.plugins_frame();
         self.poll_background();
         self.camera_frame();
@@ -2423,12 +2444,10 @@ impl<S: EngineSink> AppCore<S> {
                     } else if param == atomik_model::BYPASS_PARAM
                         && containers::is_container(self.doc(), key)
                     {
-                        // A container's bypass switch changes which devices the engine has:
-                        // the inside comes or goes, the routing follows.
+                        // A container's bypass is its split's `bypass` param: the engine crossfades
+                        // and the inside keeps running, so no device or cable comes or goes.
                         let exp = expanded.get_or_insert_with(|| self.doc().expand(&self.registry));
-                        self.sync_bypass(exp, key, &mut inserted);
-                        // Macro automation expands per target, and a bypassed inside has none.
-                        stale.0 = true;
+                        self.send_split_params(exp, key);
                     } else if self.doc().resolve(key).is_some_and(|d| {
                         d.inner.is_some() || d.type_id == atomik_model::MACRO_BANK_TYPE
                     }) {
@@ -2874,6 +2893,15 @@ impl<S: EngineSink> AppCore<S> {
                 problems.push(format!("{} -> {}: {e}", cable.from, cable.to));
             }
         }
+        for (head, members) in &expanded.park_groups {
+            if let Some(head) = self.ids.get(head) {
+                let members = members
+                    .iter()
+                    .filter_map(|m| self.ids.get(m).copied())
+                    .collect();
+                topology.set_park_group(*head, members);
+            }
+        }
         let console = &doc.console;
         let strips = console
             .channels
@@ -2930,6 +2958,7 @@ impl<S: EngineSink> AppCore<S> {
         match compiled {
             Ok(plan) => {
                 self.show_pdc(plan.pdc_report());
+                self.show_early_cables(expanded, plan.pdc_report());
                 let result = self.sink.submit_routing(plan);
                 self.engine_result(result);
             }
@@ -2972,6 +3001,36 @@ impl<S: EngineSink> AppCore<S> {
         self.console.set_latency_readouts(&self.readouts);
         self.console.set_total_latency(report.output_latency);
         self.console.set_pdc_warning(self.pdc_limit);
+    }
+
+    /// Tells the rack view which cables arrive early (the engine's report of the audio cables
+    /// that reach a device ahead of a sibling and are not delayed to match), mapped back from
+    /// the flat cable of the expansion to the cable of the view that shows it. A cable that
+    /// has no counterpart in one view (a splice through a container) gets no dot.
+    fn show_early_cables(&mut self, expanded: &ExpandedRack, report: &PdcReport) {
+        let rate = f64::from(self.document.doc().sample_rate);
+        let mut early = Vec::new();
+        if !report.misaligned.is_empty() {
+            for cable in &expanded.cables {
+                let (Some(from), Some(to)) = (
+                    self.endpoint(&self.topology, &cable.from),
+                    self.endpoint(&self.topology, &cable.to),
+                ) else {
+                    continue;
+                };
+                let Some(m) = report
+                    .misaligned
+                    .iter()
+                    .find(|(f, t, _)| *f == from && *t == to)
+                else {
+                    continue;
+                };
+                if let Some((scope, view_cable)) = atomik_model::scoped_cable(cable) {
+                    early.push((scope, view_cable, m.2, rate));
+                }
+            }
+        }
+        self.view.set_early_cables(early);
     }
 
     /// Per-channel latency readouts of the current routing, in console order (frames).
@@ -4349,17 +4408,35 @@ impl<S: EngineSink> AppCore<S> {
             if targets.is_empty() {
                 targets.push(0);
             }
+            // Alt Lanes: every pass of a loop recording on a lane of its own.
+            if self.record_mode == RecordMode::AltLanes
+                && clips.len() > 1
+                && self.write_alt_lane_passes(&device, &clips)
+            {
+                self.document.end_merge();
+                continue;
+            }
+            // Two armed lanes with a split rule: each gets the notes of its side.
+            let split = self
+                .arrangement
+                .lane_split(&device)
+                .filter(|_| targets.len() == 2);
             // Each lane is written exactly as a single-lane take is; the lanes after the first
             // join its undo step, so a take is one step however many lanes it went to.
             let mut written = false;
-            for lane in targets {
-                let command = note_take_command(
-                    self.doc(),
-                    device.clone(),
-                    lane,
-                    clips.clone(),
-                    self.record_mode,
-                );
+            for (at, lane) in targets.iter().copied().enumerate() {
+                let laps: Vec<atomik_model::Clip> = match split {
+                    Some(split) => clips
+                        .iter()
+                        .filter_map(|c| atomik_model::split_clip(c, split, at == 1))
+                        .collect(),
+                    None => clips.clone(),
+                };
+                if laps.is_empty() {
+                    continue;
+                }
+                let command =
+                    note_take_command(self.doc(), device.clone(), lane, laps, self.record_mode);
                 self.join_next = written;
                 // A rejection is already reported.
                 written |= self.apply_command(command).is_ok();
@@ -4562,8 +4639,8 @@ pub use fault_ops::FaultBypass;
 
 #[path = "app_core_audio.rs"]
 mod audio;
-use audio::AudioState;
 pub use audio::CollectPreview;
+use audio::{AudioLayer, AudioState};
 
 #[path = "app_core_rec_audio.rs"]
 mod rec;

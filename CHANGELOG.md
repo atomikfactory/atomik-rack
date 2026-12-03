@@ -8,6 +8,118 @@ may break APIs and the patch and project formats.
 
 ## [Unreleased]
 
+### Added
+
+- **Physical Model.** A new instrument that sounds like a thing that is played, made of a resonator and an exciter
+  that a key brings together. The resonators are a string (a waveguide with loss, stiffness and an exact tuning), a
+  struck bar (twelve modes with a marimba, free bar, bell or harmonic tuning, and a material from wood to metal) and
+  a pipe (a reed tube or a flute with a jet). The exciters are a pluck and a strike (with a position and a
+  hardness), a bow (stick-slip friction with a pressure and a speed), a breath and the sound on the device's own
+  audio input. A bow, a breath and the input hold the note while the key is held and the pressure of the key swells
+  them; the release is a damper. It has a body, up to 16 voices with stealing, per-note expression and a panel of
+  its own, and it is in tune within a few cents at 44.1, 48, 96 and 192 kHz.
+- **Organ second manual and pedal bass.** A Split point gives the organ a lower manual with nine drawbars of
+  its own, and a Pedal top gives it a pedal bass with a 16' and an 8' and its own level. Both are off by
+  default, so organs sound as before; the percussion stays on the upper manual.
+- **Graintable.** A new instrument with two sound engines per voice and a Mix that crossfades between them. The
+  engines are Grain (a cloud of short grains with position, size, density, spray, scan, pitch, window and reverse),
+  Wavetable (the twelve factory tables of the Wavetable Synth), Spectral (frames of the spectrum of the sound, with a
+  frequency shift and a blur) and Pitch sync (grains one pitch period long, so a sung or played note keeps its pitch
+  while the position scans). The Grain, Spectral and Pitch sync engines read the loaded sample (the built-in vowel pad
+  when there is none, a file dropped on the device like the Grain Sampler's, saved in the project) or the live window
+  of the device's own audio input; a Freeze button stops the recording of the input so the notes keep playing the
+  sound of that moment. Each voice has a filter, two envelopes, two LFOs, an eight-slot modulation matrix, voice
+  stealing and per-note expression.
+- **Six-Op FM panel.** The Six-Op FM synth has a front panel of its own instead of the generated grid of knobs. The
+  twelve routings are drawn as a diagram (click an operator to switch it on or off, click the arrows, the free space or
+  turn the wheel to step through them), each operator has a row with its controls and a picture of its four-stage
+  envelope, and a breakpoint of the picture can be dragged for its level and its time (one undo step, a double click
+  resets it). The global sections sit beside the diagram; the envelope knobs and the rarely touched controls are on the
+  back. Every operator has an On switch, which defaults to on, so patches sound as before.
+- **Spectral vocoder mode.** The Vocoder has a Mode: Band (the default, unchanged) or Spectral, which shapes the
+  carrier's spectrum with the spectral envelope of the modulator. Resolution sets how much detail of the envelope is
+  kept and Formant shift moves it up or down, an octave each way. The spectral mode reports its latency (one frame) to
+  the song and delays the dry part of Mix to match.
+- **Bounce Channels to Tracks can mute the originals.** Mixer > Bounce Channels has a new check item, **Mute
+  Originals** (on by default, kept for the session). With it on, the bounced channels and buses are muted in the same
+  undo step as the new tracks, so the song sounds the same right after the bounce and one undo brings the originals
+  back; a strip that was muted already is left as it was. Switch it off to keep the originals playing. The project
+  format is unchanged.
+- **A cable that arrives early shows a warning dot.** When Mixer > Align Returns is off and an audio cable reaches a
+  device earlier than another cable into the same device, the back of the rack draws an amber dot on that cable (as
+  well as the status line saying how many cables are out of step), and hovering the cable says by how many frames and
+  milliseconds and that Align Returns lines it up.
+- **VST3 programs in the plugin preset menu.** A VST3 plugin that offers program lists in its units now lists those
+  programs in the preset menu, grouped by list, next to its `.vstpreset` files; choosing one selects it through the
+  unit's program-change parameter, like a change made in the plugin's own editor.
+- **88.2 and 192 kHz projects.** File > New at Sample Rate and File > Convert Sample Rate offer 88.2 and 192 kHz
+  besides 44.1, 48 and 96, patches and the command line accept them, the Export panel can write a file at 192 kHz, and
+  the devices' tests now run at all five rates. A project at one of the new rates is project format 50 and cannot be
+  opened by an older version, which says which version it needs.
+- **Switch audio interface channels off.** A click on a channel's cell of the Audio I/O panel switches that input or
+  output off (grey): an input reads silence, an output sends silence, and the audio device is opened with only the
+  channels up to the last one that is on. Saved with the project (one undo step); bounces and exports ignore it. A
+  project with a channel off is project format 50; every other project still opens in a version 49.
+- **Middle C naming.** Settings > Workflow > Middle C (note 60) is chooses C4 (the default) or C3 for every note name:
+  the piano roll keys and ruler, the note inspector (typed names too), the zone and sample editors, the tuner, the
+  piano keys, the Set Pitch entries of the note tools and the MIDI mapping names. It is a display choice kept in
+  `workflow.json`; songs are not changed. The MIDI mapping names used C3 for note 60 before and now follow the same
+  default as the rest.
+- **Plugins in the device palette.** The Devices section of the browser lists the installed plugins next to the
+  built-in devices. Hide Device, Show Hidden Devices, Favourite and Tags work on them like on any device, kept by plugin
+  id so a rescan keeps them; the Favourites and tag places list them, and a double click adds the plugin. The stars and
+  tags are the Plugin Manager's, and its Disable stays a separate switch.
+- **A note when undo history is trimmed.** The first time in a session that the undo history drops its oldest steps
+  (past 1,000 steps or its memory budget) the status line says so, once.
+- **Split arrangement.** View > Split Arrangement shows two views of the song, one above the other, with a divider you
+  drag. Each view has its own scroll and zoom; the selection, the playhead and every edit are shared, and there is
+  still one undo history. The view under the pointer takes the keys and tools. The split and the divider are saved.
+- **Overview strip in the editors.** The piano roll and the audio clip editor show the open clip in miniature under
+  their toolbar (the notes, or the waveform and warp markers) with a frame you drag to scroll or zoom the editor,
+  like the arrangement's song overview. View > Song Overview shows or hides all three.
+- **Record dot on a note lane header.** The header of each note lane after the first has a record dot, a ring when the
+  lane is not armed and filled when it is; a click on it arms or disarms the lane to record with the other armed lanes.
+- **Split a take between two armed lanes.** With exactly two lanes of a track armed, Lane Split (track header menu)
+  sends each note to one of them by key (below or from a split point) or by velocity, with menu items to move the
+  point; the two headers show what each takes. Without it every armed lane gets the whole take, as before.
+- **Alt lanes record mode.** Settings > Workflow > Recording over clips has a third choice: a loop recording writes
+  each pass to a new note lane of its own, the earlier passes muted and the last one playing, in one undo step.
+- **Groove for a note lane.** Groove Lane and Clear Lane Groove (track header menu) give every note clip of the
+  selected lane the groove chosen in the Quantize panel as its live groove, or hand them back to the track's.
+- **Dub and Alt on audio tracks.** On an armed audio track the pass that starts at the key press, over audio already
+  there, becomes a take: after Dub the takes that played keep playing, after Alt the new take plays alone and the
+  earlier ones stay as silent takes.
+- **A timing offset for each MIDI input.** Settings > Audio lists the enabled keyboard inputs with a timing offset in
+  milliseconds (-50 to +50 by clicking; saved in the settings, up to 200): a positive offset places what the port sends
+  later, a negative one earlier, for the notes it plays and the takes it records.
+
+### Changed
+
+- **A container's bypass fades instead of cutting.** The BYPASS switch of a container now crossfades to the dry
+  signal over 5 ms, in both directions, like the bypass of an effect, so a toggle no longer clicks. The inside keeps
+  running under the fade; after ten seconds of full bypass it is parked like a bypassed plugin effect (zero CPU),
+  and switching the bypass off restarts it from a clean state with a 5 ms fade from the dry signal. A project with
+  a bypassed container renders with different bits once (the inside is in the signal flow again, so the seeded
+  devices after it draw other random patterns); a project whose containers are not bypassed renders as before.
+  Combining devices into a container, or uncombining one, still reshuffles the random patterns of the seeded
+  devices after it. The project format is unchanged.
+- **A bounced channel plays at the level of its stem.** The clip made by Bounce Channels to Tracks now carries +3 dB of
+  clip gain, which cancels the constant-power centre pan of its new channel: before, the new track played 3 dB below
+  the strip it was bounced from. The audio file is unchanged, so it is still the same as the stem, bit for bit.
+- **Combine and Uncombine say why they cannot run.** Clicking (or pressing Enter on) a dimmed Combine or Uncombine in
+  the Edit menu now puts the reason in the status line, as the key does ("Select the devices to combine", the device
+  that cannot go inside a container, and so on).
+- **Decision log reviewed.** Every entry of `docs/DECISIONS.md` that was a default is now confirmed by the owner as
+  shipped (2026-12-02), with the owner's answers noted on the update check, the undo budget, the webcam, stem
+  separation, stems loudness, bypass parking and the Performance setting.
+- The Export panel's rate buttons are narrower to make room for 192 kHz.
+- The start of the app builds its big values on the heap, so it now needs about half the stack it did (about 550 KB
+  instead of 1.1 MB), and the start runs
+  inside the 1 MiB the Windows main thread had before this build raised it to 8 MiB. CI starts the built program
+  headless (a hidden `--self-test-start` flag) and checks it.
+- The file the plugin sandbox shares with its helper program is now readable and writable by your Windows user only,
+  as it already was on Linux and macOS.
+
 ## [0.5.0-rc.6] - 2026-12-02
 
 ### Added

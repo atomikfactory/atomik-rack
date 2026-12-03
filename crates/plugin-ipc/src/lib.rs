@@ -12,6 +12,8 @@
 //!
 //! The contract is `not-for-git/plan/sandbox/03-interfaces.md`, section B.
 
+#[cfg(windows)]
+pub mod acl;
 pub mod ara;
 pub mod block;
 pub mod child;

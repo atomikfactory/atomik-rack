@@ -522,7 +522,7 @@ fn exploding_a_clip_gives_each_pitch_a_lane_and_plays_the_same() {
     let t = track(&d, "a");
     assert_eq!(t.note_lane_count(), 6, "the source lane and one per pitch");
     assert_eq!(played(t, false), before);
-    assert_eq!(t.lanes[1].name.as_deref(), Some("C3"));
+    assert_eq!(t.lanes[1].name.as_deref(), Some("C4"));
     assert_eq!(pitches(&t.lanes[0]), Vec::<u8>::new());
     assert_eq!(t.lanes[0].clips[0].controllers.len(), 1, "controllers stay");
     assert_eq!(pitches(&t.lanes[5]), vec![71]);
@@ -592,7 +592,7 @@ fn extracting_moves_the_selected_notes_to_a_new_lane() {
     assert_eq!(t.note_lane_count(), 2);
     assert_eq!(pitches(&t.lanes[0]), vec![62, 64, 67, 71]);
     assert_eq!(pitches(&t.lanes[1]), vec![60, 60]);
-    assert_eq!(t.lanes[1].name.as_deref(), Some("C3"));
+    assert_eq!(t.lanes[1].name.as_deref(), Some("C4"));
     assert_eq!(played(t, false), before, "a move keeps the sound");
     // A copy leaves the notes where they are.
     d.undo().unwrap();

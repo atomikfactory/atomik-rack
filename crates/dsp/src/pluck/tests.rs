@@ -131,17 +131,28 @@ fn the_phase_delays_match_a_direct_evaluation() {
 
 #[test]
 fn the_pitch_is_within_a_cent_over_the_keyboard_at_every_sample_rate() {
-    for sr in [44_100.0f32, 48_000.0, 96_000.0] {
+    for sr in [44_100.0f32, 48_000.0, 88_200.0, 96_000.0, 192_000.0] {
         for key in 28..=100 {
             // Every key at 48 kHz, every fourth at the others (a fit is cheap but not free).
             if sr.to_bits() != 48_000.0f32.to_bits() && key % 4 != 0 {
                 continue;
             }
             let want = key_hz(key);
+            // The fit wants the same number of cycles of the lowest keys at every rate: the
+            // window grows with the rate above 48 kHz.
+            let scale = (f64::from(sr) / 48_000.0).max(1.0);
+            let (skip, window) = ((8_000.0 * scale) as usize, (16_384.0 * scale) as usize);
             for (b, st) in [(0.2f32, 0.0f32), (0.9, 0.0), (0.5, 0.5)] {
-                let x = plucked(sr, want as f32, &tone(10.0, b, st), 0.2, 5, 40_000);
+                let x = plucked(
+                    sr,
+                    want as f32,
+                    &tone(10.0, b, st),
+                    0.2,
+                    5,
+                    skip + window + 1_000,
+                );
                 // Skip the attack, fit the rest.
-                let got = fit_hz(&x[8_000..8_000 + 16_384], f64::from(sr), want);
+                let got = fit_hz(&x[skip..skip + window], f64::from(sr), want);
                 let off = cents(got, want).abs();
                 assert!(
                     off < 1.0,
@@ -154,7 +165,7 @@ fn the_pitch_is_within_a_cent_over_the_keyboard_at_every_sample_rate() {
 
 #[test]
 fn the_tuner_detector_reads_the_strings_in_tune() {
-    for sr in [44_100.0f32, 48_000.0, 96_000.0] {
+    for sr in [44_100.0f32, 48_000.0, 88_200.0, 96_000.0, 192_000.0] {
         for key in (28..=91).step_by(3) {
             let want = key_hz(key);
             let x = plucked(sr, want as f32, &tone(10.0, 0.6, 0.1), 0.2, 9, 60_000);
@@ -172,7 +183,7 @@ fn the_tuner_detector_reads_the_strings_in_tune() {
 
 #[test]
 fn the_decay_time_is_the_time_to_fall_by_sixty_decibels() {
-    for sr in [44_100.0f32, 96_000.0] {
+    for sr in [44_100.0f32, 96_000.0, 192_000.0] {
         for decay in [1.0f32, 3.0] {
             // Mid key, bright, so the low-pass takes almost nothing at the fundamental.
             let hz = 164.81f32;
@@ -335,7 +346,7 @@ fn a_ringing_tail_ends_at_exact_zero_and_stays_finite() {
 
 #[test]
 fn extreme_settings_stay_bounded() {
-    for sr in [44_100.0f32, 96_000.0] {
+    for sr in [44_100.0f32, 96_000.0, 192_000.0] {
         for hz in [
             0.0f32,
             1.0,

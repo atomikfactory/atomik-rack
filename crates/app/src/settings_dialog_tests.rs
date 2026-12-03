@@ -291,6 +291,47 @@ fn an_enabled_keyboard_input_can_be_given_an_mpe_zone() {
 }
 
 #[test]
+fn an_enabled_keyboard_input_has_a_timing_offset_a_click_steps() {
+    let mut d = SettingsDialog::new(current(), lists());
+    let title = "MIDI input timing offsets (click to change)";
+    let titles = |d: &SettingsDialog| -> Vec<&'static str> {
+        d.sections().iter().map(|s| s.title).collect()
+    };
+    assert!(!titles(&d).contains(&title), "no input, no section");
+    pick(&mut d, "Example Keyboard");
+    assert_eq!(labels(&d, title), ["Example Keyboard: 0 ms"]);
+    // The row is in the layout (the section sits below the visible part of the panel in a
+    // small view, so the click is the dialog's own pick).
+    assert!(
+        d.layout(VIEW)
+            .options
+            .iter()
+            .any(|(_, _, c)| matches!(c, Choice::MidiOffset(_))),
+        "the offset row"
+    );
+    let click_offset =
+        |d: &mut SettingsDialog| d.pick(Choice::MidiOffset("Example Keyboard".into()));
+    click_offset(&mut d);
+    assert_eq!(d.draft().midi_inputs[0].offset_ms, 5);
+    assert_eq!(labels(&d, title), ["Example Keyboard: +5 ms"]);
+    assert!(d.is_selected(&Choice::MidiOffset("Example Keyboard".into())));
+    click_offset(&mut d);
+    assert_eq!(d.draft().midi_inputs[0].offset_ms, 10);
+    // An input that only feeds the mappings has no offset row.
+    let d = SettingsDialog::new(
+        AudioSettings {
+            midi_inputs: vec![MidiInputSetting {
+                role: MidiInputRole::Mapping,
+                ..MidiInputSetting::enabled("Example Keyboard")
+            }],
+            ..current()
+        },
+        lists(),
+    );
+    assert!(!titles(&d).contains(&title));
+}
+
+#[test]
 fn listing_the_ports_again_keeps_the_draft_and_the_stream_notes() {
     let mut first = lists();
     first.stream_notes = vec!["Buffer 256 frames".into()];

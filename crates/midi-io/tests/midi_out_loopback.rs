@@ -81,6 +81,7 @@ fn rig(notes: Vec<SongNote>, channel: u8) -> Rig {
         input_channels: 0,
         output_channels: 2,
         seed: 1,
+        channels_off: Default::default(),
     };
     let (engine, mut handle) = new_engine(c);
     let mut g = Graph::new(&c);

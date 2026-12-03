@@ -30,7 +30,19 @@
 //! * **Determinism.** Coefficients use the deterministic `exp2`/`log2` and `tan`; the internal
 //!   noise is a seeded generator ([`PrepareInfo::seed`]).
 //!
-//! A 512-band STFT mode is not part of this device.
+//! # Spectral mode
+//!
+//! `mode` picks the engine: `band` (the default, described above, unchanged) or `spectral`.
+//! The spectral mode is FFT based ([`atomik_dsp::SpectralVocoder`]): the carrier's spectrum is
+//! scaled bin by bin by the modulator's spectral envelope, a cepstral smoothing of its
+//! magnitude. `resolution` sets how much detail of the envelope is kept (low: broad, vowel-like
+//! shapes; high: close to the modulator's own spectrum) and `formant` moves the envelope up or
+//! down in semitones without moving the carrier's pitch. `attack` and `release` smooth each
+//! bin from frame to frame; `bands`, `low`, `high`, `bandwidth` and `hiss` belong to the band
+//! mode and do nothing here. The spectral mode delays the sound by one frame (1024 samples at
+//! 48 kHz, longer at higher rates): the device reports it as its latency, and the dry signal of
+//! `mix` is delayed the same, so the two line up. At `mix == 0` the delayed input is copied
+//! bit-exactly. Nothing allocates in `process`: the buffers are made in `prepare`.
 
 use crate::bypass::{Bypassable, bypass_param};
 use atomik_core::{BATCH, ParamDescriptor, ParamId, Taper, Unit};
@@ -38,7 +50,10 @@ use atomik_device_sdk::{
     Device, DeviceDescriptor, DeviceFactory, DeviceKind, Direction, PrepareInfo, ProcessContext,
     SocketDescriptor, SocketId, SocketKind,
 };
-use atomik_dsp::{BlockSmoother, Ramp, Rng, Svf, exp2_det, flush_denormal, log2_det};
+use atomik_dsp::spectral_vocoder::{DEFAULT_RESOLUTION, MAX_SHIFT_SEMITONES};
+use atomik_dsp::{
+    BlockSmoother, Ramp, Rng, SpectralVocoder, Svf, exp2_det, flush_denormal, log2_det,
+};
 
 #[cfg(test)]
 mod tests;
@@ -61,8 +76,15 @@ const P_RELEASE: u32 = 5;
 const P_HISS: u32 = 6;
 const P_MIX: u32 = 7;
 const P_OUTPUT: u32 = 8;
+// The spectral mode's params come before the bypass, which stays last.
+const P_MODE: u32 = 9;
+const P_RESOLUTION: u32 = 10;
+const P_FORMANT: u32 = 11;
 
-static PARAMS: [ParamDescriptor; 10] = [
+/// The engines of `mode`.
+const MODES: Unit = Unit::Choice(&["band", "spectral"]);
+
+static PARAMS: [ParamDescriptor; 13] = [
     ParamDescriptor {
         id: ParamId(P_BANDS),
         key: "bands",
@@ -162,7 +184,40 @@ static PARAMS: [ParamDescriptor; 10] = [
         unit: Unit::Db,
         discrete: false,
     },
-    bypass_param(9),
+    ParamDescriptor {
+        id: ParamId(P_MODE),
+        key: "mode",
+        name: "Mode",
+        min: 0.0,
+        max: 1.0,
+        default: 0.0,
+        taper: Taper::Linear,
+        unit: MODES,
+        discrete: true,
+    },
+    ParamDescriptor {
+        id: ParamId(P_RESOLUTION),
+        key: "resolution",
+        name: "Resolution",
+        min: 0.0,
+        max: 1.0,
+        default: DEFAULT_RESOLUTION,
+        taper: Taper::Linear,
+        unit: Unit::Percent,
+        discrete: false,
+    },
+    ParamDescriptor {
+        id: ParamId(P_FORMANT),
+        key: "formant",
+        name: "Formant shift",
+        min: -MAX_SHIFT_SEMITONES,
+        max: MAX_SHIFT_SEMITONES,
+        default: 0.0,
+        taper: Taper::Linear,
+        unit: Unit::Semitones,
+        discrete: false,
+    },
+    bypass_param(12),
 ];
 
 const IN_L: SocketId = SocketId(0);
@@ -249,6 +304,18 @@ pub struct Vocoder {
     hiss_hp: Svf,
     hiss_env: f32,
     noise: [Rng; 2],
+    /// The spectral engine is selected.
+    spectral_mode: bool,
+    resolution: f32,
+    formant: f32,
+    /// The spectral engine (made by `prepare`).
+    spectral: Option<Box<SpectralVocoder>>,
+    /// The input of the last `latency` samples, per channel, for the dry signal of the spectral
+    /// mode.
+    dry: [Vec<f32>; 2],
+    dry_at: usize,
+    /// The band engine's state is stale (the spectral mode ran): clear it before the next use.
+    clear_bands: bool,
 }
 
 impl Default for Vocoder {
@@ -289,6 +356,37 @@ impl Vocoder {
             hiss_hp: Svf::new(),
             hiss_env: 0.0,
             noise: [Rng::new(0), Rng::new(1)],
+            spectral_mode: false,
+            resolution: DEFAULT_RESOLUTION,
+            formant: 0.0,
+            spectral: None,
+            dry: [Vec::new(), Vec::new()],
+            dry_at: 0,
+            clear_bands: false,
+        }
+    }
+
+    /// Clears the band engine's filters and followers.
+    fn clear_band_state(&mut self) {
+        for i in 0..MAX_BANDS {
+            for s in 0..2 {
+                self.analysis[i][s].reset();
+                self.synth[i][0][s].reset();
+                self.synth[i][1][s].reset();
+            }
+        }
+        self.env = [0.0; MAX_BANDS];
+        self.hiss_hp.reset();
+        self.hiss_env = 0.0;
+        self.clear_bands = false;
+    }
+
+    /// Hands the spectral engine its settings.
+    fn tune_spectral(&mut self) {
+        if let Some(s) = &mut self.spectral {
+            s.set_resolution(self.resolution);
+            s.set_formant(self.formant);
+            s.set_times(self.attack_ms, self.release_ms);
         }
     }
 
@@ -353,6 +451,11 @@ impl Device for Vocoder {
         let g = Svf::cutoff_to_g_det(HISS_CORNER_HZ, sr);
         self.hiss_hp.set_coefficients(g, std::f32::consts::SQRT_2);
         self.retune = true;
+        let engine = SpectralVocoder::new(sr);
+        let latency = engine.latency_frames() as usize;
+        self.spectral = Some(Box::new(engine));
+        self.dry = [vec![0.0; latency], vec![0.0; latency]];
+        self.tune_spectral();
         self.reset();
     }
 
@@ -368,6 +471,14 @@ impl Device for Vocoder {
         self.hiss_hp.reset();
         self.hiss_env = 0.0;
         self.noise = [Rng::new(self.seed), Rng::new(self.seed ^ 0x9E37_79B9)];
+        if let Some(s) = &mut self.spectral {
+            s.reset();
+        }
+        for d in &mut self.dry {
+            d.fill(0.0);
+        }
+        self.dry_at = 0;
+        self.clear_bands = false;
         self.fresh = true;
     }
 
@@ -390,8 +501,40 @@ impl Device for Vocoder {
                 self.bandwidth = v.clamp(0.5, 2.0);
                 self.retune = true;
             }
-            P_ATTACK => self.attack_ms = v.clamp(0.1, 50.0),
-            P_RELEASE => self.release_ms = v.clamp(1.0, 500.0),
+            P_ATTACK => {
+                self.attack_ms = v.clamp(0.1, 50.0);
+                self.tune_spectral();
+            }
+            P_RELEASE => {
+                self.release_ms = v.clamp(1.0, 500.0);
+                self.tune_spectral();
+            }
+            P_MODE => {
+                let spectral = v >= 0.5;
+                if spectral != self.spectral_mode {
+                    self.spectral_mode = spectral;
+                    // The engine that was idle starts from silence.
+                    if spectral {
+                        self.clear_bands = true;
+                    } else {
+                        if let Some(s) = &mut self.spectral {
+                            s.reset();
+                        }
+                        for d in &mut self.dry {
+                            d.fill(0.0);
+                        }
+                        self.dry_at = 0;
+                    }
+                }
+            }
+            P_RESOLUTION => {
+                self.resolution = v.clamp(0.0, 1.0);
+                self.tune_spectral();
+            }
+            P_FORMANT => {
+                self.formant = v.clamp(-MAX_SHIFT_SEMITONES, MAX_SHIFT_SEMITONES);
+                self.tune_spectral();
+            }
             P_HISS => self.hiss = v.clamp(0.0, 1.0),
             P_MIX => self.mix = v.clamp(0.0, 1.0),
             P_OUTPUT => self.output_db = v.clamp(-24.0, 12.0),
@@ -421,6 +564,13 @@ impl Device for Vocoder {
         let mut ramps = [Ramp::constant(0.0); NC];
         for i in 0..NC {
             ramps[i] = self.ctl[i].advance(target[i], BATCH);
+        }
+        if self.spectral_mode && self.spectral.is_some() {
+            self.process_spectral(ctx, [in_l, in_r], [car_l, car_r], external, &ramps);
+            return;
+        }
+        if self.clear_bands {
+            self.clear_band_state();
         }
         let n = self.bands;
         let mut out_l = [0.0f32; BATCH];
@@ -477,6 +627,68 @@ impl Device for Vocoder {
             } else {
                 out_l[t] = dry_l * (1.0 - mix) + wet_l * mix;
                 out_r[t] = dry_r * (1.0 - mix) + wet_r * mix;
+            }
+        }
+        *ctx.output(OUT_L) = out_l;
+        *ctx.output(OUT_R) = out_r;
+    }
+
+    fn latency_frames(&self) -> u32 {
+        match &self.spectral {
+            Some(s) if self.spectral_mode => s.latency_frames(),
+            _ => 0,
+        }
+    }
+
+    fn variable_latency(&self) -> bool {
+        true
+    }
+}
+
+impl Vocoder {
+    /// One batch of the spectral mode: the modulator and the carrier through the FFT engine, the
+    /// dry signal delayed by the engine's latency.
+    fn process_spectral(
+        &mut self,
+        ctx: &mut ProcessContext<'_>,
+        input: [[f32; BATCH]; 2],
+        carrier: [[f32; BATCH]; 2],
+        external: bool,
+        ramps: &[Ramp; NC],
+    ) {
+        let Some(engine) = self.spectral.as_mut() else {
+            return;
+        };
+        let latency = self.dry[0].len();
+        let mut out_l = [0.0f32; BATCH];
+        let mut out_r = [0.0f32; BATCH];
+        for t in 0..BATCH {
+            let finite = |x: f32| if x.is_finite() { x } else { 0.0 };
+            let (dry_l, dry_r) = (input[0][t], input[1][t]);
+            let m = 0.5 * (finite(dry_l) + finite(dry_r));
+            let noise = [self.noise[0].next_bipolar(), self.noise[1].next_bipolar()];
+            let (cl, cr) = if external {
+                (finite(carrier[0][t]), finite(carrier[1][t]))
+            } else {
+                (noise[0], noise[1])
+            };
+            let (wl, wr) = engine.process(m, cl, cr);
+            // The dry signal of `latency` samples ago.
+            let at = self.dry_at;
+            let (old_l, old_r) = (self.dry[0][at], self.dry[1][at]);
+            self.dry[0][at] = dry_l;
+            self.dry[1][at] = dry_r;
+            self.dry_at = if at + 1 == latency { 0 } else { at + 1 };
+            let og = ramps[C_OUT].at(t);
+            let wet_l = wl.clamp(-WET_LIMIT, WET_LIMIT) * og;
+            let wet_r = wr.clamp(-WET_LIMIT, WET_LIMIT) * og;
+            let mix = ramps[C_MIX].at(t);
+            if mix == 0.0 {
+                out_l[t] = old_l;
+                out_r[t] = old_r;
+            } else {
+                out_l[t] = old_l * (1.0 - mix) + wet_l * mix;
+                out_r[t] = old_r * (1.0 - mix) + wet_r * mix;
             }
         }
         *ctx.output(OUT_L) = out_l;

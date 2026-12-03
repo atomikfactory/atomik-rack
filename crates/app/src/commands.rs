@@ -29,7 +29,7 @@ use std::borrow::Cow;
 pub enum AppCommand {
     /// File ▸ New.
     New,
-    /// File ▸ New at Sample Rate: a new project at this rate in Hz (44100, 48000 or 96000).
+    /// File ▸ New at Sample Rate: a new project at this rate in Hz (44100, 48000, 88200, 96000 or 192000).
     NewAtRate(u32),
     /// File ▸ Convert Sample Rate: moves the open project to this rate (resamples its audio, one
     /// undo step).
@@ -363,6 +363,10 @@ pub enum AppCommand {
     /// View > Song Overview: the whole song in miniature under the arrangement's ruler, with
     /// the frame that shows what the timeline shows (saved with the view state).
     ToggleSongOverview,
+    /// View > Split Arrangement: two views of the song, one above the other, each with its own
+    /// scroll and zoom and a draggable divider; the selection and every edit are shared (the
+    /// split and the divider are saved with the view state).
+    ToggleSplitArrangement,
     /// View > Editors > Launcher: the clip launcher in the lower pane (not saved).
     ToggleLauncher,
     /// Launcher > Back to Arrangement: every track plays its arrangement again, now.
@@ -738,6 +742,9 @@ pub enum AppCommand {
     BounceChannelsPreFader,
     /// Mixer ▸ Bounce Channels to Tracks (Dry): each selected channel's source before the strip.
     BounceChannelsDry,
+    /// Mixer ▸ Bounce Channels ▸ Mute Originals: Bounce Channels to Tracks mutes the bounced
+    /// strips in the same undo step (the item is checked).
+    BounceChannelsMute,
     /// Edit ▸ Reverse Audio: the selected audio clips play backwards (forwards again when they
     /// all do).
     AudioReverse,
@@ -1211,6 +1218,7 @@ impl AppCommand {
             AppCommand::FindRepetition => ("sequencer.find_repetition", None),
             AppCommand::ToggleMarkerStrip => ("view.toggle_marker_strip", None),
             AppCommand::ToggleSongOverview => ("view.toggle_song_overview", None),
+            AppCommand::ToggleSplitArrangement => ("view.toggle_split_arrangement", None),
             AppCommand::ToggleInspector => ("view.toggle_inspector", None),
             AppCommand::ToggleLauncher => ("view.toggle_launcher", None),
             AppCommand::LauncherBack => ("launcher.back_to_arrangement", None),
@@ -1398,6 +1406,7 @@ impl AppCommand {
             AppCommand::BounceChannels => ("mixer.bounce_channels", None),
             AppCommand::BounceChannelsPreFader => ("mixer.bounce_channels_pre_fader", None),
             AppCommand::BounceChannelsDry => ("mixer.bounce_channels_dry", None),
+            AppCommand::BounceChannelsMute => ("mixer.bounce_channels_mute", None),
             AppCommand::FoldLanes(true) => ("sequencer.fold_lanes", Some("fold")),
             AppCommand::FoldLanes(false) => ("sequencer.fold_lanes", Some("unfold")),
             AppCommand::TrackHeight(p) => ("sequencer.track_height", Some(p.arg())),
@@ -1714,6 +1723,7 @@ impl AppCommand {
             ("sequencer.find_repetition", None) => AppCommand::FindRepetition,
             ("view.toggle_marker_strip", None) => AppCommand::ToggleMarkerStrip,
             ("view.toggle_song_overview", None) => AppCommand::ToggleSongOverview,
+            ("view.toggle_split_arrangement", None) => AppCommand::ToggleSplitArrangement,
             ("view.toggle_inspector", None) => AppCommand::ToggleInspector,
             ("view.toggle_launcher", None) => AppCommand::ToggleLauncher,
             ("launcher.back_to_arrangement", None) => AppCommand::LauncherBack,
@@ -1941,6 +1951,7 @@ impl AppCommand {
             ("mixer.bounce_channels", None) => AppCommand::BounceChannels,
             ("mixer.bounce_channels_pre_fader", None) => AppCommand::BounceChannelsPreFader,
             ("mixer.bounce_channels_dry", None) => AppCommand::BounceChannelsDry,
+            ("mixer.bounce_channels_mute", None) => AppCommand::BounceChannelsMute,
             ("sequencer.fold_lanes", Some("fold")) => AppCommand::FoldLanes(true),
             ("sequencer.fold_lanes", Some("unfold")) => AppCommand::FoldLanes(false),
             ("sequencer.track_height", Some(arg)) => {
@@ -2602,6 +2613,8 @@ pub struct MenuState {
     pub marker_strip: bool,
     /// The arrangement shows the song overview strip.
     pub song_overview: bool,
+    /// The arrangement shows two panes.
+    pub split_arrangement: bool,
     /// The arrangement shows the inspector strip.
     pub inspector: bool,
     /// The arrangement shows the marker list.
@@ -2922,6 +2935,8 @@ pub struct FreezeMenu {
     pub tail: bool,
     /// Freeze Track bakes the channel strip into the render (the item is checked).
     pub strip: bool,
+    /// Bounce Channels to Tracks mutes the bounced strips (the item is checked).
+    pub mute_channels: bool,
     /// A selected track has players above its instrument (the player stack items work).
     pub players: bool,
     /// Every selected stack's track records Direct (the item is checked).
@@ -3252,7 +3267,9 @@ fn menus_in_english(
                     entries: vec![
                         item("44.1 kHz", AppCommand::NewAtRate(44_100)),
                         item("48 kHz", AppCommand::NewAtRate(48_000)),
+                        item("88.2 kHz", AppCommand::NewAtRate(88_200)),
                         item("96 kHz", AppCommand::NewAtRate(96_000)),
+                        item("192 kHz", AppCommand::NewAtRate(192_000)),
                     ],
                 }),
                 MenuEntry::Submenu(Submenu {
@@ -3269,9 +3286,19 @@ fn menus_in_english(
                             state.sample_rate == 48_000,
                         ),
                         check(
+                            "88.2 kHz",
+                            AppCommand::ConvertRate(88_200),
+                            state.sample_rate == 88_200,
+                        ),
+                        check(
                             "96 kHz",
                             AppCommand::ConvertRate(96_000),
                             state.sample_rate == 96_000,
+                        ),
+                        check(
+                            "192 kHz",
+                            AppCommand::ConvertRate(192_000),
+                            state.sample_rate == 192_000,
                         ),
                     ],
                 }),
@@ -3887,6 +3914,11 @@ fn menus_in_english(
                             state.song_overview,
                         ),
                         check(
+                            "Split Arrangement",
+                            AppCommand::ToggleSplitArrangement,
+                            state.split_arrangement,
+                        ),
+                        check(
                             "Marker List",
                             AppCommand::ToggleMarkerList,
                             state.marker_list,
@@ -4476,6 +4508,12 @@ fn menus_in_english(
                             "Bounce Channels to Tracks (Dry)",
                             AppCommand::BounceChannelsDry,
                             state.freeze.can_bounce_channels,
+                        ),
+                        MenuEntry::Separator,
+                        check(
+                            "Mute Originals",
+                            AppCommand::BounceChannelsMute,
+                            state.freeze.mute_channels,
                         ),
                     ],
                 }),
@@ -5392,6 +5430,7 @@ mod tests {
             video_row: false,
             marker_strip: false,
             song_overview: false,
+            split_arrangement: false,
             inspector: false,
             marker_list: false,
             rack_navigator: true,
@@ -5572,6 +5611,7 @@ mod tests {
             AppCommand::ToggleVideoRow,
             AppCommand::ToggleMarkerStrip,
             AppCommand::ToggleSongOverview,
+            AppCommand::ToggleSplitArrangement,
             AppCommand::ToggleInspector,
             AppCommand::ToggleLauncher,
             AppCommand::LauncherBack,
@@ -5703,6 +5743,7 @@ mod tests {
             AppCommand::BounceChannels,
             AppCommand::BounceChannelsPreFader,
             AppCommand::BounceChannelsDry,
+            AppCommand::BounceChannelsMute,
             AppCommand::AddPatternLane,
             AppCommand::PatternLaneToNotes,
             AppCommand::EditTrackControllers,
@@ -5778,7 +5819,7 @@ mod tests {
         for p in crate::keymap_store::ZOOM_STEPS {
             v.push(AppCommand::AppZoom(ZoomChange::To(p)));
         }
-        for rate in [44_100, 48_000, 96_000] {
+        for rate in [44_100, 48_000, 88_200, 96_000, 192_000] {
             v.push(AppCommand::NewAtRate(rate));
             v.push(AppCommand::ConvertRate(rate));
         }
@@ -6675,6 +6716,7 @@ mod tests {
                 video_row: false,
                 marker_strip: false,
                 song_overview: false,
+                split_arrangement: false,
                 inspector: false,
                 marker_list: false,
                 rack_navigator: true,
@@ -6722,6 +6764,7 @@ mod tests {
                 midi: MidiMenu::default(),
                 freeze: FreezeMenu {
                     tail: true,
+                    mute_channels: true,
                     ..FreezeMenu::default()
                 },
                 follow_selection: false,

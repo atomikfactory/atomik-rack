@@ -176,6 +176,12 @@ pub(crate) fn check_zones(
 /// With no note name, a **MIDI number** counts instead: a run of one to three digits, 0..=127,
 /// delimited the same way (`kick_060_x`). The last one wins. Otherwise `None`.
 pub fn parse_note_name(file_stem: &str) -> Option<u8> {
+    parse_note_name_as(file_stem, atomik_core::MiddleC::C4)
+}
+
+/// [`parse_note_name`] with the octave numbering of `middle_c`: with `C3` as middle C, `C3` is
+/// key 60 and `C-2` is key 0. The editors read typed note names with the naming option in force.
+pub fn parse_note_name_as(file_stem: &str, middle_c: atomik_core::MiddleC) -> Option<u8> {
     let c: Vec<char> = file_stem.chars().collect();
     let boundary_before = |i: usize| i == 0 || !c[i - 1].is_alphanumeric();
     let boundary_after = |i: usize| i >= c.len() || !c[i].is_alphanumeric();
@@ -214,7 +220,7 @@ pub fn parse_note_name(file_stem: &str) -> Option<u8> {
             return None;
         }
         let octave = if negative { -digit } else { digit };
-        Some((octave + 1) * 12 + semitone)
+        Some(middle_c.key_of(octave, semitone))
     };
     let by_name = (0..c.len())
         .rev()

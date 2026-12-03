@@ -1,7 +1,21 @@
 //! `atomik.note-split`: routes the notes of one input to up to eight outputs by key and velocity
 //! range. Internal: the model's expansion creates one per container.
+//!
+//! The split is also the container's **bypass mix**. The expansion cables what feeds the
+//! container's `in_l`/`in_r` to `dry_l`/`dry_r` and what its inside sends to its output to
+//! `wet_l`/`wet_r`; `out_l`/`out_r` feed whatever the container's outputs feed. The `bypass` param
+//! (a 0/1 toggle) crossfades between the two over the same 5 ms per-sample ramp and the same
+//! `wet * (1 - m) + dry * m` as an effect's bypass: at rest the output is the wet input
+//! bit-for-bit (bypass off) or the dry input bit-for-bit (bypass on). The inside keeps running
+//! under the fade and for ten seconds of full bypass, so a toggle in that time is seamless; then the
+//! split answers [`Device::parked`] and the engine stops running the inside (see the engine's park
+//! groups), resets it, and runs it again, cold, when the bypass goes off. The count is in batches, so
+//! live and offline agree. With Align Returns on the engine's delay compensation lines the dry signal
+//! up with the inside's latency. The first batch after `prepare` or `reset` snaps to the current
+//! target instead of fading.
 
-use atomik_core::{NoteEvent, NoteKind, ParamDescriptor, ParamId, Taper, Unit};
+use crate::bypass::{fade_step_for, mix};
+use atomik_core::{BATCH, NoteEvent, NoteKind, ParamDescriptor, ParamId, Taper, Unit};
 use atomik_device_sdk::{
     Device, DeviceDescriptor, DeviceFactory, DeviceKind, Direction, PrepareInfo, ProcessContext,
     SocketDescriptor, SocketId, SocketKind,
@@ -34,7 +48,7 @@ const fn sock(
     }
 }
 
-static SOCKETS: [SocketDescriptor; 9] = [
+static SOCKETS: [SocketDescriptor; 15] = [
     sock(
         0,
         "notes_in",
@@ -50,6 +64,12 @@ static SOCKETS: [SocketDescriptor; 9] = [
     sock(6, "out_6", "Out 6", SocketKind::Notes, Direction::Output),
     sock(7, "out_7", "Out 7", SocketKind::Notes, Direction::Output),
     sock(8, "out_8", "Out 8", SocketKind::Notes, Direction::Output),
+    sock(9, "dry_l", "Dry L", SocketKind::Audio, Direction::Input),
+    sock(10, "dry_r", "Dry R", SocketKind::Audio, Direction::Input),
+    sock(11, "wet_l", "Wet L", SocketKind::Audio, Direction::Input),
+    sock(12, "wet_r", "Wet R", SocketKind::Audio, Direction::Input),
+    sock(13, "out_l", "Out L", SocketKind::Audio, Direction::Output),
+    sock(14, "out_r", "Out R", SocketKind::Audio, Direction::Output),
 ];
 
 const fn param(
@@ -117,8 +137,13 @@ const PASS_PARAMS: [ParamDescriptor; SLOTS * PASS_PER_SLOT] = pass_params!(
     (8, 69),
 );
 
-static PARAMS: [ParamDescriptor; SLOTS * (PARAMS_PER_SLOT + PASS_PER_SLOT)] = {
-    let mut all = [SLOT_PARAMS[0]; SLOTS * (PARAMS_PER_SLOT + PASS_PER_SLOT)];
+/// Id of the `bypass` param: after the slot params and the pass flags.
+pub const BYPASS_ID: u32 = (SLOTS * (PARAMS_PER_SLOT + PASS_PER_SLOT)) as u32;
+
+static PARAMS: [ParamDescriptor; SLOTS * (PARAMS_PER_SLOT + PASS_PER_SLOT) + 1] = {
+    let mut all = [SLOT_PARAMS[0]; SLOTS * (PARAMS_PER_SLOT + PASS_PER_SLOT) + 1];
+    all[SLOTS * (PARAMS_PER_SLOT + PASS_PER_SLOT)] =
+        param(BYPASS_ID, "bypass", "Bypass", (0.0, 1.0, 0.0), Unit::Toggle);
     let mut i = 0;
     while i < SLOT_PARAMS.len() {
         all[i] = SLOT_PARAMS[i];
@@ -134,7 +159,9 @@ static PARAMS: [ParamDescriptor; SLOTS * (PARAMS_PER_SLOT + PASS_PER_SLOT)] = {
 
 /// Static description of the split device.
 pub static DESCRIPTOR: DeviceDescriptor = DeviceDescriptor {
-    stages: &[],
+    // The notes run first (stage 0: they feed the inside), then the bypass mix (stage 1: it reads
+    // what the inside made), so the loop split -> inside -> split is no cycle.
+    stages: &[0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1],
     type_id: TYPE_ID,
     name: "Note split",
     kind: DeviceKind::Utility,
@@ -156,6 +183,9 @@ const NO_ROUTE: u8 = 0xFF;
 /// Keys per slot table.
 const KEYS: usize = 128;
 const NOTES_IN: SocketId = SocketId(0);
+const DRY: [SocketId; 2] = [SocketId(9), SocketId(10)];
+const WET: [SocketId; 2] = [SocketId(11), SocketId(12)];
+const OUT: [SocketId; 2] = [SocketId(13), SocketId(14)];
 
 /// One output slot: its zone and the per-key route table (output key sent with the On, or
 /// [`NO_ROUTE`]). The zone only affects new Ons; an Off always uses the stored route.
@@ -248,7 +278,24 @@ pub struct NoteSplit {
     /// Send an `AllOff` on every output at the start of the next batch (after a `reset` that left
     /// notes open).
     flush_all_off: bool,
+    /// The bypass param.
+    bypassed: bool,
+    /// 0 = wet (the inside), 1 = dry (what feeds the container).
+    mix: f32,
+    fade_step: f32,
+    /// First batch after `prepare` or `reset`: snap to the target instead of fading.
+    snap: bool,
+    /// Batches the bypass has been fully engaged for (after its fade).
+    settled: u32,
+    /// Batches of full bypass after which the inside is parked (`0` until `prepare`).
+    park_after: u32,
+    /// The bypass has been fully on for the park time (see [`Device::parked`]).
+    parked: bool,
 }
+
+/// How long the bypass is fully engaged before the inside is parked, in seconds (the time a
+/// bypassed plugin effect parks after). Counted in batches, so live and offline agree.
+const PARK_AFTER_SECONDS: f64 = 10.0;
 
 impl NoteSplit {
     /// A split with every slot off.
@@ -256,6 +303,52 @@ impl NoteSplit {
         Self {
             slots: [const { Slot::new() }; SLOTS],
             flush_all_off: false,
+            bypassed: false,
+            mix: 0.0,
+            fade_step: fade_step_for(48_000.0),
+            snap: true,
+            settled: 0,
+            park_after: 0,
+            parked: false,
+        }
+    }
+
+    fn target(&self) -> f32 {
+        if self.bypassed { 1.0 } else { 0.0 }
+    }
+
+    /// The bypass mix of one batch (see the module docs).
+    fn blend(&mut self, ctx: &mut ProcessContext<'_>) {
+        let target = self.target();
+        if self.snap {
+            self.mix = target;
+            self.snap = false;
+        }
+        let start = self.mix;
+        let mut end = start;
+        for ch in 0..2 {
+            let (wet, dry) = (*ctx.input(WET[ch]), *ctx.input(DRY[ch]));
+            let mut m = start;
+            let out = ctx.output(OUT[ch]);
+            for i in 0..BATCH {
+                if m < target {
+                    m = (m + self.fade_step).min(target);
+                } else if m > target {
+                    m = (m - self.fade_step).max(target);
+                }
+                out[i] = mix(wet[i], dry[i], m);
+            }
+            end = m;
+        }
+        self.mix = end;
+        if self.bypassed && self.mix >= 1.0 {
+            self.settled = self.settled.saturating_add(1);
+            if self.settled >= self.park_after {
+                self.parked = true;
+            }
+        } else {
+            self.settled = 0;
+            self.parked = false;
         }
     }
 }
@@ -271,12 +364,35 @@ impl Device for NoteSplit {
         &DESCRIPTOR
     }
 
-    fn prepare(&mut self, _info: &PrepareInfo) {
+    fn prepare(&mut self, info: &PrepareInfo) {
         self.reset();
         self.flush_all_off = false;
+        self.fade_step = fade_step_for(info.sample_rate.hz());
+        let frames = (info.sample_rate.hz() * PARK_AFTER_SECONDS).ceil() as u64;
+        self.park_after = (frames / BATCH as u64).clamp(1, u64::from(u32::MAX)) as u32;
+    }
+
+    /// The inside is parked once the bypass has been on, after its fade, for the park time; a
+    /// switch off lets it go at once (the batch after the param arrives).
+    fn parked(&self) -> bool {
+        self.parked && self.bypassed
+    }
+
+    /// Silent inputs give silent outputs once the crossfade has settled and no `AllOff` waits.
+    fn quiescent(&self) -> bool {
+        // Counting down to the park is not quiescent: each batch moves the counter.
+        let settled = if self.bypassed {
+            self.mix >= 1.0 && self.parked
+        } else {
+            self.mix <= 0.0
+        };
+        !self.snap && !self.flush_all_off && settled
     }
 
     fn reset(&mut self) {
+        self.snap = true;
+        self.settled = 0;
+        self.parked = false;
         if self.slots.iter().any(Slot::holds) {
             self.flush_all_off = true;
         }
@@ -286,6 +402,12 @@ impl Device for NoteSplit {
     }
 
     fn set_param(&mut self, id: ParamId, plain: f32) {
+        if id.0 == BYPASS_ID {
+            if plain.is_finite() {
+                self.bypassed = plain >= 0.5;
+            }
+            return;
+        }
         let id = id.0 as usize;
         let pass_base = SLOTS * PARAMS_PER_SLOT;
         if id >= pass_base {
@@ -314,7 +436,24 @@ impl Device for NoteSplit {
         }
     }
 
+    /// Both halves (what a harness without stages runs); the engine runs the stages.
     fn process(&mut self, ctx: &mut ProcessContext<'_>) {
+        self.blend(ctx);
+        self.route_notes(ctx);
+    }
+
+    fn process_stage(&mut self, stage: u8, ctx: &mut ProcessContext<'_>) {
+        if stage == 0 {
+            self.route_notes(ctx);
+        } else {
+            self.blend(ctx);
+        }
+    }
+}
+
+impl NoteSplit {
+    /// Stage 0: the notes of every slot.
+    fn route_notes(&mut self, ctx: &mut ProcessContext<'_>) {
         for s in &mut self.slots {
             s.last_offset = 0;
         }

@@ -64,6 +64,7 @@ mod history_size;
 pub mod key_detect;
 mod labels;
 mod lane_cmd;
+pub mod lane_split;
 pub mod launcher;
 mod library_io;
 mod loop_convert;
@@ -184,6 +185,7 @@ pub use freeze::{
     frozen_tap, strip_blocker, ticks_for_frames, track_chain, within,
 };
 pub use lane_cmd::ExtractMode;
+pub use lane_split::{LaneSplit, SplitBy, split_clip};
 pub use loop_convert::LoopConvert;
 pub use macro_lane::{BEND_PARTS, compose as compose_driven_lane, lane_value};
 pub use macros::{
@@ -277,7 +279,7 @@ pub use workflow_create::{
 };
 pub use zones::{
     PAD_COUNT, PAD_KEY_BASE, ZoneDoc, auto_map, fill_empty_pads, pad_key, pad_of_key, pad_zones,
-    parse_note_name, with_pad_files, zones_for,
+    parse_note_name, parse_note_name_as, with_pad_files, zones_for,
 };
 
 pub use asset_usage::{AssetRemoval, AssetUse};
@@ -494,6 +496,10 @@ pub struct RackDoc {
     /// Audio interface input channels: the host inputs `interface:in_1..in_N`. 2
     /// for new documents, 0 for files that predate inputs.
     pub input_channels: u16,
+    /// The audio interface channels that are switched off (see [`atomik_core::ChannelsOff`]): they
+    /// read or send silence and a stream is not opened for the ones after the last that is on.
+    /// Nothing is off for new documents and files that predate the setting.
+    pub channels_off: atomik_core::ChannelsOff,
     /// The sample pool: audio assets by id. Holds the assets the song
     /// references and those kept for undo; see [`RackDoc::prune_unreferenced_assets`].
     pub assets: BTreeMap<String, AssetMeta>,
@@ -709,6 +715,19 @@ pub enum Command {
     /// outputs above the new count are removed in the same step. Reports
     /// [`SyncOp::RoutingChanged`] (the app rebuilds the interface).
     SetOutputChannels(u16),
+    /// Switches one channel of the audio interface off or on again, one undo step: `channel` (from
+    /// 1, up to the most the interface has, whether or not the document has that many channels
+    /// now) of the host inputs or outputs. A switched-off input reads silence and a switched-off
+    /// output sends silence; a command that changes nothing is rejected. Reports
+    /// [`SyncOp::RoutingChanged`] (the app rebuilds the interface).
+    SetChannelOff {
+        /// The channel is a host input (otherwise a host output).
+        input: bool,
+        /// The channel, counted from 1.
+        channel: u16,
+        /// Switch it off (otherwise on).
+        off: bool,
+    },
     /// Sets the song information (title, author, notes, address, e-mail), one undo step. Every
     /// text must be within its limit and hold no control character (see [`SongInfo::check`]); an
     /// info equal to the current one is rejected. Reports [`SyncOp::ViewChanged`]. Not accepted
@@ -986,7 +1005,7 @@ pub enum Command {
 /// | tempo (`SetTempo`; also sets `song.tempo[0].bpm`) | `TempoChanged` |
 /// | move, fold, rename, colour | `ViewChanged` |
 /// | song edit (`Command::Song`, including `SetClipGrid`) | `SongChanged` |
-/// | `SetInputChannels`, `SetOutputChannels` | `RoutingChanged` |
+/// | `SetInputChannels`, `SetOutputChannels`, `SetChannelOff` | `RoutingChanged` |
 /// | `SetSongInfo` (also undo/redo) | `ViewChanged` |
 /// | `SetReferences` (also undo/redo) | `ViewChanged` |
 /// | `SetDelivery` (also undo/redo, also in a `Batch`) | `ViewChanged` |
@@ -1262,6 +1281,9 @@ pub struct Document {
     /// The most undo steps and the most estimated bytes the history keeps; see
     /// [`Document::set_undo_limits`].
     undo_limits: (usize, usize),
+    /// An old undo step was forgotten (for the limits) since [`Document::take_undo_trimmed`]
+    /// last asked.
+    undo_trimmed: bool,
     /// Set while a trial step is applied: it is not kept yet, so it must not push an older
     /// step out of the history.
     hold_trim: bool,
@@ -1432,6 +1454,7 @@ impl Document {
             undo: VecDeque::new(),
             undo_bytes: 0,
             undo_limits: (MAX_UNDO_STEPS, MAX_UNDO_BYTES),
+            undo_trimmed: false,
             hold_trim: false,
             redo: Vec::new(),
             merge: None,
@@ -1458,6 +1481,12 @@ impl Document {
     pub fn set_undo_limits(&mut self, steps: usize, bytes: usize) {
         self.undo_limits = (steps.max(1), bytes);
         self.trim_undo();
+    }
+
+    /// Whether an old undo step was forgotten to keep within the limits since this was last
+    /// asked; asking clears it. The app tells the user once.
+    pub fn take_undo_trimmed(&mut self) -> bool {
+        std::mem::take(&mut self.undo_trimmed)
     }
 
     /// Forgets the redo steps (a new edit replaces them), noting the assets they referenced.
@@ -1517,6 +1546,7 @@ impl Document {
             if let Some(old) = self.undo.pop_front() {
                 old.collect_assets(&mut self.dropped_assets);
                 self.labels.undo.pop_front();
+                self.undo_trimmed = true;
                 self.undo_bytes = self.undo_bytes.saturating_sub(old.approx_bytes());
             }
         }
@@ -2602,20 +2632,6 @@ impl Document {
                     )));
                 }
                 let value = p.clamp(value);
-                if device.inner.is_some() && param == expand::BYPASS_PARAM && value >= 0.5 {
-                    // A bypassed container passes its signal straight through: a cable that
-                    // fed it back to itself is a loop of pure pass-throughs only now.
-                    let mut devices = doc.devices.clone();
-                    if let Some(d) = container::find_relative_mut(&mut devices, &key.0) {
-                        d.params.insert(param.clone(), value);
-                    }
-                    if let Some(problem) = rules::expanded_problem(&devices, &doc.cables, registry)
-                    {
-                        return Err(ModelError::BadCable(format!(
-                            "{key} cannot be bypassed: {problem}"
-                        )));
-                    }
-                }
                 Edit::Param {
                     old: device.params.get(&param).copied(),
                     new: Some(value),
@@ -2659,6 +2675,11 @@ impl Document {
             Command::RenameAsset { asset, name } => rules::plan_rename_asset(doc, &asset, &name)?,
             Command::SetInputChannels(n) => rules::plan_input_channels(doc, n)?,
             Command::SetOutputChannels(n) => rules::plan_output_channels(doc, n)?,
+            Command::SetChannelOff {
+                input,
+                channel,
+                off,
+            } => rules::plan_channel_off(doc, input, channel, off)?,
             Command::SetSongInfo(info) => song_info::plan_set(doc, &info)?,
             Command::SetMasterTune(cents) => master_tune::plan_set(doc, cents)?,
             Command::SetRackSort(mode) => rack_groups::plan_set(doc, registry, mode)?,
@@ -2861,6 +2882,7 @@ pub fn empty_doc() -> RackDoc {
         seed: 0,
         output_channels: 2,
         input_channels: 2,
+        channels_off: atomik_core::ChannelsOff::NONE,
         assets: BTreeMap::new(),
         devices: Vec::new(),
         columns: 1,

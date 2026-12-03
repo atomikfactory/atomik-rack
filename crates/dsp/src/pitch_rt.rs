@@ -393,7 +393,7 @@ mod tests {
 
     #[test]
     fn finds_the_pitch_of_a_voiced_signal_to_a_few_cents() {
-        for sr in [44_100.0f32, 48_000.0, 96_000.0] {
+        for sr in [44_100.0f32, 48_000.0, 88_200.0, 96_000.0, 192_000.0] {
             for hz in [82.0, 110.0, 196.0, 330.0, 523.25, 880.0] {
                 let x = voice(hz, f64::from(sr), sr as usize);
                 let e = track(&x, sr, 70.0, 1_600.0);

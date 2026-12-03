@@ -739,17 +739,41 @@ impl HostInstance for Vst3Instance {
 
     fn list_presets(&mut self) -> Vec<PresetInfo> {
         assert_main_thread("listing the presets of a VST3 plugin");
-        presets::list(&self.preset_roots())
+        let mut all = presets::program_presets(&layout::read_programs(self.controller.as_ref()));
+        all.extend(presets::list(&self.preset_roots()));
+        all
     }
 
     fn preset_lister(&mut self) -> Option<PresetLister> {
-        // The folders are known from the class: the walk needs no plugin call.
+        // The folders are known from the class: the walk needs no plugin call. The programs of
+        // the units are asked here, on the main thread, and carried along.
         let roots = self.preset_roots();
-        Some(Box::new(move || presets::list(&roots)))
+        let mut all = presets::program_presets(&layout::read_programs(self.controller.as_ref()));
+        Some(Box::new(move || {
+            all.extend(presets::list(&roots));
+            all
+        }))
     }
 
     fn load_preset(&mut self, id: &str) -> Result<(), BackendError> {
         assert_main_thread("loading a VST3 preset");
+        // A program of a unit's list: the unit's program-change parameter takes the step, in the
+        // controller and, like an edit in the plugin's own editor, in the processor.
+        if let Some((param, index)) = presets::parse_program_id(id) {
+            let list = layout::read_programs(self.controller.as_ref())
+                .into_iter()
+                .find(|l| l.param == param && index < l.programs.len())
+                .ok_or_else(|| BackendError::Failed(format!("no preset `{id}`")))?;
+            let value = presets::program_value(index, list.steps);
+            let c = self
+                .controller
+                .as_ref()
+                .ok_or_else(|| BackendError::Unsupported("the plugin has no controller".into()))?;
+            // SAFETY: a live controller, on the main thread.
+            unsafe { c.setParamNormalized(param, value) };
+            self.hub.edit(param, value);
+            return Ok(());
+        }
         let roots = self.preset_roots();
         let path = presets::resolve(&roots, id)
             .ok_or_else(|| BackendError::Failed(format!("no preset `{id}`")))?;

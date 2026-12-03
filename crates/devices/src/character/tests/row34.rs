@@ -139,7 +139,7 @@ fn all_sixteen_presets_are_voiced_and_use_only_declared_stages() {
 
 #[test]
 fn only_lossy_is_in_the_long_latency_class() {
-    for sr in [44_100.0f32, 48_000.0, 96_000.0] {
+    for sr in [44_100.0f32, 48_000.0, 88_200.0, 96_000.0, 192_000.0] {
         for i in 0..16 {
             let mut c = build_chain(i);
             let chains: Vec<Box<dyn PresetChain>> = (0..16).map(build_chain).collect();
@@ -178,7 +178,7 @@ fn lossy_alone() -> Voicing {
 
 #[test]
 fn lossy_wet_impulse_arrives_exactly_at_the_long_class_latency_at_every_rate() {
-    for sr in [44_100.0f64, 48_000.0, 96_000.0] {
+    for sr in [44_100.0f64, 48_000.0, 88_200.0, 96_000.0, 192_000.0] {
         // With the transparent setting of the table at Transform 0 and the filters neutral, the
         // spectral stage is a near identity: the peak is exactly `short + frame` frames late.
         let mut h = dev_with(lossy_alone(), sr);
@@ -392,7 +392,7 @@ fn the_dry_path_is_aligned_for_the_long_class_with_a_real_chain() {
 
 #[test]
 fn lossy_stays_finite_and_bounded_at_every_rate_for_hostile_input() {
-    for sr in [44_100.0f64, 48_000.0, 96_000.0] {
+    for sr in [44_100.0f64, 48_000.0, 88_200.0, 96_000.0, 192_000.0] {
         for t in [0.0f32, 0.5, 1.0] {
             let mut h = dev_at(sr);
             set_preset(&mut h, 8);

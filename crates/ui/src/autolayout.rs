@@ -169,6 +169,8 @@ pub struct PanelSpec {
     pub wavetable: Option<crate::wavetable_panel::WavetablePanel>,
     /// The FM synth panel of an `atomik.fm-synth` (see [`crate::fm_panel`]).
     pub fm: Option<crate::fm_panel::FmPanel>,
+    /// The Six-Op FM synth panel of an `atomik.fm6-synth` (see [`crate::fm6_panel`]).
+    pub fm6: Option<crate::fm6_panel::Fm6Panel>,
     /// The granular sampler panel of an `atomik.granular` (see [`crate::granular_panel`]).
     pub granular: Option<crate::granular_panel::GranularPanel>,
     /// The container panel of an `atomik.container` (see
@@ -211,6 +213,7 @@ impl PanelSpec {
                 .and_then(|f| f.saturation)
                 .is_some_and(|g| g.back_params.contains(&pc.param))
             || self.drum.is_some_and(|d| d.back_params.contains(&pc.param))
+            || self.fm6.is_some_and(|f| f.on_back(pc.param))
     }
 
     /// Height in logical units.
@@ -466,6 +469,7 @@ fn layout_with(
         modsrc: None,
         wavetable: None,
         fm: None,
+        fm6: None,
         granular: None,
         container: None,
         plugin: None,
@@ -988,6 +992,7 @@ pub fn drum_layout(desc: &DeviceDescriptor) -> PanelSpec {
         modsrc: None,
         wavetable: None,
         fm: None,
+        fm6: None,
         granular: None,
         container: None,
         plugin: None,
@@ -1129,6 +1134,7 @@ pub fn slicer_layout(desc: &DeviceDescriptor) -> PanelSpec {
         modsrc: None,
         wavetable: None,
         fm: None,
+        fm6: None,
         granular: None,
         container: None,
         plugin: None,
@@ -1189,6 +1195,7 @@ pub fn from_panel_layout(layout: &PanelLayout, desc: &DeviceDescriptor) -> Panel
         modsrc: None,
         wavetable: None,
         fm: None,
+        fm6: None,
         granular: None,
         container: None,
         plugin: None,

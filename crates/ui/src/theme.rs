@@ -439,6 +439,7 @@ impl Theme {
             IoSocketState::Connected => self.io_connected,
             IoSocketState::Free => self.io_free,
             IoSocketState::Unavailable => self.io_unavailable,
+            IoSocketState::Disabled => self.led_off,
         }
     }
 

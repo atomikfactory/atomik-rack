@@ -169,6 +169,7 @@ pub fn container_layout(desc: &DeviceDescriptor) -> PanelSpec {
         modsrc: None,
         wavetable: None,
         fm: None,
+        fm6: None,
         granular: None,
         container: Some(panel),
         plugin: None,

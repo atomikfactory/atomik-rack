@@ -1,25 +1,30 @@
 //! The start of the app (the app state and the shell, built the way `platform::run` builds them)
-//! fits in half of the main thread's stack. The Windows build gives the main thread 8 MiB (see
-//! `build.rs`); a start that needed more than its old 1 MiB overflowed it there and nowhere else,
-//! because test threads and the other systems have more. This keeps the start well inside the
-//! budget on every system, so growth shows up here and not as a crash at launch.
+//! fits in 1 MiB of stack. The Windows build gives the main thread 8 MiB (see `build.rs`); a
+//! start that needed more than its old 1 MiB overflowed it there and nowhere else, because test
+//! threads and the other systems have more. 1 MiB is the budget, not the stack of the program:
+//! growth shows up here and not as a crash at launch. Big values (arrays of patterns, whole
+//! views) are built on the heap, not by value on the start path.
 
 use atomik_app::AppCore;
 use atomik_app::session::{LiveSession, NullBackend};
 use atomik_app::settings::AudioSettings;
 use atomik_app::shell::{Shell, ShellOptions};
 
-/// Half of the 8 MiB the Windows build gives the main thread.
-const BUDGET: usize = 4 << 20;
+/// The stack the Windows main thread had before the build raised it to 8 MiB.
+const BUDGET: usize = 1 << 20;
 
-#[test]
-fn the_start_fits_in_half_of_the_main_thread_stack() {
+/// Builds the core (with `players` stress player chains when set) and the shell on a thread
+/// with exactly [`BUDGET`] bytes of stack.
+fn start_on_a_small_stack(players: bool) {
     let started = std::thread::Builder::new()
         .name("startup-stack".into())
         .stack_size(BUDGET)
-        .spawn(|| {
+        .spawn(move || {
             let session = LiveSession::new(NullBackend, AudioSettings::default(), false);
-            let core = AppCore::with_doc(session, atomik_model::new_project_doc(), None);
+            let mut core = AppCore::with_doc(session, atomik_model::new_project_doc(), None);
+            if players {
+                atomik_app::stress::add_stress_players(&mut core).expect("the player chains");
+            }
             let shell = Shell::new(
                 core,
                 ShellOptions {
@@ -36,4 +41,14 @@ fn the_start_fits_in_half_of_the_main_thread_stack() {
         })
         .expect("spawn the start thread");
     started.join().expect("the start fits in the stack budget");
+}
+
+#[test]
+fn the_start_fits_in_one_mebibyte_of_stack() {
+    start_on_a_small_stack(false);
+}
+
+#[test]
+fn a_start_with_players_fits_in_one_mebibyte_of_stack() {
+    start_on_a_small_stack(true);
 }

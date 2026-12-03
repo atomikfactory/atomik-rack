@@ -58,7 +58,7 @@ pub struct Args {
     /// Output device (exact name or unique case-insensitive substring); default: the host's.
     #[arg(long, value_name = "NAME")]
     pub device: Option<String>,
-    /// Sample rate in Hz (44100, 48000 or 96000); default: the patch's.
+    /// Sample rate in Hz (44100, 48000, 88200, 96000 or 192000); default: the patch's.
     #[arg(long, value_name = "HZ")]
     pub rate: Option<u32>,
     /// Requested buffer size in frames (best effort; the host may use its default period).
@@ -238,7 +238,7 @@ mod tests {
     fn unsupported_rate_is_rejected() {
         let e = validate(&parse(&["p", "--rate", "22050"]).unwrap(), false).unwrap_err();
         assert!(e.contains("22050") && e.contains("48000"), "{e}");
-        for ok in ["44100", "48000", "96000"] {
+        for ok in ["44100", "48000", "88200", "96000", "192000"] {
             assert_eq!(
                 validate(&parse(&["p", "--rate", ok]).unwrap(), false),
                 Ok(())

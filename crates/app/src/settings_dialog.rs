@@ -146,6 +146,8 @@ pub enum Choice {
     MidiMappingOnly(String),
     /// The MPE mode of an enabled keyboard input: a click steps through off and the zones.
     MidiMpe(String),
+    /// The timing offset of an enabled keyboard input: a click steps through the offsets.
+    MidiOffset(String),
     /// Makes the surface at this index the one the Surfaces tab edits.
     SurfaceSelect(usize),
     /// Adds a surface (an empty one, edited next).
@@ -207,6 +209,15 @@ pub enum Choice {
     ProfilePickup(bool),
     /// The "keep the knob page per device" switch of the controller profile being edited.
     ProfileKeepPage(bool),
+}
+
+/// The text of an input's timing offset: `0 ms`, `+5 ms`, `-12 ms`.
+fn offset_label(ms: i32) -> String {
+    if ms == 0 {
+        "0 ms".to_string()
+    } else {
+        format!("{ms:+} ms")
+    }
 }
 
 /// The text of a master tune chip: `0`, `+5`, `-12.5`.
@@ -1078,6 +1089,16 @@ impl SettingsDialog {
                 )
             })
             .collect();
+        let offset_inputs: Vec<(String, Choice)> = d
+            .enabled_midi_inputs()
+            .filter(|i| i.role == MidiInputRole::Keyboard)
+            .map(|i| {
+                (
+                    format!("{}: {}", i.name, offset_label(i.offset_ms)),
+                    Choice::MidiOffset(i.name.clone()),
+                )
+            })
+            .collect();
         let with_current = |values: &[u64], current: u64| {
             let mut v = values.to_vec();
             if !v.contains(&current) {
@@ -1231,6 +1252,30 @@ impl SettingsDialog {
                 Section {
                     title: "MIDI inputs with MPE (click to change the zone)",
                     options: mpe_inputs,
+                    chips: false,
+                },
+            );
+        }
+        if !offset_inputs.is_empty() {
+            // Right after the MPE list when it is there, else after the lists of inputs.
+            let at = sections
+                .iter()
+                .position(|s| s.title == "MIDI inputs with MPE (click to change the zone)")
+                .map_or_else(
+                    || {
+                        if sections[5].title == "MIDI inputs for mappings only" {
+                            6
+                        } else {
+                            5
+                        }
+                    },
+                    |i| i + 1,
+                );
+            sections.insert(
+                at,
+                Section {
+                    title: "MIDI input timing offsets (click to change)",
+                    options: offset_inputs,
                     chips: false,
                 },
             );
@@ -1621,6 +1666,10 @@ impl SettingsDialog {
                 .iter()
                 .any(|i| i.name == *p && i.role == MidiInputRole::Mapping),
             Choice::MidiMpe(p) => d.midi_inputs.iter().any(|i| i.name == *p && i.mpe.enabled),
+            Choice::MidiOffset(p) => d
+                .midi_inputs
+                .iter()
+                .any(|i| i.name == *p && i.offset_ms != 0),
             Choice::SurfaceSelect(i) => self.surface_sel == *i,
             Choice::SurfaceAdd
             | Choice::SurfaceRemove
@@ -1704,6 +1753,7 @@ impl SettingsDialog {
                 self.draft.set_midi_input_role(&p, role);
             }
             Choice::MidiMpe(p) => self.draft.cycle_midi_input_mpe(&p),
+            Choice::MidiOffset(p) => self.draft.cycle_midi_input_offset(&p),
             Choice::Rescan
             | Choice::SetUpController
             | Choice::ExportController
@@ -2251,7 +2301,10 @@ impl SettingsDialog {
                 let c = Point::new(r.x0 + 12.0, r.center().y);
                 if matches!(
                     choice,
-                    Choice::MidiInput(_) | Choice::MidiMappingOnly(_) | Choice::MidiMpe(_)
+                    Choice::MidiInput(_)
+                        | Choice::MidiMappingOnly(_)
+                        | Choice::MidiMpe(_)
+                        | Choice::MidiOffset(_)
                 ) {
                     // Several can be on at once: a square box, not a radio dot.
                     let b = Rect::new(c.x - 5.0, c.y - 5.0, c.x + 5.0, c.y + 5.0);

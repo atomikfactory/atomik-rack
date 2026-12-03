@@ -172,7 +172,7 @@ impl MidiSource {
         }
     }
 
-    /// The kind of message alone, without channel or port: `CC 7`, `NRPN 1234`, `Note C3`.
+    /// The kind of message alone, without channel or port: `CC 7`, `NRPN 1234`, `Note C4`.
     pub fn what(&self) -> String {
         match self.kind {
             SourceKind::Cc(n) => format!("CC {n}"),
@@ -184,7 +184,7 @@ impl MidiSource {
         }
     }
 
-    /// A short text for lists: `CC 7 ch 1`, `CC 1/33 (14 bit) any ch`, `Bend ch 3`, `Note C3 ch 10`.
+    /// A short text for lists: `CC 7 ch 1`, `CC 1/33 (14 bit) any ch`, `Bend ch 3`, `Note C4 ch 10`.
     pub fn describe(&self) -> String {
         let what = self.what();
         let channel = self
@@ -222,16 +222,9 @@ impl MidiSource {
     }
 }
 
-/// The name of a MIDI key (`C3` is 60).
+/// The name of a MIDI key, in the middle C convention in force (`C4` is 60 by default).
 pub fn note_name(key: u8) -> String {
-    const NAMES: [&str; 12] = [
-        "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B",
-    ];
-    format!(
-        "{}{}",
-        NAMES[usize::from(key % 12)],
-        i32::from(key / 12) - 2
-    )
+    atomik_core::key_name_now(i32::from(key))
 }
 
 /// A transport key a mapping can press.
@@ -2175,15 +2168,15 @@ mod tests {
                 surface: None,
             }
             .describe(),
-            "Note C3 ch 10 (Pad)"
+            "Note C4 ch 10 (Pad)"
         );
         assert_eq!(MidiTarget::Vca { id: 2 }.describe(), "VCA 2");
         assert_eq!(
             MidiTarget::Transport(TransportTarget::Loop).describe(),
             "Loop"
         );
-        assert_eq!(note_name(0), "C-2");
-        assert_eq!(note_name(127), "G8");
+        assert_eq!(note_name(0), "C-1");
+        assert_eq!(note_name(127), "G9");
     }
 
     #[test]

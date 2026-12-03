@@ -58,11 +58,17 @@ pub fn assert_invariants(doc: &RackDoc, r: &Registry) {
         }
     }
     // Acyclic at device level (the delays and synths here have a single stage).
+    // The audio inputs of a split are its second stage (it routes notes first): those cables are
+    // left out here, the model's own cycle check is stage-aware.
+    let stage_one = |c: &atomik_model::Cable| {
+        c.to.device.0.ends_with("~split")
+            && (c.to.socket.starts_with("dry_") || c.to.socket.starts_with("wet_"))
+    };
     let mut order: Vec<&DeviceKey> = Vec::new();
     let mut indeg: std::collections::BTreeMap<&DeviceKey, usize> =
         flat.devices.iter().map(|d| (&d.key, 0)).collect();
     for c in &flat.cables {
-        if c.from.device.0 != "interface" && c.to.device.0 != "interface" {
+        if c.from.device.0 != "interface" && c.to.device.0 != "interface" && !stage_one(c) {
             *indeg.get_mut(&c.to.device).unwrap() += 1;
         }
     }
@@ -74,7 +80,7 @@ pub fn assert_invariants(doc: &RackDoc, r: &Registry) {
     while let Some(k) = ready.pop() {
         order.push(k);
         for c in flat.cables.iter().filter(|c| &c.from.device == k) {
-            if c.to.device.0 == "interface" {
+            if c.to.device.0 == "interface" || stage_one(c) {
                 continue;
             }
             let n = indeg.get_mut(&c.to.device).unwrap();
@@ -85,9 +91,7 @@ pub fn assert_invariants(doc: &RackDoc, r: &Registry) {
         }
     }
     assert_eq!(order.len(), flat.devices.len(), "the flat graph is acyclic");
-    // Every container has an alias; its split is in the list. A bypassed container (its own
-    // switch, or a macro of an outer container) has no inside: the containers in it are not
-    // expanded and nothing of it is in the flat list.
+    // Every container has an alias; its split is in the list (a bypassed container keeps its inside).
     fn containers(devs: &[atomik_model::RackDevice], prefix: &str, out: &mut Vec<String>) {
         for d in devs {
             if let Some(i) = &d.inner {
@@ -100,14 +104,10 @@ pub fn assert_invariants(doc: &RackDoc, r: &Registry) {
     let mut cs = Vec::new();
     containers(&doc.devices, "", &mut cs);
     for c in cs {
-        let Some(alias) = flat.alias.get(&key(&c)) else {
-            let inside = format!("{c}/");
-            assert!(
-                flat.devices.iter().all(|d| !d.key.0.starts_with(&inside)),
-                "no alias for {c}, which is not bypassed away"
-            );
-            continue;
-        };
+        let alias = flat
+            .alias
+            .get(&key(&c))
+            .unwrap_or_else(|| panic!("no alias for {c}"));
         assert_eq!(alias, &key(&format!("{c}/~split")));
         assert!(flat.devices.iter().any(|d| &d.key == alias));
     }

@@ -1423,7 +1423,7 @@ fn a_hit_waiting_for_a_steal_survives_a_swap_only_if_its_zone_still_matches() {
 
 #[test]
 fn process_swap_and_params_are_allocation_free_with_32_voices_and_outputs_connected() {
-    for sr in [44_100.0, 48_000.0, 96_000.0] {
+    for sr in [44_100.0, 48_000.0, 88_200.0, 96_000.0, 192_000.0] {
         let mut h = DeviceHarness::with_options(Box::new(DrumMachine::new()), sr, 133.0, 9);
         let first = thirty_two_voice_map();
         assert!(assert_no_alloc(|| h.device_mut().swap_samples(Some(first))).is_none());

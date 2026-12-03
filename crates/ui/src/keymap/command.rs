@@ -216,7 +216,7 @@ pub const EXPORT_FOR_ARGS: &[&str] = &[
     "17", "18", "19", "20",
 ];
 /// The values of `file.new_rate` and `file.convert_rate`: the project sample rate in Hz.
-pub const RATE_ARGS: &[&str] = &["44100", "48000", "96000"];
+pub const RATE_ARGS: &[&str] = &["44100", "48000", "88200", "96000", "192000"];
 /// The values of `file.midi_resolution`: the ticks per quarter note of an exported MIDI file
 /// (`native` is the model's own 15 360).
 pub const MIDI_RESOLUTION_ARGS: &[&str] = &["native", "960", "480"];
@@ -444,6 +444,9 @@ pub const TRACK_COLOR_ARGS: &[&str] = &[
 pub const CLIP_COLOR_ARGS: &[&str] = &[
     "track", "red", "orange", "yellow", "green", "blue", "purple",
 ];
+/// The values of `sequencer.lane_split`: the rule that splits a take between two armed lanes, and
+/// the two steps of its point.
+pub const LANE_SPLIT_ARGS: &[&str] = &["off", "by_key", "by_velocity", "lower", "raise"];
 /// The values of `sequencer.convert_loop`: one clip, or one clip per repetition.
 pub const CONVERT_LOOP_ARGS: &[&str] = &["single", "separate"];
 /// The values of `sequencer.track_height`: the height presets.
@@ -1741,6 +1744,14 @@ const COMMANDS: &[CommandDef] = &[
     )
     .menu(),
     cmd(
+        "mixer.bounce_channels_mute",
+        "Mute Originals",
+        G::Mixer,
+        C::Global,
+    )
+    .menu()
+    .decline(),
+    cmd(
         "mixer.bounce_channels_pre_fader",
         "Bounce Channels to Tracks (Before Fader)",
         G::Mixer,
@@ -2746,6 +2757,13 @@ const COMMANDS: &[CommandDef] = &[
     .menu()
     .decline(),
     cmd(
+        "sequencer.clear_lane_groove",
+        "Clear Lane Groove",
+        G::Sequencer,
+        C::Sequencer,
+    )
+    .decline(),
+    cmd(
         "sequencer.clear_lane_static",
         "Clear Static Value",
         G::Sequencer,
@@ -3006,6 +3024,21 @@ const COMMANDS: &[CommandDef] = &[
         C::Sequencer,
     )
     .arg(CLIP_COLOR_ARGS)
+    .decline(),
+    cmd(
+        "sequencer.lane_groove",
+        "Groove Lane",
+        G::Sequencer,
+        C::Sequencer,
+    )
+    .decline(),
+    cmd(
+        "sequencer.lane_split",
+        "Split Armed Lanes",
+        G::Sequencer,
+        C::Sequencer,
+    )
+    .arg(LANE_SPLIT_ARGS)
     .decline(),
     cmd(
         "sequencer.locator_left_here",
@@ -4060,6 +4093,13 @@ const COMMANDS: &[CommandDef] = &[
     )
     .menu(),
     cmd("view.toggle_spectrum_eq", "Spectrum EQ", G::View, C::Global).menu(),
+    cmd(
+        "view.toggle_split_arrangement",
+        "Split Arrangement",
+        G::View,
+        C::Global,
+    )
+    .menu(),
     cmd("view.toggle_step_editor", "Step Editor", G::View, C::Global).menu(),
     cmd("view.toggle_tab_editor", "Tab Editor", G::View, C::Global).menu(),
     cmd("view.toggle_tempo_lane", "Tempo Lane", G::View, C::Global).menu(),

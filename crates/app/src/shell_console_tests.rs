@@ -308,6 +308,7 @@ fn the_analyze_menu_gathers_the_analysis_tools_and_the_reference_panel_is_one_cl
             ("Bounce Channels to Tracks", None),
             ("Bounce Channels to Tracks (Before Fader)", None),
             ("Bounce Channels to Tracks (Dry)", None),
+            ("Mute Originals", None),
         ]
     );
     // The panel is a row of the menu itself, not buried in the Reference submenu.

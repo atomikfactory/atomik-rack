@@ -1254,7 +1254,7 @@ mod tests {
             "EXPORT",
             "CLOSE",
             "CC 7",
-            "Note C1",
+            "Note C2",
             "Any port",
             "1",
             "ch fader 1",

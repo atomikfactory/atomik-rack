@@ -42,7 +42,16 @@ controls in Help Mode, which links here.
   clip, to line a part up with what comes before and after: the NEIGHBOURS button in the scale bar (or Neighbouring
   Clips in the notes menu) turns them off. Next Clip (Page Down) and Previous Clip (Page Up) open the next or the
   previous note clip of the same lane in the piano roll. The overview is shown or hidden for all songs, like the
-  marker strip.
+  marker strip. The piano roll and the audio clip editor show the same strip under their toolbar, with the open clip
+  in miniature (the notes of the clip, or its waveform and warp markers): the frame marks what the editor shows, and
+  dragging it, dragging its edges or clicking outside it works as in the arrangement.
+- **Two views of the song.** View > Split Arrangement divides the arrangement into two views, one above the other,
+  with a divider between them that you drag to give one more room. Each view has its own horizontal scroll and zoom and
+  its own vertical scroll, so one can show the whole song while the other works close up on a bar. The two share the
+  song: a clip selected in one is selected in the other, the playhead is the same, and an edit made in either is one
+  step of the same undo history. The view under the pointer is the one that takes the keys and the tools; a drag or an
+  open menu keeps its view until it ends. The marker list and the inspector stay with the upper view. The split and
+  the divider are remembered between runs.
 - **Several lanes in one piano roll.** When a track has two or more note lanes that hold clips, a numbered, coloured
   chip for each lane appears after the NEIGHBOURS button. The open clip's notes are on top; the notes of the other
   lanes' clips are layered behind it in their lane's colour (the colour set on the lane, else one chosen from its
@@ -78,6 +87,29 @@ controls in Help Mode, which links here.
   automated on a lane of its own, which then wins over the clips. At 0 everywhere a song plays and bounces as it
   always did. A project that uses an offset is project format 49 and cannot be opened by an older version, which says
   which version it needs; every other project still opens in a version 48.
+- **Recording on several note lanes.** The header of a note lane after the first has a record dot: a ring when the lane
+  is not armed, filled when it is, and a click on it arms or disarms the lane (Record to Lane in the track header menu
+  does the same for the selected lane, and for lane 0). A take is written to every armed lane of the track. With
+  exactly two lanes armed, Lane Split in the track header menu sends each note to one of them instead: No Split, Split
+  by Key (the notes below the split point go to the lower lane, the others to the upper one) or Split by Velocity, with
+  Lower the Split Point and Raise the Split Point to move the point (a semitone, or 8 for a velocity); the two
+  headers show what each lane takes (`<60` and `>=60`). The rule is kept for the session and is not saved with the song.
+  Settings > Workflow > Recording over clips has a third choice, Alt lanes: a loop recording writes each pass to a new
+  note lane of its own, the lanes of the earlier passes muted and the last pass playing, in one undo step (a recording
+  of one pass is written as in Replace, and a track without room for a lane per pass keeps its passes as takes).
+  Groove Lane and Clear Lane Groove (track header menu) give every note clip of the selected lane the groove chosen in
+  the Quantize panel, at its strength, as the clips' live groove (clips that are part of a take group keep the track's
+  groove), or hand them back to the track's, in one undo step.
+- **Dub and Alt on audio tracks.** Dub and Alt (Numpad 3 and 6) also work on armed audio tracks. An audio track has a
+  single lane, so they work on its takes: the pass that starts at the key press, over audio already on the track,
+  becomes a take of the take group; after Dub the takes that played before it keep playing and the new take waits to
+  be picked or comped, and after Alt the new take plays alone over the group and the earlier ones stay as silent
+  takes. Over nothing, the pass is an ordinary clip. Each is one undo step with the recording.
+- **A timing offset for each MIDI input.** Settings > Audio > MIDI input timing offsets lists the enabled keyboard
+  inputs, each with an offset in milliseconds; a click steps it through -50, -20, -10, -5, 0, +5, +10, +20 and +50 (a
+  value written in `settings.json`, up to 200 either way, is kept). A positive offset places everything the port
+  sends later, a negative one earlier, to make up for a controller that is slow or fast: it moves what the port
+  plays and what a take records. Each port has its own offset, and a port is reopened when its offset changes.
 - **The expression strip.** A note can carry its own pitch, pressure and timbre curves (the three MPE dimensions,
   recorded from an MPE keyboard or drawn here). Select a note that has curves, or run Edit Note Expression from the
   command palette for any note (it also works with several notes selected), and a strip opens beside it with a tab for
@@ -96,8 +128,17 @@ controls in Help Mode, which links here.
   library folder and of every bookmarked folder at once from an index kept up to date in the background (a drive that
   is not there keeps its files listed), so one search finds a file wherever it is. Space on a `.mid` row plays its
   notes. In the Devices section the right-click menu has Hide Device and Show Hidden Devices to keep the palette to the
-  devices you use. Settings > Workflow > Drop placement chooses whether dropped audio starts at the drop position, the
-  playhead or the start of the song.
+  devices you use. Installed plugins are listed there too, next to the built-in devices, with the same Hide Device,
+  Favourite and Tags (the stars and tags are the Plugin Manager's, kept by plugin id so a rescan keeps them); the
+  Favourites and tag places list them as well, and a double click adds the plugin to the rack. Plugin Manager >
+  Disable stays a separate switch. Settings > Workflow > Drop placement chooses whether dropped audio starts at the
+  drop position, the playhead or the start of the song.
+- **Middle C naming.** Settings > Workflow > Middle C (note 60) is chooses C4 (the default) or C3 for the octave
+  number in every note name: the piano roll keys and ruler, the note inspector, the zone and sample editors, the
+  tuner, the piano keys, the note tools' Set Pitch entries and the MIDI mapping names. Typed note names in the note
+  inspector are read the same way. The choice is a display preference kept in `workflow.json`; songs do not change.
+- **Undo history.** The first time in a session that the undo history drops its oldest steps (past 1,000 steps or its
+  memory budget) the status line says "Older undo steps were dropped to keep memory in check"; it says it once.
 - **The rack.** Each device has a name, a fold button and its own controls. Hover a knob in Help Mode to read its
   range and what its device does.
 
@@ -165,6 +206,14 @@ attack, decay, sustain and release: a tone can swell, dip and rise again. The de
 with glide), has a pitch envelope, an LFO and a mod wheel that opens the modulation index, and starts from a plain
 two-operator init patch. The four-operator FM Synth stays in the browser as it was.
 
+The Six-Op FM panel draws the routing. The diagram shows the six operators as boxes joined by lines, with a bar under
+each one that reaches the output. Click an operator to switch it on or off, and click the arrows, the free space around
+the boxes or turn the wheel to step through the twelve routings. Each operator has a row of its own: its On and Fixed
+switches, ratio, fine, detune, level, velocity, key and rate scaling, and a picture of its envelope. Drag a breakpoint
+of the picture up and down for its level and left and right for its time (a whole drag is one undo step), and
+double-click it to put it back; Escape during a drag puts the values back. The same envelope values are knobs on the
+back panel, with the algorithm choice, the voice settings and the CV trims.
+
 The **Wavetable Synth** has three additions, all off by default so that existing patches sound the same. Each
 oscillator can **morph between two tables**: choose a second table (Table B) and turn Morph from 0 (the first
 table) to 1 (the second); the mod envelope and the LFO can sweep it, and the frame Position still moves through the
@@ -172,6 +221,49 @@ frames of both. A table you drop or draw can have **16, 32 or 64 frames** (the T
 sample or a long drawn sweep keeps more of its detail. And the table editor has **brushes**: the Brush button steps
 through the pencil, a smoothing brush, a harmonic brush that draws a rounded curve and a noise brush that roughens
 the frame near the stroke. With more than 16 frames the editor's list scrolls with the mouse wheel.
+
+### The Graintable
+
+The **Graintable** is an instrument with two sound engines in every voice, slot A and slot B, and a Mix knob that
+crossfades between them (at 0 you hear A, at 1 you hear B, in the middle both). Each slot picks an engine.
+**Grain** plays a sound as a cloud of short grains: move the Position through it, set the grain Size and Density,
+add Spray for a random scatter or a Scan to drift through the sound, reverse some of the grains. **Wavetable** plays
+one of the twelve tables of the Wavetable Synth at the pitch of the key, with the slot's Position moving through the
+table. **Spectral** plays the spectrum of the sound frame by frame: held at one position it is a steady, glassy tone;
+Spectral shift adds hertz to every partial, which makes it bell-like and inharmonic, and Spectral blur smears the
+partials into a wash. **Pitch sync** is for a voice or an instrument that must keep its pitch while you scan through
+it: it finds the pitch of the sound, starts one short grain for every period of the pitch you play and leaves the
+vowel where it was; Pitch range says what kind of voice to look for.
+
+Grain, Spectral and Pitch sync read a **source**, chosen per slot: the sample, or the audio you cable to the
+device's inputs (Live). A new device starts with a built-in vowel pad as its sample, so it sounds at once; drop a file
+on the device, or load one from the browser, to replace it (it is saved in the project like the Grain Sampler's). The
+device keeps the last few seconds of its input, Live length says how much of it the engines read, and **Freeze**
+stops the recording: the notes then keep playing the sound that was there at that moment, however the input goes on.
+Each slot has its own Transpose and Pan, and the two slots can play the same engine with different settings. A filter,
+two envelopes, two LFOs, an eight-slot modulation matrix, the mod wheel (which opens the spray), per-note expression
+and up to 16 voices complete it. The device uses the generated panel.
+
+### Physical Model
+
+The **Physical Model** is an instrument that is made of two parts, a **resonator** and an **exciter**, that a key brings
+together. The resonator is the thing that rings, and the key tunes it: a **String** (a waveguide, with a Decay, a
+Brightness and a Stiffness that makes the higher partials run sharp), a **Struck bar** (twelve modes, with a Bar
+tuning of a free bar, a marimba bar, a bell or the harmonic series, and a Material that goes from wood, whose upper
+partials die at once, to metal, which rings) or a **Pipe** (a Reed pipe, closed at one end, or a Flute, open at both
+ends). The exciter is what sets it going: a **Pluck** or a **Strike** (a mallet; the Position says where it lands and
+the Hardness how sharp it is), a **Bow** (the friction between the bow and the string, with a Bow pressure and a Bow
+speed), a **Breath** (on a pipe the reed or the jet, with a Breath pressure, noise and a stiffness; on a string or a bar
+a noise it rings with) or the **Input**, the sound you cable to the device's audio inputs, which makes the resonator
+of every key you hold ring with it.
+
+A bow, a breath and the input go on sounding while the key is held, rising over the Attack, and the pressure of the key
+(a channel pressure, a key pressure or the pressure of a note) adds to the bow pressure and the breath pressure, so a
+swell on a key is a crescendo. When you let go the **Release** is the damper: the sound falls away in at most that
+time, and a long Release lets it ring. A Body (the bodies of Plucked Strings) colours the sum, up to 16 Voices play at
+once with the oldest taken when they run out, a note's tuning bends its pitch and its slide moves the strike. The
+resonator and the exciter are read when a note starts, so you can change them between notes. The device uses its own
+panel, with a section for what each part needs.
 
 ### Pitch Correction
 
@@ -196,6 +288,15 @@ pitch. Voice is for a single voice or instrument and has the same ranges, and th
 Correction; Studio works on anything, a chord or a whole mix included, and always has a latency of one frame, about
 43 ms. Both report their latency to the song. Fast, Balanced and Smooth work as they always did and ignore these
 controls.
+
+The **Vocoder** has a second engine next to its bands. Mode switches between Band (the classic channel vocoder,
+unchanged and the default) and Spectral, which works on the spectrum itself: the spectrum of the carrier is shaped by
+the spectral envelope of the modulator, the outline of its spectrum that holds the vowel of a voice. Resolution
+decides how much of that outline is kept (low for broad, vowel-like shapes, high to follow the finest detail), and
+Formant shift moves it up or down, up to an octave each way, without moving the pitch of the carrier. Attack and
+Release smooth the envelope from one moment to the next; the band controls and Hiss do nothing in this mode. The
+spectral mode delays the sound by one frame, about 21 ms, and reports it to the song so that everything stays in time
+(the dry part of Mix is delayed with it). The Band mode has no latency, and a patch from before sounds as it did.
 
 ## Launcher
 
@@ -350,12 +451,15 @@ folder like any rendered audio.
 
 - **Bounce Channels to Tracks.** Select channels or buses in the mixer, then Mixer > Bounce Channels. Each selected
   strip is rendered over the whole song (plus the tail while Freeze with Tail is on) into a clip on a **new audio
-  track** right after the strip's own track, named after it ("Lead (bounce)"); the originals stay. The three items
+  track** right after the strip's own track, named after it ("Lead (bounce)"). The check item **Mute Originals** (on by
+  default, kept for the session) mutes the bounced channels and buses in the same undo step as the new tracks, so the
+  song sounds the same right after and one undo brings the originals back; switch it off to keep them playing, and a
+  strip that was muted already is left as it is. The three items
   choose the signal: **Bounce Channels to Tracks** takes the strip as it sounds (fader and pan applied),
   **(Before Fader)** takes everything the strip does except its fader and pan (its inserts, dynamics, EQ, parallel
   compressor and width are in), and **(Dry)** takes the channel's source before the strip. A bus has only the first
   signal. The render is the one of Export Stems, on a worker with progress in the status line and Cancel Freeze to stop
-  it, so a bounced strip is the same audio as its stem, to the bit, with the plugin sandbox on or off. A strip that
+  it, so a bounced strip is the same audio as its stem, to the bit, with the plugin sandbox on or off (the clip is raised by 3 dB to cancel the centre pan of its new channel, so the track plays at the level of the stem). A strip that
   makes no sound is left out and named; all the new tracks are one undo step. A tempo or meter edit while it renders
   throws the render away.
 - **Bounce a clip to a sample.** Track > Bounce > **Bounce Clip to Sampler** renders the selected clips of a track
@@ -791,6 +895,28 @@ of at least 4.5 to 1 against every panel, and a theme you make is not checked.
 The theme in use is a preference, not part of a project: songs look the same in every theme, and nothing about the
 theme is saved in them.
 
+## Sample rates and audio channels
+
+- **Project rate.** A project runs at 44.1, 48, 88.2, 96 or 192 kHz. File > New at Sample Rate starts a project at one
+  of them, and File > Convert Sample Rate moves the open project to another (every audio file the project uses is
+  resampled into the project's folder, the originals stay, and the change is one undo step). Every device, the
+  engine, the bounces and the exports work at all five rates; a bounce at 192 kHz is exactly as repeatable as one at 48
+  kHz. Audio that is already at the project's rate is used as it is, so a project at 192 kHz holds four times the
+  samples of one at 48 kHz: the memory limits are counted in samples and bytes, not in seconds, and a long project at a
+  high rate may be refused on a machine with little memory. The audio device
+  has to offer the project's rate to play it: when it does not, the audio does not start and its message lists the
+  rates the device supports (a project can still be bounced and exported at any of the five).
+- **Export rates.** The Export panel's SAMPLE RATE row offers PROJECT, 44.1, 48, 88.2, 96 and 192 kHz. MP3 and Opus
+  files stop at 48 kHz and AAC at 96 kHz: the file is written at the highest rate its format holds.
+- **Switching channels off.** On the Audio I/O panel at the top of the rack, click a channel's cell (the lamp and meter
+  above its number) to switch that input or output off; it turns grey, and clicking it again switches it on. A
+  switched-off input reads silence and a switched-off output sends silence, whatever is cabled to it, and when the
+  highest channels are off the audio device is opened with fewer channels (no input is opened at all when every input
+  is off). The choice is saved in the project and is one undo step. A bounce or an export ignores it: it renders what
+  the project makes, not what the interface plays. A project with a channel switched off, or one at 88.2 or 192 kHz,
+  is project format 50 and cannot be opened by an older version, which says which version it needs; every other
+  project still opens in a version 49.
+
 ## CPU use
 
 The program times every device in the rack on the audio thread all the time; the cost is small (about half a percent
@@ -845,6 +971,12 @@ plugins on, the scan folders and the sandbox stay in Audio > Plugins.
   Learn to stop. The plugin device's right-click menu and the command palette have Learn Automation from Plugin Window
   and Learn MIDI from Plugin Window. Where the strip cannot be shown (a Wayland session), the parameter pane (PARAMS)
   has the same two buttons, and a touch on one of its rows works the same way.
+- **VST3 programs.** A VST3 plugin whose units offer program lists shows those programs in its preset menu, grouped by
+  list, before its `.vstpreset` files. Choosing one sets the unit's program-change parameter, as a change in the
+  plugin's own editor would.
+- **Early cables.** With Mixer > Align Returns off, an audio cable that reaches a device earlier than another cable into
+  the same device (a sidechain key from a latent source, say) gets an amber dot on the back of the rack. Hover the cable
+  for the delay in frames and milliseconds; switching Align Returns on lines the cables up and the dot goes.
 - **Rescan.** Rescan All scans every plugin folder again, Rescan Selected only the files of the chosen rows. The scan
   runs in the background: the panel shows how far it is and the same button becomes Cancel.
 - **Show in Folder.** Opens the file manager at the file of the first chosen row.

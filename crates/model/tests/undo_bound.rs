@@ -479,3 +479,30 @@ fn a_content_change_that_reorders_or_resizes_the_list_still_undoes() {
     d.undo().unwrap();
     assert_eq!(only_notes(&d), base);
 }
+
+#[test]
+fn the_document_says_once_that_the_history_dropped_old_steps() {
+    let reg = registry();
+    let mut d = Document::new(empty_doc());
+    d.apply(add(0, SYNTH, Some("lead")), &reg).unwrap();
+    for i in 0..MAX_UNDO_STEPS - 10 {
+        set_level(&mut d, &reg, "lead", -40.0 + (i % 30) as f32);
+    }
+    assert!(
+        !d.take_undo_trimmed(),
+        "nothing was forgotten within the limit"
+    );
+    for i in 0..20 {
+        set_level(&mut d, &reg, "lead", -40.0 + (i % 30) as f32);
+    }
+    assert!(
+        d.take_undo_trimmed(),
+        "the oldest steps went past the limit"
+    );
+    assert!(!d.take_undo_trimmed(), "asking clears it");
+    set_level(&mut d, &reg, "lead", -3.0);
+    assert!(
+        d.take_undo_trimmed(),
+        "and every further drop raises it again"
+    );
+}

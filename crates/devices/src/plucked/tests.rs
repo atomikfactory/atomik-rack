@@ -202,11 +202,13 @@ fn a_note_sounds_at_a_sensible_level() {
 
 #[test]
 fn the_pitch_is_within_a_cent_over_the_keyboard_at_every_sample_rate() {
-    for sr in [44_100.0, 48_000.0, 96_000.0] {
+    for sr in [44_100.0, 48_000.0, 88_200.0, 96_000.0, 192_000.0] {
         for key in (28..=100).step_by(3) {
             let want = key_hz(f64::from(key));
             let (x, _) = run(fresh_at(sr), &[(0, play(key, 0.9))], (1.3 * sr) as usize);
-            let n = 16_384;
+            // The same number of cycles of the lowest keys at every rate: a longer window above
+            // 48 kHz.
+            let n = (16_384.0 * (sr / 48_000.0).max(1.0)) as usize;
             let from = (0.2 * sr) as usize;
             let got = fit_hz(&x[from..from + n], sr, want);
             let off = cents(got, want).abs();
@@ -220,7 +222,12 @@ fn the_pitch_is_within_a_cent_over_the_keyboard_at_every_sample_rate() {
                 // The detector reads a period to a fraction of a sample, so its own resolution is about
                 // a cent in the bass and a few cents above 1 kHz; the fit above is the exact check.
                 let limit = if want < 600.0 { 1.0 } else { 3.0 };
-                assert!(off < limit, "key {key} at {sr}: {off:.3} cents (tuner)");
+                assert!(
+                    off < limit,
+                    "key {key} at {sr}: {off:.3} cents (tuner reads {} Hz, clarity {})",
+                    p.hz,
+                    p.clarity
+                );
             }
         }
     }

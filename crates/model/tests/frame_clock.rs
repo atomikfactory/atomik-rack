@@ -22,7 +22,7 @@ fn the_clock_matches_frame_at_through_steps_and_ramps() {
         },
         TempoEvent::step(70_000, 133.0),
     ];
-    for rate in [44_100, 48_000, 96_000] {
+    for rate in [44_100, 48_000, 88_200, 96_000, 192_000] {
         let clock = song.frame_clock(rate);
         for tick in (0..200_000)
             .step_by(997)

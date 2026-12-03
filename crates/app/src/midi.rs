@@ -97,6 +97,8 @@ pub struct MidiLink {
     /// The port plays MPE (one note per channel) with these zones until the controller sends
     /// others; `None` reads the port as ordinary MIDI.
     pub mpe: Option<MpeZones>,
+    /// Milliseconds every event of the port is placed later on the timeline (negative: earlier).
+    pub offset_ms: i32,
 }
 
 impl MidiLink {
@@ -120,6 +122,16 @@ impl MidiLink {
             hub,
             plays_notes: true,
             mpe: None,
+            offset_ms: 0,
+        }
+    }
+
+    /// This link for a port whose events are placed `offset_ms` milliseconds later (negative:
+    /// earlier).
+    pub fn with_offset_ms(&self, offset_ms: i32) -> Self {
+        Self {
+            offset_ms,
+            ..self.clone()
         }
     }
 
@@ -216,6 +228,8 @@ pub struct NoteForwarder {
     last_frame: u64,
     /// The MPE reader of the port, when it plays MPE (it has its own running status).
     mpe: Option<MpeInput>,
+    /// Milliseconds the port's events are placed later (negative: earlier).
+    offset_ms: i32,
 }
 
 impl Default for NoteForwarder {
@@ -232,7 +246,15 @@ impl NoteForwarder {
             router: NoteRouter::new(),
             last_frame: 0,
             mpe: None,
+            offset_ms: 0,
         }
+    }
+
+    /// This forwarder with every event placed `offset_ms` milliseconds later (negative: earlier).
+    #[must_use]
+    pub fn with_offset_ms(mut self, offset_ms: i32) -> Self {
+        self.offset_ms = offset_ms;
+        self
     }
 
     /// A forwarder that reads the port as MPE with `zones` (`None`: ordinary MIDI).
@@ -300,8 +322,10 @@ impl NoteForwarder {
         if events.is_empty() {
             return;
         }
+        let offset_ms = self.offset_ms;
         let mapped = clock.map_or(0, |(frame, clock_at)| {
-            event_frame(frame, clock_at, at, sample_rate, latency_frames)
+            let frame = event_frame(frame, clock_at, at, sample_rate, latency_frames);
+            shift_frame(frame, offset_ms, sample_rate)
         });
         // The live queue expects non-decreasing frames.
         self.last_frame = self.last_frame.max(mapped);
@@ -323,6 +347,19 @@ impl NoteForwarder {
     }
 }
 
+/// `frame` moved by `offset_ms` milliseconds (later when positive), at least frame 0.
+pub fn shift_frame(frame: u64, offset_ms: i32, sample_rate: f64) -> u64 {
+    if offset_ms == 0 {
+        return frame;
+    }
+    let by = (f64::from(offset_ms.unsigned_abs()) * sample_rate / 1000.0).round() as u64;
+    if offset_ms > 0 {
+        frame.saturating_add(by)
+    } else {
+        frame.saturating_sub(by)
+    }
+}
+
 /// What one MIDI input does with a message: the state of one port, owned by its callback. A port
 /// has its own parsers (running status) and its own [`NoteRouter`].
 pub struct PortInput {
@@ -339,7 +376,7 @@ impl PortInput {
     /// The input of port `port` feeding the engine through `link`.
     pub fn new(port: &str, link: MidiLink) -> Self {
         Self {
-            forwarder: NoteForwarder::with_mpe(link.mpe),
+            forwarder: NoteForwarder::with_mpe(link.mpe).with_offset_ms(link.offset_ms),
             control_state: RunningStatus::default(),
             port: Arc::from(port),
             link,
@@ -747,6 +784,7 @@ mod tests {
             input_channels: 0,
             output_channels: 2,
             seed: 0,
+            channels_off: Default::default(),
         };
         let (_engine, mut handle) = atomik_engine::new_engine(cfg);
         let tap = Arc::new(RecordTap::new());
@@ -1001,6 +1039,7 @@ mod tests {
             input_channels: 0,
             output_channels: 2,
             seed: 0,
+            channels_off: Default::default(),
         };
         let (_engine, mut handle) = atomik_engine::new_engine(cfg);
         let mut feed = LiveFeed::new(handle.live_notes().unwrap());
@@ -1039,6 +1078,7 @@ mod tests {
             input_channels: 0,
             output_channels: 2,
             seed: 0,
+            channels_off: Default::default(),
         });
         let mut feed = LiveFeed::new(handle.live_notes().unwrap());
         for host in [0u64, 1, 63, 64, 4_096, 1_000_003] {
@@ -1080,5 +1120,59 @@ mod tests {
         link.push(note).unwrap();
         let queued = link.feed.lock().unwrap().last_frame;
         assert!(queued < 10_000 + 2 * 256 + 48_000 * 60, "{queued}");
+    }
+
+    /// A port's offset moves every event it forwards by that many milliseconds, later when
+    /// positive, earlier when negative, and never before frame 0.
+    #[test]
+    fn a_port_offset_moves_its_events_by_that_many_milliseconds() {
+        let base = timing::now();
+        let at = base + Duration::from_millis(10);
+        let frame_of = |ms: i32| {
+            let mut f = NoteForwarder::new().with_offset_ms(ms);
+            run(&mut f, &[0x90, 60, 100], at, Some((1000, base)), &target(3))[0].frame
+        };
+        let plain = frame_of(0);
+        assert_eq!(plain, 1000 + 480 + 256);
+        assert_eq!(frame_of(5), plain + 240);
+        assert_eq!(frame_of(-5), plain - 240);
+        // A big negative offset stops at frame 0 instead of wrapping.
+        assert_eq!(frame_of(-200), 0);
+    }
+
+    #[test]
+    fn shifting_a_frame_rounds_to_the_nearest_frame_and_saturates() {
+        assert_eq!(shift_frame(100, 0, 44_100.0), 100);
+        assert_eq!(shift_frame(100, 1, 44_100.0), 100 + 44);
+        assert_eq!(shift_frame(100, -1, 44_100.0), 56);
+        assert_eq!(shift_frame(10, -1, 44_100.0), 0);
+        assert_eq!(shift_frame(u64::MAX, 100, 48_000.0), u64::MAX);
+    }
+
+    /// Two ports open at once, one with an offset: what each records is placed by its own offset
+    /// (the take reads the frames the tap holds).
+    #[test]
+    fn each_port_records_with_its_own_offset() {
+        let (link, tap, _target) = link_with_tap();
+        link.clock.publish(1_000_000, timing::now());
+        tap.set_armed(&[DeviceInstanceId(3)]);
+        let mut plain = PortInput::new("Plain", link.clone());
+        let mut late = PortInput::new("Late", link.with_offset_ms(100));
+        let mut early = PortInput::new("Early", link.with_offset_ms(-100));
+        plain.on_message(&[0x90, 60, 100]);
+        late.on_message(&[0x90, 61, 100]);
+        early.on_message(&[0x90, 62, 100]);
+        let mut out = Vec::new();
+        tap.drain(&mut out);
+        let frame_of = |key: u8| {
+            out.iter()
+                .find(|n| matches!(n.kind, NoteKind::On { key: k, .. } if k == key))
+                .map(|n| n.frame)
+                .expect("a recorded note")
+        };
+        let (p, l, e) = (frame_of(60), frame_of(61), frame_of(62));
+        // 100 ms is 4800 frames; the calls are a few frames apart at most.
+        assert!((4_400..=5_200).contains(&(l - p)), "late {l} plain {p}");
+        assert!((4_400..=5_200).contains(&(p - e)), "plain {p} early {e}");
     }
 }

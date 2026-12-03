@@ -163,6 +163,7 @@ pub fn build_with_devices(
         input_channels: options.input_channels,
         output_channels: patch.output_channels,
         seed: patch.seed,
+        channels_off: Default::default(),
     };
     let mut b = Builder {
         graph: Graph::new(&config),

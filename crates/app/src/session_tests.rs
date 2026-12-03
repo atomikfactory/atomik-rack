@@ -20,6 +20,8 @@ struct Fake {
     /// The open inputs, to send messages through.
     inputs: FakeInputs,
     targets: RefCell<Vec<Arc<NoteTarget>>>,
+    /// The timing offset each opened input was given, as `(port, milliseconds)`.
+    offsets: RefCell<Vec<(String, i32)>>,
     /// What the MIDI output thread sent, as `(port, bytes)`.
     out_wire: OutWire,
     /// The clock inputs opened, and the cell the last one feeds.
@@ -166,6 +168,9 @@ impl AudioBackend for &Fake {
         let port = visible[i].clone();
         self.opened.borrow_mut().push(port.clone());
         self.targets.borrow_mut().push(Arc::clone(&link.target));
+        self.offsets
+            .borrow_mut()
+            .push((port.clone(), link.offset_ms));
         self.inputs.borrow_mut().push((
             port.clone(),
             Rc::new(RefCell::new(PortInput::new(&port, link))),
@@ -213,6 +218,7 @@ fn config_in(rate: f64, inputs: u16) -> EngineConfig {
         input_channels: inputs,
         output_channels: 2,
         seed: 0,
+        channels_off: Default::default(),
     }
 }
 
@@ -497,6 +503,42 @@ fn a_mapping_only_port_feeds_the_mappings_and_plays_nothing() {
 }
 
 #[test]
+fn a_ports_timing_offset_opens_with_it_and_changing_it_reopens_just_that_port() {
+    let fake = two_ports();
+    let with = |keys: i32, pads: i32| AudioSettings {
+        midi_inputs: vec![
+            MidiInputSetting {
+                offset_ms: keys,
+                ..MidiInputSetting::enabled("Example Keys")
+            },
+            MidiInputSetting {
+                offset_ms: pads,
+                ..MidiInputSetting::enabled("Example Pads")
+            },
+        ],
+        ..settings()
+    };
+    let mut s = LiveSession::new(&fake, with(-8, 0), true);
+    s.reset(&config(48_000.0));
+    assert_eq!(
+        *fake.offsets.borrow(),
+        [
+            ("Example Keys".to_string(), -8),
+            ("Example Pads".to_string(), 0)
+        ]
+    );
+    // The same settings again leave both open as they are.
+    s.set_settings(with(-8, 0));
+    assert_eq!(fake.offsets.borrow().len(), 2);
+    // A new offset on one port reopens that port with it.
+    s.set_settings(with(-8, 12));
+    assert_eq!(
+        fake.offsets.borrow()[2..],
+        [("Example Pads".to_string(), 12)]
+    );
+}
+
+#[test]
 fn two_settings_naming_one_port_open_it_once() {
     let fake = two_ports();
     let mut s = LiveSession::new(
@@ -768,6 +810,41 @@ fn no_input_channels_means_an_output_only_stream_as_before() {
     let st = s.status();
     assert_eq!((st.input_channels_wanted, st.input_channels_open), (0, 0));
     assert_eq!(st.input_device, None);
+}
+
+#[test]
+fn the_stream_is_opened_up_to_the_last_channel_that_is_switched_on() {
+    let fake = Fake::default();
+    let mut s = LiveSession::new(&fake, settings(), true);
+    let mut c = config_in(192_000.0, 4);
+    c.output_channels = 8;
+    // Inputs 3 and 4 and outputs 2 to 8 are off: two inputs and one output are opened.
+    c.channels_off = atomik_core::ChannelsOff {
+        inputs: 0b1100,
+        outputs: 0b1111_1110,
+    };
+    s.reset(&c);
+    let spec = fake.audio.starts()[0].clone();
+    assert_eq!(spec.sample_rate, 192_000);
+    assert_eq!((spec.input_channels, spec.output_channels), (2, 1));
+    assert_eq!(s.status().input_channels_wanted, 2);
+    // Every input off opens no input at all; every output off still opens one.
+    let fake = Fake::default();
+    let mut s = LiveSession::new(&fake, settings(), true);
+    c.channels_off = atomik_core::ChannelsOff {
+        inputs: u64::MAX,
+        outputs: u64::MAX,
+    };
+    s.reset(&c);
+    let spec = fake.audio.starts()[0].clone();
+    assert_eq!((spec.input_channels, spec.output_channels), (0, 1));
+    // The channels that are on are the document's own when nothing is off.
+    let fake = Fake::default();
+    let mut s = LiveSession::new(&fake, settings(), true);
+    c.channels_off = Default::default();
+    s.reset(&c);
+    let spec = fake.audio.starts()[0].clone();
+    assert_eq!((spec.input_channels, spec.output_channels), (4, 8));
 }
 
 #[test]

@@ -188,7 +188,7 @@ fn a_camera_source_reads_as_the_camera_with_its_message_under_it() {
         "the message stays visible: {t:?}"
     );
     assert!(t.contains(&"Camera, left hand open palm"), "{t:?}");
-    assert!(t.contains(&"Note C#3 ch 2"), "{t:?}");
+    assert!(t.contains(&"Note C#4 ch 2"), "{t:?}");
     assert!(t.contains(&"Camera"), "the port cell says Camera: {t:?}");
     // A hardware source reads as it always did.
     assert!(t.contains(&"CC 21"), "{t:?}");

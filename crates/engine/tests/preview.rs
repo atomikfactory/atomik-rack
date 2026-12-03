@@ -20,6 +20,7 @@ fn cfg_sr(sr: f64, outputs: u16) -> EngineConfig {
         input_channels: 0,
         output_channels: outputs,
         seed: 1,
+        channels_off: Default::default(),
     }
 }
 

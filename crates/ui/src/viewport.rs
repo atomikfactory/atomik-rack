@@ -291,6 +291,11 @@ impl ViewportState {
         self.follow && self.playing && !self.paused
     }
 
+    /// Whether the view would page to the playhead but for a manual scroll.
+    pub fn follow_armed(&self) -> bool {
+        self.follow && self.playing
+    }
+
     /// Whether follow is paused by a manual scroll.
     pub fn paused(&self) -> bool {
         self.paused
@@ -304,6 +309,17 @@ impl ViewportState {
     /// Records that the view is (or no longer is) zoomed to the selection.
     pub fn set_zoomed_to_selection(&mut self, on: bool) {
         self.zoomed_to_selection = on;
+    }
+
+    /// The part of the state that belongs to one pane of a split view (a manual scroll pauses
+    /// follow, a zoom to the selection): `(paused, zoomed to selection)`.
+    pub fn pane_state(&self) -> (bool, bool) {
+        (self.paused, self.zoomed_to_selection)
+    }
+
+    /// Puts back what [`Self::pane_state`] gave.
+    pub fn set_pane_state(&mut self, state: (bool, bool)) {
+        (self.paused, self.zoomed_to_selection) = state;
     }
 }
 

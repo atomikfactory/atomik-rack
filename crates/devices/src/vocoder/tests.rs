@@ -59,6 +59,9 @@ fn descriptor_validates() {
             "hiss",
             "mix",
             "output",
+            "mode",
+            "resolution",
+            "formant",
             "bypass",
         ],
         &["in_l", "in_r", "carrier_l", "carrier_r", "out_l", "out_r"],
@@ -223,4 +226,138 @@ proptest! {
             prop_assert!(v.is_finite() && v.abs() <= 32.0 * 4.0 + 1.0, "{v}");
         }
     }
+}
+
+// ------------------------------------------------------------------ spectral mode
+
+fn spectral() -> DeviceHarness {
+    let mut h = vocoder();
+    h.set_param("mode", 1.0);
+    h.set_param("attack", 0.5);
+    h.set_param("release", 5.0);
+    h
+}
+
+#[test]
+fn the_band_mode_is_the_default_and_has_no_latency() {
+    let h = vocoder();
+    let p = DESCRIPTOR.params.iter().find(|p| p.key == "mode");
+    assert_eq!(p.map(|p| p.default), Some(0.0));
+    assert_eq!(h.device().latency_frames(), 0);
+}
+
+#[test]
+fn the_spectral_mode_reports_its_latency_and_the_band_mode_gives_it_back() {
+    let mut h = spectral();
+    let frames = h.device().latency_frames();
+    assert_eq!(frames, 1024, "one frame at 48 kHz");
+    h.set_param("mode", 0.0);
+    assert_eq!(h.device().latency_frames(), 0);
+}
+
+#[test]
+fn the_latency_reported_is_the_latency_measured() {
+    let mut h = spectral();
+    h.set_param("hiss", 0.0);
+    let n = 12_000;
+    let mut carrier = vec![0.0f32; n];
+    carrier[3_000] = 1.0;
+    let out = run(&mut h, &noise(11, n, 0.4), &carrier);
+    let peak = out
+        .iter()
+        .enumerate()
+        .max_by(|a, b| a.1.abs().total_cmp(&b.1.abs()))
+        .map_or(0, |(i, _)| i);
+    let measured = peak as i64 - 3_000;
+    let reported = i64::from(h.device().latency_frames());
+    assert!((measured - reported).abs() <= 2, "{measured} vs {reported}");
+}
+
+#[test]
+fn spectral_mix_zero_is_the_input_delayed_by_the_latency_bit_exact() {
+    let n = 10_000;
+    let x = noise(12, n, 1.0);
+    let mut h = spectral();
+    h.set_param("mix", 0.0);
+    let out = run(&mut h, &x, &noise(13, n, 1.0));
+    let d = h.device().latency_frames() as usize;
+    assert!(out[..d].iter().all(|v| *v == 0.0));
+    assert!(
+        out[d..]
+            .iter()
+            .zip(&x)
+            .all(|(a, b)| a.to_bits() == b.to_bits())
+    );
+}
+
+#[test]
+fn the_spectral_mode_gives_the_carrier_the_modulators_envelope() {
+    // A modulator with its energy low in the spectrum lets a noise carrier through low only.
+    let n = 96_000;
+    let mut m = noise(14, n, 1.0);
+    let a = 1.0 - (-std::f32::consts::TAU * 500.0 / SR as f32).exp();
+    let (mut y1, mut y2) = (0.0f32, 0.0f32);
+    for v in &mut m {
+        y1 += (*v - y1) * a;
+        y2 += (y1 - y2) * a;
+        *v = y2 * 2.0;
+    }
+    let mut h = spectral();
+    h.set_param("resolution", 0.8);
+    let y = run(&mut h, &m, &noise(15, n, 0.5));
+    let low = tone_band(&y[n / 2..], 200.0, 500.0);
+    let high = tone_band(&y[n / 2..], 4_000.0, 8_000.0);
+    assert!(low > high * 10.0, "{low} vs {high}");
+}
+
+/// Rms of the part of `x` between `lo` and `hi` Hz (a Hann-windowed FFT of 8192 samples).
+fn tone_band(x: &[f32], lo: f32, hi: f32) -> f64 {
+    let n = 8192;
+    let fft = atomik_dsp::Fft::new(n);
+    let mut re: Vec<f32> = x[..n]
+        .iter()
+        .enumerate()
+        .map(|(i, v)| v * (0.5 - 0.5 * (std::f32::consts::TAU * i as f32 / n as f32).cos()))
+        .collect();
+    let mut im = vec![0.0f32; n];
+    fft.forward(&mut re, &mut im);
+    let hz = |k: usize| k as f32 * SR as f32 / n as f32;
+    let p: f64 = (1..n / 2)
+        .filter(|k| (lo..hi).contains(&hz(*k)))
+        .map(|k| f64::from(re[k] * re[k] + im[k] * im[k]))
+        .sum();
+    p.sqrt()
+}
+
+#[test]
+fn spectral_mode_is_deterministic_allocation_free_and_survives_mode_changes() {
+    let n = 40_000;
+    let (m, c) = (noise(16, n, 0.5), noise(17, n, 0.5));
+    let go = || {
+        let mut h = vocoder();
+        let mut out = Vec::new();
+        for (b, (mc, cc)) in m.chunks(BATCH).zip(c.chunks(BATCH)).enumerate() {
+            if b % 40 == 0 {
+                h.set_param("mode", (b / 40 % 2) as f32);
+                h.set_param("resolution", (b % 7) as f32 / 6.0);
+                h.set_param("formant", (b % 5) as f32 * 5.0 - 10.0);
+            }
+            let (mut bm, mut bc) = ([0.0f32; BATCH], [0.0f32; BATCH]);
+            bm[..mc.len()].copy_from_slice(mc);
+            bc[..cc.len()].copy_from_slice(cc);
+            *h.input_mut("in_l") = bm;
+            *h.input_mut("in_r") = bm;
+            *h.input_mut("carrier_l") = bc;
+            h.set_connected("carrier_l", true);
+            h.process(); // guarded by the harness: no allocation, no lock
+            out.extend_from_slice(h.output("out_l"));
+        }
+        out
+    };
+    let (a, b) = (go(), go());
+    assert!(a.iter().all(|v| v.is_finite()));
+    assert_eq!(
+        a.iter().map(|v| v.to_bits()).collect::<Vec<_>>(),
+        b.iter().map(|v| v.to_bits()).collect::<Vec<_>>()
+    );
 }

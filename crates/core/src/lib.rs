@@ -5,12 +5,14 @@
 
 pub mod bend;
 mod callback_deadline;
+mod channels;
 pub mod harmony;
 mod meter_map;
 mod midi;
 pub mod mpe;
 pub mod mpe_out;
 mod note;
+pub mod note_naming;
 mod param;
 pub mod progression;
 pub mod rt_guard;
@@ -19,6 +21,7 @@ pub mod theory;
 mod time;
 
 pub use callback_deadline::CallbackDeadline;
+pub use channels::{ChannelsOff, MAX_INTERFACE_CHANNELS};
 pub use harmony::{
     HarmonyMark, HarmonyNow, MAX_SONG_SCALES, ScaleSlot, ScaleTable, SongChord, SongHarmony,
 };
@@ -30,6 +33,7 @@ pub use midi::{ChannelMessage, MessageKind};
 pub use mpe::{ChannelRole, MpeZones, ZoneSide};
 pub use mpe_out::MpeEncoder;
 pub use note::{BufferFull, ExprKind, NoteBuffer, NoteEvent, NoteKind};
+pub use note_naming::{MiddleC, key_name_now, key_octave_now, middle_c, set_middle_c};
 pub use param::{
     ParamDescriptor, ParamId, REC_CLIP_SAFE_PARAM, REC_GAIN_MAX_DB, REC_GAIN_MIN_DB,
     REC_GAIN_PARAM, REC_SOURCE_MAX, REC_SOURCE_PARAM, REC_STRETCH_MODES, REC_STRETCH_PARAM, Taper,

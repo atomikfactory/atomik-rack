@@ -583,7 +583,7 @@ fn is_deterministic_across_instances_and_resets() {
 
 #[test]
 fn params_sweep_stays_finite_at_all_rates() {
-    for sr in [44_100.0, 48_000.0, 96_000.0] {
+    for sr in [44_100.0, 48_000.0, 88_200.0, 96_000.0, 192_000.0] {
         let mut h = eq_at(sr);
         *h.input_mut("in_l") = [0.4; BATCH];
         *h.input_mut("in_r") = [-0.4; BATCH];
@@ -593,7 +593,7 @@ fn params_sweep_stays_finite_at_all_rates() {
 
 #[test]
 fn process_is_allocation_free_at_all_rates_with_automation() {
-    for sr in [44_100.0, 48_000.0, 96_000.0] {
+    for sr in [44_100.0, 48_000.0, 88_200.0, 96_000.0, 192_000.0] {
         let mut h = eq_at(sr);
         let mut rng = Rng::new(2);
         for i in 0..300 {

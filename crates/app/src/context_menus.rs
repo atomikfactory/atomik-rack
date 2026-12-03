@@ -272,6 +272,41 @@ fn meter_item(command: &'static str, arg: &'static str, label: &'static str) -> 
     }
 }
 
+/// The Lane Split submenu of the track header menu: the rule that sends a take to one of two
+/// armed lanes, and the steps of its point.
+fn lane_split_menu(lane: LaneMenu) -> Spec {
+    use atomik_model::SplitBy;
+    let check = |arg: &'static str, label: &'static str, on: bool| Spec::Item {
+        command: "sequencer.lane_split",
+        arg: Some(arg),
+        label: Some(label),
+        enabled: lane.can_delete,
+        checked: Some(on),
+    };
+    Spec::submenu(
+        "Lane Split",
+        vec![
+            check("off", "No Split", lane.split.is_none()),
+            check(
+                "by_key",
+                "Split by Key",
+                lane.split.is_some_and(|s| s.by == SplitBy::Key),
+            ),
+            check(
+                "by_velocity",
+                "Split by Velocity",
+                lane.split.is_some_and(|s| s.by == SplitBy::Velocity),
+            ),
+            Spec::Separator,
+            meter_item("sequencer.lane_split", "lower", "Lower the Split Point")
+                .enabled(lane.can_delete),
+            meter_item("sequencer.lane_split", "raise", "Raise the Split Point")
+                .enabled(lane.can_delete),
+        ],
+    )
+    .enabled(lane.can_delete)
+}
+
 /// The Add Transition submenu of the marker, range and ruler menus: the same choices as the
 /// Track menu, each with its argument.
 fn transition_menu() -> Spec {
@@ -302,7 +337,14 @@ fn note_tool_menu(command: &'static str, on: bool) -> Vec<Spec> {
             name,
             items
                 .iter()
-                .map(|(arg, label)| meter_item(command, arg, label).enabled(on))
+                .map(|(arg, label)| {
+                    meter_item(
+                        command,
+                        arg,
+                        atomik_ui::note_tool_args::arg_label(arg, label),
+                    )
+                    .enabled(on)
+                })
                 .collect(),
         )
         .enabled(on)
@@ -331,7 +373,12 @@ fn track_tool_menu(on: bool) -> Vec<Spec> {
                     items
                         .iter()
                         .map(|(arg, label)| {
-                            meter_item("sequencer.track_tool", arg, label).enabled(on)
+                            meter_item(
+                                "sequencer.track_tool",
+                                arg,
+                                atomik_ui::note_tool_args::arg_label(arg, label),
+                            )
+                            .enabled(on)
                         })
                         .collect(),
                 )
@@ -1005,6 +1052,9 @@ pub fn specs(target: ContextTarget, e: &MenuEnable) -> Vec<Spec> {
                     enabled: e.lane.can_delete,
                     checked: Some(e.lane.recording),
                 },
+                lane_split_menu(e.lane),
+                item("sequencer.lane_groove", e.lane.can_rename),
+                item("sequencer.clear_lane_groove", e.lane.can_rename),
                 Spec::submenu(
                     "Track Colour",
                     TRACK_COLORS
@@ -2323,6 +2373,8 @@ mod tests {
                 None,
                 Some("Duplicate Track"),
                 Some("Delete Track"),
+                None,
+                None,
                 None,
                 None,
                 None,

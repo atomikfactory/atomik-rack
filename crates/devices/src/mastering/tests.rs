@@ -211,7 +211,7 @@ fn peak_detector_delay_is_17_groups() {
 
 #[test]
 fn allocation_free_at_all_rates() {
-    for sr in [44_100.0, 48_000.0, 96_000.0] {
+    for sr in [44_100.0, 48_000.0, 88_200.0, 96_000.0, 192_000.0] {
         let mut h = dev_at(sr);
         let n = noise(1, 0.9);
         h.set_param("width", 1.4);
@@ -269,7 +269,7 @@ fn deterministic() {
 
 #[test]
 fn latency_is_detector_plus_lookahead_and_matches_the_impulse_delay() {
-    for sr in [44_100.0, 48_000.0, 96_000.0] {
+    for sr in [44_100.0, 48_000.0, 88_200.0, 96_000.0, 192_000.0] {
         let mut h = plain(sr);
         let la = (1.5e-3 * sr).round() as u32;
         let want = DETECT_DELAY as u32 + la;
@@ -1023,7 +1023,7 @@ fn the_soft_clip_antiderivative_matches_the_curve_and_lowers_aliasing() {
 
 #[test]
 fn the_lookahead_choice_sets_the_reported_latency_exactly() {
-    for sr in [44_100.0f64, 48_000.0, 96_000.0] {
+    for sr in [44_100.0f64, 48_000.0, 88_200.0, 96_000.0, 192_000.0] {
         for (choice, ms) in [(0.0f32, 0.5f64), (1.0, 1.5), (2.0, 4.0)] {
             let mut h = dev_at(sr);
             h.set_param("lookahead", choice);

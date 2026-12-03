@@ -47,11 +47,15 @@ File
   New at Sample Rate >
     44.1 kHz
     48 kHz
+    88.2 kHz
     96 kHz
+    192 kHz
   Convert Sample Rate >
     44.1 kHz
     48 kHz
+    88.2 kHz
     96 kHz
+    192 kHz
   Start Screen…
   ---
   Import >
@@ -282,6 +286,7 @@ View
     Video Row
     Marker Strip
     Song Overview
+    Split Arrangement
     Marker List
   Meters and Links >
     Show Console Links
@@ -469,6 +474,8 @@ Analyze
     Bounce Channels to Tracks
     Bounce Channels to Tracks (Before Fader)
     Bounce Channels to Tracks (Dry)
+    ---
+    Mute Originals
 Create
   Create Instrument…
   Create Effect…

@@ -99,9 +99,10 @@ pub fn key_name(key: i32) -> &'static str {
     NAMES[key.rem_euclid(12) as usize]
 }
 
-/// The octave of a MIDI key in scientific pitch notation (key 60 is C4, 69 is A4).
+/// The octave of a MIDI key (key 60 is C4 and 69 is A4 by default; the middle C setting
+/// can move them to C3 and A3).
 pub fn key_octave(key: i32) -> i32 {
-    key.div_euclid(12) - 1
+    atomik_core::key_octave_now(key)
 }
 
 /// The root-mean-square of `x`.
@@ -124,7 +125,23 @@ pub fn detect(x: &[f32], sample_rate: f32) -> Option<Pitch> {
         return None;
     }
     let coarse = coarse_period(x, sample_rate)?;
-    let (period, clarity) = refine(x, coarse.0, coarse.1)?;
+    let (mut period, mut clarity) = refine(x, coarse.0, coarse.1)?;
+    // The coarse stage works on whole lags of a decimated signal, so a period that falls between
+    // two of them (a high note at a rate whose decimation leaves few lags per period) can show its
+    // double as the first dip. A signal that repeats at a half, a third or a quarter of the period
+    // found is that much higher: the shortest such lag whose correlation is as good wins.
+    for div in [4.0f64, 3.0, 2.0] {
+        let shorter = period / div;
+        if shorter < 4.0 || f64::from(sample_rate) / shorter > f64::from(MAX_HZ) * 1.1 {
+            continue;
+        }
+        if let Some((p, c)) = refine(x, shorter, coarse.1)
+            && c >= 0.9 * clarity
+        {
+            (period, clarity) = (p, c);
+            break;
+        }
+    }
     Some(Pitch {
         hz: (f64::from(sample_rate) / period) as f32,
         clarity,
@@ -142,14 +159,21 @@ fn coarse_period(x: &[f32], sample_rate: f32) -> Option<(f64, usize)> {
     if m < w + tau_max + 1 {
         return None;
     }
-    // Average down, newest frames, aligned to the end.
+    // Average down, newest frames, aligned to the end. Up to about 54 kHz one average of `d`
+    // frames is enough; at the higher rates a broadband signal (a plucked string keeps its
+    // harmonics up to tens of kHz) would fold back into the coarse band through the weak
+    // sidelobes of a single average and hide the period, so three averages are cascaded.
     let start = x.len() - m * d;
-    let y: Vec<f64> = (0..m)
-        .map(|i| {
-            let s = &x[start + i * d..start + (i + 1) * d];
-            s.iter().map(|v| f64::from(*v)).sum::<f64>() / d as f64
-        })
-        .collect();
+    let y: Vec<f64> = if d > 4 {
+        cascaded_average(x, d, m)
+    } else {
+        (0..m)
+            .map(|i| {
+                let s = &x[start + i * d..start + (i + 1) * d];
+                s.iter().map(|v| f64::from(*v)).sum::<f64>() / d as f64
+            })
+            .collect()
+    };
     let y = &y[m - (w + tau_max + 1)..];
     // The squared difference function and its cumulative mean normalisation.
     let mut cmnd = vec![1.0f64; tau_max + 1];
@@ -196,6 +220,30 @@ fn coarse_period(x: &[f32], sample_rate: f32) -> Option<(f64, usize)> {
         0.0
     };
     Some(((tau as f64 + delta) * d as f64, d))
+}
+
+/// The newest `m * d` frames of `x` averaged down by `d` with three moving averages of length `d`
+/// in a row (the response of the cascade falls 40 dB in its first sidelobe, where one average
+/// falls 13 dB), one value per `d` frames, aligned to the end.
+fn cascaded_average(x: &[f32], d: usize, m: usize) -> Vec<f64> {
+    const STAGES: usize = 3;
+    let need = m * d;
+    // The frames before the window that the three averages look back on, when `x` has them.
+    let first = x.len().saturating_sub(need + STAGES * (d - 1));
+    let mut buf: Vec<f64> = x[first..].iter().map(|v| f64::from(*v)).collect();
+    for _ in 0..STAGES {
+        let mut sum = 0.0;
+        let src = buf.clone();
+        for (n, out) in buf.iter_mut().enumerate() {
+            sum += src[n];
+            if n >= d {
+                sum -= src[n - d];
+            }
+            *out = sum / d.min(n + 1) as f64;
+        }
+    }
+    let base = buf.len() - need;
+    (0..m).map(|i| buf[base + i * d + d - 1]).collect()
 }
 
 /// Stage 2: the period at the full rate and its clarity.
@@ -416,7 +464,7 @@ mod tests {
         for hz in [
             30.87, 41.2, 55.0, 82.41, 110.0, 196.0, 329.63, 440.0, 880.0, 1318.51,
         ] {
-            for sr in [44_100.0f32, 48_000.0, 96_000.0] {
+            for sr in [44_100.0f32, 48_000.0, 88_200.0, 96_000.0, 192_000.0] {
                 let x = sine(hz, 0.4, sr, frames_wanted(sr));
                 let p = detect(&x, sr).unwrap_or_else(|| panic!("{hz} Hz at {sr}: no pitch"));
                 let off = cents_between(p.hz, hz as f32);

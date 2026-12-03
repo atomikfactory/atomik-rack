@@ -1,4 +1,4 @@
-//! Atomik Rack built-in devices: [`poly_synth`], [`mono_bass`], [`dual_layer`], [`semi_modular`], [`organ`], [`wavetable_synth`], [`fm_synth`], [`fm6_synth`] (a six-operator FM synth), [`sampler`], [`granular`], [`drum_machine`], [`loop_slicer`], [`line_mixer`], [`stereo_delay`], [`echo`], [`reverb`], the effects
+//! Atomik Rack built-in devices: [`poly_synth`], [`mono_bass`], [`dual_layer`], [`semi_modular`], [`organ`], [`wavetable_synth`], [`fm_synth`], [`fm6_synth`] (a six-operator FM synth), [`sampler`], [`granular`], [`graintable`] (a two-engine grain, wavetable and live-input instrument), [`physical`] (a physical-modelling instrument: string, bar and tube resonators with pluck, strike, bow, breath and audio-input exciters), [`drum_machine`], [`loop_slicer`], [`line_mixer`], [`stereo_delay`], [`echo`], [`reverb`], the effects
 //! [`compressor`], [`eq`], [`distortion`], [`guitar_amp`], [`modulation`] and [`mastering`], the analysers
 //! [`plucked`] (a plucked-string physical model), [`spectrum`], [`phase_meter`] and [`loudness_meter`] (effects that pass the audio through and publish what they see), and the
 //! console devices [`channel`] (`atomik.channel`), [`bus`] (`atomik.bus`, the channel strip as an output bus) and [`master`] (`atomik.master`).
@@ -55,6 +55,7 @@ pub mod gain_tool;
 pub mod gate;
 pub mod gate_processor;
 pub mod gated_filter;
+pub mod graintable;
 pub mod granular;
 pub mod guitar_amp;
 pub mod headphone_correction;
@@ -79,6 +80,7 @@ mod note_shape;
 pub mod note_split;
 pub mod organ;
 pub mod phase_meter;
+pub mod physical;
 pub mod pitch_correction;
 pub mod pitch_shifter;
 pub mod plucked;
@@ -176,6 +178,8 @@ pub fn register_all(registry: &mut Registry) -> Result<(), RegistryError> {
     registry.register_with_samples(sampler::factory())?;
     registry.register_with_mods(semi_modular::factory(), &semi_modular::MOD_TABLES)?;
     registry.register_with_samples(granular::factory())?;
+    registry.register_with_samples(graintable::factory())?;
+    registry.attach_mods("atomik.graintable", &graintable::MOD_TABLES)?;
     registry.register_with_samples(drum_machine::factory())?;
     registry.register_with_samples(loop_slicer::factory())?;
     registry.register(key_chord::factory())?;
@@ -229,6 +233,7 @@ pub fn register_all(registry: &mut Registry) -> Result<(), RegistryError> {
     registry.register(pitch_correction::factory())?;
     registry.register(pitch_shifter::factory())?;
     registry.register(plucked::factory())?;
+    registry.register(physical::factory())?;
     registry.register(bus::factory())?;
     registry.register(channel::factory())?;
     registry.register(character::factory())?;
@@ -255,7 +260,7 @@ mod tests {
     use atomik_testkit::harness::DeviceHarness;
     use atomik_testkit::no_alloc::assert_no_alloc;
 
-    const TYPE_IDS: [&str; 79] = [
+    const TYPE_IDS: [&str; 81] = [
         "atomik.arpeggiator",
         "atomik.audio-track",
         "atomik.auto-filter",
@@ -292,6 +297,7 @@ mod tests {
         "atomik.gate",
         "atomik.gate-processor",
         "atomik.gated-filter",
+        "atomik.graintable",
         "atomik.granular",
         "atomik.guitar-amp",
         "atomik.headphone-correction",
@@ -312,6 +318,7 @@ mod tests {
         "atomik.note-split",
         "atomik.organ",
         "atomik.phase-meter",
+        "atomik.physical",
         "atomik.pitch-correction",
         "atomik.pitch-shifter",
         "atomik.plucked",
@@ -338,7 +345,7 @@ mod tests {
     ];
 
     #[test]
-    // Name kept; it now covers all seventy-nine devices.
+    // Name kept; it now covers all eighty-one devices.
     fn register_all_registers_nine_devices_in_sorted_order() {
         let mut r = Registry::new();
         register_all(&mut r).unwrap();
@@ -351,6 +358,7 @@ mod tests {
                 r.takes_samples(id),
                 id == "atomik.sampler"
                     || id == "atomik.granular"
+                    || id == "atomik.graintable"
                     || id == "atomik.drum-machine"
                     || id == "atomik.loop-slicer"
                     || id == "atomik.convolver"
@@ -399,6 +407,7 @@ mod tests {
             "atomik.gated-filter",
             "atomik.loudness-meter",
             "atomik.headphone-correction",
+            "atomik.physical",
             "atomik.pitch-correction",
             "atomik.pitch-shifter",
             "atomik.plucked",
@@ -476,7 +485,7 @@ mod tests {
         let mut r = Registry::new();
         register_all(&mut r).unwrap();
         for id in TYPE_IDS {
-            for sr in [44_100.0, 48_000.0, 96_000.0] {
+            for sr in [44_100.0, 48_000.0, 88_200.0, 96_000.0, 192_000.0] {
                 let mut h = DeviceHarness::with_options(r.create(id).unwrap(), sr, 133.0, 9);
                 let drum = id == "atomik.drum-machine";
                 let slicer = id == "atomik.loop-slicer";

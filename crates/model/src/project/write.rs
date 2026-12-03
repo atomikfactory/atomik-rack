@@ -13,25 +13,32 @@ pub(crate) fn save(doc: &RackDoc) -> String {
     let _ = writeln!(w, "  \"version\": {PROJECT_VERSION},");
     // A format whose newest change an older reader can skip says so (see `schema`); today none
     // is, so no file carries these.
-    // A project that uses ARA edits (format 47), a plugin state stored as a file (format 48), a
-    // pattern offset or more than 32 interface channels (format 49) can be read by this version
-    // only: an older reader would drop them or fail on a channel index.
+    // A project that uses ARA edits (format 47) or a plugin state stored as a file (format 48)
+    // can be read by this version only. One that uses a pattern offset or more than 32 interface
+    // channels (format 49) needs a reader of 49, and one at 88.2 or 192 kHz or with an interface
+    // channel switched off (format 50) a reader of 50: an older reader would drop them, play
+    // them wrongly or fail on a channel index.
+    let needs_50 = uses_high_rate(doc) || !doc.channels_off.is_none();
     let needs_49 = uses_pattern_offset(doc) || uses_wide_interface(doc);
-    let compat = if doc.ara.has_data() || doc.uses_state_files() || needs_49 {
+    let compat = if needs_50 || doc.ara.has_data() || doc.uses_state_files() {
         PROJECT_VERSION
+    } else if needs_49 {
+        49
     } else {
         schema::compat_version(schema::SPECS, PROJECT_VERSION)
     };
     if compat < PROJECT_VERSION {
         let _ = writeln!(w, "  \"compat\": {compat},");
         let ignorable = schema::ignorable_paths(schema::SPECS, compat, PROJECT_VERSION);
-        let rows: Vec<String> = ignorable
-            .iter()
-            .map(|(name, since)| format!("    {}: {since}", json_str(name)))
-            .collect();
-        let _ = writeln!(w, "  \"ignorable\": {{\n{}\n  }},", rows.join(",\n"));
-    } else if needs_49 {
-        // Said outright, so a reader before 49 answers "needs a reader of version 49 or later".
+        if !ignorable.is_empty() {
+            let rows: Vec<String> = ignorable
+                .iter()
+                .map(|(name, since)| format!("    {}: {since}", json_str(name)))
+                .collect();
+            let _ = writeln!(w, "  \"ignorable\": {{\n{}\n  }},", rows.join(",\n"));
+        }
+    } else if needs_50 {
+        // Said outright, so a reader before 50 answers "needs a reader of version 50 or later".
         let _ = writeln!(w, "  \"compat\": {PROJECT_VERSION},");
     }
     let _ = writeln!(w, "  \"sample_rate\": {},", doc.sample_rate);
@@ -39,6 +46,19 @@ pub(crate) fn save(doc: &RackDoc) -> String {
     let _ = writeln!(w, "  \"seed\": {},", doc.seed);
     let _ = writeln!(w, "  \"output_channels\": {},", doc.output_channels);
     let _ = writeln!(w, "  \"input_channels\": {},", doc.input_channels);
+    // Optional (format 50): written only while a channel is off.
+    for (name, mask) in [
+        ("disabled_inputs", doc.channels_off.inputs),
+        ("disabled_outputs", doc.channels_off.outputs),
+    ] {
+        if mask != 0 {
+            let list: Vec<String> = atomik_core::ChannelsOff::list(mask)
+                .iter()
+                .map(u16::to_string)
+                .collect();
+            let _ = writeln!(w, "  \"{name}\": [{}],", list.join(", "));
+        }
+    }
     // Optional, like the device `column`: a single-column rack (the default) writes neither.
     if doc.columns != 1 {
         let _ = writeln!(w, "  \"rack_columns\": {},", doc.columns);
@@ -364,6 +384,13 @@ pub(super) fn write_song(w: &mut String, song: &Song) {
     }
     let _ = writeln!(w, "{}]", if song.tracks.is_empty() { "" } else { "\n    " });
     let _ = writeln!(w, "  }}");
+}
+
+/// Whether the project runs at 88.2 or 192 kHz (format 50): the file is written with
+/// `"compat": 50`, so a reader before 50 answers that it needs a newer reader instead of
+/// refusing the rate.
+fn uses_high_rate(doc: &RackDoc) -> bool {
+    matches!(doc.sample_rate, 88_200 | 192_000)
 }
 
 /// Whether the audio interface has more than 32 channels in either direction (format 49; the

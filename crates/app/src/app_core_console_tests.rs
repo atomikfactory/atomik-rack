@@ -6,7 +6,7 @@ use super::*;
 use crate::sink::{RecordingSink, SinkCall};
 use atomik_engine::MeterReading;
 use atomik_model::console::{SOLO_SILENCE_PARAM, VCA_DB_PARAM, VCA_MUTE_PARAM, VCA_SOLO_PARAM};
-use atomik_model::{Command, ConsoleCommand, DeviceKey};
+use atomik_model::{Cable, Command, ConsoleCommand, DeviceKey};
 
 const SYNTH: &str = "atomik.poly-synth";
 
@@ -259,6 +259,49 @@ fn a_delay_over_ten_seconds_disables_compensation_with_an_alert() {
     c.sink_mut().epoch += 1;
     c.frame();
     assert_eq!(c.pdc_alert(), None);
+}
+
+#[test]
+fn a_cable_that_arrives_early_gets_a_warning_dot_and_the_dot_goes_when_aligned() {
+    let mut c = two_channels();
+    c.apply_command(Command::AddDevice {
+        index: usize::MAX,
+        type_id: "atomik.compressor".into(),
+        key: Some(key("comp")),
+    })
+    .unwrap();
+    let cable = |from: &str, out: &str, to: &str, input: &str| Cable {
+        from: SocketRef {
+            device: key(from),
+            socket: out.into(),
+        },
+        to: SocketRef {
+            device: key(to),
+            socket: input.into(),
+        },
+    };
+    let early = cable("a", "out_l", "comp", "in_l");
+    let key_cable = cable("b", "out_l", "comp", "sc_in_l");
+    c.apply_command(Command::Connect(early.clone())).unwrap();
+    c.apply_command(Command::Connect(key_cable.clone()))
+        .unwrap();
+    // The key comes from a latent source: the main cable reaches the compressor 480 frames early.
+    let b = c.device_id(&key("b")).unwrap();
+    c.sink_mut().latencies.insert(b, 480);
+    c.sink_mut().epoch += 1;
+    c.frame();
+    assert!(!c.doc().console.align_returns);
+    assert_eq!(c.view().early_cable(&early).map(|e| e.0), Some(480));
+    assert_eq!(
+        c.view().early_cable(&key_cable),
+        None,
+        "the slowest cable is on time"
+    );
+    // Switched on, every cable lands with the slowest one: no dot.
+    c.apply_command(Command::Console(ConsoleCommand::SetAlignReturns(true)))
+        .unwrap();
+    c.frame();
+    assert_eq!(c.view().early_cable(&early), None);
 }
 
 #[test]

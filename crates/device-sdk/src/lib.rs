@@ -246,6 +246,14 @@ pub trait Device: Send + 'static {
         Some(spare)
     }
 
+    /// RT-safe. Whether the devices of this device's park group (see the engine's `set_park_group`) are
+    /// parked: not run, not advanced, outputs `+0.0`. Read at the start of every batch, so a change
+    /// takes effect in the next batch. The engine resets a device when it is parked. The default is
+    /// `false`; only the container split answers otherwise.
+    fn parked(&self) -> bool {
+        false
+    }
+
     /// Non-RT. Tells the device whether it runs live or in an offline bounce. Called before the device is inserted; the default ignores it.
     fn set_run_mode(&mut self, _mode: RunMode) {}
 }

@@ -493,6 +493,7 @@ mod tests {
             seed: 0,
             output_channels: 2,
             input_channels: 0,
+            channels_off: Default::default(),
             assets: BTreeMap::new(),
             devices,
             columns,

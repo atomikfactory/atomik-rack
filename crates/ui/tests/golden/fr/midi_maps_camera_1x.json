@@ -88,7 +88,7 @@
 {"text":"x","at":[1059.00,122.50],"size":9.50,"weight":700,"align":"center","color":"#ece8e1ff"},
 {"fill":{"rect":[16.00,132.00,1084.00,158.00]},"brush":"#131518ff"},
 {"text":"Caméra, main gauche paume ou.","at":[30.00,144.00],"size":10.50,"weight":400,"align":"start","color":"#ece8e1ff"},
-{"text":"Note C#3 ch 2","at":[30.00,154.00],"size":8.50,"weight":400,"align":"start","color":"#8f96a0ff"},
+{"text":"Note C#4 ch 2","at":[30.00,154.00],"size":8.50,"weight":400,"align":"start","color":"#8f96a0ff"},
 {"text":"Lead Mute","at":[214.00,149.00],"size":10.50,"weight":400,"align":"start","color":"#ece8e1ff"},
 {"fill":{"rrect":[484.00,135.00,580.00,155.00,3.00]},"brush":"#3b4047ff"},
 {"stroke":{"line":[486.00,135.50,578.00,135.50]},"width":1.00,"cap":"round","join":"round","brush":"#ffffff24"},

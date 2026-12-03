@@ -116,6 +116,25 @@ Tests are named for what they check, in snake case (`a_panicking_device_is_conta
 Fakes (`ConstantSource`, `ImpulseOnNote`, `Passthrough`, `NoteThru`, `CallLog`, `DropProbe`,
 `Allocator`, `RecordingSink`) are in [crates/testkit/src/fakes.rs](../crates/testkit/src/fakes.rs).
 
+## The start of the real program
+
+Two tests keep the start of `atomik` (the settings, the app core and the shell that `platform::run` builds before its
+window opens) from growing past the stack it has. `crates/app/tests/startup_stack.rs` builds the core and the shell on a
+thread with 1 MiB, the stack the Windows main thread had before the build gave it 8 MiB (see `build.rs`). That is the
+budget, not the stack of the program: the start must work inside the old limit, so a new field or a big array built by
+value on the start path shows up in this test and not as a crash at launch. Build big values on the heap (a `Box`, a
+`Vec` collected into a boxed array) and keep the large constructors out of one frame.
+
+`crates/app/tests/self_test_start.rs` runs the built program itself: `atomik --self-test-start` (an undocumented flag,
+handled in `main.rs` before anything else, and left out of `--help`) builds the same state with every file in a
+temporary folder, on the real main thread and again on a thread with 1 MiB (the optimised program, not a test build),
+with no window, no event loop and no audio, prints `start ok` and exits 0.
+A start that overflows the real main thread, which test threads (bigger stacks) never do, or that panics, fails
+there. The test also checks the flag is not in the help text. To measure the frames of a release build, run
+`dumpbin /disasm` on `atomik.exe` and list the functions whose first lines call `__chkstk` after `mov eax,<size>`;
+`editbin /STACK:<bytes>` on a copy of the program then shows how much stack the start really needs (run the copy with
+`--self-test-start`).
+
 ## The fake audio backend
 
 [crates/testkit/src/backend.rs](../crates/testkit/src/backend.rs) (`atomik_testkit::backend`, behind the testkit's
@@ -378,6 +397,13 @@ rewrites one.
   fails when `atomik-v<PROJECT_VERSION>.atomik` is missing. Run
   `sh scripts/format-corpus.sh 42 42` after the example project is saved at the new version, then
   regenerate the two summary goldens above.
+
+Format 50 (the rates 88.2 and 192 kHz, the switched-off interface channels) is covered by
+[the model test](../crates/model/tests/high_rates.rs) (the five rates, `"compat": 50` only when one of the new things
+is used, the lists, their refusals, undo, a reader that needs a later version); the corpus file `atomik-v50.atomik`
+and its two goldens follow the rules above. The devices' rate tests (`qa_devices.rs`, `bounded_tests.rs`, and the
+per-device tests that loop over rates) run at 44.1, 48, 88.2, 96 and 192 kHz; the engine and app tests of the
+channel switch are `crates/engine/tests/channels_off.rs` and `app_core_rate_tests.rs`.
 
 The pattern offset (format 49) is covered by
 [the model test](../crates/model/tests/pattern_offset.rs) (the command, undo, the field, `"compat"`, the lane its
@@ -2866,8 +2892,8 @@ Hand checks, not automated (they need a real window, your mouse and your ears):
   segment lights up): it lands in the rack right after the container. Select one inner device and
   choose Move Out of Container from its context menu: the same. Both are one undo step.
 - Click BYPASS in a container's name strip while a note plays through it: the inside drops out at
-  once (a small click is expected, the cut has no crossfade) and the input passes straight to the
-  output; the body of the panel is veiled. Click again: the inside returns. Put a macro on the
+  over 5 ms (no click) and the input passes straight to the
+  output; the body of the panel is veiled. Click again: the inside fades back in. Put a macro on the
   container's `bypass` through a macro bank and check the button is locked while it drives it.
 
 ## Plugin presets, patch steps and window parity

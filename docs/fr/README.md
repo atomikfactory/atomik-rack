@@ -47,7 +47,18 @@ fichiers. Chaque partie explique ses commandes dans le mode aide, qui renvoie ic
   derrière le clip ouvert, pour aligner une partie sur ce qui précède et ce qui suit : le bouton VOISINS de la barre de
   gamme (ou Clips voisins dans le menu des notes) les masque. Clip suivant (Page suivante) et Clip précédent (Page
   précédente) ouvrent dans le piano roll le clip de notes suivant ou précédent de la même voie. L'aperçu s'affiche ou
-  se masque pour tous les morceaux, comme le bandeau des marqueurs.
+  se masque pour tous les morceaux, comme le bandeau des marqueurs. Le piano roll et l'éditeur de clip audio montrent
+  le même bandeau sous leur barre d'outils, avec le clip ouvert en miniature (ses notes, ou sa forme d'onde et ses
+  marqueurs de déformation) : le cadre marque ce que montre l'éditeur, et le faire glisser, faire glisser ses bords ou
+  cliquer en dehors fonctionne comme dans l'arrangement.
+- **Deux vues du morceau.** Affichage > Diviser l'arrangement partage l'arrangement en deux vues, l'une au-dessus de
+  l'autre, avec un séparateur que l'on fait glisser pour donner plus de place à l'une. Chaque vue a son propre
+  défilement et son propre zoom horizontaux et son propre défilement vertical : l'une peut montrer tout le morceau
+  pendant que l'autre travaille de près sur une mesure. Les deux partagent le morceau : un clip sélectionné dans l'une
+  l'est dans l'autre, la tête de lecture est la même, et une modification faite dans l'une ou l'autre est une étape
+  du même historique d'annulation. La vue sous le pointeur reçoit les touches et les outils ; un glissement ou un menu
+  ouvert garde sa vue jusqu'à sa fin. La liste des marqueurs et l'inspecteur restent avec la vue du haut. La division et
+  le séparateur sont mémorisés d'une session à l'autre.
 - **Plusieurs voies dans un même piano roll.** Quand une piste a deux voies de notes ou plus qui contiennent des clips,
   une pastille numérotée et colorée par voie apparaît après le bouton VOISINS. Les notes du clip ouvert sont au premier
   plan ; celles des clips des autres voies sont superposées derrière, dans la couleur de leur voie (celle réglée sur la
@@ -89,6 +100,34 @@ fichiers. Chaque partie explique ses commandes dans le mode aide, qui renvoie ic
   automatisé sur une voie à lui, qui l'emporte alors sur les clips. À 0 partout, un morceau joue et se bounce comme
   avant. Un projet qui utilise un décalage est au format de projet 49 et ne peut pas être ouvert par une version plus
   ancienne, qui dit quelle version il lui faut ; tout autre projet s'ouvre toujours dans une version 48.
+- **Enregistrer sur plusieurs voies de notes.** L'en-tête d'une voie de notes après la première porte un point
+  d'enregistrement : un anneau quand la voie n'est pas armée, plein quand elle l'est, et un clic dessus arme ou
+  désarme la voie (Enregistrer sur la voie, dans le menu de l'en-tête de piste, fait de même pour la voie
+  sélectionnée, y compris la voie 0). Une prise est écrite sur chaque voie armée de la piste. Avec exactement deux
+  voies armées, Répartition des voies, dans le menu de l'en-tête de piste, envoie chaque note à l'une des deux : Pas de
+  répartition, Répartir par touche (les notes sous le point de répartition vont à la voie du bas, les autres à celle
+  du haut) ou Répartir par vélocité, avec Abaisser et Relever le point de répartition pour le déplacer (d'un demi-ton,
+  ou de 8 pour une vélocité) ; les deux en-têtes montrent ce que prend chaque voie (`<60` et `>=60`). La règle est
+  gardée pour la session et n'est pas enregistrée avec le morceau. Réglages > Workflow > Enregistrement sur des
+  clips propose un troisième choix, Voies alt : un enregistrement en boucle écrit chaque passe sur une nouvelle voie de
+  notes à elle, les voies des passes précédentes coupées et la dernière passe jouant, en une seule étape d'annulation
+  (un enregistrement d'une seule passe est écrit comme en Remplacer, et une piste sans la place d'une voie par passe
+  garde ses passes comme prises). Groove de la voie et Retirer le groove de la voie (menu de l'en-tête de piste)
+  donnent à chaque clip de notes de la voie sélectionnée le groove choisi dans le panneau Quantifier, à sa force, comme
+  groove en direct des clips (les clips d'un groupe de prises gardent le groove de la piste), ou les rendent à celui de
+  la piste, en une seule étape d'annulation.
+- **Dub et Alt sur les pistes audio.** Dub et Alt (Pavé num. 3 et 6) marchent aussi sur les pistes audio armées. Une
+  piste audio n'a qu'une voie, ils agissent donc sur ses prises : la passe qui commence à la pression de la touche,
+  par-dessus de l'audio déjà présent sur la piste, devient une prise du groupe de prises ; après Dub, les prises qui
+  jouaient avant elle continuent de jouer et la nouvelle attend d'être choisie ou compilée, et après Alt la nouvelle
+  prise joue seule sur le groupe et les précédentes restent comme prises silencieuses. Sur du vide, la passe est un
+  clip ordinaire. Chacun forme une seule étape d'annulation avec l'enregistrement.
+- **Un décalage de temps pour chaque entrée MIDI.** Réglages > Audio > Décalages de temps des entrées MIDI liste les
+  entrées de clavier activées, chacune avec un décalage en millisecondes ; un clic le fait passer par -50, -20, -10, -5,
+  0, +5, +10, +20 et +50 (une valeur écrite dans `settings.json`, jusqu'à 200 de chaque côté, est conservée). Un décalage
+  positif place plus tard tout ce que le port envoie, un décalage négatif plus tôt, pour compenser un contrôleur lent
+  ou rapide : il déplace ce que le port joue et ce qu'une prise enregistre. Chaque port a son propre décalage, et un
+  port est rouvert quand son décalage change.
 - **Le bandeau d'expression.** Une note peut porter ses propres courbes de hauteur, de pression et de timbre (les
   trois dimensions du MPE, enregistrées depuis un clavier MPE ou dessinées ici). Sélectionnez une note qui a des
   courbes, ou lancez Éditer l'expression des notes depuis la palette de commandes pour n'importe quelle note (cela
@@ -111,8 +150,19 @@ fichiers. Chaque partie explique ses commandes dans le mode aide, qui renvoie ic
   index tenu à jour en arrière-plan (un disque absent garde ses fichiers listés) : une seule recherche trouve un
   fichier où qu'il soit. Espace sur une rangée `.mid` joue ses notes. Dans la section Appareils, le menu du clic droit
   propose Masquer l'appareil et Afficher les appareils masqués pour garder la palette aux appareils que vous utilisez.
-  Réglages > Workflow > Placement au dépôt choisit si l'audio déposé commence à la position de dépôt, à la tête de
-  lecture ou au début du morceau.
+  Les plugins installés y figurent aussi, à côté des appareils intégrés, avec les mêmes Masquer l'appareil, Favori et
+  Tags (l'étoile et les tags sont ceux du Gestionnaire de plugins, gardés par identifiant de plugin :
+  une nouvelle analyse les conserve) ; les lieux Favoris et de tags les listent aussi, et un double clic ajoute le
+  plugin au rack. Gestionnaire de plugins > Désactiver reste un interrupteur à part. Réglages > Workflow > Placement
+  au dépôt choisit si l'audio déposé commence à la position de dépôt, à la tête de lecture ou au début du morceau.
+- **Numérotation du do central.** Réglages > Workflow > Le do central (note 60) est choisit C4 (par défaut) ou C3 pour
+  le numéro d'octave de chaque nom de note : touches et règle du piano roll, inspecteur de notes, éditeurs de zones et
+  d'échantillons, accordeur, clavier piano, entrées Hauteur des outils de notes et noms du mappage MIDI. Les noms de
+  notes tapés dans l'inspecteur sont lus de la même façon. Ce choix est une préférence d'affichage gardée dans
+  `workflow.json` ; les morceaux ne changent pas.
+- **Historique d'annulation.** La première fois dans une session que l'historique d'annulation abandonne ses plus
+  anciennes étapes (au-delà de 1 000 étapes ou de son budget de mémoire), la ligne d'état le dit : « Les plus anciennes
+  étapes d'annulation ont été abandonnées pour économiser la mémoire » ; elle ne le dit qu'une fois.
 - **Le rack.** Chaque appareil a un nom, un bouton de repli et ses propres commandes. Survolez un bouton en mode aide
   pour lire sa plage et ce que fait son appareil.
 
@@ -189,6 +239,16 @@ maintien et un relâchement : un son peut gonfler, se creuser et remonter. L'app
 seule, avec glissando), a une enveloppe de hauteur, un LFO et une molette qui ouvre l'indice de modulation, et part
 d'un patch initial à deux opérateurs. Le Synthé FM à quatre opérateurs reste dans le navigateur tel qu'il était.
 
+Le panneau de Six-Op FM dessine le routage. Le schéma montre les six opérateurs sous forme de boîtes reliées par des
+lignes, avec une barre sous chacun de ceux qui atteignent la sortie. Cliquez sur un opérateur pour l'activer ou le
+couper, et cliquez sur les flèches, sur l'espace libre autour des boîtes ou tournez la molette pour parcourir les douze
+routages. Chaque opérateur a sa propre rangée : ses interrupteurs Activé et Fixe, le ratio, le réglage fin, le
+désaccord, le niveau, la vélocité, les échelles de touche et de vitesse, et un dessin de son enveloppe. Faites glisser
+un point du dessin vers le haut ou le bas pour son niveau, vers la gauche ou la droite pour son temps (un glissement
+entier est une seule action annulable), et double-cliquez dessus pour le remettre ; Échap pendant un glissement
+remet les valeurs. Les mêmes valeurs d'enveloppe sont des boutons sur la face arrière, avec le choix de l'algorithme,
+les réglages des voix et les trims CV.
+
 Le **synthé à tables d'ondes** reçoit trois ajouts, tous inactifs par défaut pour que les patchs existants sonnent
 pareil. Chaque oscillateur peut **morpher entre deux tables** : choisissez une seconde table (Table B) et tournez
 Morphing de 0 (la première table) à 1 (la seconde) ; l'enveloppe de mod et le LFO peuvent le balayer, et la Position
@@ -197,6 +257,53 @@ choix Images de la table), si bien qu'un long échantillon ou un long balayage d
 l'éditeur de table a des **pinceaux** : le bouton Pinceau passe du crayon à un pinceau de lissage, un pinceau
 harmonique qui dessine une courbe arrondie et un pinceau de bruit qui rend l'image rugueuse près du trait. Avec plus
 de 16 images, la liste de l'éditeur défile à la molette.
+
+### Le Graintable {#the-graintable}
+
+Le **Graintable** est un instrument à deux moteurs sonores dans chaque voix, la case A et la case B, avec un bouton
+Mélange qui fait un fondu entre elles (à 0 on entend A, à 1 on entend B, au milieu les deux). Chaque case choisit un
+moteur. **Grains** joue un son comme un nuage de petits grains : déplacez la Position dans le son, réglez la Taille et
+la Densité des grains, ajoutez de la Dispersion pour un éparpillement au hasard ou un Balayage pour dériver dans le
+son, inversez une partie des grains. **Table d'ondes** joue l'une des douze tables du synthé à tables d'ondes à la
+hauteur de la touche, la Position de la case parcourant la table. **Spectral** joue le spectre du son image par
+image : tenu à une position, c'est un son stable et cristallin ; le Décalage spectral ajoute des hertz à chaque
+partiel, ce qui le rend métallique et inharmonique, et le Flou spectral étale les partiels en une nappe. **Pitch
+sync** sert à une voix ou à un instrument qui doit garder sa hauteur pendant que l'on balaie le son : il trouve la
+hauteur du son, lance un petit grain à chaque période de la hauteur jouée et laisse la voyelle où elle était ; la
+Plage de hauteur dit quel genre de voix chercher.
+
+Grains, Spectral et Pitch sync lisent une **source**, choisie par case : l'échantillon, ou l'audio branché sur les
+entrées de l'appareil (Direct). Un nouvel appareil part d'une nappe vocale intégrée comme échantillon et sonne donc
+tout de suite ; déposez un fichier sur l'appareil, ou chargez-en un depuis le navigateur, pour la remplacer (il est
+enregistré dans le projet comme celui du Sampler granulaire). L'appareil garde les dernières secondes de son entrée,
+la Longueur du direct dit combien en lisent les moteurs, et **Gel** arrête l'enregistrement : les notes continuent
+alors de jouer le son de cet instant, quoi que devienne l'entrée. Chaque case a sa Transposition et son Pan, et les
+deux cases peuvent jouer le même moteur avec des réglages différents. Un filtre, deux enveloppes, deux LFO, une matrice
+de modulation à huit emplacements, la molette de modulation (qui ouvre la dispersion), l'expression par note et
+jusqu'à 16 voix complètent l'ensemble. L'appareil utilise le panneau généré.
+
+### Modèle physique {#physical-model}
+
+Le **Modèle physique** est un instrument fait de deux parties, un **résonateur** et un **excitateur**, qu'une touche
+réunit. Le résonateur est ce qui résonne, et la touche l'accorde : une **Corde** (un guide d'onde, avec un Déclin, une
+Brillance et une Raideur qui fait filer les partiels aigus vers le haut), une **Lame frappée** (douze modes, avec un
+Accord de lame libre, de lame de marimba, de cloche ou la série harmonique, et un Matériau qui va du bois, dont les
+partiels aigus s'éteignent aussitôt, au métal, qui sonne longtemps) ou un **Tuyau** (un tuyau à Anche, fermé à un bout,
+ou une Flûte, ouverte aux deux bouts). L'excitateur est ce qui le met en branle : un **Pincement** ou une **Frappe**
+(un maillet ; la Position dit où il tombe et la Dureté à quel point il est sec), un **Archet** (le frottement entre
+l'archet et la corde, avec une Pression de l'archet et une Vitesse de l'archet), un **Souffle** (sur un tuyau l'anche ou
+le biseau, avec une Pression du souffle, du bruit et une raideur ; sur une corde ou une lame un bruit avec lequel elle
+résonne) ou l'**Entrée**, le son que vous branchez sur les entrées audio de l'appareil, qui fait résonner le
+résonateur de chaque touche tenue.
+
+Un archet, un souffle et l'entrée continuent de sonner tant que la touche est tenue, en montant sur l'Attaque, et la
+pression de la touche (une pression de canal, une pression de touche ou la pression d'une note) s'ajoute à la
+pression de l'archet et à celle du souffle : un gonflement sur une touche est donc un crescendo. Quand on lâche, le
+**Relâchement** est l'étouffoir : le son retombe en au plus ce temps, et un long Relâchement le laisse résonner. Un
+Corps (les corps des Cordes pincées) colore la somme, jusqu'à 16 Voix jouent à la fois, la plus ancienne étant reprise
+quand il n'y en a plus, l'accord d'une note courbe sa hauteur et son glissement déplace la frappe. Le résonateur et
+l'excitateur sont lus au début d'une note : on peut donc les changer entre deux notes. L'appareil a son propre panneau,
+avec une section pour ce dont chaque partie a besoin.
 
 ### Correction de hauteur {#pitch-correction}
 
@@ -222,6 +329,16 @@ avec ou sans changement de hauteur. Voix convient à une voix ou un instrument s
 latence, que la Correction de hauteur ; Studio travaille sur tout, un accord ou un mix entier compris, et a toujours
 une latence d'une trame, environ 43 ms. Les deux signalent leur latence au morceau. Rapide, Équilibrée et Lisse
 fonctionnent comme avant et ignorent ces commandes.
+
+Le **Vocodeur** a un second moteur à côté de ses bandes. Le Mode choisit entre Bandes (le vocodeur à canaux classique,
+inchangé et par défaut) et Spectral, qui travaille sur le spectre lui-même : le spectre de la porteuse est modelé par
+l'enveloppe spectrale du modulateur, le contour de son spectre qui porte la voyelle d'une voix. La Résolution décide de
+la part de ce contour qui est gardée (basse pour des formes larges proches de voyelles, haute pour suivre le moindre
+détail), et le Décalage des formants le déplace vers le haut ou le bas, jusqu'à une octave de chaque côté, sans changer
+la hauteur de la porteuse. L'Attaque et le Relâchement lissent l'enveloppe d'un instant à l'autre ; les réglages des
+bandes et le Souffle ne font rien dans ce mode. Le mode spectral retarde le son d'une trame, environ 21 ms, et le
+signale au morceau pour que tout reste en place (la partie sèche du Mix est retardée de la même durée). Le mode Bandes
+n'a pas de latence, et un patch d'avant sonne comme avant.
 
 ## Le lanceur {#launcher}
 
@@ -409,13 +526,16 @@ et les fichiers de stems vont dans le dossier audio du projet comme n'importe qu
 - **Rendre les canaux en pistes.** Sélectionnez des canaux ou des bus dans la table de mixage, puis Mixer > Rendre les
   canaux. Chaque tranche sélectionnée est rendu sur tout le morceau (plus la queue tant que Geler avec la queue est
   activé) dans un clip sur une **nouvelle piste audio** juste après la piste de la tranche, qui porte son nom (« Lead
-  (bounce) ») ; les originaux restent. Les trois entrées choisissent le signal : **Rendre les canaux en pistes** prend
+  (bounce) »). L'entrée à cocher **Couper les originaux** (activée par défaut, retenue pour la session) coupe les canaux
+  et les bus rendus dans la même étape d'annulation que les nouvelles pistes : le morceau sonne pareil juste après et un
+  seul Annuler ramène les originaux ; décochez-la pour les laisser jouer, et une tranche déjà coupée reste comme elle
+  est. Les trois entrées choisissent le signal : **Rendre les canaux en pistes** prend
   la tranche telle qu'elle sonne (fader et panoramique appliqués), **(avant le fader)** prend tout ce que fait la tranche sauf
   son fader et son panoramique (ses inserts, sa dynamique, son égaliseur, sa compression parallèle et sa largeur sont
   pris en compte), et **(secs)** prend la source du canal avant la tranche. Un bus n'a que le premier signal. Le rendu
   est celui de l'export des stems, sur un thread de travail avec la progression dans la barre d'état et Annuler le
   gel pour l'arrêter : une tranche rendue est donc le même audio que son stem, au bit près, avec ou sans le bac à sable des
-  plugins. Une tranche muette est laissée de côté et nommé ; toutes les nouvelles pistes forment une seule étape d'annulation.
+  plugins (le clip est relevé de 3 dB pour annuler le panoramique central de son nouveau canal : la piste joue au niveau du stem). Une tranche muette est laissée de côté et nommé ; toutes les nouvelles pistes forment une seule étape d'annulation.
   Une modification du tempo ou de la mesure pendant le rendu le jette.
 - **Rendre un clip en échantillon.** Piste > Rendre > **Rendre le clip dans un sampler** rend les clips sélectionnés
   d'une piste à travers son instrument et ses inserts (comme Rendre sur place) en un échantillon : le sampler
@@ -897,6 +1017,30 @@ vérifié.
 Le thème utilisé est une préférence, pas une partie d'un projet : les morceaux ont le même aspect dans chaque thème, et
 rien du thème n'y est enregistré.
 
+## Fréquences d'échantillonnage et canaux audio {#sample-rates-and-audio-channels}
+
+- **Fréquence du projet.** Un projet tourne à 44,1, 48, 88,2, 96 ou 192 kHz. Fichier > Nouveau à la fréquence démarre
+  un projet à l'une d'elles, et Fichier > Convertir la fréquence amène le projet ouvert à une autre (chaque fichier audio
+  utilisé par le projet est rééchantillonné dans le dossier du projet, les originaux restent, et le changement est une
+  seule étape d'annulation). Tous les appareils, le moteur, les rendus et les exports fonctionnent aux cinq fréquences ;
+  un rendu à 192 kHz est exactement aussi reproductible qu'un rendu à 48 kHz. L'audio déjà à la fréquence du projet est
+  utilisé tel quel : un projet à 192 kHz contient donc quatre fois plus d'échantillons qu'un projet à 48 kHz. Les
+  limites de mémoire sont comptées en échantillons et en octets, pas en secondes, et un long projet à haute fréquence
+  peut être refusé sur une machine qui a peu de mémoire. Le périphérique
+  audio doit proposer la fréquence du projet pour la jouer : sinon l'audio ne démarre pas et son message liste les
+  fréquences que le périphérique accepte (un projet peut toujours être rendu et exporté à l'une des cinq).
+- **Fréquences d'export.** La ligne FRÉQUENCE D'ÉCHANTILLONNAGE du panneau d'export propose PROJET, 44,1, 48, 88,2, 96 et
+  192 kHz. Les fichiers MP3 et Opus s'arrêtent à 48 kHz et l'AAC à 96 kHz : le fichier est écrit à la fréquence la plus
+  haute que son format accepte.
+- **Désactiver des canaux.** Sur le panneau Audio I/O en haut du rack, cliquez sur la cellule d'un canal (le voyant et le
+  vumètre au-dessus de son numéro) pour désactiver cette entrée ou cette sortie ; elle devient grise, et un nouveau clic la
+  réactive. Une entrée désactivée lit du silence et une sortie désactivée envoie du silence, quoi qu'on y ait câblé, et quand
+  les derniers canaux sont désactivés, le périphérique audio est ouvert avec moins de canaux (aucune entrée n'est ouverte
+  quand toutes les entrées sont désactivées). Le choix est enregistré dans le projet et c'est une seule étape
+  d'annulation. Un rendu ou un export l'ignore : il rend ce que fait le projet, pas ce que joue l'interface. Un projet
+  avec un canal désactivé, ou à 88,2 ou 192 kHz, est au format de projet 50 et ne peut pas être ouvert par une version plus
+  ancienne, qui dit quelle version il faut ; tout autre projet s'ouvre encore dans une version 49.
+
 ## Charge CPU {#cpu-use}
 
 Le programme chronomètre en permanence chaque appareil du rack sur le thread audio ; le coût est faible (environ un
@@ -956,6 +1100,13 @@ L'activation des plugins, les dossiers d'analyse et le bac à sable restent dans
   palette de commandes ont Apprendre l'automation depuis la fenêtre du plugin et Apprendre le MIDI depuis la fenêtre du
   plugin. Là où la bande ne peut pas être affichée (une session Wayland), le panneau de paramètres (PARAMS) a les deux
   mêmes boutons, et un toucher sur l'une de ses rangées fonctionne de la même façon.
+- **Programmes VST3.** Un plugin VST3 dont les unités offrent des listes de programmes les montre dans son menu de
+  préréglages, groupés par liste, avant ses fichiers `.vstpreset`. En choisir un règle le paramètre de changement de
+  programme de l'unité, comme le ferait un changement dans l'éditeur propre du plugin.
+- **Câbles en avance.** Quand Table de mixage > Aligner les retours est désactivé, un câble audio qui arrive à un
+  appareil plus tôt qu'un autre câble vers ce même appareil (une clé de sidechain issue d'une source à latence, par
+  exemple) reçoit un point ambre au dos du rack. Survolez le câble pour voir le retard en échantillons et en
+  millisecondes ; activer Aligner les retours met les câbles en phase et le point disparaît.
 - **Réanalyser.** Tout réanalyser analyse de nouveau chaque dossier de plugins, Réanalyser la sélection seulement les
   fichiers des rangées choisies. L'analyse tourne en arrière-plan : le panneau montre où elle en est et le même bouton
   devient Annuler.

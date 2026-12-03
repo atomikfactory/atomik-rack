@@ -99,6 +99,7 @@ fn a_device_removed_from_a_running_engine_is_torn_down_by_the_reaper() {
             input_channels: 0,
             output_channels: 2,
             seed: 1,
+            channels_off: Default::default(),
         };
         let (mut engine, mut eh) = new_engine(cfg);
         eh.insert_device(DeviceInstanceId(1), Box::new(handle.device), &[])

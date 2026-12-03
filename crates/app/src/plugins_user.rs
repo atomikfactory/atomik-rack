@@ -166,6 +166,43 @@ impl PluginsUser {
         })
     }
 
+    /// The ids of the plugins that have the tag (ignoring case), in order.
+    pub fn tagged(&self, tag: &Tag) -> Vec<String> {
+        self.tags
+            .iter()
+            .filter(|(_, list)| {
+                list.iter()
+                    .any(|t| Tag::new(t).is_ok_and(|have| have == *tag))
+            })
+            .map(|(id, _)| id.clone())
+            .collect()
+    }
+
+    /// The ids of the favourite plugins, in order.
+    pub fn favourite_ids(&self) -> impl Iterator<Item = &str> {
+        self.favourites.iter().map(String::as_str)
+    }
+
+    /// Gives every plugin that has the tag `from` the tag `to` instead; true when one did.
+    pub fn rename_tag(&mut self, from: &Tag, to: &Tag) -> bool {
+        let ids = self.tagged(from);
+        for id in &ids {
+            self.remove_tag(id, from.as_str());
+            // A plugin already at the tag limit loses the tag, as an add past the limit does.
+            let _ = self.add_tag(id, to.as_str());
+        }
+        !ids.is_empty()
+    }
+
+    /// Takes the tag off every plugin that has it; true when one had it.
+    pub fn delete_tag(&mut self, tag: &Tag) -> bool {
+        let ids = self.tagged(tag);
+        for id in &ids {
+            self.remove_tag(id, tag.as_str());
+        }
+        !ids.is_empty()
+    }
+
     /// Every tag in use with the number of plugins that have it, by name.
     pub fn all_tags(&self) -> Vec<(String, usize)> {
         let mut found: BTreeMap<String, (String, usize)> = BTreeMap::new();

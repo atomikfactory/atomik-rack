@@ -13,6 +13,8 @@ mod native_child;
 #[cfg(target_os = "macos")]
 mod native_menu;
 mod plugin_windows;
+mod self_test;
 mod window_logic;
 
 pub use app::run;
+pub use self_test::{START_OK, self_test_start};

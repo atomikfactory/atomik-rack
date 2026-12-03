@@ -54,8 +54,9 @@ fn refused(d: &mut Document, r: &Registry, c: Command) -> ModelError {
     e
 }
 
-/// The flat graph of `doc` with the `~split` devices and cables left out and the path keys
-/// below `prefix` read as top-level keys: the graph the devices had in the rack.
+/// The flat graph of `doc` with the `~split` devices left out (the audio through a split is its
+/// wet side: what the inside sends to the container's output) and the path keys below `prefix`
+/// read as top-level keys: the graph the devices had in the rack.
 fn flat(doc: &RackDoc, r: &Registry, prefix: &str) -> (BTreeSet<String>, BTreeSet<String>) {
     let x = doc.expand(r);
     let strip = |k: &DeviceKey| k.0.strip_prefix(prefix).unwrap_or(&k.0).to_owned();
@@ -65,18 +66,44 @@ fn flat(doc: &RackDoc, r: &Registry, prefix: &str) -> (BTreeSet<String>, BTreeSe
         .filter(|d| !d.key.0.ends_with("~split"))
         .map(|d| format!("{} {}", strip(&d.key), d.type_id))
         .collect();
+    // `split:out_l` stands for what feeds `split:wet_l`.
+    let through = |from: &atomik_model::SocketRef| -> Option<atomik_model::SocketRef> {
+        let mut at = from.clone();
+        while at.device.0.ends_with("~split") && at.socket.starts_with("out_") {
+            let wet = at.socket.replace("out_", "wet_");
+            at = x
+                .cables
+                .iter()
+                .find(|c| c.to.device == at.device && c.to.socket == wet)?
+                .from
+                .clone();
+        }
+        Some(at)
+    };
     let cables = x
         .cables
         .iter()
-        .filter(|c| !c.from.device.0.contains('~') && !c.to.device.0.contains('~'))
-        .map(|c| {
-            format!(
+        .filter(|c| !c.to.device.0.contains('~'))
+        .filter_map(|c| {
+            let from = if c.from.device.0.ends_with("~split") && c.from.socket.starts_with("out_") {
+                if c.from.socket.len() == 5 && matches!(&c.from.socket[4..], "l" | "r") {
+                    through(&c.from)?
+                } else {
+                    return None;
+                }
+            } else {
+                c.from.clone()
+            };
+            if from.device.0.contains('~') {
+                return None;
+            }
+            Some(format!(
                 "{}:{} -> {}:{}",
-                strip(&c.from.device),
-                c.from.socket,
+                strip(&from.device),
+                from.socket,
                 strip(&c.to.device),
                 c.to.socket
-            )
+            ))
         })
         .collect();
     (devices, cables)
@@ -823,7 +850,7 @@ fn bypass_demo(r: &Registry) -> Document {
 }
 
 #[test]
-fn a_bypassed_container_expands_to_a_direct_in_to_out_path() {
+fn a_bypassed_container_keeps_its_inside_and_mixes_the_dry_path_in_its_split() {
     let r = registry();
     let mut d = bypass_demo(&r);
     let flat_on = d.doc().expand(&r);
@@ -840,23 +867,30 @@ fn a_bypassed_container_expands_to_a_direct_in_to_out_path() {
     .unwrap();
     assert!(d.doc().container_bypassed(&key(CONTAINER_KEY)));
     let off = d.doc().expand(&r);
+    // The inside stays in the graph (it keeps running under the fade); the split carries the switch.
     let names: Vec<&str> = off.devices.iter().map(|x| x.key.0.as_str()).collect();
-    assert!(!names.contains(&"container/delay"), "{names:?}");
-    assert!(names.contains(&"container/~split"), "{names:?}");
+    let names_on: Vec<&str> = flat_on.devices.iter().map(|x| x.key.0.as_str()).collect();
+    assert_eq!(names, names_on);
+    let split = off
+        .devices
+        .iter()
+        .find(|x| x.key.0 == "container/~split")
+        .unwrap();
+    assert_eq!(split.params.get("bypass"), Some(&1.0));
+    assert_eq!(off.cables, flat_on.cables, "a switch moves no cable");
     let cables: Vec<String> = off.cables.iter().map(ToString::to_string).collect();
-    // The synth feeds the mixer directly.
-    assert!(
-        cables.contains(&"synth:out_l -> mixer:ch1_in_l".to_owned()),
-        "{cables:?}"
-    );
-    assert!(
-        cables.contains(&"synth:out_r -> mixer:ch1_in_r".to_owned()),
-        "{cables:?}"
-    );
-    assert!(
-        cables.iter().all(|c| !c.contains("container/delay")),
-        "{cables:?}"
-    );
+    // What feeds the container is the dry side, the inside the wet side, the split feeds the mixer.
+    for expected in [
+        "synth:out_l -> container/~split:dry_l",
+        "container/delay:out_l -> container/~split:wet_l",
+        "container/~split:out_l -> mixer:ch1_in_l",
+        "container/~split:out_r -> mixer:ch1_in_r",
+    ] {
+        assert!(
+            cables.contains(&expected.to_owned()),
+            "{expected}: {cables:?}"
+        );
+    }
     // Back on: the inside returns.
     d.apply(
         Command::SetParam {

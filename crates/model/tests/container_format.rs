@@ -142,7 +142,7 @@ fn edited(text: &str, edit: impl FnOnce(&mut Value)) -> String {
 
 #[test]
 fn the_format_is_version_11() {
-    assert_eq!(PROJECT_VERSION, 49);
+    assert_eq!(PROJECT_VERSION, 50);
 }
 
 #[test]
@@ -150,7 +150,7 @@ fn inner_is_written_inside_the_container_after_steps() {
     let r = registry();
     let t = text(&r);
     let v: Value = serde_json::from_str(&t).unwrap();
-    assert_eq!(v["version"], 49);
+    assert_eq!(v["version"], 50);
     let devices = v["devices"].as_array().unwrap();
     assert!(
         devices[0].get("inner").is_none(),
@@ -227,7 +227,7 @@ fn a_document_without_containers_has_no_inner_anywhere() {
     );
     let t = save_project(d.doc());
     assert!(!t.contains("inner"));
-    assert!(t.contains("\"version\": 49"));
+    assert!(t.contains("\"version\": 50"));
     assert_eq!(load_project(&t, &r).unwrap(), *d.doc());
 }
 
@@ -264,7 +264,7 @@ fn versions_one_to_seven_still_load_and_resave_as_v11() {
         let t = fixture(name);
         let doc = load_project(&t, reg).unwrap_or_else(|e| panic!("{name}: {e}"));
         let again = save_project(&doc);
-        assert!(again.contains("\"version\": 49"), "{name}");
+        assert!(again.contains("\"version\": 50"), "{name}");
         assert_eq!(load_project(&again, reg).unwrap(), doc, "{name}");
         assert_eq!(save_project(&load_project(&again, reg).unwrap()), again);
         if from >= 6 {
@@ -817,10 +817,10 @@ fn an_old_project_without_the_effect_bypass_param_loads_with_bypass_off() {
 }
 
 #[test]
-fn bypassing_a_container_that_feeds_itself_is_refused_so_the_file_still_loads() {
-    // A container whose output is cabled back to its own input is no loop while the inside
-    // does not connect them. Bypassed it passes the signal straight through and would be one,
-    // which the loader refuses: the bypass has to be refused up front.
+fn bypassing_a_container_that_feeds_itself_keeps_the_file_loadable() {
+    // A container whose output is cabled back to its own input is no loop while its inside does
+    // not wire an output: there is nothing to cable from. The bypass adds no edge there, so the
+    // switch is accepted and the file loads.
     let r = registry();
     let mut d = Document::new(empty_doc());
     d.apply(add(0, CONTAINER, Some("container")), &r).unwrap();
@@ -846,8 +846,7 @@ fn bypassing_a_container_that_feeds_itself_is_refused_so_the_file_still_loads() 
         value: 1.0,
         merge: None,
     };
-    let err = d.apply(bypass, &r).unwrap_err();
-    assert!(err.to_string().contains("cycle"), "{err}");
+    d.apply(bypass, &r).unwrap();
     let t = save_project(d.doc());
     assert_eq!(load_project(&t, &r).unwrap(), *d.doc());
 }

@@ -52,6 +52,7 @@ mod device_maps;
 mod drum_input;
 mod duck_input;
 mod eq_input;
+mod fm6_input;
 mod fx_input;
 mod group_chip;
 mod handles;
@@ -206,6 +207,8 @@ enum Hit {
     DuckLearn(usize),
     /// A table display of a wavetable synth panel: a click opens the table editor.
     TableEdit(usize),
+    /// The algorithm diagram or an envelope display of a Six-Op FM panel.
+    Fm6(usize, fm6_input::Fm6Part),
     /// The TUNER button of an audio track panel.
     TunerButton(usize),
     /// A button of the Character preset matrix (device index, preset 0..16).
@@ -307,6 +310,7 @@ impl Hit {
             | Hit::DuckPlot(i)
             | Hit::DuckLearn(i)
             | Hit::TableEdit(i)
+            | Hit::Fm6(i, _)
             | Hit::TunerButton(i)
             | Hit::Preset(i, _)
             | Hit::PresetGrid(i)
@@ -600,6 +604,8 @@ enum Drag {
     Wave(wave_drag::WaveDrag),
     /// A point or a segment of a Sidechain Tool's curve is dragged (see [`duck_input`]).
     Duck(duck_input::DuckDrag),
+    /// A breakpoint of a Six-Op FM envelope is dragged (see [`fm6_input`]).
+    Fm6(fm6_input::Fm6Drag),
     /// A cell of a drum generator grid is pressed (see [`drum_input::DrumDrag`]).
     Drum(drum_input::DrumDrag),
     /// The length of a Chord Wheel slot is dragged (see [`wheel_input::BeatsDrag`]).
@@ -665,6 +671,8 @@ pub struct RackView {
     cables: Vec<Cable>,
     input_channels: u16,
     output_channels: u16,
+    /// The interface channels the document switched off.
+    channels_off: atomik_core::ChannelsOff,
     synced: bool,
     flip: Flip,
     /// The window that holds the rack is on screen (not minimized, the rack pane is shown): the
@@ -680,6 +688,9 @@ pub struct RackView {
     hover_cable: Option<Cable>,
     /// Displayed CV activity per cable, 0..=1 (decaying; see [`RackView::set_cv_activity`]).
     cv_activity: BTreeMap<Cable, f32>,
+    /// The audio cables that reach their device ahead of the slowest cable of the same stage
+    /// and are not delayed to match, with the frames early (see [`RackView::set_early_cables`]).
+    early_cables: Vec<(Option<DeviceKey>, Cable, u32, f64)>,
     drag: Drag,
     next_merge: u64,
     /// The primary selected device (local key): the last clicked.
@@ -1101,6 +1112,7 @@ impl RackView {
             cables: Vec::new(),
             input_channels: 0,
             output_channels: 0,
+            channels_off: atomik_core::ChannelsOff::NONE,
             synced: false,
             flip: Flip::Front,
             window_shown: true,
@@ -1113,6 +1125,7 @@ impl RackView {
             hover: None,
             hover_cable: None,
             cv_activity: BTreeMap::new(),
+            early_cables: Vec::new(),
             drag: Drag::None,
             next_merge: 1,
             selected: None,
@@ -1367,6 +1380,7 @@ impl RackView {
         let same_structure = self.synced
             && self.input_channels == doc.input_channels
             && self.output_channels == doc.output_channels
+            && self.channels_off == doc.channels_off
             && self.columns == self.laid_columns(doc, trailing == 1)
             && self.devices.len() == shown.len() + 1 + trailing
             && self.devices[1..=shown.len()]
@@ -1634,6 +1648,9 @@ impl RackView {
                 crate::wavetable_panel::wavetable_layout(d)
             }
             (Some(d), _) if type_id == crate::fm_panel::FM_TYPE => crate::fm_panel::fm_layout(d),
+            (Some(d), _) if type_id == crate::fm6_panel::FM6_TYPE => {
+                crate::fm6_panel::fm6_layout(d)
+            }
             (Some(d), _) if type_id == crate::organ_panel::ORGAN_TYPE => {
                 crate::organ_panel::organ_layout(d)
             }
@@ -1642,6 +1659,9 @@ impl RackView {
             }
             (Some(d), _) if type_id == crate::plucked_panel::PLUCKED_TYPE => {
                 crate::plucked_panel::plucked_layout(d)
+            }
+            (Some(d), _) if type_id == crate::physical_panel::PHYSICAL_TYPE => {
+                crate::physical_panel::physical_layout(d)
             }
             (Some(d), _) if type_id == crate::arp_panel::ARP_TYPE => {
                 crate::arp_panel::arp_layout(d)
@@ -1679,6 +1699,7 @@ impl RackView {
                 modsrc: None,
                 wavetable: None,
                 fm: None,
+                fm6: None,
                 granular: None,
                 container: None,
                 plugin: None,
@@ -2070,6 +2091,7 @@ impl RackView {
         self.refresh_groups(doc);
         self.input_channels = doc.input_channels;
         self.output_channels = doc.output_channels;
+        self.channels_off = doc.channels_off;
         self.refresh_io();
         self.synced = true;
         self.prune_selection();
@@ -2309,6 +2331,14 @@ impl RackView {
                         if let Some(w) = d.spec.wavetable {
                             for r in w.displays {
                                 tree.add(dn, r + off, Hit::TableEdit(i), false);
+                            }
+                        }
+                        if let Some(f) = d.spec.fm6 {
+                            let diagram = Hit::Fm6(i, fm6_input::Fm6Part::Diagram);
+                            tree.add(dn, f.diagram + off, diagram, false);
+                            for (n, r) in f.envelopes.iter().enumerate() {
+                                let hit = Hit::Fm6(i, fm6_input::Fm6Part::Envelope(n as u8));
+                                tree.add(dn, r.inflate(4.0, 2.0) + off, hit, false);
                             }
                         }
                         if let Some(fx) = d.spec.fx {
@@ -2920,6 +2950,41 @@ impl RackView {
         }
     }
 
+    /// Tells the view which audio cables arrive early: `(scope, cable as the view of that scope
+    /// keys it, frames early, sample rate)`. The back draws a warning dot on each cable of the
+    /// shown scope; the tooltip names the delay. Call it whenever the routing is compiled.
+    pub fn set_early_cables(&mut self, early: Vec<(Option<DeviceKey>, Cable, u32, f64)>) {
+        if self.early_cables != early {
+            self.early_cables = early;
+            if self.flip == Flip::Back {
+                self.repaint = true;
+            }
+        }
+    }
+
+    /// The frames (and the sample rate) by which `cable` of the shown scope arrives early.
+    pub fn early_cable(&self, cable: &Cable) -> Option<(u32, f64)> {
+        let scope = self.scope_path();
+        self.early_cables
+            .iter()
+            .find(|(s, c, _, _)| *s == scope && c == cable)
+            .map(|(_, _, frames, rate)| (*frames, *rate))
+    }
+
+    /// The tooltip of a cable that arrives early.
+    fn early_cable_tooltip(&self, cable: &Cable) -> Option<String> {
+        let (frames, rate) = self.early_cable(cable)?;
+        let ms = if rate > 0.0 {
+            f64::from(frames) * 1000.0 / rate
+        } else {
+            0.0
+        };
+        Some(crate::i18n::tf(
+            "This cable arrives {frames} frames ({ms} ms) ahead of the others into the same device: delay compensation is off for it. Switch on Mixer > Align Returns to line it up",
+            &[("frames", &frames.to_string()), ("ms", &format!("{ms:.1}"))],
+        ))
+    }
+
     /// The brightness step (0 = off, up to [`paint::CV_ACTIVITY_STEPS`]) of a cable's CV
     /// activity indicator.
     pub fn cv_activity_step(&self, cable: &Cable) -> u8 {
@@ -3445,6 +3510,10 @@ impl RackView {
                 Some(format!("{}  {}", autolayout::control_label(p), text))
             }
             Drag::None => match self.hover {
+                None if self.hover_cable.is_some() => self
+                    .hover_cable
+                    .as_ref()
+                    .and_then(|c| self.early_cable_tooltip(c)),
                 Some(Hit::Socket(i, slot)) => self.jack_tooltip(i, slot),
                 Some(
                     h @ (Hit::IoCell(..) | Hit::IoClip(..) | Hit::IoHeader(_) | Hit::IoFocus(..)),
@@ -4057,6 +4126,7 @@ impl RackView {
             Drag::EqBand(e) => self.eq_graph_move(e, rp, out),
             Drag::Wave(w) => self.wave_move(w, rp, out),
             Drag::Duck(d) => self.duck_move(d, rp, out),
+            Drag::Fm6(d) => self.fm6_move(d, rp, out),
             Drag::Drum(d) => self.drum_move(d, pos, out),
             Drag::Beats(d) => self.beats_move(d, pos, out),
             Drag::Value {
@@ -4497,11 +4567,15 @@ impl RackView {
                 self.select(i, out);
                 out.push(UiAction::EditWavetable(self.devices[i].key.clone()));
             }
+            (Hit::Fm6(i, part), PointerButton::Primary | PointerButton::Secondary) => {
+                self.fm6_down(i, part, rp, button, clicks, out);
+            }
             (Hit::TunerButton(i), PointerButton::Primary) => self.tuner_toggle(i, out),
             (h @ (Hit::IoClip(..) | Hit::IoHeader(_)), PointerButton::Primary) => self.io_down(h),
             (Hit::IoFocus(_, which), PointerButton::Primary) => {
                 out.push(UiAction::TakeFocus(which));
             }
+            (Hit::IoCell(i, socket), PointerButton::Primary) => self.io_cell_down(i, socket, out),
             (Hit::ReturnEdit(i, slot), PointerButton::Primary) => {
                 self.return_edit_down(i, slot, out)
             }
@@ -4547,6 +4621,7 @@ impl RackView {
                 | Hit::HeadphoneGraph(i)
                 | Hit::HeadphoneRemove(i)
                 | Hit::TableEdit(i)
+                | Hit::Fm6(i, _)
                 | Hit::Preview(i)
                 | Hit::TunerButton(i),
                 _,
@@ -4817,7 +4892,7 @@ impl RackView {
             Drag::Pad { device, key } => out.push(audition_off(device, key)),
             Drag::Sens { .. } => {}
             Drag::Assign { device, param, .. } => self.assign_up(&device, &param, pos, out),
-            Drag::Eq(_) | Drag::EqBand(_) | Drag::Wave(_) | Drag::Duck(_) => {
+            Drag::Eq(_) | Drag::EqBand(_) | Drag::Wave(_) | Drag::Duck(_) | Drag::Fm6(_) => {
                 out.push(UiAction::EndMerge);
             }
             Drag::Drum(d) => self.drum_up(&d, out),
@@ -4954,6 +5029,12 @@ impl RackView {
             return;
         }
         if matches!(self.drag, Drag::None)
+            && let Some(Hit::Fm6(i, fm6_input::Fm6Part::Diagram)) = self.hit(pos)
+        {
+            self.fm6_wheel(i, delta.y.signum(), out);
+            return;
+        }
+        if matches!(self.drag, Drag::None)
             && let Some(Hit::Preset(i, _) | Hit::PresetGrid(i)) = self.hit(pos)
         {
             out.extend(self.preset_step(i, delta.y.signum()));
@@ -5031,6 +5112,51 @@ impl RackView {
             }
             (None, index) => self.add_device_action(desc.type_id, desc.kind, index, modifiers),
         }
+    }
+
+    /// The row of the browser's plugin list for the plugin of type id `type_id`.
+    fn plugin_row_of(&self, type_id: &str) -> Option<crate::browser::BrowserRow> {
+        self.plugin_catalog
+            .iter()
+            .position(|e| e.type_id() == type_id)
+            .map(crate::browser::BrowserRow::Plugin)
+    }
+
+    /// [`Self::add_device_action_for`] for the installed plugin `type_id` (`clap.<id>`,
+    /// `vst3.<id>`): `None` when the plugin is not in the catalog the rack knows.
+    pub fn add_plugin_action_for(
+        &self,
+        type_id: &str,
+        doc: &RackDoc,
+        modifiers: Modifiers,
+    ) -> Option<UiAction> {
+        let row = self.plugin_row_of(type_id)?;
+        match self.add_place(doc) {
+            (Some(container), index) => self.add_row_inside(&row, &container, index),
+            (None, index) => self.add_row_action_at(&row, index, modifiers),
+        }
+    }
+
+    /// The action that adds the installed plugin `type_id` at a rack slot (a drop on the rack).
+    pub fn add_plugin_slot_action_for(
+        &self,
+        type_id: &str,
+        slot: RackSlot,
+        modifiers: Modifiers,
+    ) -> Option<UiAction> {
+        let row = self.plugin_row_of(type_id)?;
+        self.add_row_slot_action(&row, slot, modifiers)
+    }
+
+    /// The action that adds the installed plugin `type_id` inside `container` at `index`.
+    pub fn add_plugin_inside_for(
+        &self,
+        type_id: &str,
+        container: &DeviceKey,
+        index: usize,
+    ) -> Option<UiAction> {
+        let row = self.plugin_row_of(type_id)?;
+        self.add_row_inside(&row, container, index)
     }
 
     fn add_device_action(
@@ -5438,6 +5564,7 @@ impl RackView {
             Drag::EqBand(e) => self.eq_graph_cancel(&e, out),
             Drag::Wave(w) => self.wave_cancel(&w, out),
             Drag::Duck(d) => self.duck_cancel(&d, out),
+            Drag::Fm6(d) => self.fm6_cancel(&d, out),
             Drag::Drum(d) => self.drum_cancel(&d, out),
             Drag::Beats(d) => self.beats_cancel(&d, out),
             _ => {}
@@ -5742,6 +5869,9 @@ impl RackView {
                     CableLook::Normal
                 };
                 paint::cable(c, theme, curve, color, look, true);
+                if self.early_cable(&cable).is_some() {
+                    paint::early_cable_dot(c, theme, curve);
+                }
                 let step = self.cv_activity_step(&cable);
                 if step > 0 {
                     paint::cable_activity(c, curve, color, step);

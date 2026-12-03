@@ -38,7 +38,9 @@ use atomik_library::{
 };
 #[cfg(test)]
 use atomik_ui::TreeChild;
-use atomik_ui::{BrowseAction, DetailData, FileBrowserView, Place, PlacesData, device_rows};
+use atomik_ui::{
+    BrowseAction, DetailData, FileBrowserView, Place, PlacesData, device_rows, plugin_device_rows,
+};
 use std::path::{Path, PathBuf};
 
 /// The browser index file, beside the library file.
@@ -620,29 +622,52 @@ impl<S: EngineSink> AppCore<S> {
             }
             BrowseAction::StopPreview => self.stop_preview(),
             BrowseAction::ToggleFavorite(paths) => {
+                let (plugins, paths) = self.split_plugin_paths(paths);
+                let mut changed = !plugins.is_empty() && self.toggle_plugin_favourites(&plugins);
                 if self.browser.db.toggle_favorite(&paths) {
-                    self.library_changed(&paths);
+                    changed = true;
+                }
+                if changed {
+                    self.library_changed(&[paths, plugins].concat());
                 }
             }
             BrowseAction::AddTag { paths, tag } => {
                 if let Some(tag) = self.valid_tag(&tag) {
+                    let (plugins, paths) = self.split_plugin_paths(paths);
                     let mut changed = false;
+                    for path in &plugins {
+                        if let Some(id) = device_type_of(path) {
+                            changed |= self.plugins.user.add_tag(id, tag.as_str()).unwrap_or(false);
+                        }
+                    }
+                    if changed {
+                        self.user_changed();
+                    }
                     for path in &paths {
                         changed |= self.browser.db.add_tag(path, &tag);
                     }
                     if changed {
-                        self.library_changed(&paths);
+                        self.library_changed(&[paths, plugins].concat());
                     }
                 }
             }
             BrowseAction::RemoveTag { paths, tag } => {
                 if let Ok(tag) = Tag::new(&tag) {
+                    let (plugins, paths) = self.split_plugin_paths(paths);
                     let mut changed = false;
+                    for path in &plugins {
+                        if let Some(id) = device_type_of(path) {
+                            changed |= self.plugins.user.remove_tag(id, tag.as_str());
+                        }
+                    }
+                    if changed {
+                        self.user_changed();
+                    }
                     for path in &paths {
                         changed |= self.browser.db.remove_tag(path, &tag);
                     }
                     if changed {
-                        self.library_changed(&paths);
+                        self.library_changed(&[paths, plugins].concat());
                     }
                 }
             }
@@ -650,7 +675,11 @@ impl<S: EngineSink> AppCore<S> {
             BrowseAction::DeleteTag(name) => {
                 if let Ok(tag) = Tag::new(&name) {
                     let affected = self.tagged_shown(&tag);
-                    if self.browser.db.delete_tag(&tag) {
+                    let plugins = self.plugins.user.delete_tag(&tag);
+                    if plugins {
+                        self.user_changed();
+                    }
+                    if self.browser.db.delete_tag(&tag) || plugins {
                         self.library_changed(&affected);
                     }
                 }
@@ -834,12 +863,30 @@ impl<S: EngineSink> AppCore<S> {
                 }
             }
             Place::Favorites => {
-                let paths = self.browser.db.favorites().iter().map(path_of).collect();
+                let mut paths: Vec<PathBuf> =
+                    self.browser.db.favorites().iter().map(path_of).collect();
+                paths.extend(
+                    self.plugins
+                        .user
+                        .favourite_ids()
+                        .map(atomik_library::device_uri),
+                );
                 self.show_collection(generation, paths);
             }
             Place::Tag(name) => {
                 let paths: Vec<PathBuf> = Tag::new(&name)
-                    .map(|tag| self.browser.db.tagged(&tag).iter().map(path_of).collect())
+                    .map(|tag| {
+                        let mut paths: Vec<PathBuf> =
+                            self.browser.db.tagged(&tag).iter().map(path_of).collect();
+                        paths.extend(
+                            self.plugins
+                                .user
+                                .tagged(&tag)
+                                .iter()
+                                .map(|id| atomik_library::device_uri(id)),
+                        );
+                        paths
+                    })
                     .unwrap_or_default();
                 self.show_collection(generation, paths);
             }
@@ -1007,7 +1054,8 @@ impl<S: EngineSink> AppCore<S> {
     /// registry (a device that no longer exists is left out like a missing file).
     fn show_collection(&mut self, generation: u64, paths: Vec<PathBuf>) {
         let (files, devices) = split_devices(&paths);
-        self.browser.collection_devices = device_rows(&self.registry)
+        self.browser.collection_devices = self
+            .all_device_rows()
             .into_iter()
             .filter(|r| device_type_of(&r.path).is_some_and(|id| devices.iter().any(|d| d == id)))
             .collect();
@@ -1021,7 +1069,8 @@ impl<S: EngineSink> AppCore<S> {
     /// are empty until the walk over `<library>/<Section>` delivers (no folder, no rows).
     fn show_library(&mut self, generation: u64, section: LibrarySection) {
         let Some(folder) = section.folder_name() else {
-            self.set_rows(device_rows(&self.registry));
+            let rows = self.all_device_rows();
+            self.set_rows(rows);
             return;
         };
         self.set_rows(Vec::new());
@@ -1045,6 +1094,79 @@ impl<S: EngineSink> AppCore<S> {
                 root,
                 scope: WalkScope::Section(section),
             });
+        }
+    }
+
+    // ------------------------------------------------------------------ plugin rows
+
+    /// Every row of the Devices section: the built-in devices, then the usable plugins. A plugin
+    /// is keyed by its type id (`clap.<id>`, `vst3.<id>`), which a rescan keeps, so what the
+    /// user hid, starred or tagged stays.
+    fn all_device_rows(&self) -> Vec<FileRow> {
+        let mut rows = device_rows(&self.registry);
+        rows.extend(plugin_device_rows(&self.plugin_entry_infos()));
+        rows
+    }
+
+    /// Adds the star and tags the user gave a plugin (the Plugin Manager's, kept in
+    /// `plugins_user.json`) to a plugin row; other rows are left alone.
+    fn overlay_plugin_marks(&self, row: &mut FileRow) {
+        let mut favorite = row.favorite;
+        self.plugin_marks_of(&row.path, &mut favorite, &mut row.tags);
+        row.favorite = favorite;
+    }
+
+    /// Merges the marks of the plugin whose device path is `path` into `favorite` and `tags`.
+    fn plugin_marks_of(&self, path: &Path, favorite: &mut bool, tags: &mut Vec<String>) {
+        let Some(id) = device_type_of(path).filter(|id| super::library::is_plugin_type_id(id))
+        else {
+            return;
+        };
+        *favorite |= self.plugins.user.is_favourite(id);
+        for tag in self.plugins.user.tags_of(id) {
+            if !tags.iter().any(|t| t.to_lowercase() == tag.to_lowercase()) {
+                tags.push(tag.clone());
+            }
+        }
+    }
+
+    /// Splits device paths into the plugins' and the others.
+    fn split_plugin_paths(&self, paths: Vec<PathBuf>) -> (Vec<PathBuf>, Vec<PathBuf>) {
+        paths
+            .into_iter()
+            .partition(|p| device_type_of(p).is_some_and(super::library::is_plugin_type_id))
+    }
+
+    /// Stars the plugins among `paths`, or unstars them when all are starred; true when
+    /// something changed.
+    fn toggle_plugin_favourites(&mut self, paths: &[PathBuf]) -> bool {
+        let ids: Vec<&str> = paths.iter().filter_map(|p| device_type_of(p)).collect();
+        let all = ids.iter().all(|id| self.plugins.user.is_favourite(id));
+        let mut changed = false;
+        for id in ids {
+            changed |= self.plugins.user.set_favourite(id, !all);
+        }
+        if changed {
+            self.user_changed();
+        }
+        changed
+    }
+
+    /// The plugins or their marks changed: the Places counts and the lists that show plugins
+    /// are made again.
+    pub(super) fn plugin_marks_changed(&mut self) {
+        if self.file_browser.location().is_none() {
+            return;
+        }
+        self.refresh_places();
+        if let Some(
+            place @ (Place::Library(LibrarySection::Devices)
+            | Place::Favorites
+            | Place::Tag(_)
+            | Place::List(_)),
+        ) = self.file_browser.location().cloned()
+        {
+            self.show(place);
         }
     }
 
@@ -1082,6 +1204,7 @@ impl<S: EngineSink> AppCore<S> {
     fn decorated(&self, mut rows: Vec<FileRow>) -> Vec<FileRow> {
         for row in &mut rows {
             self.browser.db.decorate(row);
+            self.overlay_plugin_marks(row);
             if let Some(factory) = &self.browser.factory {
                 factory.decorate(row);
             }
@@ -1321,7 +1444,11 @@ impl<S: EngineSink> AppCore<S> {
             return;
         };
         let affected = self.tagged_shown(&from_tag);
-        if !self.browser.db.rename_tag(&from_tag, &to_tag) {
+        let plugins = self.plugins.user.rename_tag(&from_tag, &to_tag);
+        if plugins {
+            self.user_changed();
+        }
+        if !self.browser.db.rename_tag(&from_tag, &to_tag) && !plugins {
             return;
         }
         if self.file_browser.location() == Some(&Place::Tag(from.to_owned())) {
@@ -1383,8 +1510,15 @@ impl<S: EngineSink> AppCore<S> {
 
     /// The shown rows that carry `tag` now.
     fn tagged_shown(&self, tag: &Tag) -> Vec<PathBuf> {
-        let keys: std::collections::BTreeSet<PathKey> =
+        let mut keys: std::collections::BTreeSet<PathKey> =
             self.browser.db.tagged(tag).into_iter().collect();
+        keys.extend(
+            self.plugins
+                .user
+                .tagged(tag)
+                .iter()
+                .map(|id| PathKey::new(&atomik_library::device_uri(id))),
+        );
         self.browser
             .shown_paths
             .iter()
@@ -1407,7 +1541,9 @@ impl<S: EngineSink> AppCore<S> {
                 if let Some(factory) = &self.browser.factory {
                     factory.merge(p, &mut tags, &mut Vec::new(), &mut String::new());
                 }
-                (p.clone(), mark.favorite, tags)
+                let mut favorite = mark.favorite;
+                self.plugin_marks_of(p, &mut favorite, &mut tags);
+                (p.clone(), favorite, tags)
             })
             .collect();
         if !marks.is_empty() {
@@ -1440,13 +1576,27 @@ impl<S: EngineSink> AppCore<S> {
 
     fn refresh_places(&mut self) {
         let db = &self.browser.db;
+        let mut tags: Vec<(String, usize)> = db
+            .all_tags()
+            .into_iter()
+            .map(|(tag, count)| (tag.as_str().to_owned(), count))
+            .collect();
+        // The tags of plugins count with the others (a tag matches whatever the case).
+        for (name, count) in self.plugins.user.all_tags() {
+            match tags
+                .iter_mut()
+                .find(|(t, _)| t.to_lowercase() == name.to_lowercase())
+            {
+                Some((_, n)) => *n += count,
+                None => tags.push((name, count)),
+            }
+        }
+        if !self.plugins.user.all_tags().is_empty() {
+            tags.sort_by_key(|(t, _)| t.to_lowercase());
+        }
         let places = PlacesData {
-            favorites: db.favorites().len(),
-            tags: db
-                .all_tags()
-                .into_iter()
-                .map(|(tag, count)| (tag.as_str().to_owned(), count))
-                .collect(),
+            favorites: db.favorites().len() + self.plugins.user.favourite_ids().count(),
+            tags,
             lists: db
                 .lists()
                 .iter()

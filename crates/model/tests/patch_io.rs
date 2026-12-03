@@ -167,6 +167,7 @@ fn empty_doc_round_trips() {
     // Patches carry no inputs, no pool and no audio: they load with `input_channels` 0.
     let doc = RackDoc {
         input_channels: 0,
+        channels_off: Default::default(),
         ..empty_doc()
     };
     assert_eq!(load_patch(&save_patch(&doc), &reg).unwrap(), doc);
@@ -213,7 +214,11 @@ fn load_rejects_bad_header_with_paths() {
         ("format", json!("other"), "atomik-patch"),
         ("version", json!(3), "version 3"),
         ("version", json!(0), "version 0"),
-        ("sample_rate", json!(22050), "44100, 48000 or 96000"),
+        (
+            "sample_rate",
+            json!(22050),
+            "44100, 48000, 88200, 96000 or 192000",
+        ),
         ("tempo_bpm", json!(19.5), "20..=999"),
         ("tempo_bpm", json!("fast"), "expected a number"),
         ("length_beats", json!(0), "greater than 0"),

@@ -234,7 +234,7 @@ mod tests {
 
     #[test]
     fn clicks_are_found_within_five_ms() {
-        for sr in [44_100u32, 48_000, 96_000] {
+        for sr in [44_100u32, 48_000, 88_200, 96_000, 192_000] {
             let scale = f64::from(sr) / 48_000.0;
             let at: Vec<usize> = HITS.iter().map(|&p| (p as f64 * scale) as usize).collect();
             let mut rng = Rng::new(1);

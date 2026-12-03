@@ -502,7 +502,14 @@
 //! and a project with more than 32 channels in either direction is written with `"compat": 49` too, so an older version refuses it
 //! (it needs a reader of version 49 or later) instead of failing on a channel index; a project with 32 or fewer keeps the compat
 //! it has without it.
-//! Saving always writes version 49, with `"compat": 44` and the `"ignorable"` list (see [`schema`]) when the project has no ARA data, no state file, no pattern offset and no more than 32 interface channels: a reader of 44 opens the file and drops the launcher, the per-note expression, the tab data, the sheets, the song harmony and the pitch edits, one warning each.
+//! Version 50 adds the project rates 88200 and 192000 Hz (`"sample_rate"` was 44100, 48000 or 96000) and the root fields
+//! `"disabled_inputs"` and `"disabled_outputs"`: the audio interface channels that are switched off, each a list of channel
+//! numbers (`1..=64`, ascending, each once) written only while it is not empty. Neither is ignorable (a reader that dropped
+//! them would play the channels the project switched off, or refuse the rate): a project at one of the new rates or with a
+//! channel off is written with `"compat": 50`, so an older version refuses it (it needs a reader of version 50 or later),
+//! and any other project differs from its version 49 file in the version line alone (a project that uses a pattern offset
+//! or more than 32 channels says `"compat": 49`, so a version 49 opens it).
+//! Saving always writes version 50, with `"compat": 44` and the `"ignorable"` list (see [`schema`]) when the project has no ARA data, no state file, no pattern offset, no more than 32 interface channels, no 88.2 or 192 kHz rate and no channel switched off: a reader of 44 opens the file and drops the launcher, the per-note expression, the tab data, the sheets, the song harmony and the pitch edits, one warning each.
 
 use crate::console::{
     BUS_TYPE, CHANNEL_TYPE, Console, ConsoleBus, ConsoleChannel, FX_SLOTS, MASTER_TYPE,
@@ -616,7 +623,7 @@ pub const PROJECT_FORMAT: &str = "atomik-project";
 /// modulation slots) and 42 (no CV inputs, macro kinds or split pass flags on containers) and 43
 /// (no live track grooves) and 44 (no controller lanes outside note clips) and 46 (no ARA edits) and
 /// 47 (no plugin state files) and 48 (no pattern offsets).
-pub const PROJECT_VERSION: u32 = 49;
+pub const PROJECT_VERSION: u32 = 50;
 
 fn int(v: &Value, path: &JsonPath) -> Result<i64, ModelError> {
     v.as_i64()
@@ -790,6 +797,10 @@ fn load_value(
         }
         doc.columns = n;
     }
+    doc.channels_off = atomik_core::ChannelsOff {
+        inputs: read_channel_list(obj, &root, "disabled_inputs")?,
+        outputs: read_channel_list(obj, &root, "disabled_outputs")?,
+    };
     check_device_columns(&doc, &root.field("devices"))?;
     if let Some(assets) = obj.get("assets") {
         doc.assets = load_assets(assets, &root.field("assets"))?;
@@ -909,6 +920,40 @@ fn check_vca_lanes(doc: &RackDoc, path: &JsonPath) -> Result<(), ModelError> {
         }
     }
     Ok(())
+}
+
+/// Reads a root list of switched-off interface channels (`"disabled_inputs"` or
+/// `"disabled_outputs"`, version 50): channel numbers from 1 to 64, each once, in ascending
+/// order. A missing field switches nothing off.
+fn read_channel_list(
+    obj: &serde_json::Map<String, Value>,
+    root: &JsonPath,
+    name: &str,
+) -> Result<u64, ModelError> {
+    let Some(v) = obj.get(name) else {
+        return Ok(0);
+    };
+    let p = root.field(name);
+    let mut mask = 0u64;
+    let mut last = 0u64;
+    for (i, item) in array(v, &p)?.iter().enumerate() {
+        let ip = p.index(i);
+        let n = uint(item, &ip, u64::from(atomik_core::MAX_INTERFACE_CHANNELS))?;
+        if n == 0 {
+            return Err(ip.error(format!(
+                "channel 0 does not exist; channels count from 1 to {}",
+                atomik_core::MAX_INTERFACE_CHANNELS
+            )));
+        }
+        if n <= last {
+            return Err(ip.error(format!(
+                "channel {n} is out of order or listed twice; list the channels in ascending order"
+            )));
+        }
+        last = n;
+        mask = atomik_core::ChannelsOff::with(mask, n as u16, true);
+    }
+    Ok(mask)
 }
 
 /// A device's column must exist and the list must be sorted by column.

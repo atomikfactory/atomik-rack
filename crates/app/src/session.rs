@@ -364,6 +364,8 @@ struct OpenInput<M> {
     role: MidiInputRole,
     /// The MPE mode it was opened with.
     mpe: MpeSetting,
+    /// The offset in milliseconds it was opened with.
+    offset_ms: i32,
     port: M,
 }
 
@@ -595,11 +597,14 @@ fn open_stream<S>(
         // Taken before anything is queued; `Some` exactly once per engine.
         let sender = handle.live_notes();
         let clock = Arc::new(FrameClock::new());
-        let spec = settings.stream_spec(rate, config.output_channels, inputs);
+        // A stream is opened for the channels up to the last one that is switched on: the engine
+        // reads silence from the missing inputs and the missing outputs are switched off.
+        let outputs = config.channels_off.host_outputs(config.output_channels);
+        let spec = settings.stream_spec(rate, outputs, inputs);
         starter(&spec, input_device, engine, Arc::clone(&clock))
             .map(|stream| (stream, handle, sender, clock))
     };
-    let wanted = config.input_channels;
+    let wanted = config.channels_off.host_inputs(config.input_channels);
     match attempt(wanted) {
         Ok(started) => Ok((started, None)),
         // The input never fails a start: retry output-only. The engine keeps its input
@@ -1237,7 +1242,7 @@ impl<B: AudioBackend> LiveSession<B> {
             self.settings.use_devices(&good);
         }
         let config = request.config;
-        let wanted = config.input_channels;
+        let wanted = config.channels_off.host_inputs(config.input_channels);
         // This configuration opened a stream: it is the one to fall back to. (An input that
         // failed to open stays out of it: the output is what worked.)
         let mut good = LastGood::of(&self.settings);
@@ -1457,16 +1462,19 @@ impl<B: AudioBackend> LiveSession<B> {
         let Some(r) = &mut self.running else {
             return;
         };
-        let wanted: Vec<(String, MidiInputRole, MpeSetting)> = self
+        let wanted: Vec<(String, MidiInputRole, MpeSetting, i32)> = self
             .settings
             .enabled_midi_inputs()
             .filter(|_| self.midi_held)
-            .map(|i| (i.name.clone(), i.role, i.mpe))
+            .map(|i| (i.name.clone(), i.role, i.mpe, i.offset_ms))
             .collect();
         let mut keep = Vec::with_capacity(r.midi.len());
         for open in std::mem::take(&mut r.midi) {
-            if wanted.iter().any(|(name, role, mpe)| {
-                *name == open.wanted && *role == open.role && *mpe == open.mpe
+            if wanted.iter().any(|(name, role, mpe, offset_ms)| {
+                *name == open.wanted
+                    && *role == open.role
+                    && *mpe == open.mpe
+                    && *offset_ms == open.offset_ms
             }) {
                 keep.push(open);
             } else {
@@ -1476,7 +1484,7 @@ impl<B: AudioBackend> LiveSession<B> {
         let mut errors = Vec::new();
         let listed = self.backend.list_midi().ok();
         if let Some(link) = &r.link {
-            for (name, role, mpe) in &wanted {
+            for (name, role, mpe, offset_ms) in &wanted {
                 if keep.iter().any(|o| o.wanted == *name) {
                     continue;
                 }
@@ -1490,12 +1498,14 @@ impl<B: AudioBackend> LiveSession<B> {
                 }
                 let link = link
                     .with_plays_notes(*role == MidiInputRole::Keyboard)
-                    .with_mpe(mpe.zones());
+                    .with_mpe(mpe.zones())
+                    .with_offset_ms(*offset_ms);
                 match self.backend.open_midi(name, link) {
                     Ok(port) => keep.push(OpenInput {
                         wanted: name.clone(),
                         role: *role,
                         mpe: *mpe,
+                        offset_ms: *offset_ms,
                         port,
                     }),
                     Err(e) => errors.push(e.to_string()),
@@ -1503,7 +1513,7 @@ impl<B: AudioBackend> LiveSession<B> {
             }
         }
         // Settings order, so the status lists the ports the way the dialog does.
-        keep.sort_by_key(|o| wanted.iter().position(|(name, _, _)| *name == o.wanted));
+        keep.sort_by_key(|o| wanted.iter().position(|(name, ..)| *name == o.wanted));
         r.midi = keep;
         self.status.midi_port = (!r.midi.is_empty()).then(|| {
             r.midi

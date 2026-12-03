@@ -994,7 +994,7 @@ struct Selection {
 }
 
 /// The zone of the built-in source: the whole buffer on every key, rooted at middle C.
-fn builtin_zone(frames: u64) -> Zone {
+pub(crate) fn builtin_zone(frames: u64) -> Zone {
     Zone {
         buffer: 0,
         key_lo: 0,
@@ -1615,7 +1615,7 @@ impl Voice {
 }
 
 /// The grain source over the window of `zone` in `data`.
-fn source_of<'a>(data: &'a [Vec<f32>], zone: &Zone) -> GrainSource<'a> {
+pub(crate) fn source_of<'a>(data: &'a [Vec<f32>], zone: &Zone) -> GrainSource<'a> {
     match data {
         [l, r, ..] => GrainSource::new(l, r, zone.start, zone.end),
         [m] => GrainSource::mono(m, zone.start, zone.end),
@@ -1629,7 +1629,7 @@ const CACHED_RATES: [u32; 5] = [44_100, 48_000, 88_200, 96_000, 192_000];
 /// The built-in source at `sample_rate`. The standard rates are made once and shared; any other
 /// rate gets its own buffer (made here, non-real-time, and freed with the device), so the cache
 /// stays at most [`CACHED_RATES`] long however many rates a session visits.
-fn builtin_buffer(sample_rate: f32) -> Arc<SampleBuffer> {
+pub(crate) fn builtin_buffer(sample_rate: f32) -> Arc<SampleBuffer> {
     static CACHE: OnceLock<Mutex<BTreeMap<u32, Arc<SampleBuffer>>>> = OnceLock::new();
     let rate = sample_rate.round().max(8_000.0) as u32;
     let make = || {

@@ -19,6 +19,7 @@
 //!   "midi_inputs": [
 //!     { "name": "Example Keyboard", "enabled": true, "role": "keyboard" },
 //!     { "name": "Example Pads", "enabled": true, "role": "mapping" },
+//!     { "name": "Example Wireless Keys", "offset_ms": -12 },
 //!     { "name": "Example Strip", "mpe": { "enabled": true, "side": "lower", "members": 15 } }
 //!   ],
 //!   "workers": 2,
@@ -51,7 +52,11 @@
 //! enabled, and is saved in the new form; an input with `mpe.enabled` plays MPE: one note per
 //! channel, the pitch bend, pressure and CC 74 of a member channel become that note's expression,
 //! in the zone `side` (`lower` or `upper`) with `members` member channels until the controller
-//! sends an MPE Configuration Message, and the key is left out of a file while it is the default),
+//! sends an MPE Configuration Message, and the key is left out of a file while it is the default;
+//! `offset_ms` (default 0, left out of a file while 0, kept within
+//! [`MAX_INPUT_OFFSET_MS`]) moves every event of the port by that many milliseconds, later when
+//! positive, to make up for the delay of a wireless or USB-hub controller: it places the note on
+//! the timeline, so it shifts what the port plays and what a take records),
 //! `workers_auto: true` starts one worker per physical core but the audio thread's own (at most 8)
 //! and ignores `workers`; a file with `workers` and no `workers_auto` keeps its count,
 //! `worker_linger_spins: 0` is the engine default. `input_device: null` is the device named like
@@ -504,6 +509,11 @@ impl MpeSetting {
     }
 }
 
+/// The most the events of a MIDI input may be shifted, in milliseconds (either sign).
+pub const MAX_INPUT_OFFSET_MS: i32 = 200;
+/// The offsets a click on a MIDI input cycles through (milliseconds).
+pub const INPUT_OFFSET_CHOICES: [i32; 9] = [-50, -20, -10, -5, 0, 5, 10, 20, 50];
+
 /// One MIDI input port of the settings: its name, whether it is open, and what it is for.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
@@ -517,6 +527,15 @@ pub struct MidiInputSetting {
     /// MPE mode of the port (one note per channel, per-note expression).
     #[serde(skip_serializing_if = "MpeSetting::is_default")]
     pub mpe: MpeSetting,
+    /// Milliseconds every event of the port is placed later (negative: earlier), within
+    /// [`MAX_INPUT_OFFSET_MS`].
+    #[serde(skip_serializing_if = "is_zero_offset")]
+    pub offset_ms: i32,
+}
+
+/// Whether an input offset is the default (left out of the file).
+fn is_zero_offset(ms: &i32) -> bool {
+    *ms == 0
 }
 
 impl Default for MidiInputSetting {
@@ -526,11 +545,23 @@ impl Default for MidiInputSetting {
             enabled: true,
             role: MidiInputRole::Keyboard,
             mpe: MpeSetting::default(),
+            offset_ms: 0,
         }
     }
 }
 
 impl MidiInputSetting {
+    /// The next offset in the click cycle: the next of [`INPUT_OFFSET_CHOICES`] above the current
+    /// one, wrapping to the first (an offset that is none of them, from a file, goes to the next
+    /// one above it).
+    pub fn next_offset_ms(&self) -> i32 {
+        INPUT_OFFSET_CHOICES
+            .iter()
+            .copied()
+            .find(|c| *c > self.offset_ms)
+            .unwrap_or(INPUT_OFFSET_CHOICES[0])
+    }
+
     /// An enabled keyboard input named `name`.
     pub fn enabled(name: impl Into<String>) -> Self {
         Self {
@@ -833,7 +864,10 @@ pub enum SettingsError {
 /// The input list without empty names and without a second entry for a port already listed.
 fn clean_inputs(inputs: Vec<MidiInputSetting>) -> Vec<MidiInputSetting> {
     let mut out: Vec<MidiInputSetting> = Vec::with_capacity(inputs.len());
-    for input in inputs {
+    for mut input in inputs {
+        input.offset_ms = input
+            .offset_ms
+            .clamp(-MAX_INPUT_OFFSET_MS, MAX_INPUT_OFFSET_MS);
         if !input.name.trim().is_empty() && !out.iter().any(|o| o.name == input.name) {
             out.push(input);
         }
@@ -967,6 +1001,14 @@ impl AudioSettings {
     pub fn cycle_midi_input_mpe(&mut self, name: &str) {
         if let Some(input) = self.midi_inputs.iter_mut().find(|i| i.name == name) {
             input.mpe = input.mpe.cycled();
+        }
+    }
+
+    /// Steps the offset of the port `name` to the next of [`INPUT_OFFSET_CHOICES`]; a port that
+    /// is not listed is left alone.
+    pub fn cycle_midi_input_offset(&mut self, name: &str) {
+        if let Some(input) = self.midi_inputs.iter_mut().find(|i| i.name == name) {
+            input.offset_ms = input.next_offset_ms();
         }
     }
 
@@ -1851,5 +1893,56 @@ mod tests {
                 AudioSettings::from_json(&format!(r#"{{"master_tune_cents": {bad}}}"#)).unwrap();
             assert!(s.master_tune_cents.abs() < 1e-9, "{bad}");
         }
+    }
+
+    #[test]
+    fn a_midi_input_offset_round_trips_and_a_zero_one_is_left_out_of_the_file() {
+        let s = AudioSettings {
+            midi_inputs: vec![
+                MidiInputSetting {
+                    offset_ms: -12,
+                    ..MidiInputSetting::enabled("Example Wireless Keys")
+                },
+                MidiInputSetting::enabled("Example Keyboard"),
+            ],
+            ..AudioSettings::default()
+        };
+        let json = s.to_json();
+        assert!(json.contains("\"offset_ms\": -12"), "{json}");
+        assert_eq!(json.matches("offset_ms").count(), 1, "{json}");
+        let back = AudioSettings::from_json(&json).unwrap();
+        assert_eq!(back, s);
+        assert_eq!(back.midi_inputs[0].offset_ms, -12);
+        assert_eq!(back.midi_inputs[1].offset_ms, 0);
+    }
+
+    #[test]
+    fn a_file_without_offsets_loads_every_input_at_zero_and_a_wild_one_is_clamped() {
+        let old = r#"{ "midi_inputs": [ { "name": "A" }, { "name": "B", "offset_ms": 5000 },
+            { "name": "C", "offset_ms": -5000 } ] }"#;
+        let s = AudioSettings::from_json(old).unwrap();
+        let offsets: Vec<i32> = s.midi_inputs.iter().map(|i| i.offset_ms).collect();
+        assert_eq!(offsets, vec![0, MAX_INPUT_OFFSET_MS, -MAX_INPUT_OFFSET_MS]);
+    }
+
+    #[test]
+    fn a_click_steps_an_inputs_offset_through_the_choices_and_wraps() {
+        let mut s = AudioSettings {
+            midi_inputs: vec![MidiInputSetting::enabled("Keys")],
+            ..AudioSettings::default()
+        };
+        let mut seen = vec![0];
+        for _ in 0..INPUT_OFFSET_CHOICES.len() {
+            s.cycle_midi_input_offset("Keys");
+            seen.push(s.midi_inputs[0].offset_ms);
+        }
+        assert_eq!(seen, vec![0, 5, 10, 20, 50, -50, -20, -10, -5, 0]);
+        // An offset from a file that is none of the choices goes to the next one above it.
+        s.midi_inputs[0].offset_ms = 7;
+        s.cycle_midi_input_offset("Keys");
+        assert_eq!(s.midi_inputs[0].offset_ms, 10);
+        // A port that is not listed is left alone.
+        s.cycle_midi_input_offset("Nobody");
+        assert_eq!(s.midi_inputs.len(), 1);
     }
 }

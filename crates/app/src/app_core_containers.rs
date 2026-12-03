@@ -226,36 +226,6 @@ impl<S: EngineSink> AppCore<S> {
         }
     }
 
-    /// Follows the `bypass` switch of `container`: the devices of its inside that the expansion
-    /// has now and the engine has not are inserted (switched off), then the routing is
-    /// submitted, then the ones the expansion no longer has are removed (switched on), so the
-    /// routing never names a device the engine lacks. The devices that stay keep their ids.
-    pub(super) fn sync_bypass(
-        &mut self,
-        expanded: &ExpandedRack,
-        container: &DeviceKey,
-        inserted: &mut Vec<DeviceKey>,
-    ) {
-        let wanted: Vec<&ExpandedDevice> = subtree(self.document.doc(), expanded, container);
-        for device in &wanted {
-            if !self.ids.contains_key(&device.key) {
-                self.fx_meter_seq.remove(&device.key);
-                self.audio.monitor_sent.remove(&device.key);
-                self.insert_flat(device);
-                inserted.push(device.key.clone());
-            }
-        }
-        self.submit_routing_with(expanded);
-        let stale: Vec<DeviceKey> = flat_keys_of(&self.ids, container)
-            .into_iter()
-            .filter(|k| !wanted.iter().any(|d| d.key == *k))
-            .collect();
-        for flat in stale {
-            self.remove_flat(&flat);
-        }
-        self.send_macro_values(expanded);
-    }
-
     // ------------------------------------------------------------------ combine
 
     /// Rack > Combine: the selected top-level devices go into a new container, in one undo step

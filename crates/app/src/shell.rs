@@ -629,7 +629,9 @@ enum Capture {
 
 /// The window content.
 pub struct Shell<B: AudioBackend> {
-    core: AppCore<LiveSession<B>>,
+    // On the heap: the core is about 100 KB, and a start that moves it into the shell by value
+    // used that much stack for every copy (see `crates/app/tests/startup_stack.rs`).
+    core: Box<AppCore<LiveSession<B>>>,
     menubar: Option<MenuBar>,
     /// The menu bars of the detached windows that have one (see `shell_windows`): each window
     /// has its own bar state over the one menu model, and only one bar is open at a time.
@@ -1023,7 +1025,7 @@ impl<B: AudioBackend> Shell<B> {
             .is_some_and(|p| !p.exists());
         let library_override = options.library_root.clone();
         let mut shell = Self {
-            core,
+            core: Box::new(core),
             menubar: options.in_window_menu.then(MenuBar::new),
             window_bars: BTreeMap::new(),
             context_menu: None,
@@ -1260,12 +1262,20 @@ impl<B: AudioBackend> Shell<B> {
             arrangement.set_video_row_collapsed(self.ui.video_row_collapsed);
             arrangement.set_marker_strip(self.ui.show_marker_strip);
             arrangement.set_song_overview(self.ui.show_song_overview);
+            arrangement.set_split_fraction(self.ui.split_fraction);
+            arrangement.set_split(self.ui.show_split_arrangement);
             arrangement.set_inspector(self.ui.show_inspector);
             arrangement.set_marker_list(self.ui.show_marker_list);
         }
         self.core
             .piano_roll_mut()
             .set_inspector(self.ui.show_inspector);
+        self.core
+            .piano_roll_mut()
+            .set_overview(self.ui.show_song_overview);
+        self.core
+            .audio_editor_mut()
+            .set_overview(self.ui.show_song_overview);
         self.core
             .audio_editor_mut()
             .set_mode(self.ui.audio_editor_mode);
@@ -4329,6 +4339,7 @@ impl<B: AudioBackend> Shell<B> {
         self.core.set_warp_imports(self.workflow.warp_imports);
         self.core
             .set_import_placement(self.workflow.import_placement);
+        atomik_core::set_middle_c(self.workflow.middle_c);
         self.core
             .set_master_keyboard_mode(self.workflow.master_keyboard);
         self.core.set_follow(self.workflow.follow_song);
@@ -4959,6 +4970,7 @@ impl<B: AudioBackend> Shell<B> {
             video_row: self.core.arrangement().video_row_visible(),
             marker_strip: self.core.arrangement().marker_strip_visible(),
             song_overview: self.core.arrangement().song_overview_visible(),
+            split_arrangement: self.core.arrangement().split_visible(),
             inspector: self.core.arrangement().inspector_visible(),
             marker_list: self.core.arrangement().marker_list_visible(),
             rack_navigator: view.navigator_visible(),
@@ -7471,6 +7483,22 @@ impl<B: AudioBackend> Shell<B> {
                 self.sync_quantize();
                 self.repaint = true;
             }
+            // The selected note lane's clips play the groove the quantize panel has chosen.
+            ("sequencer.lane_groove", None) => {
+                let values = self.quantize_values();
+                let (groove, strength) = (values.groove.clone(), values.strength);
+                match groove {
+                    Some(name) => self.core.set_lane_groove(Some((name, strength))),
+                    None => self
+                        .core
+                        .report("choose a groove in the Quantize panel first"),
+                }
+                self.repaint = true;
+            }
+            ("sequencer.clear_lane_groove", None) => {
+                self.core.set_lane_groove(None);
+                self.repaint = true;
+            }
             // The other note tools on tracks belong to the arrangement whichever pane has the
             // focus (the command palette and the menus do not move it).
             ("sequencer.track_tool", Some(_)) => {
@@ -8070,6 +8098,11 @@ impl<B: AudioBackend> Shell<B> {
         if octave != self.ui.piano_keys_octave || velocity != self.ui.piano_keys_velocity {
             self.ui.piano_keys_octave = octave;
             self.ui.piano_keys_velocity = velocity;
+            self.ui_changed();
+        }
+        let fraction = self.core.arrangement().split_fraction();
+        if (fraction - self.ui.split_fraction).abs() > f64::EPSILON {
+            self.ui.split_fraction = fraction;
             self.ui_changed();
         }
         self.save_video_prefs();
@@ -8801,6 +8834,9 @@ impl<B: AudioBackend> Shell<B> {
                 UiAction::TakeFocus(atomik_ui::SongFocus::Input) => {
                     self.pending.push(ShellRequest::TakeInputFocus);
                 }
+                UiAction::ToggleIoChannel { input, channel } => {
+                    self.core.toggle_channel_off(*input, *channel);
+                }
                 UiAction::OpenSampleEditor(_) => self.show_sample_editor(),
                 UiAction::CloseSampleEditor => {
                     if self.focus == Pane::SampleEditor {
@@ -9503,6 +9539,10 @@ impl<B: AudioBackend> Shell<B> {
                     _ => StemStrip::Dry,
                 });
                 self.close_menubars();
+                Vec::new()
+            }
+            AppCommand::BounceChannelsMute => {
+                self.core.toggle_bounce_mutes_originals();
                 Vec::new()
             }
             // The player stack commands act on the selected tracks and are one undo step each.
@@ -10367,7 +10407,16 @@ impl<B: AudioBackend> Shell<B> {
             AppCommand::ToggleSongOverview => {
                 let show = !self.core.arrangement().song_overview_visible();
                 self.core.arrangement_mut().set_song_overview(show);
+                self.core.piano_roll_mut().set_overview(show);
+                self.core.audio_editor_mut().set_overview(show);
                 self.ui.show_song_overview = show;
+                self.ui_changed();
+                Vec::new()
+            }
+            AppCommand::ToggleSplitArrangement => {
+                let show = !self.core.arrangement().split_visible();
+                self.core.arrangement_mut().set_split(show);
+                self.ui.show_split_arrangement = show;
                 self.ui_changed();
                 Vec::new()
             }
@@ -13190,6 +13239,10 @@ mod marker_tests;
 #[cfg(test)]
 #[path = "shell_nav_tests.rs"]
 mod nav_tests;
+
+#[cfg(test)]
+#[path = "shell_split_tests.rs"]
+mod split_tests;
 
 #[cfg(test)]
 #[path = "shell_scale_tests.rs"]

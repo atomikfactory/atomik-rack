@@ -83,6 +83,7 @@ AutomationIntoClip | Move Automation into Note Clip
 BassRead | Will the Bass Read?…
 BounceChannels | Bounce Channels to Tracks
 BounceChannelsDry | Bounce Channels to Tracks (Dry)
+BounceChannelsMute | Mute Originals
 BounceChannelsPreFader | Bounce Channels to Tracks (Before Fader)
 BounceClipDry | Bounce Clips to New Track (Dry)
 BounceClipToFile | Bounce Clip to WAV File…
@@ -123,8 +124,10 @@ CollectPreview | Preview Collect Files
 Combine | Combine
 CommandPalette | Command Palette…
 CompareSnapshot(None) | Compare A/B
+ConvertRate(192000) | 192 kHz
 ConvertRate(44100) | 44.1 kHz
 ConvertRate(48000) | 48 kHz
+ConvertRate(88200) | 88.2 kHz
 ConvertRate(96000) | 96 kHz
 Copy | Copy
 CopySettings(All) | Copy Channel Settings
@@ -275,8 +278,10 @@ MoveTrackDown | Move Track Down
 MoveTrackUp | Move Track Up
 MoveVideoToPlayhead | Move Video to Playhead
 New | New
+NewAtRate(192000) | 192 kHz
 NewAtRate(44100) | 44.1 kHz
 NewAtRate(48000) | 48 kHz
+NewAtRate(88200) | 88.2 kHz
 NewAtRate(96000) | 96 kHz
 NewFromTemplate(0) | template 0
 NewFromTemplate(1) | template 1
@@ -495,6 +500,7 @@ ToggleSliceEditor | Slice Editor
 ToggleSong | Arrangement
 ToggleSongOverview | Song Overview
 ToggleSpectrumEq | Spectrum EQ
+ToggleSplitArrangement | Split Arrangement
 ToggleStepEditor | Step Editor
 ToggleTabEditor | Tab Editor
 ToggleTabOrPianoRoll | Switch Piano Roll and Tab

@@ -850,6 +850,14 @@ pub enum UiAction {
     /// A click on the Play or Input button of the Audio I/O panel: the song of the panel asks
     /// for that focus (the host moves it from the song that has it).
     TakeFocus(crate::io_panel::SongFocus),
+    /// A click on a socket cell of the Audio I/O panel: that channel of the audio interface
+    /// (`channel` counts from 1) is switched off, or on again when it is off.
+    ToggleIoChannel {
+        /// The channel is a host input (otherwise a host output).
+        input: bool,
+        /// The channel, counted from 1.
+        channel: u16,
+    },
     /// The strip silence panel ([`crate::SilenceView`]) asks for something: strip the silence of
     /// the selected audio clips with its settings, or close.
     StripSilence(crate::silence_panel::SilenceAction),
