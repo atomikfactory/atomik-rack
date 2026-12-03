@@ -60,6 +60,14 @@
 //!   sample, otherwise 0): patched to the `speed_cv_in` of a rotary speaker, a wheel above half
 //!   forces the fast speed and back below 0.3 returns to the speaker's own knob, so the speaker
 //!   itself is unchanged and works alone as before. The wheel rests at 0 after a reset.
+//! * **Manuals and pedal.** `split.point` (0 is off) gives the organ a lower manual: a key below it
+//!   plays the nine `lower.drawbar.*` drawbars instead of the main ones, and does not trigger the
+//!   percussion (which stays on the upper manual, as on the instrument). `pedal.point` (0 is off) adds
+//!   a pedal bass: a key below it plays only a 16' (the wheel an octave below the key) and an 8'
+//!   (`pedal.16`, `pedal.8`, nine positions each) at the volume `pedal.level` in dB, and has the key
+//!   click but not the percussion. A key is a pedal key before it is a lower key. The manual of a note
+//!   is decided when it starts; with both points off every key is on the upper manual and the sound
+//!   is bit for bit what it was. All the manuals share the sixteen voices.
 //! * **Sounds.** `sound` selects a factory sound ([`sounds`]). The device ignores it; the app turns
 //!   a change of `sound` into a batch of param changes (one undo step).
 //!
@@ -113,6 +121,12 @@ const P_LEVEL: u32 = 17;
 const P_LEAK: u32 = 18;
 const P_FOLD: u32 = 19;
 const P_WHEEL: u32 = 20;
+const P_SPLIT: u32 = 21;
+const P_LOWER_FIRST: u32 = 22;
+const P_PEDAL_POINT: u32 = 31;
+const P_PEDAL_16: u32 = 32;
+const P_PEDAL_8: u32 = 33;
+const P_PEDAL_LEVEL: u32 = 34;
 
 /// The `perc.mode` choices.
 const PERC_MODES: &[&str] = &["Off", "2nd", "3rd"];
@@ -173,6 +187,32 @@ const BAR_NAMES: [&str; BARS] = [
     "16'", "5 1/3'", "8'", "4'", "2 2/3'", "2'", "1 3/5'", "1 1/3'", "1'",
 ];
 
+/// Names of the lower manual's drawbar params, in footage order.
+const LOWER_KEYS: [&str; BARS] = [
+    "lower.drawbar.16",
+    "lower.drawbar.5_1_3",
+    "lower.drawbar.8",
+    "lower.drawbar.4",
+    "lower.drawbar.2_2_3",
+    "lower.drawbar.2",
+    "lower.drawbar.1_3_5",
+    "lower.drawbar.1_1_3",
+    "lower.drawbar.1",
+];
+/// The lower manual's registration at the start: a soft 8' with a 4'.
+const LOWER_DEFAULT: [f32; BARS] = [0.0, 0.0, 8.0, 5.0, 0.0, 0.0, 0.0, 0.0, 0.0];
+
+const fn lower(i: usize) -> ParamDescriptor {
+    count(
+        P_LOWER_FIRST + i as u32,
+        LOWER_KEYS[i],
+        BAR_NAMES[i],
+        0.0,
+        8.0,
+        LOWER_DEFAULT[i],
+    )
+}
+
 const fn bar(i: usize, default: f32) -> ParamDescriptor {
     count(
         P_BAR_FIRST + i as u32,
@@ -184,7 +224,7 @@ const fn bar(i: usize, default: f32) -> ParamDescriptor {
     )
 }
 
-static PARAMS: [ParamDescriptor; 21] = [
+static PARAMS: [ParamDescriptor; 35] = [
     ParamDescriptor {
         id: ParamId(P_SOUND),
         key: "sound",
@@ -232,6 +272,28 @@ static PARAMS: [ParamDescriptor; 21] = [
     linear(P_LEAK, "tone.leak", "Leakage", 0.0, 1.0, 0.0, Unit::Percent),
     toggle(P_FOLD, "tone.fold", "Foldback", 0.0),
     choice(P_WHEEL, "wheel.target", "Mod wheel", WHEEL_TARGETS, 0.0),
+    count(P_SPLIT, "split.point", "Split point", 0.0, 127.0, 0.0),
+    lower(0),
+    lower(1),
+    lower(2),
+    lower(3),
+    lower(4),
+    lower(5),
+    lower(6),
+    lower(7),
+    lower(8),
+    count(P_PEDAL_POINT, "pedal.point", "Pedal top", 0.0, 127.0, 0.0),
+    count(P_PEDAL_16, "pedal.16", "Pedal 16'", 0.0, 8.0, 8.0),
+    count(P_PEDAL_8, "pedal.8", "Pedal 8'", 0.0, 8.0, 0.0),
+    linear(
+        P_PEDAL_LEVEL,
+        "pedal.level",
+        "Pedal level",
+        -24.0,
+        6.0,
+        0.0,
+        Unit::Db,
+    ),
 ];
 
 const NOTES_IN: SocketId = SocketId(0);
@@ -328,6 +390,8 @@ struct Voice {
     env: f32,
     age: u32,
     wheels: [u8; BARS],
+    /// The manual the key was struck on: 0 the main (upper) drawbars, 1 the lower ones, 2 the pedal.
+    manual: u8,
 }
 
 impl Voice {
@@ -337,6 +401,7 @@ impl Voice {
         env: 0.0,
         age: 0,
         wheels: [DEAD; BARS],
+        manual: 0,
     };
 
     fn sounding(&self) -> bool {
@@ -396,6 +461,13 @@ pub struct Organ {
     wheel_target: u8,
     /// The mod wheel (CC 1), `0..=1`.
     wheel: f32,
+    /// The lowest key of the upper manual (0: no lower manual), the lower manual's drawbars, the
+    /// top of the pedal (0: no pedal), the pedal's two drawbars and its level in dB.
+    split: u8,
+    lower_pos: [u8; BARS],
+    pedal_top: u8,
+    pedal_pos: [u8; 2],
+    pedal_db: f32,
     // Derived.
     drive_gain: f32,
     drive_makeup: f32,
@@ -417,6 +489,8 @@ pub struct Organ {
     voices: [Voice; MAX_VOICES],
     clock: u32,
     bars: [Smoother; BARS],
+    lower_bars: [Smoother; BARS],
+    pedal_bars: [Smoother; 2],
     perc_env: f32,
     click_env: f32,
     noise: Rng,
@@ -465,6 +539,11 @@ impl Organ {
             fold: false,
             wheel_target: 0,
             wheel: 0.0,
+            split: 0,
+            lower_pos: [0, 0, 8, 5, 0, 0, 0, 0, 0],
+            pedal_top: 0,
+            pedal_pos: [8, 0],
+            pedal_db: 0.0,
             drive_gain: 1.0,
             drive_makeup: 1.0,
             level: 1.0,
@@ -484,6 +563,8 @@ impl Organ {
             voices: [Voice::EMPTY; MAX_VOICES],
             clock: 0,
             bars: [Smoother::new(0.0, BAR_SMOOTH_MS, 48_000.0); BARS],
+            lower_bars: [Smoother::new(0.0, BAR_SMOOTH_MS, 48_000.0); BARS],
+            pedal_bars: [Smoother::new(0.0, BAR_SMOOTH_MS, 48_000.0); 2],
             perc_env: 0.0,
             click_env: 0.0,
             noise: Rng::new(0),
@@ -535,6 +616,16 @@ impl Organ {
             s.set_time(BAR_SMOOTH_MS, sr);
             s.set_target(t);
         }
+        let lowers: [f32; BARS] = std::array::from_fn(|b| self.lower_target(b));
+        for (s, t) in self.lower_bars.iter_mut().zip(lowers) {
+            s.set_time(BAR_SMOOTH_MS, sr);
+            s.set_target(t);
+        }
+        let pedals: [f32; 2] = std::array::from_fn(|b| self.pedal_target(b));
+        for (s, t) in self.pedal_bars.iter_mut().zip(pedals) {
+            s.set_time(BAR_SMOOTH_MS, sr);
+            s.set_target(t);
+        }
         let (depth, mix, spread) = self.scanner_goal();
         for s in [
             &mut self.scan_depth,
@@ -566,6 +657,28 @@ impl Organ {
             0.0
         } else {
             bar_gain(self.bar_pos[b])
+        }
+    }
+
+    /// The gain lower drawbar `b` aims for.
+    fn lower_target(&self, b: usize) -> f32 {
+        bar_gain(self.lower_pos[b])
+    }
+
+    /// The gain pedal drawbar `b` (0 the 16', 1 the 8') aims for, with the pedal's level.
+    fn pedal_target(&self, b: usize) -> f32 {
+        bar_gain(self.pedal_pos[b]) * exp2_det(self.pedal_db * 0.166_096_4)
+    }
+
+    /// The manual a key is struck on: the pedal below its top, else the lower manual below the
+    /// split, else the upper.
+    fn manual_of(&self, key: u8) -> u8 {
+        if self.pedal_top > 0 && key < self.pedal_top {
+            2
+        } else if self.split > 0 && key < self.split {
+            1
+        } else {
+            0
         }
     }
 
@@ -609,7 +722,9 @@ impl Organ {
     fn note_on(&mut self, key: u8) {
         let key = key.min(127);
         self.ctl.note_on(key);
-        let held = self.voices.iter().any(|v| v.gate);
+        let manual = self.manual_of(key);
+        // The percussion is struck by the upper manual only, and not while one of its keys is held.
+        let held = self.voices.iter().any(|v| v.gate && v.manual == 0);
         let slot = self
             .voices
             .iter()
@@ -641,8 +756,9 @@ impl Organ {
         v.key = key;
         v.gate = true;
         v.age = self.clock;
+        v.manual = manual;
         v.wheels = wheels_for(key, self.live, self.fold);
-        if !held {
+        if !held && manual == 0 {
             self.perc_env = 1.0;
         }
         if !was_gated {
@@ -755,6 +871,14 @@ impl Organ {
                 for (g, s) in now.iter_mut().zip(&mut self.bars) {
                     *g = s.next_value();
                 }
+                let mut lower = [0.0f32; BARS];
+                for (g, s) in lower.iter_mut().zip(&mut self.lower_bars) {
+                    *g = s.next_value();
+                }
+                let mut pedal = [0.0f32; BARS];
+                pedal[0] = self.pedal_bars[0].next_value();
+                pedal[2] = self.pedal_bars[1].next_value();
+                let manuals = [now, lower, pedal];
                 let (attack, release) = (self.attack, self.release);
                 for v in self.voices.iter_mut().filter(|v| v.sounding()) {
                     let (target, coef) = if v.gate {
@@ -767,22 +891,32 @@ impl Organ {
                         v.env = 0.0;
                     }
                     let sines = &self.sines;
+                    let gains = &manuals[usize::from(v.manual)];
                     let s: f32 = if leak > 0.0 {
-                        now.iter()
+                        gains
+                            .iter()
                             .zip(v.wheels)
                             .map(|(g, w)| g * leaky(sines, usize::from(w), leak))
                             .sum()
                     } else {
-                        now.iter()
+                        gains
+                            .iter()
                             .zip(v.wheels)
                             .map(|(g, w)| g * sines[usize::from(w)])
                             .sum()
                     };
                     sum += s * v.env;
-                    perc += self.sines[usize::from(v.wheels[perc_bar])] * v.env;
+                    if v.manual == 0 {
+                        perc += self.sines[usize::from(v.wheels[perc_bar])] * v.env;
+                    }
                 }
             } else {
-                for s in &mut self.bars {
+                for s in self
+                    .bars
+                    .iter_mut()
+                    .chain(&mut self.lower_bars)
+                    .chain(&mut self.pedal_bars)
+                {
                     s.next_value();
                 }
             }
@@ -933,6 +1067,27 @@ impl Device for Organ {
                 self.wheel_target = v.round().clamp(0.0, 2.0) as u8;
                 self.derive();
             }
+            P_SPLIT => self.split = v.round().clamp(0.0, 127.0) as u8,
+            i @ P_LOWER_FIRST..=30 => {
+                let b = (i - P_LOWER_FIRST) as usize;
+                self.lower_pos[b] = v.round().clamp(0.0, 8.0) as u8;
+                let t = self.lower_target(b);
+                self.lower_bars[b].set_target(t);
+            }
+            P_PEDAL_POINT => self.pedal_top = v.round().clamp(0.0, 127.0) as u8,
+            i @ (P_PEDAL_16 | P_PEDAL_8) => {
+                let b = (i - P_PEDAL_16) as usize;
+                self.pedal_pos[b] = v.round().clamp(0.0, 8.0) as u8;
+                let t = self.pedal_target(b);
+                self.pedal_bars[b].set_target(t);
+            }
+            P_PEDAL_LEVEL => {
+                self.pedal_db = v.clamp(-24.0, 6.0);
+                for b in 0..2 {
+                    let t = self.pedal_target(b);
+                    self.pedal_bars[b].set_target(t);
+                }
+            }
             _ => {}
         }
     }
@@ -1026,6 +1181,8 @@ impl Organ {
             && (self.wheel_target != WHEEL_ROTARY || self.wheel.to_bits() == 0)
             && self.ctl.gain_settled()
             && self.bars.iter().all(Smoother::is_settled)
+            && self.lower_bars.iter().all(Smoother::is_settled)
+            && self.pedal_bars.iter().all(Smoother::is_settled)
             && self.scan_depth.is_settled()
             && self.scan_mix.is_settled()
             && self.scan_spread.is_settled()
@@ -1044,6 +1201,14 @@ impl Organ {
             let t = self.bar_target(b);
             self.bars[b].set_immediate(t);
         }
+        for b in 0..BARS {
+            let t = self.lower_target(b);
+            self.lower_bars[b].set_immediate(t);
+        }
+        for b in 0..2 {
+            let t = self.pedal_target(b);
+            self.pedal_bars[b].set_immediate(t);
+        }
         let (depth, mix, spread) = self.scanner_goal();
         self.scan_depth.set_immediate(depth);
         self.scan_mix.set_immediate(mix);
@@ -1053,5 +1218,7 @@ impl Organ {
 
 #[cfg(test)]
 mod idle_tests;
+#[cfg(test)]
+mod manual_tests;
 #[cfg(test)]
 mod tests;

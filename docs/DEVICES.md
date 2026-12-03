@@ -478,6 +478,12 @@ Rotary, else 0).
 | `tone.leak` | Leakage | 0 to 1 | 0 | Crosstalk of the wheels a semitone either side of each partial, up to -30 dB; 0 is bit-exact off |
 | `tone.fold` | Foldback | Off, On | Off | Partials above the top wheel fold down by octaves, the 16' of a low key folds up |
 | `wheel.target` | Mod wheel | Off, Scanner, Rotary | Off | What CC 1 does: the scanner depth, or the speed of a rotary speaker patched to `wheel_cv_out` |
+| `split.point` | Split point | 0 to 127 | 0 | The lowest key of the upper manual; the keys below it play the lower manual. 0 is off |
+| `lower.drawbar.16`, `.5_1_3`, `.8`, `.4`, `.2_2_3`, `.2`, `.1_3_5`, `.1_1_3`, `.1` | 16' to 1' | 0 to 8 | 0, 0, 8, 5, 0, 0, 0, 0, 0 | The nine drawbars of the lower manual (ids 22 to 30) |
+| `pedal.point` | Pedal top | 0 to 127 | 0 | The keys below it play the pedal bass. 0 is off |
+| `pedal.16` | Pedal 16' | 0 to 8 | 8 | The pedal's 16' (the wheel an octave below the key) |
+| `pedal.8` | Pedal 8' | 0 to 8 | 0 | The pedal's 8' (the wheel of the key) |
+| `pedal.level` | Pedal level | -24 to +6 dB | 0 | The volume of the pedal |
 
 ### Behaviour (as built)
 
@@ -494,8 +500,17 @@ Rotary, else 0).
   released voice (else the oldest key) is reused. Sustain (CC 64), volume (CC 7) and expression (CC 11)
   work as in the [MIDI](#midi) chart; the bend and pressure are ignored, and so is the wheel unless
   `wheel.target` says otherwise. The master tune moves every wheel.
-- **Percussion.** The 2nd or 3rd harmonic (the 4' or the 2 2/3' wheel) of every sounding key, under one
-  envelope that restarts only when a key is struck while none is held. The 1' drawbar is silent while
+- **Manuals and pedal.** With `split.point` above 0 the organ has a second manual: a key below the split plays the
+  nine `lower.drawbar.*` drawbars instead of the main ones, which now are the upper manual's. With `pedal.point`
+  above 0 it has a pedal bass: a key below it plays only a 16' (an octave below the key) and an 8' (the key), nine
+  positions each, at `pedal.level`. A key is a pedal key before it is a lower key, and its manual is decided
+  when it is struck. The manuals share the one tone generator, the sixteen voices, the key click, the scanner and
+  the output; the percussion belongs to the upper manual (a lower or pedal key does not strike it and has none).
+  With both points at 0 every key is on the upper manual and the sound is bit for bit what it was. The lower
+  manual and the pedal have no drawbar widgets of their own on the panel: their params are in the sections LOWER
+  DRAWBAR, SPLIT and PEDAL.
+- **Percussion.** The 2nd or 3rd harmonic (the 4' or the 2 2/3' wheel) of every sounding key of the upper manual,
+  under one envelope that restarts only when an upper key is struck while none is held. The 1' drawbar is silent while
   percussion is on.
 - **Key click.** A burst of high-passed noise at a key press (and a smaller one, 0.4 of it, at a release),
   4 ms to -60 dB. The noise follows the device seed.
