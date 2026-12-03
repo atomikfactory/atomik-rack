@@ -70,14 +70,14 @@ fn file(url: String, size: u64, hosts: &'static [&'static str]) -> ModelFile {
     }
 }
 
-fn fetcher() -> UreqFetcher {
-    UreqFetcher {
+fn fetcher() -> Net {
+    Net {
         plain_http: true,
-        stall_override: Some(Duration::from_millis(400)),
+        stall: Duration::from_millis(400),
     }
 }
 
-fn collect(f: &UreqFetcher, file: &ModelFile) -> (Result<(), FetchError>, Vec<u8>) {
+fn collect(f: &Net, file: &ModelFile) -> (Result<(), FetchError>, Vec<u8>) {
     let mut got = Vec::new();
     let r = f.fetch_file(file, &mut |c| {
         got.extend_from_slice(c);

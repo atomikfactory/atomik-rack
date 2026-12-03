@@ -131,13 +131,23 @@ pub trait Fetcher: Send + Sync {
 /// [`Fetcher::fetch_file`] follows the redirects a file allows (see [`ModelFile::redirect_hosts`])
 /// and gives up when no byte arrives for [`STALL_TIMEOUT`], whatever the size of the file.
 #[derive(Debug, Clone, Copy, Default)]
-pub struct UreqFetcher {
+pub struct UreqFetcher;
+
+/// What the client does, with the two things the tests change (plain `http` and the stall time)
+/// as fields: the real one is [`Net::REAL`].
+#[derive(Debug, Clone, Copy)]
+struct Net {
     /// Tests only: lets the request and its redirects use plain `http`.
-    #[cfg(test)]
     plain_http: bool,
-    /// Tests only: a shorter stall time.
-    #[cfg(test)]
-    stall_override: Option<Duration>,
+    /// How long no byte may arrive.
+    stall: Duration,
+}
+
+impl Net {
+    const REAL: Net = Net {
+        plain_http: false,
+        stall: STALL_TIMEOUT,
+    };
 }
 
 /// How long the connection and the answer may take, and the whole download.
@@ -199,7 +209,7 @@ fn redirect_target_with(
     Ok(location.to_owned())
 }
 
-impl UreqFetcher {
+impl Net {
     fn agent(&self, global: Duration) -> ureq::Agent {
         let builder = ureq::Agent::config_builder()
             .timeout_connect(Some(CONNECT_TIMEOUT))
@@ -207,26 +217,11 @@ impl UreqFetcher {
             .max_redirects(0)
             .http_status_as_error(false)
             .user_agent(concat!("atomik-rack/", env!("CARGO_PKG_VERSION")));
-        #[cfg(test)]
-        let builder = builder.https_only(!self.plain_http);
-        #[cfg(not(test))]
-        let builder = builder.https_only(true);
-        builder.build().into()
-    }
-
-    fn plain_ok(&self) -> bool {
-        #[cfg(test)]
-        {
-            self.plain_http
-        }
-        #[cfg(not(test))]
-        {
-            false
-        }
+        builder.https_only(!self.plain_http).build().into()
     }
 }
 
-impl Fetcher for UreqFetcher {
+impl Fetcher for Net {
     fn fetch(&self, url: &str, sink: &mut dyn FnMut(&[u8]) -> bool) -> Result<(), FetchError> {
         let failed = |e: ureq::Error| FetchError::Failed(e.to_string());
         let agent = self.agent(FILE_TIMEOUT);
@@ -276,7 +271,7 @@ impl Fetcher for UreqFetcher {
                     .and_then(|v| v.to_str().ok())
                     .ok_or_else(|| FetchError::Failed("a redirect without a location".to_owned()))?
                     .to_owned();
-                url = redirect_target_with(&location, file.redirect_hosts, self.plain_ok())?;
+                url = redirect_target_with(&location, file.redirect_hosts, self.plain_http)?;
                 continue;
             }
             if status != 200 {
@@ -311,7 +306,7 @@ impl Fetcher for UreqFetcher {
             })
             .map_err(|e| FetchError::Failed(e.to_string()))?;
         loop {
-            match rx.recv_timeout(self.stall()) {
+            match rx.recv_timeout(self.stall) {
                 Ok(Ok(bytes)) => {
                     if !sink(&bytes) {
                         return Err(FetchError::Stopped);
@@ -321,7 +316,7 @@ impl Fetcher for UreqFetcher {
                 Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
                     return Err(FetchError::Failed(format!(
                         "no data for {} seconds",
-                        self.stall().as_secs().max(1)
+                        self.stall.as_secs().max(1)
                     )));
                 }
                 // The reader finished: the body is complete.
@@ -331,16 +326,17 @@ impl Fetcher for UreqFetcher {
     }
 }
 
-impl UreqFetcher {
-    fn stall(&self) -> Duration {
-        #[cfg(test)]
-        {
-            self.stall_override.unwrap_or(STALL_TIMEOUT)
-        }
-        #[cfg(not(test))]
-        {
-            STALL_TIMEOUT
-        }
+impl Fetcher for UreqFetcher {
+    fn fetch(&self, url: &str, sink: &mut dyn FnMut(&[u8]) -> bool) -> Result<(), FetchError> {
+        Net::REAL.fetch(url, sink)
+    }
+
+    fn fetch_file(
+        &self,
+        file: &ModelFile,
+        sink: &mut dyn FnMut(&[u8]) -> bool,
+    ) -> Result<(), FetchError> {
+        Net::REAL.fetch_file(file, sink)
     }
 }
 
