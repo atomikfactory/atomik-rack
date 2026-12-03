@@ -14,7 +14,7 @@ use atomik_ui::{
 };
 use support::*;
 
-const BOUNDS: Rect = Rect::new(0.0, 0.0, 900.0, 700.0);
+const BOUNDS: Rect = Rect::new(0.0, 0.0, 900.0, 760.0);
 
 fn groove(name: &str, builtin: bool) -> GrooveEntry {
     GrooveEntry {
@@ -102,6 +102,10 @@ fn the_panel_paints_its_rows_values_and_buttons() {
         "GROOVE FROM MIDI FILE",
         "Grid per note",
         "Move controllers",
+        "Move param lanes",
+        "Note length",
+        "Length strength",
+        "GROOVE FROM AUDIO CLIP",
         "CLOSE",
     ] {
         assert!(has(&t, want), "{want} in {t:?}");
@@ -553,6 +557,7 @@ fn the_panel_still_fits_a_small_window_with_the_new_rows() {
         v.apply_rect(),
         v.extract_rect(),
         v.midi_rect(),
+        v.audio_rect(),
     ] {
         assert!(r.x1 <= p.x1 && r.y1 <= p.y1, "{r:?} inside {p:?}");
     }
@@ -621,4 +626,65 @@ fn the_midi_file_button_always_asks_for_a_file() {
     assert!(clk!(v, v.extract_rect().center()).is_empty());
     assert!(v.midi_rect().x0 >= v.extract_rect().x1);
     assert!(v.help_at(v.midi_rect().center()).is_some());
+}
+
+#[test]
+fn the_length_grid_steps_from_off_through_the_grids_and_reaches_the_models_parameters() {
+    let mut v = view();
+    assert_eq!(v.value_text(QuantizeRow::LengthGrid), "Off");
+    assert_eq!(v.params().length_grid, 0, "off by default");
+    assert!(
+        !v.row_enabled(QuantizeRow::LengthStrength),
+        "no grid, no strength"
+    );
+    let plus = v.plus_rect(QuantizeRow::LengthGrid).center();
+    clk!(v, plus);
+    assert_eq!(v.value_text(QuantizeRow::LengthGrid), GRIDS[0].0);
+    assert_eq!(v.params().length_grid, GRIDS[0].1);
+    assert!(v.row_enabled(QuantizeRow::LengthStrength));
+    // The strength steps by 5 and reaches the parameters as a fraction.
+    let minus = v.minus_rect(QuantizeRow::LengthStrength).center();
+    clk!(v, minus);
+    assert_eq!(v.value_text(QuantizeRow::LengthStrength), "95 %");
+    assert!((v.params().length_strength - 0.95).abs() < 1e-6);
+    v.params().validate().unwrap();
+    // Down to Off again; the wheel steps it too.
+    let minus = v.minus_rect(QuantizeRow::LengthGrid).center();
+    clk!(v, minus);
+    assert_eq!(v.params().length_grid, 0);
+    let at = v.value_rect(QuantizeRow::LengthGrid).center();
+    wheel(&mut v, at, 1.0);
+    assert_ne!(v.params().length_grid, 0);
+    // The last grid is the end of the row (no wrapping).
+    for _ in 0..20 {
+        v.step(QuantizeRow::LengthGrid, 1);
+    }
+    assert_eq!(v.params().length_grid, GRIDS[GRIDS.len() - 1].1);
+}
+
+#[test]
+fn move_param_lanes_is_a_switch_that_is_on_by_default() {
+    let mut v = view();
+    assert_eq!(v.value_text(QuantizeRow::ParamLanes), "ON");
+    assert!(v.params().param_lanes);
+    let at = v.value_rect(QuantizeRow::ParamLanes).center();
+    clk!(v, at);
+    assert_eq!(v.value_text(QuantizeRow::ParamLanes), "OFF");
+    assert!(!v.params().param_lanes);
+    assert!(v.params().controllers, "the controller switch is its own");
+}
+
+#[test]
+fn the_audio_groove_button_needs_an_audio_clip_and_asks_the_app() {
+    let mut v = view();
+    assert!(clk!(v, v.audio_rect().center()).is_empty(), "no audio clip");
+    v.set_can_audio(true);
+    assert_eq!(
+        clk!(v, v.audio_rect().center()),
+        [QuantizeAction::FromAudio]
+    );
+    assert!(v.help_at(v.audio_rect().center()).is_some());
+    assert!(v.audio_rect().y0 >= v.extract_rect().y1);
+    // It shares the extract settings.
+    assert!(has(&texts(&v), "GROOVE FROM AUDIO CLIP"));
 }

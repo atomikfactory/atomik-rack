@@ -15,7 +15,10 @@
 //! Seed             [-]  0             [+]
 //! Snap note ends   [-]  OFF           [+]
 //! Legato           [-]  OFF           [+]
+//! Note length      [-]  Off           [+]
+//! Length strength  [-]  100 %         [+]
 //! Move controllers [-]  ON            [+]
+//! Move param lanes [-]  ON            [+]
 //! Groove name      [ Late 2nd                 ] [ RENAME ]
 //! [ APPLY ] [ LIVE ON CLIPS ] [ CLEAR LIVE ]
 //! GROOVES IN THIS SONG
@@ -23,6 +26,7 @@
 //! Measure with        [-]  1/16          [+]
 //! Slots               [-]  2             [+]
 //! [ EXTRACT GROOVE FROM CLIP ] [ GROOVE FROM MIDI FILE ]
+//! [ GROOVE FROM AUDIO CLIP ]
 //! ```
 //!
 //! A modal view the app places over the window like the relink panel. It has no document: the
@@ -40,6 +44,9 @@
 //! * `GROOVE FROM MIDI FILE` emits [`QuantizeAction::FromMidi`]: the app asks for a `.mid` file
 //!   and measures it with the same step and slots (a MIDI file dropped on the panel does the
 //!   same).
+//! * `GROOVE FROM AUDIO CLIP` emits [`QuantizeAction::FromAudio`]: the transients of the selected
+//!   audio clip are measured with the same step and slots, so a drum loop's feel becomes a
+//!   groove (not without an audio clip to measure, see [`QuantizeView::set_can_audio`]).
 //! * `DELETE` on a groove row emits [`QuantizeAction::Delete`].
 //! * `CLOSE` emits [`QuantizeAction::Close`].
 //!
@@ -54,7 +61,9 @@
 //! "None", the built-in grooves and the song's; a groove sets the grid, so the grid row and the
 //! per-note grid row are dimmed while one is chosen. `Grid per note` lets every note pick its
 //! own grid, the note value nearest to its length up to the grid of the row above; `Move
-//! controllers` carries the controller points of a note clip along with its notes.
+//! controllers` carries the controller points of a note clip along with its notes, and `Move
+//! param lanes` the points of its device-parameter lanes. `Note length` snaps the length of each
+//! note to a grid (Off leaves the lengths), by `Length strength`.
 
 use crate::action::UiAction;
 use crate::canvas::{Align, Canvas};
@@ -73,12 +82,12 @@ use vello::kurbo::{Affine, Point, Rect};
 const PAD: f64 = 14.0;
 const HEADER_H: f64 = 34.0;
 const TARGET_H: f64 = 24.0;
-const ROW_H: f64 = 26.0;
+const ROW_H: f64 = 23.0;
 const APPLY_H: f64 = 40.0;
 const LIB_HEAD_H: f64 = 24.0;
 const LIB_ROW_H: f64 = 22.0;
 const LIB_ROWS: usize = 3;
-const EXTRACT_H: f64 = 42.0;
+const EXTRACT_H: f64 = 76.0;
 const MARGIN: f64 = 16.0;
 const MAX_WIDTH: f64 = 460.0;
 const BTN_H: f64 = 20.0;
@@ -149,6 +158,12 @@ pub struct QuantizeValues {
     pub grid_by_length: bool,
     /// Controller points of a note clip move with its notes.
     pub move_controllers: bool,
+    /// Device-parameter lane points of a note clip move with its notes.
+    pub move_param_lanes: bool,
+    /// The grid note lengths snap to: an index into [`GRIDS`], `None` leaves the lengths.
+    pub length_grid: Option<usize>,
+    /// How far lengths move towards the length grid, percent, 0..=100.
+    pub length_strength: u8,
     /// The step an extracted groove is measured against.
     pub extract_step: StepResolution,
     /// The slots of an extracted groove.
@@ -171,6 +186,9 @@ impl Default for QuantizeValues {
             snap_ends: false,
             grid_by_length: false,
             move_controllers: true,
+            move_param_lanes: true,
+            length_grid: None,
+            length_strength: 100,
             extract_step: StepResolution::Sixteenth,
             extract_slots: 2,
         }
@@ -195,6 +213,11 @@ impl QuantizeValues {
             seed: self.seed,
             grid_by_length: self.grid_by_length,
             controllers: self.move_controllers,
+            param_lanes: self.move_param_lanes,
+            length_grid: self
+                .length_grid
+                .map_or(0, |i| GRIDS[i.min(GRIDS.len() - 1)].1),
+            length_strength: pct(self.length_strength),
         }
     }
 }
@@ -241,6 +264,8 @@ pub enum QuantizeAction {
     /// Ask for a MIDI file and measure a groove from it (the app asks, then adds it to the
     /// song).
     FromMidi,
+    /// Measure a groove from the transients of the selected audio clip and add it to the song.
+    FromAudio,
     /// Remove the song's groove of this name.
     Delete(String),
     /// Close the panel.
@@ -276,6 +301,12 @@ pub enum QuantizeRow {
     Legato,
     /// Controller points follow their notes.
     Controllers,
+    /// Device-parameter lane points follow their notes.
+    ParamLanes,
+    /// The grid note lengths snap to.
+    LengthGrid,
+    /// How far lengths move to the length grid.
+    LengthStrength,
     /// The step an extracted groove is measured against.
     ExtractStep,
     /// The slots of an extracted groove.
@@ -284,7 +315,7 @@ pub enum QuantizeRow {
 
 impl QuantizeRow {
     /// The rows above the APPLY button.
-    const TOP: [QuantizeRow; 13] = [
+    const TOP: [QuantizeRow; 16] = [
         QuantizeRow::Grid,
         QuantizeRow::GridByLength,
         QuantizeRow::Strength,
@@ -297,7 +328,10 @@ impl QuantizeRow {
         QuantizeRow::Seed,
         QuantizeRow::SnapEnds,
         QuantizeRow::Legato,
+        QuantizeRow::LengthGrid,
+        QuantizeRow::LengthStrength,
         QuantizeRow::Controllers,
+        QuantizeRow::ParamLanes,
     ];
 
     /// A row that is an ON / OFF switch (a click on its value flips it; it is not dragged).
@@ -308,6 +342,7 @@ impl QuantizeRow {
                 | QuantizeRow::SnapEnds
                 | QuantizeRow::Legato
                 | QuantizeRow::Controllers
+                | QuantizeRow::ParamLanes
         )
     }
 
@@ -326,6 +361,9 @@ impl QuantizeRow {
             QuantizeRow::SnapEnds => "Snap note ends",
             QuantizeRow::Legato => "Legato",
             QuantizeRow::Controllers => "Move controllers",
+            QuantizeRow::ParamLanes => "Move param lanes",
+            QuantizeRow::LengthGrid => "Note length",
+            QuantizeRow::LengthStrength => "Length strength",
             QuantizeRow::ExtractStep => "Measure against",
             QuantizeRow::ExtractSlots => "Slots",
         }
@@ -343,6 +381,7 @@ pub struct QuantizeView {
     target: String,
     can_apply: bool,
     can_extract: bool,
+    can_audio: bool,
     scroll: usize,
     hover: Option<Point>,
     /// A drag on a value: the row and the vertical travel (up steps the value up).
@@ -377,6 +416,7 @@ impl QuantizeView {
             target: String::new(),
             can_apply: false,
             can_extract: false,
+            can_audio: false,
             scroll: 0,
             hover: None,
             drag: None,
@@ -409,6 +449,14 @@ impl QuantizeView {
             self.target = text;
             self.can_apply = can_apply;
             self.can_extract = can_extract;
+            self.repaint = true;
+        }
+    }
+
+    /// Says whether a groove can be measured from an audio clip (one is selected).
+    pub fn set_can_audio(&mut self, can_audio: bool) {
+        if can_audio != self.can_audio {
+            self.can_audio = can_audio;
             self.repaint = true;
         }
     }
@@ -509,6 +557,12 @@ impl QuantizeView {
             QuantizeRow::SnapEnds => if v.snap_ends { "ON" } else { "OFF" }.to_owned(),
             QuantizeRow::Legato => if v.legato { "ON" } else { "OFF" }.to_owned(),
             QuantizeRow::Controllers => if v.move_controllers { "ON" } else { "OFF" }.to_owned(),
+            QuantizeRow::ParamLanes => if v.move_param_lanes { "ON" } else { "OFF" }.to_owned(),
+            QuantizeRow::LengthGrid => v
+                .length_grid
+                .map_or("Off", |i| GRIDS[i.min(GRIDS.len() - 1)].0)
+                .to_owned(),
+            QuantizeRow::LengthStrength => format!("{} %", v.length_strength),
             QuantizeRow::ExtractStep => step_label(v.extract_step).to_owned(),
             QuantizeRow::ExtractSlots => v.extract_slots.to_string(),
         }
@@ -525,6 +579,7 @@ impl QuantizeView {
         match row {
             QuantizeRow::Grid | QuantizeRow::GridByLength => self.values.groove.is_none(),
             QuantizeRow::GrooveVelocity => self.values.groove.is_some(),
+            QuantizeRow::LengthStrength => self.values.length_grid.is_some(),
             _ => true,
         }
     }
@@ -569,6 +624,14 @@ impl QuantizeView {
             QuantizeRow::SnapEnds => v.snap_ends = !v.snap_ends,
             QuantizeRow::Legato => v.legato = !v.legato,
             QuantizeRow::Controllers => v.move_controllers = !v.move_controllers,
+            QuantizeRow::ParamLanes => v.move_param_lanes = !v.move_param_lanes,
+            QuantizeRow::LengthGrid => {
+                // Off, then the grids in order (no wrapping).
+                let at = v.length_grid.map_or(0, |i| i as i32 + 1);
+                let next = (at + dir).clamp(0, GRIDS.len() as i32);
+                v.length_grid = (next > 0).then(|| next as usize - 1);
+            }
+            QuantizeRow::LengthStrength => v.length_strength = up(v.length_strength, 5, 0, 100),
             QuantizeRow::ExtractStep => {
                 let at = EXTRACT_STEPS
                     .iter()
@@ -762,11 +825,18 @@ impl QuantizeView {
         Some(Rect::new(row.x1 - PAD - 80.0, y, row.x1 - PAD, y + BTN_H))
     }
 
+    /// The GROOVE FROM AUDIO CLIP button, under the extract row.
+    pub fn audio_rect(&self) -> Rect {
+        let e = self.extract_rect();
+        let h = e.height();
+        Rect::new(e.x0, e.y1 + 8.0, e.x1, e.y1 + 8.0 + h)
+    }
+
     /// The EXTRACT GROOVE FROM CLIP button.
     pub fn extract_rect(&self) -> Rect {
         let p = self.panel();
         let top = self.extract_top() + 2.0 * ROW_H;
-        let y = top + (EXTRACT_H - BTN_H - 4.0) / 2.0;
+        let y = top + 8.0;
         Rect::new(p.x0 + PAD, y, p.x0 + PAD + 230.0, y + BTN_H + 4.0)
     }
 
@@ -840,6 +910,13 @@ impl QuantizeView {
                 self.midi_rect(),
                 "Measure the feel of a MIDI file as a new groove (a dropped MIDI file does it too)",
                 "modal.quantize.midi",
+            );
+        }
+        if self.audio_rect().contains(pos) {
+            return help(
+                self.audio_rect(),
+                "Measure the feel of the selected audio clip, from where its transients fall, as a new groove",
+                "modal.quantize.audio",
             );
         }
         for i in 0..self.library().len() {
@@ -977,6 +1054,9 @@ impl QuantizeView {
         if self.midi_rect().contains(pos) {
             return Some(QuantizeAction::FromMidi);
         }
+        if self.audio_rect().contains(pos) {
+            return self.can_audio.then_some(QuantizeAction::FromAudio);
+        }
         let rows = QuantizeRow::TOP
             .into_iter()
             .chain([QuantizeRow::ExtractStep, QuantizeRow::ExtractSlots]);
@@ -1051,7 +1131,7 @@ impl QuantizeView {
                 c,
                 row.title(),
                 r.x0 + PAD,
-                r.y0 + 17.0,
+                r.y0 + ROW_H - 9.0,
                 10.5,
                 ink,
                 Align::Start,
@@ -1080,7 +1160,7 @@ impl QuantizeView {
             c,
             "Groove name",
             name_row.x0 + PAD,
-            name_row.y0 + 17.0,
+            name_row.y0 + ROW_H - 9.0,
             10.5,
             if can_rename { t.text } else { t.text_muted },
             Align::Start,
@@ -1215,6 +1295,15 @@ impl QuantizeView {
         );
         let midi = self.midi_rect();
         sp::button(c, st, midi, "GROOVE FROM MIDI FILE", None, hovered(midi));
+        let audio = self.audio_rect();
+        sp::button(
+            c,
+            st,
+            audio,
+            "GROOVE FROM AUDIO CLIP",
+            None,
+            self.can_audio && hovered(audio),
+        );
         c.pop_clip();
         c.pop_transform();
     }
