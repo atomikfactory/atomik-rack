@@ -959,6 +959,8 @@ pub struct ArrangementView {
     /// The note lanes armed to record together, per track (view state, not saved): a take goes
     /// to each of them. A track without any records to its selected lane only.
     note_lane_rec: BTreeMap<DeviceKey, BTreeSet<usize>>,
+    /// The rule that splits a take between the two armed lanes of a track (view state).
+    lane_split: BTreeMap<DeviceKey, atomik_model::LaneSplit>,
     /// The automation lane whose header was pressed last (view state): what the lane items of
     /// the track header menu act on.
     picked_lane: Option<(DeviceKey, String)>,
@@ -1141,6 +1143,7 @@ impl ArrangementView {
             selected_track: None,
             note_lane_sel: BTreeMap::new(),
             note_lane_rec: BTreeMap::new(),
+            lane_split: BTreeMap::new(),
             picked_lane: None,
             picked_note_lane: None,
             point_sel: None,
@@ -3918,6 +3921,13 @@ impl ArrangementView {
             self.lane_solo_button(track, lane, out);
             return;
         }
+        if b == LaneButton::Arm && self.is_note_lane(track, lane) {
+            // The record dot of a note lane header.
+            if let Some(device) = self.song.tracks.get(track).map(|t| t.device.clone()) {
+                self.toggle_lane_record(&device, lane);
+            }
+            return;
+        }
         let Some((device, param)) = self.lane_id(track, lane) else {
             return;
         };
@@ -5948,6 +5958,9 @@ impl ArrangementView {
         }
         if id == "sequencer.lane_color" {
             return self.lane_color_command(arg);
+        }
+        if id == "sequencer.lane_split" {
+            return self.lane_split_command(arg);
         }
         if let Some(outcome) = self.lane_command(id) {
             return outcome;

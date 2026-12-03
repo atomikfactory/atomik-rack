@@ -444,6 +444,9 @@ pub const TRACK_COLOR_ARGS: &[&str] = &[
 pub const CLIP_COLOR_ARGS: &[&str] = &[
     "track", "red", "orange", "yellow", "green", "blue", "purple",
 ];
+/// The values of `sequencer.lane_split`: the rule that splits a take between two armed lanes, and
+/// the two steps of its point.
+pub const LANE_SPLIT_ARGS: &[&str] = &["off", "by_key", "by_velocity", "lower", "raise"];
 /// The values of `sequencer.convert_loop`: one clip, or one clip per repetition.
 pub const CONVERT_LOOP_ARGS: &[&str] = &["single", "separate"];
 /// The values of `sequencer.track_height`: the height presets.
@@ -2746,6 +2749,13 @@ const COMMANDS: &[CommandDef] = &[
     .menu()
     .decline(),
     cmd(
+        "sequencer.clear_lane_groove",
+        "Clear Lane Groove",
+        G::Sequencer,
+        C::Sequencer,
+    )
+    .decline(),
+    cmd(
         "sequencer.clear_lane_static",
         "Clear Static Value",
         G::Sequencer,
@@ -3006,6 +3016,21 @@ const COMMANDS: &[CommandDef] = &[
         C::Sequencer,
     )
     .arg(CLIP_COLOR_ARGS)
+    .decline(),
+    cmd(
+        "sequencer.lane_groove",
+        "Groove Lane",
+        G::Sequencer,
+        C::Sequencer,
+    )
+    .decline(),
+    cmd(
+        "sequencer.lane_split",
+        "Split Armed Lanes",
+        G::Sequencer,
+        C::Sequencer,
+    )
+    .arg(LANE_SPLIT_ARGS)
     .decline(),
     cmd(
         "sequencer.locator_left_here",
