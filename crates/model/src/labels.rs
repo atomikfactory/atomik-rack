@@ -62,7 +62,7 @@ impl Command {
             Command::Connect(_) => "Connect Cable",
             Command::Disconnect { .. } => "Disconnect Cable",
             Command::SetParam { .. } => "Change Parameter",
-            Command::SetTempo(_) => "Change Tempo",
+            Command::SetTempo(_) | Command::DragTempo { .. } => "Change Tempo",
             Command::Song(c) => song_label(c),
             Command::RelinkAsset { .. } => "Relink Sample",
             Command::RenameAsset { .. } => "Rename Sample",

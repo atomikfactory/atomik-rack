@@ -174,6 +174,9 @@ impl MidiSource {
 
     /// The kind of message alone, without channel or port: `CC 7`, `NRPN 1234`, `Note C4`.
     pub fn what(&self) -> String {
+        if let Some((mods, key)) = self.key_chord() {
+            return format!("Key {}", crate::key_source::chord_label(mods, key));
+        }
         match self.kind {
             SourceKind::Cc(n) => format!("CC {n}"),
             SourceKind::Cc14(n) => format!("CC {n}/{} (14 bit)", n + 32),
@@ -186,6 +189,12 @@ impl MidiSource {
 
     /// A short text for lists: `CC 7 ch 1`, `CC 1/33 (14 bit) any ch`, `Bend ch 3`, `Note C4 ch 10`.
     pub fn describe(&self) -> String {
+        if let Some((mods, key)) = self.key_chord() {
+            return format!(
+                "Computer key {} (computer keys)",
+                crate::key_source::chord_label(mods, key)
+            );
+        }
         let what = self.what();
         let channel = self
             .channel
