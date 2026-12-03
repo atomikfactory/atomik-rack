@@ -3,13 +3,16 @@
 //!
 //! A command is `F0 7F <device> 06 <command> [<length> <data>...] F7`. [`parse_mmc`] is pure and
 //! never panics: bytes in, a [`Mmc`] out, `None` for anything else (other SysEx, a command the
-//! song has no use for, a locate with an impossible time). The device id is not checked: `7F`
-//! addresses every device, and a port the user set to the mapping role is already one the user
-//! picked to control the transport.
+//! song has no use for, a locate with an impossible time). [`parse_mmc`] does not check the
+//! device id: it is for a port that listens to every device. [`parse_mmc_for`] honours the device
+//! number the user set on a port: `7F` addresses every device, so a command sent to `7F` is for
+//! every port, and a port set to `7F` hears every command.
 
 /// The universal real-time SysEx id and the MMC command sub-id.
 const REAL_TIME: u8 = 0x7F;
 const MMC_COMMAND: u8 = 0x06;
+/// The device number that addresses every device.
+pub const ALL_DEVICES: u8 = 0x7F;
 
 /// A machine control command the transport understands.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -43,6 +46,26 @@ fn frame_rate(kind: u8) -> f64 {
         2 => 30_000.0 / 1_001.0,
         _ => 30.0,
     }
+}
+
+/// The device number a machine control command is addressed to (`7F`: every device), or `None`
+/// when `bytes` is not a machine control command at all.
+pub fn mmc_device(bytes: &[u8]) -> Option<u8> {
+    match bytes {
+        [0xF0, REAL_TIME, device, MMC_COMMAND, ..] if *device < 0x80 => Some(*device),
+        _ => None,
+    }
+}
+
+/// [`parse_mmc`] for a port set to device number `port_device`: a command addressed to another
+/// device is left out. `7F` on either side matches (a command for every device, a port that
+/// listens to every device).
+pub fn parse_mmc_for(bytes: &[u8], port_device: u8) -> Option<Mmc> {
+    let addressed = mmc_device(bytes)?;
+    if addressed != ALL_DEVICES && port_device != ALL_DEVICES && addressed != port_device {
+        return None;
+    }
+    parse_mmc(bytes)
 }
 
 /// Reads the MMC command in `bytes`, a whole SysEx message (the closing `F7` is optional, as
@@ -92,6 +115,21 @@ mod tests {
 
     fn simple(command: u8) -> Vec<u8> {
         vec![0xF0, 0x7F, 0x7F, 0x06, command, 0xF7]
+    }
+
+    #[test]
+    fn a_port_hears_the_commands_for_its_device_and_for_every_device() {
+        let to = |device: u8| vec![0xF0, 0x7F, device, 0x06, 0x02, 0xF7];
+        // A port that listens to every device hears them all.
+        assert_eq!(parse_mmc_for(&to(3), ALL_DEVICES), Some(Mmc::Play));
+        // A port set to device 3 hears device 3 and every device, and no other device.
+        assert_eq!(parse_mmc_for(&to(3), 3), Some(Mmc::Play));
+        assert_eq!(parse_mmc_for(&to(ALL_DEVICES), 3), Some(Mmc::Play));
+        assert_eq!(parse_mmc_for(&to(4), 3), None);
+        assert_eq!(mmc_device(&to(4)), Some(4));
+        // Something that is not machine control has no device.
+        assert_eq!(mmc_device(&[0xF0, 0x7E, 0x00, 0x06, 0xF7]), None);
+        assert_eq!(parse_mmc_for(&[0xF0, 0x7E, 0x00, 0x06, 0xF7], 0), None);
     }
 
     #[test]

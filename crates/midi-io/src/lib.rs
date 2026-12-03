@@ -34,7 +34,7 @@ pub mod ports;
 pub mod smf;
 pub mod surface;
 
-pub use mmc::{Mmc, parse_mmc};
+pub use mmc::{ALL_DEVICES as MMC_ALL_DEVICES, Mmc, mmc_device, parse_mmc, parse_mmc_for};
 
 use atomik_core::{ChannelMessage, NoteKind};
 use atomik_device_sdk::SocketId;
@@ -62,6 +62,13 @@ pub enum MidiError {
 pub struct RunningStatus {
     /// Last channel-voice status byte (`0x80..=0xEF`), or 0 when there is none.
     status: u8,
+}
+
+impl RunningStatus {
+    /// The channel (0..=15) of the last channel-voice message parsed, or `None` before any.
+    pub fn channel(&self) -> Option<u8> {
+        (self.status != 0).then_some(self.status & 0x0F)
+    }
 }
 
 /// Parses one MIDI message (possibly relying on running status). Returns the note action
