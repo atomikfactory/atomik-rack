@@ -58,7 +58,7 @@ pub const DEFAULT_TAIL_SECONDS: f64 = 10.0;
 pub const DITHER_SEED: u64 = 0x4154_4F4D_4958_4458;
 
 /// The sample rates an export can ask for, in Hz.
-pub const SAMPLE_RATES: [u32; 4] = [44_100, 48_000, 88_200, 96_000];
+pub const SAMPLE_RATES: [u32; 5] = [44_100, 48_000, 88_200, 96_000, 192_000];
 
 /// What range of the song is exported.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

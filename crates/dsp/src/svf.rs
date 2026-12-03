@@ -279,7 +279,7 @@ mod tests {
         #[test]
         fn svf_stable_at_max_resonance_all_cutoffs(
             ratio in 0.0f32..=1.0,
-            sr in prop::sample::select(vec![44_100.0f32, 48_000.0, 96_000.0]),
+            sr in prop::sample::select(vec![44_100.0f32, 48_000.0, 88_200.0, 96_000.0, 192_000.0]),
             seed in any::<u64>(),
             modulate in any::<bool>(),
         ) {

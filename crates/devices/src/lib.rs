@@ -476,7 +476,7 @@ mod tests {
         let mut r = Registry::new();
         register_all(&mut r).unwrap();
         for id in TYPE_IDS {
-            for sr in [44_100.0, 48_000.0, 96_000.0] {
+            for sr in [44_100.0, 48_000.0, 88_200.0, 96_000.0, 192_000.0] {
                 let mut h = DeviceHarness::with_options(r.create(id).unwrap(), sr, 133.0, 9);
                 let drum = id == "atomik.drum-machine";
                 let slicer = id == "atomik.loop-slicer";

@@ -291,6 +291,7 @@ impl RackView {
             seed: doc.seed,
             output_channels: 2,
             input_channels: 2,
+            channels_off: Default::default(),
             assets: doc.assets.clone(),
             devices,
             columns: 1,

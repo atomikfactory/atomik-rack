@@ -24,6 +24,7 @@ pub fn cfg(inputs: u16, outputs: u16) -> EngineConfig {
         input_channels: inputs,
         output_channels: outputs,
         seed: 1,
+        channels_off: Default::default(),
     }
 }
 

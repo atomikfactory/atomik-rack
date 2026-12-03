@@ -40,6 +40,7 @@ fn cfg() -> EngineConfig {
         input_channels: 0,
         output_channels: CHANNELS,
         seed: 1,
+        channels_off: Default::default(),
     }
 }
 

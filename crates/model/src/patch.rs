@@ -22,7 +22,7 @@ pub const PATCH_FORMAT: &str = "atomik-patch";
 /// The version [`crate::save_patch`] writes.
 pub const PATCH_VERSION: u32 = 2;
 /// Accepted sample rates in Hz.
-pub const SAMPLE_RATES: [u32; 3] = [44_100, 48_000, 96_000];
+pub const SAMPLE_RATES: [u32; 5] = [44_100, 48_000, 88_200, 96_000, 192_000];
 /// Most host output channels a patch may ask for.
 pub const MAX_OUTPUT_CHANNELS: u16 = 64;
 /// `length_beats` written by [`crate::save_patch`]. The rack document has no song length;
@@ -275,7 +275,7 @@ pub(crate) fn load_rack(
     let sample_rate = uint(v.unwrap_or(&null), &p, u64::from(u32::MAX))? as u32;
     if !SAMPLE_RATES.contains(&sample_rate) {
         return Err(p.error(format!(
-            "{sample_rate} Hz is not supported; use 44100, 48000 or 96000"
+            "{sample_rate} Hz is not supported; use 44100, 48000, 88200, 96000 or 192000"
         )));
     }
     let (v, p) = field("tempo_bpm");
@@ -311,6 +311,7 @@ pub(crate) fn load_rack(
         seed,
         output_channels,
         input_channels,
+        channels_off: Default::default(),
         assets: BTreeMap::new(),
         devices: Vec::new(),
         columns: 1,

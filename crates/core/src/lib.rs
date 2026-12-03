@@ -5,6 +5,7 @@
 
 pub mod bend;
 mod callback_deadline;
+mod channels;
 pub mod harmony;
 mod meter_map;
 mod midi;
@@ -20,6 +21,7 @@ pub mod theory;
 mod time;
 
 pub use callback_deadline::CallbackDeadline;
+pub use channels::{ChannelsOff, MAX_INTERFACE_CHANNELS};
 pub use harmony::{
     HarmonyMark, HarmonyNow, MAX_SONG_SCALES, ScaleSlot, ScaleTable, SongChord, SongHarmony,
 };

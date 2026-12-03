@@ -216,7 +216,7 @@ pub const EXPORT_FOR_ARGS: &[&str] = &[
     "17", "18", "19", "20",
 ];
 /// The values of `file.new_rate` and `file.convert_rate`: the project sample rate in Hz.
-pub const RATE_ARGS: &[&str] = &["44100", "48000", "96000"];
+pub const RATE_ARGS: &[&str] = &["44100", "48000", "88200", "96000", "192000"];
 /// The values of `file.midi_resolution`: the ticks per quarter note of an exported MIDI file
 /// (`native` is the model's own 15 360).
 pub const MIDI_RESOLUTION_ARGS: &[&str] = &["native", "960", "480"];

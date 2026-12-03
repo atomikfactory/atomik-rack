@@ -291,6 +291,7 @@ fn render(
         input_channels: 0,
         output_channels: 2,
         seed: 7,
+        channels_off: Default::default(),
     };
     let registry = default_registry();
     let mut g = Graph::new(&c);

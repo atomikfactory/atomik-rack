@@ -94,7 +94,7 @@ fn a_sine_on_a_bin_reads_its_own_power_for_both_windows() {
 
 #[test]
 fn the_peak_bin_of_a_sine_lands_within_a_bin_of_its_frequency() {
-    for sr in [44_100.0f32, 48_000.0, 96_000.0] {
+    for sr in [44_100.0f32, 48_000.0, 88_200.0, 96_000.0, 192_000.0] {
         for size in [1024usize, 2048, 4096, 8192] {
             for kind in [WindowKind::Hann, WindowKind::BlackmanHarris] {
                 let df = sr / size as f32;

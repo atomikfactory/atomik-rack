@@ -485,3 +485,47 @@ fn sixty_four_channels_each_way_have_a_lamp_a_meter_and_a_clip_lamp_each() {
     let json = paint_json(&mut v, d.doc(), &reg);
     assert!(json.contains("64"), "the last socket is numbered");
 }
+
+#[test]
+fn a_switched_off_channel_is_grey_whatever_is_cabled_and_a_click_on_its_cell_asks_to_switch_it() {
+    use atomik_core::ChannelsOff;
+    let reg = registry();
+    let d = starter();
+    let doc = d.doc().clone();
+    let n_in = usize::from(doc.input_channels);
+    let mut v = fresh(&doc, &reg);
+    // A click on the lamp of the cabled out_1 asks to switch output 1 off; on in_2 asks for input 2.
+    for (socket, input, channel) in [(n_in, false, 1), (1, true, 2)] {
+        let at = v.io_cell_center(socket).unwrap();
+        let mut out = v.handle(&down(at), &doc, &reg);
+        out.extend(v.handle(&up(at), &doc, &reg));
+        assert!(
+            out.iter().any(|a| matches!(
+                a,
+                UiAction::ToggleIoChannel { input: i, channel: c } if *i == input && *c == channel
+            )),
+            "socket {socket}: {out:?}"
+        );
+    }
+    // With out_1 and in_2 off the lamps are grey (the cable does not matter) and say how to undo it.
+    let mut doc2 = doc.clone();
+    doc2.channels_off = ChannelsOff {
+        inputs: 0b10,
+        outputs: 0b01,
+    };
+    v.sync(&doc2, &reg);
+    assert_eq!(v.io_states()[n_in], IoSocketState::Disabled);
+    assert_eq!(v.io_states()[1], IoSocketState::Disabled);
+    assert_eq!(v.io_states()[n_in + 1], Connected, "out_2 is still on");
+    assert_ne!(
+        paint_json(&mut fresh(&doc, &reg), &doc, &reg),
+        paint_json(&mut v, &doc2, &reg),
+        "the cells are drawn grey"
+    );
+    let at = v.io_cell_center(n_in).unwrap();
+    let _ = v.handle(&mv(at), &doc2, &reg);
+    assert!(v.tooltip().unwrap().contains("switched off"));
+    // A host that lacks the channel does not make it red once it is off.
+    v.set_io_host_channels(Some((doc.input_channels, 0)));
+    assert_eq!(v.io_states()[n_in], IoSocketState::Disabled);
+}

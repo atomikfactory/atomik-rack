@@ -398,6 +398,13 @@ rewrites one.
   `sh scripts/format-corpus.sh 42 42` after the example project is saved at the new version, then
   regenerate the two summary goldens above.
 
+Format 50 (the rates 88.2 and 192 kHz, the switched-off interface channels) is covered by
+[the model test](../crates/model/tests/high_rates.rs) (the five rates, `"compat": 50` only when one of the new things
+is used, the lists, their refusals, undo, a reader that needs a later version); the corpus file `atomik-v50.atomik`
+and its two goldens follow the rules above. The devices' rate tests (`qa_devices.rs`, `bounded_tests.rs`, and the
+per-device tests that loop over rates) run at 44.1, 48, 88.2, 96 and 192 kHz; the engine and app tests of the
+channel switch are `crates/engine/tests/channels_off.rs` and `app_core_rate_tests.rs`.
+
 The pattern offset (format 49) is covered by
 [the model test](../crates/model/tests/pattern_offset.rs) (the command, undo, the field, `"compat"`, the lane its
 clips flatten to) and [the render test](../crates/render/tests/pattern_offset.rs) (a clip with offset *n* renders as

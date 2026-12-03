@@ -132,6 +132,7 @@ pub fn stress_doc(registry: &Registry, devices: usize, cables: usize) -> RackDoc
     // The rack stress is a patch, which has no host inputs.
     RackDoc {
         input_channels: 0,
+        channels_off: Default::default(),
         ..doc.doc().clone()
     }
 }

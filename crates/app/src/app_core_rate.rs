@@ -7,7 +7,8 @@
 //!   switches the rate and points the clips and zones at the copies. Undo brings the old rate and
 //!   audio back: the originals are still loaded. Clip positions are in ticks and do not move.
 //! * **Channel counts** are plain commands ([`AppCore::set_input_channels`],
-//!   [`AppCore::set_output_channels`]).
+//!   [`AppCore::set_output_channels`]); a channel can also be switched off
+//!   ([`AppCore::set_channel_off`]).
 //!
 //! A new rate or channel count rebuilds the engine (see `rebuild_engine_in_place`): the transport
 //! comes back at the tick it was at and keeps playing, but effect tails do not survive.
@@ -19,7 +20,7 @@ use crate::sink::EngineSink;
 use atomik_model::{AssetMeta, Command, SAMPLE_RATES};
 
 impl<S: EngineSink> AppCore<S> {
-    /// Replaces the project with the starter project at `rate` Hz (44100, 48000 or 96000).
+    /// Replaces the project with the starter project at `rate` Hz (44100, 48000, 88200, 96000 or 192000).
     pub fn new_document_at(&mut self, rate: u32) {
         let mut doc = super::new_project_doc();
         doc.tune_cents = self.default_tune;
@@ -47,6 +48,40 @@ impl<S: EngineSink> AppCore<S> {
         if let Err(e) = self.apply_command(Command::SetOutputChannels(n)) {
             self.reject(e.to_string());
         }
+    }
+
+    /// Switches one channel of the audio interface off or on again (one undo step): `channel`
+    /// counts from 1 on the host inputs (`input`) or outputs. The engine is rebuilt, so the
+    /// stream opens only as many channels as the last one that is on. A rejection is reported.
+    pub fn set_channel_off(&mut self, input: bool, channel: u16, off: bool) {
+        let cur = self.doc().channels_off;
+        let now = if input {
+            cur.input_off(channel)
+        } else {
+            cur.output_off(channel)
+        };
+        if now == off {
+            return;
+        }
+        if let Err(e) = self.apply_command(Command::SetChannelOff {
+            input,
+            channel,
+            off,
+        }) {
+            self.reject(e.to_string());
+        }
+    }
+
+    /// Switches one channel of the audio interface off when it is on and on when it is off (a
+    /// click on its cell of the Audio I/O panel).
+    pub fn toggle_channel_off(&mut self, input: bool, channel: u16) {
+        let cur = self.doc().channels_off;
+        let off = if input {
+            cur.input_off(channel)
+        } else {
+            cur.output_off(channel)
+        };
+        self.set_channel_off(input, channel, !off);
     }
 
     /// Moves the project to `rate` Hz in one undo step. The audio is resampled on a worker, so

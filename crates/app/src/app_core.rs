@@ -529,9 +529,9 @@ pub struct AppCore<S: EngineSink> {
     meter_capacity: usize,
     /// Project bundle, imported assets, peaks and background workers.
     audio: AudioState,
-    /// Host inputs, host outputs and sample rate the running engine was built with (a change
-    /// of any of them in the document restarts the engine).
-    engine_shape: (u16, u16, u32),
+    /// Host inputs, host outputs, sample rate and switched-off channels the running engine was
+    /// built with (a change of any of them in the document restarts the engine).
+    engine_shape: (u16, u16, u32, atomik_core::ChannelsOff),
     /// A Play waiting for the streamer's read-ahead: UI frames waited so far.
     pending_play: Option<u32>,
     /// The count-in the waiting Play starts with, if any.
@@ -636,6 +636,9 @@ pub fn engine_config(doc: &RackDoc) -> EngineConfig {
         input_channels: doc.input_channels,
         output_channels: doc.output_channels,
         seed: doc.seed,
+        // The switched-off channels belong to the device the project plays on: an offline sink
+        // keeps them, and a bounce (which is built by the render crate) ignores them.
+        channels_off: doc.channels_off,
     }
 }
 
@@ -782,7 +785,7 @@ impl<S: EngineSink> AppCore<S> {
             cv_taps: io_ops::CvTaps::default(),
             meter_capacity: atomik_engine::METER_CAPACITY,
             audio: AudioState::new(),
-            engine_shape: (0, 0, 0),
+            engine_shape: (0, 0, 0, atomik_core::ChannelsOff::NONE),
             pending_play: None,
             pending_pre_roll: None,
             fx_meter_seq: BTreeMap::new(),
@@ -2038,7 +2041,12 @@ impl<S: EngineSink> AppCore<S> {
     /// True when the document's channel counts or sample rate differ from the running engine's.
     fn engine_shape_changed(&self) -> bool {
         let d = self.doc();
-        (d.input_channels, d.output_channels, d.sample_rate) != self.engine_shape
+        (
+            d.input_channels,
+            d.output_channels,
+            d.sample_rate,
+            d.channels_off,
+        ) != self.engine_shape
     }
 
     /// [`Self::rebuild_engine`] for an edit of the document (a rate, a channel count):
@@ -2081,6 +2089,7 @@ impl<S: EngineSink> AppCore<S> {
             config.input_channels,
             config.output_channels,
             self.doc().sample_rate,
+            config.channels_off,
         );
         self.audio.monitor_sent.clear();
         self.plugins_before_reset();

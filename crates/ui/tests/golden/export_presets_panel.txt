@@ -29,6 +29,7 @@ PROJECT
 48 kHz
 88.2 kHz
 96 kHz
+192 kHz
 WAV
 AIFF
 FLAC
@@ -87,6 +88,7 @@ PROJECT
 48 kHz
 88.2 kHz
 96 kHz
+192 kHz
 WAV
 AIFF
 FLAC
@@ -146,6 +148,7 @@ PROJECT
 48 kHz
 88.2 kHz
 96 kHz
+192 kHz
 WAV
 AIFF
 FLAC

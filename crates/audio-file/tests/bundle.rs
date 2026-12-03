@@ -374,7 +374,7 @@ fn convert_rate_stores_an_aligned_copy_and_keeps_the_original() {
     let mut b = Bundle::create(&root.join("P")).unwrap();
     let tone = AudioData::new(48_000, vec![sine(48_000, 1_000.0, 0.5, 48_000)]).unwrap();
     let a = b.add_recording(&tone, "tone").unwrap();
-    for rate in [44_100u32, 96_000] {
+    for rate in [44_100u32, 88_200, 96_000, 192_000] {
         let c = b.convert_rate(&a.hash, rate, "tone").unwrap();
         assert_ne!(c.hash, a.hash);
         assert_eq!((c.sample_rate, c.channels), (rate, 1));

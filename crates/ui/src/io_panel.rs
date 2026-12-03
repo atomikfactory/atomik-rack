@@ -28,6 +28,9 @@ pub enum IoSocketState {
     /// A cable exists but the host audio device has fewer channels than the socket index (red;
     /// the audio still routes and is silent on the device).
     Unavailable,
+    /// The channel is switched off in the project (grey): an input reads silence, an output sends
+    /// silence, and a click on the cell switches it on again.
+    Disabled,
 }
 
 impl IoSocketState {
@@ -37,6 +40,7 @@ impl IoSocketState {
             Self::Connected => "connected",
             Self::Free => "free",
             Self::Unavailable => "cabled, but the audio device has no such channel",
+            Self::Disabled => "switched off. Click to switch it on",
         }
     }
 }
@@ -109,15 +113,23 @@ pub struct IoInfo<'a> {
 /// fewer channels than the socket index, and [`IoSocketState::Free`] otherwise (an uncabled
 /// socket beyond the channels of the device is free: nothing is lost). `host` is the
 /// `(input, output)` channel count of the active stream, `None` for the offline sink (all
-/// available).
+/// available). A channel the document switched off is [`IoSocketState::Disabled`] whatever its
+/// cables.
 pub fn io_socket_states(doc: &RackDoc, host: Option<(u16, u16)>) -> Vec<IoSocketState> {
-    states_of(doc.input_channels, doc.output_channels, &doc.cables, host)
+    states_of(
+        doc.input_channels,
+        doc.output_channels,
+        doc.channels_off,
+        &doc.cables,
+        host,
+    )
 }
 
 /// [`io_socket_states`] on the parts of a document it reads.
 pub fn states_of(
     input_channels: u16,
     output_channels: u16,
+    off: atomik_core::ChannelsOff,
     cables: &[atomik_model::Cable],
     host: Option<(u16, u16)>,
 ) -> Vec<IoSocketState> {
@@ -130,14 +142,16 @@ pub fn states_of(
             end.device.0 == INTERFACE_KEY && end.socket == socket
         })
     };
-    let state = |cabled: bool, k: usize, have: Option<u16>| match (cabled, have) {
-        (true, Some(h)) if k > usize::from(h) => IoSocketState::Unavailable,
-        (true, _) => IoSocketState::Connected,
-        (false, _) => IoSocketState::Free,
+    let state = |off: bool, cabled: bool, k: usize, have: Option<u16>| match (off, cabled, have) {
+        (true, _, _) => IoSocketState::Disabled,
+        (_, true, Some(h)) if k > usize::from(h) => IoSocketState::Unavailable,
+        (_, true, _) => IoSocketState::Connected,
+        (_, false, _) => IoSocketState::Free,
     };
     let mut out = Vec::with_capacity(n_in + n_out);
     for k in 1..=n_in {
         out.push(state(
+            off.input_off(k as u16),
             touches(&format!("in_{k}"), true),
             k,
             host.map(|h| h.0),
@@ -145,6 +159,7 @@ pub fn states_of(
     }
     for k in 1..=n_out {
         out.push(state(
+            off.output_off(k as u16),
             touches(&format!("out_{k}"), false),
             k,
             host.map(|h| h.1),
@@ -450,7 +465,11 @@ pub fn paint_front<C: Canvas + ?Sized>(
         // Peak meter.
         let track = Rect::new(r.x0 + 3.0, r.y0 + 10.0, r.x1 - 3.0, r.y0 + 13.0);
         c.fill_with(track, theme.knob_track);
-        let fill = meter_norm(level);
+        let fill = if state == IoSocketState::Disabled {
+            0.0
+        } else {
+            meter_norm(level)
+        };
         if fill > 0.0 {
             let colour = if level > -6.0 {
                 theme.warning
@@ -471,7 +490,11 @@ pub fn paint_front<C: Canvas + ?Sized>(
         let lamp = Rect::new(r.x0 + 3.0, r.y0 + 16.0, r.x1 - 3.0, r.y0 + 20.0);
         c.fill_with(
             RoundedRect::from_rect(lamp, 1.0),
-            if clipped { theme.clip } else { theme.led_off },
+            if clipped && state != IoSocketState::Disabled {
+                theme.clip
+            } else {
+                theme.led_off
+            },
         );
         let number = s.name.rsplit(' ').next().unwrap_or(s.name);
         c.text(
@@ -479,7 +502,11 @@ pub fn paint_front<C: Canvas + ?Sized>(
                 number,
                 pt(r.center().x, r.y1 + 8.0),
                 theme.label_size,
-                theme.text_muted,
+                if state == IoSocketState::Disabled {
+                    theme.text_muted.with_alpha(0.45)
+                } else {
+                    theme.text_muted
+                },
             )
             .align(Align::Center),
         );

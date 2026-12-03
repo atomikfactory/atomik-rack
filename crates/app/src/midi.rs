@@ -784,6 +784,7 @@ mod tests {
             input_channels: 0,
             output_channels: 2,
             seed: 0,
+            channels_off: Default::default(),
         };
         let (_engine, mut handle) = atomik_engine::new_engine(cfg);
         let tap = Arc::new(RecordTap::new());
@@ -1038,6 +1039,7 @@ mod tests {
             input_channels: 0,
             output_channels: 2,
             seed: 0,
+            channels_off: Default::default(),
         };
         let (_engine, mut handle) = atomik_engine::new_engine(cfg);
         let mut feed = LiveFeed::new(handle.live_notes().unwrap());
@@ -1076,6 +1078,7 @@ mod tests {
             input_channels: 0,
             output_channels: 2,
             seed: 0,
+            channels_off: Default::default(),
         });
         let mut feed = LiveFeed::new(handle.live_notes().unwrap());
         for host in [0u64, 1, 63, 64, 4_096, 1_000_003] {

@@ -182,7 +182,7 @@ fn descriptor_validates_and_orders_params_and_sockets() {
 #[test]
 fn written_pattern_plays_on_the_exact_frames() {
     // A kick on 0 and 4, a snare on 2, a hat on 3, at every rate and tempo; gate 25 % of 3 840.
-    for sr in [44_100u64, 48_000, 96_000] {
+    for sr in [44_100u64, 48_000, 88_200, 96_000, 192_000] {
         for bpm in [60u64, 133, 300] {
             let p = pat(8, &[(0, 0, 100), (0, 4, 90), (2, 2, 127), (6, 3, 64)]);
             let mut h = rig(sr as f64, bpm as f64, &[p]);

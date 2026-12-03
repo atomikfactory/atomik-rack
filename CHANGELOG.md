@@ -8,17 +8,16 @@ may break APIs and the patch and project formats.
 
 ## [Unreleased]
 
-### Changed
-
-- The start of the app builds its big values on the heap, so it now needs about half the stack it did (about 550 KB
-  instead of 1.1 MB), and the start runs
-  inside the 1 MiB the Windows main thread had before this build raised it to 8 MiB. CI starts the built program
-  headless (a hidden `--self-test-start` flag) and checks it.
-- The file the plugin sandbox shares with its helper program is now readable and writable by your Windows user only,
-  as it already was on Linux and macOS.
-
 ### Added
 
+- **88.2 and 192 kHz projects.** File > New at Sample Rate and File > Convert Sample Rate offer 88.2 and 192 kHz
+  besides 44.1, 48 and 96, patches and the command line accept them, the Export panel can write a file at 192 kHz, and
+  the devices' tests now run at all five rates. A project at one of the new rates is project format 50 and cannot be
+  opened by an older version, which says which version it needs.
+- **Switch audio interface channels off.** A click on a channel's cell of the Audio I/O panel switches that input or
+  output off (grey): an input reads silence, an output sends silence, and the audio device is opened with only the
+  channels up to the last one that is on. Saved with the project (one undo step); bounces and exports ignore it. A
+  project with a channel off is project format 50; every other project still opens in a version 49.
 - **Middle C naming.** Settings > Workflow > Middle C (note 60) is chooses C4 (the default) or C3 for every note name:
   the piano roll keys and ruler, the note inspector (typed names too), the zone and sample editors, the tuner, the
   piano keys, the Set Pitch entries of the note tools and the MIDI mapping names. It is a display choice kept in
@@ -51,6 +50,16 @@ may break APIs and the patch and project formats.
 - **A timing offset for each MIDI input.** Settings > Audio lists the enabled keyboard inputs with a timing offset in
   milliseconds (-50 to +50 by clicking; saved in the settings, up to 200): a positive offset places what the port sends
   later, a negative one earlier, for the notes it plays and the takes it records.
+
+### Changed
+
+- The Export panel's rate buttons are narrower to make room for 192 kHz.
+- The start of the app builds its big values on the heap, so it now needs about half the stack it did (about 550 KB
+  instead of 1.1 MB), and the start runs
+  inside the 1 MiB the Windows main thread had before this build raised it to 8 MiB. CI starts the built program
+  headless (a hidden `--self-test-start` flag) and checks it.
+- The file the plugin sandbox shares with its helper program is now readable and writable by your Windows user only,
+  as it already was on Linux and macOS.
 
 ## [0.5.0-rc.6] - 2026-12-02
 

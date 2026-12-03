@@ -141,16 +141,16 @@ fn qa_ac_d5_pan_law_is_constant_power_at_every_position() {
 
 proptest! {
     #![proptest_config(ProptestConfig::with_cases(12))]
-    /// At 44.1 / 48 / 96 kHz: any params and random notes stay finite and |x| <= 4.
+    /// At 44.1 / 48 / 88.2 / 96 / 192 kHz: any params and random notes stay finite and |x| <= 4.
     #[test]
     fn qa_ac_d3_any_params_bounded_at_every_sample_rate(
-        sr_index in 0usize..3,
+        sr_index in 0usize..5,
         norms in prop::collection::vec(0.0f32..=1.0, poly_synth::DESCRIPTOR.params.len()),
         notes in prop::collection::vec((0usize..200, 0u16..64, 0u8..=127, 0.01f32..=1.0), 1..40),
         cv in -1.5f32..=1.5,
         seed in any::<u64>(),
     ) {
-        let sr = [44_100.0, 48_000.0, 96_000.0][sr_index];
+        let sr = [44_100.0, 48_000.0, 88_200.0, 96_000.0, 192_000.0][sr_index];
         let mut h = DeviceHarness::with_options(
             Box::new(poly_synth::PolySynth::new()), sr, 120.0, seed);
         for (p, n) in poly_synth::DESCRIPTOR.params.iter().zip(&norms) {
@@ -179,17 +179,17 @@ proptest! {
 
 proptest! {
     #![proptest_config(ProptestConfig::with_cases(12))]
-    /// The wavetable synth at 44.1 / 48 / 96 kHz: any params, CVs and random notes stay finite
+    /// The wavetable synth at 44.1 / 48 / 88.2 / 96 / 192 kHz: any params, CVs and random notes stay finite
     /// and |x| <= 4.
     #[test]
     fn qa_wavetable_any_params_bounded_at_every_sample_rate(
-        sr_index in 0usize..3,
+        sr_index in 0usize..5,
         norms in prop::collection::vec(0.0f32..=1.0, wavetable_synth::DESCRIPTOR.params.len()),
         notes in prop::collection::vec((0usize..200, 0u16..64, 0u8..=127, 0.01f32..=1.0), 1..40),
         cv in -1.5f32..=1.5,
         seed in any::<u64>(),
     ) {
-        let sr = [44_100.0, 48_000.0, 96_000.0][sr_index];
+        let sr = [44_100.0, 48_000.0, 88_200.0, 96_000.0, 192_000.0][sr_index];
         let mut h = DeviceHarness::with_options(
             Box::new(wavetable_synth::WavetableSynth::new()), sr, 120.0, seed);
         for (p, n) in wavetable_synth::DESCRIPTOR.params.iter().zip(&norms) {
@@ -220,17 +220,17 @@ proptest! {
 
 proptest! {
     #![proptest_config(ProptestConfig::with_cases(12))]
-    /// The FM synth at 44.1 / 48 / 96 kHz: any params, CVs and random notes stay finite and
+    /// The FM synth at 44.1 / 48 / 88.2 / 96 / 192 kHz: any params, CVs and random notes stay finite and
     /// |x| <= 4.
     #[test]
     fn qa_fm_synth_any_params_bounded_at_every_sample_rate(
-        sr_index in 0usize..3,
+        sr_index in 0usize..5,
         norms in prop::collection::vec(0.0f32..=1.0, fm_synth::DESCRIPTOR.params.len()),
         notes in prop::collection::vec((0usize..200, 0u16..64, 0u8..=127, 0.01f32..=1.0), 1..40),
         cv in -1.5f32..=1.5,
         seed in any::<u64>(),
     ) {
-        let sr = [44_100.0, 48_000.0, 96_000.0][sr_index];
+        let sr = [44_100.0, 48_000.0, 88_200.0, 96_000.0, 192_000.0][sr_index];
         let mut h = DeviceHarness::with_options(
             Box::new(fm_synth::FmSynth::new()), sr, 120.0, seed);
         for (p, n) in fm_synth::DESCRIPTOR.params.iter().zip(&norms) {
@@ -261,17 +261,17 @@ proptest! {
 
 proptest! {
     #![proptest_config(ProptestConfig::with_cases(12))]
-    /// The six-operator FM synth at 44.1 / 48 / 96 kHz: any params, CVs and random notes stay finite and
+    /// The six-operator FM synth at 44.1 / 48 / 88.2 / 96 / 192 kHz: any params, CVs and random notes stay finite and
     /// |x| <= 4.
     #[test]
     fn qa_fm6_synth_any_params_bounded_at_every_sample_rate(
-        sr_index in 0usize..3,
+        sr_index in 0usize..5,
         norms in prop::collection::vec(0.0f32..=1.0, fm6_synth::DESCRIPTOR.params.len()),
         notes in prop::collection::vec((0usize..200, 0u16..64, 0u8..=127, 0.01f32..=1.0), 1..40),
         cv in -1.5f32..=1.5,
         seed in any::<u64>(),
     ) {
-        let sr = [44_100.0, 48_000.0, 96_000.0][sr_index];
+        let sr = [44_100.0, 48_000.0, 88_200.0, 96_000.0, 192_000.0][sr_index];
         let mut h = DeviceHarness::with_options(
             Box::new(fm6_synth::Fm6Synth::new()), sr, 120.0, seed);
         for (p, n) in fm6_synth::DESCRIPTOR.params.iter().zip(&norms) {
@@ -302,11 +302,11 @@ proptest! {
 
 proptest! {
     #![proptest_config(ProptestConfig::with_cases(12))]
-    /// The granular sampler at 44.1 / 48 / 96 kHz, on its built-in source or on a stereo sample
+    /// The granular sampler at 44.1 / 48 / 88.2 / 96 / 192 kHz, on its built-in source or on a stereo sample
     /// map: any params, CVs, random notes, pitch bends and mod wheel stay finite and |x| <= 4.
     #[test]
     fn qa_granular_any_params_bounded_at_every_sample_rate(
-        sr_index in 0usize..3,
+        sr_index in 0usize..5,
         with_map in any::<bool>(),
         norms in prop::collection::vec(0.0f32..=1.0, granular::DESCRIPTOR.params.len()),
         notes in prop::collection::vec((0usize..200, 0u16..64, 0u8..=127, 0.01f32..=1.0), 1..40),
@@ -315,7 +315,7 @@ proptest! {
         cv in -1.5f32..=1.5,
         seed in any::<u64>(),
     ) {
-        let sr = [44_100.0, 48_000.0, 96_000.0][sr_index];
+        let sr = [44_100.0, 48_000.0, 88_200.0, 96_000.0, 192_000.0][sr_index];
         let mut h = DeviceHarness::with_options(
             Box::new(granular::Granular::new()), sr, 120.0, seed);
         if with_map {
@@ -367,17 +367,17 @@ proptest! {
 
 proptest! {
     #![proptest_config(ProptestConfig::with_cases(12))]
-    /// The guitar amp at 44.1 / 48 / 96 kHz: any params and a loud random guitar-like input stay
+    /// The guitar amp at 44.1 / 48 / 88.2 / 96 / 192 kHz: any params and a loud random guitar-like input stay
     /// finite and within the amp's output bound.
     #[test]
     fn qa_guitar_amp_any_params_bounded_at_every_sample_rate(
-        sr_index in 0usize..3,
+        sr_index in 0usize..5,
         norms in prop::collection::vec(0.0f32..=1.0, guitar_amp::DESCRIPTOR.params.len()),
         amp in 0.0f32..=2.0,
         bpm in 20.0f64..=300.0,
         seed in any::<u64>(),
     ) {
-        let sr = [44_100.0, 48_000.0, 96_000.0][sr_index];
+        let sr = [44_100.0, 48_000.0, 88_200.0, 96_000.0, 192_000.0][sr_index];
         let mut h = DeviceHarness::with_options(
             Box::new(guitar_amp::GuitarAmp::new()), sr, bpm, seed);
         for (p, n) in guitar_amp::DESCRIPTOR.params.iter().zip(&norms) {

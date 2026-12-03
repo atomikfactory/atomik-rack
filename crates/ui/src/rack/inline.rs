@@ -182,6 +182,7 @@ pub(super) fn flatten(doc: &RackDoc) -> Option<RackDoc> {
         seed: doc.seed,
         output_channels: doc.output_channels,
         input_channels: doc.input_channels,
+        channels_off: doc.channels_off,
         assets: doc.assets.clone(),
         devices,
         columns: doc.columns,

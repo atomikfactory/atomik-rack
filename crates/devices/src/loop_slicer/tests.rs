@@ -896,7 +896,7 @@ fn sixteen_voice_map() -> SampleMapRef {
 
 #[test]
 fn process_swap_and_params_are_allocation_free_with_16_voices() {
-    for sr in [44_100.0, 48_000.0, 96_000.0] {
+    for sr in [44_100.0, 48_000.0, 88_200.0, 96_000.0, 192_000.0] {
         let mut h = DeviceHarness::with_options(Box::new(LoopSlicer::new()), sr, 133.0, 9);
         let first = sixteen_voice_map();
         assert!(assert_no_alloc(|| h.device_mut().swap_samples(Some(first))).is_none());

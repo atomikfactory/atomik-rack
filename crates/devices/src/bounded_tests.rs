@@ -1,6 +1,6 @@
 //! Bounded-output property tests for the instruments and larger effects not covered by the
 //! per-device files: any parameter values, random notes and loud random audio keep every output
-//! finite and inside a generous bound, at 44.1, 48 and 96 kHz. Every `process` runs under the
+//! finite and inside a generous bound, at 44.1, 48, 88.2, 96 and 192 kHz. Every `process` runs under the
 //! allocation guard (the harness does it).
 
 use crate::test_support::{demo_sample_map, drum_sample_map, slicer_sample_map};
@@ -26,7 +26,7 @@ struct Scene {
 
 fn scene() -> impl Strategy<Value = Scene> {
     (
-        0usize..3,
+        0usize..5,
         prop::collection::vec(0.0f32..=1.0, 256),
         prop::collection::vec((0usize..200, 0u16..64, 0u8..=127, 0.01f32..=1.0), 1..40),
         0.0f32..=2.0,
@@ -50,7 +50,7 @@ fn check_bounded(id: &str, s: &Scene) -> Result<(), TestCaseError> {
 
 /// [`check_bounded`] with its own output bound.
 fn check_bounded_to(id: &str, s: &Scene, bound: f32) -> Result<(), TestCaseError> {
-    let sr = [44_100.0, 48_000.0, 96_000.0][s.sr_index];
+    let sr = [44_100.0, 48_000.0, 88_200.0, 96_000.0, 192_000.0][s.sr_index];
     let mut r = Registry::new();
     crate::register_all(&mut r).unwrap();
     let mut h = DeviceHarness::with_options(r.create(id).unwrap(), sr, s.bpm, s.seed);
@@ -134,7 +134,7 @@ fn check_bounded_to(id: &str, s: &Scene, bound: f32) -> Result<(), TestCaseError
 /// CV input (a CV input is random too, so gates and triggers chatter) and checks every output
 /// socket, audio and CV alike.
 fn check_cv_bounded(id: &str, s: &Scene) -> Result<(), TestCaseError> {
-    let sr = [44_100.0, 48_000.0, 96_000.0][s.sr_index];
+    let sr = [44_100.0, 48_000.0, 88_200.0, 96_000.0, 192_000.0][s.sr_index];
     let mut r = Registry::new();
     crate::register_all(&mut r).unwrap();
     let mut h = DeviceHarness::with_options(r.create(id).unwrap(), sr, s.bpm, s.seed);

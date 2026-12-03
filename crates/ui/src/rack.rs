@@ -665,6 +665,8 @@ pub struct RackView {
     cables: Vec<Cable>,
     input_channels: u16,
     output_channels: u16,
+    /// The interface channels the document switched off.
+    channels_off: atomik_core::ChannelsOff,
     synced: bool,
     flip: Flip,
     /// The window that holds the rack is on screen (not minimized, the rack pane is shown): the
@@ -1101,6 +1103,7 @@ impl RackView {
             cables: Vec::new(),
             input_channels: 0,
             output_channels: 0,
+            channels_off: atomik_core::ChannelsOff::NONE,
             synced: false,
             flip: Flip::Front,
             window_shown: true,
@@ -1367,6 +1370,7 @@ impl RackView {
         let same_structure = self.synced
             && self.input_channels == doc.input_channels
             && self.output_channels == doc.output_channels
+            && self.channels_off == doc.channels_off
             && self.columns == self.laid_columns(doc, trailing == 1)
             && self.devices.len() == shown.len() + 1 + trailing
             && self.devices[1..=shown.len()]
@@ -2070,6 +2074,7 @@ impl RackView {
         self.refresh_groups(doc);
         self.input_channels = doc.input_channels;
         self.output_channels = doc.output_channels;
+        self.channels_off = doc.channels_off;
         self.refresh_io();
         self.synced = true;
         self.prune_selection();
@@ -4502,6 +4507,7 @@ impl RackView {
             (Hit::IoFocus(_, which), PointerButton::Primary) => {
                 out.push(UiAction::TakeFocus(which));
             }
+            (Hit::IoCell(i, socket), PointerButton::Primary) => self.io_cell_down(i, socket, out),
             (Hit::ReturnEdit(i, slot), PointerButton::Primary) => {
                 self.return_edit_down(i, slot, out)
             }

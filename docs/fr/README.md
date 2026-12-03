@@ -947,6 +947,30 @@ vérifié.
 Le thème utilisé est une préférence, pas une partie d'un projet : les morceaux ont le même aspect dans chaque thème, et
 rien du thème n'y est enregistré.
 
+## Fréquences d'échantillonnage et canaux audio {#sample-rates-and-audio-channels}
+
+- **Fréquence du projet.** Un projet tourne à 44,1, 48, 88,2, 96 ou 192 kHz. Fichier > Nouveau à la fréquence démarre
+  un projet à l'une d'elles, et Fichier > Convertir la fréquence amène le projet ouvert à une autre (chaque fichier audio
+  utilisé par le projet est rééchantillonné dans le dossier du projet, les originaux restent, et le changement est une
+  seule étape d'annulation). Tous les appareils, le moteur, les rendus et les exports fonctionnent aux cinq fréquences ;
+  un rendu à 192 kHz est exactement aussi reproductible qu'un rendu à 48 kHz. L'audio déjà à la fréquence du projet est
+  utilisé tel quel : un projet à 192 kHz contient donc quatre fois plus d'échantillons qu'un projet à 48 kHz. Les
+  limites de mémoire sont comptées en échantillons et en octets, pas en secondes, et un long projet à haute fréquence
+  peut être refusé sur une machine qui a peu de mémoire. Le périphérique
+  audio doit proposer la fréquence du projet pour la jouer : sinon l'audio ne démarre pas et son message liste les
+  fréquences que le périphérique accepte (un projet peut toujours être rendu et exporté à l'une des cinq).
+- **Fréquences d'export.** La ligne FRÉQUENCE D'ÉCHANTILLONNAGE du panneau d'export propose PROJET, 44,1, 48, 88,2, 96 et
+  192 kHz. Les fichiers MP3 et Opus s'arrêtent à 48 kHz et l'AAC à 96 kHz : le fichier est écrit à la fréquence la plus
+  haute que son format accepte.
+- **Désactiver des canaux.** Sur le panneau Audio I/O en haut du rack, cliquez sur la cellule d'un canal (le voyant et le
+  vumètre au-dessus de son numéro) pour désactiver cette entrée ou cette sortie ; elle devient grise, et un nouveau clic la
+  réactive. Une entrée désactivée lit du silence et une sortie désactivée envoie du silence, quoi qu'on y ait câblé, et quand
+  les derniers canaux sont désactivés, le périphérique audio est ouvert avec moins de canaux (aucune entrée n'est ouverte
+  quand toutes les entrées sont désactivées). Le choix est enregistré dans le projet et c'est une seule étape
+  d'annulation. Un rendu ou un export l'ignore : il rend ce que fait le projet, pas ce que joue l'interface. Un projet
+  avec un canal désactivé, ou à 88,2 ou 192 kHz, est au format de projet 50 et ne peut pas être ouvert par une version plus
+  ancienne, qui dit quelle version il faut ; tout autre projet s'ouvre encore dans une version 49.
+
 ## Charge CPU {#cpu-use}
 
 Le programme chronomètre en permanence chaque appareil du rack sur le thread audio ; le coût est faible (environ un

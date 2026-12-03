@@ -58,6 +58,7 @@ fn run(tempo: &[(i64, f64, bool)], seconds: f64, offset_ms: i32) -> Run {
         input_channels: 0,
         output_channels: 2,
         seed: 1,
+        channels_off: Default::default(),
     };
     let (mut engine, mut handle) = new_engine(cfg);
     let song = compile_song(&SongInput {

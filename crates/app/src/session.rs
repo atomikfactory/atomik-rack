@@ -597,11 +597,14 @@ fn open_stream<S>(
         // Taken before anything is queued; `Some` exactly once per engine.
         let sender = handle.live_notes();
         let clock = Arc::new(FrameClock::new());
-        let spec = settings.stream_spec(rate, config.output_channels, inputs);
+        // A stream is opened for the channels up to the last one that is switched on: the engine
+        // reads silence from the missing inputs and the missing outputs are switched off.
+        let outputs = config.channels_off.host_outputs(config.output_channels);
+        let spec = settings.stream_spec(rate, outputs, inputs);
         starter(&spec, input_device, engine, Arc::clone(&clock))
             .map(|stream| (stream, handle, sender, clock))
     };
-    let wanted = config.input_channels;
+    let wanted = config.channels_off.host_inputs(config.input_channels);
     match attempt(wanted) {
         Ok(started) => Ok((started, None)),
         // The input never fails a start: retry output-only. The engine keeps its input
@@ -1239,7 +1242,7 @@ impl<B: AudioBackend> LiveSession<B> {
             self.settings.use_devices(&good);
         }
         let config = request.config;
-        let wanted = config.input_channels;
+        let wanted = config.channels_off.host_inputs(config.input_channels);
         // This configuration opened a stream: it is the one to fall back to. (An input that
         // failed to open stays out of it: the output is what worked.)
         let mut good = LastGood::of(&self.settings);

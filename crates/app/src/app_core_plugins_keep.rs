@@ -37,6 +37,7 @@ pub(super) fn keeps_plugins(command: &Command) -> bool {
         | Command::RenameAsset { .. }
         | Command::SetInputChannels { .. }
         | Command::SetOutputChannels { .. }
+        | Command::SetChannelOff { .. }
         | Command::SetSongInfo { .. }
         | Command::SetMasterTune { .. }
         | Command::SetRackSort { .. }

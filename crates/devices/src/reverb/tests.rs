@@ -557,7 +557,7 @@ fn non_finite_input_does_not_poison_the_tail() {
 
 #[test]
 fn process_is_allocation_free_at_all_rates_with_automation() {
-    for sr in [44_100.0, 48_000.0, 96_000.0] {
+    for sr in [44_100.0, 48_000.0, 88_200.0, 96_000.0, 192_000.0] {
         let mut h = reverb_at(sr);
         *h.input_mut("in_l") = [0.3; BATCH];
         *h.input_mut("in_r") = [-0.3; BATCH];
@@ -624,7 +624,7 @@ proptest! {
     reason = "wall-clock timing is the point of this ignored, manual benchmark; it never runs in CI"
 )]
 fn reverb_cpu_bench() {
-    for sr in [44_100.0, 48_000.0, 96_000.0] {
+    for sr in [44_100.0, 48_000.0, 88_200.0, 96_000.0, 192_000.0] {
         let mut h = reverb_at(sr);
         h.set_param("mix", 1.0);
         h.set_param("modulation", 1.0);

@@ -110,7 +110,7 @@ fn pade_tan_is_accurate() {
 
 #[test]
 fn allocation_free_at_all_rates_and_modes() {
-    for sr in [44_100.0, 48_000.0, 96_000.0] {
+    for sr in [44_100.0, 48_000.0, 88_200.0, 96_000.0, 192_000.0] {
         for mode in 0..3 {
             let mut h = DeviceHarness::with_options(Box::new(Modulation::new()), sr, 133.0, 3);
             h.set_param("mode", mode as f32);
@@ -212,7 +212,7 @@ fn flanger_delay_is_exact_at_zero_depth() {
 
 #[test]
 fn delay_modulation_stays_in_range() {
-    for sr in [44_100.0f32, 48_000.0, 96_000.0] {
+    for sr in [44_100.0f32, 48_000.0, 88_200.0, 96_000.0, 192_000.0] {
         let max_line = (MAX_DELAY_MS * MAX_DELAY_FACTOR * 0.001 * sr).ceil() + 8.0;
         for ms in [0.1f32, 0.5, 2.0, 7.0, 15.0, 30.0] {
             let base = ms * 0.001 * sr;
