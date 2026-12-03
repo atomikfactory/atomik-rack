@@ -173,7 +173,7 @@ impl ArrangementView {
     /// Moves the divider: the top pane takes `fraction` of the height (kept in range).
     pub fn set_split_fraction(&mut self, fraction: f64) {
         let f = clamp_fraction(fraction);
-        if f != self.split_fraction {
+        if (f - self.split_fraction).abs() > f64::EPSILON {
             self.split_fraction = f;
             self.apply_bounds();
             self.repaint = true;
