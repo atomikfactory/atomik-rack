@@ -949,7 +949,7 @@ fn drum_calls(calls: &[SinkCall]) -> Vec<atomik_device_sdk::DrumData> {
     calls
         .iter()
         .filter_map(|x| match x {
-            SinkCall::PlayerData { data: Some(d), .. } => d.drums().copied(),
+            SinkCall::PlayerData { data: Some(d), .. } => d.drums().cloned(),
             _ => None,
         })
         .collect()
