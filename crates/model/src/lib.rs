@@ -279,7 +279,7 @@ pub use workflow_create::{
 };
 pub use zones::{
     PAD_COUNT, PAD_KEY_BASE, ZoneDoc, auto_map, fill_empty_pads, pad_key, pad_of_key, pad_zones,
-    parse_note_name, with_pad_files, zones_for,
+    parse_note_name, parse_note_name_as, with_pad_files, zones_for,
 };
 
 pub use asset_usage::{AssetRemoval, AssetUse};
@@ -1264,6 +1264,9 @@ pub struct Document {
     /// The most undo steps and the most estimated bytes the history keeps; see
     /// [`Document::set_undo_limits`].
     undo_limits: (usize, usize),
+    /// An old undo step was forgotten (for the limits) since [`Document::take_undo_trimmed`]
+    /// last asked.
+    undo_trimmed: bool,
     /// Set while a trial step is applied: it is not kept yet, so it must not push an older
     /// step out of the history.
     hold_trim: bool,
@@ -1434,6 +1437,7 @@ impl Document {
             undo: VecDeque::new(),
             undo_bytes: 0,
             undo_limits: (MAX_UNDO_STEPS, MAX_UNDO_BYTES),
+            undo_trimmed: false,
             hold_trim: false,
             redo: Vec::new(),
             merge: None,
@@ -1460,6 +1464,12 @@ impl Document {
     pub fn set_undo_limits(&mut self, steps: usize, bytes: usize) {
         self.undo_limits = (steps.max(1), bytes);
         self.trim_undo();
+    }
+
+    /// Whether an old undo step was forgotten to keep within the limits since this was last
+    /// asked; asking clears it. The app tells the user once.
+    pub fn take_undo_trimmed(&mut self) -> bool {
+        std::mem::take(&mut self.undo_trimmed)
     }
 
     /// Forgets the redo steps (a new edit replaces them), noting the assets they referenced.
@@ -1519,6 +1529,7 @@ impl Document {
             if let Some(old) = self.undo.pop_front() {
                 old.collect_assets(&mut self.dropped_assets);
                 self.labels.undo.pop_front();
+                self.undo_trimmed = true;
                 self.undo_bytes = self.undo_bytes.saturating_sub(old.approx_bytes());
             }
         }

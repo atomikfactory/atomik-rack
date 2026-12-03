@@ -1117,7 +1117,7 @@ fn a_camera_source_reads_as_the_camera_and_keeps_the_message_visible() {
     let note = MidiSource::camera(CameraHand::Left, CameraControl::OpenPalm);
     assert_eq!(
         note.describe(),
-        "Camera, left hand open palm (Note C#3 ch 2)"
+        "Camera, left hand open palm (Note C#4 ch 2)"
     );
     let mut odd = twist;
     odd.channel = None;

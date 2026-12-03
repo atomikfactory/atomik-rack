@@ -99,9 +99,10 @@ pub fn key_name(key: i32) -> &'static str {
     NAMES[key.rem_euclid(12) as usize]
 }
 
-/// The octave of a MIDI key in scientific pitch notation (key 60 is C4, 69 is A4).
+/// The octave of a MIDI key (key 60 is C4 and 69 is A4 by default; the middle C setting
+/// can move them to C3 and A3).
 pub fn key_octave(key: i32) -> i32 {
-    key.div_euclid(12) - 1
+    atomik_core::key_octave_now(key)
 }
 
 /// The root-mean-square of `x`.
