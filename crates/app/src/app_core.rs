@@ -546,6 +546,9 @@ pub struct AppCore<S: EngineSink> {
     /// Momentary params (the gain tool's RESET): the device, the param and the frames left before
     /// it is sent 0 again (see [`UiAction::PulseParam`]).
     param_pulses: Vec<(DeviceKey, String, u8)>,
+    /// The preset list the name on a plugin window's strip opens (the strip's own pop-up window
+    /// shows it).
+    plugin_preset_popup: atomik_ui::PluginPresetPopup,
     /// The plugin parameter pane and whether it is shown.
     plugin_params: PluginParamsView,
     plugin_params_open: bool,
@@ -792,6 +795,7 @@ impl<S: EngineSink> AppCore<S> {
             fx_meter_rebuilds: 0,
             fx_meter_buf: vec![0.0; FX_METER_CAPACITY],
             param_pulses: Vec::new(),
+            plugin_preset_popup: atomik_ui::PluginPresetPopup::new(theme.clone()),
             plugin_params: PluginParamsView::new(theme),
             file_browser: atomik_ui::FileBrowserView::new(Theme::dark()),
             piano_keys: atomik_ui::PianoKeysView::new(Theme::dark()),

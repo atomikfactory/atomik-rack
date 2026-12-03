@@ -1156,9 +1156,13 @@ L'activation des plugins, les dossiers d'analyse et le bac à sable restent dans
   mêmes boutons, et un toucher sur l'une de ses rangées fonctionne de la même façon.
   Un plugin qui offre des préréglages (préréglages CLAP, fichiers de préréglages, listes de programmes d'un plugin VST3)
   a aussi sur la bande `<`, le nom du dernier préréglage chargé et `>` : les flèches chargent le préréglage précédent et
-  le suivant, et un clic sur le nom ouvre la liste des préréglages (celle du panneau PARAMS, qui apparaît dans la
-  fenêtre principale). Sur une bande étroite, le nom disparaît d'abord, puis les flèches, pour que le texte d'état
-  reste lisible.
+  le suivant, et un clic sur le nom ouvre la liste sous la forme d'une petite fenêtre sous la bande : une zone de
+  recherche (tapez pour réduire la liste) et les préréglages, avec le dernier chargé en surbrillance. Cliquez un
+  préréglage, ou utilisez Haut, Bas et Entrée, pour le charger en une seule étape d'annulation ; Échap ou un clic à
+  l'extérieur ferme la fenêtre. Là où le système ne peut pas l'afficher, la liste apparaît à la place dans le panneau
+  PARAMS. Un bouton BYPASS après les boutons d'apprentissage écarte le plugin du trajet du signal et le remet en service
+  (une seule étape d'annulation ; allumé tant qu'il est contourné). Sur une bande étroite, le nom du préréglage
+  disparaît d'abord, puis les flèches, puis BYPASS, pour que le texte d'état reste lisible.
 - **Programmes VST3.** Un plugin VST3 dont les unités offrent des listes de programmes les montre dans son menu de
   préréglages, groupés par liste, avant ses fichiers `.vstpreset`. En choisir un règle le paramètre de changement de
   programme de l'unité, comme le ferait un changement dans l'éditeur propre du plugin.

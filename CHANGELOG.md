@@ -17,8 +17,10 @@ may break APIs and the patch and project formats.
   engine uses are dimmed but still work. The envelope knobs, voices, bend, wheel spray and CV trims are on the back.
 - **Presets on the plugin window's strip.** The strip above a plugin editor window gets `<`, the name of the preset
   loaded last and `>` for a plugin that offers presets (CLAP presets, preset files, the program lists of a VST3 plugin):
-  the arrows load the previous and the next preset and the name opens the list. On a narrow strip the name is dropped
-  before the arrows.
+  the arrows load the previous and the next preset and the name opens the list as a small pop-up under the strip, with
+  a search box, arrows plus Enter to pick, and Esc or a click outside to close. A BYPASS button after the Learn buttons
+  leaves the plugin out of the signal path and back in (one undo step). On a narrow strip the name is dropped first,
+  then the arrows, then BYPASS.
 - **Spleeter stem separation (optional).** Separate Stems can now use Deezer's Spleeter 4-stem model instead of the
   built-in split: the stems are cleaner (the kick stays out of the bass, a centred guitar out of the vocals), and it
   takes a few seconds per minute of music. The dialog has a choice, **Built-in (fast)**, still the default, or

@@ -274,11 +274,189 @@ fn the_learn_strip_shows_the_presets_once_listed_and_its_name_opens_the_list() {
     frames_until(&mut core, 50, |c| {
         c.plugin_preset_current(&dev) != Some("warm")
     });
-    // The name opens the pane with its preset list.
-    assert!(!core.plugin_params().preset_list_open());
+    // The name opens the list as the strip's own pop-up, not in the pane.
+    assert!(!core.plugin_preset_popup().is_open());
     core.handle_action(UiAction::OpenPluginPresets {
         device: dev.clone(),
     });
+    assert!(core.plugin_preset_popup().is_open());
+    assert_eq!(core.plugin_preset_popup().device(), Some(&dev));
+    assert_eq!(
+        core.plugin_params_device(),
+        None,
+        "the main window is left alone"
+    );
+}
+
+// ------------------------------------------------------------------ the strip's pop-up
+
+fn popup_key(core: &mut AppCore<OfflineSink>, key: atomik_ui::Key) {
+    core.plugin_preset_popup_event(&atomik_ui::UiEvent::Key {
+        key,
+        modifiers: atomik_ui::Modifiers::NONE,
+        pressed: true,
+    });
+}
+
+fn open_popup(core: &mut AppCore<OfflineSink>, dev: &DeviceKey) {
+    core.open_plugin_gui(dev);
+    core.handle_action(UiAction::OpenPluginPresets {
+        device: dev.clone(),
+    });
+    assert!(core.plugin_preset_popup().is_open());
+}
+
+#[test]
+fn the_popup_lists_the_plugins_presets_with_the_one_loaded_last_highlighted() {
+    let (mut core, _stats, dev) = preset_core();
+    assert!(core.load_plugin_preset(&dev, "warm"));
+    core.frame();
+    open_popup(&mut core, &dev);
+    let ids: Vec<String> = core
+        .plugin_presets(&dev)
+        .into_iter()
+        .map(|p| p.id)
+        .collect();
+    let shown: Vec<String> = core
+        .plugin_preset_popup()
+        .visible()
+        .iter()
+        .map(|p| p.id.clone())
+        .collect();
+    assert_eq!(shown, ids);
+    assert!(ids.len() >= 2);
+    assert_eq!(
+        core.plugin_preset_popup()
+            .highlighted()
+            .map(|p| p.id.as_str()),
+        Some("warm")
+    );
+}
+
+#[test]
+fn choosing_a_row_with_the_keyboard_loads_it_as_one_undo_step_and_closes_the_popup() {
+    let (mut core, _stats, dev) = preset_core();
+    open_popup(&mut core, &dev);
+    popup_key(&mut core, atomik_ui::Key::Down);
+    let want = core
+        .plugin_preset_popup()
+        .highlighted()
+        .map(|p| p.id.clone())
+        .expect("a row");
+    popup_key(&mut core, atomik_ui::Key::Enter);
+    assert!(!core.plugin_preset_popup().is_open(), "a choice closes it");
+    frames_until(&mut core, 50, |c| {
+        c.plugin_preset_current(&dev) == Some(want.as_str())
+    });
+}
+
+#[test]
+fn a_click_on_a_row_loads_that_preset() {
+    let (mut core, _stats, dev) = preset_core();
+    open_popup(&mut core, &dev);
+    let (want, at) = {
+        let p = core.plugin_preset_popup();
+        let k = p.visible().len() - 1;
+        (p.visible()[k].id.clone(), p.row_rect(k).center())
+    };
+    core.plugin_preset_popup_event(&atomik_ui::UiEvent::PointerDown {
+        pos: at,
+        button: atomik_ui::PointerButton::Primary,
+        modifiers: atomik_ui::Modifiers::NONE,
+        clicks: 1,
+    });
+    assert!(!core.plugin_preset_popup().is_open());
+    frames_until(&mut core, 50, |c| {
+        c.plugin_preset_current(&dev) == Some(want.as_str())
+    });
+}
+
+#[test]
+fn escape_and_a_click_outside_close_the_popup_and_load_nothing() {
+    let (mut core, _stats, dev) = preset_core();
+    open_popup(&mut core, &dev);
+    popup_key(&mut core, atomik_ui::Key::Escape);
+    assert!(!core.plugin_preset_popup().is_open());
+    open_popup(&mut core, &dev);
+    core.plugin_preset_popup_event(&atomik_ui::UiEvent::PointerDown {
+        pos: atomik_ui::kurbo::Point::new(-10.0, -10.0),
+        button: atomik_ui::PointerButton::Primary,
+        modifiers: atomik_ui::Modifiers::NONE,
+        clicks: 1,
+    });
+    assert!(!core.plugin_preset_popup().is_open());
+    // The window losing the focus is the host's close.
+    open_popup(&mut core, &dev);
+    core.close_plugin_preset_popup();
+    assert!(!core.plugin_preset_popup().is_open());
+    core.frame();
+    assert_eq!(core.plugin_preset_current(&dev), None, "nothing was loaded");
+}
+
+#[test]
+fn typing_in_the_popup_narrows_the_list_and_enter_loads_the_match() {
+    let (mut core, _stats, dev) = preset_core();
+    open_popup(&mut core, &dev);
+    for c in "warm".chars() {
+        popup_key(&mut core, atomik_ui::Key::Char(c));
+    }
+    let shown: Vec<String> = core
+        .plugin_preset_popup()
+        .visible()
+        .iter()
+        .map(|p| p.id.clone())
+        .collect();
+    assert_eq!(shown, ["warm"]);
+    popup_key(&mut core, atomik_ui::Key::Enter);
+    frames_until(&mut core, 50, |c| {
+        c.plugin_preset_current(&dev) == Some("warm")
+    });
+}
+
+#[test]
+fn closing_the_editor_closes_its_popup() {
+    let (mut core, _stats, dev) = preset_core();
+    open_popup(&mut core, &dev);
+    core.plugin_learn_window_closed(&dev);
+    assert!(!core.plugin_preset_popup().is_open());
+}
+
+#[test]
+fn a_plugin_without_presets_opens_no_popup() {
+    let (mut core, stats, dev) = preset_core();
+    stats.set_presets(false);
+    core.handle_action(UiAction::OpenPluginPresets {
+        device: dev.clone(),
+    });
+    assert!(!core.plugin_preset_popup().is_open());
+}
+
+#[test]
+fn where_the_system_cannot_make_the_popup_window_the_name_opens_the_panes_list() {
+    let (mut core, _stats, dev) = preset_core();
+    open_popup(&mut core, &dev);
+    core.open_plugin_presets_in_pane(&dev);
     assert_eq!(core.plugin_params_device(), Some(&dev));
     assert!(core.plugin_params().preset_list_open());
+    assert!(!core.plugin_preset_popup().is_open());
+}
+
+#[test]
+fn the_strip_shows_the_bypass_of_a_plugin_and_the_command_it_sends_switches_it() {
+    let (mut core, _stats, dev) = preset_core();
+    assert_eq!(core.plugin_learn_state(&dev).bypassed, Some(false));
+    apply(
+        &mut core,
+        Command::SetParam {
+            key: dev.clone(),
+            param: "bypass".to_string(),
+            value: 1.0,
+            merge: None,
+        },
+    );
+    assert_eq!(core.plugin_learn_state(&dev).bypassed, Some(true));
+    assert!(core.undo());
+    assert_eq!(core.plugin_learn_state(&dev).bypassed, Some(false));
+    // A device that is not a plugin has no bypass on the strip.
+    assert_eq!(core.plugin_learn_state(&key("nothing")).bypassed, None);
 }

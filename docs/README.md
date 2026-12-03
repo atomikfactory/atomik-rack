@@ -1020,8 +1020,12 @@ plugins on, the scan folders and the sandbox stay in Audio > Plugins.
   has the same two buttons, and a touch on one of its rows works the same way.
   A plugin that offers presets (CLAP presets, preset files, the program lists of a VST3 plugin) also gets `<`, the name
   of the preset loaded last and `>` on the strip: the arrows load the previous and the next preset, and a click on the
-  name opens the list of presets (the one of the PARAMS pane, which comes up in the main window). On a narrow strip the
-  name goes first, then the arrows, so the status text stays readable.
+  name opens the list as a small pop-up under the strip: a search box (type to narrow the list) and the presets, with
+  the one loaded last highlighted. Click a preset, or use Up, Down and Enter, to load it as one undo step; Esc or a click
+  outside closes the pop-up. Where the system cannot show the pop-up window, the list comes up in the PARAMS pane
+  instead. A BYPASS button after the Learn buttons leaves the plugin out of the signal path and switches it back in
+  (one undo step; lit while bypassed). On a narrow strip the preset name goes first, then the arrows, then BYPASS, so the
+  status text stays readable.
 - **VST3 programs.** A VST3 plugin whose units offer program lists shows those programs in its preset menu, grouped by
   list, before its `.vstpreset` files. Choosing one sets the unit's program-change parameter, as a change in the
   plugin's own editor would.

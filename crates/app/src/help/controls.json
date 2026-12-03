@@ -1760,9 +1760,14 @@
     "text": "Loads the next preset of the plugin.",
     "more": "Plugins"
   },
+  "modal.plugin_learn.bypass": {
+    "title": "Bypass",
+    "text": "Leaves the plugin out of the signal path, or switches it back in. One undo step.",
+    "more": "Plugins"
+  },
   "modal.plugin_learn.preset_name": {
     "title": "Preset",
-    "text": "Chooses a preset of this plugin from its list.",
+    "text": "Opens the list of this plugin's presets under the strip: type to search, Up and Down then Enter to load one, Esc to close.",
     "more": "Plugins"
   },
   "modal.plugin_params.dec": {

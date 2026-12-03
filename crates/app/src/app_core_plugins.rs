@@ -3312,10 +3312,7 @@ impl<S: EngineSink> AppCore<S> {
                 self.feed_preset_bar();
             }
             UiAction::OpenPluginPresets { device } => {
-                self.open_plugin_params(device);
-                self.retry_failed_presets(device);
-                self.feed_preset_bar();
-                self.plugin_params.open_preset_list();
+                self.open_plugin_preset_popup(device);
             }
             UiAction::StepPluginPreset { device, delta } => {
                 self.step_plugin_preset(device, *delta);

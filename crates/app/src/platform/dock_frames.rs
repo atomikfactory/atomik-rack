@@ -20,6 +20,7 @@ use super::gpu::{FrameResult, GpuContext, WindowSurface};
 use super::learn_strips::logical_bounds;
 use super::native_child::child_attributes;
 use super::plugin_windows::native_parent;
+use super::preset_popup::PopupRequest;
 use crate::app_core::{AppCore, DockRequest};
 use crate::session::{LiveSession, SystemBackend};
 use crate::windows::DocId;
@@ -27,7 +28,7 @@ use atomik_model::DeviceKey;
 use atomik_ui::kurbo::Point;
 use atomik_ui::{
     DockStripHit, LEARN_STRIP_HEIGHT, Modifiers, PluginDockUi, PluginLearnStrip, PointerButton,
-    SceneCanvas, TextEngine, Theme, UiEvent,
+    SceneCanvas, TextEngine, Theme, UiAction, UiEvent,
 };
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -334,17 +335,15 @@ impl DockFrames {
         id: WindowId,
         event: WindowEvent,
         core: &mut Core,
-    ) {
-        let Some(editor) = self.ids.get(&id).cloned() else {
-            return;
-        };
-        let Some(frame) = self.frames.get_mut(&editor) else {
-            return;
-        };
+    ) -> Option<PopupRequest> {
+        let editor = self.ids.get(&id).cloned()?;
+        let frame = self.frames.get_mut(&editor)?;
         if id != frame.bar.id() {
-            return;
+            return None;
         }
-        frame.bar_event(gpu, text, event, core, &editor.1);
+        let mut request = frame.bar_event(gpu, text, event, core, &editor.1)?;
+        request.doc = editor.0;
+        Some(request)
     }
 }
 
@@ -434,7 +433,7 @@ impl Frame {
         event: WindowEvent,
         core: &mut Core,
         device: &DeviceKey,
-    ) {
+    ) -> Option<PopupRequest> {
         let scale = self.scale.max(0.1);
         let mut ui = None;
         match event {
@@ -512,8 +511,25 @@ impl Frame {
             }
             _ => {}
         }
+        let mut request = None;
         if let Some(ui) = ui {
             for action in self.view.handle(&ui) {
+                // The name of the preset opens the list under the title bar, in a window of its
+                // own. The place is in the main window's client area; the app makes it a screen one.
+                if let (UiAction::OpenPluginPresets { device }, Some(anchor)) =
+                    (&action, self.view.preset_anchor())
+                {
+                    request = Some(PopupRequest {
+                        doc: DocId::default(),
+                        device: device.clone(),
+                        at: (
+                            self.at.0 + (anchor.x0 * scale).round() as i32,
+                            self.at.1 + self.bar_height() as i32,
+                        ),
+                        scale,
+                        owner: None,
+                    });
+                }
                 core.handle_action(action);
             }
             self.view.set_state(core.plugin_learn_state(device));
@@ -522,6 +538,7 @@ impl Frame {
                 self.paint(gpu, text);
             }
         }
+        request
     }
 }
 
