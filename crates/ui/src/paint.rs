@@ -2491,6 +2491,19 @@ pub fn jack_activity<C: Canvas + ?Sized>(
     );
 }
 
+/// The warning dot on a cable that arrives early: an amber disc with a dark exclamation mark at
+/// the middle of the curve.
+pub fn early_cable_dot<C: Canvas + ?Sized>(c: &mut C, theme: &Theme, curve: CubicBez) {
+    let at = vello::kurbo::ParamCurve::eval(&curve, 0.5);
+    c.fill_with(Circle::new(at, 7.5), with_alpha(theme.cable_shadow, 0.8));
+    c.fill_with(Circle::new(at, 5.5), theme.warning);
+    c.fill_with(
+        RoundedRect::new(at.x - 0.8, at.y - 3.2, at.x + 0.8, at.y + 0.6, 0.8),
+        theme.cable_shadow,
+    );
+    c.fill_with(Circle::new(Point::new(at.x, at.y + 2.4), 0.9), theme.cable_shadow);
+}
+
 /// Socket overlay ring states used while dragging or hovering.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Ring {

@@ -680,6 +680,9 @@ pub struct RackView {
     hover_cable: Option<Cable>,
     /// Displayed CV activity per cable, 0..=1 (decaying; see [`RackView::set_cv_activity`]).
     cv_activity: BTreeMap<Cable, f32>,
+    /// The audio cables that reach their device ahead of the slowest cable of the same stage
+    /// and are not delayed to match, with the frames early (see [`RackView::set_early_cables`]).
+    early_cables: Vec<(Option<DeviceKey>, Cable, u32, f64)>,
     drag: Drag,
     next_merge: u64,
     /// The primary selected device (local key): the last clicked.
@@ -1113,6 +1116,7 @@ impl RackView {
             hover: None,
             hover_cable: None,
             cv_activity: BTreeMap::new(),
+            early_cables: Vec::new(),
             drag: Drag::None,
             next_merge: 1,
             selected: None,
@@ -2920,6 +2924,41 @@ impl RackView {
         }
     }
 
+    /// Tells the view which audio cables arrive early: `(scope, cable as the view of that scope
+    /// keys it, frames early, sample rate)`. The back draws a warning dot on each cable of the
+    /// shown scope; the tooltip names the delay. Call it whenever the routing is compiled.
+    pub fn set_early_cables(&mut self, early: Vec<(Option<DeviceKey>, Cable, u32, f64)>) {
+        if self.early_cables != early {
+            self.early_cables = early;
+            if self.flip == Flip::Back {
+                self.repaint = true;
+            }
+        }
+    }
+
+    /// The frames (and the sample rate) by which `cable` of the shown scope arrives early.
+    pub fn early_cable(&self, cable: &Cable) -> Option<(u32, f64)> {
+        let scope = self.scope_path();
+        self.early_cables
+            .iter()
+            .find(|(s, c, _, _)| *s == scope && c == cable)
+            .map(|(_, _, frames, rate)| (*frames, *rate))
+    }
+
+    /// The tooltip of a cable that arrives early.
+    fn early_cable_tooltip(&self, cable: &Cable) -> Option<String> {
+        let (frames, rate) = self.early_cable(cable)?;
+        let ms = if rate > 0.0 {
+            f64::from(frames) * 1000.0 / rate
+        } else {
+            0.0
+        };
+        Some(crate::i18n::tf(
+            "This cable arrives {frames} frames ({ms} ms) ahead of the others into the same device: delay compensation is off for it. Switch on Mixer > Align Returns to line it up",
+            &[("frames", &frames.to_string()), ("ms", &format!("{ms:.1}"))],
+        ))
+    }
+
     /// The brightness step (0 = off, up to [`paint::CV_ACTIVITY_STEPS`]) of a cable's CV
     /// activity indicator.
     pub fn cv_activity_step(&self, cable: &Cable) -> u8 {
@@ -3445,6 +3484,10 @@ impl RackView {
                 Some(format!("{}  {}", autolayout::control_label(p), text))
             }
             Drag::None => match self.hover {
+                None if self.hover_cable.is_some() => self
+                    .hover_cable
+                    .as_ref()
+                    .and_then(|c| self.early_cable_tooltip(c)),
                 Some(Hit::Socket(i, slot)) => self.jack_tooltip(i, slot),
                 Some(
                     h @ (Hit::IoCell(..) | Hit::IoClip(..) | Hit::IoHeader(_) | Hit::IoFocus(..)),
@@ -5742,6 +5785,9 @@ impl RackView {
                     CableLook::Normal
                 };
                 paint::cable(c, theme, curve, color, look, true);
+                if self.early_cable(&cable).is_some() {
+                    paint::early_cable_dot(c, theme, curve);
+                }
                 let step = self.cv_activity_step(&cable);
                 if step > 0 {
                     paint::cable_activity(c, curve, color, step);
