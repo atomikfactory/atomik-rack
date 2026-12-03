@@ -87,6 +87,29 @@ controls in Help Mode, which links here.
   automated on a lane of its own, which then wins over the clips. At 0 everywhere a song plays and bounces as it
   always did. A project that uses an offset is project format 49 and cannot be opened by an older version, which says
   which version it needs; every other project still opens in a version 48.
+- **Recording on several note lanes.** The header of a note lane after the first has a record dot: a ring when the lane
+  is not armed, filled when it is, and a click on it arms or disarms the lane (Record to Lane in the track header menu
+  does the same for the selected lane, and for lane 0). A take is written to every armed lane of the track. With
+  exactly two lanes armed, Lane Split in the track header menu sends each note to one of them instead: No Split, Split
+  by Key (the notes below the split point go to the lower lane, the others to the upper one) or Split by Velocity, with
+  Lower the Split Point and Raise the Split Point to move the point (a semitone, or 8 for a velocity); the two
+  headers show what each lane takes (`<60` and `>=60`). The rule is kept for the session and is not saved with the song.
+  Settings > Workflow > Recording over clips has a third choice, Alt lanes: a loop recording writes each pass to a new
+  note lane of its own, the lanes of the earlier passes muted and the last pass playing, in one undo step (a recording
+  of one pass is written as in Replace, and a track without room for a lane per pass keeps its passes as takes).
+  Groove Lane and Clear Lane Groove (track header menu) give every note clip of the selected lane the groove chosen in
+  the Quantize panel, at its strength, as the clips' live groove (clips that are part of a take group keep the track's
+  groove), or hand them back to the track's, in one undo step.
+- **Dub and Alt on audio tracks.** Dub and Alt (Numpad 3 and 6) also work on armed audio tracks. An audio track has a
+  single lane, so they work on its takes: the pass that starts at the key press, over audio already on the track,
+  becomes a take of the take group; after Dub the takes that played before it keep playing and the new take waits to
+  be picked or comped, and after Alt the new take plays alone over the group and the earlier ones stay as silent
+  takes. Over nothing, the pass is an ordinary clip. Each is one undo step with the recording.
+- **A timing offset for each MIDI input.** Settings > Audio > MIDI input timing offsets lists the enabled keyboard
+  inputs, each with an offset in milliseconds; a click steps it through -50, -20, -10, -5, 0, +5, +10, +20 and +50 (a
+  value written in `settings.json`, up to 200 either way, is kept). A positive offset places everything the port
+  sends later, a negative one earlier, to make up for a controller that is slow or fast: it moves what the port
+  plays and what a take records. Each port has its own offset, and a port is reopened when its offset changes.
 - **The expression strip.** A note can carry its own pitch, pressure and timbre curves (the three MPE dimensions,
   recorded from an MPE keyboard or drawn here). Select a note that has curves, or run Edit Note Expression from the
   command palette for any note (it also works with several notes selected), and a strip opens beside it with a tab for

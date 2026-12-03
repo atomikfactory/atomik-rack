@@ -264,6 +264,9 @@ impl<S: EngineSink> AppCore<S> {
         };
         let take = self.audio.next_take;
         self.audio.next_take += 1;
+        if let Some(layer) = self.audio.next_layer.take() {
+            self.audio.take_layers.insert(take, layer);
+        }
         let tracks = plan
             .tracks
             .iter()
@@ -564,6 +567,8 @@ impl<S: EngineSink> AppCore<S> {
             self.audio.cancelled.push(rec.writer);
             self.audio.rec_pending = self.audio.rec_pending.saturating_sub(1);
         }
+        self.audio.next_layer = None;
+        self.audio.take_layers.clear();
         self.stop_tap_when_idle();
     }
 
@@ -580,6 +585,7 @@ impl<S: EngineSink> AppCore<S> {
         match result {
             Err(e) => self.reject(format!("audio recording: {e}")),
             Ok(take) => {
+                let layer = self.audio.take_layers.remove(&take.take);
                 let mut placed: Vec<(DeviceKey, Vec<PlacedLap>)> = Vec::new();
                 for lap in &take.laps {
                     let Some((start, length, source_offset)) = self.place_lap_clip(lap) else {
@@ -592,7 +598,7 @@ impl<S: EngineSink> AppCore<S> {
                     }
                 }
                 for (device, laps) in placed {
-                    self.add_lap_clips(device, laps);
+                    self.add_lap_clips(device, laps, layer);
                 }
                 if take.overflow_frames > 0 || take.gap_frames > 0 {
                     self.reject(format!(
@@ -647,7 +653,12 @@ impl<S: EngineSink> AppCore<S> {
     /// take group whose comp clips they overlap (`AddTake`, one per lap), or the overlapped plain
     /// clips and the laps become a new group (`GroupAsTakes`); the new takes play over the overlap
     /// and the old clips everywhere else. Every case is one undo step.
-    fn add_lap_clips(&mut self, device: DeviceKey, laps: Vec<PlacedLap>) {
+    fn add_lap_clips(
+        &mut self,
+        device: DeviceKey,
+        laps: Vec<PlacedLap>,
+        layer: Option<AudioLayer>,
+    ) {
         // The stretch type the track gives its new recordings (none: the clips stay as recorded).
         let stretch = self
             .doc()
@@ -733,6 +744,37 @@ impl<S: EngineSink> AppCore<S> {
                 })
             })
             .flatten();
+        // What played before the take, for Dub (the comp the group had, or the layering of the
+        // plain clips that become its first takes).
+        let before: Vec<atomik_model::takes::CompSegment> = if layer.is_none() {
+            Vec::new()
+        } else if let Some(group) = group {
+            self.doc()
+                .song
+                .track(&device)
+                .and_then(|t| t.lanes.get(lane))
+                .and_then(|l| l.take_groups.iter().find(|g| g.id == group))
+                .map(|g| g.comp.clone())
+                .unwrap_or_default()
+        } else {
+            let mut old: Vec<Clip> = self
+                .doc()
+                .song
+                .track(&device)
+                .and_then(|t| t.lanes.get(lane))
+                .map(|l| {
+                    l.clips
+                        .iter()
+                        .filter(|c| loose.contains(&c.id))
+                        .cloned()
+                        .collect()
+                })
+                .unwrap_or_default();
+            old.sort_by_key(|c| (c.start, c.id));
+            atomik_model::takes::layered_comp(&old)
+        };
+        let layer_device = device.clone();
+        let known_group = group;
         let commands: Vec<SongCommand> = if let Some(group) = group {
             clips
                 .into_iter()
@@ -770,10 +812,65 @@ impl<S: EngineSink> AppCore<S> {
             let _ = self.apply_command(Command::Song(command));
             self.join_next = false;
         }
+        if let Some(layer) = layer {
+            self.apply_audio_layer(&layer_device, known_group, layer, &before);
+        }
         if let Some(warp) = lone_warp {
             self.warp_last_clip(warp);
         }
         self.document.end_merge();
+    }
+
+    /// Dub and Alt on the pass just added to `device`'s audio lane, as part of its undo step. The
+    /// pass is in `known_group` (the group it joined), else in the lane's newest take group. With nothing under the pass before (`before` is
+    /// empty) there is nothing to keep or to silence and the takes stay as they were added. Dub
+    /// puts the comp `before` back over the new takes, so the takes that played keep playing and
+    /// the pass waits as a take to pick or comp; Alt picks the last take, so it plays alone over
+    /// the group and the earlier takes stay as silent takes.
+    fn apply_audio_layer(
+        &mut self,
+        device: &DeviceKey,
+        known_group: Option<u32>,
+        layer: AudioLayer,
+        before: &[atomik_model::takes::CompSegment],
+    ) {
+        if before.is_empty() {
+            return;
+        }
+        let Some((group, takes)) = self
+            .doc()
+            .song
+            .track(device)
+            .and_then(|t| t.lanes.first())
+            .and_then(|l| match known_group {
+                Some(id) => l.take_groups.iter().find(|g| g.id == id),
+                None => l.take_groups.iter().max_by_key(|g| g.id),
+            })
+            .map(|g| (g.id, g.takes.len()))
+        else {
+            return;
+        };
+        let commands: Vec<SongCommand> = match layer {
+            AudioLayer::Dub => before
+                .iter()
+                .map(|s| SongCommand::SetCompSegment {
+                    group,
+                    take: s.take,
+                    start: s.start,
+                    end: s.end,
+                })
+                .collect(),
+            AudioLayer::Alt => vec![SongCommand::PickTake {
+                group,
+                take: takes.saturating_sub(1),
+            }],
+        };
+        for command in commands {
+            self.join_next = true;
+            // A rejection is already reported.
+            let _ = self.apply_command(Command::Song(command));
+            self.join_next = false;
+        }
     }
 
     /// Gives the clip just added the warp settings `warp`, as part of the undo step that added it.

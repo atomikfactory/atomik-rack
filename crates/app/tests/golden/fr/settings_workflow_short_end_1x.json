@@ -62,7 +62,7 @@
 {"fill":{"rrect":[1039.00,356.00,1123.00,384.00,6.00]},"brush":"#262a30ff"},
 {"text":"5 min","at":[1081.00,372.50],"size":12.00,"weight":400,"align":"center","color":"#ece8e1ff"},
 {"text":"Enregistrement sur des clips","at":[447.00,408.00],"size":13.00,"weight":400,"align":"start","color":"#ece8e1ff"},
-{"text":"Remplacer ajoute la prise comme nouveau clip ou groupe de prises ; Calque la fusionne dans le clip situé dessous.","at":[447.00,426.00],"size":11.00,"weight":400,"align":"start","color":"#8f96a0ff"},
+{"text":"Remplacer ajoute la prise comme clip ou groupe de prises ; Calque la fusionne dans le clip situé dessous ; Voies alt donne à chaque passe de boucle sa propre voie.","at":[447.00,426.00],"size":11.00,"weight":400,"align":"start","color":"#8f96a0ff"},
 {"fill":{"rrect":[955.00,398.00,1123.00,426.00,6.00]},"brush":"#262a30ff"},
 {"text":"Replace (takes)","at":[1039.00,414.50],"size":12.00,"weight":400,"align":"center","color":"#ece8e1ff"},
 {"text":"Notes hors d'un clip","at":[447.00,450.00],"size":13.00,"weight":400,"align":"start","color":"#ece8e1ff"},

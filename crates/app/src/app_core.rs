@@ -4349,17 +4349,35 @@ impl<S: EngineSink> AppCore<S> {
             if targets.is_empty() {
                 targets.push(0);
             }
+            // Alt Lanes: every pass of a loop recording on a lane of its own.
+            if self.record_mode == RecordMode::AltLanes
+                && clips.len() > 1
+                && self.write_alt_lane_passes(&device, &clips)
+            {
+                self.document.end_merge();
+                continue;
+            }
+            // Two armed lanes with a split rule: each gets the notes of its side.
+            let split = self
+                .arrangement
+                .lane_split(&device)
+                .filter(|_| targets.len() == 2);
             // Each lane is written exactly as a single-lane take is; the lanes after the first
             // join its undo step, so a take is one step however many lanes it went to.
             let mut written = false;
-            for lane in targets {
-                let command = note_take_command(
-                    self.doc(),
-                    device.clone(),
-                    lane,
-                    clips.clone(),
-                    self.record_mode,
-                );
+            for (at, lane) in targets.iter().copied().enumerate() {
+                let laps: Vec<atomik_model::Clip> = match split {
+                    Some(split) => clips
+                        .iter()
+                        .filter_map(|c| atomik_model::split_clip(c, split, at == 1))
+                        .collect(),
+                    None => clips.clone(),
+                };
+                if laps.is_empty() {
+                    continue;
+                }
+                let command =
+                    note_take_command(self.doc(), device.clone(), lane, laps, self.record_mode);
                 self.join_next = written;
                 // A rejection is already reported.
                 written |= self.apply_command(command).is_ok();
@@ -4562,8 +4580,8 @@ pub use fault_ops::FaultBypass;
 
 #[path = "app_core_audio.rs"]
 mod audio;
-use audio::AudioState;
 pub use audio::CollectPreview;
+use audio::{AudioLayer, AudioState};
 
 #[path = "app_core_rec_audio.rs"]
 mod rec;

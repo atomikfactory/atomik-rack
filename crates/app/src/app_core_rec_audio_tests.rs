@@ -1142,6 +1142,100 @@ fn recording_over_an_audio_clip_makes_a_take_group_of_two_takes_in_one_undo_step
     );
 }
 
+/// Records a second audio pass over a first one, after pressing Dub (`alt` false) or Alt (`alt`
+/// true) with the track armed, and returns the track and the first clip.
+fn second_pass_after(alt: bool) -> (AppCore<OfflineSink>, DeviceKey, atomik_model::Clip) {
+    let mut core = core_with(2);
+    let key = add_audio_track(&mut core, "Guitar");
+    arm(&mut core, &key, true);
+    let record = |core: &mut AppCore<OfflineSink>| {
+        core.transport_action(TransportAction::ToggleRecord);
+        pump(core, 4_800, 480);
+        pump(core, 48_000, 480);
+        core.transport_action(TransportAction::Stop);
+        pump(core, 4_800, 480);
+        core.wait_background();
+    };
+    record(&mut core);
+    let first = clips(&core, &key).remove(0);
+    core.transport_action(TransportAction::ReturnToZero);
+    core.dub(alt);
+    assert!(
+        core.last_rejection().is_none(),
+        "{:?}",
+        core.last_rejection()
+    );
+    record(&mut core);
+    (core, key, first)
+}
+
+#[test]
+fn dub_on_an_armed_audio_track_keeps_the_takes_that_played_and_adds_the_pass_as_a_take() {
+    let (mut core, key, first) = second_pass_after(false);
+    let group = &core.doc().song.track(&key).unwrap().lanes[0].take_groups;
+    assert_eq!(group.len(), 1);
+    assert_eq!(group[0].takes.len(), 2, "the old clip and the new pass");
+    let overlap = first.start + first.length / 2;
+    assert_eq!(
+        group[0].take_at(overlap),
+        Some(0),
+        "the old take keeps playing"
+    );
+    // One undo step takes the pass away and brings the plain clip back.
+    assert!(core.undo());
+    let after = clips(&core, &key);
+    assert_eq!(after.len(), 1);
+    assert_eq!(after[0].id, first.id);
+}
+
+#[test]
+fn alt_on_an_armed_audio_track_plays_the_new_pass_alone_and_keeps_the_old_one_silent() {
+    let (mut core, key, first) = second_pass_after(true);
+    let group = &core.doc().song.track(&key).unwrap().lanes[0].take_groups;
+    assert_eq!(group.len(), 1);
+    assert_eq!(group[0].takes.len(), 2);
+    assert_eq!(
+        group[0].picked(),
+        Some(1),
+        "the new pass plays the whole group"
+    );
+    assert_eq!(asset_of(&group[0].takes[0]).0, asset_of(&first).0);
+    assert!(core.undo());
+    assert_eq!(clips(&core, &key).len(), 1);
+}
+
+#[test]
+fn a_dub_pass_over_nothing_is_an_ordinary_clip_and_only_the_next_pass_is_layered() {
+    let mut core = core_with(2);
+    let key = add_audio_track(&mut core, "Guitar");
+    arm(&mut core, &key, true);
+    core.dub(false);
+    core.transport_action(TransportAction::ToggleRecord);
+    pump(&mut core, 4_800, 480);
+    pump(&mut core, 48_000, 480);
+    core.transport_action(TransportAction::Stop);
+    pump(&mut core, 4_800, 480);
+    core.wait_background();
+    assert_eq!(clips(&core, &key).len(), 1, "nothing was under it");
+    assert!(
+        core.doc().song.track(&key).unwrap().lanes[0]
+            .take_groups
+            .is_empty()
+    );
+    assert!(
+        core.audio.next_layer.is_none(),
+        "the press was used by that pass"
+    );
+}
+
+#[test]
+fn dub_with_nothing_armed_is_refused_with_a_message() {
+    let mut core = core_with(2);
+    let _ = add_audio_track(&mut core, "Guitar");
+    core.dub(false);
+    assert!(core.last_rejection().is_some());
+}
+
 // ---------------------------------------------------------------- resampling a console strip
 
 /// A bounded, never-silent input.

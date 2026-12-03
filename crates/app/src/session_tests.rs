@@ -20,6 +20,8 @@ struct Fake {
     /// The open inputs, to send messages through.
     inputs: FakeInputs,
     targets: RefCell<Vec<Arc<NoteTarget>>>,
+    /// The timing offset each opened input was given, as `(port, milliseconds)`.
+    offsets: RefCell<Vec<(String, i32)>>,
     /// What the MIDI output thread sent, as `(port, bytes)`.
     out_wire: OutWire,
     /// The clock inputs opened, and the cell the last one feeds.
@@ -166,6 +168,9 @@ impl AudioBackend for &Fake {
         let port = visible[i].clone();
         self.opened.borrow_mut().push(port.clone());
         self.targets.borrow_mut().push(Arc::clone(&link.target));
+        self.offsets
+            .borrow_mut()
+            .push((port.clone(), link.offset_ms));
         self.inputs.borrow_mut().push((
             port.clone(),
             Rc::new(RefCell::new(PortInput::new(&port, link))),
@@ -494,6 +499,42 @@ fn a_mapping_only_port_feeds_the_mappings_and_plays_nothing() {
     fake.send("Example Pads", &[0x99, 37, 90]);
     s.drain_recorded(&mut out);
     assert_eq!(out.len(), 2, "now the pads play too: {out:?}");
+}
+
+#[test]
+fn a_ports_timing_offset_opens_with_it_and_changing_it_reopens_just_that_port() {
+    let fake = two_ports();
+    let with = |keys: i32, pads: i32| AudioSettings {
+        midi_inputs: vec![
+            MidiInputSetting {
+                offset_ms: keys,
+                ..MidiInputSetting::enabled("Example Keys")
+            },
+            MidiInputSetting {
+                offset_ms: pads,
+                ..MidiInputSetting::enabled("Example Pads")
+            },
+        ],
+        ..settings()
+    };
+    let mut s = LiveSession::new(&fake, with(-8, 0), true);
+    s.reset(&config(48_000.0));
+    assert_eq!(
+        *fake.offsets.borrow(),
+        [
+            ("Example Keys".to_string(), -8),
+            ("Example Pads".to_string(), 0)
+        ]
+    );
+    // The same settings again leave both open as they are.
+    s.set_settings(with(-8, 0));
+    assert_eq!(fake.offsets.borrow().len(), 2);
+    // A new offset on one port reopens that port with it.
+    s.set_settings(with(-8, 12));
+    assert_eq!(
+        fake.offsets.borrow()[2..],
+        [("Example Pads".to_string(), 12)]
+    );
 }
 
 #[test]

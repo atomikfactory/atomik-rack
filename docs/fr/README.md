@@ -100,6 +100,34 @@ fichiers. Chaque partie explique ses commandes dans le mode aide, qui renvoie ic
   automatisé sur une voie à lui, qui l'emporte alors sur les clips. À 0 partout, un morceau joue et se bounce comme
   avant. Un projet qui utilise un décalage est au format de projet 49 et ne peut pas être ouvert par une version plus
   ancienne, qui dit quelle version il lui faut ; tout autre projet s'ouvre toujours dans une version 48.
+- **Enregistrer sur plusieurs voies de notes.** L'en-tête d'une voie de notes après la première porte un point
+  d'enregistrement : un anneau quand la voie n'est pas armée, plein quand elle l'est, et un clic dessus arme ou
+  désarme la voie (Enregistrer sur la voie, dans le menu de l'en-tête de piste, fait de même pour la voie
+  sélectionnée, y compris la voie 0). Une prise est écrite sur chaque voie armée de la piste. Avec exactement deux
+  voies armées, Répartition des voies, dans le menu de l'en-tête de piste, envoie chaque note à l'une des deux : Pas de
+  répartition, Répartir par touche (les notes sous le point de répartition vont à la voie du bas, les autres à celle
+  du haut) ou Répartir par vélocité, avec Abaisser et Relever le point de répartition pour le déplacer (d'un demi-ton,
+  ou de 8 pour une vélocité) ; les deux en-têtes montrent ce que prend chaque voie (`<60` et `>=60`). La règle est
+  gardée pour la session et n'est pas enregistrée avec le morceau. Réglages > Workflow > Enregistrement sur des
+  clips propose un troisième choix, Voies alt : un enregistrement en boucle écrit chaque passe sur une nouvelle voie de
+  notes à elle, les voies des passes précédentes coupées et la dernière passe jouant, en une seule étape d'annulation
+  (un enregistrement d'une seule passe est écrit comme en Remplacer, et une piste sans la place d'une voie par passe
+  garde ses passes comme prises). Groove de la voie et Retirer le groove de la voie (menu de l'en-tête de piste)
+  donnent à chaque clip de notes de la voie sélectionnée le groove choisi dans le panneau Quantifier, à sa force, comme
+  groove en direct des clips (les clips d'un groupe de prises gardent le groove de la piste), ou les rendent à celui de
+  la piste, en une seule étape d'annulation.
+- **Dub et Alt sur les pistes audio.** Dub et Alt (Pavé num. 3 et 6) marchent aussi sur les pistes audio armées. Une
+  piste audio n'a qu'une voie, ils agissent donc sur ses prises : la passe qui commence à la pression de la touche,
+  par-dessus de l'audio déjà présent sur la piste, devient une prise du groupe de prises ; après Dub, les prises qui
+  jouaient avant elle continuent de jouer et la nouvelle attend d'être choisie ou compilée, et après Alt la nouvelle
+  prise joue seule sur le groupe et les précédentes restent comme prises silencieuses. Sur du vide, la passe est un
+  clip ordinaire. Chacun forme une seule étape d'annulation avec l'enregistrement.
+- **Un décalage de temps pour chaque entrée MIDI.** Réglages > Audio > Décalages de temps des entrées MIDI liste les
+  entrées de clavier activées, chacune avec un décalage en millisecondes ; un clic le fait passer par -50, -20, -10, -5,
+  0, +5, +10, +20 et +50 (une valeur écrite dans `settings.json`, jusqu'à 200 de chaque côté, est conservée). Un décalage
+  positif place plus tard tout ce que le port envoie, un décalage négatif plus tôt, pour compenser un contrôleur lent
+  ou rapide : il déplace ce que le port joue et ce qu'une prise enregistre. Chaque port a son propre décalage, et un
+  port est rouvert quand son décalage change.
 - **Le bandeau d'expression.** Une note peut porter ses propres courbes de hauteur, de pression et de timbre (les
   trois dimensions du MPE, enregistrées depuis un clavier MPE ou dessinées ici). Sélectionnez une note qui a des
   courbes, ou lancez Éditer l'expression des notes depuis la palette de commandes pour n'importe quelle note (cela

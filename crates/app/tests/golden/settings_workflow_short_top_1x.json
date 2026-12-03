@@ -62,7 +62,7 @@
 {"fill":{"rrect":[1039.00,488.00,1123.00,516.00,6.00]},"brush":"#262a30ff"},
 {"text":"5 min","at":[1081.00,504.50],"size":12.00,"weight":400,"align":"center","color":"#ece8e1ff"},
 {"text":"Recording over clips","at":[447.00,540.00],"size":13.00,"weight":400,"align":"start","color":"#ece8e1ff"},
-{"text":"Replace adds the take as a new clip or take group; Layer merges it into the clip under it.","at":[447.00,558.00],"size":11.00,"weight":400,"align":"start","color":"#8f96a0ff"},
+{"text":"Replace adds the take as a clip or take group; Layer merges it into the clip under it; Alt lanes gives each loop pass its own lane.","at":[447.00,558.00],"size":11.00,"weight":400,"align":"start","color":"#8f96a0ff"},
 {"fill":{"rrect":[955.00,530.00,1123.00,558.00,6.00]},"brush":"#262a30ff"},
 {"text":"Replace (takes)","at":[1039.00,546.50],"size":12.00,"weight":400,"align":"center","color":"#ece8e1ff"},
 {"text":"Notes outside a clip","at":[447.00,582.00],"size":13.00,"weight":400,"align":"start","color":"#ece8e1ff"},

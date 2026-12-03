@@ -15,6 +15,21 @@ may break APIs and the patch and project formats.
 - **Overview strip in the editors.** The piano roll and the audio clip editor show the open clip in miniature under
   their toolbar (the notes, or the waveform and warp markers) with a frame you drag to scroll or zoom the editor,
   like the arrangement's song overview. View > Song Overview shows or hides all three.
+- **Record dot on a note lane header.** The header of each note lane after the first has a record dot, a ring when the
+  lane is not armed and filled when it is; a click on it arms or disarms the lane to record with the other armed lanes.
+- **Split a take between two armed lanes.** With exactly two lanes of a track armed, Lane Split (track header menu)
+  sends each note to one of them by key (below or from a split point) or by velocity, with menu items to move the
+  point; the two headers show what each takes. Without it every armed lane gets the whole take, as before.
+- **Alt lanes record mode.** Settings > Workflow > Recording over clips has a third choice: a loop recording writes
+  each pass to a new note lane of its own, the earlier passes muted and the last one playing, in one undo step.
+- **Groove for a note lane.** Groove Lane and Clear Lane Groove (track header menu) give every note clip of the
+  selected lane the groove chosen in the Quantize panel as its live groove, or hand them back to the track's.
+- **Dub and Alt on audio tracks.** On an armed audio track the pass that starts at the key press, over audio already
+  there, becomes a take: after Dub the takes that played keep playing, after Alt the new take plays alone and the
+  earlier ones stay as silent takes.
+- **A timing offset for each MIDI input.** Settings > Audio lists the enabled keyboard inputs with a timing offset in
+  milliseconds (-50 to +50 by clicking; saved in the settings, up to 200): a positive offset places what the port sends
+  later, a negative one earlier, for the notes it plays and the takes it records.
 
 ## [0.5.0-rc.6] - 2026-12-02
 

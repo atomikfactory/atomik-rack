@@ -7480,6 +7480,22 @@ impl<B: AudioBackend> Shell<B> {
                 self.sync_quantize();
                 self.repaint = true;
             }
+            // The selected note lane's clips play the groove the quantize panel has chosen.
+            ("sequencer.lane_groove", None) => {
+                let values = self.quantize_values();
+                let (groove, strength) = (values.groove.clone(), values.strength);
+                match groove {
+                    Some(name) => self.core.set_lane_groove(Some((name, strength))),
+                    None => self
+                        .core
+                        .report("choose a groove in the Quantize panel first"),
+                }
+                self.repaint = true;
+            }
+            ("sequencer.clear_lane_groove", None) => {
+                self.core.set_lane_groove(None);
+                self.repaint = true;
+            }
             // The other note tools on tracks belong to the arrangement whichever pane has the
             // focus (the command palette and the menus do not move it).
             ("sequencer.track_tool", Some(_)) => {

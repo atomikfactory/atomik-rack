@@ -199,6 +199,11 @@
     "text": "Arms this automation lane: moving its parameter while recording writes the movement into the lane.",
     "more": "The main window"
   },
+  "arrangement.lane_record": {
+    "title": "Record dot",
+    "text": "Arms this note lane for recording, or disarms it. A take is written to every armed lane of the track; with none armed it goes to the selected lane.",
+    "more": "The main window"
+  },
   "arrangement.lane_mode": {
     "title": "Write mode",
     "text": "How automation recording writes. Overwrite replaces the lane while it records, touch writes only while you hold a control, latch keeps writing after you let go.",

@@ -2872,7 +2872,8 @@ show: the name, else "Notes", "Notes 2", ...
   Lane..., Delete Note Lane (two lanes or more), Mute Lane, Solo Lane (`sequencer.toggle_lane_solo`,
   also an S button on each lane header after the first), Record to Lane
   (`sequencer.toggle_lane_record`: a take goes to every armed lane of its track, `Take::to_lanes`,
-  one undo step), a Lane Colour submenu
+  one undo step; a record dot on each header after the first does the same, `LaneButton::Arm`),
+  a Lane Split submenu (`sequencer.lane_split`), Groove Lane and Clear Lane Groove, a Lane Colour submenu
   (`sequencer.lane_color`, in the track header menu), Merge Note Lanes (Ctrl+R) and Explode
   Notes to Lanes (also in the clip menu); the piano roll's Notes menu has Extract Notes to a New
   Lane. A press on a lane's label and a drag (`Drag::LaneMove`, [lane_move.rs](../crates/ui/src/arrangement/lane_move.rs))
@@ -2881,7 +2882,24 @@ show: the name, else "Notes", "Notes 2", ...
   (Numpad3) adds a note lane to each armed, unfrozen note track and selects it; with a take
   running the take so far is finished as a locate does and a new one starts on the new lane at
   once, so each note lands on exactly one layer. `transport.alt` (Numpad6) also mutes the lane the
-  last pass went to. The lane and the mute are one undo step. Armed audio tracks are not dubbed.
+  last pass went to. The lane and the mute are one undo step. An armed audio track has a single lane,
+  so for it the press sets `AudioState::next_layer`, which the next audio take picks up
+  (`take_layers`, by take id); when that take is placed over audio already on the lane,
+  `apply_audio_layer` follows `AddTake`/`GroupAsTakes` in the same undo step: Dub puts the comp the
+  group had back over the new take (`SetCompSegment` per old segment), Alt picks the new take
+  (`PickTake`).
+- **Record rules** ([app_core_dub.rs](../crates/app/src/app_core_dub.rs),
+  [lane_split.rs](../crates/model/src/lane_split.rs)). *Lane split:* `ArrangementView::lane_split` holds a
+  `LaneSplit` (by key or velocity, a point) per track, view state like the armed lanes and not saved;
+  `take_split` is the rule only while exactly two lanes are armed. `finish_take` cuts each recorded
+  clip with `split_clip` (the notes of a side, with their expression curves; controllers, parameter
+  lanes and messages stay with the lower lane) and writes each side to its lane, in the one undo step
+  of the take. *Alt lanes:* `RecordMode::AltLanes` makes `write_alt_lane_passes` add one note lane per
+  pass after the last note lane, put each pass's clip on it and mute all but the last, as one undo
+  step; one pass, or no room for a lane per pass, writes as Replace. *Lane groove:*
+  `AppCore::set_lane_groove` sends `SetClipGroove` for the note clips of the selected lane that are
+  not compiled from takes (`sequencer.lane_groove` takes the groove and strength of the quantize
+  panel; there is no lane-level groove field, so a clip added later is not grooved).
 - **App.** A take records to the lane selected when it began (`Take::new` captures it per armed
   track; a lane deleted meanwhile falls back to lane 0), and MIDI import into a track, Audio to
   Notes on an existing track and Paste use the selected lane. Drum, slicer and new-track imports use
@@ -3379,9 +3397,13 @@ start-up or in Apply, the session opens the remembered one instead and `Shell` s
 never saved. Without a remembered configuration audio stays off with the error and the file keeps
 the old devices.
 
-**Several MIDI inputs.** `settings.json` holds `midi_inputs`, a list of `{name, enabled, role, mpe}`
+**Several MIDI inputs.** `settings.json` holds `midi_inputs`, a list of `{name, enabled, role, mpe, offset_ms}`
 (`MidiInputSetting`; `mpe` is `{enabled, side, members}`, left out of the file while it is the default, see
-"6p. Per-note expression"); every enabled port is open at once. `role` is `keyboard` (its notes play the
+"6p. Per-note expression"; `offset_ms`, 0 by default and left out of the file then, is the port's timing offset
+in milliseconds, kept within `MAX_INPUT_OFFSET_MS`: `NoteForwarder` moves the frame of every event of the
+port by it, once the frame clock is known, so it shifts what the port plays and what the recording tap
+holds; the Audio tab steps it through `INPUT_OFFSET_CHOICES`, and a changed offset reopens just that port);
+every enabled port is open at once. `role` is `keyboard` (its notes play the
 selected device and feed the mappings) or `mapping` (it feeds the mappings only, its notes play
 nothing). A file with the old single `midi_input` and no `midi_inputs` loads as that input,
 enabled, and is saved in the new form. The engine has one live note queue with one producer, so
@@ -6063,7 +6085,7 @@ the context menus in the **Clipboard, selection and context menus** bullet, and 
 creation chain in the **Creation chain** bullet.
 
 - **Registry and keymap data** ([ui/src/keymap](../crates/ui/src/keymap), pure, no window system).
-  `Registry::bundled()` lists every command (688) by a stable dotted id with label, group, default
+  `Registry::bundled()` lists every command (691) by a stable dotted id with label, group, default
   context, an optional choice argument, and the flags `repeatable`, `menu` and `can_decline`.
   `default_keymap.json` (embedded) holds two profiles, `standard` and `legacy` (the keys of earlier
   versions), as `{ command, arg?, context, chords, os? }`. `Cmd` in a chord is the logical primary

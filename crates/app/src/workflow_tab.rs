@@ -333,7 +333,7 @@ impl WorkflowTab {
             (
                 Cycle::RecordMode,
                 "Recording over clips",
-                "Replace adds the take as a new clip or take group; Layer merges it into the clip under it.",
+                "Replace adds the take as a clip or take group; Layer merges it into the clip under it; Alt lanes gives each loop pass its own lane.",
                 self.prefs.record_mode.label(),
             ),
             (
