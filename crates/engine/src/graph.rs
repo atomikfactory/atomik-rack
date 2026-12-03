@@ -42,6 +42,9 @@ pub struct EngineConfig {
     pub output_channels: u16,
     /// Patch seed; each device is prepared with a seed mixed from this and its id.
     pub seed: u64,
+    /// The host channels that are switched off: an input reads silence and an output sends
+    /// silence (see [`atomik_core::ChannelsOff`]). Offline renders leave every channel on.
+    pub channels_off: atomik_core::ChannelsOff,
 }
 
 /// Why a graph edit or compile was rejected.
@@ -508,6 +511,7 @@ pub(crate) mod tests {
             input_channels: 2,
             output_channels: 2,
             seed: 7,
+            channels_off: Default::default(),
         }
     }
 

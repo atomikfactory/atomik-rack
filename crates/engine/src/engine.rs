@@ -1562,10 +1562,14 @@ impl Engine {
             let n = (BATCH - self.fifo_pos).min(frames - done);
             let fifo = self.fifo_pos..self.fifo_pos + n;
             let host = done..done + n;
+            let off = self.config.channels_off;
             for (ch, buf) in self.in_fifo.iter_mut().enumerate() {
                 match inputs.get(ch) {
-                    Some(src) => buf[fifo.clone()].copy_from_slice(&src[host.clone()]),
-                    None => buf[fifo.clone()].fill(0.0),
+                    // A switched-off input reads silence, whatever the device sends.
+                    Some(src) if !off.input_off(ch as u16 + 1) => {
+                        buf[fifo.clone()].copy_from_slice(&src[host.clone()]);
+                    }
+                    _ => buf[fifo.clone()].fill(0.0),
                 }
             }
             for (ch, dst) in outputs.iter_mut().enumerate() {
@@ -1794,6 +1798,14 @@ impl Engine {
         self.preview.mix(&mut self.out_fifo);
         self.preview_active
             .store(self.preview.is_active(), Ordering::Relaxed);
+        // A switched-off output sends silence (and its meter shows it).
+        if self.config.channels_off.outputs != 0 {
+            for (ch, buf) in self.out_fifo.iter_mut().enumerate() {
+                if self.config.channels_off.output_off(ch as u16 + 1) {
+                    buf.fill(0.0);
+                }
+            }
+        }
         self.io_peaks.publish_input(&self.in_fifo);
         self.io_peaks.publish_output(&self.out_fifo);
         self.frame += BATCH as u64;
