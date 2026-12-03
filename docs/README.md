@@ -181,6 +181,28 @@ sample or a long drawn sweep keeps more of its detail. And the table editor has 
 through the pencil, a smoothing brush, a harmonic brush that draws a rounded curve and a noise brush that roughens
 the frame near the stroke. With more than 16 frames the editor's list scrolls with the mouse wheel.
 
+### The Graintable
+
+The **Graintable** is an instrument with two sound engines in every voice, slot A and slot B, and a Mix knob that
+crossfades between them (at 0 you hear A, at 1 you hear B, in the middle both). Each slot picks an engine.
+**Grain** plays a sound as a cloud of short grains: move the Position through it, set the grain Size and Density,
+add Spray for a random scatter or a Scan to drift through the sound, reverse some of the grains. **Wavetable** plays
+one of the twelve tables of the Wavetable Synth at the pitch of the key, with the slot's Position moving through the
+table. **Spectral** plays the spectrum of the sound frame by frame: held at one position it is a steady, glassy tone;
+Spectral shift adds hertz to every partial, which makes it bell-like and inharmonic, and Spectral blur smears the
+partials into a wash. **Pitch sync** is for a voice or an instrument that must keep its pitch while you scan through
+it: it finds the pitch of the sound, starts one short grain for every period of the pitch you play and leaves the
+vowel where it was; Pitch range says what kind of voice to look for.
+
+Grain, Spectral and Pitch sync read a **source**, chosen per slot: the sample, or the audio you cable to the
+device's inputs (Live). A new device starts with a built-in vowel pad as its sample, so it sounds at once; drop a file
+on the device, or load one from the browser, to replace it (it is saved in the project like the Grain Sampler's). The
+device keeps the last few seconds of its input, Live length says how much of it the engines read, and **Freeze**
+stops the recording: the notes then keep playing the sound that was there at that moment, however the input goes on.
+Each slot has its own Transpose and Pan, and the two slots can play the same engine with different settings. A filter,
+two envelopes, two LFOs, an eight-slot modulation matrix, the mod wheel (which opens the spray), per-note expression
+and up to 16 voices complete it. The device uses the generated panel.
+
 ### Pitch Correction
 
 **Pitch Correction** tunes a voice or a single-note instrument while it plays. It listens to the pitch of its input,

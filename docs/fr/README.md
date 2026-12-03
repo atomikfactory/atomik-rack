@@ -208,6 +208,30 @@ l'éditeur de table a des **pinceaux** : le bouton Pinceau passe du crayon à un
 harmonique qui dessine une courbe arrondie et un pinceau de bruit qui rend l'image rugueuse près du trait. Avec plus
 de 16 images, la liste de l'éditeur défile à la molette.
 
+### Le Graintable {#the-graintable}
+
+Le **Graintable** est un instrument à deux moteurs sonores dans chaque voix, la case A et la case B, avec un bouton
+Mélange qui fait un fondu entre elles (à 0 on entend A, à 1 on entend B, au milieu les deux). Chaque case choisit un
+moteur. **Grains** joue un son comme un nuage de petits grains : déplacez la Position dans le son, réglez la Taille et
+la Densité des grains, ajoutez de la Dispersion pour un éparpillement au hasard ou un Balayage pour dériver dans le
+son, inversez une partie des grains. **Table d'ondes** joue l'une des douze tables du synthé à tables d'ondes à la
+hauteur de la touche, la Position de la case parcourant la table. **Spectral** joue le spectre du son image par
+image : tenu à une position, c'est un son stable et cristallin ; le Décalage spectral ajoute des hertz à chaque
+partiel, ce qui le rend métallique et inharmonique, et le Flou spectral étale les partiels en une nappe. **Pitch
+sync** sert à une voix ou à un instrument qui doit garder sa hauteur pendant que l'on balaie le son : il trouve la
+hauteur du son, lance un petit grain à chaque période de la hauteur jouée et laisse la voyelle où elle était ; la
+Plage de hauteur dit quel genre de voix chercher.
+
+Grains, Spectral et Pitch sync lisent une **source**, choisie par case : l'échantillon, ou l'audio branché sur les
+entrées de l'appareil (Direct). Un nouvel appareil part d'une nappe vocale intégrée comme échantillon et sonne donc
+tout de suite ; déposez un fichier sur l'appareil, ou chargez-en un depuis le navigateur, pour la remplacer (il est
+enregistré dans le projet comme celui du Sampler granulaire). L'appareil garde les dernières secondes de son entrée,
+la Longueur du direct dit combien en lisent les moteurs, et **Gel** arrête l'enregistrement : les notes continuent
+alors de jouer le son de cet instant, quoi que devienne l'entrée. Chaque case a sa Transposition et son Pan, et les
+deux cases peuvent jouer le même moteur avec des réglages différents. Un filtre, deux enveloppes, deux LFO, une matrice
+de modulation à huit emplacements, la molette de modulation (qui ouvre la dispersion), l'expression par note et
+jusqu'à 16 voix complètent l'ensemble. L'appareil utilise le panneau généré.
+
 ### Correction de hauteur {#pitch-correction}
 
 **Correction de hauteur** accorde une voix ou un instrument monophonique pendant qu'il joue. Elle écoute la hauteur de
