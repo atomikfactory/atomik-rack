@@ -142,6 +142,9 @@ pub struct GrainInfo<'a> {
     pub sample: Option<&'a SampleInfo>,
     /// The peaks of the zone's asset, once the app has loaded it.
     pub peaks: Option<&'a PeakPyramid>,
+    /// Graintable panel: the newest peaks of the live input, oldest first (one per
+    /// `atomik_devices::graintable::LIVE_BIN_MS`), as the app read them from the device's tap.
+    pub live: &'a [f32],
 }
 
 /// The sections in layout order.
@@ -514,6 +517,27 @@ fn paint_wave<C: Canvas + ?Sized>(
     grain: &GrainInfo<'_>,
     accent: Color,
 ) {
+    paint_zone_wave(
+        c,
+        theme,
+        area,
+        shown_zone(device, grain.meters),
+        grain.peaks,
+        accent,
+    );
+}
+
+/// The waveform of `zone` (the window of its asset, from `peaks`), or of the built-in source for
+/// no zone, as a min/max polygon filling `area`. Nothing while the peaks of the zone's asset are
+/// not there yet.
+pub(crate) fn paint_zone_wave<C: Canvas + ?Sized>(
+    c: &mut C,
+    theme: &Theme,
+    area: Rect,
+    zone: Option<&ZoneDoc>,
+    peaks: Option<&PeakPyramid>,
+    accent: Color,
+) {
     let cy = area.center().y;
     let half = area.height() * 0.5 - 2.0;
     c.stroke_with(
@@ -522,13 +546,13 @@ fn paint_wave<C: Canvas + ?Sized>(
         theme.section_line,
     );
     let columns = area.width().floor().max(1.0) as usize;
-    let column: Box<dyn Fn(usize) -> Option<(f32, f32)>> = match shown_zone(device, grain.meters) {
+    let column: Box<dyn Fn(usize) -> Option<(f32, f32)>> = match zone {
         None => {
             let cols = builtin_columns();
             Box::new(move |i| cols.get(i * cols.len() / columns).copied())
         }
         Some(z) => {
-            let Some(peaks) = grain.peaks else {
+            let Some(peaks) = peaks else {
                 return;
             };
             let window = z.end.saturating_sub(z.start).max(1) as f64;

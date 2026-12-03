@@ -210,7 +210,8 @@ enum Hit {
     TableEdit(usize),
     /// The algorithm diagram or an envelope display of a Six-Op FM panel.
     Fm6(usize, fm6_input::Fm6Part),
-    /// An envelope display of a Graintable panel (envelope 0 amp, 1 mod).
+    /// An envelope display of a Graintable panel (envelope 0 amp, 1 mod), or the position view
+    /// of a slot (`graintable_input::VIEW_HIT` plus 0 for slot A, 1 for slot B).
     Graintable(usize, u8),
     /// The TUNER button of an audio track panel.
     TunerButton(usize),
@@ -612,6 +613,8 @@ enum Drag {
     Fm6(fm6_input::Fm6Drag),
     /// A breakpoint of a Graintable envelope is dragged (see [`graintable_input`]).
     Graintable(graintable_input::GraintableDrag),
+    /// A press or drag on a Graintable position view (see [`graintable_input`]).
+    GraintableView(graintable_input::ViewDrag),
     /// A cell of a drum generator grid is pressed (see [`drum_input::DrumDrag`]).
     Drum(drum_input::DrumDrag),
     /// The length of a Chord Wheel slot is dragged (see [`wheel_input::BeatsDrag`]).
@@ -790,6 +793,9 @@ pub struct RackView {
     /// The waveform peaks of the pool assets a granular panel draws (fed by the app, see
     /// [`RackView::set_sample_peaks`]).
     sample_peaks: BTreeMap<String, Arc<PeakPyramid>>,
+    /// The peaks of the live input each Graintable panel draws (fed by the app, see
+    /// [`RackView::set_graintable_live`]).
+    graintable_live: BTreeMap<DeviceKey, Vec<f32>>,
     /// The open "SC from" list of a compressor panel.
     sc_menu: Option<ScMenu>,
     /// The open list of the second curve of a Spectrum panel.
@@ -1078,10 +1084,46 @@ impl RackView {
         }
     }
 
+    /// Gives the Graintable panel of `key` the peaks of its live input, the oldest first (one per
+    /// `atomik_devices::graintable::LIVE_BIN_MS`; the app reads them from the device's tap while
+    /// the panel is on screen). The panel is re-recorded and a repaint asked for only when the
+    /// peaks changed. Empty peaks clear them.
+    pub fn set_graintable_live(&mut self, key: &DeviceKey, bins: &[f32]) {
+        let same = self
+            .graintable_live
+            .get(key)
+            .map_or(bins.is_empty(), |old| old.as_slice() == bins);
+        if same {
+            return;
+        }
+        if bins.is_empty() {
+            self.graintable_live.remove(key);
+        } else {
+            let slot = self.graintable_live.entry(key.clone()).or_default();
+            slot.clear();
+            slot.extend_from_slice(bins);
+        }
+        let Some(i) = self.device_index(key) else {
+            return;
+        };
+        let d = &mut self.devices[i];
+        if d.spec.graintable.is_none() {
+            return;
+        }
+        d.bump_live();
+        d.lists = [None, None];
+        self.repaint = true;
+    }
+
+    /// The live peaks the Graintable panel of `key` draws (empty without a feed).
+    pub fn graintable_live(&self, key: &DeviceKey) -> &[f32] {
+        self.graintable_live.get(key).map_or(&[], Vec::as_slice)
+    }
+
     /// Re-records the granular panels that have a zone on `asset`.
     fn refresh_granular_panels(&mut self, asset: &str) {
         for d in &mut self.devices {
-            let uses = d.spec.granular.is_some()
+            let uses = (d.spec.granular.is_some() || d.spec.graintable.is_some())
                 && d.device
                     .as_ref()
                     .is_some_and(|x| x.zones.iter().any(|z| z.asset == asset));
@@ -1111,6 +1153,7 @@ impl RackView {
             devices: Vec::new(),
             specs: BTreeMap::new(),
             sample_peaks: BTreeMap::new(),
+            graintable_live: BTreeMap::new(),
             cache_ids: BTreeMap::new(),
             next_cache_id: 1,
             tree: ViewTree::new(Rect::ZERO, Hit::Rack),
@@ -1487,7 +1530,7 @@ impl RackView {
             }
             // The strip's text also follows the pool (an asset registered or renamed).
             let v = &mut self.devices[i + 1];
-            if v.spec.granular.is_some() {
+            if v.spec.granular.is_some() || v.spec.graintable.is_some() {
                 let sample = crate::granular_panel::sample_info(d, doc);
                 if v.sample != sample {
                     v.sample = sample;
@@ -2355,6 +2398,10 @@ impl RackView {
                             for (n, r) in g.envelopes.iter().enumerate() {
                                 let hit = Hit::Graintable(i, n as u8);
                                 tree.add(dn, r.inflate(4.0, 2.0) + off, hit, false);
+                            }
+                            for (n, r) in g.views.iter().enumerate() {
+                                let hit = Hit::Graintable(i, graintable_input::VIEW_HIT + n as u8);
+                                tree.add(dn, *r + off, hit, false);
                             }
                         }
                         if let Some(fx) = d.spec.fx {
@@ -4144,6 +4191,7 @@ impl RackView {
             Drag::Duck(d) => self.duck_move(d, rp, out),
             Drag::Fm6(d) => self.fm6_move(d, rp, out),
             Drag::Graintable(d) => self.graintable_move(d, rp, out),
+            Drag::GraintableView(d) => self.graintable_view_move(d, rp, out),
             Drag::Drum(d) => self.drum_move(d, pos, out),
             Drag::Beats(d) => self.beats_move(d, pos, out),
             Drag::Value {
@@ -4918,7 +4966,8 @@ impl RackView {
             | Drag::Wave(_)
             | Drag::Duck(_)
             | Drag::Fm6(_)
-            | Drag::Graintable(_) => {
+            | Drag::Graintable(_)
+            | Drag::GraintableView(_) => {
                 out.push(UiAction::EndMerge);
             }
             Drag::Drum(d) => self.drum_up(&d, out),
@@ -5592,6 +5641,7 @@ impl RackView {
             Drag::Duck(d) => self.duck_cancel(&d, out),
             Drag::Fm6(d) => self.fm6_cancel(&d, out),
             Drag::Graintable(d) => self.graintable_cancel(&d, out),
+            Drag::GraintableView(d) => self.graintable_view_cancel(&d, out),
             Drag::Drum(d) => self.drum_cancel(&d, out),
             Drag::Beats(d) => self.beats_cancel(&d, out),
             _ => {}
@@ -5758,10 +5808,11 @@ impl RackView {
                 peaks: d
                     .device
                     .as_ref()
-                    .filter(|_| d.spec.granular.is_some())
+                    .filter(|_| d.spec.granular.is_some() || d.spec.graintable.is_some())
                     .and_then(|dev| crate::granular_panel::shown_zone(dev, &d.meters))
                     .and_then(|z| self.sample_peaks.get(&z.asset))
                     .map(|p| &**p),
+                live: self.graintable_live.get(&d.key).map_or(&[], Vec::as_slice),
             },
         };
         paint::record_panel(&mut list, &self.theme, &info);
