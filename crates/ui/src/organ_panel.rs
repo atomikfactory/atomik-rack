@@ -74,6 +74,9 @@ pub fn bar_color(n: usize) -> Color {
 fn section_prefix(key: &str) -> &str {
     match key {
         "sound" => "sound",
+        // The second manual: the split and the nine lower drawbars; the pedal has its own.
+        "split.point" => "lower_manual",
+        k if k.starts_with("lower.drawbar.") => "lower_manual",
         _ => autolayout::group_prefix(key),
     }
 }
@@ -88,6 +91,18 @@ pub fn organ_label(key: &str) -> Option<&'static str> {
         "tone.leak" => "Leakage",
         "tone.fold" => "Foldback",
         "wheel.target" => "Mod wheel",
+        "split.point" => "Split key",
+        "lower.drawbar.16" | "pedal.16" => "16'",
+        "lower.drawbar.5_1_3" => "5 1/3'",
+        "lower.drawbar.8" | "pedal.8" => "8'",
+        "lower.drawbar.4" => "4'",
+        "lower.drawbar.2_2_3" => "2 2/3'",
+        "lower.drawbar.2" => "2'",
+        "lower.drawbar.1_3_5" => "1 3/5'",
+        "lower.drawbar.1_1_3" => "1 1/3'",
+        "lower.drawbar.1" => "1'",
+        "pedal.point" => "Top key",
+        "pedal.level" => "Level",
         _ => return None,
     })
 }
@@ -99,6 +114,11 @@ pub fn organ_help(key: &str) -> Option<&'static str> {
         | "drawbar.2" | "drawbar.1_3_5" | "drawbar.1_1_3" | "drawbar.1" => {
             "Drawbar: pull down to raise the level, 0 to 8 in steps of 3 dB. Double-click resets, Shift drags finely"
         }
+        "split.point" => {
+            "The lowest key of the upper manual: the keys below it play the lower drawbars. 0 turns the second manual off"
+        }
+        "pedal.point" => "The keys below this one play the pedal bass. 0 turns the pedal off",
+        "pedal.16" | "pedal.8" => "A footage of the pedal bass: 0 is off, 8 is full level",
         "tone.leak" => "Faint crosstalk of the tonewheels a semitone either side of each note",
         "tone.fold" => {
             "Folds the highest partials back an octave below the top tonewheel, and the 16' of low keys up"
@@ -129,7 +149,17 @@ pub fn organ_layout(desc: &DeviceDescriptor) -> PanelSpec {
         desc,
         BLOCK_W,
         section_prefix,
-        &["sound", "perc", "key", "scanner", "tone", "wheel", "out"],
+        &[
+            "sound",
+            "perc",
+            "key",
+            "scanner",
+            "tone",
+            "wheel",
+            "out",
+            "lower_manual",
+            "pedal",
+        ],
         is_drawbar_key,
     );
     let height = spec.height();

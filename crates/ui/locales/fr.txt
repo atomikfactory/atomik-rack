@@ -6727,3 +6727,7 @@ Breath => Souffle
 Reed => Anche
 Flute => Flûte
 Free bar => Lame libre
+LOWER MANUAL => CLAVIER INFÉRIEUR
+PEDAL => PÉDALIER
+Split key => Touche de partage
+Top key => Touche haute

@@ -142,6 +142,9 @@ fn a_bow_and_a_breath_hold_their_note_while_it_is_held() {
         let early = rms(&l[40_000..52_000]);
         let late = rms(&l[66_000..78_000]);
         assert!(early > 0.01, "model {model} exciter {exciter}: {early}");
-        assert!(late > 0.5 * early, "model {model} exciter {exciter}: {late} against {early}");
+        assert!(
+            late > 0.5 * early,
+            "model {model} exciter {exciter}: {late} against {early}"
+        );
     }
 }

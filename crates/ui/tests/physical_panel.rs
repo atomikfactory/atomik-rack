@@ -64,14 +64,20 @@ fn the_front_panel_matches_golden() {
 #[test]
 fn the_front_panel_of_a_bowed_pipe_matches_golden() {
     let (doc, mut v) = setup(&[("model", 2.0), ("exciter", 2.0), ("tube.type", 1.0)]);
-    check("physical_panel_pipe_1x.json", &paint(&mut v, &doc).to_json());
+    check(
+        "physical_panel_pipe_1x.json",
+        &paint(&mut v, &doc).to_json(),
+    );
 }
 
 #[test]
 fn the_back_panel_matches_golden() {
     let (doc, mut v) = setup(&[]);
     v.set_flip(Flip::Back);
-    check("physical_panel_back_1x.json", &paint(&mut v, &doc).to_json());
+    check(
+        "physical_panel_back_1x.json",
+        &paint(&mut v, &doc).to_json(),
+    );
 }
 
 #[test]
