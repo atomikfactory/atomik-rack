@@ -490,8 +490,10 @@ mod tests {
         let file = OpenOptions::new().read(true).open(&path).unwrap();
         let text = crate::acl::dacl_text(&file).unwrap();
         let sid = crate::acl::current_user_sid().unwrap();
-        // A protected DACL (no inherited entries) with the one entry for the user.
-        assert_eq!(text, crate::acl::private_descriptor(&sid));
+        // A protected DACL (no inherited entries) with the one entry for the user, compared in the
+        // system's own spelling (it may write a well-known account by its alias, e.g. `LA`).
+        let want = crate::acl::normalized_text(&crate::acl::private_descriptor(&sid)).unwrap();
+        assert_eq!(text, want);
         assert_eq!(text.matches("(A;").count(), 1, "{text}");
         drop(file);
         drop(block);

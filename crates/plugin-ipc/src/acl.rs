@@ -140,6 +140,45 @@ pub fn create_private_file(path: &Path) -> io::Result<File> {
     }
 }
 
+/// `sddl` as the system writes it back (`D:...`), for the tests: the system may shorten a SID to
+/// its alias (the built-in Administrator is `LA`), so a descriptor read from a file compares with
+/// this, not with the text it was made from.
+pub fn normalized_text(sddl: &str) -> io::Result<String> {
+    let wide_sddl = wide(std::ffi::OsStr::new(sddl));
+    let mut descriptor = std::ptr::null_mut();
+    // SAFETY: `wide_sddl` is a NUL-ended wide string; `descriptor` is a valid out slot.
+    let ok = unsafe {
+        ConvertStringSecurityDescriptorToSecurityDescriptorW(
+            wide_sddl.as_ptr(),
+            SDDL_REVISION_1,
+            &mut descriptor,
+            std::ptr::null_mut(),
+        )
+    };
+    if ok == 0 {
+        return Err(io::Error::last_os_error());
+    }
+    let mut text: *mut u16 = std::ptr::null_mut();
+    // SAFETY: `descriptor` is valid (from the call above); `text` is a valid out slot.
+    let ok = unsafe {
+        ConvertSecurityDescriptorToStringSecurityDescriptorW(
+            descriptor,
+            SDDL_REVISION_1,
+            DACL_SECURITY_INFORMATION,
+            &mut text,
+            std::ptr::null_mut(),
+        )
+    };
+    let error = (ok == 0).then(io::Error::last_os_error);
+    // SAFETY: allocated by the first conversion, freed once.
+    unsafe { LocalFree(descriptor) };
+    match error {
+        Some(e) => Err(e),
+        // SAFETY: a LocalAlloc'ed NUL-ended string from the call above.
+        None => Ok(unsafe { take_wide(text) }),
+    }
+}
+
 /// The DACL of an open file as descriptor text (`D:...`), for the tests.
 pub fn dacl_text(file: &File) -> io::Result<String> {
     use std::os::windows::io::AsRawHandle;
