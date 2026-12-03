@@ -1,6 +1,7 @@
 //! The expansion theorem for `Combine`: a project bounces bit for bit as it did before its devices
 //! were combined into a container, for an instrument selection, an effect selection and both
-//! together, and a bypassed container bounces as its inside never was there.
+//! together, and a bypassed container bounces as its inside never was there (at rest its split
+//! passes the dry signal bit for bit; the inside keeps running).
 //!
 //! The devices here draw no random numbers: a device that draws from the project seed gets its
 //! seed from its place in the flat device list, which a container's `~split` moves by one.
@@ -301,7 +302,7 @@ fn a_bypassed_container_bounces_as_if_its_inside_were_not_there() {
     apply(&mut dry, Command::RemoveDevice { key: key("delay") });
     connect(&mut dry, "synth:out_l", "mixer:ch1_in_l");
     connect(&mut dry, "synth:out_r", "mixer:ch1_in_r");
-    for (block, workers) in [(512, 0), (64, 0), (480, 2)] {
+    for (block, workers) in [(512, 0), (64, 0), (333, 0), (1024, 0), (480, 2)] {
         assert!(
             bounce(d.doc(), block, workers) == bounce(dry.doc(), block, workers),
             "block {block}, workers {workers}"

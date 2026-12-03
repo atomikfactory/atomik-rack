@@ -1301,7 +1301,8 @@ AIFF or FLAC only).
   (`mixer.bounce_channels`, `mixer.bounce_channels_pre_fader`, `mixer.bounce_channels_dry`) is the stems render
   ([stems.rs](../crates/render/src/stems.rs)) with a [`channels_worker`](../crates/app/src/channels_worker.rs) that
   stores each stem in the bundle and the app core ([app_core_channels.rs](../crates/app/src/app_core_channels.rs))
-  adding one `AddRenderedTrack` per strip in one undo step. `StemStrip::PreFader` taps the channel's
+  adding one `AddRenderedTrack` per strip in one undo step; `mixer.bounce_channels_mute` (Mute Originals, a session
+  check item, on by default) adds a `mute` param edit per bounced strip to that same step. `StemStrip::PreFader` taps the channel's
   `parallel_out` (everything but the fader and pan); `Dry` is the dry tap above. A tempo or meter edit during the
   render throws it away. Bounce Clip to Sampler and to WAV File are two more kinds of the freeze job
   ([app_core_freeze.rs](../crates/app/src/app_core_freeze.rs)): the render of Bounce in Place becomes a zone of a
@@ -5267,17 +5268,33 @@ so PDC, multicore levels, summing order, seeds and hot edits work on the exact f
   shows after the step; the Edit menu enables Combine from the same scratch-document plan the context
   menu uses (`combine_menu`, computed once per revision and selection). The moves work on top-level
   devices and top-level containers.
-- **Bypass.** The container's `bypass` param (a toggle) is read by `RackDoc::expand`, so the engine
-  needs no change: a bypassed container has no inner devices, cables or macros in the flat graph,
-  and a signal into `in_l`, `in_r` goes straight to whatever `out_l`, `out_r` feed (its `~split`
-  stays, with nothing behind it). The app inserts or removes the inner engine devices on the
-  switch (`AppCore::sync_bypass`) and submits the routing between the two. The inside is cut at
-  once: there is no crossfade and no tail, unlike the effect bypass of
-  [decision J](DECISIONS.md#j-bypass-tail-policy). The param is a normal saved device param, so
-  the project format is unchanged.
+- **Bypass.** The container's `bypass` param (a toggle) is a normal saved device param (the project format
+  is unchanged). The expansion hands it to the container's `~split` device, which is also the bypass mix:
+  what feeds `in_l`, `in_r` is cabled to its `dry_l`, `dry_r`, what the inside sends to the boundary outputs to
+  its `wet_l`, `wet_r`, and its `out_l`, `out_r` feed whatever the container's outputs feed (an `exits` tap is
+  the split's output). The split crossfades wet to dry over the same 5 ms per-sample ramp as an effect's bypass
+  (`bypass::fade_step_for`, `bypass::mix`: wet bit for bit at rest, dry bit for bit when bypassed), in both
+  directions. The inside stays in the flat graph and keeps running under the fade; once the bypass has been fully on for
+  ten seconds (`PARK_AFTER_SECONDS`, counted in batches like the plugin effect bypass of
+  [decision J](DECISIONS.md#j-bypass-tail-policy)) the split answers `Device::parked` and the engine stops the
+  inside. The expansion lists the group (`ExpandedRack::park_groups`: each split and every flat device under its
+  container, nested splits included), the app and the bounce hand it to the engine (`Topology::set_park_group`), and
+  `RoutingPlan::apply_parking` runs at every batch boundary after the params: the members of a parked group are
+  reset once, then skipped whatever `idle_skip` says (outputs `+0.0`, notes dropped, nothing advanced, no
+  allocation); when the split's bypass goes off they run again from the reset state. A toggle adds or removes no engine
+  device or cable: the app only sends the split its `bypass` (`AppCore::send_split_params`). With Align Returns
+  on, the engine's delay compensation lines the dry signal up with the inside's latency (off, the dry signal is
+  early by it). Device ids and seeds do not move with the switch. The split has two stages (the notes, then the
+  mix), so the loop notes out, inside, audio in is no cycle. A container output the inside does not wire to its
+  boundary has no cable (a silent edge, as before); a wired one connects the container's input to its output in
+  the cycle check (the bypass does), so a cable from such an output back to its own input is refused as a loop.
+  A project saved by an older build that has a bypassed container bounces with different bits once (the inside
+  is now in the flat list, so devices after it take other seeds); a container that is not bypassed bounces as
+  before, bit for bit.
 - **Split device** ([devices/src/note_split.rs](../crates/devices/src/note_split.rs)).
   `atomik.note-split` is internal (`INTERNAL_TYPE_IDS`, never in the browser): one Notes input,
-  eight Notes outputs, six params per slot (`sK.on`, key and velocity ranges, transpose). A Note-On
+  eight Notes outputs, the bypass mix (`dry_l`, `dry_r`, `wet_l`, `wet_r` in, `out_l`, `out_r` out, and the
+  `bypass` param), six params per slot (`sK.on`, key and velocity ranges, transpose). A Note-On
   goes to every enabled slot whose ranges contain it; each slot keeps a per-key route (and an owner
   table per output key) so the matching Off follows the same route even after a param change, a
   retrigger closes the old note first and `AllOff` clears every table. Allocation-free, latency 0.

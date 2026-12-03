@@ -817,10 +817,10 @@ fn an_old_project_without_the_effect_bypass_param_loads_with_bypass_off() {
 }
 
 #[test]
-fn bypassing_a_container_that_feeds_itself_is_refused_so_the_file_still_loads() {
-    // A container whose output is cabled back to its own input is no loop while the inside
-    // does not connect them. Bypassed it passes the signal straight through and would be one,
-    // which the loader refuses: the bypass has to be refused up front.
+fn bypassing_a_container_that_feeds_itself_keeps_the_file_loadable() {
+    // A container whose output is cabled back to its own input is no loop while its inside does
+    // not wire an output: there is nothing to cable from. The bypass adds no edge there, so the
+    // switch is accepted and the file loads.
     let r = registry();
     let mut d = Document::new(empty_doc());
     d.apply(add(0, CONTAINER, Some("container")), &r).unwrap();
@@ -846,8 +846,7 @@ fn bypassing_a_container_that_feeds_itself_is_refused_so_the_file_still_loads() 
         value: 1.0,
         merge: None,
     };
-    let err = d.apply(bypass, &r).unwrap_err();
-    assert!(err.to_string().contains("cycle"), "{err}");
+    d.apply(bypass, &r).unwrap();
     let t = save_project(d.doc());
     assert_eq!(load_project(&t, &r).unwrap(), *d.doc());
 }

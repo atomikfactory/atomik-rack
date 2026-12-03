@@ -121,6 +121,12 @@ pub(crate) struct Node {
     /// The inputs the silence test reads, for every stage: `(stage, socket, is notes)`, less
     /// the sockets the device ignores. Built at construction so the test does not walk outputs.
     watched: Vec<(u8, usize, bool)>,
+    /// The node is parked: it is not run and not advanced, its outputs read `+0.0` and the notes
+    /// sent to it are dropped (see [`RoutingPlan::apply_parking`]). Set only at a batch boundary,
+    /// whatever `idle_skip` says, so live and offline renders agree.
+    pub(crate) parked: bool,
+    /// Scratch of [`RoutingPlan::apply_parking`]: a parked group wants this node parked.
+    park_want: bool,
 }
 
 /// The cable routes of one stage of one device in one routing (a single-stage
@@ -268,6 +274,8 @@ impl Node {
             idle_time: None,
             multi_stage: stages.iter().any(|&s| s > 0),
             skipped: 0,
+            parked: false,
+            park_want: false,
             clean: 0,
             watched,
         }
@@ -433,6 +441,10 @@ impl Node {
     ) -> bool {
         if self.faulted {
             self.silence();
+            return false;
+        }
+        if self.parked {
+            self.parked_batch(stage, last);
             return false;
         }
         if idle_skip && self.skippable(&time, stage) {
@@ -604,6 +616,46 @@ impl Node {
         })
     }
 
+    /// Parks or releases the node. Parking resets the device (it is cold when it is released).
+    fn set_parked(&mut self, parked: bool) {
+        if parked == self.parked {
+            return;
+        }
+        self.parked = parked;
+        self.clean = 0;
+        self.idle = false;
+        if parked {
+            let device = self.device.as_mut();
+            if catch_unwind(AssertUnwindSafe(|| device.reset())).is_err() {
+                self.faulted = true;
+                self.fresh_fault = true;
+                self.silence();
+            }
+        }
+    }
+
+    /// Whether stage `stage` of this batch is not run: the node is parked, or (with `idle_skip`)
+    /// it is idle (see [`Node::skippable`]).
+    pub(crate) fn skips(&self, time: &TimeInfo, stage: u8, idle_skip: bool) -> bool {
+        self.parked || (idle_skip && self.skippable(time, stage))
+    }
+
+    /// A stage of a parked node: nothing runs and nothing advances. `gather` left the stage's
+    /// outputs at zero, which stay so; the notes sent to the node are dropped.
+    fn parked_batch(&mut self, stage: u8, last: bool) {
+        if stage < 64 {
+            self.clean |= 1 << stage;
+        }
+        if last {
+            self.playback_on = false;
+            for (i, s) in self.sockets.iter().enumerate() {
+                if s.direction.is_input() && is_notes(s.kind) {
+                    self.notes[i].clear();
+                }
+            }
+        }
+    }
+
     /// The skipped stage: the device only advances what runs free. Returns true if it panicked
     /// doing so (like [`Node::run`]).
     fn idle_batch(&mut self, time: TimeInfo, stage: u8, last: bool) -> bool {
@@ -681,6 +733,42 @@ impl Node {
 
 /// Real-time side of a routing. Nothing here allocates, frees, locks or blocks.
 impl RoutingPlan {
+    /// Applies the park groups at a batch boundary: a member is parked while the head of a group
+    /// that lists it answers [`Device::parked`] (a member of two groups, a nested container, is
+    /// parked while either does). A device is reset when it is parked, so it starts clean when it
+    /// is let go. A pure function of the heads' state, so live and offline agree; no allocation.
+    pub(crate) fn apply_parking(&self, arena: &mut Arena) {
+        if self.park.is_empty() {
+            return;
+        }
+        for (_, members) in &self.park {
+            for m in members {
+                if let Some(node) = arena.node_mut(self.devices[*m].slot) {
+                    node.park_want = false;
+                }
+            }
+        }
+        for (head, members) in &self.park {
+            let parked = arena
+                .node_mut(self.devices[*head].slot)
+                .is_some_and(|n| n.device.parked());
+            if parked {
+                for m in members {
+                    if let Some(node) = arena.node_mut(self.devices[*m].slot) {
+                        node.park_want = true;
+                    }
+                }
+            }
+        }
+        for (_, members) in &self.park {
+            for m in members {
+                if let Some(node) = arena.node_mut(self.devices[*m].slot) {
+                    node.set_parked(node.park_want);
+                }
+            }
+        }
+    }
+
     /// Marks this routing's nodes as routed and copies their `connected` flags. Called when
     /// the routing becomes current; touches no device state. A device that was skipped as
     /// quiescent runs once more: the flags it sees may have changed, and a device may act on
@@ -690,6 +778,8 @@ impl RoutingPlan {
             if let Some(node) = arena.node_mut(d.slot) {
                 node.routed = true;
                 node.idle = false;
+                // The groups of the new routing decide again at the next batch.
+                node.parked = false;
                 node.clean = 0;
                 if node.connected.len() == d.connected.len() {
                     node.connected.copy_from_slice(&d.connected);
@@ -995,6 +1085,8 @@ pub(crate) struct CompileOptions<'a> {
     pub(crate) latency: &'a dyn Fn(DeviceInstanceId) -> u32,
     /// Metered output endpoints (validated by the caller).
     pub(crate) meters: &'a BTreeSet<Endpoint>,
+    /// Park groups (head and members, by id).
+    pub(crate) parks: &'a BTreeMap<DeviceInstanceId, Vec<DeviceInstanceId>>,
 }
 
 /// PDC outcome of a compile: the report, plus the non-zero delay of each compensated cable,
@@ -1273,7 +1365,20 @@ pub(crate) fn compile_routing(
             }
         }
     }
+    let park = options
+        .parks
+        .iter()
+        .filter_map(|(head, members)| {
+            let head = *index.get(head)?;
+            let members: Vec<usize> = members
+                .iter()
+                .filter_map(|m| index.get(m).copied())
+                .collect();
+            (!members.is_empty()).then_some((head, members))
+        })
+        .collect();
     Ok(RoutingPlan {
+        park,
         order,
         level_starts,
         devices,
@@ -1323,6 +1428,7 @@ impl Graph {
             cables,
             compensation,
             align_inputs,
+            parks,
             ..
         } = self;
         // prepare once per device (in render order), then re-apply stored params.
@@ -1361,6 +1467,7 @@ impl Graph {
                     sample_rate: config.sample_rate.hz(),
                     latency: &latency,
                     meters: &BTreeSet::new(),
+                    parks: &parks,
                 },
             )?
         };

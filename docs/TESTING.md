@@ -2892,8 +2892,8 @@ Hand checks, not automated (they need a real window, your mouse and your ears):
   segment lights up): it lands in the rack right after the container. Select one inner device and
   choose Move Out of Container from its context menu: the same. Both are one undo step.
 - Click BYPASS in a container's name strip while a note plays through it: the inside drops out at
-  once (a small click is expected, the cut has no crossfade) and the input passes straight to the
-  output; the body of the panel is veiled. Click again: the inside returns. Put a macro on the
+  over 5 ms (no click) and the input passes straight to the
+  output; the body of the panel is veiled. Click again: the inside fades back in. Put a macro on the
   container's `bypass` through a macro bank and check the button is locked while it drives it.
 
 ## Plugin presets, patch steps and window parity

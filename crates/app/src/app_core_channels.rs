@@ -19,12 +19,22 @@
 //! block size and with the plugin sandbox on or off. It runs on its own worker thread
 //! ([`crate::channels_worker`]) with progress in the status line and **Cancel Freeze** to stop
 //! it; the song keeps playing meanwhile. A strip that makes no sound is left out and said so. All
-//! the new tracks are one undo step. A render that is asked for is thrown away if the tempo or
-//! the meter changed while it ran (the clips would not fit the song any more).
+//! the new tracks are one undo step. Each new clip carries +3.01 dB of clip gain, which cancels the
+//! constant-power centre pan of its new channel, so a new track plays at the level of its stem.
+//! With **Mute Originals** on (`mixer.bounce_channels_mute`, on by default, kept for the session
+//! like the freeze tail) the bounced strips are muted in that same step, so the song sounds the
+//! same right after and one undo brings the originals back; a strip that was muted already is
+//! left alone. A render that is asked for is thrown away if the tempo or the meter changed while
+//! it ran (the clips would not fit the song any more).
 
 use super::*;
 use atomik_render::export::ExportSpan;
 use atomik_render::stems::{StemRequest, StemStrip};
+
+/// The clip gain of a bounced track: the new track's own channel pans it at the centre with a
+/// constant-power law (-3.01 dB per side), so the clip is raised by the same amount and the new
+/// track plays at the level of the stem it holds (20 log10 of the square root of two).
+const CENTRE_PAN_COMPENSATION_DB: f32 = 3.0103;
 
 /// A bounce of mixer channels that runs.
 pub(super) struct ChannelsRun {
@@ -33,6 +43,8 @@ pub(super) struct ChannelsRun {
     pub(super) progress: Arc<AtomicU32>,
     count: usize,
     strip: StemStrip,
+    /// Mute the bounced strips with the new tracks (the choice made when the bounce started).
+    mute_originals: bool,
     /// The tempo and the meter the render was made at.
     print: (Vec<TempoEvent>, Vec<MeterEvent>),
 }
@@ -72,6 +84,16 @@ impl<S: EngineSink> AppCore<S> {
     /// render runs.
     pub fn can_bounce_channels(&self) -> bool {
         !self.freeze_busy() && !self.console.selected_strips().is_empty()
+    }
+
+    /// Whether Bounce Channels to Tracks mutes the bounced strips (the item is checked).
+    pub fn bounce_mutes_originals(&self) -> bool {
+        self.audio.freeze.mute_channels
+    }
+
+    /// Switches **Mute Originals** of Bounce Channels to Tracks (see the module docs).
+    pub fn toggle_bounce_mutes_originals(&mut self) {
+        self.audio.freeze.mute_channels = !self.audio.freeze.mute_channels;
     }
 
     /// Renders the strips selected in the mixer to new audio tracks (see the module docs).
@@ -156,6 +178,7 @@ impl<S: EngineSink> AppCore<S> {
                     progress,
                     count,
                     strip,
+                    mute_originals: self.audio.freeze.mute_channels,
                     print,
                 });
                 if !skipped.is_empty() {
@@ -195,6 +218,7 @@ impl<S: EngineSink> AppCore<S> {
         }
         let mut silent = Vec::new();
         let mut added = 0usize;
+        let mut bounced = Vec::new();
         for item in done.items {
             let Some(loaded) = item.loaded else {
                 silent.push(item.source.name.clone());
@@ -231,14 +255,35 @@ impl<S: EngineSink> AppCore<S> {
                 after,
                 start: 0,
                 length: item.length,
-                audio: AudioClipContent::new(info.hash, 0),
+                audio: {
+                    let mut audio = AudioClipContent::new(info.hash, 0);
+                    audio.gain_db = CENTRE_PAN_COMPENSATION_DB;
+                    audio
+                },
                 mute: Vec::new(),
             }));
             self.join_next = false;
             if applied.is_err() {
                 return;
             }
+            bounced.push(item.source.key.clone());
             added += 1;
+        }
+        // The originals go quiet in the same undo step, so the song sounds the same.
+        let mut muted = 0usize;
+        if run.mute_originals {
+            for key in &bounced {
+                let Some(r) = self.resolve_param(key, "mute") else {
+                    continue;
+                };
+                if self.target_value(&r).is_some_and(|v| v >= 0.5) {
+                    continue;
+                }
+                self.join_next = true;
+                self.set_resolved(&r, 1.0, None);
+                self.join_next = false;
+                muted += 1;
+            }
         }
         if added > 0 {
             if let Some(id) = self.document.last_clip_id() {
@@ -251,9 +296,10 @@ impl<S: EngineSink> AppCore<S> {
                 )
             });
             self.reject(format!(
-                "Bounced {added} channel{} to new tracks{}",
+                "Bounced {added} channel{} to new tracks{}{}",
                 if added == 1 { "" } else { "s" },
-                tail.unwrap_or_default()
+                tail.unwrap_or_default(),
+                if muted > 0 { ", originals muted" } else { "" }
             ));
         }
         if !silent.is_empty() {

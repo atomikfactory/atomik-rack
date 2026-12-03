@@ -21,6 +21,51 @@ const MAX_FILE_BYTES: u64 = 17 << 20;
 /// Longest preset id kept (the sandbox cuts longer ones).
 const MAX_ID_BYTES: usize = 150;
 
+/// How many programs of one program list are offered.
+const MAX_PROGRAMS: usize = 4_096;
+
+/// The id of program `index` of the program-change parameter `param` (a unit's program list):
+/// `program/<param>/<index>`. A file id starts with a root index, so the two never meet.
+pub(crate) fn program_id(param: u32, index: usize) -> String {
+    format!("program/{param}/{index}")
+}
+
+/// The parameter and the index a [`program_id`] names; `None` for any other id.
+pub(crate) fn parse_program_id(id: &str) -> Option<(u32, usize)> {
+    let rest = id.strip_prefix("program/")?;
+    let (param, index) = rest.split_once('/')?;
+    Some((param.parse().ok()?, index.parse().ok()?))
+}
+
+/// The normalized value that selects program `index` of a program-change parameter with
+/// `step_count` steps (a list of `step_count + 1` programs); 0 when the parameter has no steps.
+pub(crate) fn program_value(index: usize, step_count: i32) -> f64 {
+    if step_count <= 0 {
+        return 0.0;
+    }
+    (index as f64 / f64::from(step_count)).clamp(0.0, 1.0)
+}
+
+/// The presets that the program lists of a plugin make: one per program, in the list's order,
+/// grouped by the list's name, at most [`MAX_PROGRAMS`] per list.
+pub(crate) fn program_presets(lists: &[crate::layout::ProgramList]) -> Vec<PresetInfo> {
+    let mut out = Vec::new();
+    for list in lists {
+        for (i, name) in list.programs.iter().take(MAX_PROGRAMS).enumerate() {
+            let id = program_id(list.param, i);
+            if id.len() > MAX_ID_BYTES {
+                continue;
+            }
+            out.push(PresetInfo {
+                id,
+                name: name.clone(),
+                group: list.name.clone(),
+            });
+        }
+    }
+    out
+}
+
 /// The environment variable that replaces the standard preset folders (a `;`- or
 /// `:`-separated list of roots), for tests and for unusual installs.
 pub(crate) const ROOTS_ENV: &str = "ATOMIK_VST3_PRESET_DIRS";
@@ -210,6 +255,45 @@ mod tests {
     use super::*;
 
     const CLASS: &str = "0123456789abcdef0123456789abcdef";
+
+    #[test]
+    fn a_program_id_names_its_parameter_and_index_and_no_file_id_is_one() {
+        assert_eq!(program_id(7, 12), "program/7/12");
+        assert_eq!(parse_program_id("program/7/12"), Some((7, 12)));
+        assert_eq!(parse_program_id("0/Factory/Lead.vstpreset"), None);
+        assert_eq!(parse_program_id("program/x/1"), None);
+        assert_eq!(parse_program_id("program/7"), None);
+    }
+
+    #[test]
+    fn a_program_selects_its_step_of_the_change_parameter() {
+        // Five programs: four steps.
+        assert_eq!(program_value(0, 4), 0.0);
+        assert_eq!(program_value(2, 4), 0.5);
+        assert_eq!(program_value(4, 4), 1.0);
+        assert_eq!(program_value(9, 4), 1.0, "clamped");
+        assert_eq!(program_value(3, 0), 0.0, "a parameter without steps");
+    }
+
+    #[test]
+    fn the_programs_of_a_list_are_presets_grouped_by_the_list() {
+        let lists = vec![crate::layout::ProgramList {
+            param: 3,
+            name: "Factory".into(),
+            steps: 1,
+            programs: vec!["Init".into(), "Lead".into()],
+        }];
+        let got = program_presets(&lists);
+        assert_eq!(got.len(), 2);
+        assert_eq!(
+            (
+                got[1].id.as_str(),
+                got[1].name.as_str(),
+                got[1].group.as_str()
+            ),
+            ("program/3/1", "Lead", "Factory")
+        );
+    }
 
     #[test]
     fn a_file_round_trips_both_sections() {

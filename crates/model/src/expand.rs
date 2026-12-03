@@ -38,11 +38,12 @@ use crate::{
 };
 use atomik_core::ParamDescriptor;
 use atomik_device_sdk::Registry;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 
-/// The container param that bypasses it: at 0.5 or more the expansion leaves the inside out (no
-/// inner device, no inner cable, no macro) and a signal into `in_l`/`in_r` goes straight to
-/// whatever `out_l`/`out_r` feed. The container's `~split` stays, with nothing behind it.
+/// The container param that bypasses it: at 0.5 or more the container's `~split` device sends
+/// what feeds `in_l`/`in_r` to whatever `out_l`/`out_r` feed, after a 5 ms crossfade. The inside
+/// stays in the flat graph and keeps running under the fade (the engine parks it after ten
+/// seconds of full bypass, see [`ExpandedRack::park_groups`]); the split gets the param as its own `bypass` (written only when on).
 pub const BYPASS_PARAM: &str = "bypass";
 
 /// One flat device (a device of the engine graph).
@@ -100,8 +101,13 @@ pub struct ExpandedRack {
     pub macro_targets: Vec<(DeviceKey, u8, Vec<ResolvedTarget>)>,
     /// For each top-level container, the flat output that feeds its `out_l` and its `out_r`: the
     /// container's own socket mapped to the inner device's socket the signal comes from (a
-    /// bypassed container maps to what feeds its input). A freeze taps a container effect there.
+    /// container's `~split` output, where the bypass crossfade has been applied). A freeze taps a
+    /// container effect there.
     pub exits: BTreeMap<SocketRef, SocketRef>,
+    /// For every container, its `~split` device and every flat device inside it (nested containers
+    /// included, their splits too): the devices the engine parks while the split's bypass has been
+    /// on for a while. Outermost container first.
+    pub park_groups: Vec<(DeviceKey, Vec<DeviceKey>)>,
 }
 
 impl ExpandedRack {
@@ -237,8 +243,6 @@ struct Builder<'a> {
     overrides: BTreeMap<String, BTreeMap<String, f32>>,
     /// A pure pass-through loop was found (no device on it).
     looped: bool,
-    /// The path of every bypassed container that was reached (see [`BYPASS_PARAM`]).
-    bypassed: BTreeSet<String>,
 }
 
 /// How many scope hops a signal trace may take before it is a loop.
@@ -272,7 +276,6 @@ pub(crate) fn expand_with_loops(
         macro_targets: Vec::new(),
         overrides: BTreeMap::new(),
         looped: false,
-        bypassed: BTreeSet::new(),
     };
     let top = b.build_scope(devices, cables, &[], String::new(), None);
     b.emit_devices(top);
@@ -291,8 +294,23 @@ pub(crate) fn expand_with_loops(
         }
     }
     let looped = b.looped;
+    let park_groups = b
+        .alias
+        .iter()
+        .map(|(container, split)| {
+            let inside = format!("{}/", container.0);
+            let members = b
+                .devices
+                .iter()
+                .filter(|d| d.key != *split && d.key.0.starts_with(&inside))
+                .map(|d| d.key.clone())
+                .collect();
+            (split.clone(), members)
+        })
+        .collect();
     (
         ExpandedRack {
+            park_groups,
             devices: b.devices,
             cables: b.cables,
             alias: b.alias,
@@ -374,19 +392,18 @@ impl<'a> Builder<'a> {
             let split_key = DeviceKey(format!("{path}/~split"));
             self.alias
                 .insert(DeviceKey(path.clone()), split_key.clone());
-            // A bypassed container has no inside: the macros have nothing to drive.
-            let bypassed = self.is_bypassed(&path, d);
-            if bypassed {
-                self.bypassed.insert(path.clone());
-            } else {
-                for k in 0..CONTAINER_MACROS {
-                    self.apply_macro(&path, d, inner, k);
-                }
+            // The inside stays in the graph while bypassed: its macros keep driving it.
+            for k in 0..CONTAINER_MACROS {
+                self.apply_macro(&path, d, inner, k);
+            }
+            let mut params = split_params(&inner.splits);
+            if self.is_bypassed(&path, d) {
+                params.insert(BYPASS_PARAM.to_owned(), 1.0);
             }
             self.devices.push(ExpandedDevice {
                 key: split_key,
                 type_id: SPLIT_TYPE.to_owned(),
-                params: split_params(&inner.splits),
+                params,
                 zones: Vec::new(),
                 steps: None,
                 curves: None,
@@ -394,10 +411,8 @@ impl<'a> Builder<'a> {
                 plugin: None,
                 frozen: false,
             });
-            if !bypassed {
-                let child = self.scopes[scope].children[&d.key];
-                self.emit_devices(child);
-            }
+            let child = self.scopes[scope].children[&d.key];
+            self.emit_devices(child);
         }
     }
 
@@ -476,26 +491,23 @@ impl<'a> Builder<'a> {
             return self.source(parent, &cable.from, hops + 1);
         }
         if let Some(&child) = sc.children.get(device) {
-            if self
-                .bypassed
-                .contains(self.scopes[child].prefix.trim_end_matches('/'))
-            {
-                // A bypassed container passes `in_l`, `in_r` to `out_l`, `out_r`.
-                let input = match from.socket.as_str() {
-                    "out_l" => "in_l",
-                    "out_r" => "in_r",
-                    _ => return Ok(None),
-                };
-                let Some(cable) = sc
+            // The audio outputs of a container are its split's, which mixes the inside with what
+            // feeds the container (the bypass). An output the inside does not wire to its boundary
+            // is a silent edge, as it always was: nothing is cabled from it.
+            if matches!(from.socket.as_str(), "out_l" | "out_r") {
+                let wet = self.scopes[child]
                     .cables
                     .iter()
-                    .find(|c| &c.to.device == device && c.to.socket == input)
-                else {
+                    .any(|c| c.to.device.0 == BOUNDARY_KEY && c.to.socket == from.socket);
+                if !wet {
                     return Ok(None);
-                };
-                return self.source(scope, &cable.from, hops + 1);
+                }
+                return Ok(Some(SocketRef {
+                    device: DeviceKey(format!("{}~split", self.scopes[child].prefix)),
+                    socket: from.socket.clone(),
+                }));
             }
-            // An output of a nested container: what its inside sends to its boundary.
+            // Any other output of a container: what its inside sends to its boundary.
             let Some(cable) = self.scopes[child]
                 .cables
                 .iter()
@@ -592,10 +604,43 @@ impl<'a> Builder<'a> {
         let devices = self.scopes[scope].devices;
         for d in devices {
             if let Some(&child) = self.scopes[scope].children.get(&d.key) {
-                // A bypassed container's inside is not in the flat list: no cable goes there.
-                let path = self.scopes[child].prefix.trim_end_matches('/');
-                if !self.bypassed.contains(path) {
-                    self.emit_cables(child);
+                self.emit_cables(child);
+                self.emit_mix_cables(scope, &d.key, child);
+            }
+        }
+    }
+
+    /// The cables into the bypass mix of the container `container` of `scope` (whose inside is
+    /// scope `child`): what feeds its inputs is the dry side, what its inside sends to the boundary
+    /// outputs is the wet side.
+    fn emit_mix_cables(&mut self, scope: usize, container: &DeviceKey, child: usize) {
+        let split = format!("{}~split", self.scopes[child].prefix);
+        for (input, output, dry, wet) in [
+            ("in_l", "out_l", "dry_l", "wet_l"),
+            ("in_r", "out_r", "dry_r", "wet_r"),
+        ] {
+            let fed = self.scopes[scope]
+                .cables
+                .iter()
+                .find(|c| &c.to.device == container && c.to.socket == input)
+                .map(|c| c.from.clone());
+            let inside = self.scopes[child]
+                .cables
+                .iter()
+                .find(|c| c.to.device.0 == BOUNDARY_KEY && c.to.socket == output)
+                .map(|c| c.from.clone());
+            for (side, from, scope) in [(dry, fed, scope), (wet, inside, child)] {
+                let Some(from) = from else { continue };
+                match self.source(scope, &from, 0) {
+                    Ok(Some(from)) => self.cables.push(Cable {
+                        from,
+                        to: SocketRef {
+                            device: DeviceKey(split.clone()),
+                            socket: side.to_owned(),
+                        },
+                    }),
+                    Ok(None) => {}
+                    Err(()) => self.looped = true,
                 }
             }
         }

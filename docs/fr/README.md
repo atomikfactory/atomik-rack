@@ -459,13 +459,16 @@ et les fichiers de stems vont dans le dossier audio du projet comme n'importe qu
 - **Rendre les canaux en pistes.** Sélectionnez des canaux ou des bus dans la table de mixage, puis Mixer > Rendre les
   canaux. Chaque tranche sélectionnée est rendu sur tout le morceau (plus la queue tant que Geler avec la queue est
   activé) dans un clip sur une **nouvelle piste audio** juste après la piste de la tranche, qui porte son nom (« Lead
-  (bounce) ») ; les originaux restent. Les trois entrées choisissent le signal : **Rendre les canaux en pistes** prend
+  (bounce) »). L'entrée à cocher **Couper les originaux** (activée par défaut, retenue pour la session) coupe les canaux
+  et les bus rendus dans la même étape d'annulation que les nouvelles pistes : le morceau sonne pareil juste après et un
+  seul Annuler ramène les originaux ; décochez-la pour les laisser jouer, et une tranche déjà coupée reste comme elle
+  est. Les trois entrées choisissent le signal : **Rendre les canaux en pistes** prend
   la tranche telle qu'elle sonne (fader et panoramique appliqués), **(avant le fader)** prend tout ce que fait la tranche sauf
   son fader et son panoramique (ses inserts, sa dynamique, son égaliseur, sa compression parallèle et sa largeur sont
   pris en compte), et **(secs)** prend la source du canal avant la tranche. Un bus n'a que le premier signal. Le rendu
   est celui de l'export des stems, sur un thread de travail avec la progression dans la barre d'état et Annuler le
   gel pour l'arrêter : une tranche rendue est donc le même audio que son stem, au bit près, avec ou sans le bac à sable des
-  plugins. Une tranche muette est laissée de côté et nommé ; toutes les nouvelles pistes forment une seule étape d'annulation.
+  plugins (le clip est relevé de 3 dB pour annuler le panoramique central de son nouveau canal : la piste joue au niveau du stem). Une tranche muette est laissée de côté et nommé ; toutes les nouvelles pistes forment une seule étape d'annulation.
   Une modification du tempo ou de la mesure pendant le rendu le jette.
 - **Rendre un clip en échantillon.** Piste > Rendre > **Rendre le clip dans un sampler** rend les clips sélectionnés
   d'une piste à travers son instrument et ses inserts (comme Rendre sur place) en un échantillon : le sampler
@@ -1030,6 +1033,13 @@ L'activation des plugins, les dossiers d'analyse et le bac à sable restent dans
   palette de commandes ont Apprendre l'automation depuis la fenêtre du plugin et Apprendre le MIDI depuis la fenêtre du
   plugin. Là où la bande ne peut pas être affichée (une session Wayland), le panneau de paramètres (PARAMS) a les deux
   mêmes boutons, et un toucher sur l'une de ses rangées fonctionne de la même façon.
+- **Programmes VST3.** Un plugin VST3 dont les unités offrent des listes de programmes les montre dans son menu de
+  préréglages, groupés par liste, avant ses fichiers `.vstpreset`. En choisir un règle le paramètre de changement de
+  programme de l'unité, comme le ferait un changement dans l'éditeur propre du plugin.
+- **Câbles en avance.** Quand Table de mixage > Aligner les retours est désactivé, un câble audio qui arrive à un
+  appareil plus tôt qu'un autre câble vers ce même appareil (une clé de sidechain issue d'une source à latence, par
+  exemple) reçoit un point ambre au dos du rack. Survolez le câble pour voir le retard en échantillons et en
+  millisecondes ; activer Aligner les retours met les câbles en phase et le point disparaît.
 - **Réanalyser.** Tout réanalyser analyse de nouveau chaque dossier de plugins, Réanalyser la sélection seulement les
   fichiers des rangées choisies. L'analyse tourne en arrière-plan : le panneau montre où elle en est et le même bouton
   devient Annuler.

@@ -74,16 +74,16 @@ fn descriptor_matches_the_contract() {
     assert_eq!(DESCRIPTOR.validate(), Ok(()));
     assert_eq!(DESCRIPTOR.type_id, "atomik.note-split");
     assert_eq!(DESCRIPTOR.kind, DeviceKind::Utility);
-    assert_eq!(DESCRIPTOR.sockets.len(), 9);
+    assert_eq!(DESCRIPTOR.sockets.len(), 15);
     assert_eq!(DESCRIPTOR.sockets[0].key, "notes_in");
     assert_eq!(DESCRIPTOR.sockets[0].direction, Direction::Input);
     assert_eq!(DESCRIPTOR.sockets[0].kind, SocketKind::Notes);
-    for (i, s) in DESCRIPTOR.sockets[1..].iter().enumerate() {
+    for (i, s) in DESCRIPTOR.sockets[1..9].iter().enumerate() {
         assert_eq!(s.key, format!("out_{}", i + 1));
         assert_eq!(s.kind, SocketKind::Notes);
         assert_eq!(s.direction, Direction::Output);
     }
-    assert_eq!(DESCRIPTOR.params.len(), 72);
+    assert_eq!(DESCRIPTOR.params.len(), 73);
     let tail = [
         ("on", 0.0, 1.0, 0.0),
         ("key_lo", 0.0, 127.0, 0.0),
@@ -112,6 +112,9 @@ fn descriptor_matches_the_contract() {
             assert!(p.discrete, "{}", p.key);
         }
     }
+    let bypass = &DESCRIPTOR.params[72];
+    assert_eq!((bypass.id, bypass.key), (ParamId(72), "bypass"));
+    assert_eq!((bypass.min, bypass.max, bypass.default), (0.0, 1.0, 0.0));
     assert_eq!(rig().device().latency_frames(), 0);
 }
 
@@ -658,4 +661,155 @@ fn a_full_output_buffer_drops_events_and_unknown_params_are_ignored() {
     assert!(!h.notes_out("out_1").is_empty());
     let d = NoteSplit::default();
     assert!(d.slots.iter().all(|s| !s.on && !s.holds()));
+}
+
+// ----- the container bypass mix -----
+
+/// 5 ms at 48 kHz.
+const FADE_FRAMES: usize = 240;
+
+/// A split fed `wet` and `dry` constants for `batches` batches: the left output.
+fn mixed(h: &mut DeviceHarness, batches: usize, wet: f32, dry: f32) -> Vec<f32> {
+    let mut out = Vec::new();
+    for _ in 0..batches {
+        for (k, v) in [
+            ("wet_l", wet),
+            ("wet_r", wet),
+            ("dry_l", dry),
+            ("dry_r", dry),
+        ] {
+            *h.input_mut(k) = [v; BATCH];
+        }
+        h.process();
+        out.extend_from_slice(h.output("out_l"));
+    }
+    out
+}
+
+#[test]
+fn bypass_at_rest_is_the_wet_or_the_dry_input_exactly() {
+    let mut h = rig();
+    let y = mixed(&mut h, 4, 0.25, -0.75);
+    assert!(y.iter().all(|s| s.to_bits() == 0.25f32.to_bits()));
+    h.set_param("bypass", 1.0);
+    let y = mixed(&mut h, 8, 0.25, -0.75);
+    assert!(
+        y[FADE_FRAMES..]
+            .iter()
+            .all(|s| s.to_bits() == (-0.75f32).to_bits())
+    );
+    h.set_param("bypass", 0.0);
+    let y = mixed(&mut h, 8, 0.25, -0.75);
+    assert!(
+        y[FADE_FRAMES..]
+            .iter()
+            .all(|s| s.to_bits() == 0.25f32.to_bits())
+    );
+}
+
+#[test]
+fn a_device_loaded_bypassed_starts_bypassed_without_a_fade() {
+    let mut h = rig();
+    h.set_param("bypass", 1.0);
+    let y = mixed(&mut h, 1, 0.25, -0.75);
+    assert!(y.iter().all(|s| s.to_bits() == (-0.75f32).to_bits()));
+}
+
+#[test]
+fn toggling_fades_over_five_ms_with_the_effect_bypass_step_in_both_directions() {
+    let frames = FADE_FRAMES;
+    let step = 2.0 / frames as f32;
+    let mut h = rig();
+    mixed(&mut h, 2, -1.0, 1.0);
+    h.set_param("bypass", 1.0);
+    let y = mixed(&mut h, 8, -1.0, 1.0);
+    assert!(
+        y.windows(2)
+            .all(|w| w[1] >= w[0] && (w[1] - w[0]).abs() <= step * 1.01)
+    );
+    for (i, s) in y.iter().enumerate().take(frames - 1) {
+        let want = -1.0 + step * (i + 1) as f32;
+        assert!((s - want).abs() < 1e-4, "i {i}: {s} vs {want}");
+    }
+    h.set_param("bypass", 0.0);
+    let z = mixed(&mut h, 8, -1.0, 1.0);
+    assert!(z.windows(2).all(|w| (w[1] - w[0]).abs() <= step * 1.01));
+    assert_eq!(z[frames + 8].to_bits(), (-1.0f32).to_bits());
+}
+
+#[test]
+fn the_fade_does_not_depend_on_where_the_batches_split() {
+    // The same ramp at the sample level whatever the toggle's batch: render twice, toggling at
+    // different batches, and compare the ramp itself.
+    let ramp = |lead: usize| {
+        let mut h = rig();
+        mixed(&mut h, lead, -1.0, 1.0);
+        h.set_param("bypass", 1.0);
+        mixed(&mut h, 8, -1.0, 1.0)
+    };
+    assert_eq!(
+        ramp(1).iter().map(|s| s.to_bits()).collect::<Vec<_>>(),
+        ramp(5).iter().map(|s| s.to_bits()).collect::<Vec<_>>()
+    );
+}
+
+#[test]
+fn quiescent_only_when_settled() {
+    let mut h = rig();
+    assert!(!h.device().quiescent(), "first batch snaps");
+    mixed(&mut h, 2, 0.0, 0.0);
+    assert!(h.device().quiescent());
+    h.set_param("bypass", 1.0);
+    assert!(!h.device().quiescent(), "a crossfade is pending");
+    mixed(&mut h, 8, 0.0, 0.0);
+    assert!(
+        !h.device().quiescent(),
+        "the count to the park moves a counter"
+    );
+    mixed(&mut h, (10 * 48_000usize).div_ceil(BATCH), 0.0, 0.0);
+    assert!(h.device().quiescent(), "parked and settled");
+}
+
+#[test]
+fn the_notes_run_before_the_bypass_mix() {
+    crate::test_support::assert_stages(
+        &DESCRIPTOR,
+        &[
+            vec![
+                "notes_in", "out_1", "out_2", "out_3", "out_4", "out_5", "out_6", "out_7", "out_8",
+            ],
+            vec!["dry_l", "dry_r", "wet_l", "wet_r", "out_l", "out_r"],
+        ],
+    );
+}
+
+#[test]
+fn the_split_asks_to_park_its_inside_after_ten_seconds_of_full_bypass() {
+    let batches = (10 * 48_000usize).div_ceil(BATCH);
+    let mut h = rig();
+    h.set_param("bypass", 1.0);
+    mixed(&mut h, batches - 1, 0.0, 0.0);
+    assert!(!h.device().parked(), "one batch short");
+    mixed(&mut h, 1, 0.0, 0.0);
+    assert!(h.device().parked());
+    // Parked and settled, a silent split is quiescent; a switch off lets the inside go at once.
+    assert!(h.device().quiescent());
+    h.set_param("bypass", 0.0);
+    assert!(!h.device().parked());
+}
+
+#[test]
+fn a_toggle_before_the_park_time_starts_the_count_again() {
+    let batches = (10 * 48_000usize).div_ceil(BATCH);
+    let mut h = rig();
+    h.set_param("bypass", 1.0);
+    mixed(&mut h, batches - 10, 0.0, 0.0);
+    h.set_param("bypass", 0.0);
+    mixed(&mut h, 4, 0.0, 0.0);
+    h.set_param("bypass", 1.0);
+    // The 5 ms fade (four batches) does not count: the park is ten seconds of full bypass.
+    mixed(&mut h, batches + 2, 0.0, 0.0);
+    assert!(!h.device().parked());
+    mixed(&mut h, 3, 0.0, 0.0);
+    assert!(h.device().parked());
 }

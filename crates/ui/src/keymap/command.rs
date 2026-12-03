@@ -1744,6 +1744,14 @@ const COMMANDS: &[CommandDef] = &[
     )
     .menu(),
     cmd(
+        "mixer.bounce_channels_mute",
+        "Mute Originals",
+        G::Mixer,
+        C::Global,
+    )
+    .menu()
+    .decline(),
+    cmd(
         "mixer.bounce_channels_pre_fader",
         "Bounce Channels to Tracks (Before Fader)",
         G::Mixer,

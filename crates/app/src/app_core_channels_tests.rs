@@ -158,6 +158,8 @@ fn stem_hash(c: &AppCore<RecordingSink>, source: &str, strip: StemStrip, tail: f
 #[test]
 fn bounce_channels_adds_a_track_per_selected_channel_from_the_stems_render() {
     let mut c = core();
+    // The stems are compared with the strips as they were: the originals stay audible here.
+    c.toggle_bounce_mutes_originals();
     let tracks = c.doc().song.tracks.len();
     select_strips(&mut c, &["lead", "bass"]);
     assert!(c.freeze_menu().can_bounce_channels);
@@ -219,6 +221,7 @@ fn bounce_channels_adds_a_track_per_selected_channel_from_the_stems_render() {
 #[test]
 fn bouncing_the_same_channels_again_gives_the_same_audio() {
     let mut c = core();
+    c.toggle_bounce_mutes_originals();
     select_strips(&mut c, &["lead"]);
     c.bounce_channels(StemStrip::Full);
     c.wait_background();
@@ -247,6 +250,7 @@ fn bouncing_the_same_channels_again_gives_the_same_audio() {
 #[test]
 fn a_bounce_before_the_fader_ignores_the_fader_and_a_dry_one_the_whole_strip() {
     let mut c = core();
+    c.toggle_bounce_mutes_originals();
     select_strips(&mut c, &["lead"]);
     c.bounce_channels(StemStrip::PreFader);
     c.wait_background();
@@ -446,4 +450,112 @@ fn bounce_clip_to_file_into_a_missing_folder_says_so() {
         c.last_rejection()
     );
     assert!(!path.exists());
+}
+
+// ------------------------------------------------------------------ mute originals
+
+/// The master mix of the session's document (the bundle holds the bounced audio).
+fn mix_of(c: &AppCore<RecordingSink>) -> Vec<Vec<f32>> {
+    // No bundle before the first bounce: the song holds no audio then.
+    let bundle = c.bundle_clone();
+    atomik_render::project::render_doc_in(
+        c.doc(),
+        &atomik_render::default_registry(),
+        &ProjectOptions {
+            host_block: std::num::NonZeroUsize::new(512).unwrap(),
+            workers: 0,
+            loop_count: None,
+        },
+        bundle.as_ref().map(|b| b.root()),
+    )
+    .unwrap()
+    .channels
+}
+
+fn muted(c: &AppCore<RecordingSink>, source: &str) -> bool {
+    c.doc()
+        .param_value(&channel_of(c, source), "mute", &c.registry)
+        .is_some_and(|v| v >= 0.5)
+}
+
+#[test]
+fn bounce_channels_mutes_the_originals_by_default_in_the_same_undo_step() {
+    let mut c = core();
+    assert!(c.bounce_mutes_originals() && c.freeze_menu().mute_channels);
+    let tracks = c.doc().song.tracks.len();
+    select_strips(&mut c, &["lead", "bass"]);
+    c.bounce_channels(StemStrip::Full);
+    c.wait_background();
+    assert_eq!(c.doc().song.tracks.len(), tracks + 2);
+    assert!(muted(&c, "lead") && muted(&c, "bass") && !muted(&c, "pad"));
+    assert!(
+        c.last_rejection()
+            .is_some_and(|m| m.contains("originals muted")),
+        "{:?}",
+        c.last_rejection()
+    );
+    // One undo brings back the tracks and the sound of the originals.
+    c.undo();
+    assert_eq!(c.doc().song.tracks.len(), tracks);
+    assert!(!muted(&c, "lead") && !muted(&c, "bass"));
+    c.redo();
+    assert_eq!(c.doc().song.tracks.len(), tracks + 2);
+    assert!(muted(&c, "lead") && muted(&c, "bass"));
+}
+
+#[test]
+fn bounce_channels_keeps_the_originals_when_mute_originals_is_off() {
+    let mut c = core();
+    c.toggle_bounce_mutes_originals();
+    assert!(!c.bounce_mutes_originals());
+    select_strips(&mut c, &["lead"]);
+    c.bounce_channels(StemStrip::Full);
+    c.wait_background();
+    assert!(!muted(&c, "lead"));
+}
+
+#[test]
+fn bounce_channels_leaves_an_already_muted_strip_alone() {
+    let mut c = core();
+    let lead = channel_of(&c, "lead");
+    c.apply_command(Command::SetParam {
+        key: lead,
+        param: "mute".into(),
+        value: 1.0,
+        merge: None,
+    })
+    .unwrap();
+    select_strips(&mut c, &["lead", "bass"]);
+    c.bounce_channels(StemStrip::Full);
+    c.wait_background();
+    assert!(muted(&c, "lead") && muted(&c, "bass"));
+    c.undo();
+    assert!(muted(&c, "lead"), "the first mute is not part of the step");
+    assert!(!muted(&c, "bass"));
+}
+
+#[test]
+fn the_mix_after_a_bounce_with_the_originals_muted_is_the_mix_before() {
+    let mut c = core();
+    let before = mix_of(&c);
+    select_strips(&mut c, &["lead", "bass"]);
+    c.bounce_channels(StemStrip::Full);
+    c.wait_background();
+    let after = mix_of(&c);
+    assert_eq!(before.len(), after.len());
+    let frames = before[0].len();
+    assert!(after[0].len() >= frames);
+    let mut peak = 0.0f32;
+    let mut worst = 0.0f32;
+    for (b, a) in before.iter().zip(&after) {
+        for (x, y) in b.iter().zip(a) {
+            peak = peak.max(x.abs());
+            worst = worst.max((x - y).abs());
+        }
+    }
+    assert!(peak > 0.01, "the song makes sound: {peak}");
+    assert!(
+        worst <= peak * 1e-4,
+        "the mix moved by {worst} for a peak of {peak}"
+    );
 }

@@ -474,6 +474,8 @@ Analyze
     Bounce Channels to Tracks
     Bounce Channels to Tracks (Before Fader)
     Bounce Channels to Tracks (Dry)
+    ---
+    Mute Originals
 Create
   Create Instrument…
   Create Effect…

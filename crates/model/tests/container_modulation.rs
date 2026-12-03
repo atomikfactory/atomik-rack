@@ -149,11 +149,13 @@ fn an_uncabled_boundary_cv_is_a_silent_edge() {
 }
 
 #[test]
-fn a_bypassed_container_has_no_cv_cable() {
+fn a_bypassed_container_keeps_its_cv_cable() {
+    // The inside keeps running while bypassed, so the boundary CV still reaches it.
     let r = reg();
     let mut d = container_cv(&r);
+    let before = cables(d.doc(), &r);
     run(&mut d, &r, [set_param("box", "bypass", 1.0)]);
-    assert!(cables(d.doc(), &r).is_empty());
+    assert_eq!(cables(d.doc(), &r), before);
 }
 
 #[test]

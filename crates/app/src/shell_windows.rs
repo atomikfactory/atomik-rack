@@ -977,6 +977,16 @@ impl<B: AudioBackend> Shell<B> {
                 self.repaint = true;
                 Some(self.execute_command(command))
             }
+            // A dimmed Combine or Uncombine says why in the status line, as its key does.
+            MenuBarOutcome::Refused(command @ (AppCommand::Combine | AppCommand::Uncombine)) => {
+                self.repaint = true;
+                Some(self.execute_command(command))
+            }
+            MenuBarOutcome::Refused(_) => {
+                self.repaint = true;
+                self.leave_hover_in(target);
+                Some(Vec::new())
+            }
         }
     }
 

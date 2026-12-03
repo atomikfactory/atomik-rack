@@ -42,6 +42,8 @@ pub struct Topology {
     latencies: BTreeMap<DeviceInstanceId, u32>,
     /// Metered output endpoints.
     meters: BTreeSet<Endpoint>,
+    /// Park groups: a device and the devices it parks (see [`Topology::set_park_group`]).
+    parks: BTreeMap<DeviceInstanceId, Vec<DeviceInstanceId>>,
 }
 
 impl std::fmt::Debug for Topology {
@@ -68,6 +70,18 @@ impl Topology {
             align_inputs: false,
             latencies: BTreeMap::new(),
             meters: BTreeSet::new(),
+            parks: BTreeMap::new(),
+        }
+    }
+
+    /// Makes `members` the devices that `head` parks while its `Device::parked` answers true (a
+    /// container's split and what is inside it). Ids that are not nodes are ignored at compile; an
+    /// empty list removes the group.
+    pub fn set_park_group(&mut self, head: DeviceInstanceId, members: Vec<DeviceInstanceId>) {
+        if members.is_empty() {
+            self.parks.remove(&head);
+        } else {
+            self.parks.insert(head, members);
         }
     }
 
@@ -153,6 +167,7 @@ impl Topology {
                 sample_rate: self.config.sample_rate.hz(),
                 latency: &latency,
                 meters: &self.meters,
+                parks: &self.parks,
             },
         )
     }
@@ -290,6 +305,8 @@ pub struct RoutingPlan {
     pub(crate) dispatchable: bool,
     /// Console state (boxed so `HotEdit::Routing` stays small).
     pub(crate) console: Box<ConsoleRouting>,
+    /// The park groups: indices into `devices` of the head and of its members.
+    pub(crate) park: Vec<(usize, Vec<usize>)>,
 }
 
 /// The console part of a routing: PDC delay lines and report, and meter assignments.

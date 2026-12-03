@@ -25,9 +25,50 @@ fn flat_keys(x: &ExpandedRack) -> Vec<String> {
     x.devices.iter().map(|d| d.key.0.clone()).collect()
 }
 
+/// The cables of the signal graph, with every `~split` collapsed: its `out_l`/`out_r` stand for
+/// what feeds its wet side (what the inside sends to the container's output), and the cables into
+/// its dry and wet inputs are left out (see `flat_mix_cables` for those).
 fn flat_cables(x: &ExpandedRack) -> Vec<String> {
+    let through = |from: &atomik_model::SocketRef| {
+        let mut at = from.clone();
+        while at.device.0.ends_with("~split") && at.socket.starts_with("out_") {
+            let wet = at.socket.replace("out_", "wet_");
+            at = x
+                .cables
+                .iter()
+                .find(|c| c.to.device == at.device && c.to.socket == wet)?
+                .from
+                .clone();
+        }
+        Some(at)
+    };
     x.cables
         .iter()
+        .filter(|c| {
+            !(c.to.device.0.ends_with("~split")
+                && (c.to.socket.starts_with("dry_") || c.to.socket.starts_with("wet_")))
+        })
+        .filter_map(|c| {
+            let is_audio_out = c.from.device.0.ends_with("~split")
+                && matches!(c.from.socket.as_str(), "out_l" | "out_r");
+            let from = if is_audio_out {
+                through(&c.from)?
+            } else {
+                c.from.clone()
+            };
+            Some(format!("{} -> {}", from, c.to))
+        })
+        .collect()
+}
+
+/// The cables into the dry and wet inputs of the splits.
+fn flat_mix_cables(x: &ExpandedRack) -> Vec<String> {
+    x.cables
+        .iter()
+        .filter(|c| {
+            c.to.device.0.ends_with("~split")
+                && (c.to.socket.starts_with("dry_") || c.to.socket.starts_with("wet_"))
+        })
         .map(|c| format!("{} -> {}", c.from, c.to))
         .collect()
 }
@@ -191,7 +232,7 @@ fn a_one_sided_boundary_is_a_silent_edge_not_an_error() {
     );
     let flat = doc.expand(&r);
     assert_eq!(flat_keys(&flat), ["c/~split", "c/fx"]);
-    assert!(flat.cables.is_empty());
+    assert!(flat_cables(&flat).is_empty());
     // Fed but unread, and read but unfed.
     let doc = doc_of(
         &r,
@@ -1013,4 +1054,55 @@ fn boundary_sockets_are_traced_per_channel_in_and_out() {
             "t:out_l -> c/b:in_l",
         ]
     );
+}
+
+#[test]
+fn a_container_split_mixes_what_feeds_the_container_with_its_inside() {
+    let r = reg();
+    let mut cmds = vec![add(0, DELAY, Some("s")), add(1, CONTAINER, Some("c"))];
+    cmds.extend(effect("c", "fx"));
+    cmds.extend([
+        add(2, DELAY, Some("after")),
+        connect("s:out_l", "c:in_l"),
+        connect("c:out_l", "after:in_l"),
+    ]);
+    let mut d = Document::new(empty_doc());
+    run(&mut d, &r, cmds);
+    let flat = d.doc().expand(&r);
+    // Dry is what feeds the container, wet what its inside sends to the output, and the split
+    // feeds what the container feeds.
+    assert_eq!(
+        sorted(flat_mix_cables(&flat)),
+        ["c/fx:out_l -> c/~split:wet_l", "s:out_l -> c/~split:dry_l"]
+    );
+    assert!(
+        flat_cables(&flat).contains(&"c/fx:out_l -> after:in_l".to_owned()),
+        "{:?}",
+        flat_cables(&flat)
+    );
+    assert!(
+        flat.cables
+            .iter()
+            .any(|c| c.to_string() == "c/~split:out_l -> after:in_l")
+    );
+    assert_eq!(
+        flat.exits[&atomik_model::SocketRef {
+            device: key("c"),
+            socket: "out_l".into()
+        }]
+            .to_string(),
+        "c/~split:out_l"
+    );
+    assert_eq!(
+        flat.park_groups,
+        [(key("c/~split"), vec![key("c/fx")])],
+        "the engine parks the split's group"
+    );
+    assert!(!flat.devices[1].params.contains_key("bypass"));
+    // Bypassed: the same devices and cables, and the split carries the switch.
+    run(&mut d, &r, [set_param("c", "bypass", 1.0)]);
+    let off = d.doc().expand(&r);
+    assert_eq!(off.cables, flat.cables);
+    assert_eq!(flat_keys(&off), flat_keys(&flat));
+    assert_eq!(off.devices[1].params.get("bypass"), Some(&1.0));
 }

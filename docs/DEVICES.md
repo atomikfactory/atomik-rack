@@ -4941,9 +4941,24 @@ The macro values are applied to inner params outside the engine (one `set_param`
 linear `min + (max - min) * m`, then clamp and rounding of discrete and choice params). A macro may
 be a switch (set in the container editor): its targets get `min` below 0.5 and `max` from 0.5 up.
 
-`bypass` is read by the model's expansion, not by the device: at 0.5 or more the inside is left out
-of the flat graph (no inner device, cable or macro) and `in_l`, `in_r` go straight to whatever
-`out_l`, `out_r` feed. The inside is cut at once, with no crossfade and no tail.
+`bypass` is carried by the container's internal `~split` device (the note split of the container, which
+is also its bypass mix): the expansion cables what feeds `in_l`, `in_r` to the split's dry inputs and what
+the inside sends to its outputs to the wet inputs, and the split's `out_l`, `out_r` feed whatever the
+container's outputs feed. At 0.5 or more the output crossfades to the dry signal over 5 ms (the same ramp as an
+effect's bypass, in both directions; at rest the output is the wet or the dry signal bit for bit). The inside
+stays in the flat graph and keeps running under the fade, so a toggle never clicks and a quick switch back
+finds it warm. Like a bypassed plugin effect, a container that has been fully bypassed for ten seconds without a
+break is parked: the engine stops running its inside (zero CPU, notes sent to it are dropped), resets it, and
+runs it again, cold, when the bypass goes off, while the split fades from the dry signal to the inside over 5 ms
+(a tail that was still ringing after the ten seconds is gone). The ten seconds are counted in processing
+batches, so live playback and offline renders park at the same frame. With Mixer > Align Returns on, the engine
+delays the dry signal by the latency of the inside, so a toggle keeps the timing; with it off the dry
+signal is not delayed and a container whose inside has latency steps in time by that latency at the fade.
+
+**Seeds.** A device that draws on the project seed gets its seed from its place in the flat device list,
+which runs through the inside of every container. Combining devices into a container, or uncombining one,
+moves the place of the seeded devices after it, so their random patterns (noise, drift, free phases, sample
+and hold) are reshuffled; the sound is the same kind but not the same bits.
 
 ### Behaviour (as built, device half)
 

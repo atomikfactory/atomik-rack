@@ -10,6 +10,38 @@ may break APIs and the patch and project formats.
 
 ### Added
 
+- **Bounce Channels to Tracks can mute the originals.** Mixer > Bounce Channels has a new check item, **Mute
+  Originals** (on by default, kept for the session). With it on, the bounced channels and buses are muted in the same
+  undo step as the new tracks, so the song sounds the same right after the bounce and one undo brings the originals
+  back; a strip that was muted already is left as it was. Switch it off to keep the originals playing. The project
+  format is unchanged.
+- **A cable that arrives early shows a warning dot.** When Mixer > Align Returns is off and an audio cable reaches a
+  device earlier than another cable into the same device, the back of the rack draws an amber dot on that cable (as
+  well as the status line saying how many cables are out of step), and hovering the cable says by how many frames and
+  milliseconds and that Align Returns lines it up.
+- **VST3 programs in the plugin preset menu.** A VST3 plugin that offers program lists in its units now lists those
+  programs in the preset menu, grouped by list, next to its `.vstpreset` files; choosing one selects it through the
+  unit's program-change parameter, like a change made in the plugin's own editor.
+
+### Changed
+
+- **A container's bypass fades instead of cutting.** The BYPASS switch of a container now crossfades to the dry
+  signal over 5 ms, in both directions, like the bypass of an effect, so a toggle no longer clicks. The inside keeps
+  running under the fade; after ten seconds of full bypass it is parked like a bypassed plugin effect (zero CPU),
+  and switching the bypass off restarts it from a clean state with a 5 ms fade from the dry signal. A project with
+  a bypassed container renders with different bits once (the inside is in the signal flow again, so the seeded
+  devices after it draw other random patterns); a project whose containers are not bypassed renders as before.
+  Combining devices into a container, or uncombining one, still reshuffles the random patterns of the seeded
+  devices after it. The project format is unchanged.
+- **A bounced channel plays at the level of its stem.** The clip made by Bounce Channels to Tracks now carries +3 dB of
+  clip gain, which cancels the constant-power centre pan of its new channel: before, the new track played 3 dB below
+  the strip it was bounced from. The audio file is unchanged, so it is still the same as the stem, bit for bit.
+- **Combine and Uncombine say why they cannot run.** Clicking (or pressing Enter on) a dimmed Combine or Uncombine in
+  the Edit menu now puts the reason in the status line, as the key does ("Select the devices to combine", the device
+  that cannot go inside a container, and so on).
+- **Decision log reviewed.** Every entry of `docs/DECISIONS.md` that was a default is now confirmed by the owner as
+  shipped (2026-12-02), with the owner's answers noted on the update check, the undo budget, the webcam, stem
+  separation, stems loudness, bypass parking and the Performance setting.
 - **88.2 and 192 kHz projects.** File > New at Sample Rate and File > Convert Sample Rate offer 88.2 and 192 kHz
   besides 44.1, 48 and 96, patches and the command line accept them, the Export panel can write a file at 192 kHz, and
   the devices' tests now run at all five rates. A project at one of the new rates is project format 50 and cannot be
@@ -50,9 +82,6 @@ may break APIs and the patch and project formats.
 - **A timing offset for each MIDI input.** Settings > Audio lists the enabled keyboard inputs with a timing offset in
   milliseconds (-50 to +50 by clicking; saved in the settings, up to 200): a positive offset places what the port sends
   later, a negative one earlier, for the notes it plays and the takes it records.
-
-### Changed
-
 - The Export panel's rate buttons are narrower to make room for 192 kHz.
 - The start of the app builds its big values on the heap, so it now needs about half the stack it did (about 550 KB
   instead of 1.1 MB), and the start runs
