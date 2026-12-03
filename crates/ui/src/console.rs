@@ -471,6 +471,9 @@ struct Menu {
     current: Option<usize>,
     /// A colour swatch per row (the buses of an output selector menu), by row.
     colors: Vec<Option<Color>>,
+    /// Rows drawn greyed though they can be chosen (an Audio I/O pair the project switched
+    /// off), by row.
+    muted: Vec<bool>,
     /// The panel, its scrolling and the hover row (rows are list indices).
     list: PickList,
 }
@@ -490,6 +493,7 @@ impl Menu {
             new_vca_name: String::new(),
             current: None,
             colors: Vec::new(),
+            muted: Vec::new(),
             list,
         }
     }
@@ -603,6 +607,9 @@ struct StripView {
     output: String,
     /// The colour of the bus the output goes to (the selector's swatch).
     output_color: Option<Color>,
+    /// The output goes to an Audio I/O pair with a channel the project switched off (the
+    /// selector is greyed).
+    output_off: bool,
     /// Selected in the console (outlined name plate).
     selected: bool,
     /// The VCA group the strip is in: its colour and offset in dB.
@@ -641,6 +648,7 @@ impl StripView {
             name: String::new(),
             accent: Color::WHITE,
             output_color: None,
+            output_off: false,
             latency: None,
             silenced: false,
             inserts: Vec::new(),
@@ -815,6 +823,27 @@ fn pair_name(n: u16) -> String {
     format!("Audio I/O {}+{}", 2 * n - 1, 2 * n)
 }
 
+/// How much of Audio I/O pair `n` (outputs `2n-1` and `2n`) the project switched off.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum PairOff {
+    /// Both outputs are on.
+    None,
+    /// One of the two is off.
+    One,
+    /// Both are off.
+    Both,
+}
+
+/// The switched-off state of Audio I/O pair `n`.
+fn pair_off(doc: &RackDoc, n: u16) -> PairOff {
+    let off = |o: u16| doc.channels_off.output_off(o);
+    match (off(2 * n - 1), off(2 * n)) {
+        (true, true) => PairOff::Both,
+        (false, false) => PairOff::None,
+        _ => PairOff::One,
+    }
+}
+
 /// What a strip's output selector reads.
 fn output_label(doc: &RackDoc, strip: &DeviceKey) -> String {
     match output_dest(doc, strip) {
@@ -827,7 +856,11 @@ fn output_label(doc: &RackDoc, strip: &DeviceKey) -> String {
                 .find(|x| x.bus == b)
                 .map_or(b.0.as_str(), |x| x.name.as_str())
         ),
-        OutputDest::AudioIo(n) => pair_name(n),
+        OutputDest::AudioIo(n) => match pair_off(doc, n) {
+            PairOff::Both => crate::i18n::tf("{pair} off", &[("pair", &pair_name(n))]),
+            PairOff::One => crate::i18n::tf("{pair} half off", &[("pair", &pair_name(n))]),
+            PairOff::None => pair_name(n),
+        },
         OutputDest::Direct(_) => "Custom".into(),
         OutputDest::Mixed => "Mixed".into(),
         OutputDest::None => "none".into(),
@@ -2117,6 +2150,16 @@ impl ConsoleView {
         self.menu.as_ref()?.row_rect(i).map(|r| r.center())
     }
 
+    /// Whether each menu row is drawn greyed although it can be chosen (an Audio I/O pair the
+    /// project switched off), by row.
+    pub fn menu_muted(&self) -> Vec<bool> {
+        self.menu.as_ref().map_or_else(Vec::new, |m| {
+            (0..m.items.len())
+                .map(|i| m.muted.get(i).copied().unwrap_or(false))
+                .collect()
+        })
+    }
+
     /// Whether menu row `i` can be chosen (greyed rows cannot).
     pub fn menu_enabled(&self, i: usize) -> bool {
         self.menu
@@ -2543,6 +2586,10 @@ impl ConsoleView {
                 s.caption = format!("BUS {}", i - n_channels + 1);
             }
             s.output = output_label(doc, &key);
+            s.output_off = matches!(
+                output_dest(doc, &key),
+                OutputDest::AudioIo(n) if pair_off(doc, n) != PairOff::None
+            );
             s.output_color = match output_dest(doc, &key) {
                 OutputDest::Bus(b) => Some(bus_accent(&b)),
                 _ => None,
@@ -2569,7 +2616,7 @@ impl ConsoleView {
                 format!("{:?}", s.automated),
                 format!("{}", s.insert_scroll),
                 format!("{:?} {}", s.source, s.has_track),
-                format!("{:?}", s.output_color),
+                format!("{:?} {}", s.output_color, s.output_off),
                 format!("{}", s.locked),
             ];
             extra.extend(chain_sig(&s.inserts));
@@ -4040,7 +4087,17 @@ impl ConsoleView {
                     items.push((name, MenuItem::Output(o.dest.clone())));
                 }
                 (OutputDest::AudioIo(n), OutputAvail::Available) => {
-                    items.push((pair_name(*n), MenuItem::Output(o.dest.clone())))
+                    // An off channel can still be chosen: the row says why it will be silent.
+                    let text = match pair_off(doc, *n) {
+                        PairOff::None => pair_name(*n),
+                        PairOff::One => {
+                            crate::i18n::tf("{pair} (half off)", &[("pair", &pair_name(*n))])
+                        }
+                        PairOff::Both => {
+                            crate::i18n::tf("{pair} (off: silent)", &[("pair", &pair_name(*n))])
+                        }
+                    };
+                    items.push((text, MenuItem::Output(o.dest.clone())))
                 }
                 (OutputDest::AudioIo(n), OutputAvail::InUse) => {
                     let text = match owner_of(*n) {
@@ -4072,6 +4129,12 @@ impl ConsoleView {
                 _ => None,
             })
             .collect();
+        let muted: Vec<bool> = items
+            .iter()
+            .map(|(_, it)| {
+                matches!(it, MenuItem::Output(OutputDest::AudioIo(n)) if pair_off(doc, *n) != PairOff::None)
+            })
+            .collect();
         let current = items
             .iter()
             .position(|(_, it)| matches!(it, MenuItem::Output(d) if *d == now));
@@ -4081,6 +4144,7 @@ impl ConsoleView {
             new_bus_name: doc.console.default_bus_name(),
             current,
             colors,
+            muted,
             ..Menu::plain(items, origin)
         });
         if let Some(m) = &mut self.menu {
@@ -6270,7 +6334,7 @@ fn record_strip(
         meter_trough(pinned, st, r);
     }
     if let Some(r) = l.output {
-        output_selector(pinned, st, r, &s.output, s.output_color);
+        output_selector(pinned, st, r, &s.output, s.output_color, s.output_off);
     }
     name_plate(
         pinned,
@@ -6387,10 +6451,21 @@ fn send_on(s: &StripView, level_key: &str) -> bool {
 }
 
 /// A strip's output selector: the destination on a small display with a drop-down mark.
-fn output_selector(c: &mut dyn Canvas, st: &SeqTheme, r: Rect, text: &str, swatch: Option<Color>) {
+fn output_selector(
+    c: &mut dyn Canvas,
+    st: &SeqTheme,
+    r: Rect,
+    text: &str,
+    swatch: Option<Color>,
+    muted: bool,
+) {
     let t = &st.base;
     sp::lcd(c, st, r, None);
-    let col = if text == "none" { t.text_muted } else { t.text };
+    let col = if text == "none" || muted {
+        t.text_muted
+    } else {
+        t.text
+    };
     // The colour of the bus the strip plays into.
     let shift = if let Some(color) = swatch {
         let dot = Rect::new(
@@ -6666,7 +6741,11 @@ fn paint_menu(c: &mut dyn Canvas, st: &SeqTheme, m: &Menu) {
         let swatch = m.colors.get(i).copied().flatten();
         let shift = if swatch.is_some() { 12.0 } else { 0.0 };
         let text = fit_label(label, m.list.width - 24.0 - shift, 10.0);
-        let col = if disabled { t.text_muted } else { t.text };
+        let col = if disabled || m.muted.get(i).copied().unwrap_or(false) {
+            t.text_muted
+        } else {
+            t.text
+        };
         if m.current == Some(i) {
             c.fill_with(Circle::new(pt(rr.x0 + 5.0, rr.y0 + 10.0), 2.0), t.highlight);
         }

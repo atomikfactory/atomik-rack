@@ -13,6 +13,10 @@ may break APIs and the patch and project formats.
 - **Organ panel: three sets of drawbars.** The lower manual's nine drawbars are drawn as real drawbars in a row under
   the upper manual's (pull to set, footage names, the same colours and gestures), and the pedal bass has its two
   drawbars (16' and 8') in a block of its own. The split key, the pedal's top key and its level stay knobs.
+- **Switched-off channels show everywhere.** An Audio I/O channel switched off in the project is no longer only grey on
+  the Audio I/O panel: its jack on the back of the panel is dimmed and says "off", a mixer strip that plays into a pair
+  with an off channel greys its output selector and writes "off" in it, and the selector's menu marks the pair
+  "off: silent". Choosing it is still allowed.
 
 ## [0.5.0-rc.7] - 2026-12-03
 

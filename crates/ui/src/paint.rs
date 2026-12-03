@@ -1542,6 +1542,12 @@ fn record_panel_body<C: Canvas + ?Sized>(c: &mut C, theme: &Theme, info: &PanelI
                     s.name
                 };
                 jack(c, theme, ps, name, s.kind);
+                if desc.type_id == crate::interface::INTERFACE_TYPE_ID
+                    && info.io.states.get(ps.socket)
+                        == Some(&crate::io_panel::IoSocketState::Disabled)
+                {
+                    jack_off(c, theme, ps);
+                }
                 if s.direction == atomik_device_sdk::Direction::SummingInput {
                     summing_ring(c, theme, ps.center(), s.kind);
                 }
@@ -2375,6 +2381,26 @@ pub fn jack<C: Canvas + ?Sized>(
             theme.text_muted,
         )
         .align(Align::Center),
+    );
+}
+
+/// The mark of an interface jack whose channel the project switched off: the jack dimmed and the
+/// word "off" on it. A cable can still be plugged in; its signal is not sent.
+pub fn jack_off<C: Canvas + ?Sized>(c: &mut C, theme: &Theme, ps: &PlacedSocket) {
+    let center = ps.center();
+    c.fill_with(
+        Circle::new(center, JACK_R + 1.0),
+        with_alpha(theme.jack_hole, 0.72),
+    );
+    c.text(
+        &TextRun::new(
+            crate::i18n::tr("off"),
+            pt(center.x, center.y + 2.5),
+            7.0,
+            theme.text_muted,
+        )
+        .align(Align::Center)
+        .weight(700),
     );
 }
 

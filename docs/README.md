@@ -916,6 +916,10 @@ theme is saved in them.
   the project makes, not what the interface plays. A project with a channel switched off, or one at 88.2 or 192 kHz,
   is project format 50 and cannot be opened by an older version, which says which version it needs; every other
   project still opens in a version 49.
+  A switched-off output is shown the same way elsewhere: its jack on the back of the Audio I/O panel is dimmed and says
+  "off", and a mixer strip that plays into an Audio I/O pair with an off channel greys its output selector and writes
+  "off" in it. The selector's menu still lets you choose such a pair; its row reads "off: silent" so you know why you
+  hear nothing.
 
 ## CPU use
 

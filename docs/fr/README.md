@@ -1040,6 +1040,10 @@ rien du thème n'y est enregistré.
   d'annulation. Un rendu ou un export l'ignore : il rend ce que fait le projet, pas ce que joue l'interface. Un projet
   avec un canal désactivé, ou à 88,2 ou 192 kHz, est au format de projet 50 et ne peut pas être ouvert par une version plus
   ancienne, qui dit quelle version il faut ; tout autre projet s'ouvre encore dans une version 49.
+  Une sortie désactivée est montrée de la même façon ailleurs : sa prise au dos du panneau Audio I/O est assombrie et
+  indique « off », et une tranche de la console qui joue vers une paire Audio I/O dont un canal est désactivé grise son
+  sélecteur de sortie et y écrit « désactivée ». Le menu du sélecteur permet encore de choisir une telle paire ; sa ligne
+  porte « désactivée : silencieuse » pour que vous sachiez pourquoi vous n'entendez rien.
 
 ## Charge CPU {#cpu-use}
 

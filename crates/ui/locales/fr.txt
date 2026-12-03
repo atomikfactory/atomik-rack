@@ -6782,3 +6782,7 @@ INSTRUMENT PLUGIN => PLUGIN D'INSTRUMENT
 EFFECT PLUGIN => PLUGIN D'EFFET
 NOTE EFFECT PLUGIN => PLUGIN D'EFFET DE NOTES
 Older undo steps were dropped to keep memory in check => Les plus anciennes étapes d'annulation ont été abandonnées pour économiser la mémoire
+{pair} off => {pair} désactivée
+{pair} half off => {pair} à moitié désactivée
+{pair} (off: silent) => {pair} (désactivée : silencieuse)
+{pair} (half off) => {pair} (à moitié désactivée)
