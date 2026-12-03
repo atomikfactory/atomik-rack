@@ -51,8 +51,8 @@ use atomik_engine::{
 };
 use atomik_model::console::{SOLO_SILENCE_PARAM, VCA_DB_PARAM, VCA_MUTE_PARAM, VCA_SOLO_PARAM};
 use atomik_model::song::{
-    effective_tracks, flatten_audio, flatten_automation, flatten_controllers, flatten_expression,
-    flatten_param_lanes, flatten_pattern_offsets, flatten_track_notes,
+    effective_tracks, flatten_audio, flatten_audio_lane, flatten_automation, flatten_controllers,
+    flatten_expression, flatten_param_lanes, flatten_pattern_offsets, flatten_track_notes,
 };
 use atomik_model::{
     AutomationPoint, ControllerKind, Curve, DeviceKey, ExpandedRack, FadeCurve, LaneKind,
@@ -675,109 +675,125 @@ fn song_input_inner(
                     .then(|| (std::borrow::Cow::Borrowed(track), track.device.clone())),
             })
             .collect();
-    let audio = sources
-        .iter()
-        .filter_map(|(track, flat)| {
-            let device = id_of(flat)?;
-            // Gain envelopes are shared between the regions of one clip (they carry equal lists).
-            let mut envelopes: Vec<Vec<(u64, f32)>> = Vec::new();
-            // The time maps of the interim warps, one per warp job.
-            let mut warp_keys: Vec<u64> = Vec::new();
-            let mut warp_maps: Vec<Arc<[Knot]>> = Vec::new();
-            let regions: Vec<SongAudioRegion> = flatten_audio(track, song, doc.sample_rate, &ara)
-                .into_iter()
-                .filter_map(|r| {
-                    // A warped clip plays its rendered buffer from the clip's own frame.
-                    let rendered = r
-                        .warp
-                        .as_ref()
-                        .and_then(|job| warps.get(&job.key()).map(|b| (job.key(), b)));
-                    let mut warp = None;
-                    let (mut warp_mode, mut warp_cents) = (SongWarpMode::Repitch, 0);
-                    // A buffer of a clip warped to the song's tempo is stretched on to a
-                    // followed clock's tempo by the engine (never in a bounce).
-                    let mut tempo_warp = None;
-                    let (key, asset, source_offset, reverse) = match rendered {
-                        Some((k, buffer)) => {
-                            tempo_warp = r
+    // One entry per played audio lane (the engine adds the lanes of a device together), the
+    // lanes of a track next to each other.
+    let mut audio_lane =
+        |(track, flat): &(std::borrow::Cow<'_, atomik_model::song::Track>, DeviceKey),
+         lane: usize| {
+            {
+                let device = id_of(flat)?;
+                // Gain envelopes are shared between the regions of one clip (they carry equal lists).
+                let mut envelopes: Vec<Vec<(u64, f32)>> = Vec::new();
+                // The time maps of the interim warps, one per warp job.
+                let mut warp_keys: Vec<u64> = Vec::new();
+                let mut warp_maps: Vec<Arc<[Knot]>> = Vec::new();
+                let regions: Vec<SongAudioRegion> =
+                    flatten_audio_lane(track, lane, song, doc.sample_rate, &ara)
+                        .into_iter()
+                        .filter_map(|r| {
+                            // A warped clip plays its rendered buffer from the clip's own frame.
+                            let rendered = r
                                 .warp
                                 .as_ref()
-                                .filter(|job| job.follows_tempo)
-                                .map(|job| song_warp_mode(job.mode));
-                            (crate::warp::pool_key(k), buffer, r.clip_pos, false)
-                        }
-                        None => {
-                            let (key, asset) = assets
-                                .get_key_value(r.asset.as_str())
-                                .or_else(|| live.asset(&r.asset))?;
-                            // Streamed assets keep playing unwarped until the buffer is ready.
-                            // A reversed clip plays its asset backwards, unwarped, meanwhile.
-                            if let (true, Some(job), false, false) =
-                                (interim, &r.warp, asset.is_stream(), r.reverse)
-                            {
-                                let k = job.key();
-                                let at =
-                                    warp_keys.iter().position(|w| *w == k).unwrap_or_else(|| {
-                                        warp_keys.push(k);
-                                        warp_maps.push(job.knots.as_slice().into());
-                                        warp_keys.len() - 1
-                                    });
-                                warp = Some(u32::try_from(at).unwrap_or(u32::MAX));
-                                // The interim read keeps the pitch the buffer will have.
-                                warp_mode = song_warp_mode(job.mode);
-                                warp_cents = job.transpose_cents;
-                            }
-                            (key.clone(), asset, r.source_offset, r.reverse)
-                        }
-                    };
-                    let asset_id = *used.entry(key).or_insert_with(|| {
-                        pool.push(asset.clone());
-                        AssetId(u32::try_from(pool.len() - 1).unwrap_or(u32::MAX))
-                    });
-                    let env = if r.envelope.is_empty() {
-                        None
-                    } else {
-                        let k = envelopes
-                            .iter()
-                            .position(|e| *e == r.envelope)
-                            .unwrap_or_else(|| {
-                                envelopes.push(r.envelope.clone());
-                                envelopes.len() - 1
+                                .and_then(|job| warps.get(&job.key()).map(|b| (job.key(), b)));
+                            let mut warp = None;
+                            let (mut warp_mode, mut warp_cents) = (SongWarpMode::Repitch, 0);
+                            // A buffer of a clip warped to the song's tempo is stretched on to a
+                            // followed clock's tempo by the engine (never in a bounce).
+                            let mut tempo_warp = None;
+                            let (key, asset, source_offset, reverse) = match rendered {
+                                Some((k, buffer)) => {
+                                    tempo_warp = r
+                                        .warp
+                                        .as_ref()
+                                        .filter(|job| job.follows_tempo)
+                                        .map(|job| song_warp_mode(job.mode));
+                                    (crate::warp::pool_key(k), buffer, r.clip_pos, false)
+                                }
+                                None => {
+                                    let (key, asset) = assets
+                                        .get_key_value(r.asset.as_str())
+                                        .or_else(|| live.asset(&r.asset))?;
+                                    // Streamed assets keep playing unwarped until the buffer is ready.
+                                    // A reversed clip plays its asset backwards, unwarped, meanwhile.
+                                    if let (true, Some(job), false, false) =
+                                        (interim, &r.warp, asset.is_stream(), r.reverse)
+                                    {
+                                        let k = job.key();
+                                        let at = warp_keys
+                                            .iter()
+                                            .position(|w| *w == k)
+                                            .unwrap_or_else(|| {
+                                                warp_keys.push(k);
+                                                warp_maps.push(job.knots.as_slice().into());
+                                                warp_keys.len() - 1
+                                            });
+                                        warp = Some(u32::try_from(at).unwrap_or(u32::MAX));
+                                        // The interim read keeps the pitch the buffer will have.
+                                        warp_mode = song_warp_mode(job.mode);
+                                        warp_cents = job.transpose_cents;
+                                    }
+                                    (key.clone(), asset, r.source_offset, r.reverse)
+                                }
+                            };
+                            let asset_id = *used.entry(key).or_insert_with(|| {
+                                pool.push(asset.clone());
+                                AssetId(u32::try_from(pool.len() - 1).unwrap_or(u32::MAX))
                             });
-                        Some(u32::try_from(k).unwrap_or(u32::MAX))
-                    };
-                    Some(SongAudioRegion {
-                        asset: asset_id,
-                        song_start_frame: r.song_start_frame,
-                        source_offset,
-                        frames: r.frames,
-                        gain: r.gain,
-                        fade_in: r.fade_in,
-                        fade_out: r.fade_out,
-                        fade_curve: song_fade_curve(r.fade_curve),
-                        fade_out_curve: song_fade_curve(r.fade_out_curve),
-                        clip_pos: r.clip_pos,
-                        clip_frames: r.clip_frames,
-                        reverse,
-                        env,
-                        x_in: r.x_in,
-                        x_out: r.x_out,
-                        x_curve: song_fade_curve(r.x_curve),
-                        warp,
-                        warp_mode,
-                        warp_cents,
-                        tempo_warp,
-                    })
+                            let env = if r.envelope.is_empty() {
+                                None
+                            } else {
+                                let k = envelopes
+                                    .iter()
+                                    .position(|e| *e == r.envelope)
+                                    .unwrap_or_else(|| {
+                                        envelopes.push(r.envelope.clone());
+                                        envelopes.len() - 1
+                                    });
+                                Some(u32::try_from(k).unwrap_or(u32::MAX))
+                            };
+                            Some(SongAudioRegion {
+                                asset: asset_id,
+                                song_start_frame: r.song_start_frame,
+                                source_offset,
+                                frames: r.frames,
+                                gain: r.gain,
+                                fade_in: r.fade_in,
+                                fade_out: r.fade_out,
+                                fade_curve: song_fade_curve(r.fade_curve),
+                                fade_out_curve: song_fade_curve(r.fade_out_curve),
+                                clip_pos: r.clip_pos,
+                                clip_frames: r.clip_frames,
+                                reverse,
+                                env,
+                                x_in: r.x_in,
+                                x_out: r.x_out,
+                                x_curve: song_fade_curve(r.x_curve),
+                                warp,
+                                warp_mode,
+                                warp_cents,
+                                tempo_warp,
+                            })
+                        })
+                        .collect();
+                (!regions.is_empty()).then_some(SongAudioTrack {
+                    device,
+                    regions,
+                    envelopes,
+                    warp_maps,
                 })
-                .collect();
-            (!regions.is_empty()).then_some(SongAudioTrack {
-                device,
-                regions,
-                envelopes,
-                warp_maps,
-            })
-        })
-        .collect();
+            }
+        };
+    let mut audio: Vec<SongAudioTrack> = Vec::new();
+    for source in &sources {
+        for lane in 0..source.0.lanes.len() {
+            if source.0.plays_audio_lane(lane)
+                && let Some(entry) = audio_lane(source, lane)
+            {
+                audio.push(entry);
+            }
+        }
+    }
     SongInput {
         harmony: song_harmony(&song.harmony),
         tracks,
@@ -2179,6 +2195,7 @@ pub fn launch_input_ara(
                     muted: false,
                     solo: false,
                     color: None,
+                    groove: None,
                     static_value: None,
                     clips: vec![slot.clip.clone()],
                     take_groups: Vec::new(),
@@ -2262,6 +2279,7 @@ fn audio_launch_plan(
                 muted: false,
                 solo: false,
                 color: None,
+                groove: None,
                 static_value: None,
                 clips: vec![slot.clip.clone()],
                 take_groups: Vec::new(),

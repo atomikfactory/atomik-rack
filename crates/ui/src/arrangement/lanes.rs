@@ -52,6 +52,9 @@ pub struct LaneMenu {
     pub can_add: bool,
     /// The selected lane can be renamed.
     pub can_rename: bool,
+    /// The selected lane is a note lane (not a lane of an audio track): the split and groove
+    /// items work on it.
+    pub notes: bool,
     /// Lane Colour works: the selected lane can be renamed, or several tracks are selected
     /// (every note lane of each takes the colour).
     pub can_color: bool,
@@ -85,7 +88,7 @@ impl ArrangementView {
         let Some(t) = self.song.track(device) else {
             return 0;
         };
-        let last = t.note_lane_count().saturating_sub(1);
+        let last = t.stack_lane_count().saturating_sub(1);
         self.note_lane_sel.get(device).map_or(0, |l| (*l).min(last))
     }
 
@@ -100,10 +103,10 @@ impl ArrangementView {
     }
 
     /// The rule that splits a take between the two armed lanes of `device`'s track, if one is
-    /// set. It only takes effect while exactly two of the track's lanes are armed
-    /// ([`Self::take_split`]).
+    /// set: it is saved with the song ([`atomik_model::Track::lane_split`]). It only takes
+    /// effect while exactly two of the track's lanes are armed ([`Self::take_split`]).
     pub fn lane_split(&self, device: &DeviceKey) -> Option<LaneSplit> {
-        self.lane_split.get(device).copied()
+        self.song.track(device)?.lane_split
     }
 
     /// The split a take of `device`'s track is written with: the track's rule when exactly two
@@ -115,20 +118,10 @@ impl ArrangementView {
             .flatten()
     }
 
-    /// Sets or clears the split rule of `device`'s track (view state, not saved).
-    pub fn set_lane_split(&mut self, device: &DeviceKey, split: Option<LaneSplit>) {
-        let changed = match split {
-            Some(s) => self.lane_split.insert(device.clone(), s) != Some(s),
-            None => self.lane_split.remove(device).is_some(),
-        };
-        if changed {
-            self.repaint = true;
-        }
-    }
-
     /// `sequencer.lane_split` on the selected track: `off`, `by_key` or `by_velocity` set the rule
     /// (at its default point), `lower` and `raise` move the point of the rule (a semitone for a
-    /// key, 8 for a velocity; a track without a rule gets a key split first).
+    /// key, 8 for a velocity; a track without a rule gets a key split first). The rule is saved
+    /// with the song: one undo step (`SetLaneSplit`).
     pub(super) fn lane_split_command(&mut self, arg: Option<&str>) -> CommandOutcome {
         let Some(device) = self.selected_lane().map(|(d, _)| d.clone()) else {
             return CommandOutcome::Declined;
@@ -156,8 +149,13 @@ impl ArrangementView {
             }
             _ => return CommandOutcome::Declined,
         };
-        self.set_lane_split(&device, next);
-        CommandOutcome::Handled(Vec::new())
+        if next == current {
+            return CommandOutcome::Handled(Vec::new());
+        }
+        CommandOutcome::Handled(vec![song_cmd(SongCommand::SetLaneSplit {
+            device,
+            split: next,
+        })])
     }
 
     /// Whether note lane `lane` of `device`'s track is armed to record with its siblings.
@@ -173,7 +171,7 @@ impl ArrangementView {
         let ok = self
             .song
             .track(device)
-            .is_some_and(|t| t.is_note_lane(lane) && t.frozen.is_none());
+            .is_some_and(|t| t.is_stack_lane(lane) && t.frozen.is_none());
         if !ok {
             return false;
         }
@@ -200,7 +198,7 @@ impl ArrangementView {
         let ok = self
             .song
             .track(device)
-            .is_some_and(|t| t.is_note_lane(lane));
+            .is_some_and(|t| t.is_stack_lane(lane));
         if ok && self.note_lane_sel.get(device) != Some(&lane) {
             self.note_lane_sel.insert(device.clone(), lane);
             self.repaint = true;
@@ -233,16 +231,15 @@ impl ArrangementView {
         for (d, lane) in &mut self.note_lane_sel {
             let last = song
                 .track(d)
-                .map_or(0, |t| t.note_lane_count().saturating_sub(1));
+                .map_or(0, |t| t.stack_lane_count().saturating_sub(1));
             *lane = (*lane).min(last);
         }
         // Armed lanes follow their lanes: gone tracks and lanes that stopped being note lanes
         // (a delete, a merge, a freeze) drop out.
-        self.lane_split.retain(|d, _| song.track(d).is_some());
         let before: usize = self.note_lane_rec.values().map(BTreeSet::len).sum();
         self.note_lane_rec.retain(|d, set| {
             match song.track(d) {
-                Some(t) if t.frozen.is_none() => set.retain(|l| t.is_note_lane(*l)),
+                Some(t) if t.frozen.is_none() => set.retain(|l| t.is_stack_lane(*l)),
                 _ => set.clear(),
             }
             !set.is_empty()
@@ -277,7 +274,7 @@ impl ArrangementView {
         let ok = self
             .song
             .track(&device)
-            .is_some_and(|t| t.is_note_lane(lane) && t.frozen.is_none());
+            .is_some_and(|t| t.is_stack_lane(lane) && t.frozen.is_none());
         if !ok {
             return CommandOutcome::Declined;
         }
@@ -327,7 +324,7 @@ impl ArrangementView {
             }
             // A lane that has the colour already is left out: the command would be refused.
             for lane in
-                (0..t.lanes.len()).filter(|l| t.is_note_lane(*l) && t.lanes[*l].color != color)
+                (0..t.lanes.len()).filter(|l| t.is_stack_lane(*l) && t.lanes[*l].color != color)
             {
                 commands.push(Command::Song(SongCommand::SetLaneColor {
                     device: device.clone(),
@@ -345,15 +342,16 @@ impl ArrangementView {
     /// Whether row `lane` of track `track` is a note lane after the first (it has a header of
     /// its own).
     pub(super) fn is_extra_note_lane(&self, track: usize, lane: usize) -> bool {
-        lane > 0 && self.is_note_lane(track, lane)
+        lane > 0 && self.is_stack_lane(track, lane)
     }
 
-    /// Whether lane `lane` of track `track` is a note lane.
-    pub(super) fn is_note_lane(&self, track: usize, lane: usize) -> bool {
+    /// Whether lane `lane` of track `track` is a note lane, or a lane of an audio track: the
+    /// lanes that have a header with M, S and a record dot, and a name and a colour of their own.
+    pub(super) fn is_stack_lane(&self, track: usize, lane: usize) -> bool {
         self.song
             .tracks
             .get(track)
-            .is_some_and(|t| t.is_note_lane(lane))
+            .is_some_and(|t| t.is_stack_lane(lane))
     }
 
     /// Whether the header of lane 0 of `track` shows the lane chip: the track has several note
@@ -364,7 +362,7 @@ impl ArrangementView {
                 .song
                 .tracks
                 .get(track)
-                .is_some_and(|t| t.note_lane_count() > 1)
+                .is_some_and(|t| t.stack_lane_count() > 1)
     }
 
     /// The rectangle of the M button of lane `lane` in its header row `hr`.
@@ -495,7 +493,7 @@ impl ArrangementView {
         if lane == 0 && !self.has_lane_chip(hr, track) {
             return None;
         }
-        self.is_note_lane(track, lane)
+        self.is_stack_lane(track, lane)
             .then(|| self.lane_label_rect(hr, track, lane).center())
     }
 
@@ -517,7 +515,7 @@ impl ArrangementView {
         let track = self.song.tracks.iter().position(|t| &t.device == device)?;
         let hr = self.row_rect(self.row_of(track, lane)?);
         let hr = Rect::new(self.bounds.x0, hr.y0, self.axis.x0, hr.y1);
-        if !self.is_note_lane(track, lane) || (lane == 0 && !self.has_lane_chip(hr, track)) {
+        if !self.is_stack_lane(track, lane) || (lane == 0 && !self.has_lane_chip(hr, track)) {
             return None;
         }
         if lane == 0 && button != LaneButton::Mute {
@@ -538,7 +536,7 @@ impl ArrangementView {
         if t.frozen.is_some() {
             return;
         }
-        let Some(l) = t.lanes.get(lane).filter(|_| t.is_note_lane(lane)) else {
+        let Some(l) = t.lanes.get(lane).filter(|_| t.is_stack_lane(lane)) else {
             return;
         };
         out.push(song_cmd(SongCommand::SetLaneSolo {
@@ -556,7 +554,7 @@ impl ArrangementView {
         let Some(l) = t
             .lanes
             .get(lane)
-            .filter(|l| t.is_note_lane(lane) || matches!(l.kind, LaneKind::Automation(_)))
+            .filter(|l| t.is_stack_lane(lane) || matches!(l.kind, LaneKind::Automation(_)))
         else {
             return;
         };
@@ -575,7 +573,7 @@ impl ArrangementView {
         let Some(t) = self.song.track(device) else {
             return false;
         };
-        if !t.is_note_lane(lane) || t.frozen.is_some() {
+        if !t.is_stack_lane(lane) || t.frozen.is_some() {
             return false;
         }
         let label = t.lane_label(lane);
@@ -592,7 +590,7 @@ impl ArrangementView {
         text: &str,
     ) -> Option<UiAction> {
         let t = self.song.track(device)?;
-        let current = t.lanes.get(lane).filter(|_| t.is_note_lane(lane))?;
+        let current = t.lanes.get(lane).filter(|_| t.is_stack_lane(lane))?;
         let name: String = text.trim().chars().take(MAX_LANE_NAME_CHARS).collect();
         let name = name.trim_end();
         let name = (!name.is_empty()).then(|| name.to_owned());
@@ -623,18 +621,19 @@ impl ArrangementView {
         let Some(t) = self.song.track(d) else {
             return workflows;
         };
-        if t.is_audio() || t.is_automation_only() || t.frozen.is_some() {
+        if t.is_automation_only() || t.frozen.is_some() {
             return workflows;
         }
         LaneMenu {
-            can_add: t.note_lane_count() < MAX_NOTE_LANES,
+            can_add: t.stack_lane_count() < MAX_NOTE_LANES,
             can_rename: true,
+            notes: t.is_note_lane(lane),
             can_color: true,
-            can_delete: t.note_lane_count() > 1,
+            can_delete: t.stack_lane_count() > 1,
             muted: t.lanes.get(lane).is_some_and(|l| l.muted),
             soloed: t.lanes.get(lane).is_some_and(|l| l.solo),
             recording: self.lane_armed_for_record(d, lane),
-            split: self.lane_split.get(d).copied(),
+            split: t.lane_split,
             ..workflows
         }
     }
@@ -770,7 +769,7 @@ impl ArrangementView {
         let command = match id {
             "sequencer.add_note_lane" => {
                 // The new lane comes last among the note lanes: it becomes the selected one.
-                let at = self.song.track(&device).map_or(0, |t| t.note_lane_count());
+                let at = self.song.track(&device).map_or(0, |t| t.stack_lane_count());
                 self.note_lane_sel.insert(device.clone(), at);
                 SongCommand::AddNoteLane { device, name: None }
             }
@@ -939,6 +938,6 @@ impl ArrangementView {
     /// The selected note lane of a track when the lane picker is meaningful (several lanes).
     fn selected_note_lane(&self, track: usize) -> Option<usize> {
         let t = self.song.tracks.get(track)?;
-        (t.note_lane_count() > 1).then(|| self.record_lane(&t.device))
+        (t.stack_lane_count() > 1).then(|| self.record_lane(&t.device))
     }
 }

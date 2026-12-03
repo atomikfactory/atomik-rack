@@ -72,7 +72,7 @@ fn refused(reg: &Registry, text: &str) -> String {
 
 #[test]
 fn the_project_version_is_current() {
-    assert_eq!(PROJECT_VERSION, 50);
+    assert_eq!(PROJECT_VERSION, 51);
 }
 
 #[test]
@@ -141,7 +141,7 @@ fn load_project_version_29_file_loads_one_note_lane_and_resaves_as_30() {
     assert_eq!(loaded.song.tracks[0].note_lane_count(), 1);
     // A project of single unnamed lanes differs from its version 29 file in the version line.
     assert_eq!(save_project(&loaded), new);
-    assert_eq!(new.replacen("\"version\": 50", "\"version\": 29", 1), old);
+    assert_eq!(new.replacen("\"version\": 51", "\"version\": 29", 1), old);
 }
 
 #[test]
@@ -246,6 +246,10 @@ fn load_project_refuses_name_and_muted_on_automation_and_audio_lanes() {
     let text = save_project(d.doc());
     let mut v: Value = serde_json::from_str(&text).unwrap();
     v["song"]["tracks"][0]["lanes"][0]["muted"] = json!(true);
+    let muted = serde_json::to_string(&v).unwrap();
+    // A muted audio lane is format 51: it loads there, and before it the field is unknown.
+    assert!(load_project(&muted, &reg).unwrap().song.tracks[0].lanes[0].muted);
+    v["version"] = json!(50);
     let e = load_project(&serde_json::to_string(&v).unwrap(), &reg)
         .expect_err("muted audio lane")
         .to_string();

@@ -86,6 +86,7 @@ pub fn track(device: &str, lanes: Vec<Lane>) -> Track {
         chase: true,
         notes_to: None,
         direct_record: false,
+        lane_split: None,
         controllers: Vec::new(),
         groove: None,
         frozen: None,

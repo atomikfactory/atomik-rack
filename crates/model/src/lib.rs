@@ -1026,7 +1026,8 @@ pub enum Command {
 /// | quantize (`ApplyQuantize`, `QuantizeNotes`) | `SongChanged` |
 /// | note tools (`ApplyNoteTool`) | `SongChanged` |
 /// | the groove library (`SetGroove`, `RenameGroove`, `DeleteGroove`, `ExtractGroove`; also undo/redo) | `ViewChanged`, plus `SongChanged` when a track or clip has a live groove |
-/// | a track's or note clip's live groove (`SetTrackGroove`, `SetClipGroove`; also undo/redo) | `SongChanged` |
+/// | a track's, note lane's or note clip's live groove (`SetTrackGroove`, `SetLaneGroove`, `SetClipGroove`; also undo/redo) | `SongChanged` |
+/// | a note track's split rule (`SetLaneSplit`; also undo/redo) | `SongChanged` |
 /// | a track's own controller lanes (`SetTrackControllers`; also undo/redo) | `SongChanged` |
 /// | track heights (`SetTrackHeights`, `DragTrackHeights`; also undo/redo) | `ViewChanged` |
 /// | track organisation (`GroupTracks`, `Ungroup`, `RenameGroup`, `SetGroupCollapsed`, `SetGroupColor`, `MoveTrack`, `MoveTracks`, `MoveGroup`, `MoveGroupTo`, `SetGroupFlags`, `SetTrackColor`, `SetTrackComment`, `SetLaneFolded`, `SetTakesOpen`; also undo/redo) | `ViewChanged`, or `SongChanged` when tracks changed place |

@@ -398,6 +398,16 @@ rewrites one.
   `sh scripts/format-corpus.sh 42 42` after the example project is saved at the new version, then
   regenerate the two summary goldens above.
 
+Format 51 (the saved lane split, the lane groove, stacked audio lanes) is covered by
+[the model test](../crates/model/tests/lanes_format51.rs) (the commands and their undo, the flattening of a lane groove
+and of the lanes of an audio track, the fields, `"compat": 51` only when one is used, the refusals), the engine test
+`the_lanes_of_one_audio_track_are_added_and_overlap_freely` in `crates/engine/tests/audio_clips.rs`, the render test
+[`audio_lanes.rs`](../crates/render/tests/audio_lanes.rs) (a one-lane track renders the bits it always did, two lanes
+render as the sum of the two lanes alone), the arrangement test
+[`audio_lanes.rs`](../crates/ui/tests/audio_lanes.rs) and the app tests of Dub and Alt on audio tracks
+(`app_core_rec_audio_tests.rs`) and of the saved split and lane groove (`app_core_song_tests.rs`); the corpus file
+`atomik-v51.atomik` and its two goldens follow the rules above.
+
 Format 50 (the rates 88.2 and 192 kHz, the switched-off interface channels) is covered by
 [the model test](../crates/model/tests/high_rates.rs) (the five rates, `"compat": 50` only when one of the new things
 is used, the lists, their refusals, undo, a reader that needs a later version); the corpus file `atomik-v50.atomik`

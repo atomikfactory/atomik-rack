@@ -335,6 +335,7 @@ fn mute_range(doc: &RackDoc, track: &Track, range: (i64, i64)) -> Option<Command
                 || clip.loop_length.is_some()
                 || clip.grid.is_some()
                 || clip.groove.is_some()
+                || lane.groove.is_some()
             {
                 continue;
             }

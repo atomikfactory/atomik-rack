@@ -554,6 +554,7 @@ fn lone_clip_track(clip: &Clip) -> Track {
         chase: true,
         notes_to: None,
         direct_record: false,
+        lane_split: None,
         controllers: Vec::new(),
         groove: None,
         frozen: None,

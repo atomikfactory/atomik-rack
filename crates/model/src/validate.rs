@@ -233,6 +233,17 @@ impl RackDoc {
                     found.add(&at, "only a note track has a live groove".to_owned());
                 }
             }
+            if let Some(s) = &track.lane_split {
+                if track.is_audio() || track.is_automation_only() {
+                    found.add(&at, "only a note track has a lane split".to_owned());
+                }
+                if !(1..=127).contains(&s.point) {
+                    found.add(
+                        &at,
+                        format!("the split point {} is outside 1..=127", s.point),
+                    );
+                }
+            }
             if !track.controllers.is_empty() {
                 if track.is_audio() || track.is_automation_only() {
                     found.add(&at, "only a note track has controller lanes".to_owned());
@@ -264,14 +275,33 @@ impl RackDoc {
                         "a static value is a finite number on an automation lane only",
                     );
                 }
-                if (lane.solo || lane.color.is_some()) && !lane.kind.is_notes() {
+                if (lane.solo || lane.color.is_some())
+                    && !(lane.kind.is_notes() || lane.kind.is_audio())
+                {
                     found.add(
                         format!("{at}.lanes[{l}]"),
-                        "only a note lane can be soloed or have a colour",
+                        "only a note or audio lane can be soloed or have a colour",
                     );
                 }
-                if lane.muted && lane.kind.is_audio() {
-                    found.add(format!("{at}.lanes[{l}]"), "an audio lane cannot be muted");
+                if let Some(g) = &lane.groove {
+                    if !lane.kind.is_notes() {
+                        found.add(
+                            format!("{at}.lanes[{l}]"),
+                            "only a note lane has a live groove",
+                        );
+                    }
+                    if song.groove(&g.name).is_none() {
+                        found.add(
+                            format!("{at}.lanes[{l}]"),
+                            format!("the live groove {:?} does not exist", g.name),
+                        );
+                    }
+                    if g.strength > crate::groove::GROOVE_STRENGTH_MAX {
+                        found.add(
+                            format!("{at}.lanes[{l}]"),
+                            format!("groove strength {} is above 100", g.strength),
+                        );
+                    }
                 }
                 for (c, clip) in lane.clips.iter().enumerate() {
                     let path = format!("{at}.lanes[{l}].clips[{c}]");

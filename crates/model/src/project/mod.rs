@@ -69,13 +69,16 @@
 //!             "tracks": [{ "device", "muted", "solo", "armed", "no_chase"? (v17),
 //!                          "notes_to"? (v31, a device key: where the track's notes enter),
 //!                          "direct_record"? (v39, `true`: record the notes the players generate),
+//!                          "lane_split"? (v51, `{"by": "key" | "velocity", "point": 1..=127}`: note tracks only),
 //!                          "controllers"? (v44, as a note clip's, in song ticks; note tracks only),
 //!                          "groove"? (v43, the name of a groove of the song or a built-in one: the
 //!                          track's live groove), "groove_strength"? (v43, percent `0..=99`, 100 when omitted),
 //!                          "group"?, "color"?, "comment"? (v22), "frozen"? (v25),
 //!                          "lanes": [{ "kind": "notes" | "automation" | "audio",
 //!                                      "name"?, "muted"? (v30, notes lanes, after "kind"),
-//!                                      "solo"? and "color"? (v43, notes lanes, after "muted"),
+//!                                      "solo"? and "color"? (v43, notes lanes, after "muted"; v51 on audio lanes
+//!                                      too, as are "name" and "muted"),
+//!                                      "groove"? and "groove_strength"? (v51, notes lanes: as a track's),
 //!                                      "param"?,
 //!                                      "write"? (v18, automation lanes: "overwrite" | "latch"),
 //!                                      "take_groups"? (v20, notes and audio lanes, automation
@@ -509,7 +512,16 @@
 //! channel off is written with `"compat": 50`, so an older version refuses it (it needs a reader of version 50 or later),
 //! and any other project differs from its version 49 file in the version line alone (a project that uses a pattern offset
 //! or more than 32 channels says `"compat": 49`, so a version 49 opens it).
-//! Saving always writes version 50, with `"compat": 44` and the `"ignorable"` list (see [`schema`]) when the project has no ARA data, no state file, no pattern offset, no more than 32 interface channels, no 88.2 or 192 kHz rate and no channel switched off: a reader of 44 opens the file and drops the launcher, the per-note expression, the tab data, the sheets, the song harmony and the pitch edits, one warning each.
+//! Version 51 adds three things to the song, none of them ignorable (a reader that dropped them would play the lanes
+//! without them and save the project that way): a track's `"lane_split"` (`{"by": "key" | "velocity", "point": 1..=127}`,
+//! the rule that shares a take between two armed note lanes, see [`crate::lane_split`]; note tracks only), a note lane's
+//! `"groove"` and `"groove_strength"` (read as a track's: the live groove every clip of the lane plays unless the clip
+//! names one of its own, see [`crate::song::Lane::groove`]), and stacked audio lanes: an audio track may have one to 64
+//! `"audio"` lanes that play together (a single lane before), and an audio lane may carry `"name"`, `"muted"`, `"solo"` and
+//! `"color"` as a notes lane does. A project that uses any of them is written with `"compat": 51`, so an older version
+//! refuses it (it needs a reader of version 51 or later), and any other project differs from its version 50 file in the
+//! version line alone (a project at 88.2 or 192 kHz or with a channel off says `"compat": 50`, as before).
+//! Saving always writes version 51, with `"compat": 44` and the `"ignorable"` list (see [`schema`]) when the project has no ARA data, no state file, no pattern offset, no more than 32 interface channels, no 88.2 or 192 kHz rate, no channel switched off and none of the lane features of version 51: a reader of 44 opens the file and drops the launcher, the per-note expression, the tab data, the sheets, the song harmony and the pitch edits, one warning each.
 
 use crate::console::{
     BUS_TYPE, CHANNEL_TYPE, Console, ConsoleBus, ConsoleChannel, FX_SLOTS, MASTER_TYPE,
@@ -525,6 +537,7 @@ use crate::curves::{CURVE_VALUE_MAX, CurveDoc, CurvePatternDoc, CurveStepDoc};
 use crate::drums::{DrumDoc, DrumLaneDoc, DrumPatternDoc, DrumStepDoc};
 use crate::freeze::Frozen;
 use crate::groove::{GROOVE_STRENGTH_MAX, Groove, GrooveSlot, MAX_GROOVES, builtin_groove};
+use crate::lane_split::{LaneSplit, SplitBy};
 use crate::organise::{
     MAX_GROUP_DEPTH, MAX_GROUPS, MAX_TRACK_COMMENT, Organisation, TrackGroup, comment_ok,
     group_name_ok,
@@ -623,7 +636,7 @@ pub const PROJECT_FORMAT: &str = "atomik-project";
 /// modulation slots) and 42 (no CV inputs, macro kinds or split pass flags on containers) and 43
 /// (no live track grooves) and 44 (no controller lanes outside note clips) and 46 (no ARA edits) and
 /// 47 (no plugin state files) and 48 (no pattern offsets).
-pub const PROJECT_VERSION: u32 = 50;
+pub const PROJECT_VERSION: u32 = 51;
 
 fn int(v: &Value, path: &JsonPath) -> Result<i64, ModelError> {
     v.as_i64()

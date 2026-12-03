@@ -464,7 +464,7 @@ fn a_newer_file_that_allows_skipping_keeps_the_launcher_this_reader_knows() {
     new_clip(&mut d, &reg, "synth", 0);
     let text = save_project(d.doc());
     let newer = text
-        .replacen("\"version\": 50", "\"version\": 51", 1)
+        .replacen("\"version\": 51", "\"version\": 52", 1)
         .replacen("\"compat\": 44", "\"compat\": 47", 1)
         .replacen(
             "\"ignorable\": {",
@@ -480,7 +480,7 @@ fn a_version_45_file_without_a_launcher_reads_as_before() {
     let reg = registry();
     let d = doc(&reg);
     let text = save_project(d.doc());
-    assert!(text.contains("\"version\": 50,") && text.contains("\"compat\": 44,"));
+    assert!(text.contains("\"version\": 51,") && text.contains("\"compat\": 44,"));
     assert!(
         text.contains("\"song.launcher\": 45"),
         "listed for older readers"

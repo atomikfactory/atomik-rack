@@ -51,7 +51,7 @@ fn a_high_rate_needs_a_reader_of_50_and_the_older_rates_do_not() {
         let text = at_rate(rate);
         assert!(
             text.contains(&format!(
-                "\"version\": 50,\n  \"compat\": 50,\n  \"sample_rate\": {rate},"
+                "\"version\": 51,\n  \"compat\": 50,\n  \"sample_rate\": {rate},"
             )),
             "{rate}: {text}"
         );
@@ -59,14 +59,14 @@ fn a_high_rate_needs_a_reader_of_50_and_the_older_rates_do_not() {
         let back = load_project(&text, &reg).unwrap();
         assert_eq!(back.sample_rate, rate);
         assert_eq!(save_project(&back), text, "{rate}: canonical");
-        // A reader of 49 meets a file of version 50 that says it needs 50: it is refused with
-        // the clean message. (This version stands for the later one here.)
+        // A reader of 49 meets a file that says it needs 50: it is refused with the clean
+        // message. (A file of the next version stands for the later one here.)
         let later = text
-            .replace("\"version\": 50,", "\"version\": 51,")
-            .replace("\"compat\": 50", "\"compat\": 51");
-        let e = load_project(&later, &reg).expect_err("needs 51");
+            .replace("\"version\": 51,", "\"version\": 52,")
+            .replace("\"compat\": 50", "\"compat\": 52");
+        let e = load_project(&later, &reg).expect_err("needs 52");
         assert!(
-            e.to_string().contains("needs a reader of version 51"),
+            e.to_string().contains("needs a reader of version 52"),
             "{e}"
         );
     }
@@ -87,7 +87,7 @@ fn a_switched_off_channel_is_written_as_a_list_and_read_back() {
     }
     let text = save_project(d.doc());
     assert!(
-        text.contains("\"version\": 50,\n  \"compat\": 50,\n"),
+        text.contains("\"version\": 51,\n  \"compat\": 50,\n"),
         "{text}"
     );
     assert!(text.contains("  \"disabled_inputs\": [1, 3],\n  \"disabled_outputs\": [2, 8],\n"));
@@ -163,6 +163,6 @@ fn a_bad_list_is_refused_with_its_path() {
         assert!(e.contains("disabled_inputs"), "{list}: {e}");
     }
     // The field does not exist before version 50.
-    let old = text.replace("\"version\": 50,", "\"version\": 49,");
+    let old = text.replace("\"version\": 51,", "\"version\": 49,");
     assert!(load_project(&old, &reg).is_err());
 }

@@ -2804,3 +2804,38 @@ device in each song); a new rate row in the file format only for the rates (the 
 reader cannot do); a masking stage inside the routing plan (the two loops in `render` cost less than the plan change).
 
 **Status.** The rates and the channel switch were chosen by the owner; the rest by the implementing agent for review.
+
+## CR. The lane split and the lane groove are saved, and an audio track has stacked lanes
+
+**Question.** Batch 28 built a lane split (the rule that shares a take between two armed note lanes) and a lane groove
+(Groove Lane) as session state and as a stand-in that wrote the groove to every clip, and Dub and Alt on an audio track
+as takes inside its single lane, because each needed a format change. What does the format hold now?
+
+**Decision.** Project format 51. A note track keeps `lane_split` (a rule and a point, undo as `SetLaneSplit`), a note lane
+keeps `groove` (a template and a strength, `SetLaneGroove`, one undo step) and an audio track keeps one to 64 audio lanes
+(`AddNoteLane`, `RemoveNoteLane`, `RenameLane`, `SetLaneMuted`, `SetLaneSolo` and `SetLaneColor` work on them as they do on
+note lanes; `Track::stack_lanes` is the block of lanes that hold clips played together). A groove is looked up from the most
+specific owner: the clip's, else the lane's, else the track's. The grooves never add up, so a lane groove and a track groove
+do not move a note twice. Renaming or deleting a groove follows the lanes that use it, as it follows tracks and clips.
+
+**Audio.** `flatten_audio_lane` gives the regions of one lane (the rules of `flatten_audio` hold inside it) and
+`flatten_audio` those of the played lanes. The render hands the engine one `SongAudioTrack` per played lane, next to each
+other for a device, and the engine adds the lanes' playback buffers into the device's before its strip. The first lane's
+buffer is handed over as it always was, so a track with one lane renders the same bits and no project that does not stack
+lanes changes. Muting or soloing a lane takes it out of the list, like a track mute. The launcher's slots silence every
+lane of their track. Dub adds an audio lane to an armed audio track and the next pass records to it, Alt also mutes the lane
+of the last pass (the note-track meaning), and the lane a take writes to is the one picked when the take starts. Takes and
+comps stay inside a lane.
+
+**Format.** All of it is `opt_in`: a project that uses any of it says `"compat": 51` and a version 50 reader (0.5.0-rc.7)
+refuses it with "needs a reader of version 51 or later", because a reader that dropped a lane groove or a second audio lane
+would play the song differently and save it that way. Every other project differs from its version 50 file in the version
+line alone, the `"compat"` it had included.
+
+**Rejected.** Making the split and the groove ignorable (every project would then carry an `"ignorable"` list, and the groove
+changes the sound); one engine track with several lane lists (the segment search assumes at most two overlapping regions per
+list, and the stream and stretch state are per list); a lane groove that writes the groove to the clips (a clip added later
+would not have it).
+
+**Status.** The format bump was approved by the owner; the rest chosen by the implementing agent for review. Open: Alt mutes
+the lane of the last pass, as on note tracks, not every other lane; an audio take with several lanes armed goes to the first.

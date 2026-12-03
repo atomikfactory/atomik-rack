@@ -50,6 +50,7 @@ fn track(device: &str, clips: Vec<Clip>) -> Track {
         chase: true,
         notes_to: None,
         direct_record: false,
+        lane_split: None,
         controllers: Vec::new(),
         groove: None,
         frozen: None,

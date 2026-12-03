@@ -139,6 +139,41 @@ fn existing_track_imports_follow_one_another_in_path_order() {
 }
 
 #[test]
+fn an_import_onto_an_existing_track_lands_on_its_selected_audio_lane() {
+    let t = Tmp::new("lane");
+    let a = wav(&t, "a.wav", 48_000, 48_000, 1.0);
+    let b = wav(&t, "b.wav", 24_000, 48_000, 0.5);
+    let mut c = core();
+    import(&mut c, std::slice::from_ref(&a), ImportTarget::NewTracks, 0);
+    let track = c.doc().song.tracks[0].device.clone();
+    // No lane picked, or a one-lane track: lane 0, as always.
+    import(
+        &mut c,
+        std::slice::from_ref(&b),
+        ImportTarget::ExistingTrack(track.clone()),
+        PPQ,
+    );
+    assert_eq!(c.doc().song.tracks[0].lanes[0].clips.len(), 2);
+    // With a second lane picked the file goes there, in one undo step.
+    c.apply_command(Command::Song(SongCommand::AddNoteLane {
+        device: track.clone(),
+        name: None,
+    }))
+    .unwrap();
+    c.arrangement_mut().set_selected_lane(&track, 1);
+    import(
+        &mut c,
+        &[b],
+        ImportTarget::ExistingTrack(track.clone()),
+        2 * PPQ,
+    );
+    let lanes = &c.doc().song.tracks[0].lanes;
+    assert_eq!((lanes[0].clips.len(), lanes[1].clips.len()), (2, 1));
+    assert!(c.undo());
+    assert_eq!(c.doc().song.tracks[0].lanes[1].clips.len(), 0);
+}
+
+#[test]
 fn a_drop_of_several_files_on_one_track_is_one_undo_step() {
     let t = Tmp::new("one-step");
     let a = wav(&t, "a.wav", 48_000, 48_000, 1.0);

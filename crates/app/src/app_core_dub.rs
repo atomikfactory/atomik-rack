@@ -1,31 +1,29 @@
 //! Dub and Alt: a new overdub layer on the fly.
 //!
-//! Dub adds a note lane to every armed note track and makes it the lane the next pass records
-//! to; with a take running, the take so far is written to the lane it began on (as a locate
-//! does) and a new take starts on the new lane at once, so the notes played before the key press
-//! and after it each land on their own layer. Alt does the same and also mutes the lane the last
-//! pass went to, so the new layer replaces it. Each press is one undo step.
+//! Dub adds a lane to every armed track and makes it the lane the next pass records to; with a
+//! take running, the take so far is written to the lane it began on (as a locate does) and a new
+//! take starts on the new lane at once, so what is played before the key press and after it each
+//! land on their own layer. Alt does the same and also mutes the lane the last pass went to, so
+//! the new layer replaces it. Each press is one undo step.
 //!
-//! An armed audio track has a single lane, so its Dub and Alt are about takes: the pass that
-//! starts at the key press is added to the takes under it as Dub (the takes that played keep
-//! playing, the new one waits to be picked or comped) or as Alt (the new one plays alone over the
-//! take group, the earlier ones stay as silent takes). With nothing recorded there before, the
-//! pass is an ordinary clip. Frozen tracks and note tracks at the lane limit are skipped.
+//! The same holds for an armed audio track, whose lanes play together (an audio lane is added,
+//! and the old ones keep playing after a Dub): a pass is written to the lane that is picked when
+//! the take starts, so a take that is still being written when the next Dub is pressed lands on
+//! the lane it began on. Takes and comping work inside each lane. Frozen tracks and tracks at
+//! the lane limit are skipped.
 
 use super::*;
 use atomik_model::MAX_NOTE_LANES;
 
 impl<S: EngineSink> AppCore<S> {
-    /// The armed note tracks a dub adds a lane to, each with the lane its last pass went to.
+    /// The armed tracks a dub adds a lane to, each with the lane its last pass went to.
     fn dub_targets(&self) -> Vec<(DeviceKey, usize)> {
-        let audio = self.armed_audio_tracks();
         self.doc()
             .song
             .tracks
             .iter()
-            .filter(|t| t.armed && !audio.contains(&t.device))
-            .filter(|t| !t.is_audio() && !t.is_automation_only() && t.frozen.is_none())
-            .filter(|t| t.note_lane_count() < MAX_NOTE_LANES)
+            .filter(|t| t.armed && !t.is_automation_only() && t.frozen.is_none())
+            .filter(|t| t.stack_lane_count() < MAX_NOTE_LANES)
             .map(|t| (t.device.clone(), self.arrangement.record_lane(&t.device)))
             .collect()
     }
@@ -33,8 +31,7 @@ impl<S: EngineSink> AppCore<S> {
     /// Dub (`alt` false) or Alt (`alt` true): see the module docs.
     pub(super) fn dub(&mut self, alt: bool) {
         let targets = self.dub_targets();
-        let audio = !self.armed_audio_tracks().is_empty();
-        if targets.is_empty() && !audio {
+        if targets.is_empty() {
             self.reject(
                 "Dub needs an armed note or audio track that is not frozen and has room for another lane"
                     .to_string(),
@@ -82,16 +79,8 @@ impl<S: EngineSink> AppCore<S> {
                 .doc()
                 .song
                 .track(device)
-                .map_or(0, |t| t.note_lane_count().saturating_sub(1));
+                .map_or(0, |t| t.stack_lane_count().saturating_sub(1));
             self.arrangement.set_selected_lane(device, new);
-        }
-        if audio {
-            // The pass that starts now (here, or at the next record) is layered as asked.
-            self.audio.next_layer = Some(if alt {
-                AudioLayer::Alt
-            } else {
-                AudioLayer::Dub
-            });
         }
         if was_recording {
             self.start_recording();

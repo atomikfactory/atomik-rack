@@ -4639,8 +4639,8 @@ pub use fault_ops::FaultBypass;
 
 #[path = "app_core_audio.rs"]
 mod audio;
+use audio::AudioState;
 pub use audio::CollectPreview;
-use audio::{AudioLayer, AudioState};
 
 #[path = "app_core_rec_audio.rs"]
 mod rec;

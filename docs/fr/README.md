@@ -107,21 +107,33 @@ fichiers. Chaque partie explique ses commandes dans le mode aide, qui renvoie ic
   voies armées, Répartition des voies, dans le menu de l'en-tête de piste, envoie chaque note à l'une des deux : Pas de
   répartition, Répartir par touche (les notes sous le point de répartition vont à la voie du bas, les autres à celle
   du haut) ou Répartir par vélocité, avec Abaisser et Relever le point de répartition pour le déplacer (d'un demi-ton,
-  ou de 8 pour une vélocité) ; les deux en-têtes montrent ce que prend chaque voie (`<60` et `>=60`). La règle est
-  gardée pour la session et n'est pas enregistrée avec le morceau. Réglages > Workflow > Enregistrement sur des
+  ou de 8 pour une vélocité) ; les deux en-têtes montrent ce que prend chaque voie (`<60` et `>=60`). La règle
+  appartient à la piste : elle est enregistrée avec le morceau, revient à son ouverture et forme une seule étape
+  d'annulation. Réglages > Workflow > Enregistrement sur des
   clips propose un troisième choix, Voies alt : un enregistrement en boucle écrit chaque passe sur une nouvelle voie de
   notes à elle, les voies des passes précédentes coupées et la dernière passe jouant, en une seule étape d'annulation
   (un enregistrement d'une seule passe est écrit comme en Remplacer, et une piste sans la place d'une voie par passe
   garde ses passes comme prises). Groove de la voie et Retirer le groove de la voie (menu de l'en-tête de piste)
-  donnent à chaque clip de notes de la voie sélectionnée le groove choisi dans le panneau Quantifier, à sa force, comme
-  groove en direct des clips (les clips d'un groupe de prises gardent le groove de la piste), ou les rendent à celui de
-  la piste, en une seule étape d'annulation.
-- **Dub et Alt sur les pistes audio.** Dub et Alt (Pavé num. 3 et 6) marchent aussi sur les pistes audio armées. Une
-  piste audio n'a qu'une voie, ils agissent donc sur ses prises : la passe qui commence à la pression de la touche,
-  par-dessus de l'audio déjà présent sur la piste, devient une prise du groupe de prises ; après Dub, les prises qui
-  jouaient avant elle continuent de jouer et la nouvelle attend d'être choisie ou compilée, et après Alt la nouvelle
-  prise joue seule sur le groupe et les précédentes restent comme prises silencieuses. Sur du vide, la passe est un
-  clip ordinaire. Chacun forme une seule étape d'annulation avec l'enregistrement.
+  donnent à la voie sélectionnée le groove choisi dans le panneau Quantifier, à sa force, ou la rendent à celui de la
+  piste, en une seule étape d'annulation. Le groove est un réglage de la voie, enregistré avec elle : chaque clip de la
+  voie le joue, les clips ajoutés plus tard aussi, et les notes ne changent pas. Le groove le plus précis joue : celui
+  d'un clip (panneau Quantifier, sur un clip) l'emporte sur celui de la voie, et celui de la voie sur celui de la piste ;
+  ils ne s'additionnent jamais.
+- **Voies audio empilées, Dub et Alt sur les pistes audio.** Une piste audio peut avoir plusieurs voies, comme une piste
+  de notes : Ajouter une voie de notes, Renommer la voie de notes, Supprimer la voie de notes, Couper la voie, Solo de
+  la voie, Enregistrer sur la voie et Couleur de la voie, dans le menu de l'en-tête de piste, marchent sur elles (sur
+  une piste audio, la voie ajoutée est une voie audio), et chaque voie après la première a un en-tête avec son
+  nom, M, S et un point d'enregistrement. Les voies jouent ensemble (leur son est additionné dans le canal de la piste
+  avant sa tranche) et les prises et le montage de prises marchent toujours à l'intérieur de chaque voie. Dub et Alt
+  (Pavé num. 3 et 6) marchent sur les pistes audio armées comme sur les pistes de notes : Dub ajoute une voie et la
+  passe suivante y est enregistrée pendant que les voies plus anciennes continuent de jouer, et Alt fait de même et coupe
+  la voie de la dernière passe, si bien que la nouvelle passe la remplace. Une prise est écrite sur la voie choisie au
+  moment où elle commence : une passe encore en cours d'écriture quand vous appuyez sur Dub arrive donc sur la voie où
+  elle a commencé ; une prise audio va sur une seule voie, la première voie armée. Les fichiers audio déposés ou importés sur une piste audio existante, et l'audio collé, arrivent sur sa voie sélectionnée. Chacun forme une seule étape
+  d'annulation avec l'enregistrement. Un projet qui a une répartition de voies enregistrée, un groove de voie ou
+  plusieurs voies audio (ou un nom, un muet, un solo ou une couleur sur une voie audio) est au format de projet 51 et ne
+  peut pas être ouvert par une version plus ancienne, qui dit quelle version il lui faut ; tout autre projet s'ouvre
+  toujours dans une version 50.
 - **Un décalage de temps pour chaque entrée MIDI.** Réglages > Audio > Décalages de temps des entrées MIDI liste les
   entrées de clavier activées, chacune avec un décalage en millisecondes ; un clic le fait passer par -50, -20, -10, -5,
   0, +5, +10, +20 et +50 (une valeur écrite dans `settings.json`, jusqu'à 200 de chaque côté, est conservée). Un décalage

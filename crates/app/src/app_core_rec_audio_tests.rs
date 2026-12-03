@@ -1169,43 +1169,91 @@ fn second_pass_after(alt: bool) -> (AppCore<OfflineSink>, DeviceKey, atomik_mode
     (core, key, first)
 }
 
+/// The clips of lane `lane` of the audio track `key`.
+fn lane_clips(
+    core: &AppCore<OfflineSink>,
+    key: &DeviceKey,
+    lane: usize,
+) -> Vec<atomik_model::Clip> {
+    core.doc().song.track(key).unwrap().lanes[lane]
+        .clips
+        .clone()
+}
+
 #[test]
-fn dub_on_an_armed_audio_track_keeps_the_takes_that_played_and_adds_the_pass_as_a_take() {
+fn dub_on_an_armed_audio_track_records_the_pass_on_a_new_lane_and_the_old_one_keeps_playing() {
     let (mut core, key, first) = second_pass_after(false);
-    let group = &core.doc().song.track(&key).unwrap().lanes[0].take_groups;
-    assert_eq!(group.len(), 1);
-    assert_eq!(group[0].takes.len(), 2, "the old clip and the new pass");
-    let overlap = first.start + first.length / 2;
+    let track = core.doc().song.track(&key).unwrap();
+    assert_eq!(track.lanes.len(), 2, "Dub added an audio lane");
+    assert!(track.lanes.iter().all(|l| l.kind.is_audio() && !l.muted));
+    assert_eq!(lane_clips(&core, &key, 0).len(), 1);
     assert_eq!(
-        group[0].take_at(overlap),
-        Some(0),
-        "the old take keeps playing"
+        lane_clips(&core, &key, 0)[0].id,
+        first.id,
+        "the old pass stays where it was"
     );
-    // One undo step takes the pass away and brings the plain clip back.
+    assert_eq!(
+        lane_clips(&core, &key, 1).len(),
+        1,
+        "the new pass is on the new lane"
+    );
+    assert_eq!(track.played_audio_lanes().count(), 2, "both play");
+    // One undo step takes the pass away; another the lane.
     assert!(core.undo());
-    let after = clips(&core, &key);
-    assert_eq!(after.len(), 1);
-    assert_eq!(after[0].id, first.id);
+    assert_eq!(lane_clips(&core, &key, 1).len(), 0);
+    assert!(core.undo());
+    assert_eq!(core.doc().song.track(&key).unwrap().lanes.len(), 1);
 }
 
 #[test]
-fn alt_on_an_armed_audio_track_plays_the_new_pass_alone_and_keeps_the_old_one_silent() {
-    let (mut core, key, first) = second_pass_after(true);
-    let group = &core.doc().song.track(&key).unwrap().lanes[0].take_groups;
-    assert_eq!(group.len(), 1);
-    assert_eq!(group[0].takes.len(), 2);
+fn alt_on_an_armed_audio_track_records_on_a_new_lane_and_mutes_the_one_it_replaces() {
+    let (core, key, first) = second_pass_after(true);
+    let track = core.doc().song.track(&key).unwrap();
+    assert_eq!(track.lanes.len(), 2);
+    assert!(track.lanes[0].muted, "the last pass's lane is muted");
+    assert!(!track.lanes[1].muted);
     assert_eq!(
-        group[0].picked(),
-        Some(1),
-        "the new pass plays the whole group"
+        lane_clips(&core, &key, 0)[0].id,
+        first.id,
+        "its clip is kept"
     );
-    assert_eq!(asset_of(&group[0].takes[0]).0, asset_of(&first).0);
-    assert!(core.undo());
-    assert_eq!(clips(&core, &key).len(), 1);
+    assert_eq!(lane_clips(&core, &key, 1).len(), 1);
+    assert_eq!(
+        track.played_audio_lanes().count(),
+        1,
+        "only the new pass plays"
+    );
 }
 
 #[test]
-fn a_dub_pass_over_nothing_is_an_ordinary_clip_and_only_the_next_pass_is_layered() {
+fn a_pass_that_is_still_being_written_when_dub_is_pressed_lands_on_the_lane_it_began_on() {
+    let mut core = core_with(2);
+    let key = add_audio_track(&mut core, "Guitar");
+    arm(&mut core, &key, true);
+    core.transport_action(TransportAction::ToggleRecord);
+    pump(&mut core, 4_800, 480);
+    pump(&mut core, 48_000, 480);
+    // Dub while the take runs: it is written to the lane it began on, a new take starts on the new one.
+    core.dub(false);
+    pump(&mut core, 48_000, 480);
+    core.transport_action(TransportAction::Stop);
+    pump(&mut core, 4_800, 480);
+    core.wait_background();
+    assert_eq!(core.doc().song.track(&key).unwrap().lanes.len(), 2);
+    assert_eq!(
+        lane_clips(&core, &key, 0).len(),
+        1,
+        "the first pass: the lane it began on"
+    );
+    assert_eq!(
+        lane_clips(&core, &key, 1).len(),
+        1,
+        "the second pass: the new lane"
+    );
+}
+
+#[test]
+fn a_dub_over_nothing_still_adds_the_lane_and_the_pass_goes_there() {
     let mut core = core_with(2);
     let key = add_audio_track(&mut core, "Guitar");
     arm(&mut core, &key, true);
@@ -1216,15 +1264,12 @@ fn a_dub_pass_over_nothing_is_an_ordinary_clip_and_only_the_next_pass_is_layered
     core.transport_action(TransportAction::Stop);
     pump(&mut core, 4_800, 480);
     core.wait_background();
-    assert_eq!(clips(&core, &key).len(), 1, "nothing was under it");
+    assert_eq!(lane_clips(&core, &key, 0).len(), 0);
+    assert_eq!(lane_clips(&core, &key, 1).len(), 1);
     assert!(
-        core.doc().song.track(&key).unwrap().lanes[0]
+        core.doc().song.track(&key).unwrap().lanes[1]
             .take_groups
             .is_empty()
-    );
-    assert!(
-        core.audio.next_layer.is_none(),
-        "the press was used by that pass"
     );
 }
 

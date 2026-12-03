@@ -222,25 +222,25 @@ fn a_project_with_an_offset_needs_a_reader_of_49_and_one_without_opens_in_44() {
     // reader of version 49 or later") and never plays the patterns from their first step.
     set(&mut d, &[2], 4, &reg).unwrap();
     let text = save_project(d.doc());
-    let head = "\"version\": 50,\n  \"compat\": 49,\n";
+    let head = "\"version\": 51,\n  \"compat\": 49,\n";
     assert!(text.contains(head), "{text}");
     assert!(!text.contains("ignorable"));
     // A reader of an older version is this one with the version line lowered: the field is not
     // known to it.
-    let old = text.replace("\"version\": 50", "\"version\": 48");
+    let old = text.replace("\"version\": 51", "\"version\": 48");
     let e = load_project(&old, &reg).expect_err("unknown field before 49");
     assert!(e.to_string().contains("pattern_offset"), "{e}");
     // A file one version ahead that names a compat of 49 is read by this one.
-    let ahead = text.replace("\"version\": 50,", "\"version\": 51,");
+    let ahead = text.replace("\"version\": 51,", "\"version\": 52,");
     assert_eq!(&load_project(&ahead, &reg).unwrap(), d.doc());
     // One with no compat is refused, and one that needs a later reader says so.
     let no_compat = ahead.replace("  \"compat\": 49,\n", "");
     let e = load_project(&no_compat, &reg).expect_err("newer, no compat");
-    assert!(e.to_string().contains("unsupported version 51"), "{e}");
-    let later = ahead.replace("\"compat\": 49", "\"compat\": 51");
+    assert!(e.to_string().contains("unsupported version 52"), "{e}");
+    let later = ahead.replace("\"compat\": 49", "\"compat\": 52");
     let e = load_project(&later, &reg).expect_err("needs 51");
     assert!(
-        e.to_string().contains("needs a reader of version 51"),
+        e.to_string().contains("needs a reader of version 52"),
         "{e}"
     );
 }

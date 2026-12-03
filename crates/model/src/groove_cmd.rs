@@ -146,6 +146,14 @@ fn retarget(
         .collect();
     for t in &song.tracks {
         for (lane, l) in t.lanes.iter().enumerate() {
+            if let Some(old) = l.groove.clone().filter(|g| g.name == name) {
+                edits.push(Edit::Swap(Swap::LaneGroove {
+                    device: t.device.clone(),
+                    lane,
+                    new: with(&old),
+                    old: Some(old),
+                }));
+            }
             for c in &l.clips {
                 let Some(old) = c.groove.as_deref().filter(|g| g.name == name) else {
                     continue;

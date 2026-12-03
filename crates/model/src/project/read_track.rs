@@ -66,8 +66,12 @@ pub(super) fn load_track(
             .map(|o| o.get("kind").unwrap_or(&Value::Null))
             .map(|k| string(k, &kind_path))
             .transpose()?;
-        if audio_track && i > 0 {
+        // From version 51 an audio track may have several audio lanes that play together.
+        if audio_track && i > 0 && version < 51 {
             return Err(p.error("an audio track has a single lane"));
+        }
+        if audio_track && i >= MAX_NOTE_LANES {
+            return Err(p.error(format!("a track has at most {MAX_NOTE_LANES} lanes")));
         }
         // From version 30 the note lanes are a leading block: a track has one to
         // `MAX_NOTE_LANES` of them, then its automation lanes.
@@ -220,6 +224,9 @@ pub(super) fn load_track(
         }
         lane_out.color = marker_color(lane, &p)?;
         lane_out.static_value = static_value;
+        if notes_lane {
+            lane_out.groove = load_track_groove(lane, &p, song)?;
+        }
         lanes.push(lane_out);
     }
     if lanes.is_empty() {
@@ -266,6 +273,10 @@ pub(super) fn load_track(
         }
     };
     let groove = load_track_groove(obj, path, song)?;
+    let lane_split = match obj.get("lane_split") {
+        Some(v) => Some(load_lane_split(v, &path.field("lane_split"), version)?),
+        None => None,
+    };
     let controllers = match obj.get("controllers") {
         Some(c) => load_controllers(c, &path.field("controllers"))?,
         None => Vec::new(),
@@ -278,6 +289,7 @@ pub(super) fn load_track(
         chase: !flag(obj, path, "no_chase")?,
         notes_to,
         direct_record: flag(obj, path, "direct_record")?,
+        lane_split,
         controllers,
         groove,
         frozen,
@@ -310,8 +322,30 @@ pub(super) fn load_track(
     Ok(track)
 }
 
+/// A track's `"lane_split"` (format 51): `{"by": "key" | "velocity", "point": 1..=127}`.
+fn load_lane_split(v: &Value, path: &JsonPath, version: u64) -> Result<LaneSplit, ModelError> {
+    let obj = schema::object(v, path, Obj::LaneSplit, version)?;
+    let by_path = path.field("by");
+    let by = match string(&obj["by"], &by_path)? {
+        "key" => SplitBy::Key,
+        "velocity" => SplitBy::Velocity,
+        other => {
+            return Err(by_path.error(format!("expected \"key\" or \"velocity\", found {other:?}")));
+        }
+    };
+    let point_path = path.field("point");
+    let point = uint(&obj["point"], &point_path, 127)?;
+    if point == 0 {
+        return Err(point_path.error("the split point is 1 to 127"));
+    }
+    Ok(LaneSplit {
+        by,
+        point: u8::try_from(point).map_err(|_| point_path.error("out of range"))?,
+    })
+}
+
 /// The optional `"groove"` (a groove of the song or a built-in one) and `"groove_strength"`
-/// (percent, 100 when omitted; 100 is never written) of a track.
+/// (percent, 100 when omitted; 100 is never written) of a track or a note lane.
 fn load_track_groove(
     obj: &serde_json::Map<String, Value>,
     path: &JsonPath,

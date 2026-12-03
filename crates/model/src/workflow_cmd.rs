@@ -2059,10 +2059,18 @@ fn paste_clips(
                 None => e.note_lane.min(t.note_lane_count().saturating_sub(1)),
             }
         } else {
-            t.lanes
-                .iter()
-                .position(|l| l.kind == e.lane)
-                .ok_or_else(|| bad_song(format!("{device} has no {} lane", lane_name(&e.lane))))?
+            // An audio clip lands on the lane asked for when it is an audio lane (the selected
+            // lane of a track with stacked audio lanes), else on the first lane of its kind.
+            match note_lane {
+                Some(l) if t.lanes.get(l).is_some_and(|x| x.kind == e.lane) => l,
+                _ => t
+                    .lanes
+                    .iter()
+                    .position(|l| l.kind == e.lane)
+                    .ok_or_else(|| {
+                        bad_song(format!("{device} has no {} lane", lane_name(&e.lane)))
+                    })?,
+            }
         };
         if !t.lanes.get(lane).is_some_and(|l| l.kind == e.lane) {
             return Err(bad_song(format!(

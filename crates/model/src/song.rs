@@ -12,6 +12,7 @@ use crate::automation_rec::WriteMode;
 use crate::controller::ControllerLane;
 use crate::freeze::Frozen;
 use crate::groove::{Groove, QuantizeParams, builtin_groove};
+use crate::lane_split::LaneSplit;
 use crate::midi_data::MidiData;
 use crate::organise::Organisation;
 use crate::param_lane::ParamLane;
@@ -646,21 +647,31 @@ pub const MAX_LANE_NAME_CHARS: usize = 32;
 pub struct Lane {
     /// Lane kind.
     pub kind: LaneKind,
-    /// The name of a note lane (`None` shows the default, see [`Track::lane_label`]). Always
-    /// `None` on automation and audio lanes.
+    /// The name of a note or audio lane (`None` shows the default, see [`Track::lane_label`]).
+    /// Always `None` on automation lanes. On an audio lane this is an optional field of
+    /// project format 51.
     pub name: Option<String>,
-    /// A muted note lane plays nothing (its clips stay and stay editable). A muted automation
-    /// lane drives nothing: its param keeps the value it has (muting through the app first
-    /// holds the value the lane gave at that moment). Always `false` on audio lanes.
+    /// A muted note or audio lane plays nothing (its clips stay and stay editable). A muted
+    /// automation lane drives nothing: its param keeps the value it has (muting through the app
+    /// first holds the value the lane gave at that moment). On an audio lane this is an
+    /// optional field of project format 51.
     pub muted: bool,
-    /// A soloed note lane: while any note lane of the track is soloed, only the soloed lanes
-    /// play (a muted lane still plays nothing). Always `false` on automation and audio lanes.
-    /// Written only when set (an optional field of project format 43).
+    /// A soloed note or audio lane: while any such lane of the track is soloed, only the soloed
+    /// lanes play (a muted lane still plays nothing). Always `false` on automation lanes.
+    /// Written only when set (an optional field of project format 43; format 51 on an audio
+    /// lane).
     pub solo: bool,
-    /// The colour of a note lane's clips, over the track's colour and under a clip's own
-    /// (`None`: the track's). Always `None` on automation and audio lanes. Written only when set
-    /// (an optional field of project format 43).
+    /// The colour of a note or audio lane's clips, over the track's colour and under a clip's
+    /// own (`None`: the track's). Always `None` on automation lanes. Written only when set (an
+    /// optional field of project format 43; format 51 on an audio lane).
     pub color: Option<[u8; 3]>,
+    /// The live groove of a note lane: every note clip of the lane plays moved and accented by
+    /// the template of the song, clips added later included. A clip's own groove
+    /// ([`Clip::groove`]) wins over it, and it wins over the track's ([`Track::groove`]): the
+    /// most specific one plays, they never add up. `None` (the default) leaves the lane to the
+    /// track's. Always `None` on automation and audio lanes. Written only when set (an optional
+    /// field of project format 51).
+    pub groove: Option<TrackGroove>,
     /// The value an automation lane gives its param wherever no clip is audible: before the
     /// first clip, between clips and after the last one (see [`flatten_automation`]). With no
     /// clips the lane holds it for the whole song. `None` (the default) holds the first value
@@ -706,6 +717,11 @@ pub struct Track {
     /// stay as they are, and changing the template changes every track that names it. `None` is
     /// the default, and the only value of a track written before project format 43.
     pub groove: Option<TrackGroove>,
+    /// How a take played into two armed note lanes is shared between them: the rule of the
+    /// track (see [`crate::lane_split`]). `None` (the default) writes the whole take to every
+    /// armed lane. Saved with the song (an optional field of project format 51) and always `None`
+    /// on audio and automation tracks.
+    pub lane_split: Option<LaneSplit>,
     /// The track's own controller data: pitch bend, aftertouch and CC lanes that belong to the
     /// track and not to a note clip, in song ticks (see [`crate::controller`]). They play with the
     /// controllers of the clips ([`flatten_controllers`]) and are edited, recorded and saved like
@@ -937,23 +953,25 @@ pub enum SongCommand {
     },
     /// Add a note lane after the track's last note lane (before its automation lanes), with a
     /// name (trimmed; blank or `None` leaves it unnamed). One undo step. The track must exist,
-    /// not be an audio track and not be frozen, and has at most [`MAX_NOTE_LANES`] note lanes.
+    /// not be frozen, and has at most [`MAX_NOTE_LANES`] note lanes. On an audio track it adds an
+    /// audio lane after the last one instead (project format 51: the lanes of an audio track
+    /// play together, see [`Track::played_stack_lanes`]).
     AddNoteLane {
         /// Device (track).
         device: DeviceKey,
         /// The name, at most [`MAX_LANE_NAME_CHARS`] characters without control characters.
         name: Option<String>,
     },
-    /// Remove a note lane with its clips and takes (one undo step). The track keeps at least
-    /// one note lane.
+    /// Remove a note lane (or an audio lane of an audio track) with its clips and takes (one undo
+    /// step). The track keeps at least one such lane.
     RemoveNoteLane {
         /// Device (track).
         device: DeviceKey,
         /// Index of the note lane.
         lane: usize,
     },
-    /// Rename a note lane (see [`Lane::name`]); blank or `None` resets it to the default. One
-    /// undo step.
+    /// Rename a note or audio lane (see [`Lane::name`]); blank or `None` resets it to the
+    /// default. One undo step.
     RenameLane {
         /// Device (track).
         device: DeviceKey,
@@ -1025,6 +1043,27 @@ pub enum SongCommand {
         lane: usize,
         /// The colour, or `None` for the track's.
         color: Option<[u8; 3]>,
+    },
+    /// Set or clear (`None`) the split rule of a note track (see [`Track::lane_split`]); setting
+    /// what the track has is an error. One undo step; reports [`crate::SyncOp::SongChanged`].
+    /// The track must play notes (not an audio or automation track).
+    SetLaneSplit {
+        /// Device (track).
+        device: DeviceKey,
+        /// The rule, or `None` to write the whole take to every armed lane.
+        split: Option<LaneSplit>,
+    },
+    /// Set or clear (`None`) the live groove of a note lane (see [`Lane::groove`]); the groove
+    /// must exist, and setting what the lane has is an error. One undo step; reports
+    /// [`crate::SyncOp::SongChanged`]. Every note clip of the lane plays it (a clip's own groove
+    /// still wins), the clips added later too.
+    SetLaneGroove {
+        /// Device (track).
+        device: DeviceKey,
+        /// Index of the note lane.
+        lane: usize,
+        /// The groove, or `None` to hand the lane back to the track's groove.
+        groove: Option<TrackGroove>,
     },
     /// Remove an automation lane with its clips (one undo step; its write mode and fold go with
     /// it). A track that holds automation lanes alone goes with its last lane. The lane must
@@ -1932,9 +1971,10 @@ mod flatten;
 pub use crate::automation_view::automation_value_at;
 pub use flatten::{
     AudioRegion, Crossfade, FlatExpression, FlatMidiData, FlatParam, audible_pieces, audible_spans,
-    crossfades, effective_tracks, flatten_audio, flatten_automation, flatten_clip_controllers,
-    flatten_controllers, flatten_expression, flatten_midi_data, flatten_notes, flatten_notes_with,
-    flatten_param_lanes, flatten_pattern_offsets, flatten_track_notes,
+    crossfades, effective_tracks, flatten_audio, flatten_audio_lane, flatten_automation,
+    flatten_clip_controllers, flatten_controllers, flatten_expression, flatten_midi_data,
+    flatten_notes, flatten_notes_with, flatten_param_lanes, flatten_pattern_offsets,
+    flatten_track_notes,
 };
 pub(crate) use flatten::{automation_piece, controller_piece};
 
@@ -1957,13 +1997,13 @@ pub const MAX_TICK: i64 = 1 << 40;
 pub const MAX_LOOP_REPEATS: i64 = 4096;
 
 impl Song {
-    /// Whether any track or note clip names a live groove.
+    /// Whether any track, note lane or note clip names a live groove.
     pub fn uses_live_groove(&self) -> bool {
         self.tracks.iter().any(|t| {
             t.groove.is_some()
                 || t.lanes
                     .iter()
-                    .any(|l| l.clips.iter().any(|c| c.groove.is_some()))
+                    .any(|l| l.groove.is_some() || l.clips.iter().any(|c| c.groove.is_some()))
         })
     }
 
@@ -2174,6 +2214,7 @@ impl Lane {
             muted: false,
             solo: false,
             color: None,
+            groove: None,
             static_value: None,
             clips: Vec::new(),
             take_groups: Vec::new(),
@@ -2229,6 +2270,46 @@ impl Track {
                 .all(|l| matches!(l.kind, LaneKind::Automation(_)))
     }
 
+    /// The leading block of lanes that hold clips played together: a note track's note lanes
+    /// and every lane of an audio track (lane `i` of the iterator is `lanes[i]`). Empty on an
+    /// automation track.
+    pub fn stack_lanes(&self) -> impl Iterator<Item = &Lane> {
+        self.lanes
+            .iter()
+            .take_while(|l| l.kind.is_notes() || l.kind.is_audio())
+    }
+
+    /// How many lanes [`Self::stack_lanes`] holds.
+    pub fn stack_lane_count(&self) -> usize {
+        self.stack_lanes().count()
+    }
+
+    /// True if lane `i` is a note lane, or a lane of an audio track.
+    pub fn is_stack_lane(&self, i: usize) -> bool {
+        i < self.stack_lane_count()
+    }
+
+    /// The stack lanes that play, in order: the unmuted ones, and when any is soloed only the
+    /// soloed ones (see [`Lane::solo`]). Track mute and solo are not applied here.
+    pub fn played_stack_lanes(&self) -> impl Iterator<Item = &Lane> {
+        let any_solo = self.stack_lanes().any(|l| l.solo);
+        self.stack_lanes()
+            .filter(move |l| !l.muted && (!any_solo || l.solo))
+    }
+
+    /// Whether lane `i` is an audio lane that plays (see [`Self::played_stack_lanes`]).
+    pub fn plays_audio_lane(&self, i: usize) -> bool {
+        self.lanes.get(i).is_some_and(|l| {
+            l.kind.is_audio() && !l.muted && (l.solo || !self.stack_lanes().any(|o| o.solo))
+        })
+    }
+
+    /// The lanes of an audio track that play (see [`Self::played_stack_lanes`]); empty on any
+    /// other track.
+    pub fn played_audio_lanes(&self) -> impl Iterator<Item = &Lane> {
+        self.played_stack_lanes().filter(|l| l.kind.is_audio())
+    }
+
     /// The track's note lanes in order (lane `i` of the iterator is `lanes[i]`).
     pub fn note_lanes(&self) -> impl Iterator<Item = &Lane> {
         self.lanes.iter().take_while(|l| l.kind.is_notes())
@@ -2245,7 +2326,7 @@ impl Track {
     /// True when note lane `lane` plays nothing only because another note lane is soloed (a
     /// muted lane is not counted: it is silent by itself).
     pub fn silenced_by_lane_solo(&self, lane: usize) -> bool {
-        self.is_note_lane(lane) && !self.lanes[lane].solo && self.note_lanes().any(|l| l.solo)
+        self.is_stack_lane(lane) && !self.lanes[lane].solo && self.stack_lanes().any(|l| l.solo)
     }
 
     /// How many note lanes the track has (0 for an audio track).
@@ -2278,7 +2359,8 @@ impl Track {
                     Some((id, kind)) => format!("Group {id} {}", kind.word()),
                     None => p.clone(),
                 },
-                (LaneKind::Audio, None) => "Audio".into(),
+                (LaneKind::Audio, None) if i == 0 => "Audio".into(),
+                (LaneKind::Audio, None) => format!("Audio {}", i + 1),
             },
         }
     }

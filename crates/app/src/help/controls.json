@@ -201,7 +201,7 @@
   },
   "arrangement.lane_record": {
     "title": "Record dot",
-    "text": "Arms this note lane for recording, or disarms it. A take is written to every armed lane of the track; with none armed it goes to the selected lane.",
+    "text": "Arms this lane for recording, or disarms it. A note take is written to every armed lane of the track and an audio take to the first armed one; with none armed it goes to the selected lane.",
     "more": "The main window"
   },
   "arrangement.lane_mode": {

@@ -286,3 +286,69 @@ fn two_audio_tracks_play_independently() {
         assert_eq!(bits(out[2][n]), bits(b), "frame {n}");
     }
 }
+
+#[test]
+fn the_lanes_of_one_audio_track_are_added_and_overlap_freely() {
+    // Two entries for device 1, next to each other, are two lanes of one track: the track hears
+    // their sum, even where a third region would have overlapped two (not allowed in one lane).
+    let mut quiet = region(200, 0, 1_000);
+    quiet.gain = 0.5;
+    let input = audio_input(
+        vec![
+            audio_track_of(1, vec![region(0, 0, 500), region(500, 500, 500)]),
+            audio_track_of(1, vec![quiet]),
+        ],
+        vec![asset(2, 5_000)],
+    );
+    let out = Bounce::new(input, 1_500).run();
+    // The harness wires one device per entry: device 1 hears both lanes, device 2 (a name for
+    // the second entry here) has nothing of its own.
+    assert_eq!(out.len(), 4);
+    assert!(out[2].iter().all(|s| bits(*s) == 0));
+    for n in 0..1_500 {
+        let first = if n < 1_000 { value(0, n) } else { 0.0 };
+        let second = if (200..1_200).contains(&n) {
+            value(0, n - 200) * 0.5
+        } else {
+            0.0
+        };
+        assert_eq!(bits(out[0][n]), bits(first + second), "frame {n}");
+    }
+}
+
+#[test]
+fn a_one_lane_track_is_bit_identical_to_what_it_always_played() {
+    let regions = vec![region(300, 100, 2_000)];
+    let alone = Bounce::new(
+        audio_input(
+            vec![audio_track_of(1, regions.clone())],
+            vec![asset(2, 5_000)],
+        ),
+        3_000,
+    )
+    .run();
+    for n in 0..3_000 {
+        let want = if (300..2_300).contains(&n) {
+            value(0, 100 + n - 300)
+        } else {
+            0.0
+        };
+        assert_eq!(bits(alone[0][n]), bits(want), "frame {n}");
+    }
+}
+
+#[test]
+fn lanes_of_a_device_that_are_not_next_to_each_other_are_refused() {
+    let input = audio_input(
+        vec![
+            audio_track_of(1, vec![region(0, 0, 100)]),
+            audio_track_of(2, vec![region(0, 0, 100)]),
+            audio_track_of(1, vec![region(0, 0, 100)]),
+        ],
+        vec![asset(2, 5_000)],
+    );
+    assert!(matches!(
+        atomik_engine::compile_song(&input),
+        Err(atomik_engine::SongError::DuplicateAudioTrack(_))
+    ));
+}
