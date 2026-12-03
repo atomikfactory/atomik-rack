@@ -6786,3 +6786,7 @@ Older undo steps were dropped to keep memory in check => Les plus anciennes éta
 {pair} half off => {pair} à moitié désactivée
 {pair} (off: silent) => {pair} (désactivée : silencieuse)
 {pair} (half off) => {pair} (à moitié désactivée)
+Load the previous preset of this plugin => Charger le préréglage précédent de ce plugin
+Load the next preset of this plugin => Charger le préréglage suivant de ce plugin
+Choose a preset of this plugin => Choisir un préréglage de ce plugin
+Presets => Préréglages

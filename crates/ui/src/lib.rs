@@ -600,7 +600,8 @@ pub use piano_roll::{NOTE_INSPECTOR_HEIGHT, NoteField, PianoRollView};
 pub use plugin_banner::{BannerKind, PluginBannerView};
 pub use plugin_learn::{
     DockStripHit, PluginDockRequest, PluginDockUi, PluginLearnMode, PluginLearnRequest,
-    PluginLearnState, PluginLearnStatus, PluginLearnStrip, STRIP_HEIGHT as LEARN_STRIP_HEIGHT,
+    PluginLearnState, PluginLearnStatus, PluginLearnStrip, PluginPresetsUi, PresetRects,
+    STRIP_HEIGHT as LEARN_STRIP_HEIGHT,
 };
 pub use plugin_manager::{
     PluginManagerAction, PluginManagerData, PluginManagerRow, PluginManagerView, StatusFilter,

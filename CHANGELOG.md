@@ -8,6 +8,13 @@ may break APIs and the patch and project formats.
 
 ## [Unreleased]
 
+### Added
+
+- **Presets on the plugin window's strip.** The strip above a plugin editor window gets `<`, the name of the preset
+  loaded last and `>` for a plugin that offers presets (CLAP presets, preset files, the program lists of a VST3 plugin):
+  the arrows load the previous and the next preset and the name opens the list. On a narrow strip the name is dropped
+  before the arrows.
+
 ### Changed
 
 - **Organ panel: three sets of drawbars.** The lower manual's nine drawbars are drawn as real drawbars in a row under

@@ -1725,6 +1725,21 @@
     "text": "Closes the plugin editor. The plugin keeps playing.",
     "more": "Plugins"
   },
+  "modal.plugin_learn.preset_prev": {
+    "title": "Previous preset",
+    "text": "Loads the previous preset of the plugin.",
+    "more": "Plugins"
+  },
+  "modal.plugin_learn.preset_next": {
+    "title": "Next preset",
+    "text": "Loads the next preset of the plugin.",
+    "more": "Plugins"
+  },
+  "modal.plugin_learn.preset_name": {
+    "title": "Preset",
+    "text": "Chooses a preset of this plugin from its list.",
+    "more": "Plugins"
+  },
   "modal.plugin_params.dec": {
     "title": "Previous value",
     "text": "Steps the parameter to its previous value.",

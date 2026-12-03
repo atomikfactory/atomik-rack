@@ -23,7 +23,9 @@
 
 use super::*;
 use atomik_model::{MidiSource, MidiTarget};
-use atomik_ui::{PluginLearnMode, PluginLearnRequest, PluginLearnState, PluginLearnStatus};
+use atomik_ui::{
+    PluginLearnMode, PluginLearnRequest, PluginLearnState, PluginLearnStatus, PluginPresetsUi,
+};
 
 /// A change of a param not seen for this long is a touch, for plugins that send no gesture begin.
 pub const TOUCH_GAP_SECS: f64 = 0.5;
@@ -60,8 +62,18 @@ impl<S: EngineSink> AppCore<S> {
             .resolve(device)
             .and_then(|d| d.plugin.as_ref())
             .map_or_else(String::new, |p| p.name().to_owned());
+        let presets = match self.plugins.presets.get(device) {
+            Some(PresetList::Ready(list)) if !list.is_empty() => {
+                let name = self
+                    .plugin_preset_current(device)
+                    .and_then(|id| list.iter().find(|p| p.id == id).map(|p| p.name.clone()));
+                Some(PluginPresetsUi { name })
+            }
+            _ => None,
+        };
         let arm = self.plugins.learn.arms.get(device);
         PluginLearnState {
+            presets,
             device: device.clone(),
             plugin,
             mode: arm.map(|a| a.mode),

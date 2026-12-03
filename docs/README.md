@@ -975,6 +975,10 @@ plugins on, the scan folders and the sandbox stay in Audio > Plugins.
   Learn to stop. The plugin device's right-click menu and the command palette have Learn Automation from Plugin Window
   and Learn MIDI from Plugin Window. Where the strip cannot be shown (a Wayland session), the parameter pane (PARAMS)
   has the same two buttons, and a touch on one of its rows works the same way.
+  A plugin that offers presets (CLAP presets, preset files, the program lists of a VST3 plugin) also gets `<`, the name
+  of the preset loaded last and `>` on the strip: the arrows load the previous and the next preset, and a click on the
+  name opens the list of presets (the one of the PARAMS pane, which comes up in the main window). On a narrow strip the
+  name goes first, then the arrows, so the status text stays readable.
 - **VST3 programs.** A VST3 plugin whose units offer program lists shows those programs in its preset menu, grouped by
   list, before its `.vstpreset` files. Choosing one sets the unit's program-change parameter, as a change in the
   plugin's own editor would.

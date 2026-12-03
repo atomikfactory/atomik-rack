@@ -686,6 +686,12 @@ pub enum UiAction {
         /// What to arm or disarm.
         request: crate::plugin_learn::PluginLearnRequest,
     },
+    /// The preset name on the Learn strip of a plugin window was clicked: the app opens the list
+    /// of the presets of the plugin (the parameter pane's preset list).
+    OpenPluginPresets {
+        /// The plugin device (path key).
+        device: DeviceKey,
+    },
     /// A button on the frame of a plugin editor that moves it between its own window and the app
     /// window, or closes it.
     PluginDock {

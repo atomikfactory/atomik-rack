@@ -1104,6 +1104,11 @@ L'activation des plugins, les dossiers d'analyse et le bac à sable restent dans
   palette de commandes ont Apprendre l'automation depuis la fenêtre du plugin et Apprendre le MIDI depuis la fenêtre du
   plugin. Là où la bande ne peut pas être affichée (une session Wayland), le panneau de paramètres (PARAMS) a les deux
   mêmes boutons, et un toucher sur l'une de ses rangées fonctionne de la même façon.
+  Un plugin qui offre des préréglages (préréglages CLAP, fichiers de préréglages, listes de programmes d'un plugin VST3)
+  a aussi sur la bande `<`, le nom du dernier préréglage chargé et `>` : les flèches chargent le préréglage précédent et
+  le suivant, et un clic sur le nom ouvre la liste des préréglages (celle du panneau PARAMS, qui apparaît dans la
+  fenêtre principale). Sur une bande étroite, le nom disparaît d'abord, puis les flèches, pour que le texte d'état
+  reste lisible.
 - **Programmes VST3.** Un plugin VST3 dont les unités offrent des listes de programmes les montre dans son menu de
   préréglages, groupés par liste, avant ses fichiers `.vstpreset`. En choisir un règle le paramètre de changement de
   programme de l'unité, comme le ferait un changement dans l'éditeur propre du plugin.

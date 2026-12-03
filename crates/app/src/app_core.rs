@@ -1502,6 +1502,7 @@ impl<S: EngineSink> AppCore<S> {
             | UiAction::AutomatePluginParam { .. }
             | UiAction::LoadPluginPreset { .. }
             | UiAction::StepPluginPreset { .. }
+            | UiAction::OpenPluginPresets { .. }
             | UiAction::PluginParamTexts { .. }
             | UiAction::PluginSettings(_)
             | UiAction::PluginBanner(_)
