@@ -246,6 +246,7 @@ fn the_live_engine_plays_the_frames_of_the_bounce() {
         input_channels: 0,
         output_channels: 2,
         seed: 1,
+        channels_off: Default::default(),
     };
     let (mut engine, mut handle) = new_engine(config);
     handle.submit_song(snapshot).unwrap();

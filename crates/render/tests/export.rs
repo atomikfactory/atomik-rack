@@ -286,7 +286,7 @@ fn another_sample_rate_converts_the_loop_to_the_rounded_frame_count() {
     );
     assert_eq!(export.audio.frames(), 2 * 48_000);
     let dir = TempDir::new("rate");
-    for rate in [44_100u32, 88_200, 96_000] {
+    for rate in [44_100u32, 88_200, 96_000, 192_000] {
         let path = dir.path(&format!("{rate}.wav"));
         let format = ExportFormat {
             sample_rate: Some(rate),

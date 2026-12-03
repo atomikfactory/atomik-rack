@@ -132,6 +132,7 @@ fn graph_with(
         input_channels: 2,
         output_channels: 2,
         seed: 1,
+        channels_off: Default::default(),
     };
     let mut g = Graph::new(&cfg);
     let ids = devices.iter().map(|f| g.add_device((f.create)())).collect();

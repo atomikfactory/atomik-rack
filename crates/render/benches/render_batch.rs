@@ -173,6 +173,7 @@ fn idle_engine(type_id: &str, skip: bool) -> (atomik_engine::Engine, atomik_engi
         input_channels: 0,
         output_channels: 2,
         seed: 1,
+        channels_off: Default::default(),
     };
     let registry = default_registry();
     let mut graph = Graph::new(&config);

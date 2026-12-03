@@ -132,6 +132,7 @@ fn scenario(skip: bool, with_bus: bool) -> Seen {
         input_channels: 0,
         output_channels: 1,
         seed: 7,
+        channels_off: Default::default(),
     };
     let registry = default_registry();
     let (mut engine, mut handle) = new_engine(c);

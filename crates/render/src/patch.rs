@@ -152,7 +152,7 @@ pub struct PatchError {
 }
 
 /// Accepted sample rates in Hz.
-pub const SAMPLE_RATES: [u32; 3] = [44_100, 48_000, 96_000];
+pub const SAMPLE_RATES: [u32; 5] = [44_100, 48_000, 88_200, 96_000, 192_000];
 /// Longest accepted render (body plus tail), in seconds.
 pub const MAX_RENDER_SECONDS: f64 = 3_600.0;
 /// Id reserved for the AudioInterface.
@@ -468,7 +468,7 @@ impl Patch {
         check_version(u64::from(self.version))?;
         if !SAMPLE_RATES.contains(&self.sample_rate) {
             return Err(root.field("sample_rate").error(format!(
-                "{} Hz is not supported; use 44100, 48000 or 96000",
+                "{} Hz is not supported; use 44100, 48000, 88200, 96000 or 192000",
                 self.sample_rate
             )));
         }
@@ -619,7 +619,11 @@ pub(crate) mod tests {
             ("format", json!("other"), "atomik-patch"),
             ("version", json!(3), "version 3"),
             ("version", json!(0), "version 0"),
-            ("sample_rate", json!(22050), "44100, 48000 or 96000"),
+            (
+                "sample_rate",
+                json!(22050),
+                "44100, 48000, 88200, 96000 or 192000",
+            ),
             ("tempo_bpm", json!(19.5), "20..=999"),
             ("tempo_bpm", json!(1000), "20..=999"),
             ("length_beats", json!(0), "greater than 0"),
