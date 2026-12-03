@@ -117,12 +117,14 @@ pub fn match_gain_of(values: &[f32]) -> Option<(f32, usize)> {
     }
 }
 
-fn fade_step_for(sample_rate: f64) -> f32 {
+/// The per-sample step of the 5 ms crossfade (the container bypass uses it too).
+pub(crate) fn fade_step_for(sample_rate: f64) -> f32 {
     let frames = (sample_rate * FADE_SECONDS).round().max(1.0);
     (1.0 / frames) as f32
 }
 
-fn mix(wet: f32, dry: f32, m: f32) -> f32 {
+/// `wet * (1 - m) + dry * m`, the wet signal untouched at `m == 0` and the dry one at `m == 1`.
+pub(crate) fn mix(wet: f32, dry: f32, m: f32) -> f32 {
     if m <= 0.0 {
         wet
     } else if m >= 1.0 {
