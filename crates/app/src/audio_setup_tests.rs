@@ -321,7 +321,7 @@ fn a_note_lights_the_lamp_and_asks_for_its_tone() {
     assert_eq!(heard.new_key, Some(60));
     assert!(heard.changed && s.lamp_lit());
     assert!(
-        s.lines(VIEW).contains(&"Note received: C3".to_owned()),
+        s.lines(VIEW).contains(&"Note received: C4".to_owned()),
         "{:?}",
         s.lines(VIEW)
     );
@@ -329,7 +329,7 @@ fn a_note_lights_the_lamp_and_asks_for_its_tone() {
         s.update(&running(), None, (6, Some(60)));
     }
     assert!(!s.lamp_lit(), "the lamp goes out");
-    assert!(s.lines(VIEW).contains(&"Last note: C3".to_owned()));
+    assert!(s.lines(VIEW).contains(&"Last note: C4".to_owned()));
 }
 
 #[test]

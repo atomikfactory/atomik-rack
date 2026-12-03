@@ -9,6 +9,17 @@ may break APIs and the patch and project formats.
 ## [Unreleased]
 
 ### Added
+- **Middle C naming.** Settings > Workflow > Middle C (note 60) is chooses C4 (the default) or C3 for every note name:
+  the piano roll keys and ruler, the note inspector (typed names too), the zone and sample editors, the tuner, the
+  piano keys, the Set Pitch entries of the note tools and the MIDI mapping names. It is a display choice kept in
+  `workflow.json`; songs are not changed. The MIDI mapping names used C3 for note 60 before and now follow the same
+  default as the rest.
+- **Plugins in the device palette.** The Devices section of the browser lists the installed plugins next to the
+  built-in devices. Hide Device, Show Hidden Devices, Favourite and Tags work on them like on any device, kept by plugin
+  id so a rescan keeps them; the Favourites and tag places list them, and a double click adds the plugin. The stars and
+  tags are the Plugin Manager's, and its Disable stays a separate switch.
+- **A note when undo history is trimmed.** The first time in a session that the undo history drops its oldest steps
+  (past 1,000 steps or its memory budget) the status line says so, once.
 - **Split arrangement.** View > Split Arrangement shows two views of the song, one above the other, with a divider you
   drag. Each view has its own scroll and zoom; the selection, the playhead and every edit are shared, and there is
   still one undo history. The view under the pointer takes the keys and tools. The split and the divider are saved.

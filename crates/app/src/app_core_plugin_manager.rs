@@ -54,7 +54,7 @@ impl<S: EngineSink> AppCore<S> {
         std::mem::take(&mut self.plugins.user_changed).then(|| self.plugins.user.clone())
     }
 
-    fn user_changed(&mut self) {
+    pub(in crate::app_core) fn user_changed(&mut self) {
         self.plugins.user_changed = true;
         self.plugins.catalog_dirty = true;
     }

@@ -4337,6 +4337,7 @@ impl<B: AudioBackend> Shell<B> {
         self.core.set_warp_imports(self.workflow.warp_imports);
         self.core
             .set_import_placement(self.workflow.import_placement);
+        atomik_core::set_middle_c(self.workflow.middle_c);
         self.core
             .set_master_keyboard_mode(self.workflow.master_keyboard);
         self.core.set_follow(self.workflow.follow_song);

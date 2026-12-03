@@ -101,6 +101,8 @@ pub enum Cycle {
     ImportPlacement,
     /// How the master keyboard picks its track.
     MasterKeyboard,
+    /// Which octave number middle C carries in note names.
+    MiddleC,
     /// Which foci of the open songs go to the song you work in.
     FocusFollows,
 }
@@ -355,6 +357,15 @@ impl WorkflowTab {
                 self.prefs.master_keyboard.label(),
             ),
             (
+                Cycle::MiddleC,
+                "Middle C (note 60) is",
+                "The octave number every note name shows and reads: C4 is the common naming, C3 the other. Saved in workflow.json; songs are not changed.",
+                match self.prefs.middle_c {
+                    atomik_core::MiddleC::C4 => "C4",
+                    atomik_core::MiddleC::C3 => "C3",
+                },
+            ),
+            (
                 Cycle::FocusFollows,
                 "Focus follows the active song",
                 "Which of the Play Focus (audio) and the Input Focus (MIDI keyboard) go to the song you work in.",
@@ -438,6 +449,9 @@ impl WorkflowTab {
                             }
                             Cycle::MasterKeyboard => {
                                 self.prefs.master_keyboard = self.prefs.master_keyboard.next();
+                            }
+                            Cycle::MiddleC => {
+                                self.prefs.middle_c = self.prefs.middle_c.next();
                             }
                             Cycle::FocusFollows => {
                                 self.prefs.focus_follows = self.prefs.focus_follows.next();
@@ -605,5 +619,39 @@ impl WorkflowTab {
             theme.text_muted,
         ));
         canvas.pop_clip();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_middle_c_row_steps_between_c4_and_c3() {
+        let mut tab = WorkflowTab::new(WorkflowPrefs::default());
+        let panel = Rect::new(0.0, 0.0, 900.0, 4_000.0);
+        let click = |tab: &mut WorkflowTab| {
+            let row = tab
+                .layout(panel)
+                .cycles
+                .into_iter()
+                .find(|r| r.which == Cycle::MiddleC)
+                .expect("the row is there");
+            let at = row.button.center();
+            tab.handle(
+                &UiEvent::PointerDown {
+                    pos: at,
+                    button: PointerButton::Primary,
+                    modifiers: atomik_ui::Modifiers::NONE,
+                    clicks: 1,
+                },
+                panel,
+            );
+            row.value
+        };
+        assert_eq!(click(&mut tab), "C4", "the row starts at the default");
+        assert_eq!(tab.prefs().middle_c, atomik_core::MiddleC::C3);
+        assert_eq!(click(&mut tab), "C3");
+        assert_eq!(tab.prefs().middle_c, atomik_core::MiddleC::C4);
     }
 }

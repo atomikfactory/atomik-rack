@@ -295,6 +295,8 @@ pub struct AppCore<S: EngineSink> {
     /// A render that may not fit was asked about, and this is its key: asking again for the
     /// same one goes on.
     memory_ack: Option<String>,
+    /// The note that older undo steps were dropped was shown (once per session).
+    undo_trim_noted: bool,
     view: RackView,
     ids: BTreeMap<DeviceKey, DeviceInstanceId>,
     /// The MIDI Out ports last handed to the sink (see `app_core_midi_out.rs`).
@@ -702,6 +704,7 @@ impl<S: EngineSink> AppCore<S> {
             // The unit tests do not depend on the machine they run on.
             memory: cfg!(test).then_some(crate::platform::memory::MemoryInfo::UNKNOWN),
             memory_ack: None,
+            undo_trim_noted: false,
             view,
             ids: BTreeMap::new(),
             midi_out_sent: Vec::new(),
@@ -902,6 +905,14 @@ impl<S: EngineSink> AppCore<S> {
     /// Forgets the render that was asked about (its dialog closed without going on).
     pub fn forget_memory_question(&mut self) {
         self.memory_ack = None;
+    }
+
+    /// Says once per session that the undo history dropped its oldest steps.
+    fn note_undo_trim(&mut self) {
+        if self.document.take_undo_trimmed() && !self.undo_trim_noted {
+            self.undo_trim_noted = true;
+            self.report("Older undo steps were dropped to keep memory in check");
+        }
     }
 
     /// Gives the open document the undo budget that fits the machine.
@@ -2145,6 +2156,7 @@ impl<S: EngineSink> AppCore<S> {
     pub fn frame(&mut self) {
         self.sink.collect_garbage();
         self.release_pulses();
+        self.note_undo_trim();
         self.plugins_frame();
         self.poll_background();
         self.camera_frame();

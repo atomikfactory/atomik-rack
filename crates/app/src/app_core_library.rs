@@ -301,7 +301,40 @@ impl<S: EngineSink> AppCore<S> {
         applied
     }
 
+    /// Adds the installed plugin `type_id` (a plugin row of the Devices section) where a device
+    /// row of the same target would go.
+    fn load_plugin_row(&mut self, type_id: &str, target: LoadTarget) -> Result<(), String> {
+        let none = Modifiers::NONE;
+        let top = self.view.scope().is_empty();
+        let action = match target {
+            LoadTarget::Rack {
+                container: Some(container),
+                slot,
+            } => self
+                .view
+                .add_plugin_inside_for(type_id, &container, slot.index),
+            LoadTarget::Rack {
+                container: None,
+                slot,
+            } if top => self.view.add_plugin_slot_action_for(type_id, slot, none),
+            _ => match self.view.scope_path() {
+                Some(container) => self.view.add_plugin_inside_for(
+                    type_id,
+                    &container,
+                    self.rack_add_index(Some(&container)),
+                ),
+                None => self.view.add_plugin_action_for(type_id, self.doc(), none),
+            },
+        }
+        .ok_or_else(|| format!("Unknown device type '{type_id}'"))?;
+        self.handle_action(action);
+        Ok(())
+    }
+
     fn load_device_row(&mut self, type_id: &str, target: LoadTarget) -> Result<(), String> {
+        if is_plugin_type_id(type_id) {
+            return self.load_plugin_row(type_id, target);
+        }
         let desc = self
             .registry
             .descriptor(type_id)
@@ -937,6 +970,11 @@ fn file_name(path: &Path) -> String {
 }
 
 /// The action that adds the device `desc` inside `container` at `index`.
+/// Whether a device row's id is a plugin's (`clap.<id>`, `vst3.<id>`).
+pub(super) fn is_plugin_type_id(id: &str) -> bool {
+    atomik_device_sdk::PluginRef::from_type_id(id).is_some()
+}
+
 fn add_inner(container: &DeviceKey, index: usize, desc: &DeviceDescriptor) -> UiAction {
     UiAction::Command(Command::Container(ContainerCommand::AddInner {
         container: container.clone(),

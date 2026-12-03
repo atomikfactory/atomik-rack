@@ -1050,7 +1050,7 @@ fn read_preset(path: &Path) -> Result<MidiPreset, String> {
     load_midi_preset(&text).map_err(|e| e.to_string())
 }
 
-/// A message as text: `CC 7 ch 1 = 64`, `Note C3 ch 10 on 100`, `Bend ch 3 = 8192`.
+/// A message as text: `CC 7 ch 1 = 64`, `Note C4 ch 10 on 100`, `Bend ch 3 = 8192`.
 pub fn describe_message(m: &ChannelMessage) -> String {
     use atomik_core::MessageKind;
     let ch = u16::from(m.channel) + 1;

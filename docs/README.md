@@ -128,8 +128,17 @@ controls in Help Mode, which links here.
   library folder and of every bookmarked folder at once from an index kept up to date in the background (a drive that
   is not there keeps its files listed), so one search finds a file wherever it is. Space on a `.mid` row plays its
   notes. In the Devices section the right-click menu has Hide Device and Show Hidden Devices to keep the palette to the
-  devices you use. Settings > Workflow > Drop placement chooses whether dropped audio starts at the drop position, the
-  playhead or the start of the song.
+  devices you use. Installed plugins are listed there too, next to the built-in devices, with the same Hide Device,
+  Favourite and Tags (the stars and tags are the Plugin Manager's, kept by plugin id so a rescan keeps them); the
+  Favourites and tag places list them as well, and a double click adds the plugin to the rack. Plugin Manager >
+  Disable stays a separate switch. Settings > Workflow > Drop placement chooses whether dropped audio starts at the
+  drop position, the playhead or the start of the song.
+- **Middle C naming.** Settings > Workflow > Middle C (note 60) is chooses C4 (the default) or C3 for the octave
+  number in every note name: the piano roll keys and ruler, the note inspector, the zone and sample editors, the
+  tuner, the piano keys, the note tools' Set Pitch entries and the MIDI mapping names. Typed note names in the note
+  inspector are read the same way. The choice is a display preference kept in `workflow.json`; songs do not change.
+- **Undo history.** The first time in a session that the undo history drops its oldest steps (past 1,000 steps or its
+  memory budget) the status line says "Older undo steps were dropped to keep memory in check"; it says it once.
 - **The rack.** Each device has a name, a fold button and its own controls. Hover a knob in Help Mode to read its
   range and what its device does.
 

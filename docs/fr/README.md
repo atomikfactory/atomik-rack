@@ -150,8 +150,19 @@ fichiers. Chaque partie explique ses commandes dans le mode aide, qui renvoie ic
   index tenu à jour en arrière-plan (un disque absent garde ses fichiers listés) : une seule recherche trouve un
   fichier où qu'il soit. Espace sur une rangée `.mid` joue ses notes. Dans la section Appareils, le menu du clic droit
   propose Masquer l'appareil et Afficher les appareils masqués pour garder la palette aux appareils que vous utilisez.
-  Réglages > Workflow > Placement au dépôt choisit si l'audio déposé commence à la position de dépôt, à la tête de
-  lecture ou au début du morceau.
+  Les plugins installés y figurent aussi, à côté des appareils intégrés, avec les mêmes Masquer l'appareil, Favori et
+  Tags (l'étoile et les tags sont ceux du Gestionnaire de plugins, gardés par identifiant de plugin :
+  une nouvelle analyse les conserve) ; les lieux Favoris et de tags les listent aussi, et un double clic ajoute le
+  plugin au rack. Gestionnaire de plugins > Désactiver reste un interrupteur à part. Réglages > Workflow > Placement
+  au dépôt choisit si l'audio déposé commence à la position de dépôt, à la tête de lecture ou au début du morceau.
+- **Numérotation du do central.** Réglages > Workflow > Le do central (note 60) est choisit C4 (par défaut) ou C3 pour
+  le numéro d'octave de chaque nom de note : touches et règle du piano roll, inspecteur de notes, éditeurs de zones et
+  d'échantillons, accordeur, clavier piano, entrées Hauteur des outils de notes et noms du mappage MIDI. Les noms de
+  notes tapés dans l'inspecteur sont lus de la même façon. Ce choix est une préférence d'affichage gardée dans
+  `workflow.json` ; les morceaux ne changent pas.
+- **Historique d'annulation.** La première fois dans une session que l'historique d'annulation abandonne ses plus
+  anciennes étapes (au-delà de 1 000 étapes ou de son budget de mémoire), la ligne d'état le dit : « Les plus anciennes
+  étapes d'annulation ont été abandonnées pour économiser la mémoire » ; elle ne le dit qu'une fois.
 - **Le rack.** Chaque appareil a un nom, un bouton de repli et ses propres commandes. Survolez un bouton en mode aide
   pour lire sa plage et ce que fait son appareil.
 

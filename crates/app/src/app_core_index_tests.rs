@@ -393,6 +393,173 @@ fn the_racks_device_browser_leaves_out_hidden_devices() {
     assert_eq!(c.view.browser().rows(&registry).len(), before);
 }
 
+// ----------------------------------------------------------------------------- plugins in the palette
+
+use crate::plugin_test_support::{GAIN, PKG, SYNTH, config as plugin_config};
+
+fn plugin_core_in(cfg: &Tmp, lib: &Path) -> AppCore<RecordingSink> {
+    let mut c = core_in(cfg, lib);
+    c.configure_plugins(plugin_config(true, &[PKG]));
+    c
+}
+
+fn last_places(c: &AppCore<impl EngineSink>) -> atomik_ui::PlacesData {
+    c.browser
+        .trace
+        .iter()
+        .rev()
+        .find_map(|t| match t {
+            ViewCall::SetPlaces(p) => Some(p.clone()),
+            _ => None,
+        })
+        .expect("places were set")
+}
+
+fn row_of(c: &AppCore<impl EngineSink>, id: &str) -> Option<FileRow> {
+    rows(c)
+        .into_iter()
+        .find(|r| device_type_of(&r.path) == Some(id))
+}
+
+#[test]
+fn the_devices_section_lists_the_installed_plugins_by_their_id() {
+    let cfg = Tmp::new("palette-plugins");
+    let lib = Tmp::new("palette-plugins-lib");
+    let mut c = plugin_core_in(&cfg, &lib.0);
+    show_devices(&mut c);
+    let ids = device_ids(&c);
+    assert!(
+        ids.contains(&SYNTH.to_owned()) && ids.contains(&GAIN.to_owned()),
+        "{ids:?}"
+    );
+    assert!(
+        ids.contains(&"atomik.eq".to_owned()),
+        "the built-in devices stay"
+    );
+    let row = row_of(&c, SYNTH).unwrap();
+    assert_eq!(row.kind, FileKind::Device);
+    assert_eq!(row.item.as_ref().unwrap().category, "INSTRUMENT PLUGIN");
+}
+
+#[test]
+fn a_plugin_is_hidden_starred_and_tagged_like_a_built_in_device() {
+    let cfg = Tmp::new("palette-plugin-marks");
+    let lib = Tmp::new("palette-plugin-marks-lib");
+    let mut c = plugin_core_in(&cfg, &lib.0);
+    show_devices(&mut c);
+    let synth = atomik_library::device_uri(SYNTH);
+    let gain = atomik_library::device_uri(GAIN);
+
+    c.browse(BrowseAction::ToggleFavorite(vec![synth.clone()]));
+    c.browse(BrowseAction::AddTag {
+        paths: vec![synth.clone(), gain.clone()],
+        tag: "Warm".into(),
+    });
+    wait_browser(&mut c);
+    // The marks are the Plugin Manager's: one star and one set of tags per plugin id.
+    assert!(c.plugins_user().is_favourite(SYNTH));
+    assert_eq!(c.plugins_user().tags_of(GAIN), ["Warm"]);
+    show_devices(&mut c);
+    let row = row_of(&c, SYNTH).unwrap();
+    assert!(row.favorite && row.tags == ["Warm"]);
+    assert!(!row_of(&c, GAIN).unwrap().favorite);
+    // The Favourites and the tag place list them (with the places' counts).
+    c.browse(BrowseAction::Show(Place::Favorites));
+    wait_browser(&mut c);
+    assert_eq!(device_ids(&c), [SYNTH]);
+    c.browse(BrowseAction::Show(Place::Tag("Warm".into())));
+    wait_browser(&mut c);
+    assert_eq!(device_ids(&c).len(), 2);
+    assert_eq!(last_places(&c).favorites, 1);
+    assert_eq!(last_places(&c).tags, [("Warm".to_owned(), 2)]);
+
+    // Hiding keeps it out of the list and out of the rack's browser; Show Hidden brings it back.
+    c.browse(BrowseAction::HideDevices {
+        paths: vec![synth.clone()],
+        hide: true,
+    });
+    assert!(c.hidden_devices().contains(SYNTH));
+    show_devices(&mut c);
+    assert!(row_of(&c, SYNTH).is_none() && row_of(&c, GAIN).is_some());
+    let registry = default_registry();
+    let listed = |c: &AppCore<RecordingSink>| {
+        c.view
+            .browser()
+            .list(&registry)
+            .iter()
+            .filter_map(|r| match r {
+                atomik_ui::browser::BrowserRow::Plugin(n) => Some(*n),
+                _ => None,
+            })
+            .collect::<std::collections::BTreeSet<_>>()
+            .len()
+    };
+    c.frame();
+    let shown = listed(&c);
+    c.browse(BrowseAction::ShowHiddenDevices(true));
+    assert_eq!(listed(&c), shown + 1);
+    c.browse(BrowseAction::ShowHiddenDevices(false));
+    assert_eq!(listed(&c), shown);
+
+    // Removing a tag and the star works from the same rows.
+    c.browse(BrowseAction::RemoveTag {
+        paths: vec![gain],
+        tag: "warm".into(),
+    });
+    c.browse(BrowseAction::ToggleFavorite(vec![synth]));
+    assert!(c.plugins_user().tags_of(GAIN).is_empty());
+    assert!(!c.plugins_user().is_favourite(SYNTH));
+}
+
+#[test]
+fn a_hidden_plugin_stays_hidden_after_a_rescan_and_across_sessions() {
+    let cfg = Tmp::new("palette-plugin-rescan");
+    let lib = Tmp::new("palette-plugin-rescan-lib");
+    let mut c = plugin_core_in(&cfg, &lib.0);
+    c.browse(BrowseAction::HideDevices {
+        paths: vec![atomik_library::device_uri(SYNTH)],
+        hide: true,
+    });
+    c.flush_library();
+    // A rescan replaces the catalog; the choice is keyed by the plugin id, not by the entry.
+    c.configure_plugins(plugin_config(true, &[PKG]));
+    show_devices(&mut c);
+    assert!(row_of(&c, SYNTH).is_none());
+    assert!(row_of(&c, GAIN).is_some());
+    drop(c);
+    let mut again = plugin_core_in(&cfg, &lib.0);
+    assert!(again.hidden_devices().contains(SYNTH));
+    show_devices(&mut again);
+    assert!(row_of(&again, SYNTH).is_none());
+}
+
+#[test]
+fn a_disabled_plugin_is_not_offered_and_a_plugin_row_adds_the_device() {
+    let cfg = Tmp::new("palette-plugin-add");
+    let lib = Tmp::new("palette-plugin-add-lib");
+    let mut c = plugin_core_in(&cfg, &lib.0);
+    c.frame();
+    c.load_library_item(&atomik_library::device_uri(SYNTH), LoadTarget::Default);
+    c.wait_plugins();
+    let added: Vec<String> = c
+        .doc()
+        .plugin_devices()
+        .into_iter()
+        .filter_map(|(_, d)| Some(d.plugin.as_ref()?.type_id()))
+        .collect();
+    assert_eq!(added, [SYNTH], "{:?}", c.last_rejection());
+
+    let mut disabled = c.plugins_user().clone();
+    disabled.set_disabled(GAIN, true);
+    c.set_plugins_user(disabled);
+    show_devices(&mut c);
+    assert!(
+        row_of(&c, GAIN).is_none(),
+        "Disable stays the Plugin Manager's own switch"
+    );
+    assert!(row_of(&c, SYNTH).is_some());
+}
+
 // ----------------------------------------------------------------------------- MIDI previews
 
 fn preview_calls(c: &AppCore<RecordingSink>) -> Vec<SinkCall> {
@@ -479,5 +646,33 @@ fn the_drop_placement_decides_where_dropped_audio_starts() {
         start_of(ImportPlacement::Playhead),
         0,
         "the playhead is at 0"
+    );
+}
+
+// ----------------------------------------------------------------------------- undo history note
+
+#[test]
+fn the_first_trim_of_the_undo_history_says_so_once_per_session() {
+    use atomik_model::Command;
+    let mut c = core();
+    c.document.set_undo_limits(2, usize::MAX);
+    c.apply_command(Command::SetMasterTune(1.0)).unwrap();
+    c.apply_command(Command::SetMasterTune(2.0)).unwrap();
+    c.frame();
+    assert_eq!(c.last_rejection(), None, "nothing was dropped yet");
+    c.apply_command(Command::SetMasterTune(3.0)).unwrap();
+    c.frame();
+    assert_eq!(
+        c.last_rejection(),
+        Some("Older undo steps were dropped to keep memory in check")
+    );
+    c.rejection = None;
+    c.apply_command(Command::SetMasterTune(4.0)).unwrap();
+    c.apply_command(Command::SetMasterTune(5.0)).unwrap();
+    c.frame();
+    assert_eq!(
+        c.last_rejection(),
+        None,
+        "once per session, not on every drop"
     );
 }

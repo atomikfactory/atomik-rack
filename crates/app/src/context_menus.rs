@@ -337,7 +337,14 @@ fn note_tool_menu(command: &'static str, on: bool) -> Vec<Spec> {
             name,
             items
                 .iter()
-                .map(|(arg, label)| meter_item(command, arg, label).enabled(on))
+                .map(|(arg, label)| {
+                    meter_item(
+                        command,
+                        arg,
+                        atomik_ui::note_tool_args::arg_label(arg, label),
+                    )
+                    .enabled(on)
+                })
                 .collect(),
         )
         .enabled(on)
@@ -366,7 +373,12 @@ fn track_tool_menu(on: bool) -> Vec<Spec> {
                     items
                         .iter()
                         .map(|(arg, label)| {
-                            meter_item("sequencer.track_tool", arg, label).enabled(on)
+                            meter_item(
+                                "sequencer.track_tool",
+                                arg,
+                                atomik_ui::note_tool_args::arg_label(arg, label),
+                            )
+                            .enabled(on)
                         })
                         .collect(),
                 )

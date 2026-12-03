@@ -868,7 +868,7 @@ fn entry_status(status: &PluginStatus) -> PluginEntryStatus {
 /// What the browser and the menus show of the catalog: a usable plugin the user disabled or that
 /// is quarantined is listed as such (so they hide it), and the star and tags come along. The
 /// catalog itself is not touched: a project that uses the plugin still loads it.
-fn entry_infos(catalog: &PluginCatalog, user: &PluginsUser) -> Vec<PluginEntryInfo> {
+pub(super) fn entry_infos(catalog: &PluginCatalog, user: &PluginsUser) -> Vec<PluginEntryInfo> {
     catalog
         .entries()
         .iter()
@@ -3812,6 +3812,11 @@ impl<S: EngineSink> AppCore<S> {
         }
     }
 
+    /// The installed plugins as the browsers list them (status, star and tags included).
+    pub(super) fn plugin_entry_infos(&self) -> Vec<PluginEntryInfo> {
+        entry_infos(self.plugins.host.catalog(), &self.plugins.user)
+    }
+
     /// Feeds the views what the app knows: the catalog, the blacklist and each plugin device's
     /// status (only what changed).
     fn feed_plugin_views(&mut self) {
@@ -3830,6 +3835,8 @@ impl<S: EngineSink> AppCore<S> {
                 .collect();
             self.view.set_plugin_catalog(infos);
             self.view.set_plugin_failed_files(failed);
+            // The Devices section, the Favourites and the tag places list plugins too.
+            self.plugin_marks_changed();
         }
         let revision = self.document.revision();
         if self.plugins.view_devices.as_ref().map(|(r, _)| *r) != Some(revision) {
