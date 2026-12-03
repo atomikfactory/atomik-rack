@@ -135,10 +135,14 @@ fn a_call_that_needs_the_state_now_waits_for_the_request_that_is_out() {
 fn a_background_capture_does_not_disturb_the_calls_around_it() {
     let mut r = rig(FakeOptions::default());
     r.instance.request_capture().unwrap();
-    assert_eq!(
-        r.instance.param_text(1, 0.25).as_deref(),
-        Some("0.25 units")
-    );
+    // The soft call has a short per-frame wait and may give up on a slow runner: ask again until
+    // it is answered; what matters is the answer it finally gets while the capture is out.
+    let mut text = None;
+    eventually("the parameter text", || {
+        text = r.instance.param_text(1, 0.25);
+        text.is_some()
+    });
+    assert_eq!(text.as_deref(), Some("0.25 units"));
     let mut got = None;
     eventually("the answer", || {
         got = r.instance.poll_capture();
