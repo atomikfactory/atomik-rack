@@ -56,7 +56,7 @@
   "atomik.note-split": "Routes one notes input to up to eight outputs by key and velocity range. It lives inside containers and is never added by hand.",
   "atomik.organ": "A drawbar organ with nine drawbars, percussion, key click, a vibrato and chorus scanner and an overdrive. Send it to the Rotary Speaker for the classic sound.",
   "atomik.phase-meter": "A stereo and level meter that passes the audio through: goniometer, correlation, balance, width, peaks, RMS and loudness.",
-  "atomik.physical": "A physical-modelling instrument: a string, a bar or a tube that rings when a key sets it going, and an exciter that does it: a pluck, a strike, a bow, a breath or the sound you cable to its input. Bow and breath hold the note while the key is held, and the pressure of the key swells them.",
+  "atomik.physical": "A physical-modelling instrument: a string, a bar or a pipe that rings, set going by a pluck, a strike, a bow, a breath or the sound you cable to its input. Bow and breath hold the note while the key is down, and key pressure swells them.",
   "atomik.pitch-correction": "Real-time pitch correction of a voice or a monophonic instrument: it moves the pitch to the nearest note of a scale, the song key or chord, or the notes you play, keeping the formants, with a latency that is reported to the song.",
   "atomik.pitch-shifter": "A real-time pitch shifter of up to an octave either way, with a fixed latency that is reported to the song.",
   "atomik.plucked": "A plucked-string instrument: a physical model of a guitar, bass, banjo, mandolin or harp string with a body, palm mute, harmonics, bends and slides from the notes' own expression.",
