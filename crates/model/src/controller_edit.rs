@@ -14,10 +14,11 @@
 //! * [`remove_points`], [`move_points`] and [`thin_selection`] work on the selected points
 //!   only; points outside the selection stay as they are.
 //! * [`follow_note_moves`] carries the points of every lane along with the notes that a quantize
-//!   moved.
+//!   moved; [`follow_note_moves_params`] does the same for the clip's device-parameter lanes.
 
 use crate::automation_rec::thin_points;
 use crate::controller::{ControllerKind, ControllerLane, canonical};
+use crate::param_lane::{ParamLane, canonical_params};
 use crate::song::{AutomationPoint, Curve, MAX_TICK};
 use std::collections::BTreeSet;
 
@@ -327,10 +328,44 @@ fn thin_run(run: &[AutomationPoint], tolerance: f32) -> Vec<AutomationPoint> {
 /// point is clamped to `0..=MAX_TICK`, and when two points end on one tick the one that was later
 /// in the lane is kept, so the lanes stay valid. Values and curves never change.
 pub fn follow_note_moves(lanes: &[ControllerLane], moves: &[(i64, i64)]) -> Vec<ControllerLane> {
-    let moves: Vec<(i64, i64)> = moves.iter().copied().filter(|(a, b)| a != b).collect();
+    let moves = real_moves(moves);
     if moves.is_empty() {
         return lanes.to_vec();
     }
+    let out = lanes
+        .iter()
+        .map(|lane| ControllerLane::new(lane.kind, follow_points(&lane.points, &moves)))
+        .collect();
+    canonical(out)
+}
+
+/// [`follow_note_moves`] for the device-parameter lanes of a clip: the same rule on the points
+/// of every lane, values, curves, devices and parameters unchanged.
+pub fn follow_note_moves_params(lanes: &[ParamLane], moves: &[(i64, i64)]) -> Vec<ParamLane> {
+    let moves = real_moves(moves);
+    if moves.is_empty() {
+        return lanes.to_vec();
+    }
+    let out = lanes
+        .iter()
+        .map(|lane| {
+            ParamLane::new(
+                lane.device.clone(),
+                lane.param.clone(),
+                follow_points(&lane.points, &moves),
+            )
+        })
+        .collect();
+    canonical_params(out)
+}
+
+/// The moves that change a start.
+fn real_moves(moves: &[(i64, i64)]) -> Vec<(i64, i64)> {
+    moves.iter().copied().filter(|(a, b)| a != b).collect()
+}
+
+/// The points of one lane after `moves` (not empty, no move with equal ends) claimed them.
+fn follow_points(points: &[AutomationPoint], moves: &[(i64, i64)]) -> Vec<AutomationPoint> {
     let claims = |tick: i64| {
         moves
             .iter()
@@ -344,31 +379,24 @@ pub fn follow_note_moves(lanes: &[ControllerLane], moves: &[(i64, i64)]) -> Vec<
             .min_by_key(|&&(from, _)| ((from - tick).abs(), from))
             .map(|&(from, to)| to - from)
     };
-    let out = lanes
+    let mut moved: Vec<(i64, usize, AutomationPoint)> = points
         .iter()
-        .map(|lane| {
-            let mut points: Vec<(i64, usize, AutomationPoint)> = lane
-                .points
-                .iter()
-                .enumerate()
-                .map(|(i, p)| {
-                    let tick = (p.tick + claims(p.tick).unwrap_or(0)).clamp(0, MAX_TICK);
-                    (tick, i, *p)
-                })
-                .collect();
-            points.sort_by_key(|&(tick, i, _)| (tick, i));
-            // On one tick the later point of the lane wins.
-            let mut kept: Vec<AutomationPoint> = Vec::with_capacity(points.len());
-            for (tick, _, p) in points {
-                if kept.last().is_some_and(|k| k.tick == tick) {
-                    kept.pop();
-                }
-                kept.push(AutomationPoint { tick, ..p });
-            }
-            ControllerLane::new(lane.kind, kept)
+        .enumerate()
+        .map(|(i, p)| {
+            let tick = (p.tick + claims(p.tick).unwrap_or(0)).clamp(0, MAX_TICK);
+            (tick, i, *p)
         })
         .collect();
-    canonical(out)
+    moved.sort_by_key(|&(tick, i, _)| (tick, i));
+    // On one tick the later point of the lane wins.
+    let mut kept: Vec<AutomationPoint> = Vec::with_capacity(moved.len());
+    for (tick, _, p) in moved {
+        if kept.last().is_some_and(|k| k.tick == tick) {
+            kept.pop();
+        }
+        kept.push(AutomationPoint { tick, ..p });
+    }
+    kept
 }
 
 #[cfg(test)]
@@ -722,5 +750,30 @@ mod tests {
         // Notes that did not change their start move nothing.
         assert_eq!(follow_note_moves(&lanes, &[(100, 100)]), lanes);
         assert_eq!(follow_note_moves(&lanes, &[]), lanes);
+    }
+
+    #[test]
+    fn parameter_lanes_follow_by_the_same_rule_and_keep_their_target_and_shape() {
+        let lanes = vec![
+            ParamLane::new(
+                crate::DeviceKey("a".into()),
+                "p.x",
+                vec![pt(100, 1.0, Curve::Linear), pt(300, 2.0, Curve::Step)],
+            ),
+            ParamLane::new(
+                crate::DeviceKey("b".into()),
+                "p.y",
+                vec![pt(110, 5.0, Curve::Step)],
+            ),
+        ];
+        let out = follow_note_moves_params(&lanes, &[(100, 160)]);
+        let at = |l: &ParamLane| l.points.iter().map(|p| p.tick).collect::<Vec<_>>();
+        assert_eq!((at(&out[0]), at(&out[1])), (vec![160, 300], vec![170]));
+        assert_eq!(out[0].points[0].curve, Curve::Linear);
+        assert_eq!(
+            (&out[1].device, out[1].param.as_str()),
+            (&lanes[1].device, "p.y")
+        );
+        assert_eq!(follow_note_moves_params(&lanes, &[(100, 100)]), lanes);
     }
 }
