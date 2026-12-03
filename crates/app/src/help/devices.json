@@ -35,6 +35,7 @@
   "atomik.gate": "A stereo gate and downward expander with a sidechain key: it closes on quiet signals to remove noise and bleed.",
   "atomik.gated-filter": "A three-band filter whose bands are gated: each band has its own envelope follower and gate, driven by the band itself or by a sidechain, a range, attack and release, and a mix of the open and the gated sound.",
   "atomik.gate-processor": "Converts, divides, delays, lengthens and combines gate signals, so that one trigger can drive many things.",
+  "atomik.graintable": "A sample-based instrument with two sound engines per voice and a mix between them: grains of a sample, a wavetable, or grains of its own audio input that a Freeze button holds. A filter, two envelopes, two LFOs and a modulation matrix shape each voice.",
   "atomik.granular": "Plays a sample as a cloud of short grains. Move the position, size, density and pitch to freeze, smear and stretch a sound.",
   "atomik.guitar-amp": "A guitar amplifier with a cabinet, chorus, delay and reverb, and five factory setups.",
   "atomik.headphone-correction": "Flattens the response of your own headphones for mixing: import a frequency response or a parametric EQ file and the device applies the correction with a zero-latency filter. Bypass it before you export.",

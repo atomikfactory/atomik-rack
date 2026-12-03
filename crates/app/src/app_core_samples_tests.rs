@@ -1141,3 +1141,44 @@ fn adding_to_a_plain_sampler_behaves_as_a_plain_import() {
     c.wait_background();
     assert_eq!(c.doc().device(&key("smp")).unwrap().zones.len(), before + 1);
 }
+
+// ------------------------------------------------------------------ graintable: one sample
+
+#[test]
+fn a_drop_onto_a_graintable_is_its_one_sample_and_the_next_drop_replaces_it() {
+    let t = Tmp::new("graintable-drop");
+    let mut c = AppCore::with_doc(RecordingSink::new(), empty_doc(), None);
+    c.apply_command(Command::AddDevice {
+        index: usize::MAX,
+        type_id: "atomik.graintable".into(),
+        key: Some(key("grn")),
+    })
+    .unwrap();
+    c.sink_mut().take();
+    let drop_files = |c: &mut AppCore<RecordingSink>, paths: Vec<PathBuf>, at_key: Option<u8>| {
+        c.handle_action(UiAction::ImportSamples {
+            paths,
+            device: key("grn"),
+            at_key,
+        });
+        c.wait_background();
+    };
+    drop_files(&mut c, vec![wav(&t, "pad.wav", 4_800, 1.0)], None);
+    assert!(c.last_rejection().is_none(), "{:?}", c.last_rejection());
+    let zones = c.doc().device(&key("grn")).unwrap().zones.clone();
+    assert_eq!(zones.len(), 1);
+    assert_eq!((zones[0].start, zones[0].end), (0, 4_800));
+    let sent = sample_calls(&c.sink_mut().take());
+    assert_eq!(sent.len(), 1);
+    assert_eq!(sent[0].1.as_ref().unwrap().zones().len(), 1);
+    // A second drop replaces it, in one undo step.
+    drop_files(&mut c, vec![wav(&t, "other.wav", 2_400, 0.5)], Some(48));
+    let zones = c.doc().device(&key("grn")).unwrap().zones.clone();
+    assert_eq!(
+        (zones.len(), zones[0].root_key, zones[0].end),
+        (1, 48, 2_400)
+    );
+    assert!(c.undo());
+    let back = c.doc().device(&key("grn")).unwrap().zones.clone();
+    assert_eq!((back.len(), back[0].end), (1, 4_800));
+}
