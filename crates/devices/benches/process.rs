@@ -51,14 +51,14 @@ const VARIANTS: [Variant; 4] = [
     (
         "atomik.graintable",
         "graintable-live",
-        &[("a.engine", 3.0), ("b.engine", 2.0), ("mix", 0.5)],
+        &[("slot_a.engine", 3.0), ("slot_b.engine", 2.0), ("mix", 0.5)],
     ),
     (
         "atomik.graintable",
         "graintable-grain-dense",
         &[
-            ("a.engine", 1.0),
-            ("b.engine", 1.0),
+            ("slot_a.engine", 1.0),
+            ("slot_b.engine", 1.0),
             ("mix", 0.5),
             ("grain.density", 200.0),
             ("grain.size", 300.0),

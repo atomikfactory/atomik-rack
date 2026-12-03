@@ -1,9 +1,11 @@
 //! `atomik.graintable` ("Graintable"): a sample-based instrument with two sound engines per voice.
-//! An original design: every voice runs two **engine slots** (A and B), each one a grain player
-//! of a loaded sample, a wavetable oscillator, or a grain player of the device's own audio input
-//! (which a FREEZE button holds), and a `mix` control crossfades between them. The blocks that
-//! are not the voice (windows, grain pool, clock, anti-aliased read, built-in source) are in
-//! [`atomik_dsp::grain`], the tables in [`atomik_dsp::wavetable`].
+//! An original design: every voice runs two **engine slots** (A and B), each one a grain player, a
+//! wavetable oscillator, a spectral-frame player or a pitch-synchronous grain player, and a `mix`
+//! control crossfades between them. The three that read a **source** read the loaded sample or the
+//! device's own audio input (which a FREEZE button holds). The blocks that are not the voice
+//! (windows, grain pool, clock, anti-aliased read, built-in source) are in [`atomik_dsp::grain`],
+//! the tables in [`atomik_dsp::wavetable`], the spectral frames in [`atomik_dsp::spectral_grain`]
+//! and the period finder in [`atomik_dsp::psync`].
 //!
 //! # Signal flow
 //!
@@ -13,14 +15,19 @@
 //!              voices summed . master level . soft limiter
 //! ```
 //!
-//! * **Engines** (`a.engine`, `b.engine`). `off` is silent. `grain` plays the sample as a cloud of
+//! * **Engines** (`slot_a.engine`, `slot_b.engine`). `off` is silent. `grain` plays the source as a cloud of
 //!   short grains. `wavetable` plays one of the twelve factory tables of the wavetable synth
-//!   (`a.table`) as a band-limited oscillator at the key's pitch, the frame position being
-//!   `a.position`. `live` plays grains of the device's audio input: the input is always written
-//!   into a ring that holds the last [`LIVE_MAX_MS`] ms (the ring is allocated by `prepare`),
-//!   `live.length` of it is the window the grains read, and `live.freeze` stops the writing so
-//!   the window stays what it was at that moment. Every slot reads its own `position`, `transpose`
-//!   and `pan`; the grain settings are shared by the grain and live engines.
+//!   (`slot_a.table`) as a band-limited oscillator at the key's pitch, the frame position being
+//!   `slot_a.position`. `spectral` plays frames of the short-time spectrum of the source, with a
+//!   frequency shift (`spectral.shift`) and a blur (`spectral.blur`). `pitch sync` starts one
+//!   grain of two periods per period of the pitch asked for, centred on a pitch mark of the
+//!   source, so the pitch of the source is kept while the position scans.
+//! * **Sources** (`slot_a.source`, `slot_b.source`). `sample` is the loaded sample. `live` is the device's
+//!   audio input: it is always written into a ring that holds the last [`LIVE_MAX_MS`] ms plus
+//!   room for a grain (the ring is allocated by `prepare`), `live.length` of it is the window the
+//!   engines read, and `live.freeze` stops the writing so the window stays what it was at that
+//!   moment. Every slot reads its own `position`, `transpose` and `pan`; the grain settings are
+//!   shared.
 //! * **Sample.** The device plays the sample map the app installs with `swap_samples`, exactly as
 //!   the grain sampler does (the pool, the browser, a drop on the panel, relink): the first
 //!   zone that matches the note (key and velocity range, in list order) gives the audio and the
@@ -223,7 +230,7 @@ static SYNTH_PARAMS: [ParamDescriptor; SYNTH_PARAM_COUNT] = [
     ),
     param(
         P_A_ENGINE,
-        "a.engine",
+        "slot_a.engine",
         "Engine A",
         (0.0, 4.0, 1.0),
         Lin,
@@ -232,7 +239,7 @@ static SYNTH_PARAMS: [ParamDescriptor; SYNTH_PARAM_COUNT] = [
     ),
     param(
         P_A_POSITION,
-        "a.position",
+        "slot_a.position",
         "Position A",
         (0.0, 1.0, 0.2),
         Lin,
@@ -241,7 +248,7 @@ static SYNTH_PARAMS: [ParamDescriptor; SYNTH_PARAM_COUNT] = [
     ),
     param(
         P_A_TABLE,
-        "a.table",
+        "slot_a.table",
         "Table A",
         (0.0, (TABLE_COUNT - 1) as f32, 0.0),
         Lin,
@@ -250,7 +257,7 @@ static SYNTH_PARAMS: [ParamDescriptor; SYNTH_PARAM_COUNT] = [
     ),
     param(
         P_A_TRANSPOSE,
-        "a.transpose",
+        "slot_a.transpose",
         "Transpose A",
         (-24.0, 24.0, 0.0),
         Lin,
@@ -259,7 +266,7 @@ static SYNTH_PARAMS: [ParamDescriptor; SYNTH_PARAM_COUNT] = [
     ),
     param(
         P_A_PAN,
-        "a.pan",
+        "slot_a.pan",
         "Pan A",
         (-1.0, 1.0, 0.0),
         Lin,
@@ -268,7 +275,7 @@ static SYNTH_PARAMS: [ParamDescriptor; SYNTH_PARAM_COUNT] = [
     ),
     param(
         P_B_ENGINE,
-        "b.engine",
+        "slot_b.engine",
         "Engine B",
         (0.0, 4.0, 2.0),
         Lin,
@@ -277,7 +284,7 @@ static SYNTH_PARAMS: [ParamDescriptor; SYNTH_PARAM_COUNT] = [
     ),
     param(
         P_B_POSITION,
-        "b.position",
+        "slot_b.position",
         "Position B",
         (0.0, 1.0, 0.0),
         Lin,
@@ -286,7 +293,7 @@ static SYNTH_PARAMS: [ParamDescriptor; SYNTH_PARAM_COUNT] = [
     ),
     param(
         P_B_TABLE,
-        "b.table",
+        "slot_b.table",
         "Table B",
         (0.0, (TABLE_COUNT - 1) as f32, 0.0),
         Lin,
@@ -295,7 +302,7 @@ static SYNTH_PARAMS: [ParamDescriptor; SYNTH_PARAM_COUNT] = [
     ),
     param(
         P_B_TRANSPOSE,
-        "b.transpose",
+        "slot_b.transpose",
         "Transpose B",
         (-24.0, 24.0, 0.0),
         Lin,
@@ -304,7 +311,7 @@ static SYNTH_PARAMS: [ParamDescriptor; SYNTH_PARAM_COUNT] = [
     ),
     param(
         P_B_PAN,
-        "b.pan",
+        "slot_b.pan",
         "Pan B",
         (-1.0, 1.0, 0.0),
         Lin,
@@ -664,7 +671,7 @@ static SYNTH_PARAMS: [ParamDescriptor; SYNTH_PARAM_COUNT] = [
     ),
     param(
         P_A_SOURCE,
-        "a.source",
+        "slot_a.source",
         "Source A",
         (0.0, 1.0, 0.0),
         Lin,
@@ -673,7 +680,7 @@ static SYNTH_PARAMS: [ParamDescriptor; SYNTH_PARAM_COUNT] = [
     ),
     param(
         P_B_SOURCE,
-        "b.source",
+        "slot_b.source",
         "Source B",
         (0.0, 1.0, 0.0),
         Lin,
@@ -881,8 +888,8 @@ pub static DESCRIPTOR: DeviceDescriptor = DeviceDescriptor {
     sockets: &SOCKETS,
 };
 
-/// Factory registering [`Graintable`] (register it with `register_with_samples_and_mods`, or
-/// the pair of registrations the device needs).
+/// Factory registering [`Graintable`] (register it with `register_with_samples`, then give it its
+/// matrix with `attach_mods` and [`MOD_TABLES`]).
 pub fn factory() -> DeviceFactory {
     DeviceFactory {
         descriptor: &DESCRIPTOR,

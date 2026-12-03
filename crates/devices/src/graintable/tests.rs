@@ -36,10 +36,10 @@ fn wavetable_only() -> DeviceHarness {
     set(
         &mut h,
         &[
-            ("a.engine", 2.0),
-            ("b.engine", 0.0),
+            ("slot_a.engine", 2.0),
+            ("slot_b.engine", 0.0),
             ("mix", 0.0),
-            ("a.position", 0.0),
+            ("slot_a.position", 0.0),
             ("env.amp.attack", 1.0),
             ("env.amp.release", 5.0),
             ("velocity.amp", 0.0),
@@ -55,10 +55,10 @@ fn live_only() -> DeviceHarness {
     set(
         &mut h,
         &[
-            ("a.engine", 1.0),
-            ("a.source", 1.0),
-            ("b.engine", 0.0),
-            ("a.position", 0.5),
+            ("slot_a.engine", 1.0),
+            ("slot_a.source", 1.0),
+            ("slot_b.engine", 0.0),
+            ("slot_a.position", 0.5),
             ("grain.timing", 0.0),
             ("grain.spray", 0.0),
             ("grain.spread", 0.0),
@@ -123,7 +123,7 @@ fn the_wavetable_engine_follows_the_key() {
     }
     // The slot's transpose adds to it.
     let mut h = wavetable_only();
-    h.set_param("a.transpose", 12.0);
+    h.set_param("slot_a.transpose", 12.0);
     h.push_note("notes_in", on(0, 57, 1.0));
     let o = render(&mut h, 0.5);
     assert!((dominant_frequency(&o[4_800..], SR) - 440.0).abs() < 4.0);
@@ -136,11 +136,11 @@ fn the_mix_crossfades_between_the_slots() {
         set(
             &mut h,
             &[
-                ("a.engine", 2.0),
-                ("b.engine", 2.0),
-                ("b.transpose", 12.0),
-                ("a.position", 0.0),
-                ("b.position", 0.0),
+                ("slot_a.engine", 2.0),
+                ("slot_b.engine", 2.0),
+                ("slot_b.transpose", 12.0),
+                ("slot_a.position", 0.0),
+                ("slot_b.position", 0.0),
                 ("env.amp.attack", 1.0),
                 ("mix", mix),
             ],
@@ -168,7 +168,7 @@ fn the_mix_crossfades_between_the_slots() {
 #[test]
 fn both_engines_off_is_silence() {
     let mut h = synth();
-    set(&mut h, &[("a.engine", 0.0), ("b.engine", 0.0)]);
+    set(&mut h, &[("slot_a.engine", 0.0), ("slot_b.engine", 0.0)]);
     h.push_note("notes_in", on(0, 60, 1.0));
     assert!(peak(&render(&mut h, 0.2)) < 1e-9);
 }
@@ -181,9 +181,9 @@ fn the_grain_engine_plays_the_sample_at_its_root_and_transposed() {
         set(
             &mut h,
             &[
-                ("b.engine", 0.0),
-                ("a.position", 0.5),
-                ("a.transpose", transpose),
+                ("slot_b.engine", 0.0),
+                ("slot_a.position", 0.5),
+                ("slot_a.transpose", transpose),
                 ("grain.timing", 0.0),
                 ("grain.spray", 0.0),
                 ("grain.size", 60.0),
@@ -210,8 +210,8 @@ fn the_grain_position_picks_the_part_of_the_sample() {
         set(
             &mut h,
             &[
-                ("b.engine", 0.0),
-                ("a.position", position),
+                ("slot_b.engine", 0.0),
+                ("slot_a.position", position),
                 ("grain.spray", 0.0),
                 ("grain.timing", 0.0),
                 ("env.amp.attack", 1.0),
@@ -232,7 +232,7 @@ fn grain_density_and_size_change_the_texture_not_the_loudness_much() {
         set(
             &mut h,
             &[
-                ("b.engine", 0.0),
+                ("slot_b.engine", 0.0),
                 ("grain.density", density),
                 ("grain.size", size),
                 ("env.amp.attack", 1.0),
@@ -254,11 +254,11 @@ fn grain_density_and_size_change_the_texture_not_the_loudness_much() {
 fn a_note_without_a_zone_plays_no_grains_but_the_wavetable_still_sounds() {
     let mut h = synth();
     h.load_samples(Some(demo_sample_map()));
-    set(&mut h, &[("b.engine", 0.0), ("env.amp.attack", 1.0)]);
+    set(&mut h, &[("slot_b.engine", 0.0), ("env.amp.attack", 1.0)]);
     // Key 90 is outside every zone (60..=68).
     h.push_note("notes_in", on(0, 90, 1.0));
     assert!(peak(&render(&mut h, 0.3)) < 1e-9);
-    set(&mut h, &[("a.engine", 2.0)]);
+    set(&mut h, &[("slot_a.engine", 2.0)]);
     h.push_note("notes_in", on(0, 91, 1.0));
     assert!(rms(&render(&mut h, 0.3)) > 0.01);
 }
@@ -335,7 +335,7 @@ fn the_live_window_never_reads_past_what_was_written() {
         &[
             ("grain.size", 500.0),
             ("grain.reverse", 0.5),
-            ("a.position", 1.0),
+            ("slot_a.position", 1.0),
         ],
     );
     h.push_note("notes_in", on(0, 84, 1.0));
@@ -375,17 +375,17 @@ fn a_change_under_a_sounding_voice_fades_and_plays_the_new_setting() {
     h.push_note("notes_in", on(0, 57, 1.0));
     let before = render(&mut h, 0.3);
     assert!((dominant_frequency(&before[4_800..], SR) - 220.0).abs() < 3.0);
-    h.set_param("a.engine", 0.0);
-    set(&mut h, &[("b.engine", 2.0), ("mix", 1.0)]);
+    h.set_param("slot_a.engine", 0.0);
+    set(&mut h, &[("slot_b.engine", 2.0), ("mix", 1.0)]);
     let after = render(&mut h, 0.3);
     assert!((dominant_frequency(&after[4_800..], SR) - 220.0).abs() < 3.0);
     // A table change is a fade, not a click: the steepest step stays small between two tables
     // whose first frame is a sine and a triangle.
     let mut h = wavetable_only();
-    h.set_param("a.table", 2.0); // sine>saw, frame 0 is a sine
+    h.set_param("slot_a.table", 2.0); // sine>saw, frame 0 is a sine
     h.push_note("notes_in", on(0, 45, 1.0));
     render(&mut h, 0.2);
-    h.set_param("a.table", 4.0); // triangle>saw, frame 0 is a triangle
+    h.set_param("slot_a.table", 4.0); // triangle>saw, frame 0 is a triangle
     let out = render(&mut h, 0.2);
     assert!(max_step(&out) < 0.2, "{}", max_step(&out));
 }
@@ -394,7 +394,7 @@ fn a_change_under_a_sounding_voice_fades_and_plays_the_new_setting() {
 fn the_matrix_moves_the_wavetable_position_with_the_velocity() {
     let run = |slot: bool| {
         let mut h = wavetable_only();
-        h.set_param("a.table", 2.0); // sine>saw
+        h.set_param("slot_a.table", 2.0); // sine>saw
         if slot {
             h.set_param("internal.mod1_source", 5.0); // velocity
             h.set_param("internal.mod1_target", 1.0); // position A
@@ -433,10 +433,10 @@ fn the_matrix_mix_target_blends_the_slots() {
     set(
         &mut h,
         &[
-            ("a.engine", 2.0),
-            ("b.engine", 2.0),
-            ("b.transpose", 12.0),
-            ("a.position", 0.0),
+            ("slot_a.engine", 2.0),
+            ("slot_b.engine", 2.0),
+            ("slot_b.transpose", 12.0),
+            ("slot_a.position", 0.0),
         ],
     );
     h.set_param("internal.mod1_source", 5.0); // velocity
@@ -552,7 +552,7 @@ fn a_released_note_goes_quiet() {
 fn swapping_the_sample_map_under_a_note_is_safe_and_allocation_free() {
     let mut h = synth();
     h.load_samples(Some(demo_sample_map()));
-    set(&mut h, &[("b.engine", 0.0), ("env.amp.attack", 1.0)]);
+    set(&mut h, &[("slot_b.engine", 0.0), ("env.amp.attack", 1.0)]);
     h.push_note("notes_in", on(0, 64, 1.0));
     render(&mut h, 0.2);
     // A new map: the voice's zone is gone with its buffer, so it drains in 5 ms.
@@ -599,10 +599,10 @@ fn any_engine_pair_is_bounded_with_loud_input() {
             set(
                 &mut h,
                 &[
-                    ("a.engine", a as f32),
-                    ("b.engine", b as f32),
-                    ("a.source", (b % 2) as f32),
-                    ("b.source", (a % 2) as f32),
+                    ("slot_a.engine", a as f32),
+                    ("slot_b.engine", b as f32),
+                    ("slot_a.source", (b % 2) as f32),
+                    ("slot_b.source", (a % 2) as f32),
                     ("mix", 0.5),
                     ("filter.enabled", 1.0),
                     ("filter.resonance", 1.0),
@@ -663,9 +663,9 @@ fn idle_make(engine: f32) -> DeviceHarness {
     set(
         &mut h,
         &[
-            ("a.engine", engine),
-            ("a.source", 1.0),
-            ("b.engine", 2.0),
+            ("slot_a.engine", engine),
+            ("slot_a.source", 1.0),
+            ("slot_b.engine", 2.0),
             ("env.amp.release", 20.0),
         ],
     );
@@ -747,7 +747,10 @@ fn the_lfo_shortcut_changes_no_bit() {
 /// Slot A plays the live input with the engine `engine` (3 spectral, 4 pitch sync), slot B is off.
 fn live_engine(engine: f32) -> DeviceHarness {
     let mut h = live_only();
-    set(&mut h, &[("a.engine", engine), ("grain.density", 50.0)]);
+    set(
+        &mut h,
+        &[("slot_a.engine", engine), ("grain.density", 50.0)],
+    );
     h
 }
 
@@ -807,9 +810,9 @@ fn the_spectral_engine_plays_a_sample_and_the_built_in_source() {
     set(
         &mut h,
         &[
-            ("a.engine", 3.0),
-            ("b.engine", 0.0),
-            ("a.position", 0.3),
+            ("slot_a.engine", 3.0),
+            ("slot_b.engine", 0.0),
+            ("slot_a.position", 0.3),
             ("env.amp.attack", 1.0),
         ],
     );
@@ -823,9 +826,9 @@ fn the_spectral_engine_plays_a_sample_and_the_built_in_source() {
     set(
         &mut h,
         &[
-            ("a.engine", 3.0),
-            ("b.engine", 0.0),
-            ("a.position", 0.5),
+            ("slot_a.engine", 3.0),
+            ("slot_b.engine", 0.0),
+            ("slot_a.position", 0.5),
             ("env.amp.attack", 1.0),
         ],
     );

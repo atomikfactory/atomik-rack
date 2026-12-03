@@ -1491,7 +1491,7 @@ built-in vowel pad of the Grain Sampler) and slot B on the wavetable engine, wit
 | 3 | spectral | Frames of the short-time spectrum of a source, with a blur and a frequency shift. |
 | 4 | pitch sync | Grains one pitch period long, started in step with the pitch of the source. |
 
-The grain, spectral and pitch-sync engines read a **source** (`a.source`, `b.source`): the loaded **sample** (0) or the
+The grain, spectral and pitch-sync engines read a **source** (`slot_a.source`, `slot_b.source`): the loaded **sample** (0) or the
 **live** window of the device's audio input (1). The wavetable engine reads neither. Position, transpose, pan and the
 grain settings below apply to the three that read a source.
 
@@ -1519,7 +1519,7 @@ to `pitch.random` cents. The grain pitch is `pitch.key_track` of the distance fr
 lane holds at most `grain.limit` grains per voice, the one closest to its end making room for a new one; the level is
 scaled by 1/√overlap so density and size change the texture rather than the loudness.
 
-**Wavetable.** Reads one of the twelve factory tables (`a.table`, `b.table`) at the frame position of the slot, with
+**Wavetable.** Reads one of the twelve factory tables (`slot_a.table`, `slot_b.table`) at the frame position of the slot, with
 the mip level that keeps every harmonic under Nyquist, at the key's pitch plus the slot's transpose. The imported
 table of the Wavetable Synth is not offered here. The level is 0.5.
 
@@ -1569,16 +1569,16 @@ The ids are the indices in this order; the matrix slots come last (ids 57 to 88)
 | `voices` | 1 to 16 | 8 | none | Linear | yes |
 | `master.level` | -60 to 6 | -6 | dB | dB | no |
 | `mix` | 0 to 1 | 0 | percent | Linear | no |
-| `a.engine` | 0 to 4: the engines above | 1 | choice | Linear | yes |
-| `a.position` | 0 to 1 | 0.2 | percent | Linear | no |
-| `a.table` | 0 to 11: the factory tables | 0 | choice | Linear | yes |
-| `a.transpose` | -24 to 24 | 0 | semitones | Linear | yes |
-| `a.pan` | -1 to 1 | 0 | none | Linear | no |
-| `b.engine` | 0 to 4 | 2 | choice | Linear | yes |
-| `b.position` | 0 to 1 | 0 | percent | Linear | no |
-| `b.table` | 0 to 11 | 0 | choice | Linear | yes |
-| `b.transpose` | -24 to 24 | 0 | semitones | Linear | yes |
-| `b.pan` | -1 to 1 | 0 | none | Linear | no |
+| `slot_a.engine` | 0 to 4: the engines above | 1 | choice | Linear | yes |
+| `slot_a.position` | 0 to 1 | 0.2 | percent | Linear | no |
+| `slot_a.table` | 0 to 11: the factory tables | 0 | choice | Linear | yes |
+| `slot_a.transpose` | -24 to 24 | 0 | semitones | Linear | yes |
+| `slot_a.pan` | -1 to 1 | 0 | none | Linear | no |
+| `slot_b.engine` | 0 to 4 | 2 | choice | Linear | yes |
+| `slot_b.position` | 0 to 1 | 0 | percent | Linear | no |
+| `slot_b.table` | 0 to 11 | 0 | choice | Linear | yes |
+| `slot_b.transpose` | -24 to 24 | 0 | semitones | Linear | yes |
+| `slot_b.pan` | -1 to 1 | 0 | none | Linear | no |
 | `grain.density` | 1 to 200 | 24 | Hz | Exp | no |
 | `grain.size` | 5 to 500 | 90 | ms | Exp | no |
 | `grain.window` | 0 to 2: Hann, Tukey, Percussive | 0 | choice | Linear | yes |
@@ -1612,7 +1612,7 @@ The ids are the indices in this order; the matrix slots come last (ids 57 to 88)
 | `cv.level_amount` | 0 to 1 | 1 | percent | Linear | no |
 | `bend.range` | 0 to 24 | 2 | semitones | Linear | yes |
 | `wheel.spray` | 0 to 1 | 0.5 | percent | Linear | no |
-| `a.source`, `b.source` | 0 to 1: sample, live | 0 | choice | Linear | yes |
+| `slot_a.source`, `slot_b.source` | 0 to 1: sample, live | 0 | choice | Linear | yes |
 | `spectral.blur` | 0 to 1 | 0 | percent | Linear | no |
 | `spectral.shift` | -2000 to 2000 | 0 | Hz | Linear | no |
 | `psync.range` | 0 to 2: low, medium, high | 1 | choice | Linear | yes |
@@ -1635,8 +1635,17 @@ The ids are the indices in this order; the matrix slots come last (ids 57 to 88)
   on and writes silence into the live ring (unless frozen), so the audio is bit for bit what a processed batch gives.
 - **Deterministic.** Each note seeds its own random streams from the patch seed and the note's start number, so two
   renders of the same notes are the same samples at every host block size, with the plugin sandbox on or off.
-- **Panel.** The device uses the generic panel (a section per prefix of the keys: engines, grain, live, pitch,
-  filter, envelopes, LFOs, CV).
+- **Panel.** The device uses the generated panel (a section per prefix of the keys: the two slots, grain, live,
+  spectral, pitch, filter, envelopes, LFOs, CV) and the generic modulation matrix panel; it has no panel of its own.
+
+### Tests
+
+The unit tests are in [graintable/tests.rs](../crates/devices/src/graintable/tests.rs) (the engines and the mix, the
+key and transposition, the live window and its freeze, the sample map and its swap, the matrix, the expression, the
+voices, determinism, the allocation guard, the idle skip for three engine pairs and the LFO shortcut), the blocks in
+`psync` and `spectral_grain` of the dsp crate, the bounds in `qa_devices.rs` and `bounded_tests.rs`, the idle render
+in `crates/render/tests/idle_instruments.rs` and a bounce at every host block size in
+`crates/render/tests/graintable_demo.rs`.
 
 ---
 
