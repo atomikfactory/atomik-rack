@@ -2501,7 +2501,10 @@ pub fn early_cable_dot<C: Canvas + ?Sized>(c: &mut C, theme: &Theme, curve: Cubi
         RoundedRect::new(at.x - 0.8, at.y - 3.2, at.x + 0.8, at.y + 0.6, 0.8),
         theme.cable_shadow,
     );
-    c.fill_with(Circle::new(Point::new(at.x, at.y + 2.4), 0.9), theme.cable_shadow);
+    c.fill_with(
+        Circle::new(Point::new(at.x, at.y + 2.4), 0.9),
+        theme.cable_shadow,
+    );
 }
 
 /// Socket overlay ring states used while dragging or hovering.
