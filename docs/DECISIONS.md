@@ -2812,8 +2812,9 @@ reader cannot do); a masking stage inside the routing plan (the two loops in `re
 **Question.** Rule AK left the built-in signal-processing split as the only separator because no model was known whose
 weights and training data both allow commercial use. Can a learned separator be offered as an opt-in, and how?
 
-**Owner's decision, 2026-12-03.** Build path A of the design study: Deezer's own Spleeter 4-stem file, downloaded by
-the user. The statement of the authors' JOSS paper that the source code and the pre-trained models are distributed
+**Owner's decision, 2026-12-03.** Offer Deezer's own Spleeter 4-stem file, downloaded by the user and run in Rust (the
+other options studied were a converted copy of the weights hosted by us, a native runtime and a model that rule AK
+rejects). The statement of the authors' JOSS paper that the source code and the pre-trained models are distributed
 under a MIT license is accepted as enough, although the project's README says only that the code is MIT-licensed
 (and the open question about the weights, issue 898, has no answer from the maintainers) and the training data are
 Deezer's internal ones, whose terms are not published. The built-in split stays the default.
@@ -2883,7 +2884,7 @@ the hand models do: the file is the one thing here that is large and executed as
 needs more memory than the built-in split; the result differs a little from one computer to another; a 2019 model is
 cleaner than the built-in split but well short of current research systems, none of which passes rule AK.
 
-**Status.** Chosen and accepted by the owner on 2026-12-03 (path A, the paper's MIT statement as the basis); the
+**Status.** Chosen and accepted by the owner on 2026-12-03 (the publisher's own file, the paper's MIT statement as the basis); the
 details above were chosen by the implementing agent for review. Hand checks left to the owner: the real download from
 GitHub in the application window (the program's own client was tested against a local server and the pinned file was
 fetched once by hand to pin the hash, but the real redirect was not exercised by it), the sound of the stems on real

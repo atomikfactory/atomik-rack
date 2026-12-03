@@ -1465,6 +1465,26 @@
     "text": "Turns this note of the scale on or off. Every quantizer that uses the scale follows.",
     "more": "Key and chords"
   },
+  "modal.stems.method.builtin": {
+    "title": "Built-in split",
+    "text": "Splits the song by signal processing: fast, nothing to download, with some bleed between the stems.",
+    "more": "Stem separation"
+  },
+  "modal.stems.method.spleeter": {
+    "title": "Spleeter model",
+    "text": "Splits the song with the Spleeter model: cleaner stems, but slower. It is downloaded once (about 146 MB), after you agree.",
+    "more": "Stem separation"
+  },
+  "modal.stems.download": {
+    "title": "Download the model",
+    "text": "Downloads the Spleeter model once, then makes the stems with it.",
+    "more": "Stem separation"
+  },
+  "modal.stems.decline": {
+    "title": "Keep the built-in split",
+    "text": "Downloads nothing and makes the stems with the built-in split.",
+    "more": "Stem separation"
+  },
   "modal.stems.stem": {
     "title": "Stem to make",
     "text": "Check the stems you want. Each checked stem becomes a track of its own.",

@@ -8,6 +8,24 @@ may break APIs and the patch and project formats.
 
 ## [Unreleased]
 
+### Added
+
+- **Spleeter stem separation (optional).** Separate Stems can now use Deezer's Spleeter 4-stem model instead of the
+  built-in split: the stems are cleaner (the kick stays out of the bass, a centred guitar out of the vocals), and it
+  takes a few seconds per minute of music. The dialog has a choice, **Built-in (fast)**, still the default, or
+  **Spleeter 4-stem (download, ~146 MB)**, and remembers it. The first time the model is used a dialog says what is
+  downloaded (Deezer's own file, unchanged), from where (GitHub), how big it is, its MIT licence as its authors state
+  it and that it was trained on Deezer's internal data; **Download** fetches it once with a progress bar and Cancel,
+  **No** keeps the built-in split. The file is checked against its size and checksum after the download and before
+  every use. The model hears up to about 11 kHz: what is above stays in the Other stem, so the four stems still add up
+  to the clip.
+
+### Changed
+
+- The model download follows the one redirect GitHub makes (to its own release asset host and to nothing else), reads
+  a file up to its own pinned size instead of 64 MiB, and gives up when no byte has arrived for 45 seconds instead of
+  after ten minutes, so a slow link can finish a large file. Downloads of the hand models are unchanged.
+
 ## [0.5.0-rc.7] - 2026-12-03
 
 ### Added
