@@ -232,6 +232,29 @@ deux cases peuvent jouer le même moteur avec des réglages différents. Un filt
 de modulation à huit emplacements, la molette de modulation (qui ouvre la dispersion), l'expression par note et
 jusqu'à 16 voix complètent l'ensemble. L'appareil utilise le panneau généré.
 
+### Modèle physique {#physical-model}
+
+Le **Modèle physique** est un instrument fait de deux parties, un **résonateur** et un **excitateur**, qu'une touche
+réunit. Le résonateur est ce qui résonne, et la touche l'accorde : une **Corde** (un guide d'onde, avec un Déclin, une
+Brillance et une Raideur qui fait filer les partiels aigus vers le haut), une **Lame frappée** (douze modes, avec un
+Accord de lame libre, de lame de marimba, de cloche ou la série harmonique, et un Matériau qui va du bois, dont les
+partiels aigus s'éteignent aussitôt, au métal, qui sonne longtemps) ou un **Tuyau** (un tuyau à Anche, fermé à un bout,
+ou une Flûte, ouverte aux deux bouts). L'excitateur est ce qui le met en branle : un **Pincement** ou une **Frappe**
+(un maillet ; la Position dit où il tombe et la Dureté à quel point il est sec), un **Archet** (le frottement entre
+l'archet et la corde, avec une Pression de l'archet et une Vitesse de l'archet), un **Souffle** (sur un tuyau l'anche ou
+le biseau, avec une Pression du souffle, du bruit et une raideur ; sur une corde ou une lame un bruit avec lequel elle
+résonne) ou l'**Entrée**, le son que vous branchez sur les entrées audio de l'appareil, qui fait résonner le
+résonateur de chaque touche tenue.
+
+Un archet, un souffle et l'entrée continuent de sonner tant que la touche est tenue, en montant sur l'Attaque, et la
+pression de la touche (une pression de canal, une pression de touche ou la pression d'une note) s'ajoute à la
+pression de l'archet et à celle du souffle : un gonflement sur une touche est donc un crescendo. Quand on lâche, le
+**Relâchement** est l'étouffoir : le son retombe en au plus ce temps, et un long Relâchement le laisse résonner. Un
+Corps (les corps des Cordes pincées) colore la somme, jusqu'à 16 Voix jouent à la fois, la plus ancienne étant reprise
+quand il n'y en a plus, l'accord d'une note courbe sa hauteur et son glissement déplace la frappe. Le résonateur et
+l'excitateur sont lus au début d'une note : on peut donc les changer entre deux notes. L'appareil a son propre panneau,
+avec une section pour ce dont chaque partie a besoin.
+
 ### Correction de hauteur {#pitch-correction}
 
 **Correction de hauteur** accorde une voix ou un instrument monophonique pendant qu'il joue. Elle écoute la hauteur de

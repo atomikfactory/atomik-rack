@@ -134,7 +134,7 @@ const TUNINGS: Unit = Unit::Choice(&BAR_TUNING_NAMES);
 
 static PARAMS: [ParamDescriptor; 26] = [
     count(P_VOICES, "voices", "Voices", 1.0, MAX_VOICES as f32, 8.0),
-    choice(P_MODEL, "model", "Model", MODELS, 0.0),
+    choice(P_MODEL, "model", "Resonator", MODELS, 0.0),
     choice(P_EXCITER, "exciter", "Exciter", EXCITERS, 0.0),
     expo(
         P_DECAY,

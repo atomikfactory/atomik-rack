@@ -444,6 +444,7 @@ pub mod palette_rank;
 pub mod param_search_panel;
 pub mod piano_keys;
 pub mod piano_roll;
+pub mod physical_panel;
 pub mod pick_list;
 pub mod plucked_panel;
 pub mod plugin_banner;

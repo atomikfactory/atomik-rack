@@ -50,6 +50,9 @@ pub const PICK_LIST_MIN: usize = 16;
 pub const NAMED_PICK_LIST_MIN: usize = 6;
 /// The grain sampler's play mode and zone mode, which open a pick list from two entries.
 pub const GRAIN_PICK_KEYS: [&str; 2] = ["voice.mode", "zone.mode"];
+/// The physical model's resonator and exciter, which open a pick list from two entries too: they
+/// name the instrument that is being played.
+pub const PHYSICAL_PICK_KEYS: [&str; 2] = ["model", "exciter"];
 /// Label of an unused slot.
 pub const FREE_LABEL: &str = "free";
 
@@ -70,7 +73,7 @@ const BACK_ROW_H: f64 = TITLE_H + SOCKET_CELL.1 + 16.0;
 
 /// Whether a click on `p` opens a pick list: a long choice such as the control-room source, or
 /// a `sound`, `algorithm`, `body` or wavetable `table` choice of [`NAMED_PICK_LIST_MIN`] entries or
-/// more, or the grain sampler's `voice.mode` and `zone.mode` ([`GRAIN_PICK_KEYS`]). A right-click still steps back through the choices.
+/// more, or the grain sampler's `voice.mode` and `zone.mode` ([`GRAIN_PICK_KEYS`]), or the physical model's `model` and `exciter` ([`PHYSICAL_PICK_KEYS`]). A right-click still steps back through the choices.
 pub fn is_pick_list(p: &ParamDescriptor) -> bool {
     match p.unit {
         atomik_core::Unit::Choice(names) => {
@@ -83,6 +86,7 @@ pub fn is_pick_list(p: &ParamDescriptor) -> bool {
                 // The grain sampler's play mode and zone mode name what they do, so they open
                 // a list too, whatever their length.
                 || GRAIN_PICK_KEYS.contains(&p.key)
+                || PHYSICAL_PICK_KEYS.contains(&p.key)
         }
         _ => false,
     }

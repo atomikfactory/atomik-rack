@@ -203,6 +203,27 @@ Each slot has its own Transpose and Pan, and the two slots can play the same eng
 two envelopes, two LFOs, an eight-slot modulation matrix, the mod wheel (which opens the spray), per-note expression
 and up to 16 voices complete it. The device uses the generated panel.
 
+### Physical Model
+
+The **Physical Model** is an instrument that is made of two parts, a **resonator** and an **exciter**, that a key brings
+together. The resonator is the thing that rings, and the key tunes it: a **String** (a waveguide, with a Decay, a
+Brightness and a Stiffness that makes the higher partials run sharp), a **Struck bar** (twelve modes, with a Bar
+tuning of a free bar, a marimba bar, a bell or the harmonic series, and a Material that goes from wood, whose upper
+partials die at once, to metal, which rings) or a **Pipe** (a Reed pipe, closed at one end, or a Flute, open at both
+ends). The exciter is what sets it going: a **Pluck** or a **Strike** (a mallet; the Position says where it lands and
+the Hardness how sharp it is), a **Bow** (the friction between the bow and the string, with a Bow pressure and a Bow
+speed), a **Breath** (on a pipe the reed or the jet, with a Breath pressure, noise and a stiffness; on a string or a bar
+a noise it rings with) or the **Input**, the sound you cable to the device's audio inputs, which makes the resonator
+of every key you hold ring with it.
+
+A bow, a breath and the input go on sounding while the key is held, rising over the Attack, and the pressure of the key
+(a channel pressure, a key pressure or the pressure of a note) adds to the bow pressure and the breath pressure, so a
+swell on a key is a crescendo. When you let go the **Release** is the damper: the sound falls away in at most that
+time, and a long Release lets it ring. A Body (the bodies of Plucked Strings) colours the sum, up to 16 Voices play at
+once with the oldest taken when they run out, a note's tuning bends its pitch and its slide moves the strike. The
+resonator and the exciter are read when a note starts, so you can change them between notes. The device uses its own
+panel, with a section for what each part needs.
+
 ### Pitch Correction
 
 **Pitch Correction** tunes a voice or a single-note instrument while it plays. It listens to the pitch of its input,

@@ -1,8 +1,8 @@
 # Device reference
 
 Atomik Rack ships seventy-three original devices: the poly synth (with its mono bass and dual layer
-variants), the semi-modular synth, the organ, the wavetable synth, the FM synth, the grain sampler, the graintable, the physical model,
-line mixer and stereo delay, the Mod Source (LFOs and envelope as CV), the Macro
+variants), the semi-modular synth, the organ, the wavetable synth, the FM synth, the grain sampler, the graintable,
+the physical model, line mixer and stereo delay, the Mod Source (LFOs and envelope as CV), the Macro
 Bank (eight macro knobs that drive params of other devices), the MIDI Out (notes and controllers to
 a hardware synth or a virtual port), the effects (reverb, space reverb, convolution reverb, vocoder, compressor, EQ,
 distortion, clipper, saturation, bass amp, gated filter, crusher, ensemble, headphone correction, modulation,
@@ -721,7 +721,7 @@ The ids are the indices in this order.
 | Key | Name | Range | Default | Notes |
 |---|---|---|---|---|
 | `voices` | Voices | 1 to 16 | 8 | Keys that can sound at once |
-| `model` | Model | String, Struck bar, Pipe | String | The resonator; read when a note starts |
+| `model` | Resonator | String, Struck bar, Pipe | String | The resonator; read when a note starts |
 | `exciter` | Exciter | Pluck, Strike, Bow, Breath, Input | Pluck | What sets it going; read when a note starts |
 | `res.decay` | Decay | 50 ms to 20 s | 2.5 s | 60 dB fall of the fundamental at A3, shorter for higher keys (a pipe: as set) |
 | `res.brightness` | Brightness | 0 to 1 | 0.55 | The loss of the loop (string, pipe) or of the higher modes (bar) |
@@ -817,7 +817,7 @@ The ids are the indices in this order.
 
 ### Panel
 
-The panel is the generated one with its own sections, in the order a sound is made: MODEL (voices, model,
+The panel is the generated one with its own sections, in the order a sound is made: INSTRUMENT (voices, resonator,
 exciter), RESONATOR (decay, brightness, release), EXCITER (position, hardness, attack), then STRING (stiffness),
 BAR (tuning, material), PIPE (type), BREATH (pressure, noise, reed / jet), BOW (pressure, speed) and INPUT (level),
 BODY, OUTPUT (gain, width) and PLAY (velocity, pressure, bend range). See
