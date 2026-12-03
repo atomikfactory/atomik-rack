@@ -74,7 +74,9 @@ use atomik_dsp::grain::{
     GrainClock, GrainParams, GrainPool, GrainSource, MAX_GRAINS, MAX_STEP, Window, WindowBank,
     fit_start, fold01,
 };
+use atomik_dsp::psync::{mark_near, period_at};
 use atomik_dsp::rng::{Rng, hash64};
+use atomik_dsp::spectral_grain::{SpectralLane, SpectralParams, SpectralTables, frame_len};
 use atomik_dsp::wavetable::{TABLE_COUNT, TABLE_NAMES, WavetableBank, factory_bank, level_for};
 use atomik_dsp::{
     Adsr, FilterMode, Lfo, LfoShape, Smoother, Svf, balance_gains, exp2_det, flush_denormal,
@@ -119,7 +121,9 @@ const fn param(
 
 use Taper::{Decibel as Db, Exponential as Exp, Linear as Lin};
 
-const ENGINES: Unit = Unit::Choice(&["off", "grain", "wavetable", "live"]);
+const ENGINES: Unit = Unit::Choice(&["off", "grain", "wavetable", "spectral", "pitch sync"]);
+const SOURCES: Unit = Unit::Choice(&["sample", "live"]);
+const PSYNC_RANGES: Unit = Unit::Choice(&["low", "medium", "high"]);
 const TABLES: Unit = Unit::Choice(&TABLE_NAMES);
 const WINDOWS: Unit = Unit::Choice(&["Hann", "Tukey", "Percussive"]);
 const FILTER_MODES: Unit = Unit::Choice(&["LP12", "BP12", "HP12"]);
@@ -178,8 +182,13 @@ const P_CV_CUTOFF: u32 = 48;
 const P_CV_LEVEL: u32 = 49;
 const P_BEND_RANGE: u32 = 50;
 const P_WHEEL_SPRAY: u32 = 51;
+const P_A_SOURCE: u32 = 52;
+const P_B_SOURCE: u32 = 53;
+const P_SPEC_BLUR: u32 = 54;
+const P_SPEC_SHIFT: u32 = 55;
+const P_PSYNC_RANGE: u32 = 56;
 /// Params before the modulation slot block.
-const SYNTH_PARAM_COUNT: usize = 52;
+const SYNTH_PARAM_COUNT: usize = 57;
 /// The first param of the modulation slot block ([`MOD_TABLES`]).
 const P_MOD_FIRST: u32 = SYNTH_PARAM_COUNT as u32;
 const PARAM_COUNT: usize = SYNTH_PARAM_COUNT + MOD_SLOT_PARAMS;
@@ -216,7 +225,7 @@ static SYNTH_PARAMS: [ParamDescriptor; SYNTH_PARAM_COUNT] = [
         P_A_ENGINE,
         "a.engine",
         "Engine A",
-        (0.0, 3.0, 1.0),
+        (0.0, 4.0, 1.0),
         Lin,
         ENGINES,
         true,
@@ -261,7 +270,7 @@ static SYNTH_PARAMS: [ParamDescriptor; SYNTH_PARAM_COUNT] = [
         P_B_ENGINE,
         "b.engine",
         "Engine B",
-        (0.0, 3.0, 2.0),
+        (0.0, 4.0, 2.0),
         Lin,
         ENGINES,
         true,
@@ -653,6 +662,51 @@ static SYNTH_PARAMS: [ParamDescriptor; SYNTH_PARAM_COUNT] = [
         Unit::Percent,
         false,
     ),
+    param(
+        P_A_SOURCE,
+        "a.source",
+        "Source A",
+        (0.0, 1.0, 0.0),
+        Lin,
+        SOURCES,
+        true,
+    ),
+    param(
+        P_B_SOURCE,
+        "b.source",
+        "Source B",
+        (0.0, 1.0, 0.0),
+        Lin,
+        SOURCES,
+        true,
+    ),
+    param(
+        P_SPEC_BLUR,
+        "spectral.blur",
+        "Spectral blur",
+        (0.0, 1.0, 0.0),
+        Lin,
+        Unit::Percent,
+        false,
+    ),
+    param(
+        P_SPEC_SHIFT,
+        "spectral.shift",
+        "Spectral shift",
+        (-2_000.0, 2_000.0, 0.0),
+        Lin,
+        Unit::Hz,
+        false,
+    ),
+    param(
+        P_PSYNC_RANGE,
+        "psync.range",
+        "Pitch range",
+        (0.0, 2.0, 1.0),
+        Lin,
+        PSYNC_RANGES,
+        true,
+    ),
 ];
 
 /// The params of the device: its own, then the modulation slot block.
@@ -862,6 +916,10 @@ const MAX_CUTOFF_RATIO: f32 = 0.45;
 const WAVETABLE_LEVEL: f32 = 0.5;
 /// How fast the pressure gain follows its target, per control step.
 const EXPR_GAIN_FOLLOW: f32 = 0.2;
+/// The period a pitch-synchronous lane assumes for a sound with none (a 100 Hz voice), in seconds.
+const DEFAULT_PERIOD_S: f64 = 0.01;
+/// A period found is reused while the position stays within this many seconds of where it was found.
+const PERIOD_REUSE_S: f64 = 0.004;
 /// The root key of the live window.
 const LIVE_ROOT: f32 = 60.0;
 /// The grains of the live window start at least this many frames from its ends.
@@ -873,7 +931,8 @@ enum Engine {
     Off,
     Grain,
     Wavetable,
-    Live,
+    Spectral,
+    PitchSync,
 }
 
 impl Engine {
@@ -881,9 +940,23 @@ impl Engine {
         match i {
             1 => Self::Grain,
             2 => Self::Wavetable,
-            3 => Self::Live,
+            3 => Self::Spectral,
+            4 => Self::PitchSync,
             _ => Self::Off,
         }
+    }
+}
+
+/// Where the grain, spectral and pitch-synchronous engines read.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Source {
+    Sample,
+    Live,
+}
+
+impl Source {
+    fn from_index(i: usize) -> Self {
+        if i == 1 { Self::Live } else { Self::Sample }
     }
 }
 
@@ -891,6 +964,7 @@ impl Engine {
 #[derive(Debug, Clone, Copy)]
 struct SlotSettings {
     engine: Engine,
+    source: Source,
     position: f32,
     table: u8,
     transpose: f32,
@@ -939,12 +1013,19 @@ struct Shared {
     mods: ModBus,
     /// The share of a lane's level a switch fade moves per sample.
     switch_step: f32,
+    /// The spectral engine's blur and frequency shift (Hz).
+    spec_blur: f32,
+    spec_shift_hz: f32,
+    /// The pitch range the pitch-synchronous engine searches, in Hz.
+    psync_low: f32,
+    psync_high: f32,
 }
 
 impl Shared {
     fn new() -> Self {
         let slot = |engine| SlotSettings {
             engine,
+            source: Source::Sample,
             position: 0.0,
             table: 0,
             transpose: 0.0,
@@ -984,6 +1065,10 @@ impl Shared {
             wheel_spray: 0.5,
             mods: ModBus::new(P_MOD_FIRST),
             switch_step: 1.0 / (SWITCH_FADE_MS * 48.0),
+            spec_blur: 0.0,
+            spec_shift_hz: 0.0,
+            psync_low: 80.0,
+            psync_high: 500.0,
         }
     }
 }
@@ -1196,8 +1281,9 @@ struct LaneCtl {
 /// One engine slot of a voice.
 #[derive(Debug, Clone)]
 struct Lane {
-    /// What the lane plays now: the engine and the table of the slot when it last switched.
+    /// What the lane plays now: the engine, source and table of the slot when it last switched.
     engine: Engine,
+    source: Source,
     table: u8,
     /// The switch fade, 1 while the lane plays what its slot says.
     fade: f32,
@@ -1215,12 +1301,21 @@ struct Lane {
     pos: f32,
     pos_step: f32,
     ctl: LaneCtl,
+    /// The spectral engine's stream of frames (allocated by `prepare`).
+    spec: Option<SpectralLane>,
+    /// The pitch-synchronous engine: the phase of its grain clock, the period it found, the
+    /// source position (frames in the window) it found it at, and whether it found one.
+    ps_phase: f64,
+    ps_period: f32,
+    ps_at: f64,
+    ps_valid: bool,
 }
 
 impl Lane {
     fn new() -> Self {
         Self {
             engine: Engine::Off,
+            source: Source::Sample,
             table: 0,
             fade: 1.0,
             pool: GrainPool::new(),
@@ -1237,20 +1332,37 @@ impl Lane {
                 semis: 0.0,
                 position: 0.0,
             },
+            spec: None,
+            ps_phase: 0.0,
+            ps_period: 0.0,
+            ps_at: f64::NAN,
+            ps_valid: false,
+        }
+    }
+
+    /// What the lane plays and drops what it held (grains, frames, the period found).
+    fn clear_state(&mut self) {
+        self.pool.clear();
+        self.clock.reset();
+        self.phase = 0.0;
+        self.ps_phase = 0.0;
+        self.ps_valid = false;
+        self.ps_at = f64::NAN;
+        if let Some(spec) = &mut self.spec {
+            spec.reset();
         }
     }
 
     /// Starts the lane for a note: fresh grains and oscillator, playing what the slot says.
     fn start(&mut self, s: &SlotSettings, limit: usize, seed: u64) {
         self.engine = s.engine;
+        self.source = s.source;
         self.table = s.table;
         self.fade = 1.0;
-        self.pool.clear();
+        self.clear_state();
         self.pool.set_limit(limit);
-        self.clock.reset();
         self.rng = Rng::new(seed);
         self.scan_phase = 0.0;
-        self.phase = 0.0;
         self.pos = s.position;
         self.pos_step = 0.0;
     }
@@ -1259,15 +1371,14 @@ impl Lane {
     /// lane plays, then the lane switches and fades in.
     #[inline]
     fn advance_switch(&mut self, want: &SlotSettings, step: f32) {
-        if want.engine != self.engine || want.table != self.table {
+        if want.engine != self.engine || want.table != self.table || want.source != self.source {
             self.fade -= step;
             if self.fade <= 0.0 {
                 self.fade = 0.0;
                 self.engine = want.engine;
+                self.source = want.source;
                 self.table = want.table;
-                self.pool.clear();
-                self.clock.reset();
-                self.phase = 0.0;
+                self.clear_state();
             }
         } else if self.fade < 1.0 {
             self.fade = (self.fade + step).min(1.0);
@@ -1501,9 +1612,9 @@ impl Voice {
         for (i, lane) in self.lanes.iter_mut().enumerate() {
             let slot = &p.slots[i];
             match lane.engine {
-                Engine::Grain | Engine::Live => {
-                    let (root, extra) = match (lane.engine, sel) {
-                        (Engine::Grain, Some(s)) => (
+                Engine::Grain | Engine::Spectral | Engine::PitchSync => {
+                    let (root, extra) = match (lane.source, sel) {
+                        (Source::Sample, Some(s)) => (
                             f32::from(s.zone.root_key),
                             f32::from(s.zone.transpose) + s.zone.tune_cents * 0.01,
                         ),
@@ -1513,7 +1624,7 @@ impl Voice {
                         semis: p.key_track * (key - root) + extra + slot.transpose + c.pitch,
                         position: c.pos[i],
                     };
-                    let window = if lane.engine == Engine::Live {
+                    let window = if lane.source == Source::Live {
                         cap
                     } else {
                         frames
@@ -1567,58 +1678,96 @@ impl Voice {
         }
     }
 
-    /// Starts one grain of lane `i` from the window `src`. `window` is the frames of the window,
-    /// `origin` the ring frame the live window starts at (0 for a sample).
-    #[allow(clippy::too_many_arguments)]
-    fn spawn(
-        &mut self,
-        i: usize,
-        window: f64,
-        origin: f64,
-        wrap: f64,
-        pan_base: f32,
-        level: f32,
-        stereo: bool,
-        p: &Shared,
-    ) {
-        if window < 1.0 {
+    /// The start of a grain or frame of lane `i` in a window, as a fraction of it: the position
+    /// plus the scan plus a random spray, folded back into the window.
+    fn centre_fraction(&mut self, i: usize) -> f64 {
+        let spray_width = f64::from(self.ctl.spray);
+        let lane = &mut self.lanes[i];
+        let spray = f64::from(lane.rng.next_bipolar()) * 0.5 * spray_width;
+        let x = f64::from(lane.ctl.position) + lane.scan_phase;
+        let centre = if (0.0..=1.0).contains(&x) {
+            x
+        } else {
+            x.rem_euclid(1.0)
+        };
+        fold01(centre + spray)
+    }
+
+    /// Starts one grain of lane `i` from the window `view`.
+    fn spawn(&mut self, i: usize, view: &View<'_, '_>, level: f32, p: &Shared) {
+        if view.window < 1.0 {
             return;
         }
         let c = self.ctl;
+        let fraction = self.centre_fraction(i);
         let lane = &mut self.lanes[i];
-        let spray = f64::from(lane.rng.next_bipolar()) * 0.5 * f64::from(c.spray);
         let random = lane.rng.next_bipolar() * p.random_cents;
         let reverse = lane.rng.next_f32() < p.reverse;
-        let pan = (pan_base + p.spread * lane.rng.next_bipolar()).clamp(-1.0, 1.0);
-        let centre = {
-            let x = f64::from(lane.ctl.position) + lane.scan_phase;
-            if (0.0..=1.0).contains(&x) {
-                x
-            } else {
-                x.rem_euclid(1.0)
-            }
-        };
-        let fraction = fold01(centre + spray);
+        let pan = (view.pan + p.spread * lane.rng.next_bipolar()).clamp(-1.0, 1.0);
         let ratio = f64::from(exp2_det(
             (lane.ctl.semis + random * 0.01 + p.master_cents * 0.01) / 12.0,
         ))
         .clamp(MIN_STEP, MAX_STEP);
-        let start = fit_start(fraction * window, f64::from(c.len) * ratio, window, reverse);
-        let pos = if wrap > 0.0 {
-            (origin + start).rem_euclid(wrap)
-        } else {
-            start
-        };
+        let start = fit_start(
+            fraction * view.window,
+            f64::from(c.len) * ratio,
+            view.window,
+            reverse,
+        );
         let step = if reverse { -ratio } else { ratio };
-        let (gl, gr) = if stereo {
+        let (gl, gr) = if view.stereo {
             balance_gains(pan)
         } else {
             pan_gains_mono(pan)
         };
         lane.pool.spawn(GrainParams {
-            pos,
+            pos: view.phys(start),
             step,
             len: c.len,
+            window: p.window,
+            gain: [gl * level, gr * level],
+        });
+    }
+
+    /// Starts one pitch-synchronous grain of lane `i`: two periods long, centred on a pitch mark
+    /// of the source near the lane's position and read at the source's own speed, so the formants
+    /// stay; the pitch comes from how often grains start (`ratio` of the source's pitch).
+    fn spawn_synchronous(&mut self, i: usize, view: &View<'_, '_>, ratio: f64, p: &Shared) {
+        if view.window < 1.0 {
+            return;
+        }
+        let sr = f64::from(p.sample_rate);
+        let fraction = self.centre_fraction(i);
+        let lane = &mut self.lanes[i];
+        let mut centre = fraction * view.window;
+        let period = lane.find_period(view, centre, p);
+        // Keep the grain and the analysis inside the window.
+        let margin = (1.5 * period).max(sr / f64::from(p.psync_low));
+        centre = if view.window > 2.0 * margin {
+            centre.clamp(margin, view.window - margin)
+        } else {
+            0.5 * view.window
+        };
+        let mark = mark_near(view.src, view.phys(centre), period as f32);
+        let reverse = lane.rng.next_f32() < p.reverse;
+        let pan = (view.pan + p.spread * lane.rng.next_bipolar()).clamp(-1.0, 1.0);
+        let (gl, gr) = if view.stereo {
+            balance_gains(pan)
+        } else {
+            pan_gains_mono(pan)
+        };
+        // A pitch above the source's overlaps the grains more: the level follows.
+        let level = view.level / ratio.max(1.0) as f32;
+        let len = (2.0 * period).round().max(8.0) as u32;
+        let (pos, step) = if reverse {
+            (mark + period, -1.0)
+        } else {
+            (mark - period, 1.0)
+        };
+        lane.pool.spawn(GrainParams {
+            pos,
+            step,
+            len,
             window: p.window,
             gain: [gl * level, gr * level],
         });
@@ -1717,45 +1866,6 @@ impl Voice {
         let fade = self.lanes[i].fade;
         let (l, r) = match engine {
             Engine::Off => return (0.0, 0.0),
-            Engine::Grain => {
-                let Some(src) = sample else {
-                    return (0.0, 0.0);
-                };
-                let pan = p.slots[i].pan + self.sel.map_or(0.0, |s| s.zone.pan);
-                let level = self.ctl.norm * self.zone_gain;
-                self.grain_tick(
-                    i,
-                    src,
-                    src.len() as f64,
-                    0.0,
-                    0.0,
-                    pan,
-                    level,
-                    self.stereo,
-                    env,
-                    p,
-                )
-            }
-            Engine::Live => {
-                let ring_len = env.ring.len();
-                let cap = env.ring.capture(p.live_ms, p.sample_rate);
-                if cap < LIVE_MIN_FRAMES || ring_len == 0 {
-                    return (0.0, 0.0);
-                }
-                let origin = env.ring.head as f64 - cap as f64;
-                self.grain_tick(
-                    i,
-                    live,
-                    cap as f64,
-                    origin,
-                    ring_len as f64,
-                    p.slots[i].pan,
-                    self.ctl.norm,
-                    true,
-                    env,
-                    p,
-                )
-            }
             Engine::Wavetable => {
                 let lane = &mut self.lanes[i];
                 let table = env
@@ -1769,34 +1879,178 @@ impl Voice {
                 let (gl, gr) = pan_gains_mono(p.slots[i].pan);
                 (x * gl, x * gr)
             }
+            Engine::Grain | Engine::Spectral | Engine::PitchSync => {
+                let view = match self.lanes[i].source {
+                    Source::Sample => sample.as_ref().map(|src| View {
+                        src,
+                        window: src.len() as f64,
+                        origin: 0.0,
+                        wrap: 0.0,
+                        stereo: self.stereo,
+                        pan: p.slots[i].pan + self.sel.map_or(0.0, |s| s.zone.pan),
+                        level: self.zone_gain,
+                    }),
+                    Source::Live => {
+                        let ring_len = env.ring.len();
+                        let cap = env.ring.capture(p.live_ms, p.sample_rate);
+                        (cap >= LIVE_MIN_FRAMES && ring_len > 0).then(|| View {
+                            src: live,
+                            window: cap as f64,
+                            origin: env.ring.head as f64 - cap as f64,
+                            wrap: ring_len as f64,
+                            stereo: true,
+                            pan: p.slots[i].pan,
+                            level: 1.0,
+                        })
+                    }
+                };
+                let Some(view) = view else {
+                    return (0.0, 0.0);
+                };
+                match engine {
+                    Engine::Grain => self.grain_tick(i, &view, env, p),
+                    Engine::PitchSync => self.synchronous_tick(i, &view, env, p),
+                    _ => self.spectral_tick(i, &view, p),
+                }
+            }
         };
         (l * fade, r * fade)
     }
 
     /// Runs the clock and the pool of a grain lane one sample.
-    #[allow(clippy::too_many_arguments)]
     #[inline]
     fn grain_tick(
         &mut self,
         i: usize,
-        src: &GrainSource<'_>,
-        window: f64,
-        origin: f64,
-        wrap: f64,
-        pan: f32,
-        level: f32,
-        stereo: bool,
+        view: &View<'_, '_>,
         env: &Env<'_>,
         p: &Shared,
     ) -> (f32, f32) {
         let rate = self.ctl.rate;
+        let level = self.ctl.norm * view.level;
         let lane = &mut self.lanes[i];
         lane.scan_phase += lane.scan_step;
         if lane.clock.tick(rate, p.timing, &mut lane.rng) {
-            self.spawn(i, window, origin, wrap, pan, level, stereo, p);
+            self.spawn(i, view, level, p);
         }
-        let (x, y) = self.lanes[i].pool.process(env.windows, src);
+        let (x, y) = self.lanes[i].pool.process(env.windows, view.src);
         (flush_denormal(x), flush_denormal(y))
+    }
+
+    /// Runs a pitch-synchronous lane one sample: a grain starts once per period of the pitch
+    /// asked for (the key's, from the source's own).
+    #[inline]
+    fn synchronous_tick(
+        &mut self,
+        i: usize,
+        view: &View<'_, '_>,
+        env: &Env<'_>,
+        p: &Shared,
+    ) -> (f32, f32) {
+        let lane = &mut self.lanes[i];
+        lane.scan_phase += lane.scan_step;
+        let ratio = f64::from(exp2_det((lane.ctl.semis + p.master_cents * 0.01) / 12.0))
+            .clamp(MIN_STEP, MAX_STEP);
+        let period = if lane.ps_valid {
+            f64::from(lane.ps_period)
+        } else {
+            f64::from(p.sample_rate) * DEFAULT_PERIOD_S
+        };
+        lane.ps_phase += ratio / period;
+        if lane.ps_phase >= 1.0 {
+            lane.ps_phase -= 1.0;
+            self.spawn_synchronous(i, view, ratio, p);
+        }
+        let (x, y) = self.lanes[i].pool.process(env.windows, view.src);
+        (flush_denormal(x), flush_denormal(y))
+    }
+
+    /// Runs a spectral lane one sample: a new frame every quarter of the frame, each from the
+    /// lane's position.
+    #[inline]
+    fn spectral_tick(&mut self, i: usize, view: &View<'_, '_>, p: &Shared) -> (f32, f32) {
+        let lane = &mut self.lanes[i];
+        lane.scan_phase += lane.scan_step;
+        let Some(frame) = lane.spec.as_ref().map(SpectralLane::frame) else {
+            return (0.0, 0.0);
+        };
+        if lane.spec.as_ref().is_some_and(SpectralLane::needs_frame) && view.window >= 1.0 {
+            let fraction = self.centre_fraction(i);
+            let lane = &mut self.lanes[i];
+            let ratio = f64::from(exp2_det((lane.ctl.semis + p.master_cents * 0.01) / 12.0))
+                .clamp(MIN_STEP, MAX_STEP);
+            let span = (frame + frame / 4) as f64 * ratio;
+            let start = fit_start(
+                fraction * view.window - 0.5 * span,
+                span,
+                view.window,
+                false,
+            );
+            let bin_hz = p.sample_rate / frame as f32;
+            let shift = (p.spec_shift_hz / bin_hz).round();
+            let params = SpectralParams {
+                step: ratio,
+                blur: p.spec_blur,
+                shift_bins: shift as i32,
+            };
+            if let Some(spec) = lane.spec.as_mut() {
+                spec.synthesize(view.src, view.phys(start), &params);
+            }
+        }
+        let Some(spec) = self.lanes[i].spec.as_mut() else {
+            return (0.0, 0.0);
+        };
+        let x = flush_denormal(spec.next_sample()) * view.level;
+        let (gl, gr) = pan_gains_mono(view.pan);
+        (x * gl, x * gr)
+    }
+}
+
+/// The window a grain engine reads: the audio, how many frames the window has, and how its
+/// positions map into the audio (the live window sits at `origin` in the ring and wraps at
+/// `wrap`; a sample's window is the audio's own).
+struct View<'a, 'b> {
+    src: &'b GrainSource<'a>,
+    window: f64,
+    origin: f64,
+    wrap: f64,
+    stereo: bool,
+    pan: f32,
+    level: f32,
+}
+
+impl View<'_, '_> {
+    /// The position in the audio of `pos` frames into the window.
+    #[inline]
+    fn phys(&self, pos: f64) -> f64 {
+        if self.wrap > 0.0 {
+            (self.origin + pos).rem_euclid(self.wrap)
+        } else {
+            pos
+        }
+    }
+}
+
+impl Lane {
+    /// The period of the source near `centre` (frames into the window of `view`), analysed
+    /// again only when the position has moved a few milliseconds since the last time; the
+    /// default period when the sound has none.
+    fn find_period(&mut self, view: &View<'_, '_>, centre: f64, p: &Shared) -> f64 {
+        let sr = f64::from(p.sample_rate);
+        let at = view.phys(centre);
+        if self.ps_at.is_nan() || (at - self.ps_at).abs() > PERIOD_REUSE_S * sr {
+            let found = period_at(view.src, at, p.sample_rate, p.psync_low, p.psync_high);
+            self.ps_at = at;
+            self.ps_valid = found.is_some();
+            if let Some(period) = found {
+                self.ps_period = period;
+            }
+        }
+        if self.ps_valid {
+            f64::from(self.ps_period)
+        } else {
+            sr * DEFAULT_PERIOD_S
+        }
     }
 }
 
@@ -1940,6 +2194,17 @@ impl Graintable {
             P_CV_CUTOFF => s.cv_cutoff = v,
             P_CV_LEVEL => s.cv_level_db = v * CV_LEVEL_RANGE_DB,
             P_WHEEL_SPRAY => s.wheel_spray = v,
+            P_A_SOURCE => s.slots[0].source = Source::from_index(choice(v)),
+            P_B_SOURCE => s.slots[1].source = Source::from_index(choice(v)),
+            P_SPEC_BLUR => s.spec_blur = v,
+            P_SPEC_SHIFT => s.spec_shift_hz = v,
+            P_PSYNC_RANGE => {
+                (s.psync_low, s.psync_high) = match choice(v) {
+                    0 => (50.0, 250.0),
+                    1 => (80.0, 500.0),
+                    _ => (150.0, 1_000.0),
+                }
+            }
             P_BEND_RANGE => {
                 self.ctl.set_bend_range(v);
                 self.shared.bend = self.ctl.bend_semitones();
@@ -2059,6 +2324,13 @@ impl Device for Graintable {
         self.lfo2 = Lfo::new(derive_seed(info.seed, 1));
         self.ring
             .resize(((LIVE_MAX_MS + LIVE_MARGIN_MS) * 0.001 * sr).ceil() as usize);
+        // The spectral engine's frames: one stream per lane, made here (the audio path allocates nothing).
+        let spectral = SpectralTables::new(frame_len(sr));
+        for v in &mut self.voices {
+            for lane in &mut v.lanes {
+                lane.spec = Some(SpectralLane::new(&spectral));
+            }
+        }
         self.apply_all();
         self.reset();
     }

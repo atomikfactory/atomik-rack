@@ -1471,49 +1471,78 @@ sounds are made for the built-in source.
 
 A sample-based instrument with two sound engines per voice. Each voice runs two **engine slots**, A and B, and a
 `mix` control crossfades between them (0 is A alone, 1 is B alone, the middle has both at full level). A slot plays
-one of the engines below, has its own position, table, transpose and pan, and the grain settings are shared by the
-grain and live engines. The voice then runs through one stereo filter and the amp envelope, with a mod envelope, two
-LFOs and an eight-slot modulation matrix; up to 16 voices, with stealing, and per-note expression. An original design
-built from the textbook blocks of the Grain Sampler and the Wavetable Synth above, which stay as they are: the grain
-blocks are in [dsp/src/grain.rs](../crates/dsp/src/grain.rs), the tables in
-[dsp/src/wavetable.rs](../crates/dsp/src/wavetable.rs) (read only) and the voice in
+one of the engines below, has its own source, position, table, transpose and pan, and the grain settings are shared by
+the engines that read a source. The voice then runs through one stereo filter and the amp envelope, with a mod
+envelope, two LFOs and an eight-slot modulation matrix; up to 16 voices, with stealing, and per-note expression. An
+original design built from the textbook blocks of the Grain Sampler and the Wavetable Synth above, which stay as they
+are: the grain blocks are in [dsp/src/grain.rs](../crates/dsp/src/grain.rs), the spectral and pitch-synchronous ones
+in [dsp/src/spectral_grain.rs](../crates/dsp/src/spectral_grain.rs) and [dsp/src/psync.rs](../crates/dsp/src/psync.rs),
+the tables in [dsp/src/wavetable.rs](../crates/dsp/src/wavetable.rs) (read only) and the voice in
 [graintable.rs](../crates/devices/src/graintable.rs). A new device starts with slot A on the grain engine (the
 built-in vowel pad of the Grain Sampler) and slot B on the wavetable engine, with the mix on A.
 
-### Engines
+### Engines and sources
 
-| Index | Name | What the slot plays |
+| Index | Engine | What the slot plays |
 |---|---|---|
 | 0 | off | Nothing. |
-| 1 | grain | The loaded sample (or the built-in source) as a cloud of grains. |
+| 1 | grain | A source as a cloud of grains. |
 | 2 | wavetable | One of the twelve factory tables as a band-limited oscillator at the key's pitch. |
-| 3 | live | Grains of the device's own audio input, with a freeze. |
+| 3 | spectral | Frames of the short-time spectrum of a source, with a blur and a frequency shift. |
+| 4 | pitch sync | Grains one pitch period long, started in step with the pitch of the source. |
 
-**Grain.** Registered like the Grain Sampler (`takes_samples`): drop a file on the device or load it from the browser,
+The grain, spectral and pitch-sync engines read a **source** (`a.source`, `b.source`): the loaded **sample** (0) or the
+**live** window of the device's audio input (1). The wavetable engine reads neither. Position, transpose, pan and the
+grain settings below apply to the three that read a source.
+
+**Sample.** Registered like the Grain Sampler (`takes_samples`): drop a file on the device or load it from the browser,
 the device holds one sample (a drop replaces it, the copy modifier adds zones as the Grain Sampler does), the first
-zone that matches a note plays, its start and end are the window the grains read (position 0 to 100 % is that window)
-and its root key, transpose, tune, gain and pan apply. With no map the built-in source plays; with a map that has no
-zone for a note the grain engine is silent for that note and the other slot still sounds. A sample swap allocates
-nothing and fades a voice that loses its zone in 5 ms. A voice starts `grain.density` grains a second, each lasting
-`grain.size`, shaped by `grain.window`, starting at the slot's position plus the scan (`grain.scan`, window lengths
-per second) plus a random spray (`grain.spray`), with a share `grain.reverse` read backwards, a random pan up to
-`grain.spread` and a random pitch up to `pitch.random` cents. The grain pitch is `pitch.key_track` of the distance
-from the zone's root key, the slot's `transpose`, `pitch.fine`, the bend and the other pitch sources. A grain that fits
-in the window is kept inside it. A lane holds at most `grain.limit` grains per voice, the one closest to its end making
-room for a new one; the level is scaled by 1/√overlap so density and size change the texture rather than the loudness.
+zone that matches a note plays, its start and end are the window the engines read (position 0 to 100 % is that
+window) and its root key, transpose, tune, gain and pan apply. With no map the built-in source plays; with a map that
+has no zone for a note, an engine that reads the sample is silent for that note and the other slot still sounds. A
+sample swap allocates nothing and fades a voice that loses its zone in 5 ms.
+
+**Live.** The device's two audio inputs are written into a ring of 6.1 seconds that `prepare` allocates (the audio
+path allocates nothing; a mono input on `in_l` alone feeds both sides). The engines read a window of the newest
+`live.length` ms of it (100 ms to 4 s, or what the ring holds so far): position 0 is the oldest sound of the window
+and 1 the newest, and a key plays the window at its pitch with middle C at the pitch it was heard. `live.freeze` stops
+the writing: the window is then what it was when the freeze was set, and the notes keep playing it while the input
+goes on or stops; setting the freeze off resumes the writing. A grain or frame never starts so near the newest sound
+that it would read past it. A skipped (idle) device writes silence into the ring while it is not frozen, so the ring is
+what it would have been. Not finite input values are written as zero.
+
+**Grain.** A voice starts `grain.density` grains a second, each lasting `grain.size`, shaped by `grain.window`,
+starting at the slot's position plus the scan (`grain.scan`, window lengths per second) plus a random spray
+(`grain.spray`), with a share `grain.reverse` read backwards, a random pan up to `grain.spread` and a random pitch up
+to `pitch.random` cents. The grain pitch is `pitch.key_track` of the distance from the source's root key, the slot's
+`transpose`, `pitch.fine`, the bend and the other pitch sources. A grain that fits in the window is kept inside it. A
+lane holds at most `grain.limit` grains per voice, the one closest to its end making room for a new one; the level is
+scaled by 1/√overlap so density and size change the texture rather than the loudness.
 
 **Wavetable.** Reads one of the twelve factory tables (`a.table`, `b.table`) at the frame position of the slot, with
 the mip level that keeps every harmonic under Nyquist, at the key's pitch plus the slot's transpose. The imported
 table of the Wavetable Synth is not offered here. The level is 0.5.
 
-**Live.** The device's two audio inputs are written into a ring of 6.1 seconds that `prepare` allocates (the audio
-path allocates nothing; a mono input on `in_l` alone feeds both sides). The grains read a window of the newest
-`live.length` ms of it (100 ms to 4 s, or what the ring holds so far): position 0 is the oldest sound of the window
-and 1 the newest, and a key plays the window at its pitch with middle C at the pitch it was heard. `live.freeze` stops
-the writing: the window is then what it was when the freeze was set, and the notes keep playing it while the input
-goes on or stops; setting the freeze off resumes the writing. A grain never starts so near the newest sound that it
-would read past it. A skipped (idle) device writes silence into the ring while it is not frozen, so the ring is what
-it would have been. Not finite input values are written as zero.
+**Spectral.** A stream of frames of 1024 samples (2048 above 60 kHz) every quarter of a frame, each a *spectral
+grain*: the magnitudes of the source's spectrum at the lane's position (the position, scan and spray of the grain
+engine move it, frame by frame), with phases that a phase vocoder keeps running from frame to frame, so a position
+held still is a steady tone and not a buzz of repeated grains. The pitch is a transposition (the source is read at that
+speed, the spectrum moves with it). `spectral.shift` adds a number of hertz to every partial (rounded to whole bins of
+rate / frame: 46.9 Hz at 48 kHz), which breaks the harmonic series, and `spectral.blur` smooths the magnitudes over up
+to 24 bins either side and from frame to frame, which turns the partials into a wash. The engine analyses the sum of
+the two channels and pans the result by the slot's pan; `grain.density`, `grain.size`, `grain.window`,
+`grain.reverse`, `grain.spread` and `pitch.random` do not apply. Only `+ - * /` and `sqrt` touch the audio, so the
+output is the same on every platform. The frames and the transform tables are allocated by `prepare`.
+
+**Pitch sync.** For a voice or a played note that must keep its pitch while the position scans. The engine finds the
+period of the source around the lane's position (a normalised square-difference search over the range `psync.range`:
+low 50 to 250 Hz, medium 80 to 500 Hz, high 150 to 1000 Hz; repeated when the position has moved 4 ms; 10 ms when the
+sound has no period), centres a Hann grain two periods long on the nearest pitch mark (the highest sample within half a
+period) and starts one every period of the pitch asked for, so the pitch is the source's pitch times the key's
+ratio, and the grain itself is read at the source's own speed, which leaves the formants where they are. Scan, spray,
+`grain.reverse`, `grain.spread` and `grain.window` apply. A pitch above the source's overlaps the grains more and
+lowers their level to match. Well below an octave under the source the grains no longer overlap and the source's own
+partials show. The analysis only reads the source; nothing allocates.
 
 ### Modulation matrix
 
@@ -1526,26 +1555,26 @@ octaves at amount 1), 4 pitch (24 semitones), 5 cutoff (6 octaves), 6 level (the
 
 ### Sockets
 
-`notes_in` (Notes in), `in_l` and `in_r` (the audio the live engine records), `pitch_cv_in` (adds `cv.pitch_amount`
+`notes_in` (Notes in), `in_l` and `in_r` (the audio the live source records), `pitch_cv_in` (adds `cv.pitch_amount`
 semitones at CV +1), `position_cv_in` (adds `cv.position_amount` x CV to both positions), `cutoff_cv_in` (adds
 `cv.cutoff_amount` octaves), `level_cv_in` (scales the output by up to `cv.level_amount` x 24 dB, when cabled),
 `out_l` and `out_r`.
 
 ### Params
 
-The ids are the indices in this order; the matrix slots come last (ids 52 to 83).
+The ids are the indices in this order; the matrix slots come last (ids 57 to 88).
 
 | Key | Range | Default | Unit | Taper | Discrete |
 |---|---|---|---|---|---|
 | `voices` | 1 to 16 | 8 | none | Linear | yes |
 | `master.level` | -60 to 6 | -6 | dB | dB | no |
 | `mix` | 0 to 1 | 0 | percent | Linear | no |
-| `a.engine` | 0 to 3: the engines above | 1 | choice | Linear | yes |
+| `a.engine` | 0 to 4: the engines above | 1 | choice | Linear | yes |
 | `a.position` | 0 to 1 | 0.2 | percent | Linear | no |
 | `a.table` | 0 to 11: the factory tables | 0 | choice | Linear | yes |
 | `a.transpose` | -24 to 24 | 0 | semitones | Linear | yes |
 | `a.pan` | -1 to 1 | 0 | none | Linear | no |
-| `b.engine` | 0 to 3 | 2 | choice | Linear | yes |
+| `b.engine` | 0 to 4 | 2 | choice | Linear | yes |
 | `b.position` | 0 to 1 | 0 | percent | Linear | no |
 | `b.table` | 0 to 11 | 0 | choice | Linear | yes |
 | `b.transpose` | -24 to 24 | 0 | semitones | Linear | yes |
@@ -1583,6 +1612,10 @@ The ids are the indices in this order; the matrix slots come last (ids 52 to 83)
 | `cv.level_amount` | 0 to 1 | 1 | percent | Linear | no |
 | `bend.range` | 0 to 24 | 2 | semitones | Linear | yes |
 | `wheel.spray` | 0 to 1 | 0.5 | percent | Linear | no |
+| `a.source`, `b.source` | 0 to 1: sample, live | 0 | choice | Linear | yes |
+| `spectral.blur` | 0 to 1 | 0 | percent | Linear | no |
+| `spectral.shift` | -2000 to 2000 | 0 | Hz | Linear | no |
+| `psync.range` | 0 to 2: low, medium, high | 1 | choice | Linear | yes |
 
 ### Behaviour (as built)
 

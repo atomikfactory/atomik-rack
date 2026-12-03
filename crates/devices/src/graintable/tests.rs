@@ -55,7 +55,8 @@ fn live_only() -> DeviceHarness {
     set(
         &mut h,
         &[
-            ("a.engine", 3.0),
+            ("a.engine", 1.0),
+            ("a.source", 1.0),
             ("b.engine", 0.0),
             ("a.position", 0.5),
             ("grain.timing", 0.0),
@@ -592,14 +593,16 @@ fn the_sweep_of_every_param_stays_finite_and_allocation_free() {
 
 #[test]
 fn any_engine_pair_is_bounded_with_loud_input() {
-    for a in 0..4 {
-        for b in 0..4 {
+    for a in 0..5 {
+        for b in 0..5 {
             let mut h = synth();
             set(
                 &mut h,
                 &[
                     ("a.engine", a as f32),
                     ("b.engine", b as f32),
+                    ("a.source", (b % 2) as f32),
+                    ("b.source", (a % 2) as f32),
                     ("mix", 0.5),
                     ("filter.enabled", 1.0),
                     ("filter.resonance", 1.0),
@@ -655,12 +658,13 @@ fn the_param_path_and_reset_do_not_allocate() {
     });
 }
 
-fn idle_make() -> DeviceHarness {
+fn idle_make(engine: f32) -> DeviceHarness {
     let mut h = synth();
     set(
         &mut h,
         &[
-            ("a.engine", 3.0),
+            ("a.engine", engine),
+            ("a.source", 1.0),
             ("b.engine", 2.0),
             ("env.amp.release", 20.0),
         ],
@@ -688,17 +692,19 @@ fn a_skipped_stretch_leaves_the_device_as_processing_it_would() {
             false
         }
     };
-    let skipped = skip_matches_process(
-        &idle_make,
-        &IdleRun {
-            ins: &INS,
-            outs: &OUT,
-            batches: 900,
-            sound: &|n| (10..25).contains(&n) || (300..320).contains(&n),
-            edit: &edit,
-        },
-    );
-    assert!(skipped > 100, "{skipped}");
+    for engine in [1.0, 3.0, 4.0] {
+        let skipped = skip_matches_process(
+            &|| idle_make(engine),
+            &IdleRun {
+                ins: &INS,
+                outs: &OUT,
+                batches: 900,
+                sound: &|n| (10..25).contains(&n) || (300..320).contains(&n),
+                edit: &edit,
+            },
+        );
+        assert!(skipped > 100, "engine {engine}: {skipped}");
+    }
 }
 
 #[test]
@@ -736,4 +742,149 @@ fn the_lfo_shortcut_changes_no_bit() {
     let full = with_full(run);
     assert_eq!(taken(Shortcut::Lfo), 0);
     assert_eq!(shortcut, full);
+}
+
+/// Slot A plays the live input with the engine `engine` (3 spectral, 4 pitch sync), slot B is off.
+fn live_engine(engine: f32) -> DeviceHarness {
+    let mut h = live_only();
+    set(&mut h, &[("a.engine", engine), ("grain.density", 50.0)]);
+    h
+}
+
+/// A voiced tone: three harmonics of `hz`.
+fn voiced(hz: f64) -> impl Fn(usize) -> f32 {
+    move |n| {
+        let p = std::f64::consts::TAU * hz * n as f64 / SR;
+        (0.4 * p.sin() + 0.25 * (2.0 * p).sin() + 0.15 * (3.0 * p).sin()) as f32
+    }
+}
+
+#[test]
+fn the_spectral_engine_plays_the_spectrum_of_the_input_at_the_key_s_pitch() {
+    for (key, hz) in [(60u8, 300.0), (72, 600.0), (48, 150.0)] {
+        let mut h = live_engine(3.0);
+        h.push_note("notes_in", on(0, key, 1.0));
+        let out = run_signal(&mut h, &INS, sine(300.0, 0.5), batches(1.2), &OUT);
+        let tail = &out[0][out[0].len() - 9_600..];
+        assert!(rms(tail) > 0.05, "key {key}: {}", rms(tail));
+        let f = dominant_frequency(tail, SR);
+        assert!((f - hz).abs() < hz * 0.03, "key {key}: {f} Hz");
+    }
+}
+
+#[test]
+fn the_spectral_shift_adds_hertz_and_the_blur_spreads_the_sound() {
+    let play = |shift: f32, blur: f32| {
+        let mut h = live_engine(3.0);
+        set(
+            &mut h,
+            &[("spectral.shift", shift), ("spectral.blur", blur)],
+        );
+        h.push_note("notes_in", on(0, 60, 1.0));
+        let out = run_signal(&mut h, &INS, sine(300.0, 0.5), batches(1.2), &OUT);
+        out[0][out[0].len() - 9_600..].to_vec()
+    };
+    // 750 Hz is sixteen bins of the 1024 point frame at 48 kHz.
+    let shifted = play(750.0, 0.0);
+    let f = dominant_frequency(&shifted, SR);
+    assert!((f - 1_050.0).abs() < 25.0, "{f}");
+    let sharp = play(0.0, 0.0);
+    let blurred = play(0.0, 1.0);
+    // The same tone is less pure with the blur: more of its energy off the peak.
+    let off_peak = |x: &[f32]| {
+        let spectrum = atomik_testkit::signal::magnitude_spectrum(x);
+        let k = (300.0 / (SR / x.len() as f64)) as usize;
+        let near: f64 = spectrum[k - 3..=k + 3].iter().map(|v| v * v).sum();
+        let all: f64 = spectrum.iter().map(|v| v * v).sum();
+        1.0 - near / all
+    };
+    assert!(off_peak(&blurred) > 3.0 * off_peak(&sharp));
+}
+
+#[test]
+fn the_spectral_engine_plays_a_sample_and_the_built_in_source() {
+    let mut h = synth();
+    set(
+        &mut h,
+        &[
+            ("a.engine", 3.0),
+            ("b.engine", 0.0),
+            ("a.position", 0.3),
+            ("env.amp.attack", 1.0),
+        ],
+    );
+    h.push_note("notes_in", on(0, 60, 1.0));
+    let o = render(&mut h, 1.0);
+    assert!(rms(&o[24_000..]) > 0.01);
+    assert!(o.iter().all(|x| x.is_finite() && x.abs() <= 4.0));
+    // The demo sample map: the first zone is a sine of 37 frames.
+    let mut h = synth();
+    h.load_samples(Some(demo_sample_map()));
+    set(
+        &mut h,
+        &[
+            ("a.engine", 3.0),
+            ("b.engine", 0.0),
+            ("a.position", 0.5),
+            ("env.amp.attack", 1.0),
+        ],
+    );
+    h.push_note("notes_in", on(0, 64, 1.0));
+    let o = render(&mut h, 0.8);
+    let f = dominant_frequency(&o[14_400..], SR);
+    assert!((f - SR / 37.0).abs() < 40.0, "{f}");
+}
+
+#[test]
+fn the_pitch_synchronous_engine_follows_the_key_from_the_source_s_pitch() {
+    // 200 Hz at middle C; a fifth above plays at 200 x 2^(7/12), the octave at 400 and a minor third
+    // below at 168 (an octave below the grains no longer overlap and the source's own partials show).
+    for (key, hz) in [(60u8, 200.0), (67, 299.66), (72, 400.0), (57, 168.18)] {
+        let mut h = live_engine(4.0);
+        set(&mut h, &[("psync.range", 1.0)]);
+        h.push_note("notes_in", on(0, key, 1.0));
+        let out = run_signal(&mut h, &INS, voiced(200.0), batches(1.2), &OUT);
+        let tail = &out[0][out[0].len() - 9_600..];
+        assert!(rms(tail) > 0.05, "key {key}: {}", rms(tail));
+        let f = dominant_frequency(tail, SR);
+        assert!((f - hz).abs() < hz * 0.03, "key {key}: {f} Hz");
+    }
+}
+
+#[test]
+fn the_pitch_synchronous_engine_keeps_the_pitch_while_scanning() {
+    let mut h = live_engine(4.0);
+    set(&mut h, &[("grain.scan", 2.0), ("grain.spray", 0.3)]);
+    h.push_note("notes_in", on(0, 60, 1.0));
+    let out = run_signal(&mut h, &INS, voiced(200.0), batches(1.5), &OUT);
+    for window in out[0][24_000..].chunks(9_600).take(3) {
+        let f = dominant_frequency(window, SR);
+        assert!((f - 200.0).abs() < 8.0, "{f} Hz");
+    }
+}
+
+#[test]
+fn the_pitch_synchronous_engine_is_quiet_for_silence_and_bounded_for_noise() {
+    let mut h = live_engine(4.0);
+    h.push_note("notes_in", on(0, 60, 1.0));
+    assert!(peak(&render(&mut h, 0.5)) < 1e-6);
+    let noise = |n: usize| {
+        let x = (n as u32).wrapping_mul(2_654_435_761) ^ (n as u32 >> 5);
+        (x >> 8) as f32 / (1u32 << 24) as f32 * 2.0 - 1.0
+    };
+    let out = run_signal(&mut h, &INS, noise, batches(1.0), &OUT);
+    assert!(out[0].iter().all(|x| x.is_finite() && x.abs() <= 4.0));
+}
+
+#[test]
+fn the_spectral_and_synchronous_engines_are_deterministic() {
+    for engine in [3.0, 4.0] {
+        let run = || {
+            let mut h = live_engine(engine);
+            h.push_note("notes_in", on(0, 64, 0.8));
+            let out = run_signal(&mut h, &INS, voiced(180.0), batches(0.6), &OUT);
+            bits(&out[0])
+        };
+        assert_eq!(run(), run(), "engine {engine}");
+    }
 }

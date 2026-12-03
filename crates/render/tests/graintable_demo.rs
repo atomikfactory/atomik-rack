@@ -33,7 +33,7 @@ fn patch_text(cabled: bool, extra: &str) -> String {
   "devices": [
     {{ "id": "src", "type": "atomik.poly-synth", "params": {{ "master.level": -6 }} }},
     {{ "id": "gt", "type": "atomik.graintable", "params": {{
-        "a.engine": 3, "b.engine": 2, "mix": 0.5, "a.position": 0.6, "grain.size": 70,
+        "a.engine": 1, "a.source": 1, "b.engine": 2, "mix": 0.5, "a.position": 0.6, "grain.size": 70,
         "grain.density": 30, "live.length": 600, "b.table": 5, "b.position": 0.4,
         "env.amp.attack": 20, "env.amp.release": 300
         {extra} }} }}
@@ -134,8 +134,8 @@ fn the_freeze_holds_the_window() {
 
 #[test]
 fn every_pair_of_engines_bounces_finite_and_bounded() {
-    for a in 0..4 {
-        for b in 0..4 {
+    for a in 0..5 {
+        for b in 0..5 {
             let text = patch_text(true, &format!(r#", "a.engine": {a}, "b.engine": {b}"#));
             let (l, r) = channels(&bounce(&text, 64));
             assert!(

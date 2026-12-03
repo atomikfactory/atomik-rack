@@ -9,12 +9,15 @@ may break APIs and the patch and project formats.
 ## [Unreleased]
 
 ### Added
-- **Graintable.** A new instrument with two sound engines per voice and a Mix that crossfades between them: Grain
-  (the loaded sample, or the built-in vowel pad, as a cloud of grains with position, size, density, spray, scan, pitch,
-  window and reverse), Wavetable (the twelve factory tables of the Wavetable Synth) and Live (grains of the device's
-  own audio input). A Freeze button stops the recording of the input so the notes keep playing the sound of that
-  moment. Each voice has a filter, two envelopes, two LFOs, an eight-slot modulation matrix, voice stealing and
-  per-note expression; the sample is dropped on the device like the Grain Sampler's and saved in the project bundle.
+- **Graintable.** A new instrument with two sound engines per voice and a Mix that crossfades between them. The
+  engines are Grain (a cloud of short grains with position, size, density, spray, scan, pitch, window and reverse),
+  Wavetable (the twelve factory tables of the Wavetable Synth), Spectral (frames of the spectrum of the sound, with a
+  frequency shift and a blur) and Pitch sync (grains one pitch period long, so a sung or played note keeps its pitch
+  while the position scans). The Grain, Spectral and Pitch sync engines read the loaded sample (the built-in vowel pad
+  when there is none, a file dropped on the device like the Grain Sampler's, saved in the project) or the live window
+  of the device's own audio input; a Freeze button stops the recording of the input so the notes keep playing the
+  sound of that moment. Each voice has a filter, two envelopes, two LFOs, an eight-slot modulation matrix, voice
+  stealing and per-note expression.
 - **Six-Op FM panel.** The Six-Op FM synth has a front panel of its own instead of the generated grid of knobs. The
   twelve routings are drawn as a diagram (click an operator to switch it on or off, click the arrows, the free space or
   turn the wheel to step through them), each operator has a row with its controls and a picture of its four-stage
