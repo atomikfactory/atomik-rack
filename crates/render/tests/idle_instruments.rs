@@ -105,6 +105,34 @@ const CASES: &[Case] = &[
         min_skipped: [10_000, 10_000],
     },
     Case {
+        name: "graintable",
+        type_id: "atomik.graintable",
+        outs: ["out_l", "out_r"],
+        params: &[
+            ("lfo1.wave", 4.0),
+            ("lfo1.rate", 7.3),
+            ("lfo2.rate", 3.1),
+            ("internal.mod1_source", 3.0),
+            ("internal.mod1_target", 1.0),
+            ("mod1_amount", 0.3),
+            ("internal.mod2_source", 4.0),
+            ("internal.mod2_target", 8.0),
+            ("mod2_amount", 0.4),
+            ("mix", 0.5),
+            ("grain.spray", 0.3),
+            ("pitch.random", 20.0),
+            ("grain.reverse", 0.3),
+            ("filter.enabled", 1.0),
+            ("filter.cutoff", 3_000.0),
+        ],
+        keys: &[48, 55, 64],
+        change: ("master.level", -3.0),
+        samples: false,
+        // The built-in source and a wavetable play; the voices release over 400 ms after each
+        // chord.
+        min_skipped: [10_000, 10_000],
+    },
+    Case {
         name: "fm-synth",
         type_id: "atomik.fm-synth",
         outs: ["out_l", "out_r"],
@@ -465,6 +493,11 @@ fn the_sampler_renders_the_same_bytes_skipped_or_not() {
 #[test]
 fn the_granular_synth_renders_the_same_bytes_skipped_or_not() {
     scenarios(case("granular"));
+}
+
+#[test]
+fn the_graintable_renders_the_same_bytes_skipped_or_not() {
+    scenarios(case("graintable"));
 }
 
 #[test]

@@ -1,0 +1,739 @@
+//! Tests of the graintable: the engines (grain, wavetable, live input and its freeze), the mix,
+//! pitch, the modulation matrix, per-note expression, voices and stealing, the sample map, the
+//! filter, determinism, the allocation guard and the idle skip.
+
+use super::*;
+use crate::test_support::{
+    IdleRun, SR, assert_bend_range, assert_sustain_pedal, assert_volume_and_expression,
+    demo_sample_map, harness, off, on, run_signal, sine, skip_matches_process,
+    sweep_params_min_max,
+};
+use atomik_core::NoteEvent;
+use atomik_testkit::harness::DeviceHarness;
+use atomik_testkit::no_alloc::assert_no_alloc;
+use atomik_testkit::signal::{dominant_frequency, max_step, peak, rms};
+
+const OUT: [&str; 2] = ["out_l", "out_r"];
+const INS: [&str; 2] = ["in_l", "in_r"];
+
+fn batches(secs: f64) -> usize {
+    (secs * SR / BATCH as f64).ceil() as usize
+}
+
+fn synth() -> DeviceHarness {
+    harness(Box::new(Graintable::new()))
+}
+
+fn set(h: &mut DeviceHarness, params: &[(&str, f32)]) {
+    for (k, v) in params {
+        h.set_param(k, *v);
+    }
+}
+
+/// Slot A is a wavetable on the first table, slot B is off, fast envelopes.
+fn wavetable_only() -> DeviceHarness {
+    let mut h = synth();
+    set(
+        &mut h,
+        &[
+            ("a.engine", 2.0),
+            ("b.engine", 0.0),
+            ("mix", 0.0),
+            ("a.position", 0.0),
+            ("env.amp.attack", 1.0),
+            ("env.amp.release", 5.0),
+            ("velocity.amp", 0.0),
+        ],
+    );
+    h
+}
+
+/// Slot A plays the live input, slot B is off; regular grains of 60 ms in the middle of a
+/// 400 ms window, no spray, no pan spread.
+fn live_only() -> DeviceHarness {
+    let mut h = synth();
+    set(
+        &mut h,
+        &[
+            ("a.engine", 3.0),
+            ("b.engine", 0.0),
+            ("a.position", 0.5),
+            ("grain.timing", 0.0),
+            ("grain.spray", 0.0),
+            ("grain.spread", 0.0),
+            ("grain.size", 60.0),
+            ("grain.density", 40.0),
+            ("live.length", 400.0),
+            ("env.amp.attack", 1.0),
+            ("env.amp.release", 5.0),
+            ("velocity.amp", 0.0),
+        ],
+    );
+    h
+}
+
+fn render(h: &mut DeviceHarness, secs: f64) -> Vec<f32> {
+    h.render(batches(secs), &OUT).remove(0)
+}
+
+fn bits(x: &[f32]) -> Vec<u32> {
+    x.iter().map(|v| v.to_bits()).collect()
+}
+
+fn brightness(x: &[f32]) -> f32 {
+    let d: Vec<f32> = x.windows(2).map(|w| w[1] - w[0]).collect();
+    rms(&d)
+}
+
+#[test]
+fn the_descriptor_is_valid_and_the_matrix_is_declared() {
+    assert_eq!(DESCRIPTOR.validate(), Ok(()));
+    assert_eq!(DESCRIPTOR.params.len(), PARAM_COUNT);
+    assert_eq!(MOD_TABLES.validate(&DESCRIPTOR), Ok(()));
+    let mut r = atomik_device_sdk::Registry::new();
+    crate::register_all(&mut r).unwrap();
+    assert!(r.takes_samples("atomik.graintable"));
+    assert!(r.mod_tables("atomik.graintable").is_some());
+}
+
+#[test]
+fn a_new_device_sounds_in_stereo_and_stays_bounded() {
+    let mut h = synth();
+    h.push_note("notes_in", on(0, 60, 1.0));
+    let out = h.render(batches(1.0), &OUT);
+    assert!(
+        out[0]
+            .iter()
+            .chain(&out[1])
+            .all(|x| x.is_finite() && x.abs() <= 4.0)
+    );
+    assert!(rms(&out[0]) > 0.01 && rms(&out[1]) > 0.01);
+    assert_ne!(out[0], out[1], "the grain spread makes the channels differ");
+}
+
+#[test]
+fn the_wavetable_engine_follows_the_key() {
+    for (key, hz) in [(69u8, 440.0), (57, 220.0), (81, 880.0)] {
+        let mut h = wavetable_only();
+        h.push_note("notes_in", on(0, key, 1.0));
+        let o = render(&mut h, 0.5);
+        let f = dominant_frequency(&o[4_800..], SR);
+        assert!((f - hz).abs() < hz * 0.01, "key {key}: {f} Hz");
+    }
+    // The slot's transpose adds to it.
+    let mut h = wavetable_only();
+    h.set_param("a.transpose", 12.0);
+    h.push_note("notes_in", on(0, 57, 1.0));
+    let o = render(&mut h, 0.5);
+    assert!((dominant_frequency(&o[4_800..], SR) - 440.0).abs() < 4.0);
+}
+
+#[test]
+fn the_mix_crossfades_between_the_slots() {
+    let measure = |mix: f32| {
+        let mut h = synth();
+        set(
+            &mut h,
+            &[
+                ("a.engine", 2.0),
+                ("b.engine", 2.0),
+                ("b.transpose", 12.0),
+                ("a.position", 0.0),
+                ("b.position", 0.0),
+                ("env.amp.attack", 1.0),
+                ("mix", mix),
+            ],
+        );
+        h.push_note("notes_in", on(0, 57, 1.0));
+        let o = render(&mut h, 0.5);
+        (dominant_frequency(&o[4_800..], SR), rms(&o[4_800..]))
+    };
+    let (fa, ra) = measure(0.0);
+    let (fb, rb) = measure(1.0);
+    assert!((fa - 220.0).abs() < 3.0, "{fa}");
+    assert!((fb - 440.0).abs() < 5.0, "{fb}");
+    // Each end is one slot at full level.
+    assert!(ra > 0.05 && rb > 0.05);
+    // The middle has both: more than either alone.
+    let (_, rm) = measure(0.5);
+    assert!(rm > 1.2 * ra.max(rb), "{rm} against {ra} and {rb}");
+    // A slot that is off is silent when the mix leans on it.
+    let mut h = wavetable_only();
+    h.set_param("mix", 1.0);
+    h.push_note("notes_in", on(0, 60, 1.0));
+    assert!(peak(&render(&mut h, 0.2)) < 1e-6);
+}
+
+#[test]
+fn both_engines_off_is_silence() {
+    let mut h = synth();
+    set(&mut h, &[("a.engine", 0.0), ("b.engine", 0.0)]);
+    h.push_note("notes_in", on(0, 60, 1.0));
+    assert!(peak(&render(&mut h, 0.2)) < 1e-9);
+}
+
+#[test]
+fn the_grain_engine_plays_the_sample_at_its_root_and_transposed() {
+    let freq = |transpose: f32| {
+        let mut h = synth();
+        h.load_samples(Some(demo_sample_map()));
+        set(
+            &mut h,
+            &[
+                ("b.engine", 0.0),
+                ("a.position", 0.5),
+                ("a.transpose", transpose),
+                ("grain.timing", 0.0),
+                ("grain.spray", 0.0),
+                ("grain.size", 60.0),
+                ("grain.density", 40.0),
+                ("env.amp.attack", 1.0),
+            ],
+        );
+        h.push_note("notes_in", on(0, 64, 1.0));
+        let o = render(&mut h, 0.6);
+        dominant_frequency(&o[9_600..], SR)
+    };
+    // The first zone is a sine of 37 frames, rooted at key 64.
+    let base = freq(0.0);
+    assert!((base - SR / 37.0).abs() < 25.0, "{base}");
+    let up = freq(12.0);
+    assert!((up - 2.0 * SR / 37.0).abs() < 50.0, "{up}");
+}
+
+#[test]
+fn the_grain_position_picks_the_part_of_the_sample() {
+    // The built-in pad changes over its three seconds: two positions sound different.
+    let at = |position: f32| {
+        let mut h = synth();
+        set(
+            &mut h,
+            &[
+                ("b.engine", 0.0),
+                ("a.position", position),
+                ("grain.spray", 0.0),
+                ("grain.timing", 0.0),
+                ("env.amp.attack", 1.0),
+            ],
+        );
+        h.push_note("notes_in", on(0, 60, 1.0));
+        render(&mut h, 0.5)
+    };
+    let (a, b) = (at(0.05), at(0.9));
+    assert!(rms(&a) > 0.005 && rms(&b) > 0.005);
+    assert_ne!(bits(&a), bits(&b));
+}
+
+#[test]
+fn grain_density_and_size_change_the_texture_not_the_loudness_much() {
+    let level = |density: f32, size: f32| {
+        let mut h = synth();
+        set(
+            &mut h,
+            &[
+                ("b.engine", 0.0),
+                ("grain.density", density),
+                ("grain.size", size),
+                ("env.amp.attack", 1.0),
+            ],
+        );
+        h.push_note("notes_in", on(0, 60, 1.0));
+        rms(&render(&mut h, 1.0)[24_000..])
+    };
+    let (sparse, dense) = (level(10.0, 90.0), level(120.0, 90.0));
+    assert!(sparse > 0.003 && dense > 0.003);
+    assert!(
+        dense / sparse < 4.0 && sparse / dense < 4.0,
+        "{sparse} {dense}"
+    );
+    assert!(level(30.0, 400.0) > 0.003);
+}
+
+#[test]
+fn a_note_without_a_zone_plays_no_grains_but_the_wavetable_still_sounds() {
+    let mut h = synth();
+    h.load_samples(Some(demo_sample_map()));
+    set(&mut h, &[("b.engine", 0.0), ("env.amp.attack", 1.0)]);
+    // Key 90 is outside every zone (60..=68).
+    h.push_note("notes_in", on(0, 90, 1.0));
+    assert!(peak(&render(&mut h, 0.3)) < 1e-9);
+    set(&mut h, &[("a.engine", 2.0)]);
+    h.push_note("notes_in", on(0, 91, 1.0));
+    assert!(rms(&render(&mut h, 0.3)) > 0.01);
+}
+
+#[test]
+fn the_live_engine_plays_the_input_back_at_its_pitch() {
+    for (key, hz) in [(60u8, 300.0), (72, 600.0)] {
+        let mut h = live_only();
+        h.push_note("notes_in", on(0, key, 1.0));
+        let out = run_signal(&mut h, &INS, sine(300.0, 0.5), batches(1.0), &OUT);
+        let f = dominant_frequency(&out[0][24_000..], SR);
+        assert!((f - hz).abs() < hz * 0.02, "key {key}: {f} Hz");
+    }
+}
+
+#[test]
+fn the_live_engine_is_silent_without_input_and_a_mono_input_fills_both_sides() {
+    let mut h = live_only();
+    h.push_note("notes_in", on(0, 60, 1.0));
+    assert!(peak(&render(&mut h, 0.5)) < 1e-9);
+    // Only the left input is cabled: the right side hears it as well.
+    let mut h = live_only();
+    h.set_connected("in_l", true);
+    h.push_note("notes_in", on(0, 60, 1.0));
+    let out = run_signal(&mut h, &["in_l"], sine(300.0, 0.5), batches(0.6), &OUT);
+    assert!(rms(&out[0][12_000..]) > 0.01);
+    assert!(rms(&out[1][12_000..]) > 0.01);
+}
+
+#[test]
+fn freeze_holds_what_the_live_window_held() {
+    let run = |freeze: bool| {
+        let mut h = live_only();
+        // 50 grains a second of 6 cycles of 300 Hz each: the repeats of a frozen grain add up.
+        h.set_param("grain.density", 50.0);
+        h.push_note("notes_in", on(0, 60, 1.0));
+        // Half a second of 300 Hz, then the freeze, then most of a second of 1000 Hz.
+        run_signal(&mut h, &INS, sine(300.0, 0.5), batches(0.5), &OUT);
+        h.set_param("live.freeze", if freeze { 1.0 } else { 0.0 });
+        let out = run_signal(&mut h, &INS, sine(1_000.0, 0.5), batches(0.7), &OUT);
+        dominant_frequency(&out[0][out[0].len() - 9_600..], SR)
+    };
+    let frozen = run(true);
+    let live = run(false);
+    assert!((frozen - 300.0).abs() < 6.0, "frozen: {frozen}");
+    assert!((live - 1_000.0).abs() < 20.0, "live: {live}");
+}
+
+#[test]
+fn a_frozen_window_keeps_sounding_when_the_input_stops() {
+    let mut h = live_only();
+    h.push_note("notes_in", on(0, 60, 1.0));
+    run_signal(&mut h, &INS, sine(300.0, 0.5), batches(0.5), &OUT);
+    h.set_param("live.freeze", 1.0);
+    // Silence on the inputs for a second.
+    for key in INS {
+        *h.input_mut(key) = [0.0; BATCH];
+    }
+    let out = h.render(batches(1.0), &OUT);
+    assert!(rms(&out[0][24_000..]) > 0.02);
+    // Thawed, the window fills with the silence and the sound goes.
+    h.set_param("live.freeze", 0.0);
+    let out = h.render(batches(1.0), &OUT);
+    assert!(rms(&out[0][out[0].len() - 4_800..]) < 1e-6);
+}
+
+#[test]
+fn the_live_window_never_reads_past_what_was_written() {
+    // A long reversed grain, high up, over a window that has barely filled, on loud noise:
+    // nothing non-finite and nothing above the output bound.
+    let mut h = live_only();
+    set(
+        &mut h,
+        &[
+            ("grain.size", 500.0),
+            ("grain.reverse", 0.5),
+            ("a.position", 1.0),
+        ],
+    );
+    h.push_note("notes_in", on(0, 84, 1.0));
+    let noise = |n: usize| {
+        let x = (n as u32)
+            .wrapping_mul(1_664_525)
+            .wrapping_add(1_013_904_223);
+        let x = (x ^ (x >> 15)).wrapping_mul(2_246_822_519);
+        ((x >> 8) as f32 / (1u32 << 24) as f32 - 0.5) * 200.0
+    };
+    let out = run_signal(&mut h, &INS, noise, batches(1.0), &OUT);
+    assert!(
+        out[0]
+            .iter()
+            .chain(&out[1])
+            .all(|x| x.is_finite() && x.abs() <= 4.0)
+    );
+}
+
+#[test]
+fn a_non_finite_input_is_written_as_silence() {
+    let mut h = live_only();
+    h.push_note("notes_in", on(0, 60, 1.0));
+    let out = run_signal(
+        &mut h,
+        &INS,
+        |n| if n % 7 == 0 { f32::NAN } else { f32::INFINITY },
+        batches(0.5),
+        &OUT,
+    );
+    assert!(out[0].iter().chain(&out[1]).all(|x| x.is_finite()));
+}
+
+#[test]
+fn a_change_under_a_sounding_voice_fades_and_plays_the_new_setting() {
+    let mut h = wavetable_only();
+    h.push_note("notes_in", on(0, 57, 1.0));
+    let before = render(&mut h, 0.3);
+    assert!((dominant_frequency(&before[4_800..], SR) - 220.0).abs() < 3.0);
+    h.set_param("a.engine", 0.0);
+    set(&mut h, &[("b.engine", 2.0), ("mix", 1.0)]);
+    let after = render(&mut h, 0.3);
+    assert!((dominant_frequency(&after[4_800..], SR) - 220.0).abs() < 3.0);
+    // A table change is a fade, not a click: the steepest step stays small between two tables
+    // whose first frame is a sine and a triangle.
+    let mut h = wavetable_only();
+    h.set_param("a.table", 2.0); // sine>saw, frame 0 is a sine
+    h.push_note("notes_in", on(0, 45, 1.0));
+    render(&mut h, 0.2);
+    h.set_param("a.table", 4.0); // triangle>saw, frame 0 is a triangle
+    let out = render(&mut h, 0.2);
+    assert!(max_step(&out) < 0.2, "{}", max_step(&out));
+}
+
+#[test]
+fn the_matrix_moves_the_wavetable_position_with_the_velocity() {
+    let run = |slot: bool| {
+        let mut h = wavetable_only();
+        h.set_param("a.table", 2.0); // sine>saw
+        if slot {
+            h.set_param("internal.mod1_source", 5.0); // velocity
+            h.set_param("internal.mod1_target", 1.0); // position A
+            h.set_param("mod1_amount", 1.0);
+        }
+        h.push_note("notes_in", on(0, 45, 1.0));
+        render(&mut h, 0.5)
+    };
+    let plain = run(false);
+    let moved = run(true);
+    assert!(
+        brightness(&moved[9_600..]) > 2.0 * brightness(&plain[9_600..]),
+        "the saw end of the table is brighter than the sine"
+    );
+}
+
+#[test]
+fn the_matrix_lfo_to_level_modulates_the_amplitude() {
+    let mut h = wavetable_only();
+    set(&mut h, &[("lfo1.rate", 4.0), ("lfo1.wave", 0.0)]);
+    h.set_param("internal.mod1_source", 3.0); // lfo1
+    h.set_param("internal.mod1_target", 7.0); // level
+    h.set_param("mod1_amount", 1.0);
+    h.push_note("notes_in", on(0, 57, 1.0));
+    let o = render(&mut h, 1.0);
+    let windows: Vec<f32> = o[4_800..].chunks(2_400).map(rms).collect();
+    let (lo, hi) = windows
+        .iter()
+        .fold((f32::MAX, 0.0f32), |(l, h), &v| (l.min(v), h.max(v)));
+    assert!(hi > 3.0 * lo, "{lo} {hi}");
+}
+
+#[test]
+fn the_matrix_mix_target_blends_the_slots() {
+    let mut h = synth();
+    set(
+        &mut h,
+        &[
+            ("a.engine", 2.0),
+            ("b.engine", 2.0),
+            ("b.transpose", 12.0),
+            ("a.position", 0.0),
+        ],
+    );
+    h.set_param("internal.mod1_source", 5.0); // velocity
+    h.set_param("internal.mod1_target", 8.0); // mix
+    h.set_param("mod1_amount", 1.0);
+    h.push_note("notes_in", on(0, 57, 1.0));
+    let o = render(&mut h, 0.5);
+    // Velocity 1 pushes the mix to B alone: 440 Hz.
+    assert!((dominant_frequency(&o[4_800..], SR) - 440.0).abs() < 5.0);
+}
+
+#[test]
+fn a_notes_own_tuning_moves_its_pitch_only() {
+    use atomik_core::ExprKind;
+    let freq = |tuning: f32, key: u8| {
+        let mut h = wavetable_only();
+        h.push_note("notes_in", on(0, 57, 1.0));
+        h.push_note(
+            "notes_in",
+            NoteEvent {
+                offset: 1,
+                kind: NoteKind::NoteExpr {
+                    key,
+                    kind: ExprKind::Tuning,
+                    value: tuning,
+                },
+            },
+        );
+        let o = render(&mut h, 0.5);
+        dominant_frequency(&o[4_800..], SR)
+    };
+    assert!((freq(12.0, 57) - 440.0).abs() < 5.0);
+    assert!(
+        (freq(12.0, 58) - 220.0).abs() < 3.0,
+        "another key is not touched"
+    );
+}
+
+#[test]
+fn a_notes_pressure_raises_the_gain() {
+    use atomik_core::ExprKind;
+    let level = |pressure: f32| {
+        let mut h = wavetable_only();
+        h.push_note("notes_in", on(0, 57, 1.0));
+        h.push_note(
+            "notes_in",
+            NoteEvent {
+                offset: 1,
+                kind: NoteKind::NoteExpr {
+                    key: 57,
+                    kind: ExprKind::Pressure,
+                    value: pressure,
+                },
+            },
+        );
+        rms(&render(&mut h, 0.5)[9_600..])
+    };
+    assert!(level(1.0) > 1.8 * level(0.0));
+}
+
+#[test]
+fn the_filter_darkens_the_sound() {
+    let level = |filter: f32| {
+        let mut h = wavetable_only();
+        set(
+            &mut h,
+            &[("filter.enabled", filter), ("filter.cutoff", 300.0)],
+        );
+        h.push_note("notes_in", on(0, 45, 1.0));
+        brightness(&render(&mut h, 0.5)[9_600..])
+    };
+    assert!(level(0.0) > 3.0 * level(1.0));
+}
+
+#[test]
+fn a_voice_that_finds_none_free_steals_the_oldest() {
+    let mut h = wavetable_only();
+    h.set_param("voices", 1.0);
+    h.push_note("notes_in", on(0, 57, 1.0));
+    render(&mut h, 0.2);
+    h.push_note("notes_in", on(0, 69, 1.0));
+    let o = render(&mut h, 0.4);
+    // The first note fades in 2 ms; the second is alone afterwards.
+    let f = dominant_frequency(&o[4_800..], SR);
+    assert!((f - 440.0).abs() < 5.0, "{f}");
+    assert!(o.iter().all(|x| x.is_finite() && x.abs() <= 4.0));
+}
+
+#[test]
+fn several_notes_sound_at_once() {
+    let mut h = wavetable_only();
+    for key in [57, 61, 64] {
+        h.push_note("notes_in", on(0, key, 1.0));
+    }
+    let chord = rms(&render(&mut h, 0.5)[9_600..]);
+    let mut h = wavetable_only();
+    h.push_note("notes_in", on(0, 57, 1.0));
+    let one = rms(&render(&mut h, 0.5)[9_600..]);
+    assert!(chord > 1.4 * one, "{chord} {one}");
+}
+
+#[test]
+fn a_released_note_goes_quiet() {
+    let mut h = wavetable_only();
+    h.push_note("notes_in", on(0, 57, 1.0));
+    render(&mut h, 0.2);
+    h.push_note("notes_in", off(0, 57));
+    let o = render(&mut h, 0.3);
+    assert!(peak(&o[o.len() - 2_400..]) < 1e-6);
+}
+
+#[test]
+fn swapping_the_sample_map_under_a_note_is_safe_and_allocation_free() {
+    let mut h = synth();
+    h.load_samples(Some(demo_sample_map()));
+    set(&mut h, &[("b.engine", 0.0), ("env.amp.attack", 1.0)]);
+    h.push_note("notes_in", on(0, 64, 1.0));
+    render(&mut h, 0.2);
+    // A new map: the voice's zone is gone with its buffer, so it drains in 5 ms.
+    let map = demo_sample_map();
+    let handed = assert_no_alloc(|| h.device_mut().swap_samples(Some(map)));
+    drop(handed);
+    let o = render(&mut h, 0.3);
+    assert!(o.iter().all(|x| x.is_finite() && x.abs() <= 4.0));
+    // No map at all: the built-in source again, a new note sounds.
+    drop(assert_no_alloc(|| h.device_mut().swap_samples(None)));
+    h.push_note("notes_in", on(0, 60, 1.0));
+    assert!(rms(&render(&mut h, 0.3)) > 0.003);
+}
+
+#[test]
+fn the_same_notes_give_the_same_bits_and_a_reset_restores_them() {
+    let play = |h: &mut DeviceHarness| {
+        h.push_note("notes_in", on(0, 60, 0.9));
+        h.push_note("notes_in", on(40, 67, 0.7));
+        render(h, 0.5)
+    };
+    let mut a = synth();
+    a.set_param("mix", 0.4);
+    let first = play(&mut a);
+    let mut b = synth();
+    b.set_param("mix", 0.4);
+    assert_eq!(bits(&first), bits(&play(&mut b)));
+    a.device_mut().reset();
+    assert_eq!(bits(&first), bits(&play(&mut a)));
+}
+
+#[test]
+fn the_sweep_of_every_param_stays_finite_and_allocation_free() {
+    let mut h = synth();
+    h.push_note("notes_in", on(0, 60, 1.0));
+    sweep_params_min_max(&mut h, &DESCRIPTOR);
+}
+
+#[test]
+fn any_engine_pair_is_bounded_with_loud_input() {
+    for a in 0..4 {
+        for b in 0..4 {
+            let mut h = synth();
+            set(
+                &mut h,
+                &[
+                    ("a.engine", a as f32),
+                    ("b.engine", b as f32),
+                    ("mix", 0.5),
+                    ("filter.enabled", 1.0),
+                    ("filter.resonance", 1.0),
+                    ("pitch.random", 1_200.0),
+                    ("grain.reverse", 0.5),
+                    ("grain.density", 200.0),
+                    ("grain.size", 500.0),
+                ],
+            );
+            for key in [24u8, 60, 108] {
+                h.push_note("notes_in", on(0, key, 1.0));
+            }
+            let out = run_signal(&mut h, &INS, |n| ((n % 50) as f32 - 25.0) * 4.0, 400, &OUT);
+            assert!(
+                out[0]
+                    .iter()
+                    .chain(&out[1])
+                    .all(|x| x.is_finite() && x.abs() <= 4.0),
+                "engines {a} {b}"
+            );
+        }
+    }
+}
+
+#[test]
+fn the_instrument_contracts_hold() {
+    let make = || {
+        let mut h = wavetable_only();
+        set(
+            &mut h,
+            &[
+                ("env.amp.attack", 0.5),
+                ("env.amp.release", 2.0),
+                ("env.amp.sustain", 1.0),
+            ],
+        );
+        h
+    };
+    assert_sustain_pedal(make, &OUT, 57);
+    assert_volume_and_expression(make, &OUT, 57);
+    assert_bend_range(make, &OUT, 57);
+}
+
+#[test]
+fn the_param_path_and_reset_do_not_allocate() {
+    let mut h = live_only();
+    h.push_note("notes_in", on(0, 60, 1.0));
+    render(&mut h, 0.1);
+    assert_no_alloc(|| {
+        h.device_mut().set_param(ParamId(P_FREEZE), 1.0);
+        h.device_mut().set_param(ParamId(P_FREEZE), 0.0);
+        h.device_mut().reset();
+    });
+}
+
+fn idle_make() -> DeviceHarness {
+    let mut h = synth();
+    set(
+        &mut h,
+        &[
+            ("a.engine", 3.0),
+            ("b.engine", 2.0),
+            ("env.amp.release", 20.0),
+        ],
+    );
+    h
+}
+
+#[test]
+fn a_skipped_stretch_leaves_the_device_as_processing_it_would() {
+    let edit = |n: usize, h: &mut DeviceHarness| {
+        if n == 30 {
+            h.push_note("notes_in", on(5, 60, 1.0));
+            true
+        } else if n == 60 {
+            h.push_note("notes_in", off(0, 60));
+            true
+        } else if n == 400 {
+            h.set_param("live.freeze", 1.0);
+            true
+        } else if n == 700 {
+            h.set_param("live.freeze", 0.0);
+            h.push_note("notes_in", on(0, 64, 1.0));
+            true
+        } else {
+            false
+        }
+    };
+    let skipped = skip_matches_process(
+        &idle_make,
+        &IdleRun {
+            ins: &INS,
+            outs: &OUT,
+            batches: 900,
+            sound: &|n| (10..25).contains(&n) || (300..320).contains(&n),
+            edit: &edit,
+        },
+    );
+    assert!(skipped > 100, "{skipped}");
+}
+
+#[test]
+fn the_lfo_shortcut_changes_no_bit() {
+    use crate::shortcuts::{Shortcut, taken, with_full};
+    let run = || {
+        let mut h = synth();
+        set(
+            &mut h,
+            &[
+                ("lfo1.rate", 7.3),
+                ("lfo2.rate", 3_000.0),
+                ("env.amp.release", 5.0),
+            ],
+        );
+        h.set_param("internal.mod1_source", 3.0);
+        h.set_param("internal.mod1_target", 1.0);
+        h.set_param("mod1_amount", 0.5);
+        let mut all = Vec::new();
+        for n in 0..300 {
+            if n == 20 {
+                h.push_note("notes_in", on(36, 60, 0.8));
+            }
+            if n == 60 {
+                h.push_note("notes_in", off(3, 60));
+            }
+            h.process();
+            all.extend_from_slice(&bits(h.output("out_l")));
+        }
+        all
+    };
+    taken(Shortcut::Lfo);
+    let shortcut = run();
+    assert!(taken(Shortcut::Lfo) > 0);
+    let full = with_full(run);
+    assert_eq!(taken(Shortcut::Lfo), 0);
+    assert_eq!(shortcut, full);
+}

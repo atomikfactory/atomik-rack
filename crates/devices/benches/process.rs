@@ -37,7 +37,7 @@ const SKIPPED: [&str; 2] = ["atomik.container", "atomik.audio-track"];
 const OBSERVED: [&str; 2] = ["atomik.mastering", "atomik.phase-meter"];
 /// Rows of a device with some params set: `(type id, row name, params)`.
 type Variant = (&'static str, &'static str, &'static [(&'static str, f32)]);
-const VARIANTS: [Variant; 2] = [
+const VARIANTS: [Variant; 4] = [
     (
         "atomik.pitch-shifter",
         "pitch-shifter-voice",
@@ -48,16 +48,33 @@ const VARIANTS: [Variant; 2] = [
         "pitch-shifter-studio",
         &[("quality", 4.0), ("semitones", 5.0)],
     ),
+    (
+        "atomik.graintable",
+        "graintable-live",
+        &[("a.engine", 3.0), ("b.engine", 2.0), ("mix", 0.5)],
+    ),
+    (
+        "atomik.graintable",
+        "graintable-grain-dense",
+        &[
+            ("a.engine", 1.0),
+            ("b.engine", 1.0),
+            ("mix", 0.5),
+            ("grain.density", 200.0),
+            ("grain.size", 300.0),
+        ],
+    ),
 ];
 
 /// The instruments that also get an idle row.
-const INSTRUMENTS: [&str; 7] = [
+const INSTRUMENTS: [&str; 8] = [
     "atomik.poly-synth",
     "atomik.fm-synth",
     "atomik.fm6-synth",
     "atomik.wavetable-synth",
     "atomik.sampler",
     "atomik.granular",
+    "atomik.graintable",
     "atomik.organ",
 ];
 

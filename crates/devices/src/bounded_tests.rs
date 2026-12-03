@@ -215,6 +215,12 @@ proptest! {
         check_bounded("atomik.organ", &s)?;
     }
 
+    /// The graintable: any params and notes (the live engine reads silence here).
+    #[test]
+    fn qa_graintable_any_params_bounded_at_every_sample_rate(s in scene()) {
+        check_bounded("atomik.graintable", &s)?;
+    }
+
     /// The six-operator FM synth: any params and notes.
     #[test]
     fn qa_fm6_synth_any_params_bounded_at_every_sample_rate(s in scene()) {

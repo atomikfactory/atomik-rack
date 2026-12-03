@@ -1,8 +1,8 @@
 # Device reference
 
 Atomik Rack ships seventy-three original devices: the poly synth (with its mono bass and dual layer
-variants), the semi-modular synth, the organ, the wavetable synth, the FM synth, the grain sampler, line mixer
-and stereo delay, the Mod Source (LFOs and envelope as CV), the Macro
+variants), the semi-modular synth, the organ, the wavetable synth, the FM synth, the grain sampler, the graintable,
+line mixer and stereo delay, the Mod Source (LFOs and envelope as CV), the Macro
 Bank (eight macro knobs that drive params of other devices), the MIDI Out (notes and controllers to
 a hardware synth or a virtual port), the effects (reverb, space reverb, convolution reverb, vocoder, compressor, EQ,
 distortion, clipper, saturation, bass amp, gated filter, crusher, ensemble, headphone correction, modulation,
@@ -1464,6 +1464,146 @@ sounds are made for the built-in source.
 | Texture | A half-speed scan with wide spray, half the grains reversed, 45 cents of scatter, an LFO on the size and a filter that opens with each note. |
 | Legato Lead | One legato voice with a 90 ms glide, short Tukey grains on the "eh", a low-pass that follows the key and vibrato from a per-voice LFO. |
 | Wobble Pad | A slow swelling pad whose position sweeps on a per-voice triangle LFO, so every note starts the sweep from the same place; wide spread. |
+
+---
+
+## Graintable: `atomik.graintable` (Instrument)
+
+A sample-based instrument with two sound engines per voice. Each voice runs two **engine slots**, A and B, and a
+`mix` control crossfades between them (0 is A alone, 1 is B alone, the middle has both at full level). A slot plays
+one of the engines below, has its own position, table, transpose and pan, and the grain settings are shared by the
+grain and live engines. The voice then runs through one stereo filter and the amp envelope, with a mod envelope, two
+LFOs and an eight-slot modulation matrix; up to 16 voices, with stealing, and per-note expression. An original design
+built from the textbook blocks of the Grain Sampler and the Wavetable Synth above, which stay as they are: the grain
+blocks are in [dsp/src/grain.rs](../crates/dsp/src/grain.rs), the tables in
+[dsp/src/wavetable.rs](../crates/dsp/src/wavetable.rs) (read only) and the voice in
+[graintable.rs](../crates/devices/src/graintable.rs). A new device starts with slot A on the grain engine (the
+built-in vowel pad of the Grain Sampler) and slot B on the wavetable engine, with the mix on A.
+
+### Engines
+
+| Index | Name | What the slot plays |
+|---|---|---|
+| 0 | off | Nothing. |
+| 1 | grain | The loaded sample (or the built-in source) as a cloud of grains. |
+| 2 | wavetable | One of the twelve factory tables as a band-limited oscillator at the key's pitch. |
+| 3 | live | Grains of the device's own audio input, with a freeze. |
+
+**Grain.** Registered like the Grain Sampler (`takes_samples`): drop a file on the device or load it from the browser,
+the device holds one sample (a drop replaces it, the copy modifier adds zones as the Grain Sampler does), the first
+zone that matches a note plays, its start and end are the window the grains read (position 0 to 100 % is that window)
+and its root key, transpose, tune, gain and pan apply. With no map the built-in source plays; with a map that has no
+zone for a note the grain engine is silent for that note and the other slot still sounds. A sample swap allocates
+nothing and fades a voice that loses its zone in 5 ms. A voice starts `grain.density` grains a second, each lasting
+`grain.size`, shaped by `grain.window`, starting at the slot's position plus the scan (`grain.scan`, window lengths
+per second) plus a random spray (`grain.spray`), with a share `grain.reverse` read backwards, a random pan up to
+`grain.spread` and a random pitch up to `pitch.random` cents. The grain pitch is `pitch.key_track` of the distance
+from the zone's root key, the slot's `transpose`, `pitch.fine`, the bend and the other pitch sources. A grain that fits
+in the window is kept inside it. A lane holds at most `grain.limit` grains per voice, the one closest to its end making
+room for a new one; the level is scaled by 1/√overlap so density and size change the texture rather than the loudness.
+
+**Wavetable.** Reads one of the twelve factory tables (`a.table`, `b.table`) at the frame position of the slot, with
+the mip level that keeps every harmonic under Nyquist, at the key's pitch plus the slot's transpose. The imported
+table of the Wavetable Synth is not offered here. The level is 0.5.
+
+**Live.** The device's two audio inputs are written into a ring of 6.1 seconds that `prepare` allocates (the audio
+path allocates nothing; a mono input on `in_l` alone feeds both sides). The grains read a window of the newest
+`live.length` ms of it (100 ms to 4 s, or what the ring holds so far): position 0 is the oldest sound of the window
+and 1 the newest, and a key plays the window at its pitch with middle C at the pitch it was heard. `live.freeze` stops
+the writing: the window is then what it was when the freeze was set, and the notes keep playing it while the input
+goes on or stops; setting the freeze off resumes the writing. A grain never starts so near the newest sound that it
+would read past it. A skipped (idle) device writes silence into the ring while it is not frozen, so the ring is what
+it would have been. Not finite input values are written as zero.
+
+### Modulation matrix
+
+Eight slots, each a source, a target, an amount and an optional `via` source that scales it, as in the Poly Synth
+(`internal.modN_source`, `internal.modN_target`, `internal.modN_via` and `modN_amount`, N = 1 to 8). Sources, by id:
+0 amp envelope, 1 mod envelope, 2 LFO 1, 3 LFO 2, 4 velocity, 5 key (C4 is 0, one unit is five octaves), 6 mod wheel,
+7 pressure. Targets, by id: 0 position A, 1 position B (added to the position), 2 grain size and 3 grain density (two
+octaves at amount 1), 4 pitch (24 semitones), 5 cutoff (6 octaves), 6 level (the gain is 1 plus the sum, not below
+0), 7 mix and 8 spray (added). A device with no slot does not run the matrix at all.
+
+### Sockets
+
+`notes_in` (Notes in), `in_l` and `in_r` (the audio the live engine records), `pitch_cv_in` (adds `cv.pitch_amount`
+semitones at CV +1), `position_cv_in` (adds `cv.position_amount` x CV to both positions), `cutoff_cv_in` (adds
+`cv.cutoff_amount` octaves), `level_cv_in` (scales the output by up to `cv.level_amount` x 24 dB, when cabled),
+`out_l` and `out_r`.
+
+### Params
+
+The ids are the indices in this order; the matrix slots come last (ids 52 to 83).
+
+| Key | Range | Default | Unit | Taper | Discrete |
+|---|---|---|---|---|---|
+| `voices` | 1 to 16 | 8 | none | Linear | yes |
+| `master.level` | -60 to 6 | -6 | dB | dB | no |
+| `mix` | 0 to 1 | 0 | percent | Linear | no |
+| `a.engine` | 0 to 3: the engines above | 1 | choice | Linear | yes |
+| `a.position` | 0 to 1 | 0.2 | percent | Linear | no |
+| `a.table` | 0 to 11: the factory tables | 0 | choice | Linear | yes |
+| `a.transpose` | -24 to 24 | 0 | semitones | Linear | yes |
+| `a.pan` | -1 to 1 | 0 | none | Linear | no |
+| `b.engine` | 0 to 3 | 2 | choice | Linear | yes |
+| `b.position` | 0 to 1 | 0 | percent | Linear | no |
+| `b.table` | 0 to 11 | 0 | choice | Linear | yes |
+| `b.transpose` | -24 to 24 | 0 | semitones | Linear | yes |
+| `b.pan` | -1 to 1 | 0 | none | Linear | no |
+| `grain.density` | 1 to 200 | 24 | Hz | Exp | no |
+| `grain.size` | 5 to 500 | 90 | ms | Exp | no |
+| `grain.window` | 0 to 2: Hann, Tukey, Percussive | 0 | choice | Linear | yes |
+| `grain.timing` | 0 to 1 | 0.3 | percent | Linear | no |
+| `grain.reverse` | 0 to 1 | 0 | percent | Linear | no |
+| `grain.spread` | 0 to 1 | 0.5 | percent | Linear | no |
+| `grain.limit` | 1 to 64 | 32 | none | Linear | yes |
+| `grain.spray` | 0 to 1 | 0.08 | percent | Linear | no |
+| `grain.scan` | -4 to 4 | 0 | none | Linear | no |
+| `live.length` | 100 to 4000 | 1000 | ms | Exp | no |
+| `live.freeze` | 0 to 1 | 0 | toggle | Linear | yes |
+| `pitch.key_track` | 0 to 1 | 1 | percent | Linear | no |
+| `pitch.fine` | -100 to 100 | 0 | cents | Linear | no |
+| `pitch.random` | 0 to 1200 | 0 | cents | Linear | no |
+| `filter.enabled` | 0 to 1 | 0 | toggle | Linear | yes |
+| `filter.mode` | 0 to 2: LP12, BP12, HP12 | 0 | choice | Linear | yes |
+| `filter.cutoff` | 20 to 20000 | 8000 | Hz | Exp | no |
+| `filter.resonance` | 0 to 1 | 0.2 | percent | Linear | no |
+| `filter.key_track` | 0 to 1 | 0 | percent | Linear | no |
+| `filter.env_amount` | -1 to 1 | 0 | none | Linear | no |
+| `env.amp.attack`, `.decay`, `.release` | 0.5 to 10000 | 30, 400, 400 | ms | Exp | no |
+| `env.amp.sustain` | 0 to 1 | 1 | percent | Linear | no |
+| `velocity.amp` | 0 to 1 | 0.5 | percent | Linear | no |
+| `env.mod.attack`, `.decay`, `.release` | 0.5 to 10000 | 5, 600, 300 | ms | Exp | no |
+| `env.mod.sustain` | 0 to 1 | 0 | percent | Linear | no |
+| `lfo1.wave`, `lfo2.wave` | 0 to 4: sine, triangle, saw, square, sample&hold | 0, 1 | choice | Linear | yes |
+| `lfo1.rate`, `lfo2.rate` | 0.05 to 30 | 0.5, 3 | Hz | Exp | no |
+| `cv.pitch_amount` | 0 to 24 | 12 | semitones | Linear | no |
+| `cv.position_amount` | 0 to 1 | 0.5 | percent | Linear | no |
+| `cv.cutoff_amount` | 0 to 4 | 2 | octaves | Linear | no |
+| `cv.level_amount` | 0 to 1 | 1 | percent | Linear | no |
+| `bend.range` | 0 to 24 | 2 | semitones | Linear | yes |
+| `wheel.spray` | 0 to 1 | 0.5 | percent | Linear | no |
+
+### Behaviour (as built)
+
+- **Voices.** Up to `voices` notes sound; a note that finds none free takes the oldest, which fades out over 2 ms.
+  A change of a slot's engine or table under a sounding voice fades that slot out in 2 ms, switches and fades it in.
+- **Filter.** Off by default; when on, a stereo pair of 12 dB state-variable filters per voice, cutoff
+  `filter.cutoff` x 2^(`filter.env_amount` x 6 x mod envelope + `filter.key_track` x (key - 60) / 12 + the matrix
+  target x 6 + `cv.cutoff_amount` x CV).
+- **Expression.** A note's tuning adds its semitones to that voice's pitch, its slide adds to both positions and its
+  pressure raises the gain by up to 6 dB. Pitch bend moves every voice by up to `bend.range` semitones; the mod
+  wheel opens the spray by `wheel.spray` and is also a matrix source; sustain pedal, volume and expression act as in
+  the other instruments.
+- **Output.** The sum of the voices x `master.level` (5 ms smoothing), through the Poly Synth's soft limiter
+  (|x| <= 4 whatever the params and the input are).
+- **Idle.** With no voice active or waiting to start and the gains on their targets the device says it is quiescent
+  and the engine leaves it uncalled while its inputs are silent and nothing reaches it; the skip moves the two LFOs
+  on and writes silence into the live ring (unless frozen), so the audio is bit for bit what a processed batch gives.
+- **Deterministic.** Each note seeds its own random streams from the patch seed and the note's start number, so two
+  renders of the same notes are the same samples at every host block size, with the plugin sandbox on or off.
+- **Panel.** The device uses the generic panel (a section per prefix of the keys: engines, grain, live, pitch,
+  filter, envelopes, LFOs, CV).
 
 ---
 
@@ -6526,13 +6666,14 @@ without it (`cargo test -p atomik-devices midi_chart`), so this table cannot dri
 | `atomik.fm-synth` | yes | yes | yes | yes | yes | yes | yes |
 | `atomik.fm6-synth` | yes | yes | yes | yes | yes | yes | no |
 | `atomik.granular` | yes | yes | yes | yes | yes | yes | yes |
+| `atomik.graintable` | yes | yes | yes | yes | yes | yes | yes |
 | `atomik.sampler` | yes | yes | yes | yes | yes | yes | yes |
 | `atomik.audio-track` | no | no | no | no | no | no | no |
 | `atomik.drum-machine` | no | no | no | no | no | no | no |
 | `atomik.loop-slicer` | no | no | no | no | no | no | no |
 
-The eight melodic instruments (poly synth, mono bass, dual layer, semi-modular, wavetable synth, FM synth,
-grain sampler and sampler) share one helper, `ControllerState`
+The nine melodic instruments (poly synth, mono bass, dual layer, semi-modular, wavetable synth, FM synth,
+grain sampler, graintable and sampler) share one helper, `ControllerState`
 ([crates/devices/src/controller_state.rs](../crates/devices/src/controller_state.rs)); the organ uses it
 for the pedal, volume and expression only. What it does, identically in each:
 
