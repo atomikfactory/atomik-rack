@@ -1165,6 +1165,42 @@ fn route_vca_plays_the_group_into_a_new_bus_and_stop_routing_ends_it() {
 }
 
 #[test]
+fn nest_vca_puts_the_selected_strips_groups_inside_a_group_and_unnest_takes_them_out() {
+    let mut c = two_channels();
+    let (ka, kb) = (channel_of(&c, "a"), channel_of(&c, "b"));
+    // No group yet, then one: nothing to nest in.
+    assert!(!c.nest_vca(Pane::Rack, None));
+    assert!(c.last_rejection().unwrap().contains("no VCA group"));
+    create_vca(&mut c, &[&ka]);
+    vca(
+        &mut c,
+        ConsoleCommand::CreateVca {
+            name: "Other".into(),
+            members: vec![kb.clone()],
+        },
+    );
+    assert!(c.vca_menu(Pane::Rack).can_nest);
+    assert!(!c.vca_menu(Pane::Rack).can_unnest);
+    assert!(!c.unnest_vca(Pane::Rack, Some(2)), "not inside a group");
+    // The group of the selected strip goes inside the named group, in one undo step.
+    c.view_mut().set_selection(&[key("a")], Some(&key("a")));
+    assert!(c.nest_vca(Pane::Rack, Some(2)));
+    assert_eq!(c.doc().console.vca(1).unwrap().parent, Some(2));
+    assert!(c.vca_menu(Pane::Rack).can_unnest);
+    // The group the strip is in cannot go inside itself: nothing is left to nest.
+    assert!(!c.nest_vca(Pane::Rack, Some(1)));
+    assert!(c.undo());
+    assert_eq!(c.doc().console.vca(1).unwrap().parent, None);
+    assert!(c.redo());
+    // The selection names the group when none is given.
+    assert!(c.unnest_vca(Pane::Rack, None));
+    assert_eq!(c.doc().console.vca(1).unwrap().parent, None);
+    // The last group is the one a missing argument names.
+    assert!(c.nest_vca(Pane::Rack, None));
+    assert_eq!(c.doc().console.vca(1).unwrap().parent, Some(2));
+}
+
+#[test]
 fn edit_on_an_insert_row_shows_the_effect_in_the_rack() {
     let mut c = two_channels();
     let channel = channel_of(&c, "a");

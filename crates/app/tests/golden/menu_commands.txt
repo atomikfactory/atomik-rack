@@ -277,6 +277,9 @@ MoveProject | Move Project…
 MoveTrackDown | Move Track Down
 MoveTrackUp | Move Track Up
 MoveVideoToPlayhead | Move Video to Playhead
+NestVca(None) | Nest Group in Group
+NestVca(Some(1)) | Drums
+NestVca(Some(2)) | Bass
 New | New
 NewAtRate(192000) | 192 kHz
 NewAtRate(44100) | 44.1 kHz
@@ -533,6 +536,7 @@ Undo | Undo
 UnfreezeTrack | Unfreeze Track
 UnfreezeTrackKeep | Unfreeze Track and Keep Audio
 UngroupTracks | Ungroup
+UnnestVca(None) | Take Group Out of Group
 UnrouteFolder | Stop Routing Folder
 UnrouteVca(None) | Stop Routing Group
 UnrouteVca(Some(1)) | Drums

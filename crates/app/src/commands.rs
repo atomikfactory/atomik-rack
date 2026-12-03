@@ -509,6 +509,12 @@ pub enum AppCommand {
     /// Mixer > Stop Routing Group: the group `id` (`mixer.unroute_vca` with the id as its
     /// argument), or the groups the selected strips are in, stop playing into their bus.
     UnrouteVca(Option<u32>),
+    /// Mixer > Nest Group in Group: the groups the selected strips are in go inside the group `id`
+    /// (`mixer.nest_vca` with the id as its argument), or the last group when there is none.
+    NestVca(Option<u32>),
+    /// Mixer > Take Group Out of Group: the group `id` (`mixer.unnest_vca` with the id as its
+    /// argument), or the groups the selected strips are in, go back to the top.
+    UnnestVca(Option<u32>),
     /// Mixer > Kick and Bass Check: opens the panel that checks how a kick track and a bass
     /// track add up in the sub range and offers fixes.
     KickBassCheck,
@@ -1263,10 +1269,14 @@ impl AppCommand {
             AppCommand::DeleteVca(None) => ("mixer.delete_vca", None),
             AppCommand::RouteVca(None) => ("mixer.route_vca", None),
             AppCommand::UnrouteVca(None) => ("mixer.unroute_vca", None),
+            AppCommand::NestVca(None) => ("mixer.nest_vca", None),
+            AppCommand::UnnestVca(None) => ("mixer.unnest_vca", None),
             AppCommand::AddToVca(Some(_))
             | AppCommand::DeleteVca(Some(_))
             | AppCommand::RouteVca(Some(_))
-            | AppCommand::UnrouteVca(Some(_)) => return None,
+            | AppCommand::UnrouteVca(Some(_))
+            | AppCommand::NestVca(Some(_))
+            | AppCommand::UnnestVca(Some(_)) => return None,
             AppCommand::RemoveFromVca => ("mixer.remove_from_vca", None),
             AppCommand::KickBassCheck => ("mixer.kick_bass_check", None),
             AppCommand::StoreSnapshot => ("mixer.store_snapshot", None),
@@ -1863,6 +1873,14 @@ impl AppCommand {
             ("mixer.unroute_vca", None) => AppCommand::UnrouteVca(None),
             ("mixer.unroute_vca", Some(id)) => {
                 return id.parse().ok().map(|id| AppCommand::UnrouteVca(Some(id)));
+            }
+            ("mixer.nest_vca", None) => AppCommand::NestVca(None),
+            ("mixer.nest_vca", Some(id)) => {
+                return id.parse().ok().map(|id| AppCommand::NestVca(Some(id)));
+            }
+            ("mixer.unnest_vca", None) => AppCommand::UnnestVca(None),
+            ("mixer.unnest_vca", Some(id)) => {
+                return id.parse().ok().map(|id| AppCommand::UnnestVca(Some(id)));
             }
             ("mixer.toggle_compensation", None) => AppCommand::ToggleCompensation,
             ("mixer.toggle_return_alignment", None) => AppCommand::ToggleReturnAlignment,
@@ -2892,6 +2910,11 @@ pub struct VcaMenu {
     pub can_route: bool,
     /// A group plays into a bus (one of the selected strips', or any): Stop Routing Group works.
     pub can_unroute: bool,
+    /// Two groups exist: Nest Group in Group works.
+    pub can_nest: bool,
+    /// A group is inside another one (one of the selected strips', or any): Take Group Out of
+    /// Group works.
+    pub can_unnest: bool,
     /// A track folder is selected and no group follows it yet: Create VCA from Folder works.
     pub can_folder: bool,
     /// A track folder with a channel is selected: Route Folder to Bus works.
@@ -4152,6 +4175,16 @@ fn menus_in_english(
                             AppCommand::UnrouteVca(None),
                             state.vca.can_unroute,
                         ),
+                        enabled(
+                            "Nest Group in Group",
+                            AppCommand::NestVca(None),
+                            state.vca.can_nest,
+                        ),
+                        enabled(
+                            "Take Group Out of Group",
+                            AppCommand::UnnestVca(None),
+                            state.vca.can_unnest,
+                        ),
                         check("Link Faders", AppCommand::LinkFaders, state.link_faders),
                     ],
                 }),
@@ -5337,6 +5370,10 @@ fn name_vca_items(menus: &mut [Menu], state: &MenuState, vcas: &[(u32, String)])
             label: "Stop Routing Group",
             entries: rows(|id| AppCommand::UnrouteVca(Some(id)), state.vca.can_unroute),
         }),
+        MenuEntry::Submenu(Submenu {
+            label: "Nest Group in",
+            entries: rows(|id| AppCommand::NestVca(Some(id)), state.vca.can_nest),
+        }),
     ];
     if let Some(menu) = menus.iter_mut().find(|m| m.title == "Mixer") {
         insert_after(
@@ -5679,6 +5716,8 @@ mod tests {
             AppCommand::UnrouteFolder,
             AppCommand::RouteVca(None),
             AppCommand::UnrouteVca(None),
+            AppCommand::NestVca(None),
+            AppCommand::UnnestVca(None),
             AppCommand::MidiLearn,
             AppCommand::MidiMappings,
             AppCommand::LockSurfaces,

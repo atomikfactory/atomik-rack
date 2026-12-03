@@ -132,7 +132,12 @@ controls in Help Mode, which links here.
   upper zone, or press MPE on the panel of a plugin that takes plain MIDI; plugins that take note expressions get the
   curves without it.
 - **The mixer.** One strip per channel, with its sections (input, EQ, compressor, sends, pan and fader), the insert
-  slots, the output choice, snapshots of the whole mix and groups that move several faders together.
+  slots, the output choice, snapshots of the whole mix (up to 256) and groups that move several faders together. A
+  group can sit inside another group (Put in group on a group's plate menu, or Mixer > Nest Group in Group): the outer
+  group's level, mute and solo count for everything inside it, a group that plays into a bus feeds that bus into the bus
+  of the group above it, and the console shows the groups inside a group right after it, set in by a bar for each
+  level, with a fold arrow to hide or show them. Groups go eight levels deep; a group with an automation lane cannot be
+  nested.
 - **The file browser.** The places on the left, the files on the right. It sorts by name, length or size, previews
   audio when you select a file, and goes back and forward like a web browser. All Locations lists the files of the
   library folder and of every bookmarked folder at once from an index kept up to date in the background (a drive that
