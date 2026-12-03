@@ -5,8 +5,9 @@
 //! * The addresses, sizes and SHA-256 hashes are constants in the crate that owns the files
 //!   (a list of [`ModelFile`]) and nowhere else.
 //! * A download goes through the [`Fetcher`] trait. [`UreqFetcher`] is the real one (HTTPS only,
-//!   no redirect, timeouts, no cookie, a generic User-Agent, nothing about the user or the
-//!   machine); [`FakeFetcher`] serves bytes from memory, so no test reaches the network.
+//!   no redirect unless the file names the exact hosts it may be sent to, timeouts, no cookie, a
+//!   generic User-Agent, nothing about the user or the machine); [`FakeFetcher`] serves bytes
+//!   from memory, so no test reaches the network.
 //! * Each file is written under a temporary name, its size and SHA-256 are checked against the
 //!   constants, and only when every file is good are they renamed into place. A mismatch, a
 //!   failed request or a cancel deletes what was written: nothing is left behind.
@@ -33,6 +34,10 @@ pub struct ModelFile {
     pub size: u64,
     /// The SHA-256 of the file, lower-case hex.
     pub sha256: &'static str,
+    /// The exact host names the server may redirect the request to (HTTPS only, at most
+    /// [`MAX_REDIRECTS`] hops, each to a host of this list). Empty: no redirect is followed, the
+    /// answer of `url` must be the file.
+    pub redirect_hosts: &'static [&'static str],
 }
 
 /// The state of the model folder.
@@ -108,30 +113,123 @@ pub trait Fetcher: Send + Sync {
     /// Streams the body of `url` to `sink`; the sink returns `false` to stop (the fetch then
     /// returns [`FetchError::Stopped`]).
     fn fetch(&self, url: &str, sink: &mut dyn FnMut(&[u8]) -> bool) -> Result<(), FetchError>;
+
+    /// Streams the body of `file` to `sink`, following the rules the file states (the hosts it
+    /// may be redirected to, its size as the most that is read). The default is [`Fetcher::fetch`]
+    /// of its address, with no redirect.
+    fn fetch_file(
+        &self,
+        file: &ModelFile,
+        sink: &mut dyn FnMut(&[u8]) -> bool,
+    ) -> Result<(), FetchError> {
+        self.fetch(file.url, sink)
+    }
 }
 
-/// The real client: HTTPS only, rustls with the bundled roots, no redirect, no cookie, timeouts,
-/// a User-Agent that names only the program and its version.
+/// The real client: HTTPS only, rustls with the bundled roots, no cookie, timeouts, a User-Agent
+/// that names only the program and its version. A plain [`Fetcher::fetch`] follows no redirect;
+/// [`Fetcher::fetch_file`] follows the redirects a file allows (see [`ModelFile::redirect_hosts`])
+/// and gives up when no byte arrives for [`STALL_TIMEOUT`], whatever the size of the file.
 #[derive(Debug, Clone, Copy, Default)]
-pub struct UreqFetcher;
+pub struct UreqFetcher {
+    /// Tests only: lets the request and its redirects use plain `http`.
+    #[cfg(test)]
+    plain_http: bool,
+    /// Tests only: a shorter stall time.
+    #[cfg(test)]
+    stall_override: Option<Duration>,
+}
 
 /// How long the connection and the answer may take, and the whole download.
 pub const CONNECT_TIMEOUT: Duration = Duration::from_secs(15);
 /// The most time a whole file may take.
 pub const FILE_TIMEOUT: Duration = Duration::from_secs(600);
+/// A download of a file with [`ModelFile::redirect_hosts`] fails when no byte arrives for this
+/// long (a slow link is fine, a dead one is not).
+pub const STALL_TIMEOUT: Duration = Duration::from_secs(45);
+/// The most time a download that is checked for stalls may take in all (a bound so that a
+/// request that cannot be stopped does not live for ever).
+pub const LARGE_FILE_TIMEOUT: Duration = Duration::from_secs(4 * 3600);
+/// The most redirects a request follows.
+pub const MAX_REDIRECTS: usize = 2;
+
+/// The address a redirect goes to, or why it is refused. `location` is the `Location` header and
+/// `hosts` the exact host names that are allowed. Only an absolute `https` address, without
+/// credentials and without a port, on a listed host, is accepted (a relative address, another
+/// scheme, another host or a host that only looks alike is refused).
+///
+/// # Errors
+/// `FetchError::Failed` with the reason.
+pub fn redirect_target(location: &str, hosts: &[&str]) -> Result<String, FetchError> {
+    redirect_target_with(location, hosts, false)
+}
+
+fn redirect_target_with(
+    location: &str,
+    hosts: &[&str],
+    plain_ok: bool,
+) -> Result<String, FetchError> {
+    let refuse = |why: &str| FetchError::Failed(format!("redirect refused: {why}"));
+    if hosts.is_empty() {
+        return Err(refuse("this file allows no redirect"));
+    }
+    let location = location.trim();
+    let rest = if let Some(r) = location.strip_prefix("https://") {
+        r
+    } else if let Some(r) = location.strip_prefix("http://").filter(|_| plain_ok) {
+        r
+    } else {
+        return Err(refuse("the address is not an absolute https address"));
+    };
+    let authority = rest.split(['/', '?', '#']).next().unwrap_or("");
+    if authority.is_empty() || authority.contains('@') || authority.contains('\\') {
+        return Err(refuse("the address has no plain host"));
+    }
+    let host = match authority.rsplit_once(':') {
+        Some((h, _)) if plain_ok => h,
+        Some(_) => return Err(refuse("the address names a port")),
+        None => authority,
+    };
+    if !hosts
+        .iter()
+        .any(|allowed| host.eq_ignore_ascii_case(allowed))
+    {
+        return Err(refuse(&format!("{host} is not an allowed host")));
+    }
+    Ok(location.to_owned())
+}
+
+impl UreqFetcher {
+    fn agent(&self, global: Duration) -> ureq::Agent {
+        let builder = ureq::Agent::config_builder()
+            .timeout_connect(Some(CONNECT_TIMEOUT))
+            .timeout_global(Some(global))
+            .max_redirects(0)
+            .http_status_as_error(false)
+            .user_agent(concat!("atomik-rack/", env!("CARGO_PKG_VERSION")));
+        #[cfg(test)]
+        let builder = builder.https_only(!self.plain_http);
+        #[cfg(not(test))]
+        let builder = builder.https_only(true);
+        builder.build().into()
+    }
+
+    fn plain_ok(&self) -> bool {
+        #[cfg(test)]
+        {
+            self.plain_http
+        }
+        #[cfg(not(test))]
+        {
+            false
+        }
+    }
+}
 
 impl Fetcher for UreqFetcher {
     fn fetch(&self, url: &str, sink: &mut dyn FnMut(&[u8]) -> bool) -> Result<(), FetchError> {
         let failed = |e: ureq::Error| FetchError::Failed(e.to_string());
-        let agent: ureq::Agent = ureq::Agent::config_builder()
-            .timeout_connect(Some(CONNECT_TIMEOUT))
-            .timeout_global(Some(FILE_TIMEOUT))
-            .https_only(true)
-            .max_redirects(0)
-            .http_status_as_error(false)
-            .user_agent(concat!("atomik-rack/", env!("CARGO_PKG_VERSION")))
-            .build()
-            .into();
+        let agent = self.agent(FILE_TIMEOUT);
         let mut response = agent.get(url).call().map_err(failed)?;
         let status = response.status().as_u16();
         if status != 200 {
@@ -149,6 +247,99 @@ impl Fetcher for UreqFetcher {
             if !sink(&chunk[..n]) {
                 return Err(FetchError::Stopped);
             }
+        }
+    }
+
+    fn fetch_file(
+        &self,
+        file: &ModelFile,
+        sink: &mut dyn FnMut(&[u8]) -> bool,
+    ) -> Result<(), FetchError> {
+        if file.redirect_hosts.is_empty() && file.size <= (64 << 20) {
+            return self.fetch(file.url, sink);
+        }
+        let failed = |e: ureq::Error| FetchError::Failed(e.to_string());
+        let agent = self.agent(LARGE_FILE_TIMEOUT);
+        let mut url = file.url.to_owned();
+        let mut hops = 0;
+        let response = loop {
+            let response = agent.get(&url).call().map_err(failed)?;
+            let status = response.status().as_u16();
+            if matches!(status, 301 | 302 | 303 | 307 | 308) {
+                hops += 1;
+                if hops > MAX_REDIRECTS {
+                    return Err(FetchError::Failed("too many redirects".to_owned()));
+                }
+                let location = response
+                    .headers()
+                    .get("location")
+                    .and_then(|v| v.to_str().ok())
+                    .ok_or_else(|| FetchError::Failed("a redirect without a location".to_owned()))?
+                    .to_owned();
+                url = redirect_target_with(&location, file.redirect_hosts, self.plain_ok())?;
+                continue;
+            }
+            if status != 200 {
+                return Err(FetchError::Status(status));
+            }
+            break response;
+        };
+        // The body is read in a thread of its own: a read that never returns cannot be
+        // interrupted, but the caller can stop waiting for it (a stall) or stop it (a cancel).
+        let limit = file.size.saturating_add(1);
+        let (tx, rx) = std::sync::mpsc::sync_channel::<Result<Vec<u8>, FetchError>>(8);
+        std::thread::Builder::new()
+            .name("atomik-download".into())
+            .spawn(move || {
+                let mut response = response;
+                let mut reader = response.body_mut().with_config().limit(limit).reader();
+                let mut chunk = vec![0u8; 64 << 10];
+                loop {
+                    match reader.read(&mut chunk) {
+                        Ok(0) => return,
+                        Ok(n) => {
+                            if tx.send(Ok(chunk[..n].to_vec())).is_err() {
+                                return; // the caller is gone
+                            }
+                        }
+                        Err(e) => {
+                            let _ = tx.send(Err(FetchError::Failed(e.to_string())));
+                            return;
+                        }
+                    }
+                }
+            })
+            .map_err(|e| FetchError::Failed(e.to_string()))?;
+        loop {
+            match rx.recv_timeout(self.stall()) {
+                Ok(Ok(bytes)) => {
+                    if !sink(&bytes) {
+                        return Err(FetchError::Stopped);
+                    }
+                }
+                Ok(Err(e)) => return Err(e),
+                Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
+                    return Err(FetchError::Failed(format!(
+                        "no data for {} seconds",
+                        self.stall().as_secs().max(1)
+                    )));
+                }
+                // The reader finished: the body is complete.
+                Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => return Ok(()),
+            }
+        }
+    }
+}
+
+impl UreqFetcher {
+    fn stall(&self) -> Duration {
+        #[cfg(test)]
+        {
+            self.stall_override.unwrap_or(STALL_TIMEOUT)
+        }
+        #[cfg(not(test))]
+        {
+            STALL_TIMEOUT
         }
     }
 }
@@ -398,7 +589,7 @@ impl ModelStore {
             let mut got: u64 = 0;
             let mut io_error: Option<String> = None;
             let mut cancelled = false;
-            let fetched = fetcher.fetch(f.url, &mut |chunk| {
+            let fetched = fetcher.fetch_file(f, &mut |chunk| {
                 if cancel.load(Ordering::SeqCst) {
                     cancelled = true;
                     return false;
@@ -463,3 +654,6 @@ pub enum StoreError {
     #[error("a model file is damaged; download it again")]
     Corrupt,
 }
+
+#[cfg(test)]
+mod net_tests;

@@ -24,6 +24,7 @@ fn one_file(size: u64, body: Vec<u8>) -> (Vec<ModelFile>, FakeFetcher) {
         url,
         size,
         sha256: sha,
+        redirect_hosts: &[],
     };
     (vec![file], fetcher)
 }

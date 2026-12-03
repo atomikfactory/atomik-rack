@@ -32,6 +32,7 @@ fn files() -> (Vec<ModelFile>, FakeFetcher, Vec<Vec<u8>>) {
             url,
             size: body.len() as u64,
             sha256: sha,
+            redirect_hosts: &[],
         });
     }
     (files, fetcher, bodies)
