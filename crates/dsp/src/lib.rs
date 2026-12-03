@@ -67,6 +67,7 @@ mod parabolic_lfo;
 mod pass_filter;
 pub mod phase_rotation;
 pub mod phaser;
+pub mod physical;
 mod pitch;
 pub mod pitch_rt;
 pub mod psync;
