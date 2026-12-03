@@ -135,6 +135,57 @@ fn touch_writes_only_while_held_and_each_touch_is_its_own_stretch() {
 }
 
 #[test]
+fn touch_starts_at_the_press_holds_the_shown_value_and_ends_at_the_release() {
+    let mut r = PassRecorder::new(WriteMode::Touch, 0, 0.0);
+    // Pressed at 100 showing 0.5, moved at 400, let go at 700.
+    r.press(100, 0.5);
+    assert!(r.is_writing());
+    r.press(150, 0.9);
+    r.change(400, 0.8, true);
+    r.release(700);
+    assert!(!r.is_writing());
+    // Pressed and let go without a move: one point, the shown value, held for the press.
+    r.press(800, 0.25);
+    r.release(900);
+    let segs = r.finish(1000);
+    assert_eq!(
+        segs,
+        vec![
+            Segment {
+                start: 100,
+                end: 700,
+                points: vec![(100, 0.5), (400, 0.8)]
+            },
+            Segment {
+                start: 800,
+                end: 900,
+                points: vec![(800, 0.25)]
+            },
+        ]
+    );
+}
+
+#[test]
+fn a_press_opens_a_latch_once_and_changes_nothing_in_overwrite() {
+    let mut r = PassRecorder::new(WriteMode::Latch, 0, 0.0);
+    r.press(200, 0.4);
+    r.release(250);
+    r.press(300, 0.9);
+    let segs = r.finish(1000);
+    assert_eq!(
+        segs,
+        vec![Segment {
+            start: 200,
+            end: 1000,
+            points: vec![(200, 0.4)]
+        }]
+    );
+    let mut o = PassRecorder::new(WriteMode::Overwrite, 0, 0.1);
+    o.press(50, 0.7);
+    assert_eq!(o.finish(100)[0].points, vec![(0, 0.1)]);
+}
+
+#[test]
 fn touch_with_no_touch_writes_nothing() {
     assert!(
         PassRecorder::new(WriteMode::Touch, 0, 0.5)

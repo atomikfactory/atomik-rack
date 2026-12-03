@@ -9,9 +9,9 @@
 //!
 //! * **Overwrite**: the whole pass, from its start to its end, whether or not the control is
 //!   touched (the first point is the value the parameter had at the start).
-//! * **Touch**: only the stretches while the control is held; the lane plays back untouched
-//!   before the touch and after the release.
-//! * **Latch**: from the first touch to the end of the pass.
+//! * **Touch**: only the stretches while the control is held, from the press ([`PassRecorder::press`])
+//!   to the release; the lane plays back untouched before the press and after the release.
+//! * **Latch**: from the first touch (the press) to the end of the pass.
 //!
 //! A written stretch becomes a new clip on the lane, and a later clip hides an earlier one where
 //! they overlap (the lane's flattening rule), so "replace" needs no deletion of the old points
@@ -200,6 +200,22 @@ impl PassRecorder {
         }
         if self.mode == WriteMode::Touch && !held {
             self.release(tick);
+        }
+    }
+
+    /// The control was pressed at `tick` while the parameter showed `value`, before it moved (or
+    /// without it ever moving). Touch and Latch open their stretch right there with that value, so
+    /// the stretch starts at the press and not at the first change; a press while a stretch is
+    /// open (a Latch after its first touch, Overwrite) changes nothing.
+    pub fn press(&mut self, tick: i64, value: f32) {
+        let tick = tick.max(self.now);
+        self.now = tick;
+        if self.open.is_none() {
+            self.open = Some(Segment {
+                start: tick,
+                end: tick,
+                points: vec![(tick, value)],
+            });
         }
     }
 
