@@ -2930,6 +2930,7 @@ impl<S: EngineSink> AppCore<S> {
         match compiled {
             Ok(plan) => {
                 self.show_pdc(plan.pdc_report());
+                self.show_early_cables(expanded, plan.pdc_report());
                 let result = self.sink.submit_routing(plan);
                 self.engine_result(result);
             }
@@ -2972,6 +2973,36 @@ impl<S: EngineSink> AppCore<S> {
         self.console.set_latency_readouts(&self.readouts);
         self.console.set_total_latency(report.output_latency);
         self.console.set_pdc_warning(self.pdc_limit);
+    }
+
+    /// Tells the rack view which cables arrive early (the engine's report of the audio cables
+    /// that reach a device ahead of a sibling and are not delayed to match), mapped back from
+    /// the flat cable of the expansion to the cable of the view that shows it. A cable that
+    /// has no counterpart in one view (a splice through a container) gets no dot.
+    fn show_early_cables(&mut self, expanded: &ExpandedRack, report: &PdcReport) {
+        let rate = f64::from(self.document.doc().sample_rate);
+        let mut early = Vec::new();
+        if !report.misaligned.is_empty() {
+            for cable in &expanded.cables {
+                let (Some(from), Some(to)) = (
+                    self.endpoint(&self.topology, &cable.from),
+                    self.endpoint(&self.topology, &cable.to),
+                ) else {
+                    continue;
+                };
+                let Some(m) = report
+                    .misaligned
+                    .iter()
+                    .find(|(f, t, _)| *f == from && *t == to)
+                else {
+                    continue;
+                };
+                if let Some((scope, view_cable)) = atomik_model::scoped_cable(cable) {
+                    early.push((scope, view_cable, m.2, rate));
+                }
+            }
+        }
+        self.view.set_early_cables(early);
     }
 
     /// Per-channel latency readouts of the current routing, in console order (frames).
