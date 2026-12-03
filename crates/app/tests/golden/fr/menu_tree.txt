@@ -469,6 +469,8 @@ Analyse
     Rendre les canaux en pistes
     Rendre les canaux en pistes (avant le fader)
     Rendre les canaux en pistes (secs)
+    ---
+    Couper les originaux
 Créer
   Créer un instrument… [Ctrl+I]
   Créer un effet… [Ctrl+E]

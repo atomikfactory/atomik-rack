@@ -226,6 +226,8 @@ pub(super) struct FreezeState {
     fold: Option<u64>,
     /// A tempo drag is going on: the renders wait for its end.
     dragging: bool,
+    /// Bounce Channels to Tracks mutes the bounced strips (the choice is kept for the session).
+    mute_channels: bool,
     /// The bounce of mixer channels that runs (see the module docs of [`channels`]).
     channels: Option<channels::ChannelsRun>,
 }
@@ -237,6 +239,7 @@ impl Default for FreezeState {
             queue: VecDeque::new(),
             tail: true,
             strip: false,
+            mute_channels: true,
             next_job: 1,
             auto: BTreeSet::new(),
             fold: None,
@@ -497,6 +500,7 @@ impl<S: EngineSink> AppCore<S> {
             busy,
             tail: self.audio.freeze.tail,
             strip: self.audio.freeze.strip,
+            mute_channels: self.audio.freeze.mute_channels,
         }
     }
 

@@ -9505,6 +9505,10 @@ impl<B: AudioBackend> Shell<B> {
                 self.close_menubars();
                 Vec::new()
             }
+            AppCommand::BounceChannelsMute => {
+                self.core.toggle_bounce_mutes_originals();
+                Vec::new()
+            }
             // The player stack commands act on the selected tracks and are one undo step each.
             AppCommand::DirectRecord
             | AppCommand::SendPlayersToTrack

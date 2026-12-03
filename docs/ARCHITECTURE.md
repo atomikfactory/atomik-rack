@@ -1289,7 +1289,8 @@ AIFF or FLAC only).
   (`mixer.bounce_channels`, `mixer.bounce_channels_pre_fader`, `mixer.bounce_channels_dry`) is the stems render
   ([stems.rs](../crates/render/src/stems.rs)) with a [`channels_worker`](../crates/app/src/channels_worker.rs) that
   stores each stem in the bundle and the app core ([app_core_channels.rs](../crates/app/src/app_core_channels.rs))
-  adding one `AddRenderedTrack` per strip in one undo step. `StemStrip::PreFader` taps the channel's
+  adding one `AddRenderedTrack` per strip in one undo step; `mixer.bounce_channels_mute` (Mute Originals, a session
+  check item, on by default) adds a `mute` param edit per bounced strip to that same step. `StemStrip::PreFader` taps the channel's
   `parallel_out` (everything but the fader and pan); `Dry` is the dry tap above. A tempo or meter edit during the
   render throws it away. Bounce Clip to Sampler and to WAV File are two more kinds of the freeze job
   ([app_core_freeze.rs](../crates/app/src/app_core_freeze.rs)): the render of Bounce in Place becomes a zone of a
@@ -6054,7 +6055,7 @@ the context menus in the **Clipboard, selection and context menus** bullet, and 
 creation chain in the **Creation chain** bullet.
 
 - **Registry and keymap data** ([ui/src/keymap](../crates/ui/src/keymap), pure, no window system).
-  `Registry::bundled()` lists every command (687) by a stable dotted id with label, group, default
+  `Registry::bundled()` lists every command (688) by a stable dotted id with label, group, default
   context, an optional choice argument, and the flags `repeatable`, `menu` and `can_decline`.
   `default_keymap.json` (embedded) holds two profiles, `standard` and `legacy` (the keys of earlier
   versions), as `{ command, arg?, context, chords, os? }`. `Cmd` in a chord is the logical primary

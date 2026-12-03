@@ -738,6 +738,9 @@ pub enum AppCommand {
     BounceChannelsPreFader,
     /// Mixer ▸ Bounce Channels to Tracks (Dry): each selected channel's source before the strip.
     BounceChannelsDry,
+    /// Mixer ▸ Bounce Channels ▸ Mute Originals: Bounce Channels to Tracks mutes the bounced
+    /// strips in the same undo step (the item is checked).
+    BounceChannelsMute,
     /// Edit ▸ Reverse Audio: the selected audio clips play backwards (forwards again when they
     /// all do).
     AudioReverse,
@@ -1398,6 +1401,7 @@ impl AppCommand {
             AppCommand::BounceChannels => ("mixer.bounce_channels", None),
             AppCommand::BounceChannelsPreFader => ("mixer.bounce_channels_pre_fader", None),
             AppCommand::BounceChannelsDry => ("mixer.bounce_channels_dry", None),
+            AppCommand::BounceChannelsMute => ("mixer.bounce_channels_mute", None),
             AppCommand::FoldLanes(true) => ("sequencer.fold_lanes", Some("fold")),
             AppCommand::FoldLanes(false) => ("sequencer.fold_lanes", Some("unfold")),
             AppCommand::TrackHeight(p) => ("sequencer.track_height", Some(p.arg())),
@@ -1941,6 +1945,7 @@ impl AppCommand {
             ("mixer.bounce_channels", None) => AppCommand::BounceChannels,
             ("mixer.bounce_channels_pre_fader", None) => AppCommand::BounceChannelsPreFader,
             ("mixer.bounce_channels_dry", None) => AppCommand::BounceChannelsDry,
+            ("mixer.bounce_channels_mute", None) => AppCommand::BounceChannelsMute,
             ("sequencer.fold_lanes", Some("fold")) => AppCommand::FoldLanes(true),
             ("sequencer.fold_lanes", Some("unfold")) => AppCommand::FoldLanes(false),
             ("sequencer.track_height", Some(arg)) => {
@@ -2922,6 +2927,8 @@ pub struct FreezeMenu {
     pub tail: bool,
     /// Freeze Track bakes the channel strip into the render (the item is checked).
     pub strip: bool,
+    /// Bounce Channels to Tracks mutes the bounced strips (the item is checked).
+    pub mute_channels: bool,
     /// A selected track has players above its instrument (the player stack items work).
     pub players: bool,
     /// Every selected stack's track records Direct (the item is checked).
@@ -4477,6 +4484,12 @@ fn menus_in_english(
                             AppCommand::BounceChannelsDry,
                             state.freeze.can_bounce_channels,
                         ),
+                        MenuEntry::Separator,
+                        check(
+                            "Mute Originals",
+                            AppCommand::BounceChannelsMute,
+                            state.freeze.mute_channels,
+                        ),
                     ],
                 }),
             ],
@@ -5703,6 +5716,7 @@ mod tests {
             AppCommand::BounceChannels,
             AppCommand::BounceChannelsPreFader,
             AppCommand::BounceChannelsDry,
+            AppCommand::BounceChannelsMute,
             AppCommand::AddPatternLane,
             AppCommand::PatternLaneToNotes,
             AppCommand::EditTrackControllers,
@@ -6722,6 +6736,7 @@ mod tests {
                 midi: MidiMenu::default(),
                 freeze: FreezeMenu {
                     tail: true,
+                    mute_channels: true,
                     ..FreezeMenu::default()
                 },
                 follow_selection: false,
