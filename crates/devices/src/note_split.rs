@@ -7,9 +7,12 @@
 //! (a 0/1 toggle) crossfades between the two over the same 5 ms per-sample ramp and the same
 //! `wet * (1 - m) + dry * m` as an effect's bypass: at rest the output is the wet input
 //! bit-for-bit (bypass off) or the dry input bit-for-bit (bypass on). The inside keeps running
-//! while bypassed (it is not parked), so a switch back finds it warm and a toggle never clicks;
-//! with Align Returns on the engine's delay compensation lines the dry signal up with the inside's latency. The first
-//! batch after `prepare` or `reset` snaps to the current target instead of fading.
+//! under the fade and for ten seconds of full bypass, so a toggle in that time is seamless; then the
+//! split answers [`Device::parked`] and the engine stops running the inside (see the engine's park
+//! groups), resets it, and runs it again, cold, when the bypass goes off. The count is in batches, so
+//! live and offline agree. With Align Returns on the engine's delay compensation lines the dry signal
+//! up with the inside's latency. The first batch after `prepare` or `reset` snaps to the current
+//! target instead of fading.
 
 use crate::bypass::{fade_step_for, mix};
 use atomik_core::{BATCH, NoteEvent, NoteKind, ParamDescriptor, ParamId, Taper, Unit};
@@ -282,7 +285,17 @@ pub struct NoteSplit {
     fade_step: f32,
     /// First batch after `prepare` or `reset`: snap to the target instead of fading.
     snap: bool,
+    /// Batches the bypass has been fully engaged for (after its fade).
+    settled: u32,
+    /// Batches of full bypass after which the inside is parked (`0` until `prepare`).
+    park_after: u32,
+    /// The bypass has been fully on for the park time (see [`Device::parked`]).
+    parked: bool,
 }
+
+/// How long the bypass is fully engaged before the inside is parked, in seconds (the time a
+/// bypassed plugin effect parks after). Counted in batches, so live and offline agree.
+const PARK_AFTER_SECONDS: f64 = 10.0;
 
 impl NoteSplit {
     /// A split with every slot off.
@@ -294,6 +307,9 @@ impl NoteSplit {
             mix: 0.0,
             fade_step: fade_step_for(48_000.0),
             snap: true,
+            settled: 0,
+            park_after: 0,
+            parked: false,
         }
     }
 
@@ -325,6 +341,15 @@ impl NoteSplit {
             end = m;
         }
         self.mix = end;
+        if self.bypassed && self.mix >= 1.0 {
+            self.settled = self.settled.saturating_add(1);
+            if self.settled >= self.park_after {
+                self.parked = true;
+            }
+        } else {
+            self.settled = 0;
+            self.parked = false;
+        }
     }
 }
 
@@ -343,12 +368,21 @@ impl Device for NoteSplit {
         self.reset();
         self.flush_all_off = false;
         self.fade_step = fade_step_for(info.sample_rate.hz());
+        let frames = (info.sample_rate.hz() * PARK_AFTER_SECONDS).ceil() as u64;
+        self.park_after = (frames / BATCH as u64).clamp(1, u64::from(u32::MAX)) as u32;
+    }
+
+    /// The inside is parked once the bypass has been on, after its fade, for the park time; a
+    /// switch off lets it go at once (the batch after the param arrives).
+    fn parked(&self) -> bool {
+        self.parked && self.bypassed
     }
 
     /// Silent inputs give silent outputs once the crossfade has settled and no `AllOff` waits.
     fn quiescent(&self) -> bool {
+        // Counting down to the park is not quiescent: each batch moves the counter.
         let settled = if self.bypassed {
-            self.mix >= 1.0
+            self.mix >= 1.0 && self.parked
         } else {
             self.mix <= 0.0
         };
@@ -357,6 +391,8 @@ impl Device for NoteSplit {
 
     fn reset(&mut self) {
         self.snap = true;
+        self.settled = 0;
+        self.parked = false;
         if self.slots.iter().any(Slot::holds) {
             self.flush_all_off = true;
         }
