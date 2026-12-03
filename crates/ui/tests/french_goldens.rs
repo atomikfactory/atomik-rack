@@ -451,7 +451,16 @@ fn the_camera_views_in_french() {
 /// The Separate Stems dialog in each state, in French.
 #[test]
 fn the_stems_dialog_in_french() {
-    use atomik_ui::{StemsDialogState, StemsDialogView, StemsPhase};
+    use atomik_ui::{StemsDialogState, StemsDialogView, StemsMethod, StemsModelState, StemsPhase};
+    let consent = |again: bool| StemsDialogState::Consent {
+        source: "Deezer Research, Spleeter 4stems (https://github.com/deezer/spleeter)".into(),
+        bytes: 146_308_147,
+        licence: vec![
+            "source code and pre-trained models ... distributed under a MIT license".into(),
+            "The code of Spleeter is MIT-licensed".into(),
+        ],
+        again,
+    };
     let dialogs = [
         (
             "options",
@@ -460,6 +469,8 @@ fn the_stems_dialog_in_french() {
                 stems: [true, true, false, true],
                 mute_original: true,
                 mono: false,
+                method: StemsMethod::Builtin,
+                model: StemsModelState::Missing,
             },
         ),
         (
@@ -469,6 +480,39 @@ fn the_stems_dialog_in_french() {
                 stems: [true, true, false, true],
                 mute_original: true,
                 mono: true,
+                method: StemsMethod::Builtin,
+                model: StemsModelState::Missing,
+            },
+        ),
+        (
+            "options_spleeter",
+            StemsDialogState::Options {
+                clip: "Verse Guitar".into(),
+                stems: [true, true, false, true],
+                mute_original: true,
+                mono: true,
+                method: StemsMethod::Spleeter,
+                model: StemsModelState::Missing,
+            },
+        ),
+        (
+            "options_spleeter_ready",
+            StemsDialogState::Options {
+                clip: "Verse Guitar".into(),
+                stems: [true, true, false, true],
+                mute_original: true,
+                mono: true,
+                method: StemsMethod::Spleeter,
+                model: StemsModelState::Ready,
+            },
+        ),
+        ("consent", consent(false)),
+        ("consent_again", consent(true)),
+        (
+            "downloading",
+            StemsDialogState::Downloading {
+                received: 61_000_000,
+                total: 146_308_147,
             },
         ),
         (
