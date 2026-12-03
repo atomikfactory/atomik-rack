@@ -5265,7 +5265,7 @@ impl PianoRollView {
                 );
             } else if k.is_multiple_of(12) {
                 sp::line(c, kb.x0, row.y1 - 0.5, kb.x1, row.y1 - 0.5, t.knob_bottom);
-                let name = format!("C{}", i32::from(k) / 12 - 1);
+                let name = format!("C{}", atomik_core::key_octave_now(i32::from(k)));
                 sp::label(
                     c,
                     &name,

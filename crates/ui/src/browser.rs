@@ -384,6 +384,41 @@ pub fn device_rows(registry: &Registry) -> Vec<FileRow> {
         .collect()
 }
 
+/// The rows of the plugins in the library's **Devices** section: every usable plugin (not
+/// disabled, quarantined, failed or unsupported) as a virtual row whose path is
+/// [`atomik_library::device_uri`] of its type id (`clap.<id>`, `vst3.<id>`: the id a rescan
+/// keeps), so hiding, favourites, tags and lists treat it like a built-in device. The
+/// favourite and tags of a row are the plugin's own marks.
+pub fn plugin_device_rows(plugins: &[PluginEntryInfo]) -> Vec<FileRow> {
+    plugins
+        .iter()
+        .filter(|e| e.status == PluginEntryStatus::Ok)
+        .map(|e| {
+            let what = match e.kind {
+                PluginKindHint::Instrument => "INSTRUMENT PLUGIN",
+                PluginKindHint::Effect => "EFFECT PLUGIN",
+                PluginKindHint::NoteEffect => "NOTE EFFECT PLUGIN",
+            };
+            FileRow {
+                path: atomik_library::device_uri(&e.type_id()),
+                name: e.title(),
+                kind: FileKind::Device,
+                size: 0,
+                info: None,
+                item: Some(ItemInfo {
+                    detail: what.to_string(),
+                    category: what.to_string(),
+                    ..Default::default()
+                }),
+                favorite: e.marks.favourite,
+                tags: e.marks.tags.clone(),
+                author: String::new(),
+                categories: Vec::new(),
+            }
+        })
+        .collect()
+}
+
 /// Whether a plugin has what a chip filters on.
 fn chip_matches(key: &ChipKey, e: &PluginEntryInfo) -> bool {
     match key {

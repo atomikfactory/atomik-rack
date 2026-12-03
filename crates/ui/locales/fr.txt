@@ -6613,3 +6613,11 @@ not enough free note lanes for every pass: the passes were kept as takes => pas 
 select a track with a note lane first => sélectionnez d'abord une piste avec une voie de notes
 the lane has no note clips to groove => la voie n'a aucun clip de notes à groover
 choose a groove in the Quantize panel first => choisissez d'abord un groove dans le panneau Quantifier
+
+# Middle C naming, plugins in the device palette, undo history note
+Middle C (note 60) is => Le do central (note 60) est
+The octave number every note name shows and reads: C4 is the common naming, C3 the other. Saved in workflow.json; songs are not changed. => Le numéro d'octave que montrent et que lisent tous les noms de notes : C4 est la numérotation courante, C3 l'autre. Enregistré dans workflow.json ; les morceaux ne changent pas.
+INSTRUMENT PLUGIN => PLUGIN D'INSTRUMENT
+EFFECT PLUGIN => PLUGIN D'EFFET
+NOTE EFFECT PLUGIN => PLUGIN D'EFFET DE NOTES
+Older undo steps were dropped to keep memory in check => Les plus anciennes étapes d'annulation ont été abandonnées pour économiser la mémoire
