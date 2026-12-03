@@ -5231,8 +5231,14 @@ so PDC, multicore levels, summing order, seeds and hot edits work on the exact f
   its `wet_l`, `wet_r`, and its `out_l`, `out_r` feed whatever the container's outputs feed (an `exits` tap is
   the split's output). The split crossfades wet to dry over the same 5 ms per-sample ramp as an effect's bypass
   (`bypass::fade_step_for`, `bypass::mix`: wet bit for bit at rest, dry bit for bit when bypassed), in both
-  directions. The inside stays in the flat graph and keeps running (no parking after two seconds, unlike the
-  effect bypass of [decision J](DECISIONS.md#j-bypass-tail-policy)), so a toggle adds or removes no engine
+  directions. The inside stays in the flat graph and keeps running under the fade; once the bypass has been fully on for
+  ten seconds (`PARK_AFTER_SECONDS`, counted in batches like the plugin effect bypass of
+  [decision J](DECISIONS.md#j-bypass-tail-policy)) the split answers `Device::parked` and the engine stops the
+  inside. The expansion lists the group (`ExpandedRack::park_groups`: each split and every flat device under its
+  container, nested splits included), the app and the bounce hand it to the engine (`Topology::set_park_group`), and
+  `RoutingPlan::apply_parking` runs at every batch boundary after the params: the members of a parked group are
+  reset once, then skipped whatever `idle_skip` says (outputs `+0.0`, notes dropped, nothing advanced, no
+  allocation); when the split's bypass goes off they run again from the reset state. A toggle adds or removes no engine
   device or cable: the app only sends the split its `bypass` (`AppCore::send_split_params`). With Align Returns
   on, the engine's delay compensation lines the dry signal up with the inside's latency (off, the dry signal is
   early by it). Device ids and seeds do not move with the switch. The split has two stages (the notes, then the

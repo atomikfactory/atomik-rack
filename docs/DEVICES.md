@@ -4945,8 +4945,12 @@ is also its bypass mix): the expansion cables what feeds `in_l`, `in_r` to the s
 the inside sends to its outputs to the wet inputs, and the split's `out_l`, `out_r` feed whatever the
 container's outputs feed. At 0.5 or more the output crossfades to the dry signal over 5 ms (the same ramp as an
 effect's bypass, in both directions; at rest the output is the wet or the dry signal bit for bit). The inside
-stays in the flat graph and keeps running, so a toggle never clicks and a switch back finds it warm; it is
-not parked after two seconds the way a bypassed effect is. With Mixer > Align Returns on, the engine
+stays in the flat graph and keeps running under the fade, so a toggle never clicks and a quick switch back
+finds it warm. Like a bypassed plugin effect, a container that has been fully bypassed for ten seconds without a
+break is parked: the engine stops running its inside (zero CPU, notes sent to it are dropped), resets it, and
+runs it again, cold, when the bypass goes off, while the split fades from the dry signal to the inside over 5 ms
+(a tail that was still ringing after the ten seconds is gone). The ten seconds are counted in processing
+batches, so live playback and offline renders park at the same frame. With Mixer > Align Returns on, the engine
 delays the dry signal by the latency of the inside, so a toggle keeps the timing; with it off the dry
 signal is not delayed and a container whose inside has latency steps in time by that latency at the fade.
 
