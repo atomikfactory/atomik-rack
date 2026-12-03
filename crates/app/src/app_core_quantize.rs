@@ -190,6 +190,43 @@ impl<S: EngineSink> AppCore<S> {
         let _ = self.apply_command(Command::Song(command));
     }
 
+    /// Gives every note clip of the selected note lane the live groove `groove` (a name and a
+    /// strength in percent; `None` hands them back to the track's), as one undo step. A clip
+    /// compiled from takes keeps the track's groove, as it does for the clip command. A rejection
+    /// is reported.
+    pub fn set_lane_groove(&mut self, groove: Option<(String, u8)>) {
+        let Some((device, lane)) = self
+            .arrangement
+            .selected_lane()
+            .map(|(d, l)| (d.clone(), l))
+        else {
+            return self.reject("select a track with a note lane first".to_owned());
+        };
+        let clips: Vec<ClipId> = self
+            .doc()
+            .song
+            .track(&device)
+            .filter(|t| t.is_note_lane(lane))
+            .and_then(|t| t.lanes.get(lane))
+            .map(|l| {
+                l.clips
+                    .iter()
+                    .filter(|c| c.content.is_notes())
+                    .filter(|c| !l.take_groups.iter().any(|g| g.clips.contains(&c.id)))
+                    .map(|c| c.id)
+                    .collect()
+            })
+            .unwrap_or_default();
+        if clips.is_empty() {
+            return self.reject("the lane has no note clips to groove".to_owned());
+        }
+        let command = SongCommand::SetClipGroove {
+            clips,
+            groove: groove.map(|(name, strength)| TrackGroove { name, strength }),
+        };
+        let _ = self.apply_command(Command::Song(command));
+    }
+
     /// Renames the song's groove `from` to `to` (the tracks and clips that use it follow), as
     /// one undo step; true when it worked. A rejection (a taken or built-in name, a blank one) is
     /// reported.

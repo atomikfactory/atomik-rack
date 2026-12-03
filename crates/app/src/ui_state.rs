@@ -10,6 +10,7 @@
 //! { "rack_split": 0.5, "show_song": true, "input_quantize": "1/16",
 //!   "show_console": false, "console_maximised": false,
 //!   "show_console_links": false, "show_tempo_lane": false,
+//!   "show_split_arrangement": false, "split_fraction": 0.5,
 //!   "show_marker_strip": true, "show_song_overview": true, "show_inspector": false, "show_marker_list": false,
 //!   "show_rack_navigator": true,
 //!   "track_zoom": 1.0, "piano_roll_key_height": 12.0,
@@ -22,7 +23,7 @@
 
 use crate::record::InputQuantize;
 use crate::windows::WindowsState;
-use atomik_ui::arrangement::clamp_track_zoom;
+use atomik_ui::arrangement::{DEFAULT_SPLIT_FRACTION, clamp_split_fraction, clamp_track_zoom};
 use atomik_ui::big_meter::{
     DEFAULT_VU_REFERENCE_DB, HoldMode, MAX_VU_REFERENCE_DB, MIN_VU_REFERENCE_DB, MeterMode,
 };
@@ -129,6 +130,12 @@ pub struct UiState {
     /// The arrangement shows the song overview strip under its ruler. An absent key in the file
     /// means shown.
     pub show_song_overview: bool,
+    /// The arrangement shows two panes, one above the other (View > Split Arrangement). An
+    /// absent key means one pane.
+    pub show_split_arrangement: bool,
+    /// The top pane's share of the split arrangement's height (see
+    /// `atomik_ui::arrangement::clamp_split_fraction`). An absent key means half.
+    pub split_fraction: f64,
     /// The arrangement shows the inspector strip under its lanes. An absent key means hidden.
     pub show_inspector: bool,
     /// The arrangement shows the marker list at its right edge.
@@ -257,6 +264,8 @@ impl Default for UiState {
             video_import_audio: false,
             show_marker_strip: true,
             show_song_overview: true,
+            show_split_arrangement: false,
+            split_fraction: DEFAULT_SPLIT_FRACTION,
             show_inspector: false,
             show_marker_list: false,
             show_rack_navigator: true,
@@ -394,6 +403,7 @@ impl UiState {
             DEFAULT_TREE_FRACTION
         };
         let track_zoom = clamp_track_zoom(self.track_zoom);
+        let split_fraction = clamp_split_fraction(self.split_fraction);
         let piano_roll_key_height = if self.piano_roll_key_height.is_finite() {
             self.piano_roll_key_height
                 .clamp(MIN_KEY_HEIGHT, MAX_KEY_HEIGHT)
@@ -416,6 +426,7 @@ impl UiState {
             file_browser_width,
             file_browser_tree_fraction,
             track_zoom,
+            split_fraction,
             piano_roll_key_height,
             plugin_windows: sanitized_geoms(self.plugin_windows),
             windows: self.windows.sanitized(),
@@ -464,6 +475,8 @@ mod tests {
             video_import_audio: true,
             show_marker_strip: false,
             show_song_overview: false,
+            show_split_arrangement: true,
+            split_fraction: 0.3,
             show_inspector: true,
             show_marker_list: true,
             show_rack_navigator: false,
@@ -523,6 +536,15 @@ mod tests {
             UiState::default(),
             "an unknown fold: the defaults"
         );
+        std::fs::write(
+            &path,
+            r#"{"split_fraction": 9, "show_split_arrangement": true}"#,
+        )
+        .unwrap();
+        let split = UiState::load(&path);
+        assert!(split.show_split_arrangement && (split.split_fraction - 0.85).abs() < 1e-12);
+        std::fs::write(&path, r#"{"split_fraction": null}"#).unwrap();
+        assert_eq!(UiState::load(&path), UiState::default());
         std::fs::write(&path, r#"{"track_zoom": 99, "piano_roll_key_height": 1}"#).unwrap();
         let wild = UiState::load(&path);
         assert!(

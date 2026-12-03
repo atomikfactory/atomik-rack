@@ -286,6 +286,26 @@ pub fn pitch_label(key: u8) -> String {
     note_name(key)
 }
 
+/// The labels of the Set Pitch entries (keys 60 to 71) under the C3 middle C naming.
+const PITCH_LABELS_C3: [&str; 12] = [
+    "C3", "C#3", "D3", "D#3", "E3", "F3", "F#3", "G3", "G#3", "A3", "A#3", "B3",
+];
+
+/// The label a menu shows for a note tool argument: `label` as it is, except for the Set Pitch
+/// entries (`pitch:60`...), which follow the middle C naming option.
+pub fn arg_label(arg: &str, label: &'static str) -> &'static str {
+    let Some(key) = arg
+        .strip_prefix("pitch:")
+        .and_then(|k| k.parse::<usize>().ok())
+    else {
+        return label;
+    };
+    match (atomik_core::middle_c(), key.checked_sub(60)) {
+        (atomik_core::MiddleC::C3, Some(i)) if i < PITCH_LABELS_C3.len() => PITCH_LABELS_C3[i],
+        _ => label,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

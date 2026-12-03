@@ -483,7 +483,7 @@ fn a_note_from_the_keyboard_lights_the_lamp_and_plays_a_tone() {
         s.audio_setup()
             .unwrap()
             .lines(size)
-            .contains(&"Note received: C3".to_owned())
+            .contains(&"Note received: C4".to_owned())
     );
     w.0.render(4);
     assert!(

@@ -41,6 +41,7 @@ pub fn cursor_icon(hint: CursorHint) -> CursorIcon {
     match hint {
         CursorHint::Default => CursorIcon::Default,
         CursorHint::ResizeHorizontal => CursorIcon::EwResize,
+        CursorHint::ResizeVertical => CursorIcon::NsResize,
         CursorHint::Stretch => CursorIcon::ColResize,
         CursorHint::Move => CursorIcon::Move,
         CursorHint::Magnifier => CursorIcon::ZoomIn,
@@ -442,6 +443,10 @@ mod tests {
         assert_eq!(
             cursor_icon(CursorHint::ResizeHorizontal),
             CursorIcon::EwResize
+        );
+        assert_eq!(
+            cursor_icon(CursorHint::ResizeVertical),
+            CursorIcon::NsResize
         );
         assert_eq!(cursor_icon(CursorHint::Move), CursorIcon::Move);
         assert_eq!(cursor_icon(CursorHint::Stretch), CursorIcon::ColResize);

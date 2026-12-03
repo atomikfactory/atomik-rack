@@ -287,7 +287,7 @@ fn the_footer_shows_the_progress_the_inspector_and_an_unpitched_clip() {
     click(&mut v, &mut d, &reg, at);
     let t = texts(&mut v, &d);
     assert!(
-        t.iter().any(|x| x.contains("E3") && x.contains("+30 ct")),
+        t.iter().any(|x| x.contains("E4") && x.contains("+30 ct")),
         "{t:?}"
     );
     v.set_vocal_progress(Some(0.4));

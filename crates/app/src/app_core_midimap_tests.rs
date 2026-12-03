@@ -977,7 +977,7 @@ fn the_last_message_and_the_count_are_kept_for_the_status_line() {
     send(&mut c, 0.0, ChannelMessage::note_on(9, 60, 100));
     assert_eq!(
         c.midi_last_message().as_deref(),
-        Some("Pad: Note C3 ch 10 on 100")
+        Some("Pad: Note C4 ch 10 on 100")
     );
     assert_eq!(c.midi_received(), 2);
     assert_eq!(
@@ -986,6 +986,6 @@ fn the_last_message_and_the_count_are_kept_for_the_status_line() {
     );
     assert_eq!(
         describe_message(&ChannelMessage::note_off(0, 60)),
-        "Note C3 ch 1 off"
+        "Note C4 ch 1 off"
     );
 }

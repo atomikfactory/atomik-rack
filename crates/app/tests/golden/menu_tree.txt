@@ -282,6 +282,7 @@ View
     Video Row
     Marker Strip
     Song Overview
+    Split Arrangement
     Marker List
   Meters and Links >
     Show Console Links

@@ -92,6 +92,8 @@ pub struct WorkflowPrefs {
     pub warp_imports: WarpImports,
     /// Where audio files dropped into the arrangement start.
     pub import_placement: ImportPlacement,
+    /// Which octave number middle C (note 60) carries in every note name (default C4).
+    pub middle_c: atomik_core::MiddleC,
     /// How the master keyboard picks its track (default Standard: it follows the selection).
     pub master_keyboard: MasterKeyboard,
     /// Which of the two foci of the open songs (Play and Input) go to the song you work in
@@ -539,6 +541,7 @@ impl Default for WorkflowPrefs {
             keep_events: KeepEvents::default(),
             warp_imports: WarpImports::default(),
             import_placement: ImportPlacement::default(),
+            middle_c: atomik_core::MiddleC::default(),
             master_keyboard: MasterKeyboard::default(),
             focus_follows: FocusFollows::default(),
             theme: ThemeChoice::default(),
@@ -634,6 +637,11 @@ impl WorkflowPrefs {
                 .and_then(Value::as_str)
                 .and_then(ImportPlacement::from_id)
                 .unwrap_or(defaults.import_placement),
+            middle_c: obj
+                .get("middle_c")
+                .and_then(Value::as_str)
+                .and_then(atomik_core::MiddleC::from_id)
+                .unwrap_or(defaults.middle_c),
             master_keyboard: obj
                 .get("master_keyboard")
                 .and_then(Value::as_str)
@@ -738,6 +746,7 @@ impl WorkflowPrefs {
                             | "keep_events"
                             | "warp_imports"
                             | "import_placement"
+                            | "middle_c"
                             | "master_keyboard"
                             | "focus_follows"
                             | "theme"
@@ -820,6 +829,7 @@ impl WorkflowPrefs {
             "import_placement".into(),
             Value::String(self.import_placement.id().into()),
         );
+        map.insert("middle_c".into(), Value::String(self.middle_c.id().into()));
         map.insert(
             "master_keyboard".into(),
             Value::String(self.master_keyboard.id().into()),
@@ -1218,6 +1228,22 @@ mod tests {
         let bad = WorkflowPrefs::from_json(r#"{"midi_resolution": "7680"}"#).unwrap();
         assert_eq!(bad.midi_resolution, MidiResolution::Native);
         assert!(!bad.extra.contains_key("midi_resolution"));
+    }
+
+    #[test]
+    fn the_middle_c_preference_defaults_to_c4_and_round_trips() {
+        let d = WorkflowPrefs::default();
+        assert_eq!(d.middle_c, atomik_core::MiddleC::C4);
+        let w = WorkflowPrefs {
+            middle_c: atomik_core::MiddleC::C3,
+            ..d
+        };
+        let text = w.to_json();
+        assert!(text.contains("\"middle_c\": \"c3\""), "{text}");
+        assert_eq!(WorkflowPrefs::from_json(&text).unwrap(), w);
+        let bad = WorkflowPrefs::from_json(r#"{"middle_c": "c5"}"#).unwrap();
+        assert_eq!(bad.middle_c, atomik_core::MiddleC::C4);
+        assert!(!bad.extra.contains_key("middle_c"));
     }
 
     #[test]

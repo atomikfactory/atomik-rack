@@ -65,6 +65,10 @@ impl<S: EngineSink> AppCore<S> {
         pos: Point,
         data: ClipboardData,
     ) -> Result<(), String> {
+        if pane == Pane::Arrangement {
+            // A split arrangement: the pane under the drop is the one that places it.
+            self.arrangement.focus_pane_at(pos);
+        }
         match (pane, data) {
             (Pane::Arrangement, ClipboardData::Clips(clips)) => {
                 let (track, lane, at_tick) = match self.arrangement.drop_spot_at(pos) {

@@ -84,15 +84,7 @@ impl SoundState {
 
 /// The name of a (fractional) MIDI key: `A3`, `C#4`.
 pub(super) fn note_name(key: f32) -> String {
-    const NAMES: [&str; 12] = [
-        "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B",
-    ];
-    let k = key.round() as i32;
-    format!(
-        "{}{}",
-        NAMES[k.rem_euclid(12) as usize],
-        k.div_euclid(12) - 1
-    )
+    atomik_core::key_name_now(key.round() as i32)
 }
 
 /// The level curve in dB of a profile.

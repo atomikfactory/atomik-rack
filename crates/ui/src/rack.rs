@@ -5033,6 +5033,51 @@ impl RackView {
         }
     }
 
+    /// The row of the browser's plugin list for the plugin of type id `type_id`.
+    fn plugin_row_of(&self, type_id: &str) -> Option<crate::browser::BrowserRow> {
+        self.plugin_catalog
+            .iter()
+            .position(|e| e.type_id() == type_id)
+            .map(crate::browser::BrowserRow::Plugin)
+    }
+
+    /// [`Self::add_device_action_for`] for the installed plugin `type_id` (`clap.<id>`,
+    /// `vst3.<id>`): `None` when the plugin is not in the catalog the rack knows.
+    pub fn add_plugin_action_for(
+        &self,
+        type_id: &str,
+        doc: &RackDoc,
+        modifiers: Modifiers,
+    ) -> Option<UiAction> {
+        let row = self.plugin_row_of(type_id)?;
+        match self.add_place(doc) {
+            (Some(container), index) => self.add_row_inside(&row, &container, index),
+            (None, index) => self.add_row_action_at(&row, index, modifiers),
+        }
+    }
+
+    /// The action that adds the installed plugin `type_id` at a rack slot (a drop on the rack).
+    pub fn add_plugin_slot_action_for(
+        &self,
+        type_id: &str,
+        slot: RackSlot,
+        modifiers: Modifiers,
+    ) -> Option<UiAction> {
+        let row = self.plugin_row_of(type_id)?;
+        self.add_row_slot_action(&row, slot, modifiers)
+    }
+
+    /// The action that adds the installed plugin `type_id` inside `container` at `index`.
+    pub fn add_plugin_inside_for(
+        &self,
+        type_id: &str,
+        container: &DeviceKey,
+        index: usize,
+    ) -> Option<UiAction> {
+        let row = self.plugin_row_of(type_id)?;
+        self.add_row_inside(&row, container, index)
+    }
+
     fn add_device_action(
         &self,
         type_id: &str,

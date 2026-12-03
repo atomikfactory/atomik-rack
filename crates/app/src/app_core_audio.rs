@@ -148,6 +148,16 @@ struct Batch {
     placed_at: Option<usize>,
 }
 
+/// How an audio pass that begins at a Dub or Alt press joins the takes already under it (see
+/// `AppCore::dub`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum AudioLayer {
+    /// The pass is kept as a take, the takes that played before it keep playing.
+    Dub,
+    /// The pass plays alone over the whole take group, the takes before it stay silent.
+    Alt,
+}
+
 /// Everything audio of an open project.
 pub(super) struct AudioState {
     bundle: Option<ProjectBundle>,
@@ -207,6 +217,10 @@ pub(super) struct AudioState {
     /// Writers of cancelled takes, still deleting their partial files.
     pub(super) cancelled: Vec<std::thread::JoinHandle<()>>,
     pub(super) next_take: u64,
+    /// The layering the next audio take starts with (Dub or Alt pressed since the last one).
+    pub(super) next_layer: Option<AudioLayer>,
+    /// The layering of each running or finishing audio take, by take id.
+    pub(super) take_layers: BTreeMap<u64, AudioLayer>,
     /// Failures the next audio take's writer simulates (tests only; none in the app).
     pub(super) writer_faults: crate::audio_writer::Faults,
     /// The free bytes of the volume holding a folder (replaced in tests).
@@ -285,6 +299,8 @@ impl AudioState {
             rec_pending: 0,
             cancelled: Vec::new(),
             next_take: 0,
+            next_layer: None,
+            take_layers: BTreeMap::new(),
             writer_faults: crate::audio_writer::Faults::default(),
             free_space: crate::record_space::free_bytes,
             monitor_sent: BTreeMap::new(),

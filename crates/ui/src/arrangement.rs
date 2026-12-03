@@ -89,6 +89,11 @@ mod organise;
 mod paint_cache;
 mod pattern_lane;
 mod restructure;
+mod split;
+pub use split::{
+    DEFAULT_SPLIT_FRACTION, DIVIDER_HEIGHT, MAX_SPLIT_FRACTION, MIN_SPLIT_FRACTION, SplitPane,
+    clamp_fraction as clamp_split_fraction,
+};
 mod static_handle;
 mod stretch;
 mod takes;
@@ -954,6 +959,8 @@ pub struct ArrangementView {
     /// The note lanes armed to record together, per track (view state, not saved): a take goes
     /// to each of them. A track without any records to its selected lane only.
     note_lane_rec: BTreeMap<DeviceKey, BTreeSet<usize>>,
+    /// The rule that splits a take between the two armed lanes of a track (view state).
+    lane_split: BTreeMap<DeviceKey, atomik_model::LaneSplit>,
     /// The automation lane whose header was pressed last (view state): what the lane items of
     /// the track header menu act on.
     picked_lane: Option<(DeviceKey, String)>,
@@ -1039,6 +1046,10 @@ pub struct ArrangementView {
     /// The marker strip, the marker list and their state.
     mk: markers::MarkerUi,
     insp: inspector::InspectorUi,
+    /// The second pane of a split view (see `split.rs`); `None` is one pane.
+    split: Option<Box<split::SplitUi>>,
+    /// The top pane's share of the height when the view is split: kept while it is not.
+    split_fraction: f64,
     /// The song overview strip and the vertical scrollbar.
     nav: nav::NavUi,
     pts: points::PointInspectorUi,
@@ -1132,6 +1143,7 @@ impl ArrangementView {
             selected_track: None,
             note_lane_sel: BTreeMap::new(),
             note_lane_rec: BTreeMap::new(),
+            lane_split: BTreeMap::new(),
             picked_lane: None,
             picked_note_lane: None,
             point_sel: None,
@@ -1177,6 +1189,8 @@ impl ArrangementView {
             ctx_meter: None,
             mk: markers::MarkerUi::default(),
             insp: inspector::InspectorUi::default(),
+            split: None,
+            split_fraction: DEFAULT_SPLIT_FRACTION,
             nav: nav::NavUi::default(),
             pts: points::PointInspectorUi::default(),
             th: heights::HeightUi::default(),
@@ -1200,20 +1214,33 @@ impl ArrangementView {
 
     /// Places the view in the window (logical pixels).
     pub fn set_bounds(&mut self, bounds: Rect) {
-        self.outer = bounds;
+        match &mut self.split {
+            Some(s) => s.whole = bounds,
+            None => self.outer = bounds,
+        }
         self.apply_bounds();
     }
 
     /// Sets the timeline's rectangle from the whole one: the marker list, when shown, takes its
     /// width off the right edge.
     fn apply_bounds(&mut self) {
+        if self.split.is_some() {
+            self.layout_split();
+        } else {
+            self.apply_bounds_one();
+        }
+    }
+
+    /// [`Self::apply_bounds`] for the pane in the view's fields.
+    fn apply_bounds_one(&mut self) {
         let o = self.outer;
-        let y1 = if self.insp.visible {
+        let hidden = self.chrome_hidden();
+        let y1 = if self.insp.visible && !hidden {
             (o.y1 - inspector::INSPECTOR_HEIGHT).max(o.y0 + RULER_HEIGHT)
         } else {
             o.y1
         };
-        let bounds = if self.mk.list {
+        let bounds = if self.mk.list && !hidden {
             let x1 = (o.x1 - markers::MARKER_LIST_WIDTH).max(o.x0 + TRACK_LIST_WIDTH + 64.0);
             Rect::new(o.x0, o.y0, x1.min(o.x1), y1)
         } else {
@@ -1233,7 +1260,7 @@ impl ArrangementView {
         reason = "`bounds` is the timeline part of the whole rectangle"
     )]
     pub fn bounds(&self) -> Rect {
-        self.outer
+        self.split.as_ref().map_or(self.outer, |s| s.whole)
     }
 
     /// Sets the display scale factor (also set by [`UiEvent::ScaleChanged`]).
@@ -1259,6 +1286,9 @@ impl ArrangementView {
                 self.playhead_dirty = true;
             }
             if self.vp.following() && self.axis.page_to(tick, self.bounds.x1) {
+                self.repaint = true;
+            }
+            if self.split_follow(tick) {
                 self.repaint = true;
             }
         }
@@ -1905,6 +1935,9 @@ impl ArrangementView {
     /// new tracks; outside the track area there is none. The place is the one
     /// [`Self::drop_spot_at`] gives for the drop itself.
     pub fn carried_clips_hover(&mut self, pos: Option<Point>, notes: bool, audio: bool) {
+        if let Some(p) = pos {
+            self.focus_pane_at(p);
+        }
         let spot = pos.and_then(|p| self.drop_spot_at(p));
         let Some((lane, tick)) = spot else {
             self.set_clip_hover(None);
@@ -2757,7 +2790,7 @@ impl ArrangementView {
     /// controls keep their press.
     fn line_hit(&self, pos: Point) -> Option<Hit> {
         if self.menu.as_ref().is_some_and(|m| m.rect().contains(pos))
-            || (self.mk.list && self.marker_list_rect().contains(pos))
+            || (self.list_on() && self.marker_list_rect().contains(pos))
             || !self.bounds.contains(pos)
             || self.hscroll_rect().contains(pos)
             || self.vscroll_zone().contains(pos)
@@ -2829,7 +2862,7 @@ impl ArrangementView {
                 return Hit::Empty;
             }
         }
-        if self.mk.list && self.marker_list_rect().contains(pos) {
+        if self.list_on() && self.marker_list_rect().contains(pos) {
             return Hit::Panel(self.list_hit(pos));
         }
         if !self.bounds.contains(pos) {
@@ -3124,7 +3157,10 @@ impl ArrangementView {
     pub fn handle(&mut self, event: &UiEvent, doc: &RackDoc, registry: &Registry) -> Vec<UiAction> {
         self.sync_current(doc, registry);
         let mut out = std::mem::take(&mut self.lost_drag);
-        if self.insp.visible && self.insp_event(event, &mut out) {
+        if self.split_route(event) {
+            return out;
+        }
+        if self.insp_on() && self.insp_event(event, &mut out) {
             return out;
         }
         if self.org_edit_event(event) || self.rename_event(event) {
@@ -3883,6 +3919,13 @@ impl ArrangementView {
         }
         if b == LaneButton::Solo {
             self.lane_solo_button(track, lane, out);
+            return;
+        }
+        if b == LaneButton::Arm && self.is_note_lane(track, lane) {
+            // The record dot of a note lane header.
+            if let Some(device) = self.song.tracks.get(track).map(|t| t.device.clone()) {
+                self.toggle_lane_record(&device, lane);
+            }
             return;
         }
         let Some((device, param)) = self.lane_id(track, lane) else {
@@ -5409,6 +5452,9 @@ impl ArrangementView {
     /// a loop locator, a marker line, or a clip's edge (with Select, which resizes there); over
     /// the lanes and clips the active tool's own cursor (pen, eraser, blade).
     pub fn cursor(&self) -> CursorHint {
+        if let Some(hint) = self.divider_cursor() {
+            return hint;
+        }
         let tool = self.vp.shown_tool();
         match &self.drag {
             Drag::Playhead { .. }
@@ -5912,6 +5958,9 @@ impl ArrangementView {
         }
         if id == "sequencer.lane_color" {
             return self.lane_color_command(arg);
+        }
+        if id == "sequencer.lane_split" {
+            return self.lane_split_command(arg);
         }
         if let Some(outcome) = self.lane_command(id) {
             return outcome;
@@ -6683,6 +6732,16 @@ impl ArrangementView {
     /// Paints the view into its bounds. The canvas receives **physical pixels** (everything
     /// is scaled by the scale factor), like [`crate::RackView::paint`].
     pub fn paint(&mut self, canvas: &mut dyn Canvas, doc: &RackDoc, registry: &Registry) {
+        if self.split.is_some() {
+            self.sync_current(doc, registry);
+            self.paint_split(canvas, doc, registry);
+        } else {
+            self.paint_pane(canvas, doc, registry);
+        }
+    }
+
+    /// Paints the pane held in the view's fields.
+    fn paint_pane(&mut self, canvas: &mut dyn Canvas, doc: &RackDoc, registry: &Registry) {
         self.sync_current(doc, registry);
         let b = self.bounds;
         canvas.push_transform(Affine::scale(self.scale));

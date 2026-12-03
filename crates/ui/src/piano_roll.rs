@@ -34,6 +34,7 @@ mod expression;
 mod inspector;
 mod nav;
 mod params;
+mod strip;
 pub use inspector::{NOTE_INSPECTOR_HEIGHT, NoteField};
 pub use nav::VSCROLL_WIDTH;
 
@@ -214,6 +215,8 @@ enum Hit {
     VScroll,
     /// A key zoom button under it: `true` is the plus.
     VZoom(bool),
+    /// The overview strip under the toolbar.
+    Strip,
     None,
 }
 
@@ -372,6 +375,8 @@ enum Drag {
     VScroll {
         grab: f64,
     },
+    /// Dragging in the overview strip (the strip holds the grab).
+    Strip,
 }
 
 /// The names of selected notes an edit left without a note, and the indices the selection
@@ -413,6 +418,8 @@ pub struct PianoRollView {
     /// The whole rectangle the host gave the view.
     outer: Rect,
     insp: inspector::NoteInspectorUi,
+    /// The overview strip under the toolbar (see `strip.rs`).
+    strip: crate::clip_strip::ClipStrip,
     scale: f64,
     axis: TimeAxis,
     scroll_y: f64,
@@ -733,6 +740,7 @@ impl PianoRollView {
             bounds: Rect::new(0.0, 0.0, 800.0, 400.0),
             outer: Rect::new(0.0, 0.0, 800.0, 400.0),
             insp: inspector::NoteInspectorUi::default(),
+            strip: crate::clip_strip::ClipStrip::default(),
             scale: 1.0,
             axis: TimeAxis::new(KEYBOARD_WIDTH, 200.0),
             scroll_y: 0.0,
@@ -1003,6 +1011,8 @@ impl PianoRollView {
             Drag::Resize { .. } | Drag::ResizeStart { .. } => return CursorHint::ResizeHorizontal,
             Drag::Move { .. } => return CursorHint::Move,
             Drag::Playhead { .. } => return CursorHint::ResizeHorizontal,
+            Drag::Strip if self.strip_moves() => return CursorHint::Grabbing,
+            Drag::Strip => return CursorHint::ResizeHorizontal,
             Drag::Draw { .. } | Drag::Paint { .. } => return CursorHint::Pen,
             Drag::Band { .. } | Drag::CtlBand { .. } => return CursorHint::Crosshair,
             Drag::None => {}
@@ -1015,6 +1025,7 @@ impl PianoRollView {
             }
             Hit::Note(_, SpanPart::Body) if tool == Tool::Select => CursorHint::Move,
             Hit::Playhead => CursorHint::ResizeHorizontal,
+            Hit::Strip => CursorHint::Default,
             // The edit tools show their own cursor over the grid; a note edge resizes only
             // with Select, and the pencil does nothing on a note.
             Hit::Grid if tool != Tool::Select => CursorHint::of_tool(tool),
@@ -1377,7 +1388,7 @@ impl PianoRollView {
     fn ctl_height(&self) -> f64 {
         if self.track.is_some() {
             // The track mode gives the area everything under the ruler.
-            let top = self.bounds.y0 + HEADER_HEIGHT + ROLL_RULER_HEIGHT;
+            let top = self.bounds.y0 + HEADER_HEIGHT + self.strip_h() + ROLL_RULER_HEIGHT;
             (self.bounds.y1 - top).max(CTL_HEADER_HEIGHT)
         } else if !self.ctl.open {
             0.0
@@ -1415,7 +1426,7 @@ impl PianoRollView {
 
     /// The y of the ruler (click to locate).
     pub fn ruler_y(&self) -> f64 {
-        self.bounds.y0 + HEADER_HEIGHT + ROLL_RULER_HEIGHT / 2.0
+        self.bounds.y0 + HEADER_HEIGHT + self.strip_h() + ROLL_RULER_HEIGHT / 2.0
     }
 
     /// Centre of the close button.
@@ -2027,7 +2038,7 @@ impl PianoRollView {
 
     fn grid_rect(&self) -> Rect {
         let b = self.bounds;
-        let y0 = b.y0 + HEADER_HEIGHT + ROLL_RULER_HEIGHT;
+        let y0 = b.y0 + HEADER_HEIGHT + self.strip_h() + ROLL_RULER_HEIGHT;
         let y1 = (b.y1 - self.ctl_height() - VELOCITY_HEIGHT).max(y0);
         Rect::new(self.axis.x0, y0, b.x1.max(self.axis.x0), y1)
     }
@@ -2196,6 +2207,9 @@ impl PianoRollView {
             .find(|i| self.top_rect(*i).contains(pos));
             return Hit::Top(item);
         }
+        if let Some(h) = self.strip_hit(pos) {
+            return h;
+        }
         let g = self.grid_rect();
         if pos.y < g.y0 {
             return if pos.x >= g.x0 { Hit::Ruler } else { Hit::None };
@@ -2278,6 +2292,14 @@ impl PianoRollView {
         match self.hit(pos) {
             Hit::Top(Some(item)) => Some(self.top_help(item)),
             Hit::Expr(h) => self.expr_help(h),
+            Hit::Strip => Some(
+                Help::new(
+                    self.overview_rect(),
+                    "Clip overview: drag the frame to scroll, drag its edges to zoom, click to jump there",
+                )
+                .with_command("view.toggle_song_overview")
+                .id("roll.overview"),
+            ),
             Hit::VZoom(plus) => Some(
                 Help::new(
                     self.vzoom_button_rect(plus),
@@ -2677,6 +2699,11 @@ impl PianoRollView {
             Hit::VScroll | Hit::VZoom(_) => {
                 if primary {
                     self.nav_down(pos, hit);
+                }
+            }
+            Hit::Strip => {
+                if primary {
+                    self.strip_down(pos);
                 }
             }
             Hit::Top(Some(TopItem::Tool(t))) if primary => self.set_tool(t),
@@ -3521,7 +3548,7 @@ impl PianoRollView {
             }
             return;
         }
-        if matches!(self.drag, Drag::Ctl { .. }) {
+        if matches!(self.drag, Drag::None | Drag::Ctl { .. }) {
             self.ctl_move(pos, modifiers, out);
             return;
         }
@@ -3610,6 +3637,7 @@ impl PianoRollView {
                 let grab = *grab;
                 self.vscroll_to(pos.y - grab);
             }
+            Drag::Strip => self.strip_move(pos),
             Drag::Pan { last } => {
                 let d = *last - pos;
                 *last = pos;
@@ -3865,6 +3893,7 @@ impl PianoRollView {
             | Drag::Band { .. }
             | Drag::CtlBand { .. }
             | Drag::Playhead { .. } => {}
+            Drag::Strip => self.strip.release(),
             Drag::Snap { steps } => {
                 if !steps.moved() {
                     self.snap = self.snap.cycle(true);
@@ -4916,6 +4945,7 @@ impl PianoRollView {
                 self.paint_keyboard(c);
                 self.paint_velocity(c);
                 self.paint_nav(c);
+                self.paint_strip(c);
             } else {
                 self.paint_ruler(c);
             }
@@ -5235,7 +5265,7 @@ impl PianoRollView {
                 );
             } else if k.is_multiple_of(12) {
                 sp::line(c, kb.x0, row.y1 - 0.5, kb.x1, row.y1 - 0.5, t.knob_bottom);
-                let name = format!("C{}", i32::from(k) / 12 - 1);
+                let name = format!("C{}", atomik_core::key_octave_now(i32::from(k)));
                 sp::label(
                     c,
                     &name,

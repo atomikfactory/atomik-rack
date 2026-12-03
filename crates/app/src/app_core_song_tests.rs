@@ -2235,7 +2235,7 @@ fn dub_without_an_armed_note_track_is_refused_with_a_message() {
     assert_eq!(lanes_of_a(&c), 1);
     assert!(
         c.last_rejection()
-            .is_some_and(|m| m.contains("armed note track"))
+            .is_some_and(|m| m.contains("armed note or audio track"))
     );
 }
 
@@ -2934,4 +2934,284 @@ fn an_armed_lane_that_goes_away_stops_taking_the_take() {
     assert_eq!(c.arrangement().take_lanes(&a), vec![0]);
     record_one_note(&mut c);
     assert_eq!(clip_counts(&c), vec![1]);
+}
+
+// ---- splitting a take between armed lanes, Alt lanes, lane groove ------------------------------
+
+/// Records notes `(tick, key, velocity)` of half a beat each, then stops at the end of the bar.
+fn record_notes(c: &mut AppCore<RecordingSink>, notes: &[(i64, u8, f32)]) {
+    c.sink_mut().take();
+    transport(c, TransportAction::ToggleRecord);
+    let start = TransportState {
+        playing: true,
+        engine_frame: 1000,
+        ..TransportState::default()
+    };
+    let frame = |tick: i64| 1000 + (tick as f64 * 1.5625).round() as u64;
+    c.sink_mut().state = start;
+    let mut recorded = Vec::new();
+    for &(tick, key, velocity) in notes {
+        recorded.push(RecordedNote {
+            device: id(1),
+            kind: NoteKind::On { key, velocity },
+            frame: frame(tick),
+        });
+        recorded.push(RecordedNote {
+            device: id(1),
+            kind: NoteKind::Off { key },
+            frame: frame(tick + PPQ / 2),
+        });
+    }
+    c.sink_mut().recorded = recorded;
+    c.frame();
+    c.sink_mut().state = TransportState {
+        tick: BAR,
+        engine_frame: frame(BAR),
+        song_frame: frame(BAR) - 1000,
+        ..start
+    };
+    transport(c, TransportAction::Stop);
+}
+
+fn lane_keys(c: &AppCore<RecordingSink>, lane: usize) -> Vec<u8> {
+    c.doc().song.tracks[0].lanes[lane]
+        .clips
+        .iter()
+        .flat_map(|clip| match &clip.content {
+            ClipContent::Notes(n) => n.iter().map(|n| n.key).collect::<Vec<_>>(),
+            _ => Vec::new(),
+        })
+        .collect()
+}
+
+fn arm_lanes(c: &mut AppCore<RecordingSink>, lanes: &[usize]) {
+    for &l in lanes {
+        assert!(c.arrangement_mut().toggle_lane_record(&key("a"), l));
+    }
+}
+
+#[test]
+fn a_key_split_sends_each_note_to_the_lane_of_its_side_in_one_undo_step() {
+    use atomik_model::{LaneSplit, SplitBy};
+    let mut c = with_second_lane();
+    arm_lanes(&mut c, &[0, 1]);
+    let mut split = LaneSplit::new(SplitBy::Key);
+    split.point = 50;
+    c.arrangement_mut().set_lane_split(&key("a"), Some(split));
+    record_notes(
+        &mut c,
+        &[(PPQ, 45, 0.9), (2 * PPQ, 60, 0.9), (3 * PPQ, 48, 0.9)],
+    );
+    assert_eq!(
+        lane_keys(&c, 0),
+        vec![45, 48],
+        "below the point: the lower lane"
+    );
+    assert_eq!(lane_keys(&c, 1), vec![60], "from the point: the upper lane");
+    assert!(c.undo());
+    assert_eq!(clip_counts(&c), vec![0, 0], "one step removes both");
+}
+
+#[test]
+fn a_velocity_split_reads_how_hard_the_note_was_played() {
+    use atomik_model::{LaneSplit, SplitBy};
+    let mut c = with_second_lane();
+    arm_lanes(&mut c, &[0, 1]);
+    c.arrangement_mut()
+        .set_lane_split(&key("a"), Some(LaneSplit::new(SplitBy::Velocity)));
+    record_notes(&mut c, &[(PPQ, 45, 0.3), (2 * PPQ, 46, 0.9)]);
+    assert_eq!(lane_keys(&c, 0), vec![45]);
+    assert_eq!(lane_keys(&c, 1), vec![46]);
+}
+
+#[test]
+fn without_a_rule_or_with_other_than_two_armed_lanes_every_armed_lane_gets_the_take() {
+    use atomik_model::{LaneSplit, SplitBy};
+    // No rule: both lanes get both notes.
+    let mut c = with_second_lane();
+    arm_lanes(&mut c, &[0, 1]);
+    record_notes(&mut c, &[(PPQ, 45, 0.9), (2 * PPQ, 70, 0.9)]);
+    assert_eq!(
+        (lane_keys(&c, 0), lane_keys(&c, 1)),
+        (vec![45, 70], vec![45, 70])
+    );
+    // A rule with one lane armed: the take goes to that lane whole.
+    let mut c = with_second_lane();
+    arm_lanes(&mut c, &[1]);
+    c.arrangement_mut()
+        .set_lane_split(&key("a"), Some(LaneSplit::new(SplitBy::Key)));
+    assert_eq!(c.arrangement().take_split(&key("a")), None);
+    record_notes(&mut c, &[(PPQ, 45, 0.9), (2 * PPQ, 70, 0.9)]);
+    assert_eq!((lane_keys(&c, 0), lane_keys(&c, 1)), (vec![], vec![45, 70]));
+}
+
+#[test]
+fn a_split_that_leaves_a_lane_without_notes_writes_no_clip_there() {
+    use atomik_model::{LaneSplit, SplitBy};
+    let mut c = with_second_lane();
+    arm_lanes(&mut c, &[0, 1]);
+    c.arrangement_mut()
+        .set_lane_split(&key("a"), Some(LaneSplit::new(SplitBy::Key)));
+    record_notes(&mut c, &[(PPQ, 40, 0.9)]);
+    assert_eq!(clip_counts(&c), vec![1, 0]);
+}
+
+/// A loop recording of two passes: pass 0 plays key 60, pass 1 key 62.
+fn record_two_loop_passes(c: &mut AppCore<RecordingSink>) {
+    apply(
+        c,
+        song(SongCommand::SetLoop {
+            range: (0, BAR),
+            enabled: true,
+        }),
+    );
+    c.sink_mut().take();
+    transport(c, TransportAction::ToggleRecord);
+    let start = TransportState {
+        playing: true,
+        engine_frame: 1000,
+        loop_start: 0,
+        loop_end: BAR,
+        loop_enabled: true,
+        ..TransportState::default()
+    };
+    let frame = |tick: i64| 1000 + (tick as f64 * 1.5625).round() as u64;
+    c.sink_mut().state = start;
+    c.frame();
+    let ev = |kind, tick| RecordedNote {
+        device: id(1),
+        kind,
+        frame: frame(tick),
+    };
+    let on = |key| NoteKind::On { key, velocity: 0.8 };
+    c.sink_mut().recorded = vec![
+        ev(on(60), PPQ),
+        ev(NoteKind::Off { key: 60 }, PPQ + PPQ / 2),
+        ev(on(62), BAR + PPQ),
+        ev(NoteKind::Off { key: 62 }, BAR + PPQ + PPQ / 2),
+    ];
+    c.sink_mut().state = TransportState {
+        tick: 2 * PPQ,
+        engine_frame: frame(BAR + 2 * PPQ),
+        song_frame: frame(2 * PPQ) - 1000,
+        loop_count: 1,
+        ..start
+    };
+    c.frame();
+    transport(c, TransportAction::Stop);
+}
+
+#[test]
+fn alt_lanes_writes_each_loop_pass_to_a_lane_of_its_own_with_the_earlier_ones_muted() {
+    let mut c = with_track();
+    arm(&mut c, "a", true);
+    c.set_record_mode(crate::record_over::RecordMode::AltLanes);
+    record_two_loop_passes(&mut c);
+    let track = &c.doc().song.tracks[0];
+    assert_eq!(track.note_lane_count(), 3, "the old lane and one per pass");
+    assert!(track.lanes[0].clips.is_empty() && track.lanes[0].take_groups.is_empty());
+    assert_eq!(lane_keys(&c, 1), vec![60]);
+    assert_eq!(lane_keys(&c, 2), vec![62]);
+    let track = &c.doc().song.tracks[0];
+    assert!(track.lanes[1].muted, "an earlier pass is muted");
+    assert!(!track.lanes[2].muted, "the last pass plays");
+    assert!(track.lanes.iter().all(|l| l.take_groups.is_empty()));
+    assert_eq!(c.arrangement().record_lane(&key("a")), 2);
+    // One undo step takes the lanes and the clips away.
+    assert!(c.undo());
+    let track = &c.doc().song.tracks[0];
+    assert_eq!(track.note_lane_count(), 1);
+    assert!(track.lanes[0].clips.is_empty());
+    // And redo brings them back.
+    assert!(c.redo());
+    assert_eq!(c.doc().song.tracks[0].note_lane_count(), 3);
+}
+
+#[test]
+fn alt_lanes_keeps_a_single_pass_as_an_ordinary_clip() {
+    let mut c = with_track();
+    arm(&mut c, "a", true);
+    c.set_record_mode(crate::record_over::RecordMode::AltLanes);
+    record_notes(&mut c, &[(PPQ, 45, 0.9)]);
+    let track = &c.doc().song.tracks[0];
+    assert_eq!(track.note_lane_count(), 1);
+    assert_eq!(track.lanes[0].clips.len(), 1);
+}
+
+#[test]
+fn alt_lanes_without_room_for_every_pass_falls_back_to_takes() {
+    let mut c = with_track();
+    arm(&mut c, "a", true);
+    for _ in 1..atomik_model::MAX_NOTE_LANES {
+        apply(
+            &mut c,
+            song(SongCommand::AddNoteLane {
+                device: key("a"),
+                name: None,
+            }),
+        );
+    }
+    c.set_record_mode(crate::record_over::RecordMode::AltLanes);
+    record_two_loop_passes(&mut c);
+    let track = &c.doc().song.tracks[0];
+    assert_eq!(track.note_lane_count(), atomik_model::MAX_NOTE_LANES);
+    assert_eq!(track.lanes[0].take_groups.len(), 1, "the passes are takes");
+    assert!(c.last_rejection().is_some(), "and it says so");
+}
+
+#[test]
+fn the_default_record_mode_still_stacks_the_loop_passes_as_takes() {
+    let mut c = with_track();
+    arm(&mut c, "a", true);
+    record_two_loop_passes(&mut c);
+    let track = &c.doc().song.tracks[0];
+    assert_eq!(track.note_lane_count(), 1);
+    assert_eq!(track.lanes[0].take_groups.len(), 1);
+}
+
+#[test]
+fn a_lane_groove_goes_on_every_note_clip_of_the_lane_in_one_undo_step() {
+    let mut c = with_second_lane();
+    for (lane, tick) in [(0, 0), (0, BAR), (1, 0)] {
+        apply(
+            &mut c,
+            song(SongCommand::AddClip {
+                device: key("a"),
+                lane,
+                clip: note_clip(tick, &[(0, 52)]),
+            }),
+        );
+    }
+    c.arrangement_mut().set_selected_track(Some(key("a")));
+    c.arrangement_mut().set_selected_lane(&key("a"), 0);
+    c.set_lane_groove(Some(("Swing 66%".into(), 80)));
+    assert!(c.last_rejection().is_none(), "{:?}", c.last_rejection());
+    let grooves = |c: &AppCore<RecordingSink>, lane: usize| {
+        c.doc().song.tracks[0].lanes[lane]
+            .clips
+            .iter()
+            .map(|clip| clip.groove.as_ref().map(|g| (g.name.clone(), g.strength)))
+            .collect::<Vec<_>>()
+    };
+    let swing = Some(("Swing 66%".to_string(), 80));
+    assert_eq!(grooves(&c, 0), vec![swing.clone(), swing.clone()]);
+    assert_eq!(grooves(&c, 1), vec![None], "the other lane is left alone");
+    // Clear Lane Groove hands them back; each is one step.
+    c.set_lane_groove(None);
+    assert_eq!(grooves(&c, 0), vec![None, None]);
+    assert!(c.undo());
+    assert_eq!(grooves(&c, 0), vec![swing.clone(), swing]);
+    assert!(c.undo());
+    assert_eq!(grooves(&c, 0), vec![None, None]);
+}
+
+#[test]
+fn a_lane_groove_on_a_lane_without_note_clips_is_refused() {
+    let mut c = with_second_lane();
+    c.arrangement_mut().set_selected_track(Some(key("a")));
+    c.set_lane_groove(Some(("Swing 66%".into(), 100)));
+    assert!(
+        c.last_rejection()
+            .is_some_and(|m| m.contains("no note clips"))
+    );
 }

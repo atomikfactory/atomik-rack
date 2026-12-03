@@ -259,6 +259,7 @@ impl<S: EngineSink> AppCore<S> {
             }
             LauncherAction::DragOut { device, row, pos } => {
                 // A slot dropped on the arrangement: a clip on the lane's track at the tick.
+                self.arrangement.focus_pane_at(pos);
                 if let Some((lane, start)) = self.arrangement.drop_spot_at(pos) {
                     self.launcher_edit(LauncherCommand::ToArrangement {
                         device,

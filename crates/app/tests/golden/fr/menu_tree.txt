@@ -282,6 +282,7 @@ Affichage
     Rangée vidéo
     Bandeau des marqueurs
     Aperçu du morceau
+    Diviser l'arrangement
     Liste des marqueurs
   Vumètres et liens >
     Afficher les liens de la console

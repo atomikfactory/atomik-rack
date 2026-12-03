@@ -82,9 +82,20 @@ pub(super) struct PaintCache {
     headers: Layer,
     /// Records every layer on every paint (for the cached-equals-uncached tests).
     pub(super) off: bool,
+    /// Which pane of a split view the cache belongs to: the second pane has layer ids of its
+    /// own, so the two never replace each other's encoding.
+    slot: u64,
 }
 
 impl PaintCache {
+    /// An empty cache for the pane in `slot` (0 is the first and only pane of an unsplit view).
+    pub(super) fn for_slot(slot: u64) -> Self {
+        Self {
+            slot,
+            ..Self::default()
+        }
+    }
+
     /// The lanes layer: re-recorded with `record` unless it is still current.
     pub(super) fn lanes(
         &mut self,
@@ -94,7 +105,7 @@ impl PaintCache {
     ) -> &DisplayList {
         let dirty = dirty || self.off;
         if !self.lanes.fresh(stamp, dirty) {
-            self.lanes.store(LANES_ID, stamp, record);
+            self.lanes.store(LANES_ID + (self.slot << 8), stamp, record);
         }
         self.lanes.list.get_or_insert_with(DisplayList::new)
     }
@@ -108,7 +119,8 @@ impl PaintCache {
     ) -> &DisplayList {
         let dirty = dirty || self.off;
         if !self.headers.fresh(stamp, dirty) {
-            self.headers.store(HEADERS_ID, stamp, record);
+            self.headers
+                .store(HEADERS_ID + (self.slot << 8), stamp, record);
         }
         self.headers.list.get_or_insert_with(DisplayList::new)
     }

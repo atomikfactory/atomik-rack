@@ -14,16 +14,10 @@ use atomik_device_sdk::{
 };
 use atomik_model::ZoneDoc;
 
-/// Note name of a MIDI key with **C4 = 60**: `0` is `C-1`, `61` is `C#4`, `127` is `G9`.
+/// Note name of a MIDI key in the middle C convention in force (the default, **C4 = 60**:
+/// `0` is `C-1`, `61` is `C#4`, `127` is `G9`).
 pub fn note_name(key: u8) -> String {
-    const NAMES: [&str; 12] = [
-        "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B",
-    ];
-    format!(
-        "{}{}",
-        NAMES[usize::from(key % 12)],
-        i32::from(key / 12) - 1
-    )
+    atomik_core::key_name_now(i32::from(key))
 }
 
 /// A numeric field of the zone panel.

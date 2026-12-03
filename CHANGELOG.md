@@ -8,6 +8,40 @@ may break APIs and the patch and project formats.
 
 ## [Unreleased]
 
+### Added
+- **Middle C naming.** Settings > Workflow > Middle C (note 60) is chooses C4 (the default) or C3 for every note name:
+  the piano roll keys and ruler, the note inspector (typed names too), the zone and sample editors, the tuner, the
+  piano keys, the Set Pitch entries of the note tools and the MIDI mapping names. It is a display choice kept in
+  `workflow.json`; songs are not changed. The MIDI mapping names used C3 for note 60 before and now follow the same
+  default as the rest.
+- **Plugins in the device palette.** The Devices section of the browser lists the installed plugins next to the
+  built-in devices. Hide Device, Show Hidden Devices, Favourite and Tags work on them like on any device, kept by plugin
+  id so a rescan keeps them; the Favourites and tag places list them, and a double click adds the plugin. The stars and
+  tags are the Plugin Manager's, and its Disable stays a separate switch.
+- **A note when undo history is trimmed.** The first time in a session that the undo history drops its oldest steps
+  (past 1,000 steps or its memory budget) the status line says so, once.
+- **Split arrangement.** View > Split Arrangement shows two views of the song, one above the other, with a divider you
+  drag. Each view has its own scroll and zoom; the selection, the playhead and every edit are shared, and there is
+  still one undo history. The view under the pointer takes the keys and tools. The split and the divider are saved.
+- **Overview strip in the editors.** The piano roll and the audio clip editor show the open clip in miniature under
+  their toolbar (the notes, or the waveform and warp markers) with a frame you drag to scroll or zoom the editor,
+  like the arrangement's song overview. View > Song Overview shows or hides all three.
+- **Record dot on a note lane header.** The header of each note lane after the first has a record dot, a ring when the
+  lane is not armed and filled when it is; a click on it arms or disarms the lane to record with the other armed lanes.
+- **Split a take between two armed lanes.** With exactly two lanes of a track armed, Lane Split (track header menu)
+  sends each note to one of them by key (below or from a split point) or by velocity, with menu items to move the
+  point; the two headers show what each takes. Without it every armed lane gets the whole take, as before.
+- **Alt lanes record mode.** Settings > Workflow > Recording over clips has a third choice: a loop recording writes
+  each pass to a new note lane of its own, the earlier passes muted and the last one playing, in one undo step.
+- **Groove for a note lane.** Groove Lane and Clear Lane Groove (track header menu) give every note clip of the
+  selected lane the groove chosen in the Quantize panel as its live groove, or hand them back to the track's.
+- **Dub and Alt on audio tracks.** On an armed audio track the pass that starts at the key press, over audio already
+  there, becomes a take: after Dub the takes that played keep playing, after Alt the new take plays alone and the
+  earlier ones stay as silent takes.
+- **A timing offset for each MIDI input.** Settings > Audio lists the enabled keyboard inputs with a timing offset in
+  milliseconds (-50 to +50 by clicking; saved in the settings, up to 200): a positive offset places what the port sends
+  later, a negative one earlier, for the notes it plays and the takes it records.
+
 ## [0.5.0-rc.6] - 2026-12-02
 
 ### Added

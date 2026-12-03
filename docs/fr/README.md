@@ -47,7 +47,18 @@ fichiers. Chaque partie explique ses commandes dans le mode aide, qui renvoie ic
   derrière le clip ouvert, pour aligner une partie sur ce qui précède et ce qui suit : le bouton VOISINS de la barre de
   gamme (ou Clips voisins dans le menu des notes) les masque. Clip suivant (Page suivante) et Clip précédent (Page
   précédente) ouvrent dans le piano roll le clip de notes suivant ou précédent de la même voie. L'aperçu s'affiche ou
-  se masque pour tous les morceaux, comme le bandeau des marqueurs.
+  se masque pour tous les morceaux, comme le bandeau des marqueurs. Le piano roll et l'éditeur de clip audio montrent
+  le même bandeau sous leur barre d'outils, avec le clip ouvert en miniature (ses notes, ou sa forme d'onde et ses
+  marqueurs de déformation) : le cadre marque ce que montre l'éditeur, et le faire glisser, faire glisser ses bords ou
+  cliquer en dehors fonctionne comme dans l'arrangement.
+- **Deux vues du morceau.** Affichage > Diviser l'arrangement partage l'arrangement en deux vues, l'une au-dessus de
+  l'autre, avec un séparateur que l'on fait glisser pour donner plus de place à l'une. Chaque vue a son propre
+  défilement et son propre zoom horizontaux et son propre défilement vertical : l'une peut montrer tout le morceau
+  pendant que l'autre travaille de près sur une mesure. Les deux partagent le morceau : un clip sélectionné dans l'une
+  l'est dans l'autre, la tête de lecture est la même, et une modification faite dans l'une ou l'autre est une étape
+  du même historique d'annulation. La vue sous le pointeur reçoit les touches et les outils ; un glissement ou un menu
+  ouvert garde sa vue jusqu'à sa fin. La liste des marqueurs et l'inspecteur restent avec la vue du haut. La division et
+  le séparateur sont mémorisés d'une session à l'autre.
 - **Plusieurs voies dans un même piano roll.** Quand une piste a deux voies de notes ou plus qui contiennent des clips,
   une pastille numérotée et colorée par voie apparaît après le bouton VOISINS. Les notes du clip ouvert sont au premier
   plan ; celles des clips des autres voies sont superposées derrière, dans la couleur de leur voie (celle réglée sur la
@@ -89,6 +100,34 @@ fichiers. Chaque partie explique ses commandes dans le mode aide, qui renvoie ic
   automatisé sur une voie à lui, qui l'emporte alors sur les clips. À 0 partout, un morceau joue et se bounce comme
   avant. Un projet qui utilise un décalage est au format de projet 49 et ne peut pas être ouvert par une version plus
   ancienne, qui dit quelle version il lui faut ; tout autre projet s'ouvre toujours dans une version 48.
+- **Enregistrer sur plusieurs voies de notes.** L'en-tête d'une voie de notes après la première porte un point
+  d'enregistrement : un anneau quand la voie n'est pas armée, plein quand elle l'est, et un clic dessus arme ou
+  désarme la voie (Enregistrer sur la voie, dans le menu de l'en-tête de piste, fait de même pour la voie
+  sélectionnée, y compris la voie 0). Une prise est écrite sur chaque voie armée de la piste. Avec exactement deux
+  voies armées, Répartition des voies, dans le menu de l'en-tête de piste, envoie chaque note à l'une des deux : Pas de
+  répartition, Répartir par touche (les notes sous le point de répartition vont à la voie du bas, les autres à celle
+  du haut) ou Répartir par vélocité, avec Abaisser et Relever le point de répartition pour le déplacer (d'un demi-ton,
+  ou de 8 pour une vélocité) ; les deux en-têtes montrent ce que prend chaque voie (`<60` et `>=60`). La règle est
+  gardée pour la session et n'est pas enregistrée avec le morceau. Réglages > Workflow > Enregistrement sur des
+  clips propose un troisième choix, Voies alt : un enregistrement en boucle écrit chaque passe sur une nouvelle voie de
+  notes à elle, les voies des passes précédentes coupées et la dernière passe jouant, en une seule étape d'annulation
+  (un enregistrement d'une seule passe est écrit comme en Remplacer, et une piste sans la place d'une voie par passe
+  garde ses passes comme prises). Groove de la voie et Retirer le groove de la voie (menu de l'en-tête de piste)
+  donnent à chaque clip de notes de la voie sélectionnée le groove choisi dans le panneau Quantifier, à sa force, comme
+  groove en direct des clips (les clips d'un groupe de prises gardent le groove de la piste), ou les rendent à celui de
+  la piste, en une seule étape d'annulation.
+- **Dub et Alt sur les pistes audio.** Dub et Alt (Pavé num. 3 et 6) marchent aussi sur les pistes audio armées. Une
+  piste audio n'a qu'une voie, ils agissent donc sur ses prises : la passe qui commence à la pression de la touche,
+  par-dessus de l'audio déjà présent sur la piste, devient une prise du groupe de prises ; après Dub, les prises qui
+  jouaient avant elle continuent de jouer et la nouvelle attend d'être choisie ou compilée, et après Alt la nouvelle
+  prise joue seule sur le groupe et les précédentes restent comme prises silencieuses. Sur du vide, la passe est un
+  clip ordinaire. Chacun forme une seule étape d'annulation avec l'enregistrement.
+- **Un décalage de temps pour chaque entrée MIDI.** Réglages > Audio > Décalages de temps des entrées MIDI liste les
+  entrées de clavier activées, chacune avec un décalage en millisecondes ; un clic le fait passer par -50, -20, -10, -5,
+  0, +5, +10, +20 et +50 (une valeur écrite dans `settings.json`, jusqu'à 200 de chaque côté, est conservée). Un décalage
+  positif place plus tard tout ce que le port envoie, un décalage négatif plus tôt, pour compenser un contrôleur lent
+  ou rapide : il déplace ce que le port joue et ce qu'une prise enregistre. Chaque port a son propre décalage, et un
+  port est rouvert quand son décalage change.
 - **Le bandeau d'expression.** Une note peut porter ses propres courbes de hauteur, de pression et de timbre (les
   trois dimensions du MPE, enregistrées depuis un clavier MPE ou dessinées ici). Sélectionnez une note qui a des
   courbes, ou lancez Éditer l'expression des notes depuis la palette de commandes pour n'importe quelle note (cela
@@ -111,8 +150,19 @@ fichiers. Chaque partie explique ses commandes dans le mode aide, qui renvoie ic
   index tenu à jour en arrière-plan (un disque absent garde ses fichiers listés) : une seule recherche trouve un
   fichier où qu'il soit. Espace sur une rangée `.mid` joue ses notes. Dans la section Appareils, le menu du clic droit
   propose Masquer l'appareil et Afficher les appareils masqués pour garder la palette aux appareils que vous utilisez.
-  Réglages > Workflow > Placement au dépôt choisit si l'audio déposé commence à la position de dépôt, à la tête de
-  lecture ou au début du morceau.
+  Les plugins installés y figurent aussi, à côté des appareils intégrés, avec les mêmes Masquer l'appareil, Favori et
+  Tags (l'étoile et les tags sont ceux du Gestionnaire de plugins, gardés par identifiant de plugin :
+  une nouvelle analyse les conserve) ; les lieux Favoris et de tags les listent aussi, et un double clic ajoute le
+  plugin au rack. Gestionnaire de plugins > Désactiver reste un interrupteur à part. Réglages > Workflow > Placement
+  au dépôt choisit si l'audio déposé commence à la position de dépôt, à la tête de lecture ou au début du morceau.
+- **Numérotation du do central.** Réglages > Workflow > Le do central (note 60) est choisit C4 (par défaut) ou C3 pour
+  le numéro d'octave de chaque nom de note : touches et règle du piano roll, inspecteur de notes, éditeurs de zones et
+  d'échantillons, accordeur, clavier piano, entrées Hauteur des outils de notes et noms du mappage MIDI. Les noms de
+  notes tapés dans l'inspecteur sont lus de la même façon. Ce choix est une préférence d'affichage gardée dans
+  `workflow.json` ; les morceaux ne changent pas.
+- **Historique d'annulation.** La première fois dans une session que l'historique d'annulation abandonne ses plus
+  anciennes étapes (au-delà de 1 000 étapes ou de son budget de mémoire), la ligne d'état le dit : « Les plus anciennes
+  étapes d'annulation ont été abandonnées pour économiser la mémoire » ; elle ne le dit qu'une fois.
 - **Le rack.** Chaque appareil a un nom, un bouton de repli et ses propres commandes. Survolez un bouton en mode aide
   pour lire sa plage et ce que fait son appareil.
 

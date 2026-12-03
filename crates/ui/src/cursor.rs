@@ -11,6 +11,8 @@ pub enum CursorHint {
     Default,
     /// Left-right arrows: an edge that resizes horizontally.
     ResizeHorizontal,
+    /// Up-down arrows: an edge that resizes vertically (the divider of a split view).
+    ResizeVertical,
     /// The four-way move cursor: a body that can be dragged.
     Move,
     /// A crosshair: a rubber band.

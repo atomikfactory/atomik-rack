@@ -42,7 +42,16 @@ controls in Help Mode, which links here.
   clip, to line a part up with what comes before and after: the NEIGHBOURS button in the scale bar (or Neighbouring
   Clips in the notes menu) turns them off. Next Clip (Page Down) and Previous Clip (Page Up) open the next or the
   previous note clip of the same lane in the piano roll. The overview is shown or hidden for all songs, like the
-  marker strip.
+  marker strip. The piano roll and the audio clip editor show the same strip under their toolbar, with the open clip
+  in miniature (the notes of the clip, or its waveform and warp markers): the frame marks what the editor shows, and
+  dragging it, dragging its edges or clicking outside it works as in the arrangement.
+- **Two views of the song.** View > Split Arrangement divides the arrangement into two views, one above the other,
+  with a divider between them that you drag to give one more room. Each view has its own horizontal scroll and zoom and
+  its own vertical scroll, so one can show the whole song while the other works close up on a bar. The two share the
+  song: a clip selected in one is selected in the other, the playhead is the same, and an edit made in either is one
+  step of the same undo history. The view under the pointer is the one that takes the keys and the tools; a drag or an
+  open menu keeps its view until it ends. The marker list and the inspector stay with the upper view. The split and
+  the divider are remembered between runs.
 - **Several lanes in one piano roll.** When a track has two or more note lanes that hold clips, a numbered, coloured
   chip for each lane appears after the NEIGHBOURS button. The open clip's notes are on top; the notes of the other
   lanes' clips are layered behind it in their lane's colour (the colour set on the lane, else one chosen from its
@@ -78,6 +87,29 @@ controls in Help Mode, which links here.
   automated on a lane of its own, which then wins over the clips. At 0 everywhere a song plays and bounces as it
   always did. A project that uses an offset is project format 49 and cannot be opened by an older version, which says
   which version it needs; every other project still opens in a version 48.
+- **Recording on several note lanes.** The header of a note lane after the first has a record dot: a ring when the lane
+  is not armed, filled when it is, and a click on it arms or disarms the lane (Record to Lane in the track header menu
+  does the same for the selected lane, and for lane 0). A take is written to every armed lane of the track. With
+  exactly two lanes armed, Lane Split in the track header menu sends each note to one of them instead: No Split, Split
+  by Key (the notes below the split point go to the lower lane, the others to the upper one) or Split by Velocity, with
+  Lower the Split Point and Raise the Split Point to move the point (a semitone, or 8 for a velocity); the two
+  headers show what each lane takes (`<60` and `>=60`). The rule is kept for the session and is not saved with the song.
+  Settings > Workflow > Recording over clips has a third choice, Alt lanes: a loop recording writes each pass to a new
+  note lane of its own, the lanes of the earlier passes muted and the last pass playing, in one undo step (a recording
+  of one pass is written as in Replace, and a track without room for a lane per pass keeps its passes as takes).
+  Groove Lane and Clear Lane Groove (track header menu) give every note clip of the selected lane the groove chosen in
+  the Quantize panel, at its strength, as the clips' live groove (clips that are part of a take group keep the track's
+  groove), or hand them back to the track's, in one undo step.
+- **Dub and Alt on audio tracks.** Dub and Alt (Numpad 3 and 6) also work on armed audio tracks. An audio track has a
+  single lane, so they work on its takes: the pass that starts at the key press, over audio already on the track,
+  becomes a take of the take group; after Dub the takes that played before it keep playing and the new take waits to
+  be picked or comped, and after Alt the new take plays alone over the group and the earlier ones stay as silent
+  takes. Over nothing, the pass is an ordinary clip. Each is one undo step with the recording.
+- **A timing offset for each MIDI input.** Settings > Audio > MIDI input timing offsets lists the enabled keyboard
+  inputs, each with an offset in milliseconds; a click steps it through -50, -20, -10, -5, 0, +5, +10, +20 and +50 (a
+  value written in `settings.json`, up to 200 either way, is kept). A positive offset places everything the port
+  sends later, a negative one earlier, to make up for a controller that is slow or fast: it moves what the port
+  plays and what a take records. Each port has its own offset, and a port is reopened when its offset changes.
 - **The expression strip.** A note can carry its own pitch, pressure and timbre curves (the three MPE dimensions,
   recorded from an MPE keyboard or drawn here). Select a note that has curves, or run Edit Note Expression from the
   command palette for any note (it also works with several notes selected), and a strip opens beside it with a tab for
@@ -96,8 +128,17 @@ controls in Help Mode, which links here.
   library folder and of every bookmarked folder at once from an index kept up to date in the background (a drive that
   is not there keeps its files listed), so one search finds a file wherever it is. Space on a `.mid` row plays its
   notes. In the Devices section the right-click menu has Hide Device and Show Hidden Devices to keep the palette to the
-  devices you use. Settings > Workflow > Drop placement chooses whether dropped audio starts at the drop position, the
-  playhead or the start of the song.
+  devices you use. Installed plugins are listed there too, next to the built-in devices, with the same Hide Device,
+  Favourite and Tags (the stars and tags are the Plugin Manager's, kept by plugin id so a rescan keeps them); the
+  Favourites and tag places list them as well, and a double click adds the plugin to the rack. Plugin Manager >
+  Disable stays a separate switch. Settings > Workflow > Drop placement chooses whether dropped audio starts at the
+  drop position, the playhead or the start of the song.
+- **Middle C naming.** Settings > Workflow > Middle C (note 60) is chooses C4 (the default) or C3 for the octave
+  number in every note name: the piano roll keys and ruler, the note inspector, the zone and sample editors, the
+  tuner, the piano keys, the note tools' Set Pitch entries and the MIDI mapping names. Typed note names in the note
+  inspector are read the same way. The choice is a display preference kept in `workflow.json`; songs do not change.
+- **Undo history.** The first time in a session that the undo history drops its oldest steps (past 1,000 steps or its
+  memory budget) the status line says "Older undo steps were dropped to keep memory in check"; it says it once.
 - **The rack.** Each device has a name, a fold button and its own controls. Hover a knob in Help Mode to read its
   range and what its device does.
 

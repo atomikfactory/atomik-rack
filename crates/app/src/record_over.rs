@@ -15,6 +15,12 @@
 //!   new clip that plays over the clips that start inside it (`EngulfRecording`). Either way
 //!   all the passes sound and the whole take is one undo step.
 //!
+//! - **Alt lanes** writes each pass of a loop recording to a note lane of its own (new lanes after
+//!   the track's last note lane, one undo step), muting the lanes of the earlier passes so that
+//!   only the last pass plays; the others stay one click from being unmuted. A take of a single
+//!   pass is written as in Replace, and a track without room for a lane per pass keeps the passes
+//!   as takes.
+//!
 //! Audio recorded over an existing clip becomes a take group (see the audio recording module):
 //! that does not depend on the mode.
 //!
@@ -43,17 +49,21 @@ pub enum RecordMode {
     Replace,
     /// Merge into the clip under the take, or play over the clips it overlaps.
     Layer,
+    /// A loop recording writes each pass to a new note lane of its own, the lanes of the earlier
+    /// passes muted and the last one playing; a take of one pass is written as in Replace.
+    AltLanes,
 }
 
 impl RecordMode {
     /// Every mode, in menu order.
-    pub const ALL: [Self; 2] = [Self::Replace, Self::Layer];
+    pub const ALL: [Self; 3] = [Self::Replace, Self::Layer, Self::AltLanes];
 
     /// The name saved in `workflow.json`.
     pub fn id(self) -> &'static str {
         match self {
             Self::Replace => "replace",
             Self::Layer => "layer",
+            Self::AltLanes => "alt_lanes",
         }
     }
 
@@ -67,6 +77,7 @@ impl RecordMode {
         match self {
             Self::Replace => "Replace (takes)",
             Self::Layer => "Layer",
+            Self::AltLanes => "Alt lanes",
         }
     }
 

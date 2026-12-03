@@ -24,7 +24,7 @@ use crate::seq_edit::normalize_notes;
 use crate::seq_paint as sp;
 use crate::step_drag::{PX_PER_STEP, StepDrag, wheel_steps};
 use crate::zone_edit::note_name;
-use atomik_model::parse_note_name;
+use atomik_model::parse_note_name_as;
 use atomik_model::song::MAX_TICK;
 use std::collections::BTreeSet;
 use vello::kurbo::{Point, Rect};
@@ -339,7 +339,7 @@ impl PianoRollView {
                     return Some(n);
                 }
                 if field == NoteField::Pitch {
-                    return parse_note_name(t).map(i64::from);
+                    return parse_note_name_as(t, atomik_core::middle_c()).map(i64::from);
                 }
                 None
             }

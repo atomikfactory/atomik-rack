@@ -45,7 +45,15 @@ fn track_button(b: TrackButton, rect: Rect) -> Help {
 }
 
 /// The help of an automation or note lane header button.
-fn lane_button(b: LaneButton, rect: Rect) -> Help {
+fn lane_button(b: LaneButton, rect: Rect, note_lane: bool) -> Help {
+    if b == LaneButton::Arm && note_lane {
+        return Help::new(
+            rect,
+            "Arm this note lane for recording: a take is written to every armed lane of the track",
+        )
+        .with_command("sequencer.toggle_lane_record")
+        .id("arrangement.lane_record");
+    }
     let id = match b {
         LaneButton::Mute => "arrangement.lane_mute",
         LaneButton::Solo => "arrangement.lane_solo",
@@ -146,6 +154,16 @@ impl ArrangementView {
         if let Some(h) = self.insp_help(pos) {
             return Some(h);
         }
+        if let Some(div) = self.divider_rect().filter(|d| d.contains(pos)) {
+            return Some(
+                Help::new(
+                    div,
+                    "Split divider: drag to share the height between the two views",
+                )
+                .with_command("view.toggle_split_arrangement")
+                .id("arrangement.split_divider"),
+            );
+        }
         let rect_of =
             |track: usize, lane: usize| self.row_of(track, lane).map(|r| self.row_rect(r));
         let help = |rect: Rect, text: &'static str| Some(Help::new(rect, text));
@@ -199,10 +217,13 @@ impl ArrangementView {
                 } else if b == LaneButton::Solo && self.is_note_lane(track, lane) {
                     let hr = Rect::new(self.bounds.x0, rr.y0, self.axis.x0, rr.y1);
                     self.lane_solo_rect(hr, lane)
+                } else if b == LaneButton::Arm && self.is_note_lane(track, lane) {
+                    let hr = Rect::new(self.bounds.x0, rr.y0, self.axis.x0, rr.y1);
+                    self.lane_arm_rect(hr, track, lane)
                 } else {
                     self.lane_button_rect(rr, track, lane, b)
                 };
-                Some(lane_button(b, rect))
+                Some(lane_button(b, rect, self.is_note_lane(track, lane)))
             }
             Hit::FolderToggle(g) => {
                 let rr = self.folder_row(g)?;

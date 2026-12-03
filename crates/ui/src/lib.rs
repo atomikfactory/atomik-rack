@@ -370,6 +370,7 @@ pub mod chord_sheet;
 pub mod chord_trainer;
 pub mod chord_wheel_panel;
 pub mod chords_panel;
+pub mod clip_strip;
 pub mod clipboard;
 pub mod color_picker;
 pub mod command_palette;
@@ -520,7 +521,7 @@ pub use audio_editor::{AudioEditorView, AudioMode};
 pub use backup_panel::{BackupAction, BackupItem, BackupView};
 pub use bass_read_panel::{BassLevel, BassReadAction, BassReadData, BassReadView, BassReadingRow};
 pub use blind_panel::{BlindAction, BlindInfo, BlindView};
-pub use browser::device_rows;
+pub use browser::{device_rows, plugin_device_rows};
 pub use camera_panel::{
     CameraBar, CameraControlsState, CameraDialogChoice, CameraDialogState, CameraDialogView,
     CameraLamp, CameraPicture, CameraPreviewState, CameraPreviewView,

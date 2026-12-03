@@ -19,7 +19,9 @@
 //! * **Recording to several lanes.** `sequencer.toggle_lane_record` (Record to Lane in the track
 //!   header menu) arms the selected lane to record together with the other armed lanes of its
 //!   track ([`ArrangementView::take_lanes`]): a record dot on the header (the chip of lane 0
-//!   gets a record-coloured outline), and a take is written to each armed lane. With none armed
+//!   gets a record-coloured outline), and a take is written to each armed lane. The dot is a
+//!   ring on an unarmed lane and a click on it arms or disarms the lane (`LaneButton::Arm`; lane
+//!   0's chip has no room for one: use the menu item). With none armed
 //!   the take goes to the selected lane as before. Armed lanes are view state, not saved.
 //! * **The selected lane** ([`ArrangementView::record_lane`]) is the lane a click on its header,
 //!   on its empty part or on one of its clips picks. It is where a recording, a paste and an
@@ -37,8 +39,8 @@ use crate::keymap::CommandOutcome;
 use crate::paint::fit_label;
 use crate::seq_paint as sp;
 use atomik_model::{
-    ClipContent, ClipId, Command, DeviceKey, LaneKind, MAX_LANE_NAME_CHARS, MAX_NOTE_LANES,
-    SongCommand, WorkflowCommand,
+    ClipContent, ClipId, Command, DeviceKey, LaneKind, LaneSplit, MAX_LANE_NAME_CHARS,
+    MAX_NOTE_LANES, SongCommand, SplitBy, WorkflowCommand,
 };
 use std::collections::BTreeSet;
 use vello::kurbo::{Point, Rect, RoundedRect};
@@ -62,6 +64,8 @@ pub struct LaneMenu {
     /// The selected lane is armed to record with other lanes (the Record to Lane item is
     /// checked).
     pub recording: bool,
+    /// The split rule of the selected track's armed lanes, if it has one.
+    pub split: Option<LaneSplit>,
     /// A selected track has several note lanes that can merge onto its top lane.
     pub can_merge: bool,
     /// One note clip with several pitches is selected, so it can explode into lanes.
@@ -93,6 +97,67 @@ impl ArrangementView {
             Some(set) if !set.is_empty() => set.iter().copied().collect(),
             _ => vec![self.record_lane(device)],
         }
+    }
+
+    /// The rule that splits a take between the two armed lanes of `device`'s track, if one is
+    /// set. It only takes effect while exactly two of the track's lanes are armed
+    /// ([`Self::take_split`]).
+    pub fn lane_split(&self, device: &DeviceKey) -> Option<LaneSplit> {
+        self.lane_split.get(device).copied()
+    }
+
+    /// The split a take of `device`'s track is written with: the track's rule when exactly two
+    /// lanes are armed, else none (every armed lane gets the whole take).
+    pub fn take_split(&self, device: &DeviceKey) -> Option<LaneSplit> {
+        let armed = self.note_lane_rec.get(device)?;
+        (armed.len() == 2)
+            .then(|| self.lane_split(device))
+            .flatten()
+    }
+
+    /// Sets or clears the split rule of `device`'s track (view state, not saved).
+    pub fn set_lane_split(&mut self, device: &DeviceKey, split: Option<LaneSplit>) {
+        let changed = match split {
+            Some(s) => self.lane_split.insert(device.clone(), s) != Some(s),
+            None => self.lane_split.remove(device).is_some(),
+        };
+        if changed {
+            self.repaint = true;
+        }
+    }
+
+    /// `sequencer.lane_split` on the selected track: `off`, `by_key` or `by_velocity` set the rule
+    /// (at its default point), `lower` and `raise` move the point of the rule (a semitone for a
+    /// key, 8 for a velocity; a track without a rule gets a key split first).
+    pub(super) fn lane_split_command(&mut self, arg: Option<&str>) -> CommandOutcome {
+        let Some(device) = self.selected_lane().map(|(d, _)| d.clone()) else {
+            return CommandOutcome::Declined;
+        };
+        let ok = self
+            .song
+            .track(&device)
+            .is_some_and(|t| t.frozen.is_none() && t.note_lane_count() > 1);
+        if !ok {
+            return CommandOutcome::Declined;
+        }
+        let current = self.lane_split(&device);
+        let next = match arg {
+            Some("off") => None,
+            Some("by_key") => Some(LaneSplit::new(SplitBy::Key)),
+            Some("by_velocity") => Some(LaneSplit::new(SplitBy::Velocity)),
+            Some(dir @ ("lower" | "raise")) => {
+                let base = current.unwrap_or_else(|| LaneSplit::new(SplitBy::Key));
+                let step = if dir == "raise" {
+                    base.step()
+                } else {
+                    -base.step()
+                };
+                Some(base.stepped(step))
+            }
+            _ => return CommandOutcome::Declined,
+        };
+        self.set_lane_split(&device, next);
+        CommandOutcome::Handled(Vec::new())
     }
 
     /// Whether note lane `lane` of `device`'s track is armed to record with its siblings.
@@ -173,6 +238,7 @@ impl ArrangementView {
         }
         // Armed lanes follow their lanes: gone tracks and lanes that stopped being note lanes
         // (a delete, a merge, a freeze) drop out.
+        self.lane_split.retain(|d, _| song.track(d).is_some());
         let before: usize = self.note_lane_rec.values().map(BTreeSet::len).sum();
         self.note_lane_rec.retain(|d, set| {
             match song.track(d) {
@@ -322,6 +388,17 @@ impl ArrangementView {
         Rect::new(m.x0 - 22.0, m.y0, m.x0 - 2.0, m.y1)
     }
 
+    /// The record dot of note lane `lane`'s header, a small hit area at the left of the label
+    /// (a click arms or disarms the lane). Lane 0 has none (its chip has no room): `Rect::ZERO`.
+    pub(super) fn lane_arm_rect(&self, hr: Rect, track: usize, lane: usize) -> Rect {
+        if lane == 0 {
+            return Rect::ZERO;
+        }
+        let x = hr.x0 + self.track_indent(track);
+        let cy = hr.y0 + hr.height() / 2.0;
+        Rect::new(x + 2.0, cy - 7.0, x + 14.0, cy + 7.0)
+    }
+
     /// The label area of lane `lane`'s header (a double-click renames, a click picks the lane).
     pub(super) fn lane_label_rect(&self, hr: Rect, track: usize, lane: usize) -> Rect {
         let solo = self.lane_solo_rect(hr, lane);
@@ -349,6 +426,9 @@ impl ArrangementView {
     ) -> Option<Hit> {
         if lane == 0 && !self.has_lane_chip(hr, track) {
             return None;
+        }
+        if self.lane_arm_rect(hr, track, lane).contains(pos) {
+            return Some(Hit::LaneButton(track, lane, LaneButton::Arm));
         }
         if self.lane_mute_rect(hr, lane).contains(pos) {
             return Some(Hit::LaneButton(track, lane, LaneButton::Mute));
@@ -420,15 +500,18 @@ impl ArrangementView {
     }
 
     /// Centre of a control in the header of note lane `lane` of `device`'s track: the M or S
-    /// button (`None` when the lane has none: lane 0 of a track with one lane, or in a compact
-    /// row).
+    /// button or the record dot (`None` when the lane has none: lane 0 of a track with one lane,
+    /// or in a compact row; lane 0 has no S and no dot).
     pub fn note_lane_button_center(
         &self,
         device: &DeviceKey,
         lane: usize,
         button: LaneButton,
     ) -> Option<Point> {
-        if !matches!(button, LaneButton::Mute | LaneButton::Solo) {
+        if !matches!(
+            button,
+            LaneButton::Mute | LaneButton::Solo | LaneButton::Arm
+        ) {
             return None;
         }
         let track = self.song.tracks.iter().position(|t| &t.device == device)?;
@@ -437,13 +520,13 @@ impl ArrangementView {
         if !self.is_note_lane(track, lane) || (lane == 0 && !self.has_lane_chip(hr, track)) {
             return None;
         }
-        if lane == 0 && button == LaneButton::Solo {
+        if lane == 0 && button != LaneButton::Mute {
             return None;
         }
-        Some(if button == LaneButton::Solo {
-            self.lane_solo_rect(hr, lane).center()
-        } else {
-            self.lane_mute_rect(hr, lane).center()
+        Some(match button {
+            LaneButton::Solo => self.lane_solo_rect(hr, lane).center(),
+            LaneButton::Arm => self.lane_arm_rect(hr, track, lane).center(),
+            _ => self.lane_mute_rect(hr, lane).center(),
         })
     }
 
@@ -551,6 +634,7 @@ impl ArrangementView {
             muted: t.lanes.get(lane).is_some_and(|l| l.muted),
             soloed: t.lanes.get(lane).is_some_and(|l| l.solo),
             recording: self.lane_armed_for_record(d, lane),
+            split: self.lane_split.get(d).copied(),
             ..workflows
         }
     }
@@ -737,21 +821,26 @@ impl ArrangementView {
             Rect::new(x + 16.0, hr.y0 + 6.0, x + 18.0, hr.y1 - 6.0),
             accent.with_alpha(0.7),
         );
-        let label = fit_label(
-            &tr.lane_label(lane),
-            self.lane_label_rect(hr, track, lane).width(),
-            10.0,
-        );
+        let tag = self.split_tag(track, lane);
+        let room =
+            self.lane_label_rect(hr, track, lane).width() - tag.as_ref().map_or(0.0, |_| 36.0);
+        let label = fit_label(&tr.lane_label(lane), room, 10.0);
         let cy = hr.y0 + hr.height() / 2.0 + 3.5;
         sp::label(c, &label, x + 26.0, cy, 10.0, t.text, Align::Start);
+        // The record dot: filled when this lane takes the next take with the other armed lanes,
+        // a ring otherwise; a click on it arms or disarms the lane.
+        let dot = vello::kurbo::Circle::new((x + 8.0, hr.y0 + hr.height() / 2.0), 3.0);
+        let hot = self.hover == Some(Hit::LaneButton(track, lane, LaneButton::Arm));
         if self.lane_armed_for_record(&tr.device, lane) {
-            // A record dot: this lane takes the next take with the other armed lanes.
-            c.fill_with(
-                vello::kurbo::Circle::new((x + 8.0, hr.y0 + hr.height() / 2.0), 3.0),
-                st.record,
-            );
+            c.fill_with(dot, st.record);
+        } else {
+            c.stroke_with(dot, 1.0, if hot { st.record } else { t.text_muted });
         }
         self.paint_note_lane_buttons(c, hr, track, lane);
+        if let Some(tag) = tag {
+            let solo = self.lane_solo_rect(hr, lane);
+            sp::label(c, &tag, solo.x0 - 4.0, cy, 8.0, t.text_muted, Align::End);
+        }
         if self.selected_note_lane(track) == Some(lane) {
             c.stroke_with(
                 RoundedRect::from_rect(hr.inset(-1.5), 2.0),
@@ -759,6 +848,27 @@ impl ArrangementView {
                 st.selection,
             );
         }
+    }
+
+    /// The tag a header shows for the split of a take between two armed lanes: what the lane
+    /// takes (`<60` below a key, `>=60` from it, `v<64` and `v>=64` for velocities).
+    fn split_tag(&self, track: usize, lane: usize) -> Option<String> {
+        let device = &self.song.tracks.get(track)?.device;
+        let split = self.take_split(device)?;
+        let armed = self.note_lane_rec.get(device)?;
+        let upper = *armed.iter().nth(1)? == lane;
+        if !upper && *armed.iter().next()? != lane {
+            return None;
+        }
+        let by = match split.by {
+            SplitBy::Key => "",
+            SplitBy::Velocity => "v",
+        };
+        Some(if upper {
+            format!("{by}>={}", split.point)
+        } else {
+            format!("{by}<{}", split.point)
+        })
     }
 
     /// The chip on the header of lane 0 of a track with several note lanes: its label and M.

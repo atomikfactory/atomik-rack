@@ -69,7 +69,8 @@ fn the_names_round_trip_and_the_choices_cycle() {
     assert_eq!(RecordMode::default(), RecordMode::Replace);
     assert_eq!(KeepEvents::default(), KeepEvents::Keep);
     assert_eq!(RecordMode::Replace.next(), RecordMode::Layer);
-    assert_eq!(RecordMode::Layer.next(), RecordMode::Replace);
+    assert_eq!(RecordMode::Layer.next(), RecordMode::AltLanes);
+    assert_eq!(RecordMode::AltLanes.next(), RecordMode::Replace);
     let mut p = KeepEvents::Keep;
     let seen: Vec<_> = (0..4)
         .map(|_| {

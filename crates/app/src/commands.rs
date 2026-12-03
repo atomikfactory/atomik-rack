@@ -363,6 +363,10 @@ pub enum AppCommand {
     /// View > Song Overview: the whole song in miniature under the arrangement's ruler, with
     /// the frame that shows what the timeline shows (saved with the view state).
     ToggleSongOverview,
+    /// View > Split Arrangement: two views of the song, one above the other, each with its own
+    /// scroll and zoom and a draggable divider; the selection and every edit are shared (the
+    /// split and the divider are saved with the view state).
+    ToggleSplitArrangement,
     /// View > Editors > Launcher: the clip launcher in the lower pane (not saved).
     ToggleLauncher,
     /// Launcher > Back to Arrangement: every track plays its arrangement again, now.
@@ -1211,6 +1215,7 @@ impl AppCommand {
             AppCommand::FindRepetition => ("sequencer.find_repetition", None),
             AppCommand::ToggleMarkerStrip => ("view.toggle_marker_strip", None),
             AppCommand::ToggleSongOverview => ("view.toggle_song_overview", None),
+            AppCommand::ToggleSplitArrangement => ("view.toggle_split_arrangement", None),
             AppCommand::ToggleInspector => ("view.toggle_inspector", None),
             AppCommand::ToggleLauncher => ("view.toggle_launcher", None),
             AppCommand::LauncherBack => ("launcher.back_to_arrangement", None),
@@ -1714,6 +1719,7 @@ impl AppCommand {
             ("sequencer.find_repetition", None) => AppCommand::FindRepetition,
             ("view.toggle_marker_strip", None) => AppCommand::ToggleMarkerStrip,
             ("view.toggle_song_overview", None) => AppCommand::ToggleSongOverview,
+            ("view.toggle_split_arrangement", None) => AppCommand::ToggleSplitArrangement,
             ("view.toggle_inspector", None) => AppCommand::ToggleInspector,
             ("view.toggle_launcher", None) => AppCommand::ToggleLauncher,
             ("launcher.back_to_arrangement", None) => AppCommand::LauncherBack,
@@ -2602,6 +2608,8 @@ pub struct MenuState {
     pub marker_strip: bool,
     /// The arrangement shows the song overview strip.
     pub song_overview: bool,
+    /// The arrangement shows two panes.
+    pub split_arrangement: bool,
     /// The arrangement shows the inspector strip.
     pub inspector: bool,
     /// The arrangement shows the marker list.
@@ -3885,6 +3893,11 @@ fn menus_in_english(
                             "Song Overview",
                             AppCommand::ToggleSongOverview,
                             state.song_overview,
+                        ),
+                        check(
+                            "Split Arrangement",
+                            AppCommand::ToggleSplitArrangement,
+                            state.split_arrangement,
                         ),
                         check(
                             "Marker List",
@@ -5392,6 +5405,7 @@ mod tests {
             video_row: false,
             marker_strip: false,
             song_overview: false,
+            split_arrangement: false,
             inspector: false,
             marker_list: false,
             rack_navigator: true,
@@ -5572,6 +5586,7 @@ mod tests {
             AppCommand::ToggleVideoRow,
             AppCommand::ToggleMarkerStrip,
             AppCommand::ToggleSongOverview,
+            AppCommand::ToggleSplitArrangement,
             AppCommand::ToggleInspector,
             AppCommand::ToggleLauncher,
             AppCommand::LauncherBack,
@@ -6675,6 +6690,7 @@ mod tests {
                 video_row: false,
                 marker_strip: false,
                 song_overview: false,
+                split_arrangement: false,
                 inspector: false,
                 marker_list: false,
                 rack_navigator: true,
