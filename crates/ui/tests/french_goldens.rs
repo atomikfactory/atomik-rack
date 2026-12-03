@@ -338,6 +338,7 @@ fn the_learn_strip_of_a_plugin_window_in_french() {
             let mut v = PluginLearnStrip::new(Theme::dark());
             v.set_bounds(Rect::new(0.0, 0.0, 720.0, atomik_ui::LEARN_STRIP_HEIGHT));
             v.set_state(PluginLearnState {
+                presets: None,
                 device: key("lead"),
                 plugin: "Test Synth".into(),
                 mode,

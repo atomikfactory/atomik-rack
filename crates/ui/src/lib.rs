@@ -406,6 +406,7 @@ pub mod fx_paint;
 pub mod gain_panel;
 pub mod glow;
 pub mod grading;
+pub mod graintable_panel;
 pub mod granular_panel;
 pub mod harmony_picker;
 pub mod headphone_panel;
@@ -600,7 +601,8 @@ pub use piano_roll::{NOTE_INSPECTOR_HEIGHT, NoteField, PianoRollView};
 pub use plugin_banner::{BannerKind, PluginBannerView};
 pub use plugin_learn::{
     DockStripHit, PluginDockRequest, PluginDockUi, PluginLearnMode, PluginLearnRequest,
-    PluginLearnState, PluginLearnStatus, PluginLearnStrip, STRIP_HEIGHT as LEARN_STRIP_HEIGHT,
+    PluginLearnState, PluginLearnStatus, PluginLearnStrip, PluginPresetsUi, PresetRects,
+    STRIP_HEIGHT as LEARN_STRIP_HEIGHT,
 };
 pub use plugin_manager::{
     PluginManagerAction, PluginManagerData, PluginManagerRow, PluginManagerView, StatusFilter,

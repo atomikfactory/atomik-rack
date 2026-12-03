@@ -704,6 +704,11 @@
     "text": "Draws how the six operators modulate each other. Click an operator to switch it on or off. Click the arrows, the free space or turn the wheel to step through the twelve routings.",
     "more": "Devices"
   },
+  "rack.graintable_envelope": {
+    "title": "Voice envelope",
+    "text": "The attack, decay, sustain and release of the voice. Drag a breakpoint left and right for its time; the decay point also sets the sustain level when dragged up and down. Double-click a breakpoint to reset it.",
+    "more": "Devices"
+  },
   "rack.six_op_envelope": {
     "title": "Operator envelope",
     "text": "The four-stage envelope of one operator. Drag a breakpoint up or down for its level and left or right for its time, and double-click one to reset it.",
@@ -1723,6 +1728,21 @@
   "modal.plugin_learn.shut": {
     "title": "Close the editor",
     "text": "Closes the plugin editor. The plugin keeps playing.",
+    "more": "Plugins"
+  },
+  "modal.plugin_learn.preset_prev": {
+    "title": "Previous preset",
+    "text": "Loads the previous preset of the plugin.",
+    "more": "Plugins"
+  },
+  "modal.plugin_learn.preset_next": {
+    "title": "Next preset",
+    "text": "Loads the next preset of the plugin.",
+    "more": "Plugins"
+  },
+  "modal.plugin_learn.preset_name": {
+    "title": "Preset",
+    "text": "Chooses a preset of this plugin from its list.",
     "more": "Plugins"
   },
   "modal.plugin_params.dec": {

@@ -1207,7 +1207,8 @@ fn record_panel_body<C: Canvas + ?Sized>(c: &mut C, theme: &Theme, info: &PanelI
                     && crate::organ_panel::is_drawbar_key(p.key)
                 {
                     let n = crate::organ_panel::drawbar_index(p.key);
-                    crate::organ_panel::paint_drawbar(c, theme, pc.rect, n, p, value, p.name);
+                    let label = crate::organ_panel::organ_label(p.key).unwrap_or(p.name);
+                    crate::organ_panel::paint_drawbar(c, theme, pc.rect, n, p, value, label);
                     continue;
                 }
                 if mix_panel && pc.kind == ControlKind::Fader {
@@ -1278,6 +1279,10 @@ fn record_panel_body<C: Canvas + ?Sized>(c: &mut C, theme: &Theme, info: &PanelI
                     control_labelled(c, theme, pc, p, value, info.accent, &label);
                 } else if info.spec.fm6.is_some() {
                     let label = crate::fm6_panel::fm6_label(p.key)
+                        .map_or_else(|| autolayout::control_label(p), str::to_string);
+                    control_labelled(c, theme, pc, p, value, info.accent, &label);
+                } else if info.spec.graintable.is_some() {
+                    let label = crate::graintable_panel::graintable_label(p.key)
                         .map_or_else(|| autolayout::control_label(p), str::to_string);
                     control_labelled(c, theme, pc, p, value, info.accent, &label);
                 } else if info.spec.fm.is_some() {
@@ -1438,6 +1443,9 @@ fn record_panel_body<C: Canvas + ?Sized>(c: &mut C, theme: &Theme, info: &PanelI
             if let (Some(panel), Some(device)) = (info.spec.fm6, info.device) {
                 crate::fm6_panel::paint_panel(c, theme, &panel, device, desc, info.accent);
             }
+            if let (Some(panel), Some(device)) = (info.spec.graintable, info.device) {
+                crate::graintable_panel::paint_panel(c, theme, &panel, device, desc, info.accent);
+            }
             if let (Some(panel), Some(device)) = (info.spec.granular, info.device) {
                 crate::granular_panel::paint_panel(
                     c,
@@ -1541,6 +1549,12 @@ fn record_panel_body<C: Canvas + ?Sized>(c: &mut C, theme: &Theme, info: &PanelI
                     s.name
                 };
                 jack(c, theme, ps, name, s.kind);
+                if desc.type_id == crate::interface::INTERFACE_TYPE_ID
+                    && info.io.states.get(ps.socket)
+                        == Some(&crate::io_panel::IoSocketState::Disabled)
+                {
+                    jack_off(c, theme, ps);
+                }
                 if s.direction == atomik_device_sdk::Direction::SummingInput {
                     summing_ring(c, theme, ps.center(), s.kind);
                 }
@@ -1551,6 +1565,9 @@ fn record_panel_body<C: Canvas + ?Sized>(c: &mut C, theme: &Theme, info: &PanelI
                 let value = info.device.map_or(p.default, |d| current_value(d, p));
                 let label = if info.spec.drum.is_some() {
                     "Trim".to_string()
+                } else if info.spec.graintable.is_some() {
+                    crate::graintable_panel::graintable_label(p.key)
+                        .map_or_else(|| autolayout::control_label(p), str::to_string)
                 } else if info.spec.fm6.is_some() {
                     crate::fm6_panel::fm6_label(p.key)
                         .map_or_else(|| autolayout::control_label(p), str::to_string)
@@ -2374,6 +2391,26 @@ pub fn jack<C: Canvas + ?Sized>(
             theme.text_muted,
         )
         .align(Align::Center),
+    );
+}
+
+/// The mark of an interface jack whose channel the project switched off: the jack dimmed and the
+/// word "off" on it. A cable can still be plugged in; its signal is not sent.
+pub fn jack_off<C: Canvas + ?Sized>(c: &mut C, theme: &Theme, ps: &PlacedSocket) {
+    let center = ps.center();
+    c.fill_with(
+        Circle::new(center, JACK_R + 1.0),
+        with_alpha(theme.jack_hole, 0.72),
+    );
+    c.text(
+        &TextRun::new(
+            crate::i18n::tr("off"),
+            pt(center.x, center.y + 2.5),
+            7.0,
+            theme.text_muted,
+        )
+        .align(Align::Center)
+        .weight(700),
     );
 }
 

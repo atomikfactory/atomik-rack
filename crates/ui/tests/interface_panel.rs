@@ -529,3 +529,28 @@ fn a_switched_off_channel_is_grey_whatever_is_cabled_and_a_click_on_its_cell_ask
     v.set_io_host_channels(Some((doc.input_channels, 0)));
     assert_eq!(v.io_states()[n_in], IoSocketState::Disabled);
 }
+
+#[test]
+fn a_switched_off_channel_is_marked_off_on_the_back_panel_jacks() {
+    let reg = registry();
+    let d = starter();
+    let doc = d.doc();
+    let back = |doc: &RackDoc| {
+        let mut v = fresh(doc, &reg);
+        v.set_flip(atomik_ui::Flip::Back);
+        let mut dl = atomik_ui::DisplayList::new();
+        v.paint(&mut dl, doc, &reg);
+        let texts = dl.texts().iter().filter(|t| **t == "off").count();
+        (dl.to_json(), texts)
+    };
+    let (plain, none) = back(doc);
+    assert_eq!(none, 0);
+    let mut off = doc.clone();
+    off.channels_off = atomik_core::ChannelsOff {
+        inputs: 0b10,
+        outputs: 0b01,
+    };
+    let (marked, marks) = back(&off);
+    assert_eq!(marks, 2, "one mark for in_2 and one for out_1");
+    assert_ne!(plain, marked);
+}

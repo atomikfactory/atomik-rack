@@ -2,8 +2,14 @@
 //! touch on a control of the plugin's own interface does.
 //!
 //! ```text
-//! Test Synth  [LEARN AUTOMATION] [LEARN MIDI]  Cutoff: lane shown                        [×]
+//! Test Synth  [LEARN AUTOMATION] [LEARN MIDI]  Cutoff: lane shown   [<] Warm Pad [>]      [×]
 //! ```
+//!
+//! **Presets.** A plugin that offers presets (CLAP presets, preset files, the program lists of a
+//! VST3 plugin) gets `[<] name [>]` at the right of the status text: the arrows load the previous
+//! and the next preset ([`UiAction::StepPluginPreset`]) and the name opens the list of presets
+//! ([`UiAction::OpenPluginPresets`]). The status text keeps at least [`MIN_STATUS_W`]; on a strip
+//! too narrow for that the name goes first, then the arrows.
 //!
 //! **Pick before touching.** At most one of the two toggles is armed. With LEARN AUTOMATION, the
 //! next control the user moves in the plugin shows its automation lane in the arrangement (an
@@ -45,6 +51,13 @@ const POP_W: f64 = 72.0;
 const SHUT_W: f64 = 56.0;
 const GRIP_W: f64 = 16.0;
 const FONT: f32 = 10.5;
+/// The width of a preset arrow.
+const ARROW_W: f64 = 20.0;
+/// The narrowest and the widest the preset name gets.
+const PRESET_NAME_MIN: f64 = 70.0;
+const PRESET_NAME_MAX: f64 = 150.0;
+/// The room the status text keeps before the preset buttons take any.
+pub const MIN_STATUS_W: f64 = 110.0;
 
 /// What a touch on a control of the plugin's own window does.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -78,9 +91,29 @@ pub enum PluginLearnStatus {
     NotAutomatable,
 }
 
+/// The presets of the plugin as the strip shows them (only for a plugin that offers some).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct PluginPresetsUi {
+    /// The name of the preset loaded last, when it is one of the list.
+    pub name: Option<String>,
+}
+
+/// The buttons of the preset group of the strip.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct PresetRects {
+    /// The `<` button (previous preset).
+    pub prev: Rect,
+    /// The name button that opens the list; dropped on a narrow strip.
+    pub name: Option<Rect>,
+    /// The `>` button (next preset).
+    pub next: Rect,
+}
+
 /// What the strip shows for one plugin window.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PluginLearnState {
+    /// The plugin's presets, `None` when it offers none (the strip has no preset buttons).
+    pub presets: Option<PluginPresetsUi>,
     /// The plugin device (path key).
     pub device: DeviceKey,
     /// The plugin's name, drawn as it is.
@@ -187,6 +220,7 @@ impl PluginLearnStrip {
             bounds: Rect::new(0.0, 0.0, 640.0, STRIP_HEIGHT),
             scale: 1.0,
             state: PluginLearnState {
+                presets: None,
                 device: DeviceKey(String::new()),
                 plugin: String::new(),
                 mode: None,
@@ -318,7 +352,14 @@ impl PluginLearnStrip {
             Some(self.close_rect()),
             self.dock_rect(),
             self.shut_rect(),
-        ];
+        ]
+        .into_iter()
+        .chain(
+            self.preset_rects()
+                .into_iter()
+                .flat_map(|p| [Some(p.prev), p.name, Some(p.next)]),
+        )
+        .collect::<Vec<_>>();
         if buttons.into_iter().flatten().any(|r| r.contains(pos)) {
             DockStripHit::Button
         } else if self.grip_rect().is_some_and(|r| r.contains(pos)) {
@@ -357,8 +398,47 @@ impl PluginLearnStrip {
         self.midi_rect().x1 + 2.0 * GAP
     }
 
-    fn status_right(&self) -> f64 {
+    /// The right end of the room between the Learn buttons and the docking buttons.
+    fn room_right(&self) -> f64 {
         self.dock_rect().map_or(self.close_rect().x0, |r| r.x0) - GAP
+    }
+
+    fn status_right(&self) -> f64 {
+        self.preset_rects()
+            .map_or(self.room_right(), |p| p.prev.x0 - GAP)
+    }
+
+    /// The preset buttons: `[<] name [>]` at the right end of the room the strip has, when the
+    /// plugin offers presets. The status text keeps [`MIN_STATUS_W`]; the name is dropped
+    /// before the arrows when the room is short, and the arrows when even they do not fit.
+    pub fn preset_rects(&self) -> Option<PresetRects> {
+        self.state.presets.as_ref()?;
+        let right = self.room_right();
+        let room = right - self.status_left();
+        let arrows = 2.0 * ARROW_W + GAP;
+        if room < MIN_STATUS_W + GAP + arrows {
+            return None;
+        }
+        let name_room = room - MIN_STATUS_W - GAP - arrows - 2.0 * GAP;
+        let name_w = (name_room >= PRESET_NAME_MIN).then(|| name_room.min(PRESET_NAME_MAX));
+        let y = self.button_top();
+        let rect = |x0: f64, w: f64| Rect::new(x0, y, x0 + w, y + BTN_H);
+        let next = rect(right - ARROW_W, ARROW_W);
+        Some(match name_w {
+            Some(w) => {
+                let name = rect(next.x0 - GAP - w, w);
+                PresetRects {
+                    prev: rect(name.x0 - GAP - ARROW_W, ARROW_W),
+                    name: Some(name),
+                    next,
+                }
+            }
+            None => PresetRects {
+                prev: rect(next.x0 - GAP - ARROW_W, ARROW_W),
+                name: None,
+                next,
+            },
+        })
     }
 
     // ------------------------------------------------------------------ events
@@ -401,6 +481,26 @@ impl PluginLearnStrip {
         }
         if let Some(r) = self.shut_rect().filter(|r| r.contains(pos)) {
             return Some(Help::new(r, "Close this editor").id("modal.plugin_learn.shut"));
+        }
+        if let Some(p) = self.preset_rects() {
+            if p.prev.contains(pos) {
+                return Some(
+                    Help::new(p.prev, "Load the previous preset of this plugin")
+                        .id("modal.plugin_learn.preset_prev"),
+                );
+            }
+            if p.next.contains(pos) {
+                return Some(
+                    Help::new(p.next, "Load the next preset of this plugin")
+                        .id("modal.plugin_learn.preset_next"),
+                );
+            }
+            if let Some(name) = p.name.filter(|r| r.contains(pos)) {
+                return Some(
+                    Help::new(name, "Choose a preset of this plugin")
+                        .id("modal.plugin_learn.preset_name"),
+                );
+            }
         }
         None
     }
@@ -454,6 +554,15 @@ impl PluginLearnStrip {
                     out.push(self.dock_request(request));
                 } else if self.shut_rect().is_some_and(|r| r.contains(*pos)) {
                     out.push(self.dock_request(PluginDockRequest::Close));
+                } else if let Some(p) = self.preset_rects() {
+                    let device = self.state.device.clone();
+                    if p.prev.contains(*pos) {
+                        out.push(UiAction::StepPluginPreset { device, delta: -1 });
+                    } else if p.next.contains(*pos) {
+                        out.push(UiAction::StepPluginPreset { device, delta: 1 });
+                    } else if p.name.is_some_and(|r| r.contains(*pos)) {
+                        out.push(UiAction::OpenPluginPresets { device });
+                    }
                 }
             }
             _ => {}
@@ -528,6 +637,27 @@ impl PluginLearnStrip {
         }
         if let Some(r) = self.shut_rect() {
             sp::button(c, st, r, "CLOSE", None, hovered(r));
+        }
+        if let (Some(p), Some(presets)) = (self.preset_rects(), self.state.presets.as_ref()) {
+            sp::button(c, st, p.prev, "<", None, hovered(p.prev));
+            sp::button(c, st, p.next, ">", None, hovered(p.next));
+            if let Some(name) = p.name {
+                let lit = presets.name.as_ref().map(|_| st.loop_on);
+                sp::lcd(c, st, name, lit);
+                let text = presets
+                    .name
+                    .clone()
+                    .unwrap_or_else(|| crate::i18n::tr("Presets").into_owned());
+                c.text(
+                    &TextRun::verbatim(
+                        fit_label_raw(&text, name.width() - 14.0, FONT),
+                        Point::new(name.x0 + 8.0, baseline),
+                        FONT,
+                        if lit.is_some() { t.text } else { t.text_muted },
+                    )
+                    .align(Align::Start),
+                );
+            }
         }
         let room = (self.status_right() - self.status_left()).max(1.0);
         let stopped = self.dock == PluginDockUi::Stopped;

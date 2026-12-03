@@ -3311,6 +3311,12 @@ impl<S: EngineSink> AppCore<S> {
                 self.load_plugin_preset(device, preset);
                 self.feed_preset_bar();
             }
+            UiAction::OpenPluginPresets { device } => {
+                self.open_plugin_params(device);
+                self.retry_failed_presets(device);
+                self.feed_preset_bar();
+                self.plugin_params.open_preset_list();
+            }
             UiAction::StepPluginPreset { device, delta } => {
                 self.step_plugin_preset(device, *delta);
                 self.feed_preset_bar();
@@ -4513,6 +4519,9 @@ impl<S: EngineSink> AppCore<S> {
             self.reject("the plugin is not loaded".to_string());
             return;
         };
+        // The Learn strip of the window shows the presets once they are listed.
+        let _ = self.plugin_presets(device);
+        self.retry_failed_presets(device);
         if !self.plugins.host.manager_ref().has_gui(id) {
             self.reject("this plugin has no editor window".to_string());
             return;

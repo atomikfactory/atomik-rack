@@ -16,6 +16,7 @@ const BOUNDS: Rect = Rect::new(0.0, 0.0, 720.0, atomik_ui::LEARN_STRIP_HEIGHT);
 
 fn state(mode: Option<PluginLearnMode>, status: PluginLearnStatus) -> PluginLearnState {
     PluginLearnState {
+        presets: None,
         device: key("lead"),
         plugin: "Test Synth".into(),
         mode,
@@ -247,4 +248,100 @@ fn a_plugin_that_stopped_is_said_so_in_its_frame() {
     assert!(t.iter().any(|s| s == "The plugin stopped"), "{t:?}");
     assert!(t.iter().any(|s| s == "CLOSE"), "{t:?}");
     assert!(v.grip_rect().is_none(), "a stopped frame is not resized");
+}
+
+fn with_presets(name: Option<&str>) -> PluginLearnState {
+    PluginLearnState {
+        presets: Some(atomik_ui::PluginPresetsUi {
+            name: name.map(str::to_string),
+        }),
+        ..state(None, PluginLearnStatus::Waiting)
+    }
+}
+
+#[test]
+fn a_plugin_without_presets_has_no_preset_buttons() {
+    let v = strip(state(None, PluginLearnStatus::Waiting));
+    assert!(v.preset_rects().is_none());
+    assert!(v.help_at(Point::new(660.0, 14.0)).is_none());
+}
+
+#[test]
+fn the_preset_arrows_step_and_the_name_opens_the_list() {
+    let mut v = strip(with_presets(Some("Warm Pad")));
+    let p = v.preset_rects().expect("the buttons show");
+    let name = p.name.expect("there is room for the name");
+    assert!(p.prev.x1 <= name.x0 && name.x1 <= p.next.x0);
+    assert!(
+        p.next.x1 <= v.close_rect().x0,
+        "the group stays left of the ×"
+    );
+    assert_eq!(
+        click(&mut v, p.prev.center()),
+        vec![UiAction::StepPluginPreset {
+            device: key("lead"),
+            delta: -1
+        }]
+    );
+    assert_eq!(
+        click(&mut v, p.next.center()),
+        vec![UiAction::StepPluginPreset {
+            device: key("lead"),
+            delta: 1
+        }]
+    );
+    assert_eq!(
+        click(&mut v, name.center()),
+        vec![UiAction::OpenPluginPresets {
+            device: key("lead")
+        }]
+    );
+    // The name is on the strip, and the status text keeps its room.
+    assert!(texts(&v).iter().any(|t| t == "Warm Pad"));
+    let status_room = p.prev.x0 - v.midi_rect().x1;
+    assert!(status_room >= atomik_ui::plugin_learn::MIN_STATUS_W);
+    // No preset loaded yet: the name button says so.
+    let v = strip(with_presets(None));
+    assert!(texts(&v).iter().any(|t| t == "Presets"));
+}
+
+#[test]
+fn the_buttons_have_tooltips_and_help_ids() {
+    let v = strip(with_presets(Some("Warm Pad")));
+    let p = v.preset_rects().unwrap();
+    for (rect, id) in [
+        (p.prev, "modal.plugin_learn.preset_prev"),
+        (p.next, "modal.plugin_learn.preset_next"),
+        (p.name.unwrap(), "modal.plugin_learn.preset_name"),
+    ] {
+        let help = v.help_at(rect.center()).expect("a tooltip");
+        assert_eq!(help.id.as_deref(), Some(id));
+        assert_eq!(help.rect, rect);
+    }
+}
+
+#[test]
+fn a_narrow_strip_drops_the_name_before_the_arrows_and_the_arrows_last() {
+    let mut v = strip(with_presets(Some("Warm Pad")));
+    let wide = v.preset_rects().unwrap();
+    assert!(wide.name.is_some());
+    // With DOCK IN APP beside the ×, the name goes and the arrows stay.
+    v.set_dock(PluginDockUi::CanDock);
+    let p = v.preset_rects().expect("the arrows still fit");
+    assert!(p.name.is_none());
+    assert!(p.prev.x1 < p.next.x0);
+    assert_eq!(click(&mut v, p.next.center()).len(), 1);
+    assert!(!texts(&v).iter().any(|t| t == "Warm Pad"));
+    // In the app window (POP OUT and CLOSE) not even the arrows fit; the buttons do not overlap.
+    v.set_dock(PluginDockUi::Docked);
+    assert!(v.preset_rects().is_none());
+    // A strip of any width never lets the group overlap the status text's minimum room.
+    for width in [300.0, 480.0, 560.0, 640.0, 900.0] {
+        let mut v = strip(with_presets(Some("A long preset name for a narrow strip")));
+        v.set_bounds(Rect::new(0.0, 0.0, width, atomik_ui::LEARN_STRIP_HEIGHT));
+        if let Some(p) = v.preset_rects() {
+            assert!(p.prev.x0 - v.midi_rect().x1 >= atomik_ui::plugin_learn::MIN_STATUS_W);
+            assert!(p.next.x1 <= v.close_rect().x0);
+        }
+    }
 }

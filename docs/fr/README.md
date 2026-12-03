@@ -292,7 +292,19 @@ la Longueur du direct dit combien en lisent les moteurs, et **Gel** arrête l'en
 alors de jouer le son de cet instant, quoi que devienne l'entrée. Chaque case a sa Transposition et son Pan, et les
 deux cases peuvent jouer le même moteur avec des réglages différents. Un filtre, deux enveloppes, deux LFO, une matrice
 de modulation à huit emplacements, la molette de modulation (qui ouvre la dispersion), l'expression par note et
-jusqu'à 16 voix complètent l'ensemble. L'appareil utilise le panneau généré.
+jusqu'à 16 voix complètent l'ensemble.
+
+Le Graintable a un panneau à lui. La case A et la case B sont deux colonnes (le moteur, la source et le choix de table,
+puis la position, la transposition et le pan), avec le Mélange et le Niveau entre elles et l'entrée directe à droite :
+un gros bouton GEL qui s'allume tant que l'entrée est figée, et la Longueur du direct. En dessous viennent la section
+des grains, la plage du Pitch sync, le filtre, les sections de hauteur et de spectre, les deux enveloppes dessinées et
+les deux LFO. Une commande qu'aucun moteur n'utilise est assombrie (la section des grains tant qu'aucune case ne joue
+de grains, le choix de table d'une case qui n'est pas une table d'ondes, etc.) ; une commande assombrie fonctionne
+quand même, elle n'est simplement pas entendue. Dans le dessin d'une enveloppe, faites glisser le point A, D ou R vers
+la gauche ou la droite pour le temps d'attaque, de decay ou de relâchement ; le point D règle aussi le sustain quand on
+le déplace vers le haut ou le bas. Un glissement entier est une seule étape d'annulation, Échap remet les valeurs, et
+un double clic sur un point le remet à zéro. Les boutons d'enveloppe, les voix, la plage de pitch bend, la dispersion
+de la molette et les réglages CV sont sur la face arrière, à côté des prises.
 
 ### Modèle physique {#physical-model}
 
@@ -1052,6 +1064,10 @@ rien du thème n'y est enregistré.
   d'annulation. Un rendu ou un export l'ignore : il rend ce que fait le projet, pas ce que joue l'interface. Un projet
   avec un canal désactivé, ou à 88,2 ou 192 kHz, est au format de projet 50 et ne peut pas être ouvert par une version plus
   ancienne, qui dit quelle version il faut ; tout autre projet s'ouvre encore dans une version 49.
+  Une sortie désactivée est montrée de la même façon ailleurs : sa prise au dos du panneau Audio I/O est assombrie et
+  indique « off », et une tranche de la console qui joue vers une paire Audio I/O dont un canal est désactivé grise son
+  sélecteur de sortie et y écrit « désactivée ». Le menu du sélecteur permet encore de choisir une telle paire ; sa ligne
+  porte « désactivée : silencieuse » pour que vous sachiez pourquoi vous n'entendez rien.
 
 ## Charge CPU {#cpu-use}
 
@@ -1112,6 +1128,11 @@ L'activation des plugins, les dossiers d'analyse et le bac à sable restent dans
   palette de commandes ont Apprendre l'automation depuis la fenêtre du plugin et Apprendre le MIDI depuis la fenêtre du
   plugin. Là où la bande ne peut pas être affichée (une session Wayland), le panneau de paramètres (PARAMS) a les deux
   mêmes boutons, et un toucher sur l'une de ses rangées fonctionne de la même façon.
+  Un plugin qui offre des préréglages (préréglages CLAP, fichiers de préréglages, listes de programmes d'un plugin VST3)
+  a aussi sur la bande `<`, le nom du dernier préréglage chargé et `>` : les flèches chargent le préréglage précédent et
+  le suivant, et un clic sur le nom ouvre la liste des préréglages (celle du panneau PARAMS, qui apparaît dans la
+  fenêtre principale). Sur une bande étroite, le nom disparaît d'abord, puis les flèches, pour que le texte d'état
+  reste lisible.
 - **Programmes VST3.** Un plugin VST3 dont les unités offrent des listes de programmes les montre dans son menu de
   préréglages, groupés par liste, avant ses fichiers `.vstpreset`. En choisir un règle le paramètre de changement de
   programme de l'unité, comme le ferait un changement dans l'éditeur propre du plugin.

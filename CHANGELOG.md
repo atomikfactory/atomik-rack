@@ -10,6 +10,25 @@ may break APIs and the patch and project formats.
 
 ### Added
 
+- **Graintable panel.** The Graintable has a front panel of its own instead of the generated grid of 57 knobs: slot
+  A and slot B as two columns (engine, source, table, position, transpose, pan), a big FREEZE button for the live
+  input, the grain, filter, pitch and spectral sections, the amp and mod envelopes drawn as pictures whose points
+  can be dragged (one undo step, Escape and a double click as on the Six-Op FM), and the LFOs. Controls that no
+  engine uses are dimmed but still work. The envelope knobs, voices, bend, wheel spray and CV trims are on the back.
+- **Presets on the plugin window's strip.** The strip above a plugin editor window gets `<`, the name of the preset
+  loaded last and `>` for a plugin that offers presets (CLAP presets, preset files, the program lists of a VST3 plugin):
+  the arrows load the previous and the next preset and the name opens the list. On a narrow strip the name is dropped
+  before the arrows.
+
+### Changed
+
+- **Organ panel: three sets of drawbars.** The lower manual's nine drawbars are drawn as real drawbars in a row under
+  the upper manual's (pull to set, footage names, the same colours and gestures), and the pedal bass has its two
+  drawbars (16' and 8') in a block of its own. The split key, the pedal's top key and its level stay knobs.
+- **Switched-off channels show everywhere.** An Audio I/O channel switched off in the project is no longer only grey on
+  the Audio I/O panel: its jack on the back of the panel is dimmed and says "off", a mixer strip that plays into a pair
+  with an off channel greys its output selector and writes "off" in it, and the selector's menu marks the pair
+  "off: silent". Choosing it is still allowed.
 - **Stacked audio lanes.** An audio track can have several lanes, like a note track: each has a header with its name,
   M and S buttons and a record dot, and a name and a colour of its own (Add Lane, Rename Lane, Mute, Solo and Delete
   Lane in the track menu work on audio lanes too). The lanes play together and are added into the track's channel
@@ -26,9 +45,6 @@ may break APIs and the patch and project formats.
 - **The lane split is saved with the song.** The rule that shares a take between two armed note lanes (by key or by
   velocity, with its point) belongs to the track now: it is saved, comes back when the song is opened, is one undo
   step, and the `<60` and `>=60` tags on the lane headers come from it.
-
-### Changed
-
 - **Project format 51.** A track's saved lane split, a note lane's groove and stacked audio lanes (several audio
   lanes, or a name, mute, solo or colour on an audio lane) are new in format 51. A project that uses one of them says
   `"compat": 51`, so an older version (0.5.0-rc.7 reads up to format 50) refuses it and says it needs a reader of

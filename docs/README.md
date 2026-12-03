@@ -252,7 +252,18 @@ device keeps the last few seconds of its input, Live length says how much of it 
 stops the recording: the notes then keep playing the sound that was there at that moment, however the input goes on.
 Each slot has its own Transpose and Pan, and the two slots can play the same engine with different settings. A filter,
 two envelopes, two LFOs, an eight-slot modulation matrix, the mod wheel (which opens the spray), per-note expression
-and up to 16 voices complete it. The device uses the generated panel.
+and up to 16 voices complete it.
+
+The Graintable has a panel of its own. Slot A and slot B are two columns (the engine, the source and the table pick,
+then the position, transpose and pan), with the Mix and Level between them and the live input at the right: a big
+FREEZE button that lights while the input is held, and the Live length. Below them are the grain section, the pitch
+sync range, the filter, the pitch and spectral sections, the two envelopes drawn as pictures and the two LFOs. A
+control that no engine uses is dimmed (the grain section while neither slot plays grains, the table pick of a slot
+that is not a wavetable, and so on); a dimmed control still works, it is just not heard. In an envelope picture, drag
+the A, D or R point left and right for the attack, decay or release time; the D point also sets the sustain level when
+you drag it up and down. A whole drag is one undo step, Escape puts the values back, and a double click on a point
+resets it. The envelope knobs, voices, bend range, the mod wheel's spray and the CV trims are on the back panel next to
+the sockets.
 
 ### Physical Model
 
@@ -926,6 +937,10 @@ theme is saved in them.
   the project makes, not what the interface plays. A project with a channel switched off, or one at 88.2 or 192 kHz,
   is project format 50 and cannot be opened by an older version, which says which version it needs; every other
   project still opens in a version 49.
+  A switched-off output is shown the same way elsewhere: its jack on the back of the Audio I/O panel is dimmed and says
+  "off", and a mixer strip that plays into an Audio I/O pair with an off channel greys its output selector and writes
+  "off" in it. The selector's menu still lets you choose such a pair; its row reads "off: silent" so you know why you
+  hear nothing.
 
 ## CPU use
 
@@ -981,6 +996,10 @@ plugins on, the scan folders and the sandbox stay in Audio > Plugins.
   Learn to stop. The plugin device's right-click menu and the command palette have Learn Automation from Plugin Window
   and Learn MIDI from Plugin Window. Where the strip cannot be shown (a Wayland session), the parameter pane (PARAMS)
   has the same two buttons, and a touch on one of its rows works the same way.
+  A plugin that offers presets (CLAP presets, preset files, the program lists of a VST3 plugin) also gets `<`, the name
+  of the preset loaded last and `>` on the strip: the arrows load the previous and the next preset, and a click on the
+  name opens the list of presets (the one of the PARAMS pane, which comes up in the main window). On a narrow strip the
+  name goes first, then the arrows, so the status text stays readable.
 - **VST3 programs.** A VST3 plugin whose units offer program lists shows those programs in its preset menu, grouped by
   list, before its `.vstpreset` files. Choosing one sets the unit's program-change parameter, as a change in the
   plugin's own editor would.

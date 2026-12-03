@@ -263,6 +263,7 @@ pub fn loudness_layout(desc: &DeviceDescriptor) -> PanelSpec {
         wavetable: None,
         fm: None,
         fm6: None,
+        graintable: None,
         granular: None,
         container: None,
         plugin: None,
