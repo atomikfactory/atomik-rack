@@ -794,3 +794,62 @@ fn a_page_change_makes_the_knobs_wait_for_the_new_parameters() {
         [notice("Turn knob 1 up to pick up Param 9")]
     );
 }
+
+#[test]
+fn a_touch_sensor_starts_and_ends_a_touch_on_its_strip() {
+    let mut controls = layout();
+    controls.push(spec(
+        Role::FaderTouch(2),
+        SourceKind::Note(110),
+        ControlMode::Button,
+    ));
+    controls.push(spec(
+        Role::MasterTouch,
+        SourceKind::Cc(111),
+        ControlMode::Button,
+    ));
+    let (mut d, s) = (ProfileDriver::new(profile(controls, false)), state(2));
+    assert_eq!(
+        send(&mut d, &s, &[0x90, 110, 100]),
+        [SurfaceAction::Touch {
+            strip: 1,
+            touched: true
+        }]
+    );
+    assert_eq!(
+        send(&mut d, &s, &[0x80, 110, 0]),
+        [SurfaceAction::Touch {
+            strip: 1,
+            touched: false
+        }]
+    );
+    // A note on with no velocity is a release too.
+    assert_eq!(
+        send(&mut d, &s, &[0x90, 110, 0]),
+        [SurfaceAction::Touch {
+            strip: 1,
+            touched: false
+        }]
+    );
+    assert_eq!(
+        send(&mut d, &s, &[0xB0, 111, 127]),
+        [SurfaceAction::MasterTouch(true)]
+    );
+    assert_eq!(
+        send(&mut d, &s, &[0xB0, 111, 0]),
+        [SurfaceAction::MasterTouch(false)]
+    );
+}
+
+#[test]
+fn the_touch_roles_are_saved_and_read_in_a_profile_file() {
+    for role in [Role::FaderTouch(3), Role::MasterTouch] {
+        let index = match role {
+            Role::FaderTouch(n) => Some(u64::from(n)),
+            _ => None,
+        };
+        assert_eq!(Role::from_parts(role.id(), index).unwrap(), role);
+        assert!(role.is_button());
+    }
+    assert!(Role::from_parts("fader_touch", Some(0)).is_err());
+}

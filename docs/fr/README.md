@@ -870,6 +870,42 @@ mémorisé sous le nom de port du contrôleur, et le contrôleur fonctionne la f
   cocher de la dernière page de l'assistant et des pastilles dans Réglages > Contrôleurs tant que la surface fait
   tourner un profil. Elles sont enregistrées dans le fichier du profil ; un profil d'une version antérieure se lit avec
   les valeurs par défaut.
+- **Pages de boutons d'usine.** Un type d'appareil qui a un réglage d'usine (le Poly Synth, le Compresseur, la
+  Réverbération, l'Écho, le Délai stéréo et la Distorsion) place les paramètres les plus utiles sur les premières
+  pages de boutons : sur le Poly Synth, la première page est la fréquence de coupure, la résonance, la quantité
+  d'enveloppe du filtre, le mélange des oscillateurs, l'attaque et le relâchement de l'amplitude, le chorus et le
+  niveau général. Les autres paramètres suivent dans l'ordre de l'appareil, rien n'est donc inaccessible. Un type
+  d'appareil sans réglage d'usine garde son ordre.
+- **Faders sensibles au toucher.** Un profil peut nommer un capteur de contact pour un fader (`fader_touch` avec
+  l'indice du fader, ou `master_touch`), une note ou un contrôleur actif tant qu'un doigt est sur le fader. Le contact
+  démarre et termine un toucher d'automation et une seule étape d'annulation, comme sur les surfaces à huit faders et
+  en OSC. L'assistant ne les apprend pas ; ajoutez les entrées au fichier du profil.
+
+## Routage MIDI, contrôle de machine et touches de l'ordinateur {#midi-routing-machine-control-and-computer-keys}
+
+- **Table de routage.** Dans Réglages > Audio, sous les entrées MIDI, **Ajouter une route pour** une entrée clavier
+  ajoute une ligne : les notes de cette entrée sur un canal (ou sur tous) jouent l'appareil du rack de ce nom, quel
+  que soit l'appareil armé ou sélectionné. Cliquez sur l'appareil pour parcourir ceux du rack, sur **changer le
+  canal** pour parcourir tous les canaux puis 1 à 16, sur **supprimer cette route** pour retirer la ligne. Deux
+  claviers peuvent jouer deux appareils en même temps, et la même touche sur deux canaux joue deux notes. Un canal
+  sans ligne joue l'appareil sélectionné comme avant. Une ligne nomme son appareil : elle suit cet appareil dans le
+  projet ouvert, et un nom qu'aucun appareil ne porte laisse la ligne inactive. La table fait partie des réglages
+  de l'application, pas du projet.
+- **Numéro d'appareil du contrôle de machine.** Une entrée réglée sur **assignations seules** répond aux commandes
+  de contrôle de machine (lecture, arrêt, enregistrement, positionnement). Sa pastille **MMC** (Réglages > Audio)
+  parcourt tous les appareils (127, par défaut) puis les numéros 0 à 7 : avec un numéro, seules les commandes
+  adressées à ce numéro ou à tous les appareils sont suivies, deux boîtiers sur deux ports ne déplacent donc pas
+  tous deux le transport.
+- **Touches de l'ordinateur dans l'apprentissage MIDI.** Armez une commande avec l'apprentissage MIDI et appuyez
+  sur une touche (ou un accord comme Ctrl+Maj+F6) au lieu de bouger un contrôleur : la touche devient la source de
+  l'assignation, affichée « Touche d'ordinateur Ctrl+Shift+F6 » dans la liste des assignations MIDI avec le port « Touches de
+  l'ordinateur ». Une touche se comporte comme un pad : bascule, bouton momentané ou pas. Une touche qui est un
+  raccourci du programme garde son raccourci et ne peut pas être apprise ; une touche apprise ne fait rien tant
+  qu'un champ de texte a le clavier. Une assignation sur l'appareil actif agit sur l'appareil actif ; une assignation
+  sur un appareil précis agit sur lui quel que soit l'appareil actif. La touche est enregistrée dans le projet comme
+  toute assignation.
+- **Tempo depuis une surface.** Un bouton ou un fader assigné au tempo, et les frappes du Tap Tempo, changent le
+  tempo en une seule étape d'annulation pour tout le geste.
 
 ## Ducking {#ducking}
 

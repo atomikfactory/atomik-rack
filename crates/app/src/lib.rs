@@ -55,6 +55,7 @@ pub mod export_prefs;
 pub mod export_presets;
 pub mod export_worker;
 pub mod factory;
+pub mod factory_knobs;
 pub(crate) mod fault_restart;
 pub mod focus_follows;
 pub mod freeze_worker;

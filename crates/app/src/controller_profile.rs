@@ -68,6 +68,11 @@ pub enum Role {
     Fader(u8),
     /// The master fader.
     MasterFader,
+    /// The touch sensor of fader `n` (1-based): a note (or a controller) that is on while a
+    /// finger is on the fader. It starts and ends an automation touch.
+    FaderTouch(u8),
+    /// The touch sensor of the master fader.
+    MasterTouch,
     /// The Play key.
     Play,
     /// The Stop key.
@@ -98,6 +103,8 @@ impl Role {
             Role::Knob(_) => "knob",
             Role::Fader(_) => "fader",
             Role::MasterFader => "master",
+            Role::FaderTouch(_) => "fader_touch",
+            Role::MasterTouch => "master_touch",
             Role::Play => "play",
             Role::Stop => "stop",
             Role::Record => "record",
@@ -112,13 +119,13 @@ impl Role {
     /// The index saved in files (knobs and faders only).
     fn index(self) -> Option<u8> {
         match self {
-            Role::Knob(n) | Role::Fader(n) => Some(n),
+            Role::Knob(n) | Role::Fader(n) | Role::FaderTouch(n) => Some(n),
             _ => None,
         }
     }
 
     /// The role saved under `id` (with `index` for knobs and faders).
-    fn from_parts(id: &str, index: Option<u64>) -> Result<Self, ProfileError> {
+    pub(crate) fn from_parts(id: &str, index: Option<u64>) -> Result<Self, ProfileError> {
         let numbered = |limit: u8, make: fn(u8) -> Role| {
             let n = index.ok_or_else(|| ProfileError::Invalid(format!("a {id} needs an index")))?;
             if n == 0 || n > u64::from(limit) {
@@ -132,6 +139,8 @@ impl Role {
             "knob" => numbered(KNOBS, Role::Knob),
             "fader" => numbered(FADERS, Role::Fader),
             "master" => Ok(Role::MasterFader),
+            "fader_touch" => numbered(FADERS, Role::FaderTouch),
+            "master_touch" => Ok(Role::MasterTouch),
             "play" => Ok(Role::Play),
             "stop" => Ok(Role::Stop),
             "record" => Ok(Role::Record),
@@ -150,6 +159,8 @@ impl Role {
             Role::Knob(n) => format!("Knob {n}"),
             Role::Fader(n) => format!("Fader {n}"),
             Role::MasterFader => "Master fader".to_owned(),
+            Role::FaderTouch(n) => format!("Fader {n} touch"),
+            Role::MasterTouch => "Master fader touch".to_owned(),
             Role::Play => "Play".to_owned(),
             Role::Stop => "Stop".to_owned(),
             Role::Record => "Record".to_owned(),

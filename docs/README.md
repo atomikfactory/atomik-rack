@@ -753,6 +753,38 @@ plugged in.
   profile, on remembers the page of every device for the session) are check boxes on the last page of the wizard and
   chips in Settings > Controllers while the surface runs a profile. They are saved in the profile file; a profile from
   an earlier version reads as the defaults.
+- **Factory knob pages.** A device type that has a factory mapping (the Poly Synth, Compressor, Reverb, Echo,
+  Stereo Delay and Distortion) puts the parameters that matter most on the first pages of the knobs: on the Poly
+  Synth the first page is cutoff, resonance, filter envelope amount, oscillator mix, amp attack and release, chorus
+  mix and master level. The other parameters follow in the device's own order, so nothing becomes unreachable. A
+  device type with no factory mapping keeps its own order.
+- **Touch-sensitive faders.** A profile can name a touch sensor for a fader (`fader_touch` with the fader's index,
+  or `master_touch`), a note or a controller that is on while a finger is on the fader. The touch starts and ends
+  an automation touch and one undo step, the same as on the eight-fader and OSC surfaces. The set-up wizard does not
+  learn touch sensors; add the entries to the profile file.
+
+## MIDI routing, machine control and computer keys
+
+- **Routing table.** In Settings > Audio, under the MIDI inputs, **Add a route for** a keyboard input adds a row:
+  the notes of that input on one channel (or any channel) play the rack device of that name, whatever is armed or
+  selected. Click the device to step through the devices of the rack, click **change the channel** to step through
+  any channel and 1 to 16, click **remove this route** to drop the row. Two keyboards can play two devices at once,
+  and the same key on two channels plays two notes. A channel with no row plays the selected device as before. A
+  row names its device, so it follows that device in whichever project is open; a name no device has leaves the row
+  idle. The table is part of the app settings, not of the project.
+- **Machine control device number.** An input set to **mappings only** answers machine control commands (play, stop,
+  record, locate). Its **MMC device** chip (Settings > Audio) steps through every device (127, the default) and
+  the numbers 0 to 7: with a number set, only commands addressed to that number or to every device are obeyed, so
+  two boxes on two ports do not both move the transport.
+- **Computer keys in MIDI Learn.** Arm a control with MIDI Learn and press a key (or a chord such as Ctrl+Shift+F6)
+  instead of moving a controller: the key becomes the source of the mapping, shown as "Computer key Ctrl+Shift+F6" in the
+  MIDI Mappings list with the port "Computer keys". A key works as a pad does: a toggle, a momentary button or a
+  step. A key that is a shortcut of the program keeps its shortcut and cannot be learned; a learned key does
+  nothing while a text field has the keyboard. A mapping on the focused device acts on whichever device is
+  focused; a mapping on a given device acts on that device whatever is focused. The key is saved in the project like
+  any other mapping.
+- **Tempo from a surface.** A knob or fader mapped to the tempo, and the taps of Tap Tempo, change the tempo as one
+  undo step for the whole gesture.
 
 ## Ducking
 

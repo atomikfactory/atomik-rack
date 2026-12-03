@@ -452,6 +452,8 @@ pub struct AppCore<S: EngineSink> {
     now_seconds: f64,
     /// The merge group of the tempo taps of the sequence in progress.
     tap_merge: u64,
+    /// The rows of the MIDI routing table (see `app_core_routes.rs`).
+    midi_routes: Vec<crate::settings::MidiRoute>,
     /// The taps of the tap-tempo button.
     tap: crate::tap_tempo::TapTempo,
     /// Stop returns the playhead to where playback started (the second Stop goes to the start).
@@ -840,6 +842,7 @@ impl<S: EngineSink> AppCore<S> {
             quantize: InputQuantize::OFF,
             now_seconds: 0.0,
             tap_merge: 0,
+            midi_routes: Vec::new(),
             tap: crate::tap_tempo::TapTempo::default(),
             return_to_start_on_stop: false,
             last_start: None,
@@ -1856,6 +1859,7 @@ impl<S: EngineSink> AppCore<S> {
         self.sync_midi_marks();
         self.follow_selected_device();
         self.target.set(self.notes_target());
+        self.publish_midi_routes();
         self.sync_master_keyboard_marker();
         self.views_synced_at = Some(revision);
     }
@@ -4800,6 +4804,10 @@ mod snapshots;
 
 #[path = "app_core_midimap.rs"]
 mod midimap;
+
+#[path = "app_core_routes.rs"]
+mod routes;
+pub use routes::{key_modifiers, key_note};
 
 #[path = "app_core_vision.rs"]
 mod vision;

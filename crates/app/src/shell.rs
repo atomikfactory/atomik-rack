@@ -1184,6 +1184,7 @@ impl<B: AudioBackend> Shell<B> {
                 .core
                 .set_plugins_user(crate::plugins_user::PluginsUser::load(path));
         }
+        shell.configure_routes();
         shell.configure_surface();
         shell.core.set_reference_path(
             options_library_path
@@ -4407,6 +4408,7 @@ impl<B: AudioBackend> Shell<B> {
             )
             .with_themes(self.theme_rows(), self.system_dark);
         dialog.set_auto_level(self.auto_level);
+        dialog.set_route_devices(self.core.routable_devices());
         dialog.set_camera_models(self.core.camera_models());
         dialog.set_camera_project(self.core.camera_override());
         if let Some(tab) = tab {
@@ -7341,7 +7343,21 @@ impl<B: AudioBackend> Shell<B> {
                     // Every command declined: the focused view gets the key (text, Escape).
                     self.route_key(event);
                 }
-                Route::Release | Route::Text | Route::Unbound => self.route_key(event),
+                // A key no shortcut takes may be a learned key of a mapping (or the control a
+                // waiting MIDI Learn is for): the mapping takes it, the view does not.
+                Route::Release | Route::Unbound => {
+                    if let Some(note) = crate::app_core::key_note(key)
+                        && self.core.computer_key(
+                            note,
+                            crate::app_core::key_modifiers(*modifiers),
+                            *pressed,
+                        )
+                    {
+                        return Vec::new();
+                    }
+                    self.route_key(event);
+                }
+                Route::Text => self.route_key(event),
             }
             return Vec::new();
         }
@@ -11527,6 +11543,14 @@ impl<B: AudioBackend> Shell<B> {
         self.fold_repaint();
     }
 
+    /// Hands the MIDI routing table of the settings to the core.
+    fn configure_routes(&mut self) {
+        let routes = self.core.sink().settings().midi_routes.clone();
+        if routes != self.core.midi_routes() {
+            self.core.set_midi_routes(routes);
+        }
+    }
+
     /// Opens the control surfaces the settings name (each with its driver and ports), or closes
     /// them. Nothing happens when the settings are the ones they already run with. A port that
     /// cannot be opened is reported, and a surface with no open port is not set up.
@@ -11890,6 +11914,7 @@ impl<B: AudioBackend> Shell<B> {
             session.set_enabled(true);
             self.core.rebuild_engine();
         }
+        self.configure_routes();
         self.configure_surface();
         if (gain - self.core.metronome_gain()).abs() > f32::EPSILON {
             self.core.set_metronome_gain(gain);

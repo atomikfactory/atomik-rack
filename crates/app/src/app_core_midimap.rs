@@ -104,6 +104,12 @@ pub(super) struct MidiControl {
     /// The last message the learner was fed came from the camera: the source it finds names the
     /// camera as its port.
     learn_camera: bool,
+    /// The last message the learner was fed came from the computer keys: the source it finds
+    /// names the keys as its port.
+    learn_keys: bool,
+    /// The computer keys held down that a mapping or the learner took, with the modifiers they
+    /// were pressed with (so their release matches).
+    keys_held: BTreeMap<u8, u8>,
 }
 
 impl MidiControl {
@@ -126,6 +132,8 @@ impl MidiControl {
             origin: None,
             learn_surface: None,
             learn_camera: false,
+            learn_keys: false,
+            keys_held: BTreeMap::new(),
         }
     }
 
@@ -308,7 +316,7 @@ impl<S: EngineSink> AppCore<S> {
             Command::Console(atomik_model::ConsoleCommand::SetVcaLevel { vca, .. }) => {
                 Some(MidiTarget::Vca { id: *vca })
             }
-            Command::SetTempo(_) => Some(MidiTarget::Tempo),
+            Command::SetTempo(_) | Command::DragTempo { .. } => Some(MidiTarget::Tempo),
             Command::Batch(commands) => commands.iter().find_map(|c| self.learn_target_of(c)),
             _ => None,
         }
@@ -454,10 +462,10 @@ impl<S: EngineSink> AppCore<S> {
     /// The last message the input received, as text (`Pad: CC 7 ch 1 = 64`), for a status line.
     pub fn midi_last_message(&self) -> Option<String> {
         let (port, m) = self.midi.last.as_ref()?;
-        let port = if &**port == atomik_model::CAMERA_PORT {
-            "Camera"
-        } else {
-            port
+        let port = match &**port {
+            atomik_model::CAMERA_PORT => "Camera",
+            atomik_model::KEYS_PORT => "Computer keys",
+            other => other,
         };
         Some(format!("{port}: {}", describe_message(m)))
     }
@@ -485,6 +493,42 @@ impl<S: EngineSink> AppCore<S> {
         consumed
     }
 
+    /// Handles a press or release of a computer key that no shortcut took, as a note of the
+    /// keys' port: a mapping that names the key (with the modifiers held) runs, and while a target
+    /// waits for a control the key becomes its source. `key` is the key's note number (see
+    /// [`atomik_model::key_index`]) and `mods` the modifiers held (the `MOD_` bits). Returns true
+    /// when the key was taken, so no view gets it; a key nothing maps is left alone, and a text
+    /// field never reaches this (the shell asks only when no text owner has the keyboard).
+    pub fn computer_key(&mut self, key: u8, mods: u8, pressed: bool) -> bool {
+        let port: Arc<str> = Arc::from(atomik_model::KEYS_PORT);
+        let msg = if pressed {
+            if self.midi.keys_held.contains_key(&key) {
+                // An auto-repeat of a key already taken: swallowed, nothing runs twice.
+                return true;
+            }
+            let wanted = self.midi.armed.is_some()
+                || self
+                    .doc()
+                    .midi_maps
+                    .iter()
+                    .any(|m| m.source.key_chord() == Some((mods & 0x0F, key)));
+            if !wanted {
+                return false;
+            }
+            self.midi.keys_held.insert(key, mods & 0x0F);
+            ChannelMessage::note_on(mods & 0x0F, key, 127)
+        } else {
+            let Some(mods) = self.midi.keys_held.remove(&key) else {
+                return false;
+            };
+            ChannelMessage::note_off(mods, key)
+        };
+        self.midi.received += 1;
+        self.midi.last = Some((Arc::clone(&port), msg));
+        self.midi_message_from(&port, None, msg);
+        true
+    }
+
     fn midi_message(&mut self, port: &Arc<str>, msg: ChannelMessage) {
         self.midi_message_from(port, None, msg);
     }
@@ -502,11 +546,13 @@ impl<S: EngineSink> AppCore<S> {
     /// mapping that hears it runs.
     fn midi_message_from(&mut self, port: &Arc<str>, surface: Option<&str>, msg: ChannelMessage) {
         let camera = &**port == atomik_model::CAMERA_PORT;
+        let keys = &**port == atomik_model::KEYS_PORT;
         if self.midi.learning() {
             // Learning: nothing runs; with a target armed the first control becomes its source.
             if self.midi.armed.is_some() {
                 self.midi.learn_surface = surface.map(str::to_owned);
                 self.midi.learn_camera = camera;
+                self.midi.learn_keys = keys;
                 if let Some(source) = self.midi.learner.feed(port, msg, self.midi.now) {
                     self.finish_learn(source);
                 }
@@ -517,7 +563,7 @@ impl<S: EngineSink> AppCore<S> {
             .doc()
             .midi_maps
             .iter()
-            .filter(|m| m.source.is_camera() == camera)
+            .filter(|m| m.source.is_camera() == camera && m.source.is_key() == keys)
             .filter(|m| m.source.matches_from(port, surface, &msg))
             .cloned()
             .collect();
@@ -527,7 +573,7 @@ impl<S: EngineSink> AppCore<S> {
             self.doc()
                 .midi_maps
                 .iter()
-                .filter(|m| m.source.is_camera() == camera)
+                .filter(|m| m.source.is_camera() == camera && m.source.is_key() == keys)
                 .filter(|m| m.source.matches_param(port, surface, msg.channel, &e))
                 .cloned()
                 .collect()
@@ -548,6 +594,9 @@ impl<S: EngineSink> AppCore<S> {
         source.surface = self.midi.learn_surface.take();
         if std::mem::take(&mut self.midi.learn_camera) {
             source.port = Some(atomik_model::CAMERA_PORT.to_owned());
+        }
+        if std::mem::take(&mut self.midi.learn_keys) {
+            source.port = Some(atomik_model::KEYS_PORT.to_owned());
         }
         let Some(target) = self.midi.armed.take() else {
             return;
@@ -771,7 +820,10 @@ impl<S: EngineSink> AppCore<S> {
                 if (bpm - self.doc().tempo_bpm).abs() < 1e-9 {
                     return;
                 }
-                Command::SetTempo(bpm)
+                match merge {
+                    Some(merge) => Command::DragTempo { bpm, merge },
+                    None => Command::SetTempo(bpm),
+                }
             }
             Resolved::Transport(_) | Resolved::Command(_) => return,
         };

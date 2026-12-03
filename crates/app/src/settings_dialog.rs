@@ -148,6 +148,19 @@ pub enum Choice {
     MidiMpe(String),
     /// The timing offset of an enabled keyboard input: a click steps through the offsets.
     MidiOffset(String),
+    /// The machine control device number of an input for mappings only: a click steps through
+    /// every device and the numbers 0 to 7.
+    MidiMmc(String),
+    /// Adds a routing row for an enabled keyboard input (the next channel with no row, playing
+    /// the first device that can).
+    MidiRouteAdd(String),
+    /// The channel of the routing row at this index: a click steps through any channel and 1
+    /// to 16.
+    MidiRouteChannel(usize),
+    /// The device of the routing row at this index: a click steps through the rack's devices.
+    MidiRouteDevice(usize),
+    /// Removes the routing row at this index.
+    MidiRouteRemove(usize),
     /// Makes the surface at this index the one the Surfaces tab edits.
     SurfaceSelect(usize),
     /// Adds a surface (an empty one, edited next).
@@ -217,6 +230,15 @@ fn offset_label(ms: i32) -> String {
         "0 ms".to_string()
     } else {
         format!("{ms:+} ms")
+    }
+}
+
+/// The text of an input's machine control device number: `MMC all devices`, `MMC device 3`.
+fn mmc_label(device: u8) -> String {
+    if device == crate::settings::MMC_ALL {
+        "MMC all devices".to_string()
+    } else {
+        format!("MMC device {device}")
     }
 }
 
@@ -434,6 +456,8 @@ pub struct SettingsDialog {
     profiles: BTreeMap<String, ProfileOptions>,
     /// The same as they were saved when the dialog opened.
     profiles_saved: BTreeMap<String, ProfileOptions>,
+    /// The rack devices a MIDI route can name.
+    route_devices: Vec<String>,
 }
 
 impl SettingsDialog {
@@ -450,6 +474,7 @@ impl SettingsDialog {
             surface_sel: 0,
             profiles: BTreeMap::new(),
             profiles_saved: BTreeMap::new(),
+            route_devices: Vec::new(),
         }
     }
 
@@ -498,6 +523,11 @@ impl SettingsDialog {
         }
         self.surface_sel = self.surface_sel.min(self.draft.surfaces.len() - 1);
         &mut self.draft.surfaces[self.surface_sel]
+    }
+
+    /// Tells the dialog which rack devices a MIDI route can name (the ones with a notes input).
+    pub fn set_route_devices(&mut self, devices: Vec<String>) {
+        self.route_devices = devices;
     }
 
     /// The size being typed in the buffer field.
@@ -1280,6 +1310,58 @@ impl SettingsDialog {
                 },
             );
         }
+        let mmc_inputs: Vec<(String, Choice)> = d
+            .enabled_midi_inputs()
+            .filter(|i| i.role == MidiInputRole::Mapping)
+            .map(|i| {
+                (
+                    format!("{}: {}", i.name, mmc_label(i.mmc_device)),
+                    Choice::MidiMmc(i.name.clone()),
+                )
+            })
+            .collect();
+        if !mmc_inputs.is_empty() {
+            sections.push(Section {
+                title: "MIDI inputs for mappings only: machine control device (click to change)",
+                options: mmc_inputs,
+                chips: false,
+            });
+        }
+        let mut routing: Vec<(String, Choice)> = Vec::new();
+        for (i, route) in d.midi_routes.iter().enumerate() {
+            let at = format!("{}, {}", route.port, route.channel_label());
+            routing.push((
+                format!("{at}: plays {}", route.device),
+                Choice::MidiRouteDevice(i),
+            ));
+            routing.push((
+                format!("{at}: change the channel"),
+                Choice::MidiRouteChannel(i),
+            ));
+            routing.push((
+                format!("{at}: remove this route"),
+                Choice::MidiRouteRemove(i),
+            ));
+        }
+        if d.midi_routes.len() < crate::settings::MAX_MIDI_ROUTES {
+            routing.extend(
+                d.enabled_midi_inputs()
+                    .filter(|i| i.role == MidiInputRole::Keyboard)
+                    .map(|i| {
+                        (
+                            format!("Add a route for {}", i.name),
+                            Choice::MidiRouteAdd(i.name.clone()),
+                        )
+                    }),
+            );
+        }
+        if !routing.is_empty() {
+            sections.push(Section {
+                title: "MIDI routing: the notes of a channel play a device (click to change)",
+                options: routing,
+                chips: false,
+            });
+        }
         sections
     }
 
@@ -1670,6 +1752,14 @@ impl SettingsDialog {
                 .midi_inputs
                 .iter()
                 .any(|i| i.name == *p && i.offset_ms != 0),
+            Choice::MidiMmc(p) => d
+                .midi_inputs
+                .iter()
+                .any(|i| i.name == *p && i.mmc_device != crate::settings::MMC_ALL),
+            Choice::MidiRouteAdd(_)
+            | Choice::MidiRouteChannel(_)
+            | Choice::MidiRouteDevice(_)
+            | Choice::MidiRouteRemove(_) => false,
             Choice::SurfaceSelect(i) => self.surface_sel == *i,
             Choice::SurfaceAdd
             | Choice::SurfaceRemove
@@ -1754,6 +1844,19 @@ impl SettingsDialog {
             }
             Choice::MidiMpe(p) => self.draft.cycle_midi_input_mpe(&p),
             Choice::MidiOffset(p) => self.draft.cycle_midi_input_offset(&p),
+            Choice::MidiMmc(p) => self.draft.cycle_midi_input_mmc(&p),
+            Choice::MidiRouteAdd(port) => self.add_route(&port),
+            Choice::MidiRouteChannel(i) => {
+                if let Some(route) = self.draft.midi_routes.get_mut(i) {
+                    route.channel = route.next_channel();
+                }
+            }
+            Choice::MidiRouteDevice(i) => self.cycle_route_device(i),
+            Choice::MidiRouteRemove(i) => {
+                if i < self.draft.midi_routes.len() {
+                    self.draft.midi_routes.remove(i);
+                }
+            }
             Choice::Rescan
             | Choice::SetUpController
             | Choice::ExportController
@@ -1802,6 +1905,48 @@ impl SettingsDialog {
             Choice::ClockFollow(on) => self.draft.sync.follow_clock = on,
             Choice::ClockTempoOnly(on) => self.draft.sync.follow_tempo_only = on,
             Choice::ClockLock(l) => self.draft.sync.clock_lock = l,
+        }
+    }
+
+    /// Adds a routing row for `port`: the first channel it has no row for, playing the first
+    /// device the rack offers (nothing is added when the rack offers none).
+    fn add_route(&mut self, port: &str) {
+        let Some(device) = self.route_devices.first().cloned() else {
+            return;
+        };
+        let used = |c: u8| {
+            self.draft
+                .midi_routes
+                .iter()
+                .any(|r| r.port == port && r.channel == Some(c))
+        };
+        let channel = (1..=16).find(|c| !used(*c));
+        if channel.is_none() || self.draft.midi_routes.len() >= crate::settings::MAX_MIDI_ROUTES {
+            return;
+        }
+        self.draft.midi_routes.push(crate::settings::MidiRoute {
+            port: port.to_owned(),
+            channel,
+            device,
+        });
+    }
+
+    /// Steps the device of routing row `i` to the next device of the rack (the first when its
+    /// own is not there).
+    fn cycle_route_device(&mut self, i: usize) {
+        let Some(route) = self.draft.midi_routes.get_mut(i) else {
+            return;
+        };
+        let at = self
+            .route_devices
+            .iter()
+            .position(|d| d.eq_ignore_ascii_case(&route.device));
+        let next = match at {
+            Some(a) => self.route_devices.get((a + 1) % self.route_devices.len()),
+            None => self.route_devices.first(),
+        };
+        if let Some(next) = next {
+            route.device.clone_from(next);
         }
     }
 
@@ -1868,6 +2013,14 @@ impl SettingsDialog {
         );
         notes.push(
             "Pre-count: bars of click before a recording starts; nothing is recorded during them."
+                .to_string(),
+        );
+        notes.push(
+            "MIDI routing: a route plays the device it names whatever is armed or selected; a channel with no route plays the selected device."
+                .to_string(),
+        );
+        notes.push(
+            "Machine control: a command addressed to a device number other than the input's is ignored; 127 means every device."
                 .to_string(),
         );
         notes.extend(self.lists.errors.iter().cloned());
@@ -2305,6 +2458,7 @@ impl SettingsDialog {
                         | Choice::MidiMappingOnly(_)
                         | Choice::MidiMpe(_)
                         | Choice::MidiOffset(_)
+                        | Choice::MidiMmc(_)
                 ) {
                     // Several can be on at once: a square box, not a radio dot.
                     let b = Rect::new(c.x - 5.0, c.y - 5.0, c.x + 5.0, c.y + 5.0);

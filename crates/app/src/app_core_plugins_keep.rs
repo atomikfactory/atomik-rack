@@ -32,6 +32,7 @@ pub(super) fn keeps_plugins(command: &Command) -> bool {
         | Command::Disconnect { .. }
         | Command::SetParam { .. }
         | Command::SetTempo { .. }
+        | Command::DragTempo { .. }
         | Command::RegisterAsset { .. }
         | Command::RelinkAsset { .. }
         | Command::RenameAsset { .. }

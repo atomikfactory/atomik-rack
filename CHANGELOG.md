@@ -10,6 +10,19 @@ may break APIs and the patch and project formats.
 
 ### Added
 
+- **MIDI routing table.** Settings > Audio lists routes: the notes of an input port on one channel (or any) play a
+  named rack device, whatever is armed or selected, so two keyboards can play two devices at once. A route is
+  added, retargeted, given another channel or removed with a click each.
+- **MMC device number per port.** An input for mappings only answers machine control commands addressed to its
+  device number (0 to 7) or to every device (127, the default).
+- **Computer keys in MIDI Learn.** A key or a chord such as Ctrl+Shift+F6 can be the source of a mapping, as a
+  toggle, a momentary button or a step. A shortcut of the program cannot be learned, and a learned key does nothing
+  while a text field has the keyboard.
+- **Factory knob pages.** A control surface's knobs reach the most useful parameters first on the Poly Synth,
+  Compressor, Reverb, Echo, Stereo Delay and Distortion.
+- **Touch-sensitive faders in controller profiles.** A profile can name the touch sensor of a fader or of the master
+  fader; touching it starts and ends an automation touch.
+
 - **Graintable panel.** The Graintable has a front panel of its own instead of the generated grid of 57 knobs: slot
   A and slot B as two columns (engine, source, table, position, transpose, pan), a big FREEZE button for the live
   input, the grain, filter, pitch and spectral sections, the amp and mod envelopes drawn as pictures whose points
@@ -30,6 +43,9 @@ may break APIs and the patch and project formats.
   to the clip.
 
 ### Changed
+
+- **Tempo from a surface is one undo step.** A knob or fader mapped to the tempo changes it in one undo step for the
+  whole gesture instead of one step per message.
 
 - **Organ panel: three sets of drawbars.** The lower manual's nine drawbars are drawn as real drawbars in a row under
   the upper manual's (pull to set, footage names, the same colours and gestures), and the pedal bass has its two

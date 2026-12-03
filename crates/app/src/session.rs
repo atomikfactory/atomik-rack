@@ -366,6 +366,8 @@ struct OpenInput<M> {
     mpe: MpeSetting,
     /// The offset in milliseconds it was opened with.
     offset_ms: i32,
+    /// The machine control device number it was opened with.
+    mmc_device: u8,
     port: M,
 }
 
@@ -1462,19 +1464,20 @@ impl<B: AudioBackend> LiveSession<B> {
         let Some(r) = &mut self.running else {
             return;
         };
-        let wanted: Vec<(String, MidiInputRole, MpeSetting, i32)> = self
+        let wanted: Vec<(String, MidiInputRole, MpeSetting, i32, u8)> = self
             .settings
             .enabled_midi_inputs()
             .filter(|_| self.midi_held)
-            .map(|i| (i.name.clone(), i.role, i.mpe, i.offset_ms))
+            .map(|i| (i.name.clone(), i.role, i.mpe, i.offset_ms, i.mmc_device))
             .collect();
         let mut keep = Vec::with_capacity(r.midi.len());
         for open in std::mem::take(&mut r.midi) {
-            if wanted.iter().any(|(name, role, mpe, offset_ms)| {
+            if wanted.iter().any(|(name, role, mpe, offset_ms, mmc)| {
                 *name == open.wanted
                     && *role == open.role
                     && *mpe == open.mpe
                     && *offset_ms == open.offset_ms
+                    && *mmc == open.mmc_device
             }) {
                 keep.push(open);
             } else {
@@ -1484,7 +1487,7 @@ impl<B: AudioBackend> LiveSession<B> {
         let mut errors = Vec::new();
         let listed = self.backend.list_midi().ok();
         if let Some(link) = &r.link {
-            for (name, role, mpe, offset_ms) in &wanted {
+            for (name, role, mpe, offset_ms, mmc_device) in &wanted {
                 if keep.iter().any(|o| o.wanted == *name) {
                     continue;
                 }
@@ -1499,13 +1502,16 @@ impl<B: AudioBackend> LiveSession<B> {
                 let link = link
                     .with_plays_notes(*role == MidiInputRole::Keyboard)
                     .with_mpe(mpe.zones())
-                    .with_offset_ms(*offset_ms);
+                    .with_offset_ms(*offset_ms)
+                    .with_mmc_device(*mmc_device)
+                    .with_route_name(name);
                 match self.backend.open_midi(name, link) {
                     Ok(port) => keep.push(OpenInput {
                         wanted: name.clone(),
                         role: *role,
                         mpe: *mpe,
                         offset_ms: *offset_ms,
+                        mmc_device: *mmc_device,
                         port,
                     }),
                     Err(e) => errors.push(e.to_string()),

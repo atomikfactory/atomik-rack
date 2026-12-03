@@ -362,18 +362,21 @@ impl<S: EngineSink> AppCore<S> {
     }
 
     /// The remote parameter `knob` (0-based) of `device`: the knobs address the parameters of the
-    /// device in descriptor order (a page of [`REMOTE_KNOBS`] at a time), leaving out the hidden
+    /// device (a page of [`REMOTE_KNOBS`] at a time) in the factory order of its type when it has
+    /// one (see [`crate::factory_knobs`]), else in descriptor order, leaving out the hidden
     /// ones, the plugin CV rows and the bypass switch.
     pub(super) fn remote_param(&self, device: &DeviceKey, knob: usize) -> Option<Resolved> {
         let d = self.doc().resolve(device)?;
-        let desc = self
-            .registry
-            .get(&d.type_id)?
-            .descriptor
-            .params
-            .iter()
-            .filter(|p| is_remote_param(p.key))
-            .nth(knob)?;
+        let params = crate::factory_knobs::ordered(
+            &d.type_id,
+            self.registry
+                .get(&d.type_id)?
+                .descriptor
+                .params
+                .iter()
+                .filter(|p| is_remote_param(p.key)),
+        );
+        let desc = params.get(knob).copied()?;
         Some(Resolved::Param {
             key: device.clone(),
             desc,
@@ -392,13 +395,15 @@ impl<S: EngineSink> AppCore<S> {
         let Some(entry) = self.registry.get(&d.type_id) else {
             return (Vec::new(), RemoteDevice::default());
         };
-        let params: Vec<_> = entry
-            .descriptor
-            .params
-            .iter()
-            .filter(|p| is_remote_param(p.key))
-            .take(MAX_REMOTE_PARAMS)
-            .collect();
+        let mut params = crate::factory_knobs::ordered(
+            &d.type_id,
+            entry
+                .descriptor
+                .params
+                .iter()
+                .filter(|p| is_remote_param(p.key)),
+        );
+        params.truncate(MAX_REMOTE_PARAMS);
         let values = params
             .iter()
             .map(|desc| {
