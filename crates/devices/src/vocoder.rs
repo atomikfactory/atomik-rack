@@ -76,10 +76,10 @@ const P_RELEASE: u32 = 5;
 const P_HISS: u32 = 6;
 const P_MIX: u32 = 7;
 const P_OUTPUT: u32 = 8;
-// The bypass is param 9; the spectral mode's params follow it so that the older ones keep ids.
-const P_MODE: u32 = 10;
-const P_RESOLUTION: u32 = 11;
-const P_FORMANT: u32 = 12;
+// The spectral mode's params come before the bypass, which stays last.
+const P_MODE: u32 = 9;
+const P_RESOLUTION: u32 = 10;
+const P_FORMANT: u32 = 11;
 
 /// The engines of `mode`.
 const MODES: Unit = Unit::Choice(&["band", "spectral"]);
@@ -184,7 +184,6 @@ static PARAMS: [ParamDescriptor; 13] = [
         unit: Unit::Db,
         discrete: false,
     },
-    bypass_param(9),
     ParamDescriptor {
         id: ParamId(P_MODE),
         key: "mode",
@@ -218,6 +217,7 @@ static PARAMS: [ParamDescriptor; 13] = [
         unit: Unit::Semitones,
         discrete: false,
     },
+    bypass_param(12),
 ];
 
 const IN_L: SocketId = SocketId(0);

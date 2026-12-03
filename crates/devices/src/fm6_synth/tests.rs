@@ -264,7 +264,11 @@ fn an_operator_switched_off_is_silent_and_switching_it_on_again_restores_it() {
     // Without its modulator the carrier is a plain sine: duller than the modulated tone.
     assert!(brightness(&modulator_off[4_800..]) < brightness(&plain[4_800..]));
     // The switches default to on, so a patch that never sets them sounds as before.
-    assert!(DESCRIPTOR.params[P_OP_ON as usize..].iter().all(|p| p.default == 1.0));
+    assert!(
+        DESCRIPTOR.params[P_OP_ON as usize..]
+            .iter()
+            .all(|p| p.default.to_bits() == 1.0f32.to_bits())
+    );
 }
 
 #[test]

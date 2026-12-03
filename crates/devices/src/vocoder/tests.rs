@@ -59,10 +59,10 @@ fn descriptor_validates() {
             "hiss",
             "mix",
             "output",
-            "bypass",
             "mode",
             "resolution",
             "formant",
+            "bypass",
         ],
         &["in_l", "in_r", "carrier_l", "carrier_r", "out_l", "out_r"],
     );
