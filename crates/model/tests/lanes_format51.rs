@@ -92,8 +92,9 @@ fn played(d: &Document) -> Vec<(i64, i64, u8, f32)> {
 
 #[test]
 fn the_format_is_at_least_51() {
-    assert!(
-        PROJECT_VERSION >= 51,
+    assert_eq!(
+        PROJECT_VERSION.max(51),
+        PROJECT_VERSION,
         "a later format keeps the format 51 rules"
     );
 }
