@@ -413,3 +413,29 @@ fn a_flyout_taller_than_the_room_scrolls_with_the_wheel() {
     assert_eq!(bar.flyout_scroll(1), (2.0 * WHEEL_STEP).min(fly.max_offset));
     assert_eq!(bar.dropdown_scroll(), 0.0, "the dropdown stayed");
 }
+
+#[test]
+fn a_click_on_a_dimmed_item_is_refused_and_the_menu_stays_open() {
+    let model = full_model();
+    let window = Size::new(1000.0, 800.0);
+    let edit = menu_at(&model, "Edit");
+    let (mut bar, _) = opened(&model, "Edit", window);
+    let l = MenuBar::dropdown_in(&model, edit, window, 0.0).unwrap();
+    let row = model[edit]
+        .entries
+        .iter()
+        .position(|e| matches!(e, MenuEntry::Item(i) if i.command == AppCommand::Combine))
+        .expect("the Combine item");
+    let MenuEntry::Item(item) = &model[edit].entries[row] else {
+        unreachable!()
+    };
+    assert!(!item.enabled, "nothing is selected in the default model");
+    let p = l.rows[row].center();
+    bar.handle(&mv(p), &model);
+    bar.handle(&down(p), &model);
+    assert_eq!(
+        bar.handle(&up(p), &model),
+        MenuBarOutcome::Refused(AppCommand::Combine)
+    );
+    assert!(bar.is_open());
+}

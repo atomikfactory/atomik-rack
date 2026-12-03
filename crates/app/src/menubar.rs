@@ -36,6 +36,9 @@ pub enum MenuBarOutcome {
     Consumed,
     /// An item was chosen.
     Command(AppCommand),
+    /// A dimmed item was clicked or entered. The bar stays as it was; the shell may use the
+    /// click to say why the item cannot be chosen (Combine and Uncombine do).
+    Refused(AppCommand),
 }
 
 /// Estimated width of a text run.
@@ -586,6 +589,7 @@ impl MenuBar {
                         self.close();
                         MenuBarOutcome::Command(command)
                     }
+                    MenuEntry::Item(item) => MenuBarOutcome::Refused(item.command),
                     MenuEntry::Submenu(_) => {
                         // A click opens the submenu again if the pointer had left it.
                         self.open_flyout(level, row);
@@ -706,6 +710,7 @@ impl MenuBar {
                     self.close();
                     return MenuBarOutcome::Command(item.command);
                 }
+                Some(MenuEntry::Item(item)) => return MenuBarOutcome::Refused(item.command),
                 Some(MenuEntry::Submenu(_)) => {
                     if let Some(row) = lit_submenu {
                         self.open_flyout_keyed(menus, level, row);
