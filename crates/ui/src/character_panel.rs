@@ -229,6 +229,7 @@ pub fn character_layout(desc: &DeviceDescriptor) -> PanelSpec {
         modsrc: None,
         wavetable: None,
         fm: None,
+        fm6: None,
         granular: None,
         container: None,
         plugin: None,

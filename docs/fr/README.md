@@ -189,6 +189,16 @@ maintien et un relâchement : un son peut gonfler, se creuser et remonter. L'app
 seule, avec glissando), a une enveloppe de hauteur, un LFO et une molette qui ouvre l'indice de modulation, et part
 d'un patch initial à deux opérateurs. Le Synthé FM à quatre opérateurs reste dans le navigateur tel qu'il était.
 
+Le panneau de Six-Op FM dessine le routage. Le schéma montre les six opérateurs sous forme de boîtes reliées par des
+lignes, avec une barre sous chacun de ceux qui atteignent la sortie. Cliquez sur un opérateur pour l'activer ou le
+couper, et cliquez sur les flèches, sur l'espace libre autour des boîtes ou tournez la molette pour parcourir les douze
+routages. Chaque opérateur a sa propre rangée : ses interrupteurs Activé et Fixe, le ratio, le réglage fin, le
+désaccord, le niveau, la vélocité, les échelles de touche et de vitesse, et un dessin de son enveloppe. Faites glisser
+un point du dessin vers le haut ou le bas pour son niveau, vers la gauche ou la droite pour son temps (un glissement
+entier est une seule action annulable), et double-cliquez dessus pour le remettre ; Échap pendant un glissement
+remet les valeurs. Les mêmes valeurs d'enveloppe sont des boutons sur la face arrière, avec le choix de l'algorithme,
+les réglages des voix et les trims CV.
+
 Le **synthé à tables d'ondes** reçoit trois ajouts, tous inactifs par défaut pour que les patchs existants sonnent
 pareil. Chaque oscillateur peut **morpher entre deux tables** : choisissez une seconde table (Table B) et tournez
 Morphing de 0 (la première table) à 1 (la seconde) ; l'enveloppe de mod et le LFO peuvent le balayer, et la Position
@@ -222,6 +232,16 @@ avec ou sans changement de hauteur. Voix convient à une voix ou un instrument s
 latence, que la Correction de hauteur ; Studio travaille sur tout, un accord ou un mix entier compris, et a toujours
 une latence d'une trame, environ 43 ms. Les deux signalent leur latence au morceau. Rapide, Équilibrée et Lisse
 fonctionnent comme avant et ignorent ces commandes.
+
+Le **Vocodeur** a un second moteur à côté de ses bandes. Le Mode choisit entre Bandes (le vocodeur à canaux classique,
+inchangé et par défaut) et Spectral, qui travaille sur le spectre lui-même : le spectre de la porteuse est modelé par
+l'enveloppe spectrale du modulateur, le contour de son spectre qui porte la voyelle d'une voix. La Résolution décide de
+la part de ce contour qui est gardée (basse pour des formes larges proches de voyelles, haute pour suivre le moindre
+détail), et le Décalage des formants le déplace vers le haut ou le bas, jusqu'à une octave de chaque côté, sans changer
+la hauteur de la porteuse. L'Attaque et le Relâchement lissent l'enveloppe d'un instant à l'autre ; les réglages des
+bandes et le Souffle ne font rien dans ce mode. Le mode spectral retarde le son d'une trame, environ 21 ms, et le
+signale au morceau pour que tout reste en place (la partie sèche du Mix est retardée de la même durée). Le mode Bandes
+n'a pas de latence, et un patch d'avant sonne comme avant.
 
 ## Le lanceur {#launcher}
 

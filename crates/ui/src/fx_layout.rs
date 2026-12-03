@@ -447,6 +447,7 @@ fn layout(kind: FxKind, desc: &DeviceDescriptor, tuner_on: bool) -> PanelSpec {
         modsrc: None,
         wavetable: None,
         fm: None,
+        fm6: None,
         granular: None,
         container: None,
         plugin: None,

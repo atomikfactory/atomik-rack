@@ -1267,12 +1267,29 @@ The same eight as the FM Synth: `notes_in` (Notes in), `pitch_cv_in` (raises the
 at CV +1), `index_cv_in` (adds `cv.index_amount` x CV to the modulation index), `level_cv_in` (scales the output by
 `master.level_cv_trim` x 24 x CV decibels, when cabled), `pan_cv_in` (balances the pair, when cabled), `out_l`, `out_r`
 (identical unless `spread` pans the keys or `pan_cv_in` is cabled) and `lfo_cv_out` (the global LFO, written every sample;
-an idle device with no cable here does not evaluate it). The panel is the device's generic one.
+an idle device with no cable here does not evaluate it).
+
+### Panel
+
+The panel is hand-made ([crates/ui/src/fm6_panel.rs](../crates/ui/src/fm6_panel.rs), input in
+[crates/ui/src/rack/fm6_input.rs](../crates/ui/src/rack/fm6_input.rs)), 8 rack units tall. The front has the
+**algorithm diagram** (the twelve routings drawn as operator boxes and lines, a bar under each carrier, a loop on
+operator 6; a click on a box switches that operator on or off, a click on the arrows, on the free space (right click:
+back) or the wheel steps through the routings, each one undo step), the global sections (feedback, index and wheel; the
+pitch envelope; the play mode and glide; the LFO; the master level) and one row per operator: its switches (`on`,
+`fixed`), ratio, fine, detune, level, velocity, key and rate scaling and its **envelope display**. The display draws
+the four stages (the start at level 4, the breakpoints of levels 1 to 3, a stretch for the held key, the release
+breakpoint); a stage's width is its time on a logarithmic scale (0.5 ms to 10 s) and its height its level. Dragging a
+breakpoint sets its level and its time together (two params in one batch under one merge id, so a drag is one undo
+step; Escape puts the values of the press back), and a double click resets the two to their defaults. The back has
+the sockets, the 48 envelope knobs (`opN.l1` to `opN.t4`) and the rarely touched controls (`algorithm`, `voices`,
+`spread`, `bend.range` and the four CV trims). Every param is reachable on one of the two faces.
 
 ### Params
 
 Global params (ids 0 to 2), then the six operators (`op1.*` to `op6.*`, sixteen params each, ids 3 to 98), then the rest
-(ids 99 to 116). The ids are the indices.
+(ids 99 to 116), then the six operator switches `op1.on` to `op6.on` (ids 117 to 122, added later so that the older ids
+keep their places). The ids are the indices.
 
 | Key | Range | Default | Unit | Taper | Discrete |
 |---|---|---|---|---|---|
@@ -1305,7 +1322,11 @@ Global params (ids 0 to 2), then the six operators (`op1.*` to `op6.*`, sixteen 
 | `pitch_cv_trim`, `master.level_cv_trim`, `pan_cv_trim` | -1 to 1 | 1 | none | Linear | no |
 | `cv.index_amount` | -2 to 2 | 1 | none | Linear | no |
 | `bend.range` | 0 to 24 | 2 | semitones | Linear | no |
+| `opN.on` | 0 to 1 | 1 | toggle | Linear | yes |
 
+- **Operator switches.** An operator whose `on` is 0 has the level 0 (silent as a carrier, no modulation as a modulator);
+  its envelope still runs, so switching it back on does not change the length of a note. A patch that never sets the
+  switches sounds exactly as before.
 - **Frequency.** In ratio mode an operator runs at the played pitch times `coarse + fine` (coarse step 0 is the ratio 0.5)
   plus `detune`; with `opN.fixed` on at 10^((coarse + fine) / 8) Hz whatever the key, ignoring the bend, the pitch
   envelope, the LFO and the CV.
@@ -1882,7 +1903,8 @@ your own `.wav` on the device (a new drop replaces the old one).
 ## Vocoder: `atomik.vocoder` (Effect)
 
 A 4 to 32 band channel vocoder: the carrier, band by band, scaled by the level of the modulator in
-the same band; or, in its spectral mode, the carrier's spectrum shaped by the modulator's spectral envelope. Source: [crates/devices/src/vocoder.rs](../crates/devices/src/vocoder.rs).
+the same band; or, in its spectral mode, the carrier's spectrum shaped by the modulator's spectral
+envelope. Source: [crates/devices/src/vocoder.rs](../crates/devices/src/vocoder.rs).
 
 ### Sockets
 
@@ -1908,10 +1930,10 @@ the same band; or, in its spectral mode, the carrier's spectrum shaped by the mo
 | `hiss` | 0 to 1 | 0.3 | percent | Linear | no |
 | `mix` | 0 (dry) to 1 (wet) | 1 | percent | Linear | no |
 | `output` | −24 to 12 | 0 | dB | Linear | no |
-| `bypass` | 0 or 1 (see [Effect bypass](#effect-bypass)) | 0 | toggle | Linear | yes |
 | `mode` | `band`, `spectral` | band | choice | Linear | yes |
 | `resolution` | 0 to 1 (spectral mode: how much detail of the modulator's envelope is kept) | 0.6 | percent | Linear | no |
 | `formant` | −12 to 12 (spectral mode: moves the envelope) | 0 | semitones | Linear | no |
+| `bypass` | 0 or 1 (see [Effect bypass](#effect-bypass)) | 0 | toggle | Linear | yes |
 
 ### Behaviour (as built)
 
@@ -1925,8 +1947,8 @@ the same band; or, in its spectral mode, the carrier's spectrum shaped by the mo
   `hiss`, which keeps consonants audible above the top band.
 - **Mix and latency.** In the band mode the latency is 0 and at `mix` 0 the input is copied bit for bit. The
   wet signal is clamped to ±32.
-- **Spectral mode.** `mode` `spectral` runs an FFT engine instead of the bands ([crates/dsp/src/spectral_vocoder.rs](../crates/dsp/src/spectral_vocoder.rs)):
-  frames of 1024 samples at 48 kHz (longer at higher rates, so a frame spans about the same time) with a hop of a
+- **Spectral mode.** `mode` `spectral` runs an FFT engine instead of the bands
+  (`crates/dsp/src/spectral_vocoder.rs`): frames of 1024 samples at 48 kHz (longer at higher rates, so a frame spans about the same time) with a hop of a
   quarter frame. The modulator's log magnitude is smoothed by cepstral liftering (`resolution` runs from 8 to a
   quarter of the frame cepstral coefficients on a log scale: few give a broad vowel-like envelope, many follow the
   modulator's detail; two passes, the second on the larger of the spectrum and the first smoothing, so the envelope

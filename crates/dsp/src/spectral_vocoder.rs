@@ -420,9 +420,17 @@ mod tests {
         let m = lowpassed(4, n, 600.0);
         let out = run(&mut v, &m, &noise(5, n, 0.5));
         // The output tilts as the modulator does: compare the level drop between octave bands.
-        let bands = [(250.0, 500.0), (500.0, 1000.0), (2000.0, 4000.0), (4000.0, 8000.0)];
+        let bands = [
+            (250.0, 500.0),
+            (500.0, 1000.0),
+            (2000.0, 4000.0),
+            (4000.0, 8000.0),
+        ];
         let m_db: Vec<f64> = bands.iter().map(|b| db(band_power(&m, b.0, b.1))).collect();
-        let o_db: Vec<f64> = bands.iter().map(|b| db(band_power(&out, b.0, b.1))).collect();
+        let o_db: Vec<f64> = bands
+            .iter()
+            .map(|b| db(band_power(&out, b.0, b.1)))
+            .collect();
         for i in 1..bands.len() {
             let want = m_db[i] - m_db[0];
             let got = o_db[i] - o_db[0];
@@ -453,7 +461,10 @@ mod tests {
         assert!(high12 > low12 + 3.0, "{low12} {high12}");
         // A broader envelope (lower resolution) is flatter around the peak.
         let (l_lo, h_lo) = level(0.0, 0.0);
-        assert!(low0 - high0 > l_lo - h_lo, "sharper at the higher resolution");
+        assert!(
+            low0 - high0 > l_lo - h_lo,
+            "sharper at the higher resolution"
+        );
     }
 
     #[test]
@@ -493,8 +504,11 @@ mod tests {
         };
         let (a, b) = (go(), go());
         assert!(a.iter().all(|(l, r)| l.is_finite() && r.is_finite()));
-        assert!(a.iter().zip(&b).all(|(x, y)| x.0.to_bits() == y.0.to_bits()
-            && x.1.to_bits() == y.1.to_bits()));
+        assert!(
+            a.iter()
+                .zip(&b)
+                .all(|(x, y)| x.0.to_bits() == y.0.to_bits() && x.1.to_bits() == y.1.to_bits())
+        );
         let mut v = SpectralVocoder::new(SR);
         assert!(v.process(f32::NAN, f32::INFINITY, 1.0).0.is_finite());
     }

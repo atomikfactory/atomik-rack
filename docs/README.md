@@ -165,6 +165,14 @@ attack, decay, sustain and release: a tone can swell, dip and rise again. The de
 with glide), has a pitch envelope, an LFO and a mod wheel that opens the modulation index, and starts from a plain
 two-operator init patch. The four-operator FM Synth stays in the browser as it was.
 
+The Six-Op FM panel draws the routing. The diagram shows the six operators as boxes joined by lines, with a bar under
+each one that reaches the output. Click an operator to switch it on or off, and click the arrows, the free space around
+the boxes or turn the wheel to step through the twelve routings. Each operator has a row of its own: its On and Fixed
+switches, ratio, fine, detune, level, velocity, key and rate scaling, and a picture of its envelope. Drag a breakpoint
+of the picture up and down for its level and left and right for its time (a whole drag is one undo step), and
+double-click it to put it back; Escape during a drag puts the values back. The same envelope values are knobs on the
+back panel, with the algorithm choice, the voice settings and the CV trims.
+
 The **Wavetable Synth** has three additions, all off by default so that existing patches sound the same. Each
 oscillator can **morph between two tables**: choose a second table (Table B) and turn Morph from 0 (the first
 table) to 1 (the second); the mod envelope and the LFO can sweep it, and the frame Position still moves through the
@@ -196,6 +204,15 @@ pitch. Voice is for a single voice or instrument and has the same ranges, and th
 Correction; Studio works on anything, a chord or a whole mix included, and always has a latency of one frame, about
 43 ms. Both report their latency to the song. Fast, Balanced and Smooth work as they always did and ignore these
 controls.
+
+The **Vocoder** has a second engine next to its bands. Mode switches between Band (the classic channel vocoder,
+unchanged and the default) and Spectral, which works on the spectrum itself: the spectrum of the carrier is shaped by
+the spectral envelope of the modulator, the outline of its spectrum that holds the vowel of a voice. Resolution
+decides how much of that outline is kept (low for broad, vowel-like shapes, high to follow the finest detail), and
+Formant shift moves it up or down, up to an octave each way, without moving the pitch of the carrier. Attack and
+Release smooth the envelope from one moment to the next; the band controls and Hiss do nothing in this mode. The
+spectral mode delays the sound by one frame, about 21 ms, and reports it to the song so that everything stays in time
+(the dry part of Mix is delayed with it). The Band mode has no latency, and a patch from before sounds as it did.
 
 ## Launcher
 

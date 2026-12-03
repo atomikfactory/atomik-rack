@@ -8,6 +8,18 @@ may break APIs and the patch and project formats.
 
 ## [Unreleased]
 
+### Added
+- **Six-Op FM panel.** The Six-Op FM synth has a front panel of its own instead of the generated grid of knobs. The
+  twelve routings are drawn as a diagram (click an operator to switch it on or off, click the arrows, the free space or
+  turn the wheel to step through them), each operator has a row with its controls and a picture of its four-stage
+  envelope, and a breakpoint of the picture can be dragged for its level and its time (one undo step, a double click
+  resets it). The global sections sit beside the diagram; the envelope knobs and the rarely touched controls are on the
+  back. Every operator has an On switch, which defaults to on, so patches sound as before.
+- **Spectral vocoder mode.** The Vocoder has a Mode: Band (the default, unchanged) or Spectral, which shapes the
+  carrier's spectrum with the spectral envelope of the modulator. Resolution sets how much detail of the envelope is
+  kept and Formant shift moves it up or down, an octave each way. The spectral mode reports its latency (one frame) to
+  the song and delays the dry part of Mix to match.
+
 ## [0.5.0-rc.6] - 2026-12-02
 
 ### Added

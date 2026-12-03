@@ -235,6 +235,7 @@ pub fn mix_layout(desc: &DeviceDescriptor) -> crate::autolayout::PanelSpec {
         modsrc: None,
         wavetable: None,
         fm: None,
+        fm6: None,
         granular: None,
         container: None,
         plugin: None,
