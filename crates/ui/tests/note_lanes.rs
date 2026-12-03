@@ -1132,43 +1132,58 @@ fn the_record_dot_has_its_own_help() {
 
 // ------------------------------------------------------------------ splitting a take
 
-fn lane_split_cmd(v: &mut ArrangementView, doc: &RackDoc, reg: &Reg, arg: &str) -> bool {
-    matches!(
-        v.command("sequencer.lane_split", Some(arg), doc, reg),
-        CommandOutcome::Handled(_)
-    )
+/// Runs `sequencer.lane_split` and, as the app does, stores the rule it asks for in the song.
+fn lane_split_cmd(v: &mut ArrangementView, doc: &mut RackDoc, reg: &Reg, arg: &str) -> bool {
+    let CommandOutcome::Handled(actions) = v.command("sequencer.lane_split", Some(arg), doc, reg)
+    else {
+        return false;
+    };
+    for action in actions {
+        if let UiAction::Command(Command::Song(SongCommand::SetLaneSplit { device, split })) =
+            action
+        {
+            doc.song_mut()
+                .tracks
+                .iter_mut()
+                .find(|t| t.device == device)
+                .unwrap()
+                .lane_split = split;
+        }
+    }
+    v.sync(doc, reg);
+    true
 }
 
 #[test]
 fn lane_split_sets_steps_and_clears_the_rule_of_the_selected_track() {
     use atomik_model::{LaneSplit, SplitBy};
-    let (doc, reg, mut v) = setup();
+    let (mut doc, reg, mut v) = setup();
     let keys = key("keys");
     select_lane(&mut v, &doc, &reg, 1);
-    assert!(lane_split_cmd(&mut v, &doc, &reg, "by_key"));
+    assert!(lane_split_cmd(&mut v, &mut doc, &reg, "by_key"));
     assert_eq!(v.lane_split(&keys), Some(LaneSplit::new(SplitBy::Key)));
     assert_eq!(v.lane_menu().split, v.lane_split(&keys));
-    assert!(lane_split_cmd(&mut v, &doc, &reg, "raise"));
+    assert!(lane_split_cmd(&mut v, &mut doc, &reg, "raise"));
     assert_eq!(v.lane_split(&keys).unwrap().point, 61);
-    assert!(lane_split_cmd(&mut v, &doc, &reg, "lower"));
-    assert!(lane_split_cmd(&mut v, &doc, &reg, "lower"));
+    assert!(lane_split_cmd(&mut v, &mut doc, &reg, "lower"));
+    assert!(lane_split_cmd(&mut v, &mut doc, &reg, "lower"));
     assert_eq!(v.lane_split(&keys).unwrap().point, 59);
-    assert!(lane_split_cmd(&mut v, &doc, &reg, "by_velocity"));
+    assert!(lane_split_cmd(&mut v, &mut doc, &reg, "by_velocity"));
     assert_eq!(v.lane_split(&keys).unwrap().by, SplitBy::Velocity);
-    assert!(lane_split_cmd(&mut v, &doc, &reg, "raise"));
+    assert!(lane_split_cmd(&mut v, &mut doc, &reg, "raise"));
     assert_eq!(v.lane_split(&keys).unwrap().point, 72, "8 per step");
-    assert!(lane_split_cmd(&mut v, &doc, &reg, "off"));
+    assert!(lane_split_cmd(&mut v, &mut doc, &reg, "off"));
     assert_eq!(v.lane_split(&keys), None);
     // An argument that is none of them declines.
-    assert!(!lane_split_cmd(&mut v, &doc, &reg, "sideways"));
+    assert!(!lane_split_cmd(&mut v, &mut doc, &reg, "sideways"));
 }
 
 #[test]
 fn the_split_only_takes_effect_with_exactly_two_armed_lanes() {
-    let (doc, reg, mut v) = setup();
+    let (mut doc, reg, mut v) = setup();
     let keys = key("keys");
     select_lane(&mut v, &doc, &reg, 1);
-    lane_split_cmd(&mut v, &doc, &reg, "by_key");
+    lane_split_cmd(&mut v, &mut doc, &reg, "by_key");
     assert_eq!(v.take_split(&keys), None, "no lane armed");
     command(&mut v, &doc, &reg, "sequencer.toggle_lane_record");
     assert_eq!(v.take_split(&keys), None, "one lane armed");
@@ -1182,18 +1197,19 @@ fn the_split_only_takes_effect_with_exactly_two_armed_lanes() {
 
 #[test]
 fn lane_split_needs_a_track_with_several_lanes_and_the_headers_tag_the_two_lanes() {
-    let (doc, reg, mut v) = setup();
+    let (mut doc, reg, mut v) = setup();
     // A track with one lane declines.
-    let mut one = arrangement(&song_doc(), &reg);
+    let mut one_doc = song_doc();
+    let mut one = arrangement(&one_doc, &reg);
     one.set_selected_track(Some(key("bass")));
-    assert!(!lane_split_cmd(&mut one, &song_doc(), &reg, "by_key"));
+    assert!(!lane_split_cmd(&mut one, &mut one_doc, &reg, "by_key"));
     // With two lanes armed the headers show what each takes.
     select_lane(&mut v, &doc, &reg, 1);
     command(&mut v, &doc, &reg, "sequencer.toggle_lane_record");
     select_lane(&mut v, &doc, &reg, 2);
     command(&mut v, &doc, &reg, "sequencer.toggle_lane_record");
     let plain = painted(&mut v, &doc);
-    lane_split_cmd(&mut v, &doc, &reg, "by_key");
+    lane_split_cmd(&mut v, &mut doc, &reg, "by_key");
     let tagged = painted(&mut v, &doc).to_json();
     assert!(tagged.contains("<60"), "the lower lane says what it takes");
     assert!(tagged.contains(">=60"), "the upper lane too");
@@ -1204,7 +1220,8 @@ fn lane_split_needs_a_track_with_several_lanes_and_the_headers_tag_the_two_lanes
 fn the_split_goes_when_its_track_goes() {
     let (mut doc, reg, mut v) = setup();
     select_lane(&mut v, &doc, &reg, 1);
-    lane_split_cmd(&mut v, &doc, &reg, "by_key");
+    lane_split_cmd(&mut v, &mut doc, &reg, "by_key");
+    assert!(v.lane_split(&key("keys")).is_some());
     doc.song_mut().tracks.retain(|t| t.device != key("keys"));
     v.sync(&doc, &reg);
     assert_eq!(v.lane_split(&key("keys")), None);
