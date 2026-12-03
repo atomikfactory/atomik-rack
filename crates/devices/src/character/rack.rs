@@ -890,7 +890,7 @@ reel,s,1,out,1,1,1,lin,original,
 
     #[test]
     fn a_sat_stage_has_latency_29_at_every_rate_and_the_chain_pads_to_the_class() {
-        for sr in [44_100.0f32, 48_000.0, 96_000.0] {
+        for sr in [44_100.0f32, 48_000.0, 88_200.0, 96_000.0, 192_000.0] {
             let routes = "reel,in,1,s,1,1,1,lin,original,\nreel,s,1,out,1,1,1,lin,original,\n";
             let mut f = try_build(&SAT, &[], routes, sr).unwrap();
             let x = impulse(256, 0.1);

@@ -940,7 +940,7 @@ fn a_moving_crossover_stays_finite_and_bounded() {
 
 #[test]
 fn the_split_and_the_correlation_follow_a_sample_rate_change() {
-    for rate in [44_100.0f64, 48_000.0, 96_000.0] {
+    for rate in [44_100.0f64, 48_000.0, 88_200.0, 96_000.0, 192_000.0] {
         let f =
             |n: usize, hz: f64| (0.5 * (std::f64::consts::TAU * hz * n as f64 / rate).sin()) as f32;
         // The corner is in Hz, whatever the rate.

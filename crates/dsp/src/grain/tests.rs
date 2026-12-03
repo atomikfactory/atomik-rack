@@ -741,7 +741,7 @@ fn fold01_reflects_at_both_ends() {
 
 #[test]
 fn default_source_has_the_documented_length_and_level() {
-    for sr in [44_100.0f32, 48_000.0, 96_000.0] {
+    for sr in [44_100.0f32, 48_000.0, 88_200.0, 96_000.0, 192_000.0] {
         let x = default_source(sr);
         assert_eq!(x.len(), (3.0 * sr).round() as usize);
         let peak = x.iter().fold(0.0f32, |m, v| m.max(v.abs()));

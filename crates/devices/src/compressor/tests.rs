@@ -326,7 +326,7 @@ fn sidechain_filters_shape_the_key() {
 
 #[test]
 fn lookahead_latency_equals_the_impulse_delay() {
-    for sr in [44_100.0f64, 48_000.0, 96_000.0] {
+    for sr in [44_100.0f64, 48_000.0, 88_200.0, 96_000.0, 192_000.0] {
         for ms in [0.0f32, 1.0, 2.5, 5.0] {
             let mut h = comp_at(sr);
             h.set_param("threshold", 0.0); // never compresses a small impulse
@@ -658,7 +658,7 @@ fn is_deterministic_across_instances_and_resets() {
 
 #[test]
 fn params_sweep_stays_finite_at_all_rates() {
-    for sr in [44_100.0, 48_000.0, 96_000.0] {
+    for sr in [44_100.0, 48_000.0, 88_200.0, 96_000.0, 192_000.0] {
         let mut h = comp_at(sr);
         *h.input_mut("in_l") = [0.4; BATCH];
         *h.input_mut("in_r") = [-0.4; BATCH];
@@ -668,7 +668,7 @@ fn params_sweep_stays_finite_at_all_rates() {
 
 #[test]
 fn process_is_allocation_free_at_all_rates_with_automation() {
-    for sr in [44_100.0, 48_000.0, 96_000.0] {
+    for sr in [44_100.0, 48_000.0, 88_200.0, 96_000.0, 192_000.0] {
         let mut h = comp_at(sr);
         *h.input_mut("in_l") = [0.3; BATCH];
         *h.input_mut("in_r") = [-0.3; BATCH];
