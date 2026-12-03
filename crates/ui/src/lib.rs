@@ -398,6 +398,7 @@ pub mod export_panel;
 pub mod file_browser;
 pub mod film_panel;
 pub mod fm6_panel;
+pub mod graintable_panel;
 pub mod fm_panel;
 pub mod fretboard;
 pub mod fx;

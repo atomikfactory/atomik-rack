@@ -124,6 +124,7 @@ fn id_of(hit: Hit) -> Option<&'static str> {
         Hit::DuckPlot(_) => "rack.duck_plot",
         Hit::Fm6(_, Fm6Part::Diagram) => "rack.six_op_algorithm",
         Hit::Fm6(_, Fm6Part::Envelope(_)) => "rack.six_op_envelope",
+        Hit::Graintable(..) => "rack.graintable_envelope",
         Hit::TunerButton(_) => "rack.tuner",
         Hit::Preview(_) => "rack.preview_player",
         Hit::Container(_, ContainerButton::Fold) => "rack.container_fold",
@@ -222,6 +223,9 @@ fn text(hit: Hit) -> Option<Cow<'static, str>> {
         ),
         Hit::Fm6(_, Fm6Part::Diagram) => s(
             "The routing of the operators: click an operator to switch it on or off, click the arrows, the wheel or the free space to step through the routings",
+        ),
+        Hit::Graintable(..) => s(
+            "A voice envelope: drag a breakpoint for its time (the decay point also sets the sustain level), double-click one to reset it",
         ),
         Hit::Fm6(_, Fm6Part::Envelope(_)) => s(
             "The envelope of this operator: drag a breakpoint for its level and time, double-click one to reset it",
@@ -359,6 +363,13 @@ impl RackView {
                 .desc
                 .is_some_and(|d| d.type_id == crate::organ_panel::ORGAN_TYPE)
                 && let Some(text) = crate::organ_panel::organ_help(p.key)
+            {
+                return Some(with_id(Help::new(rect, text)));
+            }
+            if self.devices[i]
+                .desc
+                .is_some_and(|d| d.type_id == crate::graintable_panel::GRAINTABLE_TYPE)
+                && let Some(text) = crate::graintable_panel::graintable_help(p.key)
             {
                 return Some(with_id(Help::new(rect, text)));
             }

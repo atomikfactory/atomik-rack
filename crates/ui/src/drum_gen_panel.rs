@@ -453,6 +453,7 @@ pub fn drum_gen_layout(desc: &atomik_device_sdk::DeviceDescriptor) -> PanelSpec 
         wavetable: None,
         fm: None,
         fm6: None,
+        graintable: None,
         granular: None,
         container: None,
         plugin: None,

@@ -242,7 +242,18 @@ device keeps the last few seconds of its input, Live length says how much of it 
 stops the recording: the notes then keep playing the sound that was there at that moment, however the input goes on.
 Each slot has its own Transpose and Pan, and the two slots can play the same engine with different settings. A filter,
 two envelopes, two LFOs, an eight-slot modulation matrix, the mod wheel (which opens the spray), per-note expression
-and up to 16 voices complete it. The device uses the generated panel.
+and up to 16 voices complete it.
+
+The Graintable has a panel of its own. Slot A and slot B are two columns (the engine, the source and the table pick,
+then the position, transpose and pan), with the Mix and Level between them and the live input at the right: a big
+FREEZE button that lights while the input is held, and the Live length. Below them are the grain section, the pitch
+sync range, the filter, the pitch and spectral sections, the two envelopes drawn as pictures and the two LFOs. A
+control that no engine uses is dimmed (the grain section while neither slot plays grains, the table pick of a slot
+that is not a wavetable, and so on); a dimmed control still works, it is just not heard. In an envelope picture, drag
+the A, D or R point left and right for the attack, decay or release time; the D point also sets the sustain level when
+you drag it up and down. A whole drag is one undo step, Escape puts the values back, and a double click on a point
+resets it. The envelope knobs, voices, bend range, the mod wheel's spray and the CV trims are on the back panel next to
+the sockets.
 
 ### Physical Model
 

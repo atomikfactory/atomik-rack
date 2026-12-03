@@ -1281,6 +1281,10 @@ fn record_panel_body<C: Canvas + ?Sized>(c: &mut C, theme: &Theme, info: &PanelI
                     let label = crate::fm6_panel::fm6_label(p.key)
                         .map_or_else(|| autolayout::control_label(p), str::to_string);
                     control_labelled(c, theme, pc, p, value, info.accent, &label);
+                } else if info.spec.graintable.is_some() {
+                    let label = crate::graintable_panel::graintable_label(p.key)
+                        .map_or_else(|| autolayout::control_label(p), str::to_string);
+                    control_labelled(c, theme, pc, p, value, info.accent, &label);
                 } else if info.spec.fm.is_some() {
                     let label = crate::fm_panel::fm_label(p.key)
                         .map_or_else(|| autolayout::control_label(p), str::to_string);
@@ -1439,6 +1443,9 @@ fn record_panel_body<C: Canvas + ?Sized>(c: &mut C, theme: &Theme, info: &PanelI
             if let (Some(panel), Some(device)) = (info.spec.fm6, info.device) {
                 crate::fm6_panel::paint_panel(c, theme, &panel, device, desc, info.accent);
             }
+            if let (Some(panel), Some(device)) = (info.spec.graintable, info.device) {
+                crate::graintable_panel::paint_panel(c, theme, &panel, device, desc, info.accent);
+            }
             if let (Some(panel), Some(device)) = (info.spec.granular, info.device) {
                 crate::granular_panel::paint_panel(
                     c,
@@ -1558,6 +1565,9 @@ fn record_panel_body<C: Canvas + ?Sized>(c: &mut C, theme: &Theme, info: &PanelI
                 let value = info.device.map_or(p.default, |d| current_value(d, p));
                 let label = if info.spec.drum.is_some() {
                     "Trim".to_string()
+                } else if info.spec.graintable.is_some() {
+                    crate::graintable_panel::graintable_label(p.key)
+                        .map_or_else(|| autolayout::control_label(p), str::to_string)
                 } else if info.spec.fm6.is_some() {
                     crate::fm6_panel::fm6_label(p.key)
                         .map_or_else(|| autolayout::control_label(p), str::to_string)

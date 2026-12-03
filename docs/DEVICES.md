@@ -1795,8 +1795,10 @@ The ids are the indices in this order; the matrix slots come last (ids 57 to 88)
   on and writes silence into the live ring (unless frozen), so the audio is bit for bit what a processed batch gives.
 - **Deterministic.** Each note seeds its own random streams from the patch seed and the note's start number, so two
   renders of the same notes are the same samples at every host block size, with the plugin sandbox on or off.
-- **Panel.** The device uses the generated panel (a section per prefix of the keys: the two slots, grain, live,
-  spectral, pitch, filter, envelopes, LFOs, CV) and the generic modulation matrix panel; it has no panel of its own.
+- **Panel.** A panel of its own (`crates/ui/src/graintable_panel.rs`): the two slots as columns, the live input with a
+  big FREEZE button, the grain, pitch sync, filter, pitch and spectral sections, the two envelopes drawn and draggable
+  and the LFOs on the front, controls no engine uses dimmed; the envelope knobs, voices, bend, wheel spray and the CV
+  trims on the back beside the sockets; and the generic modulation matrix panel.
 
 ### Tests
 

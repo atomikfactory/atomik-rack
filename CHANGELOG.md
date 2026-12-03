@@ -10,6 +10,11 @@ may break APIs and the patch and project formats.
 
 ### Added
 
+- **Graintable panel.** The Graintable has a front panel of its own instead of the generated grid of 57 knobs: slot A
+  and slot B as two columns (engine, source, table, position, transpose, pan), a big FREEZE button for the live input, the
+  grain, filter, pitch and spectral sections, the amp and mod envelopes drawn as pictures whose points can be dragged
+  (one undo step, Escape and a double click as on the Six-Op FM), and the LFOs. Controls that no engine uses are dimmed
+  but still work. The envelope knobs, voices, bend, wheel spray and CV trims are on the back.
 - **Presets on the plugin window's strip.** The strip above a plugin editor window gets `<`, the name of the preset
   loaded last and `>` for a plugin that offers presets (CLAP presets, preset files, the program lists of a VST3 plugin):
   the arrows load the previous and the next preset and the name opens the list. On a narrow strip the name is dropped

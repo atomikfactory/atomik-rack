@@ -280,7 +280,19 @@ la Longueur du direct dit combien en lisent les moteurs, et **Gel** arrête l'en
 alors de jouer le son de cet instant, quoi que devienne l'entrée. Chaque case a sa Transposition et son Pan, et les
 deux cases peuvent jouer le même moteur avec des réglages différents. Un filtre, deux enveloppes, deux LFO, une matrice
 de modulation à huit emplacements, la molette de modulation (qui ouvre la dispersion), l'expression par note et
-jusqu'à 16 voix complètent l'ensemble. L'appareil utilise le panneau généré.
+jusqu'à 16 voix complètent l'ensemble.
+
+Le Graintable a un panneau à lui. La case A et la case B sont deux colonnes (le moteur, la source et le choix de table,
+puis la position, la transposition et le pan), avec le Mélange et le Niveau entre elles et l'entrée directe à droite :
+un gros bouton GEL qui s'allume tant que l'entrée est figée, et la Longueur du direct. En dessous viennent la section
+des grains, la plage du Pitch sync, le filtre, les sections de hauteur et de spectre, les deux enveloppes dessinées et
+les deux LFO. Une commande qu'aucun moteur n'utilise est assombrie (la section des grains tant qu'aucune case ne joue
+de grains, le choix de table d'une case qui n'est pas une table d'ondes, etc.) ; une commande assombrie fonctionne
+quand même, elle n'est simplement pas entendue. Dans le dessin d'une enveloppe, faites glisser le point A, D ou R vers
+la gauche ou la droite pour le temps d'attaque, de decay ou de relâchement ; le point D règle aussi le sustain quand on
+le déplace vers le haut ou le bas. Un glissement entier est une seule étape d'annulation, Échap remet les valeurs, et
+un double clic sur un point le remet à zéro. Les boutons d'enveloppe, les voix, la plage de pitch bend, la dispersion
+de la molette et les réglages CV sont sur la face arrière, à côté des prises.
 
 ### Modèle physique {#physical-model}
 
