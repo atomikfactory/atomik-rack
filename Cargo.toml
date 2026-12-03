@@ -42,6 +42,7 @@ atomik-video = { path = "crates/video" }
 atomik-update = { path = "crates/update" }
 atomik-download = { path = "crates/download" }
 atomik-stems = { path = "crates/stems" }
+atomik-stems-ml = { path = "crates/stems-ml" }
 atomik-vision = { path = "crates/vision" }
 atomik-ara-api = { path = "crates/ara-api" }
 atomik-plugin-ara = { path = "crates/plugin-ara" }
