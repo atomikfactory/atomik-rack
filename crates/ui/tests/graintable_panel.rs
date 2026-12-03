@@ -567,7 +567,7 @@ fn the_views_sit_side_by_side_between_the_top_shelf_and_the_grain_section() {
         s.front.iter().find(|c| c.param == i).unwrap().rect
     };
     let [a, b] = g.views;
-    assert!(a.x1 < b.x0 && a.y0 == b.y0 && a.height() == b.height());
+    assert!(a.x1 < b.x0 && (a.y0 - b.y0).abs() < 1e-9 && (a.height() - b.height()).abs() < 1e-9);
     assert!(a.y0 >= at("slot_a.position").y1, "below the slot knobs");
     assert!(a.y1 <= at("grain.density").y0, "above the grain knobs");
     assert!(a.width() > 250.0, "wide enough to see a waveform");
