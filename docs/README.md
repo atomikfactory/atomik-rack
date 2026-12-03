@@ -111,7 +111,7 @@ controls in Help Mode, which links here.
   (Numpad 3 and 6) work on armed audio tracks as they do on note tracks: Dub adds a lane and the next pass is recorded on
   it while the older lanes keep playing, and Alt does the same and mutes the lane of the last pass, so the new pass
   replaces it. A take is written to the lane that is picked when it starts, so a pass that is still being written when
-  you press Dub lands on the lane it began on; an audio take goes to one lane, the first armed one. Each is one undo step
+  you press Dub lands on the lane it began on; an audio take goes to one lane, the first armed one. Audio files dropped or imported onto an existing audio track, and pasted audio, land on its selected lane. Each is one undo step
   with the recording. A project that has a saved lane split, a lane groove or several audio lanes (or a name, mute, solo
   or colour on an audio lane) is project format 51 and cannot be opened by an older version, which says which version it
   needs; every other project still opens in a version 50.

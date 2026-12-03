@@ -1564,9 +1564,25 @@ impl<S: EngineSink> AppCore<S> {
                 .get(&batch)
                 .is_some_and(|b| b.placed_at == Some(self.document.undo_depth()));
         self.join_next = one_step || follows;
-        let added = run(
-            self,
-            Command::Song(SongCommand::AddAudioClip {
+        // An import into an existing track lands on its selected audio lane when that is one
+        // after the first; lane 0 (and every new track) is added as it always was.
+        let lane = if existing {
+            self.arrangement.record_lane(&device)
+        } else {
+            0
+        };
+        let lane = if self
+            .doc()
+            .song
+            .track(&device)
+            .is_some_and(|t| t.lanes.get(lane).is_some_and(|l| l.kind.is_audio()))
+        {
+            lane
+        } else {
+            0
+        };
+        let command = if lane == 0 {
+            SongCommand::AddAudioClip {
                 device,
                 start,
                 length,
@@ -1576,8 +1592,35 @@ impl<S: EngineSink> AppCore<S> {
                 fade_in: 0,
                 fade_out: 0,
                 fade_curve: atomik_model::FadeCurve::Linear,
-            }),
-        );
+            }
+        } else {
+            SongCommand::AddClip {
+                device,
+                lane,
+                clip: atomik_model::Clip {
+                    id: atomik_model::ClipId(0),
+                    start,
+                    length,
+                    offset: 0,
+                    loop_length: None,
+                    muted: false,
+                    grid: None,
+                    scale: None,
+                    param_lanes: Vec::new(),
+                    midi: Default::default(),
+                    groove: None,
+                    follow_song_key: true,
+                    pattern_offset: 0,
+                    controllers: Vec::new(),
+                    name: None,
+                    color: None,
+                    content: atomik_model::ClipContent::Audio(atomik_model::AudioClipContent::new(
+                        info.hash, 0,
+                    )),
+                },
+            }
+        };
+        let added = run(self, Command::Song(command));
         self.join_next = false;
         added?;
         if let Some(w) = warp {

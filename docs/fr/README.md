@@ -129,7 +129,7 @@ fichiers. Chaque partie explique ses commandes dans le mode aide, qui renvoie ic
   passe suivante y est enregistrée pendant que les voies plus anciennes continuent de jouer, et Alt fait de même et coupe
   la voie de la dernière passe, si bien que la nouvelle passe la remplace. Une prise est écrite sur la voie choisie au
   moment où elle commence : une passe encore en cours d'écriture quand vous appuyez sur Dub arrive donc sur la voie où
-  elle a commencé ; une prise audio va sur une seule voie, la première voie armée. Chacun forme une seule étape
+  elle a commencé ; une prise audio va sur une seule voie, la première voie armée. Les fichiers audio déposés ou importés sur une piste audio existante, et l'audio collé, arrivent sur sa voie sélectionnée. Chacun forme une seule étape
   d'annulation avec l'enregistrement. Un projet qui a une répartition de voies enregistrée, un groove de voie ou
   plusieurs voies audio (ou un nom, un muet, un solo ou une couleur sur une voie audio) est au format de projet 51 et ne
   peut pas être ouvert par une version plus ancienne, qui dit quelle version il lui faut ; tout autre projet s'ouvre
