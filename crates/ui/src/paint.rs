@@ -1207,7 +1207,8 @@ fn record_panel_body<C: Canvas + ?Sized>(c: &mut C, theme: &Theme, info: &PanelI
                     && crate::organ_panel::is_drawbar_key(p.key)
                 {
                     let n = crate::organ_panel::drawbar_index(p.key);
-                    crate::organ_panel::paint_drawbar(c, theme, pc.rect, n, p, value, p.name);
+                    let label = crate::organ_panel::organ_label(p.key).unwrap_or(p.name);
+                    crate::organ_panel::paint_drawbar(c, theme, pc.rect, n, p, value, label);
                     continue;
                 }
                 if mix_panel && pc.kind == ControlKind::Fader {
