@@ -296,7 +296,7 @@ jusqu'à 16 voix complètent l'ensemble.
 
 Le Graintable a un panneau à lui. La case A et la case B sont deux colonnes (le moteur, la source et le choix de table,
 puis la position, la transposition et le pan), avec le Mélange et le Niveau entre elles et l'entrée directe à droite :
-un gros bouton GEL qui s'allume tant que l'entrée est figée, et la Longueur du direct. En dessous viennent la section
+un gros bouton GEL qui s'allume tant que l'entrée est figée, et la Longueur du direct. En dessous viennent les vues de position (plus bas), la section
 des grains, la plage du Pitch sync, le filtre, les sections de hauteur et de spectre, les deux enveloppes dessinées et
 les deux LFO. Une commande qu'aucun moteur n'utilise est assombrie (la section des grains tant qu'aucune case ne joue
 de grains, le choix de table d'une case qui n'est pas une table d'ondes, etc.) ; une commande assombrie fonctionne
@@ -305,6 +305,18 @@ la gauche ou la droite pour le temps d'attaque, de decay ou de relâchement ; le
 le déplace vers le haut ou le bas. Un glissement entier est une seule étape d'annulation, Échap remet les valeurs, et
 un double clic sur un point le remet à zéro. Les boutons d'enveloppe, les voix, la plage de pitch bend, la dispersion
 de la molette et les réglages CV sont sur la face arrière, à côté des prises.
+
+Sous les deux cases se trouvent leurs vues de position, VUE A et VUE B, côte à côte. Une vue montre ce que lit sa case
+et à quel endroit : pour un moteur grains, spectral ou Pitch sync qui lit l'échantillon, la forme d'onde de
+l'échantillon chargé (le son intégré s'il n'y en a pas) ; s'il lit l'entrée directe, les crêtes des dernières secondes
+entendues, les plus anciennes à gauche et les plus récentes à droite, sur la Longueur du direct ; pour le moteur à
+table d'ondes, les trames de sa table côte à côte, les deux entre lesquelles se trouve la position allumées. La ligne
+est la position, la bande teintée autour d'elle la dispersion (aussi large que le dit le bouton Dispersion) et, pour
+le moteur à grains, une barre sous la position aussi longue qu'un grain par rapport à la fenêtre, la taille du grain
+étant écrite en haut. Cliquez ou faites glisser dans une vue pour régler la position de sa case : un glissement entier
+est une seule étape d'annulation et Échap remet la position. Les repères suivent les boutons ; une modulation déplace
+le son, pas le dessin. Une case dont le moteur est coupé assombrit sa vue. Les crêtes de l'entrée directe ne sont
+relevées que tant qu'une vue qui les montre est à l'écran.
 
 ### Modèle physique {#physical-model}
 

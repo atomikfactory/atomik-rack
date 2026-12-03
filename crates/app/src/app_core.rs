@@ -371,6 +371,8 @@ pub struct AppCore<S: EngineSink> {
     /// The spectrum and phase meter devices of the flat rack and their analysis state.
     analysers: analysers::Analysers,
     observed: observed::Observed,
+    /// The Graintable devices of the flat rack and their live peaks feed (`app_core_grain_view.rs`).
+    grain_views: grain_view::GrainViews,
     /// The audio track tuners that show and what the engine was told about them.
     tuners: tuner::Tuners,
     /// The EQs whose analyser the engine was told to run.
@@ -749,6 +751,7 @@ impl<S: EngineSink> AppCore<S> {
             vca_lanes: Vec::new(),
             analysers: analysers::Analysers::default(),
             observed: observed::Observed::default(),
+            grain_views: grain_view::GrainViews::default(),
             tuners: tuner::Tuners::default(),
             eq_live: eq_live::EqLive::default(),
             eq_spectra: eq_spectrum::EqSpectra::default(),
@@ -2113,6 +2116,7 @@ impl<S: EngineSink> AppCore<S> {
         self.fx_meter_seq.clear();
         self.analysers.restart();
         self.observed.restart();
+        self.grain_views.restart();
         self.tuners.restart();
         self.eq_live.restart();
         self.eq_spectra.restart();
@@ -2131,6 +2135,7 @@ impl<S: EngineSink> AppCore<S> {
         self.analysers
             .set_devices(analysers::analyser_keys(&expanded));
         self.observed.set_devices(&expanded);
+        self.grain_views.set_devices(&expanded);
         clock.lap(&mut stages, "build");
         for device in &expanded.devices {
             // A frozen device keeps its place in the id order but is not built.
@@ -2209,6 +2214,7 @@ impl<S: EngineSink> AppCore<S> {
         self.feed_device_meters();
         self.feed_device_scopes();
         self.feed_observed();
+        self.feed_graintable_views();
         self.feed_tuners();
         self.feed_spectrum_eq();
         self.feed_meter_panels();
@@ -2567,6 +2573,7 @@ impl<S: EngineSink> AppCore<S> {
             self.plugin_devices = plugins::plugin_keys(exp);
             self.analysers.set_devices(analysers::analyser_keys(exp));
             self.observed.set_devices(exp);
+            self.grain_views.set_devices(exp);
         }
         self.flush_song(&mut stale);
         if frozen_changed {
@@ -4687,6 +4694,9 @@ mod audition;
 #[path = "app_core_players.rs"]
 mod players;
 
+#[path = "app_core_grain_view.rs"]
+mod grain_view;
+
 #[path = "app_core_observed.rs"]
 mod observed;
 
@@ -5298,6 +5308,10 @@ mod fx_tests;
 #[cfg(test)]
 #[path = "app_core_analyser_tests.rs"]
 mod analyser_tests;
+
+#[cfg(test)]
+#[path = "app_core_grain_view_tests.rs"]
+mod grain_view_tests;
 
 #[cfg(test)]
 #[path = "app_core_observed_tests.rs"]

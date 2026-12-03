@@ -709,6 +709,11 @@
     "text": "The attack, decay, sustain and release of the voice. Drag a breakpoint left and right for its time; the decay point also sets the sustain level when dragged up and down. Double-click a breakpoint to reset it.",
     "more": "Devices"
   },
+  "rack.graintable_view": {
+    "title": "Position view",
+    "text": "What one slot reads, and where: its sample, the last seconds of the live input (the oldest at the left) or the frames of its wavetable. The line is the position, the shaded band the spray and, for the grain engine, the bar under it the grain size. Click or drag to set the position; Escape puts it back.",
+    "more": "Devices"
+  },
   "rack.six_op_envelope": {
     "title": "Operator envelope",
     "text": "The four-stage envelope of one operator. Drag a breakpoint up or down for its level and left or right for its time, and double-click one to reset it.",

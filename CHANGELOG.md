@@ -15,6 +15,12 @@ may break APIs and the patch and project formats.
   input, the grain, filter, pitch and spectral sections, the amp and mod envelopes drawn as pictures whose points
   can be dragged (one undo step, Escape and a double click as on the Six-Op FM), and the LFOs. Controls that no
   engine uses are dimmed but still work. The envelope knobs, voices, bend, wheel spray and CV trims are on the back.
+- **Graintable position views.** Under the two slots of the Graintable's panel, VIEW A and VIEW B show what each slot
+  reads and where: the waveform of the sample (or of the built-in sound), the peaks of the last seconds of the live
+  input (the oldest at the left, over the Live length) or the frames of the slot's wavetable. Over it are the position,
+  the spray as a shaded band round it and, for the grain engine, the grain size as a bar from the position with its
+  length in ms. A click or a drag in a view sets the position of the slot as one undo step (Escape puts it back). The
+  peaks of the live input are only gathered while a view that shows them is on screen.
 - **Presets on the plugin window's strip.** The strip above a plugin editor window gets `<`, the name of the preset
   loaded last and `>` for a plugin that offers presets (CLAP presets, preset files, the program lists of a VST3 plugin):
   the arrows load the previous and the next preset and the name opens the list as a small pop-up under the strip, with

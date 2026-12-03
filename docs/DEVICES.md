@@ -1669,11 +1669,11 @@ and 1 the newest, and a key plays the window at its pitch with middle C at the p
 the writing: the window is then what it was when the freeze was set, and the notes keep playing it while the input
 goes on or stops; setting the freeze off resumes the writing. A grain or frame never starts so near the newest sound
 that it would read past it. A skipped (idle) device writes silence into the ring while it is not frozen, so the ring is
-what it would have been. Not finite input values are written as zero. The panel's live view reads the peaks of the input from
-the device's scope tap: one frame per 8 ms (the loudest sample of that stretch, `LIVE_BIN_MS`), written only while the
-tap is live and observed and the input is not frozen, so a panel nobody looks at costs two relaxed loads per batch; the
-tap's ring is made by the interface when it asks for it and the audio path allocates nothing. The sound is the same with
-the tap on or off.
+what it would have been. Not finite input values are written as zero. The panel's live view reads the peaks of the
+input from the device's scope tap: one frame per 8 ms (the loudest sample of that stretch, `LIVE_BIN_MS`),
+written only while the tap is live and observed and the input is not frozen, so a panel nobody looks at costs two
+relaxed loads per batch; the tap's ring is made by the interface when it asks for it and the audio path allocates
+nothing. The sound is the same with the tap on or off.
 
 **Grain.** A voice starts `grain.density` grains a second, each lasting `grain.size`, shaped by `grain.window`,
 starting at the slot's position plus the scan (`grain.scan`, window lengths per second) plus a random spray

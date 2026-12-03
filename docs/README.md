@@ -256,7 +256,7 @@ and up to 16 voices complete it.
 
 The Graintable has a panel of its own. Slot A and slot B are two columns (the engine, the source and the table pick,
 then the position, transpose and pan), with the Mix and Level between them and the live input at the right: a big
-FREEZE button that lights while the input is held, and the Live length. Below them are the grain section, the pitch
+FREEZE button that lights while the input is held, and the Live length. Below them are the position views (below), the grain section, the pitch
 sync range, the filter, the pitch and spectral sections, the two envelopes drawn as pictures and the two LFOs. A
 control that no engine uses is dimmed (the grain section while neither slot plays grains, the table pick of a slot
 that is not a wavetable, and so on); a dimmed control still works, it is just not heard. In an envelope picture, drag
@@ -264,6 +264,17 @@ the A, D or R point left and right for the attack, decay or release time; the D 
 you drag it up and down. A whole drag is one undo step, Escape puts the values back, and a double click on a point
 resets it. The envelope knobs, voices, bend range, the mod wheel's spray and the CV trims are on the back panel next to
 the sockets.
+
+Under the two slots sit their position views, VIEW A and VIEW B, side by side. A view shows what its slot reads and
+where: for a grain, spectral or pitch sync engine reading the sample, the waveform of the loaded sample (the built-in
+sound when there is none); reading the live input, the peaks of the last seconds it heard, the oldest at the left and
+the newest at the right, over the Live length; for the wavetable engine, the frames of its table side by side, the two
+the position lies between lit. The line is the position, the shaded band round it the spray (as wide as the Spray
+knob says), and, for the grain engine, a bar under the position as long as a grain is against the window, with the
+grain size written at the top. Click or drag in a view to set the position of its slot: the whole drag is one undo
+step and Escape puts the position back. The markers follow the knobs; a modulation moves the sound, not the drawing.
+A slot whose engine is off dims its view. The peaks of the live input are only gathered while a view that shows them
+is on screen.
 
 ### Physical Model
 
