@@ -10,6 +10,9 @@ may break APIs and the patch and project formats.
 
 ### Added
 
+- **Starred built-in devices lead the rack's device browser.** The star of a built-in device in the Devices section
+  (the Favourites and tag places already listed it) now also puts it first in its group of the rack's device browser,
+  as a starred plugin leads its kind.
 - **Progress for project archives.** While an archive is written (Export Project Archive, Share) or unpacked, the
   status line shows what runs and how far it is, as a percentage; File > Project Files > Cancel Project Archive stops
   it and leaves no file behind.

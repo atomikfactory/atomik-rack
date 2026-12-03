@@ -138,7 +138,8 @@ controls in Help Mode, which links here.
   library folder and of every bookmarked folder at once from an index kept up to date in the background (a drive that
   is not there keeps its files listed), so one search finds a file wherever it is. Space on a `.mid` row plays its
   notes. In the Devices section the right-click menu has Hide Device and Show Hidden Devices to keep the palette to the
-  devices you use. Installed plugins are listed there too, next to the built-in devices, with the same Hide Device,
+  devices you use. A star or a tag on a built-in device works as it does on a file: the Favourites and tag places list
+  it, and a star also puts it first in its group of the rack's device browser. Installed plugins are listed there too, next to the built-in devices, with the same Hide Device,
   Favourite and Tags (the stars and tags are the Plugin Manager's, kept by plugin id so a rescan keeps them); the
   Favourites and tag places list them as well, and a double click adds the plugin to the rack. Plugin Manager >
   Disable stays a separate switch. Settings > Workflow > Drop placement chooses whether dropped audio starts at the

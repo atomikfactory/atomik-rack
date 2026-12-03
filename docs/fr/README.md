@@ -162,6 +162,8 @@ fichiers. Chaque partie explique ses commandes dans le mode aide, qui renvoie ic
   index tenu à jour en arrière-plan (un disque absent garde ses fichiers listés) : une seule recherche trouve un
   fichier où qu'il soit. Espace sur une rangée `.mid` joue ses notes. Dans la section Appareils, le menu du clic droit
   propose Masquer l'appareil et Afficher les appareils masqués pour garder la palette aux appareils que vous utilisez.
+  Une étoile ou un tag sur un appareil intégré agit comme sur un fichier : les lieux Favoris et de tags le listent, et
+  une étoile le place aussi en tête de son groupe dans le navigateur d'appareils du rack.
   Les plugins installés y figurent aussi, à côté des appareils intégrés, avec les mêmes Masquer l'appareil, Favori et
   Tags (l'étoile et les tags sont ceux du Gestionnaire de plugins, gardés par identifiant de plugin :
   une nouvelle analyse les conserve) ; les lieux Favoris et de tags les listent aussi, et un double clic ajoute le

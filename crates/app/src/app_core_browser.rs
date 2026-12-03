@@ -1036,6 +1036,20 @@ impl<S: EngineSink> AppCore<S> {
             show,
         );
         self.view.set_palette_hidden(hidden, show);
+        self.sync_device_favourites();
+    }
+
+    /// Hands the starred built-in devices to the rack's browser, which lists them first.
+    fn sync_device_favourites(&mut self) {
+        let favourites: std::collections::BTreeSet<String> = self
+            .browser
+            .db
+            .favorites()
+            .iter()
+            .map(path_of)
+            .filter_map(|p| device_type_of(&p).map(str::to_owned))
+            .collect();
+        self.view.set_palette_favourites(favourites);
     }
 
     /// A copy of the browser index as the workers hold it (tests).
@@ -1531,6 +1545,7 @@ impl<S: EngineSink> AppCore<S> {
     /// list when it shows a collection.
     fn library_changed(&mut self, paths: &[PathBuf]) {
         self.browser.dirty = true;
+        self.sync_device_favourites();
         self.browser.revision += 1;
         let marks: Vec<(PathBuf, bool, Vec<String>)> = paths
             .iter()

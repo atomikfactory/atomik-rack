@@ -3229,6 +3229,14 @@ impl RackView {
         &self.browser
     }
 
+    /// Hands the built-in devices the user starred to the browser: they lead their group.
+    pub fn set_palette_favourites(&mut self, favourites: std::collections::BTreeSet<String>) {
+        if self.browser.favourites != favourites {
+            self.browser.favourites = favourites;
+            self.repaint = true;
+        }
+    }
+
     /// Tells the device browser which devices (built-in type ids and plugin ids) the user hid
     /// from the palette, and whether the hidden ones are listed anyway.
     pub fn set_palette_hidden(&mut self, hidden: std::collections::BTreeSet<String>, show: bool) {
