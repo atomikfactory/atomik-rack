@@ -1,6 +1,7 @@
 //! The tooltips of the rack: what the button under the pointer does. The controls and jacks
 //! that already show a tooltip of their own ([`RackView::tooltip`]) are left out here.
 
+use super::fm6_input::Fm6Part;
 use super::{Drag, Hit, PlayerBtn, RackView};
 use crate::arp_panel::{ARP_MODES, ARP_RATES};
 use crate::autolayout;
@@ -121,6 +122,8 @@ fn id_of(hit: Hit) -> Option<&'static str> {
         Hit::HeadphoneRemove(_) => "rack.headphone_remove",
         Hit::TableEdit(_) => "rack.table_edit",
         Hit::DuckPlot(_) => "rack.duck_plot",
+        Hit::Fm6(_, Fm6Part::Diagram) => "rack.six_op_algorithm",
+        Hit::Fm6(_, Fm6Part::Envelope(_)) => "rack.six_op_envelope",
         Hit::TunerButton(_) => "rack.tuner",
         Hit::Preview(_) => "rack.preview_player",
         Hit::Container(_, ContainerButton::Fold) => "rack.container_fold",
@@ -216,6 +219,12 @@ fn text(hit: Hit) -> Option<Cow<'static, str>> {
         }
         Hit::DuckPlot(_) => s(
             "Drag a point or the line between two; click to add a point, double-click a point to remove it",
+        ),
+        Hit::Fm6(_, Fm6Part::Diagram) => s(
+            "The routing of the operators: click an operator to switch it on or off, click the arrows, the wheel or the free space to step through the routings",
+        ),
+        Hit::Fm6(_, Fm6Part::Envelope(_)) => s(
+            "The envelope of this operator: drag a breakpoint for its level and time, double-click one to reset it",
         ),
         Hit::TunerButton(_) => s("Show or hide the tuner: it reads this track's input"),
         Hit::Preview(_) => s(
@@ -336,6 +345,13 @@ impl RackView {
                 .desc
                 .is_some_and(|d| d.type_id == crate::fm_panel::FM_TYPE)
                 && let Some(text) = crate::fm_panel::fm_help(p.key)
+            {
+                return Some(with_id(Help::new(rect, text)));
+            }
+            if self.devices[i]
+                .desc
+                .is_some_and(|d| d.type_id == crate::fm6_panel::FM6_TYPE)
+                && let Some(text) = crate::fm6_panel::fm6_help(p.key)
             {
                 return Some(with_id(Help::new(rect, text)));
             }

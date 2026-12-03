@@ -239,6 +239,16 @@ maintien et un relâchement : un son peut gonfler, se creuser et remonter. L'app
 seule, avec glissando), a une enveloppe de hauteur, un LFO et une molette qui ouvre l'indice de modulation, et part
 d'un patch initial à deux opérateurs. Le Synthé FM à quatre opérateurs reste dans le navigateur tel qu'il était.
 
+Le panneau de Six-Op FM dessine le routage. Le schéma montre les six opérateurs sous forme de boîtes reliées par des
+lignes, avec une barre sous chacun de ceux qui atteignent la sortie. Cliquez sur un opérateur pour l'activer ou le
+couper, et cliquez sur les flèches, sur l'espace libre autour des boîtes ou tournez la molette pour parcourir les douze
+routages. Chaque opérateur a sa propre rangée : ses interrupteurs Activé et Fixe, le ratio, le réglage fin, le
+désaccord, le niveau, la vélocité, les échelles de touche et de vitesse, et un dessin de son enveloppe. Faites glisser
+un point du dessin vers le haut ou le bas pour son niveau, vers la gauche ou la droite pour son temps (un glissement
+entier est une seule action annulable), et double-cliquez dessus pour le remettre ; Échap pendant un glissement
+remet les valeurs. Les mêmes valeurs d'enveloppe sont des boutons sur la face arrière, avec le choix de l'algorithme,
+les réglages des voix et les trims CV.
+
 Le **synthé à tables d'ondes** reçoit trois ajouts, tous inactifs par défaut pour que les patchs existants sonnent
 pareil. Chaque oscillateur peut **morpher entre deux tables** : choisissez une seconde table (Table B) et tournez
 Morphing de 0 (la première table) à 1 (la seconde) ; l'enveloppe de mod et le LFO peuvent le balayer, et la Position
@@ -247,6 +257,53 @@ choix Images de la table), si bien qu'un long échantillon ou un long balayage d
 l'éditeur de table a des **pinceaux** : le bouton Pinceau passe du crayon à un pinceau de lissage, un pinceau
 harmonique qui dessine une courbe arrondie et un pinceau de bruit qui rend l'image rugueuse près du trait. Avec plus
 de 16 images, la liste de l'éditeur défile à la molette.
+
+### Le Graintable {#the-graintable}
+
+Le **Graintable** est un instrument à deux moteurs sonores dans chaque voix, la case A et la case B, avec un bouton
+Mélange qui fait un fondu entre elles (à 0 on entend A, à 1 on entend B, au milieu les deux). Chaque case choisit un
+moteur. **Grains** joue un son comme un nuage de petits grains : déplacez la Position dans le son, réglez la Taille et
+la Densité des grains, ajoutez de la Dispersion pour un éparpillement au hasard ou un Balayage pour dériver dans le
+son, inversez une partie des grains. **Table d'ondes** joue l'une des douze tables du synthé à tables d'ondes à la
+hauteur de la touche, la Position de la case parcourant la table. **Spectral** joue le spectre du son image par
+image : tenu à une position, c'est un son stable et cristallin ; le Décalage spectral ajoute des hertz à chaque
+partiel, ce qui le rend métallique et inharmonique, et le Flou spectral étale les partiels en une nappe. **Pitch
+sync** sert à une voix ou à un instrument qui doit garder sa hauteur pendant que l'on balaie le son : il trouve la
+hauteur du son, lance un petit grain à chaque période de la hauteur jouée et laisse la voyelle où elle était ; la
+Plage de hauteur dit quel genre de voix chercher.
+
+Grains, Spectral et Pitch sync lisent une **source**, choisie par case : l'échantillon, ou l'audio branché sur les
+entrées de l'appareil (Direct). Un nouvel appareil part d'une nappe vocale intégrée comme échantillon et sonne donc
+tout de suite ; déposez un fichier sur l'appareil, ou chargez-en un depuis le navigateur, pour la remplacer (il est
+enregistré dans le projet comme celui du Sampler granulaire). L'appareil garde les dernières secondes de son entrée,
+la Longueur du direct dit combien en lisent les moteurs, et **Gel** arrête l'enregistrement : les notes continuent
+alors de jouer le son de cet instant, quoi que devienne l'entrée. Chaque case a sa Transposition et son Pan, et les
+deux cases peuvent jouer le même moteur avec des réglages différents. Un filtre, deux enveloppes, deux LFO, une matrice
+de modulation à huit emplacements, la molette de modulation (qui ouvre la dispersion), l'expression par note et
+jusqu'à 16 voix complètent l'ensemble. L'appareil utilise le panneau généré.
+
+### Modèle physique {#physical-model}
+
+Le **Modèle physique** est un instrument fait de deux parties, un **résonateur** et un **excitateur**, qu'une touche
+réunit. Le résonateur est ce qui résonne, et la touche l'accorde : une **Corde** (un guide d'onde, avec un Déclin, une
+Brillance et une Raideur qui fait filer les partiels aigus vers le haut), une **Lame frappée** (douze modes, avec un
+Accord de lame libre, de lame de marimba, de cloche ou la série harmonique, et un Matériau qui va du bois, dont les
+partiels aigus s'éteignent aussitôt, au métal, qui sonne longtemps) ou un **Tuyau** (un tuyau à Anche, fermé à un bout,
+ou une Flûte, ouverte aux deux bouts). L'excitateur est ce qui le met en branle : un **Pincement** ou une **Frappe**
+(un maillet ; la Position dit où il tombe et la Dureté à quel point il est sec), un **Archet** (le frottement entre
+l'archet et la corde, avec une Pression de l'archet et une Vitesse de l'archet), un **Souffle** (sur un tuyau l'anche ou
+le biseau, avec une Pression du souffle, du bruit et une raideur ; sur une corde ou une lame un bruit avec lequel elle
+résonne) ou l'**Entrée**, le son que vous branchez sur les entrées audio de l'appareil, qui fait résonner le
+résonateur de chaque touche tenue.
+
+Un archet, un souffle et l'entrée continuent de sonner tant que la touche est tenue, en montant sur l'Attaque, et la
+pression de la touche (une pression de canal, une pression de touche ou la pression d'une note) s'ajoute à la
+pression de l'archet et à celle du souffle : un gonflement sur une touche est donc un crescendo. Quand on lâche, le
+**Relâchement** est l'étouffoir : le son retombe en au plus ce temps, et un long Relâchement le laisse résonner. Un
+Corps (les corps des Cordes pincées) colore la somme, jusqu'à 16 Voix jouent à la fois, la plus ancienne étant reprise
+quand il n'y en a plus, l'accord d'une note courbe sa hauteur et son glissement déplace la frappe. Le résonateur et
+l'excitateur sont lus au début d'une note : on peut donc les changer entre deux notes. L'appareil a son propre panneau,
+avec une section pour ce dont chaque partie a besoin.
 
 ### Correction de hauteur {#pitch-correction}
 
@@ -272,6 +329,16 @@ avec ou sans changement de hauteur. Voix convient à une voix ou un instrument s
 latence, que la Correction de hauteur ; Studio travaille sur tout, un accord ou un mix entier compris, et a toujours
 une latence d'une trame, environ 43 ms. Les deux signalent leur latence au morceau. Rapide, Équilibrée et Lisse
 fonctionnent comme avant et ignorent ces commandes.
+
+Le **Vocodeur** a un second moteur à côté de ses bandes. Le Mode choisit entre Bandes (le vocodeur à canaux classique,
+inchangé et par défaut) et Spectral, qui travaille sur le spectre lui-même : le spectre de la porteuse est modelé par
+l'enveloppe spectrale du modulateur, le contour de son spectre qui porte la voyelle d'une voix. La Résolution décide de
+la part de ce contour qui est gardée (basse pour des formes larges proches de voyelles, haute pour suivre le moindre
+détail), et le Décalage des formants le déplace vers le haut ou le bas, jusqu'à une octave de chaque côté, sans changer
+la hauteur de la porteuse. L'Attaque et le Relâchement lissent l'enveloppe d'un instant à l'autre ; les réglages des
+bandes et le Souffle ne font rien dans ce mode. Le mode spectral retarde le son d'une trame, environ 21 ms, et le
+signale au morceau pour que tout reste en place (la partie sèche du Mix est retardée de la même durée). Le mode Bandes
+n'a pas de latence, et un patch d'avant sonne comme avant.
 
 ## Le lanceur {#launcher}
 

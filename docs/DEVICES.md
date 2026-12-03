@@ -1,8 +1,8 @@
 # Device reference
 
 Atomik Rack ships seventy-three original devices: the poly synth (with its mono bass and dual layer
-variants), the semi-modular synth, the organ, the wavetable synth, the FM synth, the grain sampler, line mixer
-and stereo delay, the Mod Source (LFOs and envelope as CV), the Macro
+variants), the semi-modular synth, the organ, the wavetable synth, the FM synth, the grain sampler, the graintable,
+the physical model, line mixer and stereo delay, the Mod Source (LFOs and envelope as CV), the Macro
 Bank (eight macro knobs that drive params of other devices), the MIDI Out (notes and controllers to
 a hardware synth or a virtual port), the effects (reverb, space reverb, convolution reverb, vocoder, compressor, EQ,
 distortion, clipper, saturation, bass amp, gated filter, crusher, ensemble, headphone correction, modulation,
@@ -478,6 +478,12 @@ Rotary, else 0).
 | `tone.leak` | Leakage | 0 to 1 | 0 | Crosstalk of the wheels a semitone either side of each partial, up to -30 dB; 0 is bit-exact off |
 | `tone.fold` | Foldback | Off, On | Off | Partials above the top wheel fold down by octaves, the 16' of a low key folds up |
 | `wheel.target` | Mod wheel | Off, Scanner, Rotary | Off | What CC 1 does: the scanner depth, or the speed of a rotary speaker patched to `wheel_cv_out` |
+| `split.point` | Split point | 0 to 127 | 0 | The lowest key of the upper manual; the keys below it play the lower manual. 0 is off |
+| `lower.drawbar.16`, `.5_1_3`, `.8`, `.4`, `.2_2_3`, `.2`, `.1_3_5`, `.1_1_3`, `.1` | 16' to 1' | 0 to 8 | 0, 0, 8, 5, 0, 0, 0, 0, 0 | The nine drawbars of the lower manual (ids 22 to 30) |
+| `pedal.point` | Pedal top | 0 to 127 | 0 | The keys below it play the pedal bass. 0 is off |
+| `pedal.16` | Pedal 16' | 0 to 8 | 8 | The pedal's 16' (the wheel an octave below the key) |
+| `pedal.8` | Pedal 8' | 0 to 8 | 0 | The pedal's 8' (the wheel of the key) |
+| `pedal.level` | Pedal level | -24 to +6 dB | 0 | The volume of the pedal |
 
 ### Behaviour (as built)
 
@@ -494,8 +500,17 @@ Rotary, else 0).
   released voice (else the oldest key) is reused. Sustain (CC 64), volume (CC 7) and expression (CC 11)
   work as in the [MIDI](#midi) chart; the bend and pressure are ignored, and so is the wheel unless
   `wheel.target` says otherwise. The master tune moves every wheel.
-- **Percussion.** The 2nd or 3rd harmonic (the 4' or the 2 2/3' wheel) of every sounding key, under one
-  envelope that restarts only when a key is struck while none is held. The 1' drawbar is silent while
+- **Manuals and pedal.** With `split.point` above 0 the organ has a second manual: a key below the split plays the
+  nine `lower.drawbar.*` drawbars instead of the main ones, which now are the upper manual's. With `pedal.point`
+  above 0 it has a pedal bass: a key below it plays only a 16' (an octave below the key) and an 8' (the key), nine
+  positions each, at `pedal.level`. A key is a pedal key before it is a lower key, and its manual is decided
+  when it is struck. The manuals share the one tone generator, the sixteen voices, the key click, the scanner and
+  the output; the percussion belongs to the upper manual (a lower or pedal key does not strike it and has none).
+  With both points at 0 every key is on the upper manual and the sound is bit for bit what it was. The lower
+  manual and the pedal have no drawbar widgets of their own on the panel: their params are in the sections LOWER
+  DRAWBAR, SPLIT and PEDAL.
+- **Percussion.** The 2nd or 3rd harmonic (the 4' or the 2 2/3' wheel) of every sounding key of the upper manual,
+  under one envelope that restarts only when an upper key is struck while none is held. The 1' drawbar is silent while
   percussion is on.
 - **Key click.** A burst of high-passed noise at a key press (and a smaller one, 0.4 of it, at a release),
   4 ms to -60 dB. The noise follows the device seed.
@@ -693,6 +708,149 @@ expression at two sample rates, all under the allocation guard. A proptest in
 [bounded_tests.rs](../crates/devices/src/bounded_tests.rs) drives random params and notes at 44.1, 48, 88.2,
 96 and 192 kHz, and [crates/render/tests/plucked.rs](../crates/render/tests/plucked.rs) bounces a strummed patch at
 every host block size.
+
+---
+
+## Physical Model: `atomik.physical` (Instrument)
+
+A physical-modelling instrument made of two parts that a key brings together: a **resonator** that the key tunes
+and an **exciter** that sets it going. The resonators are a string, a struck bar and a pipe; the exciters are a
+pluck, a strike, a bow, a breath and the sound on the device's own audio input. Every pair makes a sound, and the
+pairs that are real instruments (a plucked or bowed string, a mallet on a bar, a reed pipe or a flute) are the
+ones that have a model of their own behind them. Source:
+[crates/devices/src/physical.rs](../crates/devices/src/physical.rs); the blocks are in
+[crates/dsp/src/physical.rs](../crates/dsp/src/physical.rs) and, for the string and the pick,
+[pluck.rs](../crates/dsp/src/pluck.rs). It is polyphonic (up to 16 keys), deterministic and allocation-free.
+An original design from the textbook of digital waveguides and modal synthesis; Plucked Strings above stays as it
+is.
+
+### Sockets
+
+`notes_in` (notes in), `in_l` and `in_r` (the audio the input exciter plays; a mono input on `in_l` alone feeds
+both sides, with both cabled the input is their mean), `out_l`, `out_r` (audio out).
+
+### Params
+
+The ids are the indices in this order.
+
+| Key | Name | Range | Default | Notes |
+|---|---|---|---|---|
+| `voices` | Voices | 1 to 16 | 8 | Keys that can sound at once |
+| `model` | Resonator | String, Struck bar, Pipe | String | The resonator; read when a note starts |
+| `exciter` | Exciter | Pluck, Strike, Bow, Breath, Input | Pluck | What sets it going; read when a note starts |
+| `res.decay` | Decay | 50 ms to 20 s | 2.5 s | 60 dB fall of the fundamental at A3, shorter for higher keys (a pipe: as set) |
+| `res.brightness` | Brightness | 0 to 1 | 0.55 | The loss of the loop (string, pipe) or of the higher modes (bar) |
+| `res.release` | Release | 20 ms to 20 s | 600 ms | The most a 60 dB fall may take once the key is up (the damper) |
+| `exc.position` | Position | 0 to 1 | 0.3 | Where a pluck or a strike lands, or a bow sits (see below) |
+| `exc.hardness` | Hardness | 0 to 1 | 0.5 | The pick's cutoff, or how short the mallet's contact is |
+| `exc.attack` | Attack | 5 ms to 2 s | 60 ms | How long a bow, a breath and the input take to rise |
+| `vel.sens` | Velocity | 0 to 1 | 0.7 | How much the velocity sets level and strength |
+| `press.amount` | Pressure | 0 to 1 | 0.5 | How much key pressure adds to the bow pressure and the breath pressure |
+| `string.stiffness` | Stiffness | 0 to 1 | 0.2 | Dispersion: the higher partials run sharp (bell-like at 1) |
+| `bar.tuning` | Bar tuning | Free bar, Marimba, Bell, Harmonic | Marimba | The partials of the bar |
+| `bar.material` | Bar material | 0 to 1 | 0.6 | Wood (0: the higher modes die at once) to metal (1: they ring) |
+| `pipe.type` | Pipe type | Reed, Flute | Reed | Closed at one end with a reed, or open at both with a jet |
+| `breath.pressure` | Breath pressure | 0 to 1 | 0.65 | The blowing pressure; a reed sounds above about 0.35 |
+| `breath.noise` | Breath noise | 0 to 1 | 0.2 | The noise of the breath |
+| `breath.stiffness` | Reed / jet | 0 to 1 | 0.5 | The stiffness of the reed, or how much the jet amplifies |
+| `bow.pressure` | Bow pressure | 0 to 1 | 0.5 | Light (0, a squeaky bow) to heavy (1, a grinding one) |
+| `bow.speed` | Bow speed | 0 to 1 | 0.5 | The speed of the bow |
+| `input.level` | Input level | -60 to +12 dB | 0 | The level of the input exciter |
+| `body` | Body | None, Steel, Nylon, Electric, Bass, Upright, Ukulele, Banjo, Mandolin, Resonator, Harp | None | The instrument body the sum goes through |
+| `body.mix` | Body mix | 0 to 1 | 0.6 | How much of the body's filtering is heard |
+| `out.gain` | Output gain | -24 to +12 dB | 0 | After the body |
+| `out.width` | Stereo width | 0 to 1 | 0.4 | Spreads the keys, low to the left and high to the right |
+| `bend.range` | Bend range | 0 to 24 semitones | 2 | The pitch-bend range (RPN 0 changes it) |
+
+### Behaviour (as built)
+
+- **String.** The loop of Plucked Strings (`PluckString` in [pluck.rs](../crates/dsp/src/pluck.rs)): a delay line
+  read with a four-point Lagrange interpolator, up to four allpass sections (`string.stiffness`) and a one-pole
+  low-pass (`res.brightness`), scaled by a loop gain that gives the decay. The line is shortened by the exact phase
+  delay of the loss and of the dispersion at the fundamental, so the pitch is within a fraction of a cent at every
+  sample rate. A bowed string is a different loop, in two parts: a line from the nut to the bow and one from the
+  bow to the bridge (the loss and the dispersion are in the bridge path), with the friction at the bow; the bow
+  sits at `0.04 + 0.3 * exc.position` of the string from the bridge. The sound of a bowed string is the wave on its
+  way to the bridge.
+- **Bar.** Twelve two-pole resonators (`Bar` in [physical.rs](../crates/dsp/src/physical.rs)) at the ratios of
+  `bar.tuning`: the free bar of the uniform beam (1, 2.756, 5.404, 8.933...), a marimba bar (1 : 4 : 10 : 18...), a
+  bell without its hum (1, 1.19, 1.5, 2...) and the harmonic series. The first mode is at the pitch of the key.
+  Each mode decays at the rate of `res.decay` plus a loss that grows with the square of its frequency and that
+  `bar.material` and `res.brightness` set; its level follows where the bar is struck (`exc.position`: 0 at an end,
+  1 in the middle, which loses the even modes) and falls with the square root of its ratio. The coefficients and
+  states are `f64`, so a low bar is in tune at 192 kHz, and modes above 45 % of the sample rate or 20 kHz are left
+  out, so the sound does not depend on the sample rate.
+- **Pipe.** The string's loop closed as a pipe (`Bore` in [physical.rs](../crates/dsp/src/physical.rs)). A **Reed**
+  pipe is closed at one end: half a period round the loop, the sign turned, so the odd partials. A **Flute** is open
+  at both ends: a whole period, with a jet delay of 30 % of it in the loop. The line is shortened by the exact delay
+  of the loss and of the jet. Blown (the Breath exciter), the reed is the pressure-difference table of Smith with a
+  slope of `0.1 + 0.4 * breath.stiffness` and the jet is a cubic whose gain grows with the breath; the breath rises
+  over `exc.attack` and has its noise from `breath.noise` (a flute always has a little, so that it starts). The
+  value in the loop is held to +-4 and the pipe's output has its own DC blocker.
+- **Exciters.** *Pluck*: a burst of noise as long as the period through a low-pass (`1.2 kHz * 2^(3.6 *
+  hardness)`, lowered for a soft strike) and a comb at the position (string and pipe: `0.03 + 0.47 * position` of
+  the length, which cancels the partials with a node there). *Strike*: a half-sine pulse of the mallet's contact
+  time (`0.3 ms * 2^(4.5 * (1 - hardness))`, 7 ms soft to 0.3 ms hard, shorter for a harder blow) whose sum is the
+  same whatever the hardness, so a hard mallet is brighter and not louder. *Bow*: the stick-slip friction
+  `d * (|slope * d| + 0.75)^-4` of the difference `d` between the speed of the bow and of the resonator, the slope
+  going from 5 (light) to 1 (heavy) with `bow.pressure`; the bow takes up only a share of the difference so the
+  loop cannot grow. On a bar the bow reads the speed of the lowest three modes. *Breath*: on a pipe the reed or the
+  jet, on a string or a bar a band of noise that the resonator rings with. *Input*: the audio on `in_l` and
+  `in_r` (limited to +-4 and scaled by `input.level` and the velocity) drives the resonator of every key held. A
+  bow, a breath and the input rise over `exc.attack` while a key is held and fall over `res.release` after it.
+- **Release.** A key-off damps the resonator: the fall of 60 dB takes at most `res.release` (a long release lets it
+  ring), and the bow, the breath and the input fall away over the same time. A released voice is freed when it is
+  inaudible.
+- **Voices.** Up to `voices`. A key takes a free voice; with none free the quietest released voice (else the oldest)
+  is stolen and fades out over 2 ms before the new note starts. A key struck again while its voice sounds excites
+  that resonator again (no click, no voice used). Sustain (CC 64), volume (CC 7), expression (CC 11), pitch bend and
+  its range (`bend.range` or RPN 0) work as in the [MIDI](#midi) chart; the mod wheel is ignored. The master tune
+  shifts every key.
+- **Tuning.** Within a cent for a plucked or struck string and for a struck bar over MIDI 28 to 100 at 44.1, 48, 96
+  and 192 kHz (an exact spectral fit); a blown reed within 1 cent and a blown flute within 5 cents (the jet's
+  nonlinearity pulls it a little); a bowed string within 8 cents (the stick-slip pulls it a little at the top of
+  the keyboard).
+- **Body.** A cascade of up to six peaking, shelving and pass sections per body (the bodies of Plucked Strings),
+  mixed in parallel with the dry sum by `body.mix`; None is a bit-exact bypass.
+- **Output.** The sum goes through volume and expression, a DC blocker (8 Hz), the body, the output gain and a soft
+  limit (|x| < 4 whatever the params and the input are). `out.width` places a key between left (low) and right
+  (high), up to 60 % of the width.
+- **Idle.** With no voice taken or waiting and nothing sounded for 0.6 s (the body and the DC blocker are cleared
+  then, so the output is exactly zero from there), the device says it is quiescent and the engine leaves it
+  uncalled while its inputs are silent and nothing reaches it; a skipped batch is bit for bit a processed one.
+- **Deterministic.** Each note seeds its noise from the patch seed, the key and a note counter, so two renders of
+  the same notes are the same samples at every host block size, with the plugin sandbox on or off.
+
+### Per-note expression
+
+- **Tuning** (semitones) adds to the pitch beside the bend. A change glides over 6 ms, so a bend curve with sparse
+  points does not click; in the first 64 samples of a note it applies at once, so a pre-bend starts on pitch.
+- **Slide** (0 to 1) moves the strike or pluck position of that note towards the middle.
+- **Pressure** (and channel and key pressure: the larger of the three) adds `press.amount` of itself to the bow
+  pressure and to the breath pressure, so a swell on a key is a crescendo of a bow or a breath. A plucked or
+  struck note does not read it.
+
+### Panel
+
+The panel is the generated one with its own sections, in the order a sound is made: INSTRUMENT (voices, resonator,
+exciter), RESONATOR (decay, brightness, release), EXCITER (position, hardness, attack), then STRING (stiffness),
+BAR (tuning, material), PIPE (type), BREATH (pressure, noise, reed / jet), BOW (pressure, speed) and INPUT (level),
+BODY, OUTPUT (gain, width) and PLAY (velocity, pressure, bend range). See
+[physical_panel.rs](../crates/ui/src/physical_panel.rs).
+
+### Tests
+
+The unit tests in [physical/tests.rs](../crates/devices/src/physical/tests.rs) and
+[the blocks' tests](../crates/dsp/src/physical/tests.rs) measure the pitch of every resonator over the keyboard at
+44.1, 48, 96 and 192 kHz, the fall of the decay, the damper, the strike position and hardness, the material and
+tunings of the bar, the bow (held, then stopped; its pressure), the breath (the threshold of a reed, the noise),
+the input exciter (on and off the pitch of the key), a bend and a pre-bend, velocity, the body, the stereo spread,
+the voice limit with stealing and its fade, the pedal, volume, expression and bend-range contracts, the rest and
+its bit-identical skip, determinism, and every param at its extremes under the allocation guard for every pair. A
+proptest in [qa_devices.rs](../crates/devices/tests/qa_devices.rs) drives random params, notes, pressure and loud
+input at 44.1, 48, 96 and 192 kHz and [bounded_tests.rs](../crates/devices/src/bounded_tests.rs) at three rates;
+[crates/render/tests/physical_demo.rs](../crates/render/tests/physical_demo.rs) bounces patches at every host block
+size and [idle_instruments.rs](../crates/render/tests/idle_instruments.rs) bounces with the skip on and off.
 
 ---
 
@@ -1268,12 +1426,29 @@ The same eight as the FM Synth: `notes_in` (Notes in), `pitch_cv_in` (raises the
 at CV +1), `index_cv_in` (adds `cv.index_amount` x CV to the modulation index), `level_cv_in` (scales the output by
 `master.level_cv_trim` x 24 x CV decibels, when cabled), `pan_cv_in` (balances the pair, when cabled), `out_l`, `out_r`
 (identical unless `spread` pans the keys or `pan_cv_in` is cabled) and `lfo_cv_out` (the global LFO, written every sample;
-an idle device with no cable here does not evaluate it). The panel is the device's generic one.
+an idle device with no cable here does not evaluate it).
+
+### Panel
+
+The panel is hand-made ([crates/ui/src/fm6_panel.rs](../crates/ui/src/fm6_panel.rs), input in
+[crates/ui/src/rack/fm6_input.rs](../crates/ui/src/rack/fm6_input.rs)), 8 rack units tall. The front has the
+**algorithm diagram** (the twelve routings drawn as operator boxes and lines, a bar under each carrier, a loop on
+operator 6; a click on a box switches that operator on or off, a click on the arrows, on the free space (right click:
+back) or the wheel steps through the routings, each one undo step), the global sections (feedback, index and wheel; the
+pitch envelope; the play mode and glide; the LFO; the master level) and one row per operator: its switches (`on`,
+`fixed`), ratio, fine, detune, level, velocity, key and rate scaling and its **envelope display**. The display draws
+the four stages (the start at level 4, the breakpoints of levels 1 to 3, a stretch for the held key, the release
+breakpoint); a stage's width is its time on a logarithmic scale (0.5 ms to 10 s) and its height its level. Dragging a
+breakpoint sets its level and its time together (two params in one batch under one merge id, so a drag is one undo
+step; Escape puts the values of the press back), and a double click resets the two to their defaults. The back has
+the sockets, the 48 envelope knobs (`opN.l1` to `opN.t4`) and the rarely touched controls (`algorithm`, `voices`,
+`spread`, `bend.range` and the four CV trims). Every param is reachable on one of the two faces.
 
 ### Params
 
 Global params (ids 0 to 2), then the six operators (`op1.*` to `op6.*`, sixteen params each, ids 3 to 98), then the rest
-(ids 99 to 116). The ids are the indices.
+(ids 99 to 116), then the six operator switches `op1.on` to `op6.on` (ids 117 to 122, added later so that the older ids
+keep their places). The ids are the indices.
 
 | Key | Range | Default | Unit | Taper | Discrete |
 |---|---|---|---|---|---|
@@ -1306,7 +1481,11 @@ Global params (ids 0 to 2), then the six operators (`op1.*` to `op6.*`, sixteen 
 | `pitch_cv_trim`, `master.level_cv_trim`, `pan_cv_trim` | -1 to 1 | 1 | none | Linear | no |
 | `cv.index_amount` | -2 to 2 | 1 | none | Linear | no |
 | `bend.range` | 0 to 24 | 2 | semitones | Linear | no |
+| `opN.on` | 0 to 1 | 1 | toggle | Linear | yes |
 
+- **Operator switches.** An operator whose `on` is 0 has the level 0 (silent as a carrier, no modulation as a modulator);
+  its envelope still runs, so switching it back on does not change the length of a note. A patch that never sets the
+  switches sounds exactly as before.
 - **Frequency.** In ratio mode an operator runs at the played pitch times `coarse + fine` (coarse step 0 is the ratio 0.5)
   plus `detune`; with `opN.fixed` on at 10^((coarse + fine) / 8) Hz whatever the key, ignoring the bend, the pitch
   envelope, the LFO and the CV.
@@ -1444,6 +1623,188 @@ sounds are made for the built-in source.
 | Texture | A half-speed scan with wide spray, half the grains reversed, 45 cents of scatter, an LFO on the size and a filter that opens with each note. |
 | Legato Lead | One legato voice with a 90 ms glide, short Tukey grains on the "eh", a low-pass that follows the key and vibrato from a per-voice LFO. |
 | Wobble Pad | A slow swelling pad whose position sweeps on a per-voice triangle LFO, so every note starts the sweep from the same place; wide spread. |
+
+---
+
+## Graintable: `atomik.graintable` (Instrument)
+
+A sample-based instrument with two sound engines per voice. Each voice runs two **engine slots**, A and B, and a
+`mix` control crossfades between them (0 is A alone, 1 is B alone, the middle has both at full level). A slot plays
+one of the engines below, has its own source, position, table, transpose and pan, and the grain settings are shared by
+the engines that read a source. The voice then runs through one stereo filter and the amp envelope, with a mod
+envelope, two LFOs and an eight-slot modulation matrix; up to 16 voices, with stealing, and per-note expression. An
+original design built from the textbook blocks of the Grain Sampler and the Wavetable Synth above, which stay as they
+are: the grain blocks are in [dsp/src/grain.rs](../crates/dsp/src/grain.rs), the spectral and pitch-synchronous ones
+in [dsp/src/spectral_grain.rs](../crates/dsp/src/spectral_grain.rs) and [dsp/src/psync.rs](../crates/dsp/src/psync.rs),
+the tables in [dsp/src/wavetable.rs](../crates/dsp/src/wavetable.rs) (read only) and the voice in
+[graintable.rs](../crates/devices/src/graintable.rs). A new device starts with slot A on the grain engine (the
+built-in vowel pad of the Grain Sampler) and slot B on the wavetable engine, with the mix on A.
+
+### Engines and sources
+
+| Index | Engine | What the slot plays |
+|---|---|---|
+| 0 | off | Nothing. |
+| 1 | grain | A source as a cloud of grains. |
+| 2 | wavetable | One of the twelve factory tables as a band-limited oscillator at the key's pitch. |
+| 3 | spectral | Frames of the short-time spectrum of a source, with a blur and a frequency shift. |
+| 4 | pitch sync | Grains one pitch period long, started in step with the pitch of the source. |
+
+The grain, spectral and pitch-sync engines read a **source** (`slot_a.source`, `slot_b.source`): the loaded **sample** (0) or the
+**live** window of the device's audio input (1). The wavetable engine reads neither. Position, transpose, pan and the
+grain settings below apply to the three that read a source.
+
+**Sample.** Registered like the Grain Sampler (`takes_samples`): drop a file on the device or load it from the browser,
+the device holds one sample (a drop replaces it, the copy modifier adds zones as the Grain Sampler does), the first
+zone that matches a note plays, its start and end are the window the engines read (position 0 to 100 % is that
+window) and its root key, transpose, tune, gain and pan apply. With no map the built-in source plays; with a map that
+has no zone for a note, an engine that reads the sample is silent for that note and the other slot still sounds. A
+sample swap allocates nothing and fades a voice that loses its zone in 5 ms.
+
+**Live.** The device's two audio inputs are written into a ring of 6.1 seconds that `prepare` allocates (the audio
+path allocates nothing; a mono input on `in_l` alone feeds both sides). The engines read a window of the newest
+`live.length` ms of it (100 ms to 4 s, or what the ring holds so far): position 0 is the oldest sound of the window
+and 1 the newest, and a key plays the window at its pitch with middle C at the pitch it was heard. `live.freeze` stops
+the writing: the window is then what it was when the freeze was set, and the notes keep playing it while the input
+goes on or stops; setting the freeze off resumes the writing. A grain or frame never starts so near the newest sound
+that it would read past it. A skipped (idle) device writes silence into the ring while it is not frozen, so the ring is
+what it would have been. Not finite input values are written as zero.
+
+**Grain.** A voice starts `grain.density` grains a second, each lasting `grain.size`, shaped by `grain.window`,
+starting at the slot's position plus the scan (`grain.scan`, window lengths per second) plus a random spray
+(`grain.spray`), with a share `grain.reverse` read backwards, a random pan up to `grain.spread` and a random pitch up
+to `pitch.random` cents. The grain pitch is `pitch.key_track` of the distance from the source's root key, the slot's
+`transpose`, `pitch.fine`, the bend and the other pitch sources. A grain that fits in the window is kept inside it. A
+lane holds at most `grain.limit` grains per voice, the one closest to its end making room for a new one; the level is
+scaled by 1/√overlap so density and size change the texture rather than the loudness.
+
+**Wavetable.** Reads one of the twelve factory tables (`slot_a.table`, `slot_b.table`) at the frame position of the slot, with
+the mip level that keeps every harmonic under Nyquist, at the key's pitch plus the slot's transpose. The imported
+table of the Wavetable Synth is not offered here. The level is 0.5.
+
+**Spectral.** A stream of frames of 1024 samples (2048 above 60 kHz) every quarter of a frame, each a *spectral
+grain*: the magnitudes of the source's spectrum at the lane's position (the position, scan and spray of the grain
+engine move it, frame by frame), with phases that a phase vocoder keeps running from frame to frame, so a position
+held still is a steady tone and not a buzz of repeated grains. The pitch is a transposition (the source is read at that
+speed, the spectrum moves with it). `spectral.shift` adds a number of hertz to every partial (rounded to whole bins of
+rate / frame: 46.9 Hz at 48 kHz), which breaks the harmonic series, and `spectral.blur` smooths the magnitudes over up
+to 24 bins either side and from frame to frame, which turns the partials into a wash. The engine analyses the sum of
+the two channels and pans the result by the slot's pan; `grain.density`, `grain.size`, `grain.window`,
+`grain.reverse`, `grain.spread` and `pitch.random` do not apply. Only `+ - * /` and `sqrt` touch the audio, so the
+output is the same on every platform. The frames and the transform tables are allocated by `prepare`.
+
+**Pitch sync.** For a voice or a played note that must keep its pitch while the position scans. The engine finds the
+period of the source around the lane's position (a normalised square-difference search over the range `psync.range`:
+low 50 to 250 Hz, medium 80 to 500 Hz, high 150 to 1000 Hz; repeated when the position has moved 4 ms; 10 ms when the
+sound has no period), centres a Hann grain two periods long on the nearest pitch mark (the highest sample within half a
+period) and starts one every period of the pitch asked for, so the pitch is the source's pitch times the key's
+ratio, and the grain itself is read at the source's own speed, which leaves the formants where they are. Scan, spray,
+`grain.reverse`, `grain.spread` and `grain.window` apply. A pitch above the source's overlaps the grains more and
+lowers their level to match. Well below an octave under the source the grains no longer overlap and the source's own
+partials show. The analysis only reads the source; nothing allocates.
+
+### Modulation matrix
+
+Eight slots, each a source, a target, an amount and an optional `via` source that scales it, as in the Poly Synth
+(`internal.modN_source`, `internal.modN_target`, `internal.modN_via` and `modN_amount`, N = 1 to 8). Sources, by id:
+0 amp envelope, 1 mod envelope, 2 LFO 1, 3 LFO 2, 4 velocity, 5 key (C4 is 0, one unit is five octaves), 6 mod wheel,
+7 pressure. Targets, by id: 0 position A, 1 position B (added to the position), 2 grain size and 3 grain density (two
+octaves at amount 1), 4 pitch (24 semitones), 5 cutoff (6 octaves), 6 level (the gain is 1 plus the sum, not below
+0), 7 mix and 8 spray (added). A device with no slot does not run the matrix at all.
+
+### Sockets
+
+`notes_in` (Notes in), `in_l` and `in_r` (the audio the live source records), `pitch_cv_in` (adds `cv.pitch_amount`
+semitones at CV +1), `position_cv_in` (adds `cv.position_amount` x CV to both positions), `cutoff_cv_in` (adds
+`cv.cutoff_amount` octaves), `level_cv_in` (scales the output by up to `cv.level_amount` x 24 dB, when cabled),
+`out_l` and `out_r`.
+
+### Params
+
+The ids are the indices in this order; the matrix slots come last (ids 57 to 88).
+
+| Key | Range | Default | Unit | Taper | Discrete |
+|---|---|---|---|---|---|
+| `voices` | 1 to 16 | 8 | none | Linear | yes |
+| `master.level` | -60 to 6 | -6 | dB | dB | no |
+| `mix` | 0 to 1 | 0 | percent | Linear | no |
+| `slot_a.engine` | 0 to 4: the engines above | 1 | choice | Linear | yes |
+| `slot_a.position` | 0 to 1 | 0.2 | percent | Linear | no |
+| `slot_a.table` | 0 to 11: the factory tables | 0 | choice | Linear | yes |
+| `slot_a.transpose` | -24 to 24 | 0 | semitones | Linear | yes |
+| `slot_a.pan` | -1 to 1 | 0 | none | Linear | no |
+| `slot_b.engine` | 0 to 4 | 2 | choice | Linear | yes |
+| `slot_b.position` | 0 to 1 | 0 | percent | Linear | no |
+| `slot_b.table` | 0 to 11 | 0 | choice | Linear | yes |
+| `slot_b.transpose` | -24 to 24 | 0 | semitones | Linear | yes |
+| `slot_b.pan` | -1 to 1 | 0 | none | Linear | no |
+| `grain.density` | 1 to 200 | 24 | Hz | Exp | no |
+| `grain.size` | 5 to 500 | 90 | ms | Exp | no |
+| `grain.window` | 0 to 2: Hann, Tukey, Percussive | 0 | choice | Linear | yes |
+| `grain.timing` | 0 to 1 | 0.3 | percent | Linear | no |
+| `grain.reverse` | 0 to 1 | 0 | percent | Linear | no |
+| `grain.spread` | 0 to 1 | 0.5 | percent | Linear | no |
+| `grain.limit` | 1 to 64 | 32 | none | Linear | yes |
+| `grain.spray` | 0 to 1 | 0.08 | percent | Linear | no |
+| `grain.scan` | -4 to 4 | 0 | none | Linear | no |
+| `live.length` | 100 to 4000 | 1000 | ms | Exp | no |
+| `live.freeze` | 0 to 1 | 0 | toggle | Linear | yes |
+| `pitch.key_track` | 0 to 1 | 1 | percent | Linear | no |
+| `pitch.fine` | -100 to 100 | 0 | cents | Linear | no |
+| `pitch.random` | 0 to 1200 | 0 | cents | Linear | no |
+| `filter.enabled` | 0 to 1 | 0 | toggle | Linear | yes |
+| `filter.mode` | 0 to 2: LP12, BP12, HP12 | 0 | choice | Linear | yes |
+| `filter.cutoff` | 20 to 20000 | 8000 | Hz | Exp | no |
+| `filter.resonance` | 0 to 1 | 0.2 | percent | Linear | no |
+| `filter.key_track` | 0 to 1 | 0 | percent | Linear | no |
+| `filter.env_amount` | -1 to 1 | 0 | none | Linear | no |
+| `env.amp.attack`, `.decay`, `.release` | 0.5 to 10000 | 30, 400, 400 | ms | Exp | no |
+| `env.amp.sustain` | 0 to 1 | 1 | percent | Linear | no |
+| `velocity.amp` | 0 to 1 | 0.5 | percent | Linear | no |
+| `env.mod.attack`, `.decay`, `.release` | 0.5 to 10000 | 5, 600, 300 | ms | Exp | no |
+| `env.mod.sustain` | 0 to 1 | 0 | percent | Linear | no |
+| `lfo1.wave`, `lfo2.wave` | 0 to 4: sine, triangle, saw, square, sample&hold | 0, 1 | choice | Linear | yes |
+| `lfo1.rate`, `lfo2.rate` | 0.05 to 30 | 0.5, 3 | Hz | Exp | no |
+| `cv.pitch_amount` | 0 to 24 | 12 | semitones | Linear | no |
+| `cv.position_amount` | 0 to 1 | 0.5 | percent | Linear | no |
+| `cv.cutoff_amount` | 0 to 4 | 2 | octaves | Linear | no |
+| `cv.level_amount` | 0 to 1 | 1 | percent | Linear | no |
+| `bend.range` | 0 to 24 | 2 | semitones | Linear | yes |
+| `wheel.spray` | 0 to 1 | 0.5 | percent | Linear | no |
+| `slot_a.source`, `slot_b.source` | 0 to 1: sample, live | 0 | choice | Linear | yes |
+| `spectral.blur` | 0 to 1 | 0 | percent | Linear | no |
+| `spectral.shift` | -2000 to 2000 | 0 | Hz | Linear | no |
+| `psync.range` | 0 to 2: low, medium, high | 1 | choice | Linear | yes |
+
+### Behaviour (as built)
+
+- **Voices.** Up to `voices` notes sound; a note that finds none free takes the oldest, which fades out over 2 ms.
+  A change of a slot's engine or table under a sounding voice fades that slot out in 2 ms, switches and fades it in.
+- **Filter.** Off by default; when on, a stereo pair of 12 dB state-variable filters per voice, cutoff
+  `filter.cutoff` x 2^(`filter.env_amount` x 6 x mod envelope + `filter.key_track` x (key - 60) / 12 + the matrix
+  target x 6 + `cv.cutoff_amount` x CV).
+- **Expression.** A note's tuning adds its semitones to that voice's pitch, its slide adds to both positions and its
+  pressure raises the gain by up to 6 dB. Pitch bend moves every voice by up to `bend.range` semitones; the mod
+  wheel opens the spray by `wheel.spray` and is also a matrix source; sustain pedal, volume and expression act as in
+  the other instruments.
+- **Output.** The sum of the voices x `master.level` (5 ms smoothing), through the Poly Synth's soft limiter
+  (|x| <= 4 whatever the params and the input are).
+- **Idle.** With no voice active or waiting to start and the gains on their targets the device says it is quiescent
+  and the engine leaves it uncalled while its inputs are silent and nothing reaches it; the skip moves the two LFOs
+  on and writes silence into the live ring (unless frozen), so the audio is bit for bit what a processed batch gives.
+- **Deterministic.** Each note seeds its own random streams from the patch seed and the note's start number, so two
+  renders of the same notes are the same samples at every host block size, with the plugin sandbox on or off.
+- **Panel.** The device uses the generated panel (a section per prefix of the keys: the two slots, grain, live,
+  spectral, pitch, filter, envelopes, LFOs, CV) and the generic modulation matrix panel; it has no panel of its own.
+
+### Tests
+
+The unit tests are in [graintable/tests.rs](../crates/devices/src/graintable/tests.rs) (the engines and the mix, the
+key and transposition, the live window and its freeze, the sample map and its swap, the matrix, the expression, the
+voices, determinism, the allocation guard, the idle skip for three engine pairs and the LFO shortcut), the blocks in
+`psync` and `spectral_grain` of the dsp crate, the bounds in `qa_devices.rs` and `bounded_tests.rs`, the idle render
+in `crates/render/tests/idle_instruments.rs` and a bounce at every host block size in
+`crates/render/tests/graintable_demo.rs`.
 
 ---
 
@@ -1883,7 +2244,8 @@ your own `.wav` on the device (a new drop replaces the old one).
 ## Vocoder: `atomik.vocoder` (Effect)
 
 A 4 to 32 band channel vocoder: the carrier, band by band, scaled by the level of the modulator in
-the same band. Source: [crates/devices/src/vocoder.rs](../crates/devices/src/vocoder.rs).
+the same band; or, in its spectral mode, the carrier's spectrum shaped by the modulator's spectral
+envelope. Source: [crates/devices/src/vocoder.rs](../crates/devices/src/vocoder.rs).
 
 ### Sockets
 
@@ -1909,6 +2271,9 @@ the same band. Source: [crates/devices/src/vocoder.rs](../crates/devices/src/voc
 | `hiss` | 0 to 1 | 0.3 | percent | Linear | no |
 | `mix` | 0 (dry) to 1 (wet) | 1 | percent | Linear | no |
 | `output` | −24 to 12 | 0 | dB | Linear | no |
+| `mode` | `band`, `spectral` | band | choice | Linear | yes |
+| `resolution` | 0 to 1 (spectral mode: how much detail of the modulator's envelope is kept) | 0.6 | percent | Linear | no |
+| `formant` | −12 to 12 (spectral mode: moves the envelope) | 0 | semitones | Linear | no |
 | `bypass` | 0 or 1 (see [Effect bypass](#effect-bypass)) | 0 | toggle | Linear | yes |
 
 ### Behaviour (as built)
@@ -1921,9 +2286,21 @@ the same band. Source: [crates/devices/src/vocoder.rs](../crates/devices/src/voc
   sine modulator of amplitude *a* at a band centre scales a carrier tone there by about *a*.
 - **Hiss.** The modulator highpassed at 6 kHz drives a follower that scales the internal noise by
   `hiss`, which keeps consonants audible above the top band.
-- **Mix and latency.** Latency 0; at `mix` 0 the input is copied bit for bit. The wet signal is
-  clamped to ±32.
-- **Not built.** The 512-band STFT mode.
+- **Mix and latency.** In the band mode the latency is 0 and at `mix` 0 the input is copied bit for bit. The
+  wet signal is clamped to ±32.
+- **Spectral mode.** `mode` `spectral` runs an FFT engine instead of the bands
+  (`crates/dsp/src/spectral_vocoder.rs`): frames of 1024 samples at 48 kHz (longer at higher rates, so a frame spans about the same time) with a hop of a
+  quarter frame. The modulator's log magnitude is smoothed by cepstral liftering (`resolution` runs from 8 to a
+  quarter of the frame cepstral coefficients on a log scale: few give a broad vowel-like envelope, many follow the
+  modulator's detail; two passes, the second on the larger of the spectrum and the first smoothing, so the envelope
+  rides the harmonics of a voice); the `formant` shift reads that envelope at `f / 2^(shift/12)`; each bin has a
+  follower with `attack` and `release` (one step per frame); the carrier's bins are scaled by the result and the
+  frames are overlap-added. The gain is the envelope in white-noise units: a white noise modulator with an rms of
+  *s* scales the carrier by about *s* at every frequency. `bands`, `low`, `high`, `bandwidth` and `hiss` do nothing in
+  this mode. It reports a latency of one frame to the song, the dry signal of `mix` is delayed by the same, and at
+  `mix` 0 the delayed input is copied bit for bit. No allocation in `process` (the buffers are made in `prepare`);
+  the log and exponential are the deterministic ones, so a bounce is bit-identical on every platform. The band mode
+  is untouched: the default patch and every older project sound as before.
 
 ---
 
@@ -6501,17 +6878,19 @@ without it (`cargo test -p atomik-devices midi_chart`), so this table cannot dri
 | `atomik.semi-modular` | yes | yes | yes | yes | yes | yes | yes |
 | `atomik.organ` | no | no | no | yes | yes | yes | no |
 | `atomik.plucked` | yes | yes | no | yes | yes | yes | no |
+| `atomik.physical` | yes | yes | no | yes | yes | yes | yes |
 | `atomik.wavetable-synth` | yes | yes | yes | yes | yes | yes | yes |
 | `atomik.fm-synth` | yes | yes | yes | yes | yes | yes | yes |
 | `atomik.fm6-synth` | yes | yes | yes | yes | yes | yes | no |
 | `atomik.granular` | yes | yes | yes | yes | yes | yes | yes |
+| `atomik.graintable` | yes | yes | yes | yes | yes | yes | yes |
 | `atomik.sampler` | yes | yes | yes | yes | yes | yes | yes |
 | `atomik.audio-track` | no | no | no | no | no | no | no |
 | `atomik.drum-machine` | no | no | no | no | no | no | no |
 | `atomik.loop-slicer` | no | no | no | no | no | no | no |
 
-The eight melodic instruments (poly synth, mono bass, dual layer, semi-modular, wavetable synth, FM synth,
-grain sampler and sampler) share one helper, `ControllerState`
+The ten melodic instruments (poly synth, mono bass, dual layer, semi-modular, wavetable synth, FM synth,
+grain sampler, graintable, physical model and sampler) share one helper, `ControllerState`
 ([crates/devices/src/controller_state.rs](../crates/devices/src/controller_state.rs)); the organ uses it
 for the pedal, volume and expression only. What it does, identically in each:
 
@@ -6562,6 +6941,7 @@ key; a new note on a key starts from rest, and a note without expression is bit 
 | `atomik.fm-synth` | Added to the voice's pitch beside the bend | Raises the voice's gain by up to 6 dB (ramped over a control step) | Adds up to 1 to the modulation index before its clamp to 0..=3 |
 | `atomik.fm6-synth` | As the FM synth | As the FM synth | As the FM synth |
 | `atomik.plucked` | Added to the pitch of the string beside the bend, gliding over 6 ms | A technique code: below 0.25 normal, up to 0.75 a harmonic, above that a dead note | The palm-mute amount of the note |
+| `atomik.physical` | Added to the pitch beside the bend, gliding over 6 ms | Adds to the bow pressure and the breath pressure (with channel and key pressure) | Moves the strike or pluck position towards the middle |
 
 The other melodic instruments (the grain sampler, the sampler, the semi-modular synth) take a note's pressure
 as their pressure source and ignore its tuning and slide; the organ and the drum devices ignore all three.

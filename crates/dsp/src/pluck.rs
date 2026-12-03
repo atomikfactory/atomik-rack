@@ -45,11 +45,11 @@ pub const MAX_HZ_SHARE: f64 = 0.2;
 /// The shortest line, in samples (the interpolator reads two samples either side).
 const MIN_LINE: f64 = 2.0;
 /// The most the loop gain at DC may be (a loop at 1 or more would grow).
-const LOOP_GAIN_MAX: f64 = 0.999_95;
+pub(crate) const LOOP_GAIN_MAX: f64 = 0.999_95;
 /// `3 log2(10)`: a fall by 60 dB as a power of two.
 const THREE_LOG2_10: f64 = 9.965_784_284_662_087;
 /// The coefficient magnitude of the dispersion allpass at stiffness 1.
-const MAX_DISPERSION: f64 = 0.95;
+pub(crate) const MAX_DISPERSION: f64 = 0.95;
 
 /// `atan(x)` from `+ - * / sqrt` only: argument halving twice, then the Taylor series (error
 /// below 1e-12).
@@ -80,7 +80,7 @@ fn atan_det(x: f64) -> f64 {
 }
 
 /// `atan2(y, x)` on [`atan_det`].
-fn atan2_det(y: f64, x: f64) -> f64 {
+pub(crate) fn atan2_det(y: f64, x: f64) -> f64 {
     use std::f64::consts::{FRAC_PI_2, PI};
     if x > 0.0 {
         atan_det(y / x)
@@ -98,18 +98,18 @@ fn atan2_det(y: f64, x: f64) -> f64 {
 
 /// The phase delay in samples at `cycles` (frequency over sample rate) of the one-pole low-pass
 /// `(1 - p) / (1 - p z^-1)`.
-fn lowpass_delay(p: f64, cycles: f64) -> f64 {
+pub(crate) fn lowpass_delay(p: f64, cycles: f64) -> f64 {
     let w = std::f64::consts::TAU * cycles;
     atan2_det(p * sin_cycles(cycles), 1.0 - p * cos_cycles(cycles)) / w
 }
 
 /// The magnitude of the same low-pass at `cycles`.
-fn lowpass_gain(p: f64, cycles: f64) -> f64 {
+pub(crate) fn lowpass_gain(p: f64, cycles: f64) -> f64 {
     (1.0 - p) / (1.0 - 2.0 * p * cos_cycles(cycles) + p * p).sqrt()
 }
 
 /// The phase delay in samples at `cycles` of the allpass `(a + z^-1) / (1 + a z^-1)`.
-fn allpass_delay(a: f64, cycles: f64) -> f64 {
+pub(crate) fn allpass_delay(a: f64, cycles: f64) -> f64 {
     let w = std::f64::consts::TAU * cycles;
     let (s, c) = (sin_cycles(cycles), cos_cycles(cycles));
     let num = atan2_det(-s, a + c);
@@ -126,6 +126,24 @@ pub struct StringTone {
     pub brightness: f32,
     /// Dispersion, 0 (harmonic) to 1 (a stiff, bell-like string).
     pub stiffness: f32,
+}
+
+/// How much of the fundamental's period the loop of a [`PluckString`] is.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct LoopShape {
+    /// The share of a period one trip round the loop takes: 1 for a string, one half for a tube
+    /// closed at one end.
+    pub share: f32,
+    /// Samples of delay the rest of the loop adds (they are taken off the line).
+    pub extra: f32,
+}
+
+impl LoopShape {
+    /// The loop of a string: one period, nothing else in it.
+    pub const STRING: Self = Self {
+        share: 1.0,
+        extra: 0.0,
+    };
 }
 
 /// One string: the delay line, the loop filter and the tuning.
@@ -151,7 +169,7 @@ pub struct PluckString {
     period: f32,
     // What the last `set_pitch` was for.
     primed: bool,
-    last: [u32; 4],
+    last: [u32; 6],
 }
 
 impl PluckString {
@@ -177,7 +195,7 @@ impl PluckString {
             remaining: 0,
             period: 100.0,
             primed: false,
-            last: [0; 4],
+            last: [0; 6],
         }
     }
 
@@ -200,11 +218,19 @@ impl PluckString {
     /// loop of `tone`. A string that was silent jumps to the pitch; a sounding one moves its delay
     /// linearly over `steps` samples. Calling it again with the same arguments does nothing.
     pub fn set_pitch(&mut self, hz: f32, tone: &StringTone, steps: u32) {
+        self.set_pitch_shaped(hz, tone, steps, LoopShape::STRING);
+    }
+
+    /// [`PluckString::set_pitch`] for a loop that is not one period long: the line is the part of
+    /// `shape` that is this string (a tube is half a period, with other delays in the same loop).
+    pub fn set_pitch_shaped(&mut self, hz: f32, tone: &StringTone, steps: u32, shape: LoopShape) {
         let key = [
             hz.to_bits(),
             tone.decay_s.to_bits(),
             tone.brightness.to_bits(),
             tone.stiffness.to_bits(),
+            shape.share.to_bits(),
+            shape.extra.to_bits(),
         ];
         if self.primed && key == self.last {
             return;
@@ -214,7 +240,9 @@ impl PluckString {
         let hz = if hz.is_finite() { f64::from(hz) } else { 220.0 };
         let f0 = hz.clamp(MIN_HZ, MAX_HZ_SHARE * sr);
         let cycles = f0 / sr;
-        let period = sr / f0;
+        // The round trip of the loop in samples at the fundamental (a string: one period).
+        let period = sr / f0 * f64::from(shape.share.clamp(0.05, 1.0));
+        let extra = f64::from(shape.extra.max(0.0));
 
         // The loop low-pass: its cutoff is a multiple of the fundamental.
         let bright = f64::from(finite_or(tone.brightness, 0.5)).clamp(0.0, 1.0);
@@ -229,7 +257,7 @@ impl PluckString {
         let mut ap_delay = 0.0;
         while stages > 0 {
             ap_delay = allpass_delay(coef, cycles) * stages as f64;
-            if period - lp_delay - ap_delay >= 4.0 {
+            if period - extra - lp_delay - ap_delay >= 4.0 {
                 break;
             }
             coef *= 0.5;
@@ -238,11 +266,12 @@ impl PluckString {
                 ap_delay = 0.0;
             }
         }
-        let line = (period - lp_delay - ap_delay).max(MIN_LINE);
+        let line = (period - extra - lp_delay - ap_delay).max(MIN_LINE);
 
         // The loop gain: the fundamental falls by 60 dB in `decay_s`.
         let decay = f64::from(finite_or(tone.decay_s, 1.0)).clamp(0.005, 60.0);
-        let at_f0 = exp2_det_f64(-THREE_LOG2_10 / (decay * f0));
+        let at_f0 =
+            exp2_det_f64(-THREE_LOG2_10 * f64::from(shape.share.clamp(0.05, 1.0)) / (decay * f0));
         let gain = (at_f0 / lowpass_gain(pole, cycles)).min(LOOP_GAIN_MAX);
 
         self.lp_pole = pole as f32;
@@ -253,7 +282,7 @@ impl PluckString {
             self.ap = [0.0; STAGES];
         }
         self.stages = stages;
-        self.period = period as f32;
+        self.period = (sr / f0) as f32;
         let max_line = (self.ring.len() - 4) as f32;
         self.target = (line as f32).min(max_line);
         if !self.primed || steps == 0 {
@@ -285,6 +314,14 @@ impl PluckString {
     /// One sample: the loop with `excitation` added in. Returns the new loop sample.
     #[inline]
     pub fn tick(&mut self, excitation: f32) -> f32 {
+        self.tick_with(|loop_out| loop_out + excitation)
+    }
+
+    /// One sample where `write` makes the value that goes back into the loop from what the loop
+    /// returned (its delay read through the dispersion and the loss, times the loop gain): a
+    /// bow, a reed or a jet is such a function. Returns the written sample.
+    #[inline]
+    pub fn tick_with(&mut self, write: impl FnOnce(f32) -> f32) -> f32 {
         if self.remaining > 0 {
             self.delay += self.step;
             self.remaining -= 1;
@@ -300,7 +337,7 @@ impl PluckString {
             y = out;
         }
         self.lp = flush_denormal(self.lp_in * y + self.lp_pole * self.lp);
-        let v = self.gain * self.lp + excitation;
+        let v = write(self.gain * self.lp);
         if !v.is_finite() {
             self.reset();
             return 0.0;

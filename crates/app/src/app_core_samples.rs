@@ -41,6 +41,9 @@ use std::sync::Arc;
 
 /// The granular sampler's device type: it plays one sample, so a drop replaces its zone.
 pub(super) const GRANULAR: &str = "atomik.granular";
+/// The graintable's device type: it plays one sample in its grain engine, and takes zones like the
+/// granular sampler.
+pub(super) const GRAINTABLE: &str = atomik_devices::graintable::DESCRIPTOR.type_id;
 /// The convolution reverb's device type: its impulse response is one sample, like the granular
 /// sampler's.
 pub(super) const CONVOLVER: &str = "atomik.convolver";
@@ -49,13 +52,13 @@ pub(super) const WAVETABLE: &str = atomik_devices::wavetable_synth::DESCRIPTOR.t
 
 /// Whether the device type plays exactly one sample (a drop replaces it).
 pub(super) fn takes_one_sample(type_id: &str) -> bool {
-    type_id == GRANULAR || type_id == CONVOLVER || type_id == WAVETABLE
+    type_id == GRANULAR || type_id == GRAINTABLE || type_id == CONVOLVER || type_id == WAVETABLE
 }
 
 /// Whether the device type is the granular sampler (the one one-sample device that can hold
 /// several zones, added with the copy modifier).
 pub(super) fn is_granular_type(type_id: &str) -> bool {
-    type_id == GRANULAR
+    type_id == GRANULAR || type_id == GRAINTABLE
 }
 
 impl<S: EngineSink> AppCore<S> {

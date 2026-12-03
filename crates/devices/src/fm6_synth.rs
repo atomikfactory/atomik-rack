@@ -259,7 +259,10 @@ const P_CV_INDEX: u32 = P_PITCH_ENV + 14;
 const P_CV_LEVEL: u32 = P_PITCH_ENV + 15;
 const P_CV_PAN: u32 = P_PITCH_ENV + 16;
 const P_BEND_RANGE: u32 = P_PITCH_ENV + 17;
-const PARAM_COUNT: usize = P_BEND_RANGE as usize + 1;
+/// The six on/off switches of the operators (`op1.on` ...), after the others so that the ids of
+/// the older params keep their places.
+const P_OP_ON: u32 = P_BEND_RANGE + 1;
+const PARAM_COUNT: usize = P_OP_ON as usize + OPERATORS;
 
 /// The fields of an operator, in param order.
 const F_FIXED: usize = 0;
@@ -321,6 +324,11 @@ macro_rules! op_names {
         ]
     };
 }
+
+const OP_ON_KEYS: [&str; OPERATORS] = ["op1.on", "op2.on", "op3.on", "op4.on", "op5.on", "op6.on"];
+const OP_ON_NAMES: [&str; OPERATORS] = [
+    "Op 1 on", "Op 2 on", "Op 3 on", "Op 4 on", "Op 5 on", "Op 6 on",
+];
 
 const OP_KEYS: [[&str; OP_FIELDS]; OPERATORS] = [
     op_keys!("op1"),
@@ -612,6 +620,19 @@ const fn build_params() -> [ParamDescriptor; PARAM_COUNT] {
         out[P_PITCH_ENV as usize + i] = rest[i];
         i += 1;
     }
+    let mut op = 0;
+    while op < OPERATORS {
+        out[P_OP_ON as usize + op] = param(
+            P_OP_ON + op as u32,
+            OP_ON_KEYS[op],
+            OP_ON_NAMES[op],
+            (0.0, 1.0, 1.0),
+            Lin,
+            Unit::Toggle,
+            true,
+        );
+        op += 1;
+    }
     out
 }
 
@@ -767,6 +788,8 @@ enum PlayMode {
 /// Plain values of one operator.
 #[derive(Debug, Clone, Copy)]
 struct OpValues {
+    /// The operator is switched on (an off operator has the level 0).
+    on: bool,
     fixed: bool,
     coarse: f32,
     fine: f32,
@@ -1145,7 +1168,11 @@ impl Voice {
             freq[op] = hz.min(max_hz);
             self.step[op] = f64::from(freq[op] / p.sample_rate);
             let vel = 1.0 - v.velocity * (1.0 - self.velocity);
-            level[op] = v.level * vel * Self::key_scale_gain(v.key_scale, self.target);
+            level[op] = if v.on {
+                v.level * vel * Self::key_scale_gain(v.key_scale, self.target)
+            } else {
+                0.0
+            };
             self.level[op].aim(level[op], snap);
         }
         // The total modulation index, then what the bandwidth allows of it.
@@ -1321,6 +1348,7 @@ impl Fm6Synth {
     /// A synth with default params (call `prepare` before processing).
     pub fn new() -> Self {
         let op = OpValues {
+            on: true,
             fixed: false,
             coarse: 1.0,
             fine: 0.0,
@@ -1409,6 +1437,10 @@ impl Fm6Synth {
                 F_LEVEL_1..F_TIME_1 => o.lv[field - F_LEVEL_1] = v.clamp(0.0, 1.0),
                 _ => o.inc[field - F_TIME_1] = 1.0 / (v * 0.001 * sr).max(1.0),
             }
+            return;
+        }
+        if (P_OP_ON..P_OP_ON + OPERATORS as u32).contains(&id) {
+            self.shared.ops[(id - P_OP_ON) as usize].on = v >= 0.5;
             return;
         }
         match id {

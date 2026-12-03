@@ -68,6 +68,11 @@ fn is_name_or_value(text: &str) -> bool {
         "Plucked",
         "Strings",
         "PLUCKED STRINGS",
+        "Physical",
+        "Model",
+        "PHYSICAL",
+        "MODEL",
+        "PHYSICAL MODEL",
         "TEST SYNTH",
         "Test Fx",
         "TEST FX",
@@ -681,6 +686,20 @@ fn the_plugin_manager_with_its_process_column_and_a_quarantine_reason_in_french(
         v.set_bounds(Rect::new(0.0, 0.0, 1000.0, 700.0));
         let mut dl = DisplayList::new();
         v.paint(&mut dl);
+        dl
+    });
+}
+
+#[test]
+fn the_physical_model_panel_in_french() {
+    let mut doc = reference_doc();
+    doc.devices = vec![device("pm", "atomik.physical", "Physical Model")];
+    doc.cables.clear();
+    let reg = registry();
+    french("physical_panel_1x.json", || {
+        let mut v = view(&doc, &reg);
+        let mut dl = DisplayList::new();
+        v.paint(&mut dl, &doc, &reg);
         dl
     });
 }

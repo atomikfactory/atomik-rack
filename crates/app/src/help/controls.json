@@ -699,6 +699,16 @@
     "text": "Drag a point or the line between two points. Click to add a point, and double-click a point to remove it.",
     "more": "Devices"
   },
+  "rack.six_op_algorithm": {
+    "title": "Operator routing",
+    "text": "Draws how the six operators modulate each other. Click an operator to switch it on or off. Click the arrows, the free space or turn the wheel to step through the twelve routings.",
+    "more": "Devices"
+  },
+  "rack.six_op_envelope": {
+    "title": "Operator envelope",
+    "text": "The four-stage envelope of one operator. Drag a breakpoint up or down for its level and left or right for its time, and double-click one to reset it.",
+    "more": "Devices"
+  },
   "rack.tuner": {
     "title": "Tuner",
     "text": "Shows or hides the tuner. It reads the input of this track.",

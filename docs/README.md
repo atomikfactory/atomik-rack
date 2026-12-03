@@ -206,6 +206,14 @@ attack, decay, sustain and release: a tone can swell, dip and rise again. The de
 with glide), has a pitch envelope, an LFO and a mod wheel that opens the modulation index, and starts from a plain
 two-operator init patch. The four-operator FM Synth stays in the browser as it was.
 
+The Six-Op FM panel draws the routing. The diagram shows the six operators as boxes joined by lines, with a bar under
+each one that reaches the output. Click an operator to switch it on or off, and click the arrows, the free space around
+the boxes or turn the wheel to step through the twelve routings. Each operator has a row of its own: its On and Fixed
+switches, ratio, fine, detune, level, velocity, key and rate scaling, and a picture of its envelope. Drag a breakpoint
+of the picture up and down for its level and left and right for its time (a whole drag is one undo step), and
+double-click it to put it back; Escape during a drag puts the values back. The same envelope values are knobs on the
+back panel, with the algorithm choice, the voice settings and the CV trims.
+
 The **Wavetable Synth** has three additions, all off by default so that existing patches sound the same. Each
 oscillator can **morph between two tables**: choose a second table (Table B) and turn Morph from 0 (the first
 table) to 1 (the second); the mod envelope and the LFO can sweep it, and the frame Position still moves through the
@@ -213,6 +221,49 @@ frames of both. A table you drop or draw can have **16, 32 or 64 frames** (the T
 sample or a long drawn sweep keeps more of its detail. And the table editor has **brushes**: the Brush button steps
 through the pencil, a smoothing brush, a harmonic brush that draws a rounded curve and a noise brush that roughens
 the frame near the stroke. With more than 16 frames the editor's list scrolls with the mouse wheel.
+
+### The Graintable
+
+The **Graintable** is an instrument with two sound engines in every voice, slot A and slot B, and a Mix knob that
+crossfades between them (at 0 you hear A, at 1 you hear B, in the middle both). Each slot picks an engine.
+**Grain** plays a sound as a cloud of short grains: move the Position through it, set the grain Size and Density,
+add Spray for a random scatter or a Scan to drift through the sound, reverse some of the grains. **Wavetable** plays
+one of the twelve tables of the Wavetable Synth at the pitch of the key, with the slot's Position moving through the
+table. **Spectral** plays the spectrum of the sound frame by frame: held at one position it is a steady, glassy tone;
+Spectral shift adds hertz to every partial, which makes it bell-like and inharmonic, and Spectral blur smears the
+partials into a wash. **Pitch sync** is for a voice or an instrument that must keep its pitch while you scan through
+it: it finds the pitch of the sound, starts one short grain for every period of the pitch you play and leaves the
+vowel where it was; Pitch range says what kind of voice to look for.
+
+Grain, Spectral and Pitch sync read a **source**, chosen per slot: the sample, or the audio you cable to the
+device's inputs (Live). A new device starts with a built-in vowel pad as its sample, so it sounds at once; drop a file
+on the device, or load one from the browser, to replace it (it is saved in the project like the Grain Sampler's). The
+device keeps the last few seconds of its input, Live length says how much of it the engines read, and **Freeze**
+stops the recording: the notes then keep playing the sound that was there at that moment, however the input goes on.
+Each slot has its own Transpose and Pan, and the two slots can play the same engine with different settings. A filter,
+two envelopes, two LFOs, an eight-slot modulation matrix, the mod wheel (which opens the spray), per-note expression
+and up to 16 voices complete it. The device uses the generated panel.
+
+### Physical Model
+
+The **Physical Model** is an instrument that is made of two parts, a **resonator** and an **exciter**, that a key brings
+together. The resonator is the thing that rings, and the key tunes it: a **String** (a waveguide, with a Decay, a
+Brightness and a Stiffness that makes the higher partials run sharp), a **Struck bar** (twelve modes, with a Bar
+tuning of a free bar, a marimba bar, a bell or the harmonic series, and a Material that goes from wood, whose upper
+partials die at once, to metal, which rings) or a **Pipe** (a Reed pipe, closed at one end, or a Flute, open at both
+ends). The exciter is what sets it going: a **Pluck** or a **Strike** (a mallet; the Position says where it lands and
+the Hardness how sharp it is), a **Bow** (the friction between the bow and the string, with a Bow pressure and a Bow
+speed), a **Breath** (on a pipe the reed or the jet, with a Breath pressure, noise and a stiffness; on a string or a bar
+a noise it rings with) or the **Input**, the sound you cable to the device's audio inputs, which makes the resonator
+of every key you hold ring with it.
+
+A bow, a breath and the input go on sounding while the key is held, rising over the Attack, and the pressure of the key
+(a channel pressure, a key pressure or the pressure of a note) adds to the bow pressure and the breath pressure, so a
+swell on a key is a crescendo. When you let go the **Release** is the damper: the sound falls away in at most that
+time, and a long Release lets it ring. A Body (the bodies of Plucked Strings) colours the sum, up to 16 Voices play at
+once with the oldest taken when they run out, a note's tuning bends its pitch and its slide moves the strike. The
+resonator and the exciter are read when a note starts, so you can change them between notes. The device uses its own
+panel, with a section for what each part needs.
 
 ### Pitch Correction
 
@@ -237,6 +288,15 @@ pitch. Voice is for a single voice or instrument and has the same ranges, and th
 Correction; Studio works on anything, a chord or a whole mix included, and always has a latency of one frame, about
 43 ms. Both report their latency to the song. Fast, Balanced and Smooth work as they always did and ignore these
 controls.
+
+The **Vocoder** has a second engine next to its bands. Mode switches between Band (the classic channel vocoder,
+unchanged and the default) and Spectral, which works on the spectrum itself: the spectrum of the carrier is shaped by
+the spectral envelope of the modulator, the outline of its spectrum that holds the vowel of a voice. Resolution
+decides how much of that outline is kept (low for broad, vowel-like shapes, high to follow the finest detail), and
+Formant shift moves it up or down, up to an octave each way, without moving the pitch of the carrier. Attack and
+Release smooth the envelope from one moment to the next; the band controls and Hiss do nothing in this mode. The
+spectral mode delays the sound by one frame, about 21 ms, and reports it to the song so that everything stays in time
+(the dry part of Mix is delayed with it). The Band mode has no latency, and a patch from before sounds as it did.
 
 ## Launcher
 
