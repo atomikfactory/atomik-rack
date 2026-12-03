@@ -1537,6 +1537,13 @@ pub(crate) fn plan(
             {
                 return Err(bad(format!("there is no VCA group {id}")));
             }
+            if let Some((id, _)) = crate::console_vca::vca_lane_parts(&param)
+                && doc.console.vca_nested(id)
+            {
+                return Err(bad(format!(
+                    "the VCA group {id} is inside a group or has groups inside it, so it has no lane"
+                )));
+            }
             if is_audio_track_type(desc) {
                 return Err(bad(format!(
                     "{device} is an audio track: its one lane holds audio, not automation"

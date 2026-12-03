@@ -68,6 +68,9 @@ pub(super) fn write_console(w: &mut String, console: &Console) {
                         let _ = write!(out, ", \"routed\": [{}]", routed.join(", "));
                     }
                 }
+                if let Some(parent) = v.parent {
+                    let _ = write!(out, ", \"parent\": {parent}");
+                }
                 out.push('}');
                 out
             }),

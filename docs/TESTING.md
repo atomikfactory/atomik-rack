@@ -398,6 +398,12 @@ rewrites one.
   `sh scripts/format-corpus.sh 42 42` after the example project is saved at the new version, then
   regenerate the two summary goldens above.
 
+Format 52 (a mixer group inside a group, more than 64 mixer snapshots) is covered by
+[the model test](../crates/model/tests/groups_format52.rs) (the command and its undo, the refusals, the levels, mutes and
+solos through the levels, the bus of a nested group playing into the bus above, the fields, `"compat": 52` only when one
+is used, the snapshot cap and recall by an id past 64) and the console tests in `crates/ui/tests/console_vca.rs`; the
+corpus file `atomik-v52.atomik` and its goldens follow the rules above.
+
 Format 51 (the saved lane split, the lane groove, stacked audio lanes) is covered by
 [the model test](../crates/model/tests/lanes_format51.rs) (the commands and their undo, the flattening of a lane groove
 and of the lanes of an audio track, the fields, `"compat": 51` only when one is used, the refusals), the engine test

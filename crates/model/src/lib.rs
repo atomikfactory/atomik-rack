@@ -298,7 +298,7 @@ pub use chord_symbol::{ChordSymbol, ChordSymbolError, format_chord, parse_chord}
 pub use clip_io::{CLIP_FORMAT, CLIP_VERSION, ClipFile, load_clip_file, save_clip_file};
 pub use console::{
     Console, ConsoleBus, ConsoleChannel, ConsoleCommand, FX_SLOTS, INSERT_SLOTS, InsertEffect,
-    MAX_VCA_NAME_CHARS, MAX_VCAS, VCA_LANE_PARAM, VCA_MUTE_LANE_PARAM, VCA_PALETTE,
+    MAX_VCA_DEPTH, MAX_VCA_NAME_CHARS, MAX_VCAS, VCA_LANE_PARAM, VCA_MUTE_LANE_PARAM, VCA_PALETTE,
     VCA_SOLO_LANE_PARAM, VcaFeed, VcaGroup, VcaLaneKind, clamp_vca_db, lane_param, vca_lane_id,
     vca_lane_key, vca_lane_key_of, vca_lane_parts,
 };

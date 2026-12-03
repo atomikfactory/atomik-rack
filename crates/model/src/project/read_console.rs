@@ -113,9 +113,6 @@ pub(super) fn load_vcas(
             for (j, m) in array(r, &rp)?.iter().enumerate() {
                 let mp = rp.index(j);
                 let key = DeviceKey(string(m, &mp)?.to_owned());
-                if !members.contains(&key) {
-                    return Err(mp.error(format!("{:?} is not a member of the group", key.0)));
-                }
                 if routed.contains(&key) {
                     return Err(mp.error(format!("{:?} is listed twice", key.0)));
                 }
@@ -123,6 +120,18 @@ pub(super) fn load_vcas(
             }
             routed.sort_by_key(|m| order.iter().position(|k| *k == m).unwrap_or(usize::MAX));
         }
+        // The group this one is inside (version 52); checked once every group is read.
+        let parent = match g.get("parent") {
+            Some(v) => {
+                let pp = p.field("parent");
+                let id = uint(v, &pp, u64::from(u32::MAX))? as u32;
+                if id == 0 {
+                    return Err(pp.error("VCA ids count from 1"));
+                }
+                Some(id)
+            }
+            None => None,
+        };
         console.vcas.push(VcaGroup {
             id,
             name: name.to_owned(),
@@ -134,7 +143,42 @@ pub(super) fn load_vcas(
             follows,
             bus,
             routed,
+            parent,
         });
+    }
+    check_nesting(console, path)
+}
+
+/// Checks the groups inside groups once all are read: the group above exists, the groups nest
+/// at most `MAX_VCA_DEPTH` levels with no loop, and a route owns only strips it can (its members,
+/// those of the groups inside it, or their buses).
+fn check_nesting(console: &Console, path: &JsonPath) -> Result<(), ModelError> {
+    for (i, g) in console.vcas.iter().enumerate() {
+        let p = path.index(i);
+        if let Some(parent) = g.parent {
+            let pp = p.field("parent");
+            if console.vca(parent).is_none() {
+                return Err(pp.error(format!("there is no VCA group {parent}")));
+            }
+            let chain = console.vca_chain(g.id);
+            if chain.len() >= crate::console::MAX_VCA_DEPTH
+                && chain.last().is_some_and(|a| a.parent.is_some())
+            {
+                return Err(pp.error(format!(
+                    "groups nest at most {} levels and never in a loop",
+                    crate::console::MAX_VCA_DEPTH
+                )));
+            }
+        }
+        let pool = crate::console_group_bus::route_pool(console, g);
+        for (j, key) in g.routed.iter().enumerate() {
+            if !pool.contains(key) {
+                return Err(p
+                    .field("routed")
+                    .index(j)
+                    .error(format!("{:?} is not a member of the group", key.0)));
+            }
+        }
     }
     Ok(())
 }
@@ -142,7 +186,7 @@ pub(super) fn load_vcas(
 /// Reads the console's mixer snapshots (version 27): ids from 1 and unique, a trimmed name of at
 /// most 32 characters unique ignoring case, the params of each captured device (finite numbers)
 /// and the groups as they were. The keys are not checked against the rack: a snapshot may name
-/// what was deleted since. At most 64 snapshots. A snapshot may hold the params of the effect
+/// what was deleted since. At most 256 snapshots (project format 52; 64 before). A snapshot may hold the params of the effect
 /// devices (`"effects"`), a note (at most 200 characters), a colour and a marker name.
 pub(super) fn load_snapshots(
     v: &Value,

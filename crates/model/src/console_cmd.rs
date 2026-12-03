@@ -843,6 +843,7 @@ pub(crate) fn plan(
         | ConsoleCommand::SetVcaMute { .. }
         | ConsoleCommand::SetVcaSolo { .. }
         | ConsoleCommand::AssignToVca { .. }
+        | ConsoleCommand::SetVcaParent { .. }
         | ConsoleCommand::DeleteVca { .. }) => crate::console_vca::plan(&mut p, vca_command)?,
         snapshot_command @ (ConsoleCommand::StoreSnapshot { .. }
         | ConsoleCommand::UpdateSnapshot { .. }

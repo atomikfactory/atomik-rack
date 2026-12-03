@@ -359,8 +359,8 @@ fn a_note_over_the_limit_in_a_file_names_its_path() {
 // ---- More snapshots ------------------------------------------------------------------------
 
 #[test]
-fn a_console_holds_sixty_four_snapshots() {
-    assert_eq!(MAX_SNAPSHOTS, 64);
+fn a_console_holds_two_hundred_and_fifty_six_snapshots() {
+    assert_eq!(MAX_SNAPSHOTS, 256);
     let (mut d, r) = project();
     for i in 0..MAX_SNAPSHOTS {
         d.apply(store(&format!("S{i}")), &r).unwrap();

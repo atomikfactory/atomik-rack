@@ -267,7 +267,12 @@ WAV ◄──wav::write── Vec<Vec<f32>> ◄──render_offline── Engine
   (`view.toggle_rack_navigator`, no default key) toggles it; the choice is `show_rack_navigator` in
   `ui-state.json` (default on). A new `RackView` has it off, so hosts and goldens that do not ask
   for it are unchanged.
-- **Project files** are `.atomik` JSON, format version 51 (older versions still load; version 51 adds a note track's
+- **Project files** are `.atomik` JSON, format version 52 (older versions still load; version 52 adds a mixer group
+  inside another group (a VCA group's `"parent"`, the id of the group above it, at most `MAX_VCA_DEPTH` (8) levels, no
+  loop) and more than 64 mixer snapshots (up to `MAX_SNAPSHOTS`, 256): neither is ignorable, so a project that uses one
+  says `"compat": 52` and an older version refuses it ("needs a reader of version 52 or later"), while any other
+  project differs from its version 51 file in the version line alone (a project that uses a feature of version 51 says
+  `"compat": 51`, as it did); version 51 adds a note track's
   saved `"lane_split"` (`{"by": "key" | "velocity", "point"}`), a note lane's `"groove"` and `"groove_strength"` (the
   live groove of every clip of the lane, `Lane::groove`; a clip's own groove wins over it and it over the track's), and
   stacked audio lanes (one to 64 `"audio"` lanes on an audio track that play together, each with the optional `"name"`,
@@ -4003,6 +4008,26 @@ tracks, and a group can also **follow** a folder (below).
   (`AddToVca(Some(id))`, `DeleteVca(Some(id))`). The track header and folder row context menus
   have Create VCA (and the folder row Create VCA that Follows).
 
+### Groups of groups
+
+[crates/model/src/console_vca.rs](../crates/model/src/console_vca.rs). A group can sit inside another group
+(`VcaGroup::parent`, set by `SetVcaParent { vca, parent }`, one undo step; `None` takes it back to the top). The depth
+is at most `MAX_VCA_DEPTH` (8) and a group cannot go inside itself or a group inside it. The inner group keeps its own
+members, level, mute and solo; `Console::vca_feed` adds the levels of the groups above to what a member is fed (off
+when one is off, clamped to the range), and takes the mute and the solo of any group on the way, so the outer
+group is a master over everything inside it and soloing it solos everything inside it (`solo_silence` reads the
+same feed). The routing is ordinary cables: a group that plays into a bus feeds that bus into the bus of the group
+above it, and a group without a bus has its members played by the route of the group above
+(`console_group_bus::route_pool`, kept by `sync`), so delay compensation through the nested buses is the engine's
+usual one for a chain of buses. Deleting a group lifts the groups inside it to its own parent. A group in a nest has
+no automation lane (a lane replaces the level its members are fed, which would leave out the other levels):
+`AddAutomationLane` refuses one and `SetVcaParent` refuses a group that has one. A snapshot recall does not touch the
+nesting (it is the structure of the mixer, like the order of the strips). The console draws the groups inside a
+group right after it, set in by a bar for each level, with a fold arrow on a group that has others inside it (view
+state, not saved); the group plate menu has Put in group and Take out of group, and the Mixer menu Nest Group in
+Group, Nest Group in (a row per group) and Take Group Out of Group (`NestVca`, `UnnestVca`, `mixer.nest_vca` and
+`mixer.unnest_vca`). Optional `parent` field of a group, written only when set, project format 52, not ignorable.
+
 ### Groups routed to a bus
 
 [crates/model/src/console_group_bus.rs](../crates/model/src/console_group_bus.rs). A VCA group can play its members
@@ -4167,7 +4192,8 @@ or no snapshot lane, are untouched.
   type, name, sparse params, a container's inside, a plugin's layout and saved state; `SnapshotWiring::effects`).
   It does **not** hold the song (clips, automation, tempo, markers), the other cables or the rest of the rack
   structure (other devices, the order and names of the strips). A snapshot also has a `note` and a `color` for its chip (`SetSnapshotNote`,
-  `SetSnapshotColor`), and a console holds `MAX_SNAPSHOTS` (64).
+  `SetSnapshotColor`), and a console holds `MAX_SNAPSHOTS` (256; 64 before project format 52, and a project with more
+  than 64 says `"compat": 52`).
 - **Recall** (`RackDoc::recall_changes`, pure) lists the params whose effective value differs and
   pushes ordinary `Edit::Param` steps, plus one `Edit::ConsoleVcas` when the groups differ, in one
   compound undo step. The app therefore sends ordinary `ParamChanged` ops to the engine: no routing
@@ -4233,7 +4259,7 @@ or no snapshot lane, are untouched.
 - **Snapshot lane** ([crates/model/src/console_snapshot_lane.rs](../crates/model/src/console_snapshot_lane.rs)):
   an automation lane of the master with the key `snapshot` (`SNAPSHOT_LANE_KEY`; `lane_param` gives the master
   its descriptor, a whole number 1 to `MAX_LANE_SNAPSHOT_ID`: ids are not reused while another is higher, so they go
-  past the 64 of `MAX_SNAPSHOTS`), made by `AddAutomationLane`, so it is drawn in the arrangement and
+  past 64, and a console now holds up to 256 snapshots), made by `AddAutomationLane`, so it is drawn in the arrangement and
   moves, copies and splits with its clips like any lane. Its stepped points name snapshots by id;
   `RackDoc::snapshot_lane_events` flattens them to `(tick, id)`, one per change of snapshot, and
   `AppCore::snapshot_marker_frame` recalls the one the playhead crossed (the later of a marker and a point wins).

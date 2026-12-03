@@ -10,6 +10,16 @@ may break APIs and the patch and project formats.
 
 ### Added
 
+- **Groups of groups.** A mixer group can sit inside another group: Put in group on a group's plate menu, or Mixer >
+  Nest Group in Group (and Take Group Out of Group) for the groups of the selected strips. The outer group's level,
+  mute and solo count for everything inside it (levels add up in dB, a muted or soloed outer group mutes or solos
+  all its inner groups), a group that plays into a bus feeds that bus into the bus of the group above it, and
+  deleting a group lifts the groups inside it one level up. Groups can go eight levels deep; the console shows the
+  groups inside a group right after it, set in by a bar for each level, and a fold arrow on a group hides or shows the
+  groups inside it. A group that has an automation lane cannot be nested (and a nested group cannot get one).
+- **More than 64 mixer snapshots.** A mixer now holds up to 256 snapshots (64 before), and a snapshot lane point can
+  recall any of them by its number.
+
 - **Graintable panel.** The Graintable has a front panel of its own instead of the generated grid of 57 knobs: slot
   A and slot B as two columns (engine, source, table, position, transpose, pan), a big FREEZE button for the live
   input, the grain, filter, pitch and spectral sections, the amp and mod envelopes drawn as pictures whose points
@@ -30,6 +40,12 @@ may break APIs and the patch and project formats.
   to the clip.
 
 ### Changed
+
+- **Project format 52.** A group inside another group and more than 64 mixer snapshots are new in format 52. A project
+  that uses one of them says `"compat": 52`, so an older version (0.5.0-rc.7 reads up to format 50, the next release
+  candidate up to 51) refuses it and says it needs a reader of version 52 or later instead of playing the groups
+  flat; every other project differs from its format 51 file in the version line alone and opens in the older version
+  as before.
 
 - **Organ panel: three sets of drawbars.** The lower manual's nine drawbars are drawn as real drawbars in a row under
   the upper manual's (pull to set, footage names, the same colours and gestures), and the pedal bass has its two
