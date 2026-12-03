@@ -462,6 +462,114 @@ fn read_units(unit_info: Option<&ComPtr<IUnitInfo>>) -> Vec<(i32, i32, String)> 
     out
 }
 
+/// One program list of a unit, with the parameter that changes its program.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct ProgramList {
+    /// The program-change parameter of the unit.
+    pub param: u32,
+    /// The name of the list (the unit's name when the list has none).
+    pub name: String,
+    /// The step count of the parameter (programs - 1).
+    pub steps: i32,
+    /// The program names, in the list's order.
+    pub programs: Vec<String>,
+}
+
+/// Most program lists offered (a plugin with more is cut).
+const MAX_PROGRAM_LISTS: usize = 64;
+
+/// The program lists the plugin's units offer, each with the program-change parameter that
+/// selects one of its programs (`kIsProgramChange` on a parameter of a unit that names a
+/// program list). Empty for a plugin without `IUnitInfo`, without lists, or whose lists have no
+/// such parameter (a host cannot select a program then).
+pub(crate) fn read_programs(controller: Option<&ComPtr<IEditController>>) -> Vec<ProgramList> {
+    let Some(c) = controller else {
+        return Vec::new();
+    };
+    let Some(u) = c.cast::<IUnitInfo>() else {
+        return Vec::new();
+    };
+    // SAFETY: a live unit info.
+    let list_count = unsafe { u.getProgramListCount() }.max(0);
+    if list_count == 0 {
+        return Vec::new();
+    }
+    // The units: id, the program list each one uses and its name.
+    // SAFETY: a live unit info.
+    let unit_count = unsafe { u.getUnitCount() }.max(0);
+    let mut units: Vec<(i32, i32, String)> = Vec::new();
+    for i in 0..unit_count {
+        // SAFETY: a zeroed UnitInfo is valid; the call fills it.
+        let mut info: UnitInfo = unsafe { std::mem::zeroed() };
+        // SAFETY: a live unit info and a valid out pointer.
+        if unsafe { u.getUnitInfo(i, &mut info) } == kResultOk {
+            units.push((info.id, info.programListId, utf16_text(&info.name)));
+        }
+    }
+    // SAFETY: a live controller.
+    let count = unsafe { c.getParameterCount() }.max(0);
+    let mut out: Vec<ProgramList> = Vec::new();
+    for i in 0..count {
+        if out.len() >= MAX_PROGRAM_LISTS {
+            break;
+        }
+        // SAFETY: a zeroed ParameterInfo is valid; the call fills it.
+        let mut info: ParameterInfo = unsafe { std::mem::zeroed() };
+        // SAFETY: a live controller and a valid out pointer.
+        if unsafe { c.getParameterInfo(i, &mut info) } != kResultOk
+            || info.flags & ParameterInfo_::ParameterFlags_::kIsProgramChange == 0
+        {
+            continue;
+        }
+        let Some((_, list_id, unit_name)) = units.iter().find(|(id, _, _)| *id == info.unitId)
+        else {
+            continue;
+        };
+        if *list_id == kNoProgramListId {
+            continue;
+        }
+        let mut found = None;
+        for l in 0..list_count {
+            // SAFETY: a zeroed ProgramListInfo is valid; the call fills it.
+            let mut list: ProgramListInfo = unsafe { std::mem::zeroed() };
+            // SAFETY: a live unit info and a valid out pointer.
+            if unsafe { u.getProgramListInfo(l, &mut list) } == kResultOk && list.id == *list_id {
+                found = Some(list);
+                break;
+            }
+        }
+        let Some(list) = found else {
+            continue;
+        };
+        let mut programs = Vec::new();
+        for p in 0..list.programCount.max(0) {
+            let mut name: String128 = [0; 128];
+            // SAFETY: a live unit info and a valid String128.
+            let ok = unsafe { u.getProgramName(list.id, p, &mut name) } == kResultOk;
+            programs.push(if ok {
+                utf16_text(&name)
+            } else {
+                format!("Program {}", p + 1)
+            });
+        }
+        if programs.is_empty() {
+            continue;
+        }
+        let name = utf16_text(&list.name);
+        out.push(ProgramList {
+            param: info.id,
+            name: if name.is_empty() {
+                unit_name.clone()
+            } else {
+                name
+            },
+            steps: info.stepCount,
+            programs,
+        });
+    }
+    out
+}
+
 /// The parameters the host lists: not hidden, not read-only, not a program change, not a MIDI
 /// controller proxy (`proxies`, see [`read_midi_proxies`]), in the plugin's own order, capped at
 /// [`MAX_PLUGIN_PARAMS`]. Also the step counts of the stepped ones (sorted by id; a proxy that
