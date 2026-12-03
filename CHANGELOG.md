@@ -10,6 +10,9 @@ may break APIs and the patch and project formats.
 
 ### Added
 
+- **Progress for project archives.** While an archive is written (Export Project Archive, Share) or unpacked, the
+  status line shows what runs and how far it is, as a percentage; File > Project Files > Cancel Project Archive stops
+  it and leaves no file behind.
 - **Graintable panel.** The Graintable has a front panel of its own instead of the generated grid of 57 knobs: slot
   A and slot B as two columns (engine, source, table, position, transpose, pan), a big FREEZE button for the live
   input, the grain, filter, pitch and spectral sections, the amp and mod envelopes drawn as pictures whose points

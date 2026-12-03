@@ -12441,6 +12441,10 @@ impl<B: AudioBackend> Shell<B> {
         if let Some(progress) = self.core.import_progress() {
             text = format!("{progress} \u{b7} {text}");
         }
+        if let Some((fraction, what)) = self.core.archive_progress() {
+            let percent = (fraction * 100.0).floor() as u32;
+            text = format!("{what} {percent}% \u{b7} {text}");
+        }
         if let Some(progress) = self.core.notes_progress() {
             text = format!("{} \u{b7} {text}", progress.text);
         }

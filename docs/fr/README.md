@@ -959,7 +959,9 @@ La ligne sous les cases dit ce que pèsera le partage (« This share will be abo
 d'avertissement au-dessus de 500 Mo, et le message au démarrage du partage donne d'abord la taille. PARTAGER demande un
 nom de fichier (`<titre>.atomikz`) et écrit le fichier sur un thread de travail, avec la progression dans la ligne
 d'état et **Fichier > Fichiers du projet > Annuler l'archive du projet** pour l'arrêter ; une annulation ou un échec ne
-laisse aucun fichier derrière lui.
+laisse aucun fichier derrière lui. L'export d'archive de projet et le dépaquetage d'une archive affichent la même
+progression, en pourcentage après ce qui s'exécute (« Writing Night Drive.atomikz 42% »), et s'arrêtent avec la même
+commande.
 
 Le fichier est une archive de projet (le même ZIP stocké qu'Exporter l'archive du projet, si bien que n'importe quel
 outil ZIP l'ouvre) avec davantage dedans : le projet et chaque fichier audio qu'il utilise (pris dans le dossier du

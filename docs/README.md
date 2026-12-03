@@ -837,7 +837,9 @@ song information: SHARE writes them into it, as one undo step, when you changed 
 The line under the boxes says what the share will weigh ("This share will be about 12.3 MB"); it turns to the warning
 colour above 500 MB, and the message when the share starts says the size first. SHARE asks for a file name
 (`<title>.atomikz`) and writes the file on a worker, with progress in the status line and **File > Project Files >
-Cancel Project Archive** to stop it; a cancel or a failure leaves no file behind.
+Cancel Project Archive** to stop it; a cancel or a failure leaves no file behind. Export Project Archive and the
+unpacking of an archive show the same progress, as a percentage after what runs ("Writing Night Drive.atomikz 42%"),
+and stop with the same command.
 
 The file is a project archive (the same stored ZIP as Export Project Archive, so any ZIP tool opens it) with more in
 it: the project and every audio file it uses (taken from the project's folder, so the receiver needs neither your audio
