@@ -10,6 +10,9 @@ may break APIs and the patch and project formats.
 
 ### Added
 
+- **Easier tick nudge.** In the standard keys, `Alt+,` and `Alt+.` nudge the selected clips or notes one tick left and
+  right in the sequencer and the piano roll; the long `Ctrl+Alt+Shift+Left` and `Right` chords still work. The
+  legacy keys are unchanged.
 - **Import destination.** Settings > Workflow > Import destination chooses where File > Import Audio puts the files:
   on the selected audio track (its selected lane), on new tracks, or on the selected track when there is one and on new
   tracks when there is not (the default, as before). Import position starts them at the playhead (snapped to the grid,

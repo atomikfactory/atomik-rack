@@ -147,6 +147,8 @@ Resting the pointer on a button for about 0.6 seconds shows a one-line tooltip u
 | Move Track Down | - | `Ctrl+Alt+Shift+Down` (sequencer) |
 | Move Track Up | - | `Ctrl+Alt+Shift+Up` (sequencer) |
 | Next Take Row | - | `Alt+Down` (sequencer) |
+| Nudge Clips Left by Tick | `Ctrl+Alt+Shift+Left` (sequencer) | `Ctrl+Alt+Shift+Left`, `Alt+,` (sequencer) |
+| Nudge Clips Right by Tick | `Ctrl+Alt+Shift+Right` (sequencer) | `Ctrl+Alt+Shift+Right`, `Alt+.` (sequencer) |
 | Open Clip | - | `Enter` (sequencer) |
 | Play Take Row Alone | - | `Alt+P` (sequencer) |
 | Previous Take Row | - | `Alt+Up` (sequencer) |
@@ -171,10 +173,10 @@ Resting the pointer on a button for about 0.6 seconds shows a one-line tooltip u
 | Next Clip | - | `PageDown` (editor) |
 | Nudge Left | `Left` (editor) | `Ctrl+Left` (editor) |
 | Nudge Left by Beat | `Shift+Left` (editor) | `Ctrl+Shift+Left` (editor) |
-| Nudge Left by Tick | `Alt+Left` (editor) | `Ctrl+Alt+Shift+Left` (editor) |
+| Nudge Left by Tick | `Alt+Left` (editor) | `Ctrl+Alt+Shift+Left`, `Alt+,` (editor) |
 | Nudge Right | `Right` (editor) | `Ctrl+Right` (editor) |
 | Nudge Right by Beat | `Shift+Right` (editor) | `Ctrl+Shift+Right` (editor) |
-| Nudge Right by Tick | `Alt+Right` (editor) | `Ctrl+Alt+Shift+Right` (editor) |
+| Nudge Right by Tick | `Alt+Right` (editor) | `Ctrl+Alt+Shift+Right`, `Alt+.` (editor) |
 | Previous Clip | - | `PageUp` (editor) |
 | Quantize | `Q`, `Shift+Q` (editor) | `Ctrl+K` (sequencer, editor) |
 | Reset Key Height | - | `Shift+Z` (editor) |
@@ -343,10 +345,10 @@ Resting the pointer on a button for about 0.6 seconds shows a one-line tooltip u
 | Next Take Row | sequencer | `Alt+Down` | `Opt+Down` | `Alt+Down` |
 | Nudge Clips Left | sequencer | `Ctrl+Left` | `Cmd+Left` | `Ctrl+Left` |
 | Nudge Clips Left by Beat | sequencer | `Ctrl+Shift+Left` | `Cmd+Shift+Left` | `Ctrl+Shift+Left` |
-| Nudge Clips Left by Tick | sequencer | `Ctrl+Alt+Shift+Left` | `Cmd+Opt+Shift+Left` | `Ctrl+Alt+Shift+Left` |
+| Nudge Clips Left by Tick | sequencer | `Ctrl+Alt+Shift+Left`, `Alt+,` | `Cmd+Opt+Shift+Left`, `Opt+,` | `Ctrl+Alt+Shift+Left`, `Alt+,` |
 | Nudge Clips Right | sequencer | `Ctrl+Right` | `Cmd+Right` | `Ctrl+Right` |
 | Nudge Clips Right by Beat | sequencer | `Ctrl+Shift+Right` | `Cmd+Shift+Right` | `Ctrl+Shift+Right` |
-| Nudge Clips Right by Tick | sequencer | `Ctrl+Alt+Shift+Right` | `Cmd+Opt+Shift+Right` | `Ctrl+Alt+Shift+Right` |
+| Nudge Clips Right by Tick | sequencer | `Ctrl+Alt+Shift+Right`, `Alt+.` | `Cmd+Opt+Shift+Right`, `Opt+.` | `Ctrl+Alt+Shift+Right`, `Alt+.` |
 | Open Clip | sequencer | `Enter` | `Enter` | `Enter` |
 | Play Take Row Alone | sequencer | `Alt+P` | `Opt+P` | `Alt+P` |
 | Previous Take Row | sequencer | `Alt+Up` | `Opt+Up` | `Alt+Up` |
@@ -383,10 +385,10 @@ Resting the pointer on a button for about 0.6 seconds shows a one-line tooltip u
 | Next Clip | editor | `PageDown` | `PageDown` | `PageDown` |
 | Nudge Left | editor | `Ctrl+Left` | `Cmd+Left` | `Ctrl+Left` |
 | Nudge Left by Beat | editor | `Ctrl+Shift+Left` | `Cmd+Shift+Left` | `Ctrl+Shift+Left` |
-| Nudge Left by Tick | editor | `Ctrl+Alt+Shift+Left` | `Cmd+Opt+Shift+Left` | `Ctrl+Alt+Shift+Left` |
+| Nudge Left by Tick | editor | `Ctrl+Alt+Shift+Left`, `Alt+,` | `Cmd+Opt+Shift+Left`, `Opt+,` | `Ctrl+Alt+Shift+Left`, `Alt+,` |
 | Nudge Right | editor | `Ctrl+Right` | `Cmd+Right` | `Ctrl+Right` |
 | Nudge Right by Beat | editor | `Ctrl+Shift+Right` | `Cmd+Shift+Right` | `Ctrl+Shift+Right` |
-| Nudge Right by Tick | editor | `Ctrl+Alt+Shift+Right` | `Cmd+Opt+Shift+Right` | `Ctrl+Alt+Shift+Right` |
+| Nudge Right by Tick | editor | `Ctrl+Alt+Shift+Right`, `Alt+.` | `Cmd+Opt+Shift+Right`, `Opt+.` | `Ctrl+Alt+Shift+Right`, `Alt+.` |
 | Previous Clip | editor | `PageUp` | `PageUp` | `PageUp` |
 | Quantize | sequencer | `Ctrl+K` | `Cmd+K` | `Ctrl+K` |
 | Quantize | editor | `Ctrl+K` | `Cmd+K` | `Ctrl+K` |

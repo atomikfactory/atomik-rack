@@ -154,6 +154,9 @@ controls in Help Mode, which links here.
   number in every note name: the piano roll keys and ruler, the note inspector, the zone and sample editors, the
   tuner, the piano keys, the note tools' Set Pitch entries and the MIDI mapping names. Typed note names in the note
   inspector are read the same way. The choice is a display preference kept in `workflow.json`; songs do not change.
+- **Nudge by a tick.** In the sequencer and the piano roll `Alt+,` and `Alt+.` (`Opt` on macOS) nudge the selected clips
+  or notes one tick left and right, as `Ctrl+Alt+Shift+Left` and `Right` (`Cmd+Opt+Shift` on macOS) always did. The
+  legacy keys are unchanged.
 - **Undo history.** The first time in a session that the undo history drops its oldest steps (past 1,000 steps or its
   memory budget) the status line says "Older undo steps were dropped to keep memory in check"; it says it once.
 - **The rack.** Each device has a name, a fold button and its own controls. Hover a knob in Help Mode to read its

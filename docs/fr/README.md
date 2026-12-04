@@ -180,6 +180,9 @@ fichiers. Chaque partie explique ses commandes dans le mode aide, qui renvoie ic
   d'échantillons, accordeur, clavier piano, entrées Hauteur des outils de notes et noms du mappage MIDI. Les noms de
   notes tapés dans l'inspecteur sont lus de la même façon. Ce choix est une préférence d'affichage gardée dans
   `workflow.json` ; les morceaux ne changent pas.
+- **Décaler d'un tick.** Dans le séquenceur et le piano roll, `Alt+,` et `Alt+.` (`Opt` sur macOS) décalent d'un tick vers
+  la gauche et vers la droite les clips ou les notes sélectionnés, comme le faisaient déjà `Ctrl+Alt+Maj+Gauche` et
+  `Droite` (`Cmd+Opt+Maj` sur macOS). Les touches historiques ne changent pas.
 - **Historique d'annulation.** La première fois dans une session que l'historique d'annulation abandonne ses plus
   anciennes étapes (au-delà de 1 000 étapes ou de son budget de mémoire), la ligne d'état le dit : « Les plus anciennes
   étapes d'annulation ont été abandonnées pour économiser la mémoire » ; elle ne le dit qu'une fois.
