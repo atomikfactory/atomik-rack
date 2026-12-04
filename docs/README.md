@@ -1176,14 +1176,68 @@ you work in.
 - **No bar.** The small windows (Spectrum EQ, Piano Keys, Video, Recording Meter) and the detached browser have no menu bar. On macOS the
   menu bar is the system's, at the top of the screen, and the windows draw none.
 
+## The assistant
+
+The assistant is off until you set it up, and while it is off nothing runs, nothing is sent and no network client exists.
+Its page is **Settings > Assistant** (the last of the pages in the sidebar).
+
+- **Off and On.** The switch at the top. Turning it on needs a provider; when you press Apply the first time, the
+  program asks the question below before it sends anything.
+- **Providers.** Add one of Anthropic (Claude), OpenAI, Ollama, LM Studio, a llama.cpp server or a custom
+  OpenAI-compatible address. The preset fills in the name and the address (editable for the servers on this computer and
+  the custom one; plain `http` is accepted only for this computer, every other address must be `https`). None is chosen
+  for you. **Use this provider** picks the one in use; **Remove provider** forgets it and its key.
+- **The key.** Paste it in the key field and press Enter or **Save key**: it goes to the system's key store (Credential
+  Manager on Windows, the Keychain on macOS) and the field then shows dots. It is write-only: **Replace** and
+  **Remove** are the only things you can do with it later, and it is never saved in a setting, a project, a log or the
+  clipboard. Where there is no key store (Linux, for now) keys are kept for the session only, and the page says so.
+- **Model and Test connection.** **Test connection** asks the provider for its models and, for a server of the
+  OpenAI family with a model chosen, finds out whether it calls tools. It runs in the background, fills the model list
+  (click a model to choose it) and says what it found. For Claude the model starts as `claude-opus-5-5`; the picker
+  also lists `claude-sonnet-5-5`. A test is a request like any other: it is in the send log, and it asks the question
+  below first when you have not answered it yet.
+- **Free and private.** Ollama or LM Studio with a model that supports tool calling runs on this computer at no cost and
+  sends nothing away. The program names no model and downloads none.
+- **Cost.** The page shows this run's and this month's totals (requests, tokens, dollars) and the price table, with a
+  price you can set for any model. There is no limit: the cost is shown and never stops a request. A model without a
+  price shows tokens only, and a server on this computer costs nothing.
+- **What is sent.** **Anonymise names** sends tracks, devices and clips as Track 3, Synth 2; **Run while the song plays**
+  (on by default) lets the assistant work during playback.
+- **Chat history.** **Per project** keeps each project's conversation in the program's data folder (never in the project
+  file); **Keep none** forgets it. **Clear History** deletes what is kept.
+- **Send log.** How many days (30 by default) and how many megabytes (50) the log keeps; **Clear send log** empties it.
+
+**The question before sending.** The first time the assistant would send to a provider, and whenever the address of
+that provider moves to another host, a box says who gets the requests and where, which model, what is sent by default
+(your messages, a text summary of the song, the notes of the clips it asks for, numbers from its analyses), what is
+never sent by default (audio, file paths, plug-in states, the author, e-mail and web address of the song, anything about
+the computer), that the provider's own terms and data retention apply, where the key is kept and how the cost is shown.
+**Yes, I agree** is kept for that provider and host (and can be taken back in Settings > Assistant); **No** leaves the
+assistant off. Nothing is ever sent to a host that was not agreed to.
+
+**Help > Assistant Send Log.** Every request, newest first: the time (UTC), who got it, the model, what it carried, how
+much went each way, the tokens and the cost. Select a row to read the request exactly as it was sent, with the key
+hidden. **Export...** writes the records to a file, **Clear** empties the log. Records older than the days set, or
+beyond the size set, are dropped, oldest first.
+
 ## Privacy
 
 Atomik Rack sends nothing about the user or the computer. Besides the one-time downloads of model files, which only the
-user starts after a dialog (the hand models and the stem models, nothing is sent with them), its only network request is
+user starts after a dialog (the hand models and the stem models, nothing is sent with them), its only network request besides the assistant (below) is
 the optional check for a newer version (Help > Check for Updates, and once a day when the user said Yes to the question at the first start): one
 HTTPS request to the project's page for the list of releases, carrying only the program name and version as the
 User-Agent. Nothing is downloaded or installed, and until the question is answered nothing is sent. How it works is in
 [ARCHITECTURE.md](ARCHITECTURE.md#the-update-check); the choice is in [DECISIONS.md](DECISIONS.md#s-the-update-check).
+
+The assistant is off until you set up a provider (Claude, OpenAI, Ollama, LM Studio, a llama.cpp server, or any other
+OpenAI-compatible address) and agree to what is sent to it; none is chosen for you and nothing is downloaded. Once it is
+on, each request is one HTTPS request to the address you set up (plain `http` only to this computer), carrying your
+message, a short text summary of the song and the notes or numbers the assistant asks for. It never carries audio unless
+you switch that on for one request, nor file paths, plugin states, the author, e-mail or web address of the song info,
+or anything about the computer. Your key is kept in the system's key store (or for this session only, where there is
+none) and is never written to a project, a setting, a log or the clipboard. Every request is written to the send log,
+with the key hidden, so you can read exactly what left the computer, and each request shows what it cost. What the
+provider does with the request is governed by that provider's own terms. Nothing is queued or sent in the background.
 
 Other documents:
 

@@ -306,10 +306,16 @@ pub fn run(cli: Cli) -> Result<(), String> {
     if cli.starts_empty() {
         shell.start_without_project_with(plan.reopen_last);
     }
-    // The program's only network client, installed here and nowhere else (a shell without one
-    // cannot reach the network). It is used for the optional update check: with no answer to the
-    // question yet the notice asks it and nothing is sent. A screenshot or stress run never checks.
+    // The program's network clients, installed here and nowhere else (a shell without them
+    // cannot reach the network). The update check is optional: with no answer to the question yet
+    // the notice asks it and nothing is sent. The assistant is off until the user sets up a
+    // provider and agrees to what is sent; its client only sends to hosts that were agreed to.
+    // A screenshot or stress run never checks.
     shell.set_update_http(Arc::new(atomik_update::UreqGet));
+    shell.assistant_mut().install_system(
+        Arc::new(atomik_ai::UreqPost::new()),
+        atomik_ai::default_key_store(),
+    );
     // The camera, the hand models and their one-time download: the application window only, and
     // never before the user turns the camera on.
     shell
@@ -2339,6 +2345,21 @@ impl App {
                             path.set_extension("txt");
                         }
                         self.shell.export_diagnostics_to(&path);
+                    }
+                }
+                ShellRequest::PickExportSendLog => {
+                    let mut dialog = rfd::FileDialog::new()
+                        .set_title("Export the assistant send log")
+                        .add_filter("Send log", &["json"])
+                        .set_file_name("assistant-send-log.json");
+                    if let Some(w) = self.parent_window() {
+                        dialog = dialog.set_parent(w);
+                    }
+                    if let Some(mut path) = dialog.save_file() {
+                        if path.extension().is_none() {
+                            path.set_extension("json");
+                        }
+                        self.shell.export_send_log_to(&path);
                     }
                 }
                 ShellRequest::PickExportDeviceInfo => {

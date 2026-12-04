@@ -3039,6 +3039,42 @@ browser), Skip this version and Later; start again within a day and no request i
 asks at once and says "is the newest version" when there is nothing newer. With the network off, the same command
 says it could not check and the daily check says nothing.
 
+## The assistant's settings, consent and send log
+
+The assistant has no conversation yet; what exists is the part that must be right before one does: the key, the
+agreement, the record of every request and the Settings page. No test reaches the network: the application
+window installs the real client (`UreqPost`) and the system's key store, and a `Shell` starts with a client
+that fails every request and keys in memory, so the tests use `FakeHttp` (`atomik_ai::testing`) and never touch
+the system's key store.
+
+- `cargo test -p atomik-ai --lib` covers the key store adapter (over `keyring-core`'s mock store, and that an
+  error never carries a key), the send log file (append, read back, the days and the size limits with the
+  oldest dropped first, Clear, Export, a damaged line) and the cost totals (the month rolls over, an unpriced
+  request counts tokens only). `cargo test -p atomik-ai --lib -- --ignored` also runs the test that writes,
+  reads and deletes a key in the real Credential Manager or Keychain (it skips itself where there is no store).
+- `assistant_prefs.rs` tests the file (round trip with no key in it, lenient loading, one agreement per
+  provider and host, a change of host asks again, plain `http` only for this computer).
+  `assistant_hub_tests.rs` tests the gate (a request to a host that was not agreed to is refused before it is
+  made and is in the log), "Test connection" on its own thread, that a fake key written through every road of
+  the hub is found in no file under the data folder, and what Apply keeps. `assistant_tab_tests.rs`,
+  `consent_dialog.rs` and `sendlog_view.rs` test the page, the question and the view, in English and in French.
+  `shell_assistant_tests.rs` tests them in the shell: the question over the Settings dialog, Yes and No, the
+  request path's `assistant_may_send`, the send log and its export.
+
+Hand checks (they need the network and a key; never put a real key in a test, a fixture or a log):
+
+1. Settings > Assistant: add Claude, paste a key and press Enter: the field shows dots, and **Replace** and
+   **Remove** are all that is left. Press **Test connection**: the question appears first; answer Yes; the
+   models fill the list; Help > Assistant Send Log shows the request with `x-api-key` as dots. Search the
+   settings folder for the key: it is in no file. On Windows the key is in Credential Manager under
+   `atomik-rack`.
+2. Add a server on this computer (Ollama or LM Studio, with any model that supports tool calling): no key is
+   needed, the page says "this computer", and a test needs the question once too.
+3. Change the address of a provider to another host and press Apply: the question comes back. Turn the
+   assistant off: nothing is asked and nothing is sent.
+4. Repeat in French (Settings > Video & updates > Language): every text of the page, the question and the log is
+   French.
+
 ## Hand tracking (webcam)
 
 The tests of `crates/vision` need no camera, no model files and no network:

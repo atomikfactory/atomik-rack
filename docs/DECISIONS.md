@@ -2961,3 +2961,106 @@ cleanly" in this bump.
 
 **Status.** The format bump was approved by the owner; the rest chosen by the implementing agent for review. Open: a group
 with an automation lane cannot be nested; the fold state of the groups in the console is not saved with the project.
+
+## CU. The assistant is the program's second network client: one request per model turn, to the address the user set up
+
+**Question.** Rule S made the update check the only network request the program makes. An assistant that talks to a
+language model needs a request of its own, with a body that holds the user's words and parts of the song. What is the
+network rule now, and what keeps it as auditable as before?
+
+**Options.**
+
+1. No assistant, or an assistant that only works on this computer through a process the user starts by hand.
+2. An assistant that talks to a service chosen by the program.
+3. An assistant that talks only to the address the user set up (a cloud with the user's own key, or a server on this
+   computer), behind the same kind of trait and fake as the update check.
+
+For the client: the `ureq` already in the program (blocking, rustls), or an asynchronous framework with its own
+runtime. For streaming: the answer is read as it arrives on the assistant's worker thread, so a blocking client is
+enough.
+
+**Implications.** Option 1 leaves the feature to those who run a server and wire it up themselves; option 2 would put the
+program in the middle of a service and a bill, which is not what it is for. Option 3 keeps the program a client of what
+the user already has: no model ships with the program, nothing is chosen for the user, and nothing is sent until the user
+has picked a provider and said yes to what it receives. A blocking `ureq` on one worker is the reasoning of rule S again:
+a small tree, no runtime. The new risk is the content of the request, not its existence, so the rule has to say what
+goes and has to make it visible.
+
+**Decision.** Option 3, in `crates/ai` (`atomik-ai`), which does not depend on the application and follows the shape of
+`atomik-update` and `atomik-download`:
+
+- Rule S stays as it was for the update check. The assistant is a second client with its own rules: one POST per model
+  turn (and a read of the model list) to the address the user configured, HTTPS only, except `http` to `localhost`,
+  `127.0.0.1` and `::1`, which the program treats as this computer; no redirect, no cookie, a generic User-Agent
+  (`atomik-rack/<version>`), a connect time of 10 s, an idle time of 60 s between bytes of the answer, an answer cap of
+  8 MiB and a request cap of 4 MiB.
+- The assistant is off until a provider is set up and the user has agreed, once per provider and address, to what is sent;
+  until then no request is made and no thread runs.
+- Everything goes through the `HttpPost` trait. The way to it is a `Transport` that writes a send-log record for every
+  request (time, provider, host, model, request id, bytes each way, tokens, cost, the kinds of content, and the request
+  with the key replaced by dots), including a request that is refused or fails, so nothing can be sent without a record.
+  The adapters cannot be built without a `Transport`. Tests use `FakeHttp` and never reach the network.
+- A key is read from a `KeyStore` when a request is built. It is never stored in a record, a setting, a project, a log, a
+  crash report or the clipboard; the type that holds it prints as dots.
+- The cost of a request is shown (a price table for the models whose price is published, tokens only for the others,
+  nothing for a provider on this computer); it is never used to stop a request.
+- Providers are presets of two adapters: Claude's own API, and the OpenAI-compatible API for OpenAI, Ollama, LM Studio, a
+  llama.cpp server and any other address. None is preselected.
+
+**Project format.** No change: the conversation, the proposals and the send log are application data, not part of the
+project.
+
+**Status.** The design was approved by the owner on 2026-12-04.
+
+## CW. The assistant's keys are in the system's key store, its agreements and settings in `assistant.json`, and a send to a host that was not agreed to is refused at the transport
+
+**Question.** Item CU said a key is never written to a setting, a project, a log or the clipboard, and that the user agrees
+once per provider and address. Where does a key live, where are the agreement and the settings kept, and what makes
+"no request without an agreement" more than a promise of the code that builds the request?
+
+**Options.**
+
+1. Keys in the settings file (simple, and exactly what the rule forbids), or in a file of the program's own, encrypted
+   with a secret kept beside it.
+2. The operating system's credential store (Credential Manager, the Keychain, the Secret Service), through
+   `keyring-core` and one store crate per system, with an in-memory store where there is none.
+3. A prompt for the key on every start.
+
+For the settings: a block in `settings.json` or `workflow.json`, or a file of their own. For the agreement: a check in
+the code that builds the request, or a gate in the client that every request goes through.
+
+**Implications.** Option 1 is a secret next to the thing that unlocks it. Option 3 is safe and tiresome enough that people
+paste the key into a note. Option 2 is what each system offers for this; its cost is a dependency per system, and on
+Linux the pure-Rust Secret Service client (`zbus-secret-service-keyring-store`, about 64 crates) fails the advisory check
+today because `zbus`, `zvariant`, `zvariant_derive` and `zbus_names` are marked unmaintained, with no upgrade available
+to `secret-service` 5. The libdbus variant is not an option (a C library, the kind of build rule the program avoids). A
+file of its own for the assistant keeps the other two files and their goldens as they are, and holds the one list the
+assistant needs (the providers, the agreements, the prices the user set, the retention) in one place. A gate in the
+client makes "nothing is sent to a host that was not agreed to" true of every request the program can make, including
+the ones written later.
+
+**Decision.**
+
+- Keys go to the system's credential store, as an entry of the service `atomik-rack` whose account is `provider:<id>`:
+  Credential Manager on Windows, the Keychain on macOS. Where there is no store (Linux, until the advisory is
+  resolved or a reviewed ignore is added) the keys are held in memory for the run, and Settings > Assistant says so.
+  The key field is write-only (it shows dots once a key is stored; there is no copy, and cut and copy are ignored in
+  the field), and a provider that is removed takes its key with it.
+- The assistant's settings are `assistant.json` next to `settings.json`: the switch, the provider in use, the providers
+  (kind, name, address, model), the agreements (provider and host), the prices the user set, anonymised names, working
+  while the song plays, the chat history mode and the send log's retention. Loading is lenient and saving atomic, like the
+  other preference files. The key is not in it, and a test scans every file the assistant writes for a fake key.
+- The agreement is one entry per provider and host. Changing the address of a provider to another host makes the old
+  entry stop applying, and the question is asked again. Yes is stored, No leaves the assistant off. The Settings
+  dialog cannot add an agreement (only the question can), and an agreement can be taken back there.
+- Every request goes through a `ConsentGate` over the HTTP client: a request to a host that is not in the agreements is
+  refused before it is made, and the refusal is written to the send log like any other request.
+- The send log is a file of JSON lines in the data folder (`assistant-send-log.jsonl`), trimmed to the days and the
+  megabytes the user sets (30 and 50 by default), oldest first. The cost totals of the run and of the month
+  (`assistant-cost.json`) are kept beside it. Nothing caps the cost.
+
+**Project format.** No change.
+
+**Status.** Chosen by the implementing agent for review. Open for the owner: whether to add the Linux store with a reviewed
+advisory ignore (three advisories, all "merged into `zbus` 6", review by a date) rather than waiting for `secret-service`
+to move to `zbus` 6.

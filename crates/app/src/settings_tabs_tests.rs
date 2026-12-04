@@ -156,7 +156,8 @@ fn the_tab_strip_exists_only_with_preferences_and_switches_the_tab() {
             Tab::Video,
             Tab::Backup,
             Tab::Camera,
-            Tab::Themes
+            Tab::Themes,
+            Tab::Assistant
         ]
     );
     assert_eq!(d.tab(), Tab::Audio);
@@ -1590,6 +1591,61 @@ fn golden_backup() {
     golden("settings_backup", &d);
 }
 
+// ------------------------------------------------------------------ assistant
+
+fn assistant_dialog() -> SettingsDialog {
+    use crate::assistant_prefs::AssistantPrefs;
+    use crate::assistant_tab::AssistantEnv;
+    use atomik_ai::{ProviderKind, Totals};
+    let mut prefs = AssistantPrefs::default();
+    prefs.add_provider(ProviderKind::Anthropic);
+    prefs.add_provider(ProviderKind::Ollama);
+    prefs.enabled = true;
+    let env = AssistantEnv {
+        key_note: "Keys are kept in the system's own key store.".into(),
+        keys: vec![ProviderKind::Anthropic],
+        consents: vec![(ProviderKind::Anthropic, "api.anthropic.com".into())],
+        session: Totals {
+            requests: 3,
+            input_tokens: 4200,
+            output_tokens: 900,
+            cost_usd: 0.0615,
+            unpriced: 0,
+        },
+        month: Totals {
+            requests: 41,
+            input_tokens: 90_000,
+            output_tokens: 12_000,
+            cost_usd: 1.2,
+            unpriced: 2,
+        },
+        testing: false,
+    };
+    dialog().with_assistant(prefs, env)
+}
+
+#[test]
+fn golden_assistant_off() {
+    let mut d = dialog();
+    goto(&mut d, Tab::Assistant);
+    golden("settings_assistant_off", &d);
+}
+
+#[test]
+fn golden_assistant_set_up() {
+    let mut d = assistant_dialog();
+    goto(&mut d, Tab::Assistant);
+    golden("settings_assistant", &d);
+    // Further down: the cost, what is sent, the history and the send log.
+    let wheel = UiEvent::Wheel {
+        delta: atomik_ui::kurbo::Vec2::new(0.0, -40.0),
+        pos: d.panel(VIEW).center(),
+        modifiers: Modifiers::NONE,
+    };
+    d.handle(&wheel, VIEW);
+    golden("settings_assistant_scrolled", &d);
+}
+
 // ------------------------------------------------------------------ camera
 
 fn camera_layout(d: &SettingsDialog) -> crate::camera_tab::CameraLayout {
@@ -2618,7 +2674,7 @@ fn the_themes_tab_lists_the_builtin_themes_with_the_one_in_use_marked() {
         assert!(panel.contains(r.center()));
     }
     let strip = d.tab_strip(VIEW);
-    assert_eq!(strip.len(), 10);
+    assert_eq!(strip.len(), 11);
     for pair in strip.windows(2) {
         assert!(pair[0].0.y1 <= pair[1].0.y0, "tabs do not overlap");
     }

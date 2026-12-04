@@ -1333,16 +1333,78 @@ chacune de ces fenêtres, la même barre que dans la fenêtre principale : les m
   pas de barre de menus. Sur macOS, la barre de menus est celle du système, en haut de l'écran, et les fenêtres n'en
   dessinent aucune.
 
+## L'assistant {#the-assistant}
+
+L'assistant est désactivé tant que vous ne l'avez pas configuré ; désactivé, rien ne tourne, rien n'est envoyé et aucun
+client réseau n'existe. Sa page est **Réglages > Assistant** (la dernière page de la barre latérale).
+
+- **Désactivé et activé.** L'interrupteur en haut. L'activer demande un fournisseur ; la première fois que vous appuyez
+  sur Appliquer, le programme pose la question ci-dessous avant d'envoyer quoi que ce soit.
+- **Fournisseurs.** Ajoutez Anthropic (Claude), OpenAI, Ollama, LM Studio, un serveur llama.cpp ou une adresse
+  personnalisée compatible OpenAI. Le préréglage remplit le nom et l'adresse (modifiable pour les serveurs de cet
+  ordinateur et pour l'adresse personnalisée ; le simple `http` n'est accepté que pour cet ordinateur, toute autre
+  adresse doit être en `https`). Aucun n'est choisi à votre place. **Utiliser ce fournisseur** désigne celui qui sert ;
+  **Retirer le fournisseur** l'oublie, ainsi que sa clé.
+- **La clé.** Collez-la dans le champ de clé et appuyez sur Entrée ou **Enregistrer la clé** : elle va dans le magasin de
+  clés du système (le Gestionnaire d'informations d'identification sous Windows, le Trousseau sous macOS) et le champ
+  n'affiche plus que des points. Elle est en écriture seule : **Remplacer** et **Retirer** sont les seules actions
+  possibles ensuite, et elle n'est jamais enregistrée dans un réglage, un projet, un journal ni le presse-papiers. Là où
+  il n'y a pas de magasin de clés (Linux, pour l'instant), les clés ne sont gardées que pour la session, et la page le dit.
+- **Modèle et Tester la connexion.** **Tester la connexion** demande au fournisseur la liste de ses modèles et, pour un
+  serveur de la famille OpenAI dont le modèle est choisi, vérifie s'il appelle des outils. Le test tourne en arrière-plan,
+  remplit la liste des modèles (cliquez un modèle pour le choisir) et dit ce qu'il a trouvé. Pour Claude, le modèle
+  commence à `claude-opus-5-5` ; la liste propose aussi `claude-sonnet-5-5`. Un test est une requête comme une autre :
+  elle est dans le journal des envois, et elle pose d'abord la question ci-dessous si vous n'y avez pas encore répondu.
+- **Gratuit et privé.** Ollama ou LM Studio avec un modèle qui prend en charge l'appel d'outils tourne sur cet ordinateur
+  sans frais et n'envoie rien au loin. Le programme ne nomme aucun modèle et n'en télécharge aucun.
+- **Coût.** La page affiche les totaux de la session et du mois (requêtes, jetons, dollars) et la table des prix, avec un
+  prix que vous pouvez fixer pour n'importe quel modèle. Il n'y a aucune limite : le coût est affiché et n'arrête jamais
+  une requête. Un modèle sans prix n'affiche que des jetons, et un serveur de cet ordinateur ne coûte rien.
+- **Ce qui est envoyé.** **Anonymiser les noms** envoie les pistes, appareils et clips comme Piste 3, Synthé 2 ;
+  **Travailler pendant la lecture** (activé par défaut) laisse l'assistant travailler pendant la lecture.
+- **Historique des conversations.** **Par projet** garde la conversation de chaque projet dans le dossier de données du
+  programme (jamais dans le fichier du projet) ; **Ne rien garder** l'oublie. **Effacer l'historique** supprime ce qui est
+  gardé.
+- **Journal des envois.** Combien de jours (30 par défaut) et combien de mégaoctets (50) le journal garde ; **Vider le
+  journal** le vide.
+
+**La question avant l'envoi.** La première fois que l'assistant enverrait quelque chose à un fournisseur, et chaque fois
+que l'adresse de ce fournisseur passe à un autre hôte, une boîte dit qui reçoit les requêtes et où, quel modèle, ce qui
+est envoyé par défaut (vos messages, un résumé en texte du morceau, les notes des clips qu'il demande, les chiffres de
+ses analyses), ce qui n'est jamais envoyé par défaut (l'audio, les chemins de fichiers, les états de plugins, l'auteur,
+l'e-mail et l'adresse web du morceau, tout ce qui concerne l'ordinateur), que les conditions du fournisseur et sa
+conservation des données s'appliquent, où la clé est gardée et comment le coût est affiché. **Oui, j'accepte** est
+gardé pour ce fournisseur et cet hôte (et peut être retiré dans Réglages > Assistant) ; **Non** laisse l'assistant
+désactivé. Rien n'est jamais envoyé à un hôte dont vous n'avez pas accepté l'envoi.
+
+**Aide > Journal des envois de l'assistant.** Chaque requête, la plus récente en premier : l'heure (UTC), qui l'a reçue,
+le modèle, ce qu'elle contenait, ce qui est parti et revenu, les jetons et le coût. Sélectionnez une ligne pour lire la
+requête exactement comme elle a été envoyée, clé masquée. **Exporter...** écrit les entrées dans un fichier, **Effacer**
+vide le journal. Les entrées plus anciennes que les jours réglés, ou au-delà de la taille réglée, sont supprimées, les
+plus anciennes d'abord.
+
 ## Confidentialité {#privacy}
 
 Atomik Rack n'envoie rien sur l'utilisateur ni sur l'ordinateur. En dehors des téléchargements uniques de fichiers de
 modèles, que seul l'utilisateur lance après une boîte de dialogue (les modèles de la main et les modèles de stems, rien
-n'est envoyé avec eux), sa seule requête réseau est la vérification facultative d'une version plus récente (Aide >
+n'est envoyé avec eux), sa seule requête réseau en dehors de l'assistant (ci-dessous) est la vérification facultative d'une version plus récente (Aide >
 Rechercher des mises à jour, et une fois par jour quand l'utilisateur a répondu Oui à la question du premier
 démarrage) : une requête HTTPS vers la page du projet pour la liste des versions, qui ne porte que le nom et la version
 du programme comme User-Agent. Rien n'est téléchargé ni installé, et tant que la question n'a pas reçu de réponse rien
 n'est envoyé. Le fonctionnement est décrit dans [ARCHITECTURE.md](../ARCHITECTURE.md#the-update-check) ; le choix est
 dans [DECISIONS.md](../DECISIONS.md#s-the-update-check).
+
+L'assistant est désactivé tant que vous n'avez pas configuré un fournisseur (Claude, OpenAI, Ollama, LM Studio, un
+serveur llama.cpp ou toute autre adresse compatible OpenAI) et accepté ce qui lui est envoyé ; aucun n'est choisi à
+votre place et rien n'est téléchargé. Une fois activé, chaque demande est une requête HTTPS vers l'adresse que vous avez
+configurée (le simple `http` seulement vers cet ordinateur), qui porte votre message, un court résumé textuel du morceau
+et les notes ou les chiffres que l'assistant demande. Elle ne porte jamais d'audio, sauf si vous l'activez pour une seule
+demande, ni chemins de fichiers, états de plugins, auteur, e-mail ou adresse web des infos du morceau, ni rien sur
+l'ordinateur. Votre clé est conservée dans le coffre de clés du système (ou pour cette session seulement, quand il n'y en
+a pas) et n'est jamais écrite dans un projet, un réglage, un journal ni le presse-papiers. Chaque demande est inscrite
+dans le journal des envois, clé masquée, pour que vous lisiez exactement ce qui a quitté l'ordinateur, et chaque demande
+affiche son coût. Ce que le fournisseur fait de la demande relève de ses propres conditions. Rien n'est mis en file d'attente ni
+envoyé en arrière-plan.
 
 Autres documents :
 

@@ -8,6 +8,32 @@ may break APIs and the patch and project formats.
 
 ## [Unreleased]
 
+### Added
+
+- **Assistant groundwork.** A new `atomik-ai` crate that talks to Claude, OpenAI, Ollama, LM Studio, a llama.cpp server or any
+  other OpenAI-compatible address, works out the cost of each request and records every request it makes. Nothing in the
+  program uses it for conversations yet: the assistant stays off until it is set up and agreed to, and the
+  manual's Privacy section says what it can send.
+- **Settings > Assistant.** A new page of the Settings dialog sets up the assistant: Off or On (Off runs
+  nothing and sends nothing), the providers (Claude, OpenAI, Ollama, LM Studio, a llama.cpp server or any other
+  OpenAI-compatible address, none chosen for you), the key of each (write-only: it goes to the system's key
+  store, Credential Manager on Windows or the Keychain on macOS, and is never saved in a setting, a project, a
+  log or the clipboard; on Linux, until a key store that passes the dependency check is added, keys last for
+  the session), the model picker filled by Test connection (which runs in the background), the plain words
+  about running a model on this computer for free, the cost with a price per model you can override (the cost
+  is shown, never a limit), anonymised names, working while the song plays, the chat history (per project or
+  none, with Clear History) and how long the send log is kept. The settings are kept in `assistant.json` next
+  to `settings.json`, never the key.
+- **The question before the assistant sends.** The first time the assistant would send to a provider, and again
+  when the address of a provider moves to another host, a box says who gets the requests, which model, what is
+  sent and what is never sent, that the provider's own terms apply, where the key is kept and how the cost is
+  shown. Yes is kept for that provider and host; No leaves the assistant off. Nothing is sent to a host that
+  was not agreed to.
+- **Help > Assistant Send Log.** Every request the assistant made, newest first: when, to whom, the model, what
+  it carried, how much went each way, the tokens and the cost, with the request as it was sent (the key hidden)
+  when a row is selected. Records older than 30 days (or beyond 50 MB, both settable) are dropped, and the log
+  can be exported or cleared. Session and monthly cost totals are kept for the assistant's settings page.
+
 ## [0.5.0-rc.8] - 2026-12-04
 
 ### Added

@@ -219,6 +219,12 @@ impl<B: AudioBackend> Shell<B> {
         if let Some(v) = &self.zone {
             return v.help_at(pos);
         }
+        if let Some(d) = &self.consent {
+            return d.help_at(self.size(), pos);
+        }
+        if let Some(v) = &self.send_log_view {
+            return v.help_at(self.size(), pos);
+        }
         if let Some(v) = &self.versions {
             return v.help_at(pos);
         }

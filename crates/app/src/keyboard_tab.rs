@@ -58,6 +58,8 @@ pub(crate) enum TabOutcome {
     CalibrateCamera,
     /// The Themes tab asks the shell for something.
     Theme(crate::themes_tab::ThemeAction),
+    /// The Assistant tab asks for something that cannot wait for Apply.
+    Assistant(crate::assistant_tab::AssistantAction),
 }
 
 /// One chord chip of a row.

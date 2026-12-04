@@ -188,7 +188,7 @@
 {"fill":{"circle":[30.00,215.00,7.00]},"brush":"#27292cff"},
 {"stroke":{"path":"M26.50 213.50 L30.00 217.00 L33.50 213.50 "},"width":1.60,"cap":"round","join":"round","brush":"#8f96a0ff"},
 {"text":"Physical","at":[26.00,25.00],"size":13.00,"weight":700,"align":"start","color":"#ece8e1ff"},
-{"text":"Model","at":[26.00,39.00],"size":13.00,"weight":700,"align":"start","color":"#ece8e1ff"},
+{"text":"Modèle","at":[26.00,39.00],"size":13.00,"weight":700,"align":"start","color":"#ece8e1ff"},
 {"text":"PHYSICAL MODEL","at":[26.00,50.00],"size":6.50,"weight":600,"align":"start","color":"#8f96a0ff","spacing":0.90},
 {"stroke":{"path":"M45.00 211.50 L42.00 215.00 L45.00 218.50 "},"width":1.40,"cap":"round","join":"round","brush":"#8f96a0ff"},
 {"stroke":{"path":"M84.00 211.50 L87.00 215.00 L84.00 218.50 "},"width":1.40,"cap":"round","join":"round","brush":"#8f96a0ff"},
