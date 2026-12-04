@@ -111,16 +111,16 @@ fn attach(c: &mut AppCore<RecordingSink>, p: ControllerProfile) -> LoopbackSurfa
 /// The key and the normalised value of remote knob `n` (0-based) of `device`.
 fn remote(c: &AppCore<RecordingSink>, device: &str, n: usize) -> (&'static str, f32) {
     let d = c.doc().resolve(&key(device)).unwrap();
-    let desc = c
-        .registry()
-        .get(&d.type_id)
-        .unwrap()
-        .descriptor
-        .params
-        .iter()
-        .filter(|p| !atomik_model::console::is_hidden_param(p.key) && p.key != "bypass")
-        .nth(n)
-        .unwrap();
+    let desc = crate::factory_knobs::ordered(
+        &d.type_id,
+        c.registry()
+            .get(&d.type_id)
+            .unwrap()
+            .descriptor
+            .params
+            .iter()
+            .filter(|p| !atomik_model::console::is_hidden_param(p.key) && p.key != "bypass"),
+    )[n];
     let v = c
         .doc()
         .param_value(&key(device), desc.key, c.registry())
@@ -482,18 +482,22 @@ fn a_page_change_sends_the_new_values_to_the_lit_knobs() {
 /// `device` (a stepped parameter is never waited for, and knob 2 of the test profile is an encoder).
 fn absolute_knob(c: &AppCore<RecordingSink>, device: &str) -> usize {
     let d = c.doc().resolve(&key(device)).unwrap();
-    c.registry()
-        .get(&d.type_id)
-        .unwrap()
-        .descriptor
-        .params
-        .iter()
-        .filter(|p| !atomik_model::console::is_hidden_param(p.key) && p.key != "bypass")
-        .take(8)
-        .enumerate()
-        .find(|(i, p)| *i != 1 && !p.discrete)
-        .map(|(i, _)| i)
-        .expect("a continuous absolute knob on the first page")
+    crate::factory_knobs::ordered(
+        &d.type_id,
+        c.registry()
+            .get(&d.type_id)
+            .unwrap()
+            .descriptor
+            .params
+            .iter()
+            .filter(|p| !atomik_model::console::is_hidden_param(p.key) && p.key != "bypass"),
+    )
+    .into_iter()
+    .take(8)
+    .enumerate()
+    .find(|(i, p)| *i != 1 && !p.discrete)
+    .map(|(i, _)| i)
+    .expect("a continuous absolute knob on the first page")
 }
 
 #[test]

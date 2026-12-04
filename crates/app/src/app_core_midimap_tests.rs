@@ -989,3 +989,103 @@ fn the_last_message_and_the_count_are_kept_for_the_status_line() {
         "Note C4 ch 1 off"
     );
 }
+
+// ---- Computer keys and the tempo gesture ------------------------------------------------------
+
+fn key_note_of(name: &str) -> u8 {
+    atomik_model::key_index(name).unwrap()
+}
+
+#[test]
+fn a_computer_key_is_learnt_and_drives_a_toggle() {
+    let mut c = core();
+    let f6 = key_note_of("F6");
+    let mods = atomik_model::MOD_CTRL | atomik_model::MOD_SHIFT;
+    // Nothing waits for a key: it is left alone for the views.
+    assert!(!c.computer_key(f6, mods, true));
+    c.midi_arm(param("channel", "mute"));
+    assert!(c.computer_key(f6, mods, true), "Learn takes the key");
+    assert!(c.computer_key(f6, mods, false));
+    let m = &c.doc().midi_maps[0];
+    assert_eq!(m.source, MidiSource::computer_key(mods, f6));
+    assert_eq!(
+        m.source.describe(),
+        "Computer key Ctrl+Shift+F6 (computer keys)"
+    );
+    let before = value(&c, "channel", "mute");
+    // The same key with other modifiers is another key: nothing maps it.
+    assert!(!c.computer_key(f6, 0, true));
+    assert!(c.computer_key(f6, mods, true));
+    assert!(
+        c.computer_key(f6, mods, true),
+        "a repeat is swallowed, not run twice"
+    );
+    assert!(c.computer_key(f6, mods, false));
+    assert!(
+        !near(value(&c, "channel", "mute"), before),
+        "the key toggled the param"
+    );
+    assert!(
+        !c.computer_key(f6, mods, false),
+        "a release with no press is none of ours"
+    );
+}
+
+#[test]
+fn a_learnt_key_survives_a_save_and_never_hears_a_pad() {
+    let mut c = core();
+    let a = key_note_of("A");
+    map(
+        &mut c,
+        MidiSource::computer_key(0, a),
+        param("channel", "mute"),
+    );
+    let text = save_project(c.doc());
+    let back = atomik_model::load_project(&text, c.registry()).unwrap();
+    assert_eq!(back.midi_maps[0].source.key_chord(), Some((0, a)));
+    // A pad sending the same note on channel 1 does not drive the key mapping.
+    let before = value(&c, "channel", "mute");
+    send(&mut c, 0.0, ChannelMessage::note_on(0, a, 100));
+    assert!(near(value(&c, "channel", "mute"), before));
+}
+
+#[test]
+fn a_tempo_knob_gesture_is_one_undo_step() {
+    let mut c = core();
+    let start = c.doc().tempo_bpm;
+    let id = map(&mut c, cc_source(0, 2), MidiTarget::Tempo);
+    options(&mut c, id, |o| o.pickup = false);
+    for v in [20, 40, 60, 80] {
+        send(&mut c, 0.0, cc(2, v));
+    }
+    assert!(c.doc().tempo_bpm > start + 1.0);
+    assert!(c.undo());
+    assert!(
+        (c.doc().tempo_bpm - start).abs() < 1e-9,
+        "the whole sweep is undone"
+    );
+}
+
+#[test]
+fn a_route_resolves_a_device_name_and_follows_a_rename() {
+    use crate::settings::MidiRoute;
+    let mut c = core();
+    let route = |device: &str| MidiRoute {
+        port: "Keys".into(),
+        channel: Some(3),
+        device: device.into(),
+    };
+    c.set_midi_routes(vec![route("nobody")]);
+    let key = crate::target::port_key("Keys");
+    assert_eq!(c.note_target_cell().routes().lookup(key, Some(2)), None);
+    let name = c.doc().device(&self::key("a")).unwrap().name.clone();
+    assert!(c.routable_devices().contains(&name));
+    c.set_midi_routes(vec![route(&name.to_uppercase())]);
+    let target = c.note_target_cell().routes().lookup(key, Some(2));
+    assert!(
+        target.is_some(),
+        "the name is matched without regard to case"
+    );
+    assert_eq!(target, c.route_device_target(&name));
+    assert_eq!(c.note_target_cell().routes().lookup(key, Some(0)), None);
+}

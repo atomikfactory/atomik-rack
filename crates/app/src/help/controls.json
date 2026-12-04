@@ -709,6 +709,11 @@
     "text": "The attack, decay, sustain and release of the voice. Drag a breakpoint left and right for its time; the decay point also sets the sustain level when dragged up and down. Double-click a breakpoint to reset it.",
     "more": "Devices"
   },
+  "rack.graintable_view": {
+    "title": "Position view",
+    "text": "What one slot reads, and where: its sample, the last seconds of the live input (the oldest at the left) or the frames of its wavetable. The line is the position, the shaded band the spray and, for the grain engine, the bar under it the grain size. Click or drag to set the position; Escape puts it back.",
+    "more": "Devices"
+  },
   "rack.six_op_envelope": {
     "title": "Operator envelope",
     "text": "The four-stage envelope of one operator. Drag a breakpoint up or down for its level and left or right for its time, and double-click one to reset it.",
@@ -1402,6 +1407,10 @@
     "title": "Groove from a file",
     "text": "Measures the feel of a MIDI file as a new groove. Dropping a MIDI file on the panel does the same."
   },
+  "modal.quantize.audio": {
+    "title": "Groove from an audio clip",
+    "text": "Measures the feel of the selected audio clip from where its transients fall, and keeps it as a new groove."
+  },
   "modal.quantize.delete": {
     "title": "Delete groove",
     "text": "Deletes this groove from the song."
@@ -1760,9 +1769,14 @@
     "text": "Loads the next preset of the plugin.",
     "more": "Plugins"
   },
+  "modal.plugin_learn.bypass": {
+    "title": "Bypass",
+    "text": "Leaves the plugin out of the signal path, or switches it back in. One undo step.",
+    "more": "Plugins"
+  },
   "modal.plugin_learn.preset_name": {
     "title": "Preset",
-    "text": "Chooses a preset of this plugin from its list.",
+    "text": "Opens the list of this plugin's presets under the strip: type to search, Up and Down then Enter to load one, Esc to close.",
     "more": "Plugins"
   },
   "modal.plugin_params.dec": {

@@ -62,6 +62,7 @@ mod headphone;
 mod history;
 mod history_size;
 pub mod key_detect;
+mod key_source;
 mod labels;
 mod lane_cmd;
 pub mod lane_split;
@@ -184,6 +185,10 @@ pub use freeze::{
     FREEZE_SUFFIX, Frozen, TrackChain, clips_span, freeze_key, freeze_tap, frozen_devices,
     frozen_tap, strip_blocker, ticks_for_frames, track_chain, within,
 };
+pub use key_source::{
+    KEY_NAMES, KEYS_PORT, MOD_ALT, MOD_CTRL, MOD_META, MOD_SHIFT, chord_label, key_index, key_name,
+    modifiers_label,
+};
 pub use lane_cmd::ExtractMode;
 pub use lane_split::{LaneSplit, SplitBy, split_clip};
 pub use loop_convert::LoopConvert;
@@ -298,7 +303,7 @@ pub use chord_symbol::{ChordSymbol, ChordSymbolError, format_chord, parse_chord}
 pub use clip_io::{CLIP_FORMAT, CLIP_VERSION, ClipFile, load_clip_file, save_clip_file};
 pub use console::{
     Console, ConsoleBus, ConsoleChannel, ConsoleCommand, FX_SLOTS, INSERT_SLOTS, InsertEffect,
-    MAX_VCA_NAME_CHARS, MAX_VCAS, VCA_LANE_PARAM, VCA_MUTE_LANE_PARAM, VCA_PALETTE,
+    MAX_VCA_DEPTH, MAX_VCA_NAME_CHARS, MAX_VCAS, VCA_LANE_PARAM, VCA_MUTE_LANE_PARAM, VCA_PALETTE,
     VCA_SOLO_LANE_PARAM, VcaFeed, VcaGroup, VcaLaneKind, clamp_vca_db, lane_param, vca_lane_id,
     vca_lane_key, vca_lane_key_of, vca_lane_parts,
 };
@@ -665,6 +670,14 @@ pub enum Command {
     },
     /// Set the tempo (20..=999 BPM).
     SetTempo(f64),
+    /// Set the tempo as one move of a gesture (a surface control, a tap): the moves that carry
+    /// the same `merge` id, one after the other, are one undo step.
+    DragTempo {
+        /// The tempo in BPM (20..=999).
+        bpm: f64,
+        /// The gesture's merge id.
+        merge: u64,
+    },
     /// A song edit.
     Song(SongCommand),
     /// Add an audio asset to the sample pool. Idempotent: an asset already in the
@@ -1406,6 +1419,8 @@ enum MergeKey {
     LaneStatic(u64, DeviceKey, String),
     /// `DragTempoMap`.
     TempoMap(u64),
+    /// `DragTempo`.
+    Tempo(u64),
     /// `DragMeterMap`.
     MeterMap(u64),
     /// `DragHarmony`.
@@ -1675,6 +1690,7 @@ impl Document {
             Command::Song(SongCommand::DragTempoMap { merge, .. }) => {
                 Some(MergeKey::TempoMap(*merge))
             }
+            Command::DragTempo { merge, .. } => Some(MergeKey::Tempo(*merge)),
             Command::Song(SongCommand::DragHarmony { merge, .. }) => {
                 Some(MergeKey::Harmony(*merge))
             }
@@ -1949,6 +1965,9 @@ impl Document {
                 }),
             ) if merged && held == device => {
                 new.clone_from(latest);
+            }
+            (Some(Edit::Tempo { new, .. }), Edit::Tempo { new: latest, .. }) if merged => {
+                *new = *latest;
             }
             (Some(Edit::TempoMap { new, .. }), Edit::TempoMap { new: latest, .. }) if merged => {
                 new.clone_from(latest);
@@ -2692,7 +2711,7 @@ impl Document {
             Command::Video(c) => video::plan(doc, registry, &c)?,
             Command::Ara(c) => ara_cmd::plan(doc, c)?,
             Command::ConvertSampleRate { rate, assets } => rate_convert::plan(doc, rate, &assets)?,
-            Command::SetTempo(bpm) => {
+            Command::SetTempo(bpm) | Command::DragTempo { bpm, .. } => {
                 if !(TEMPO_MIN..=TEMPO_MAX).contains(&bpm) {
                     return Err(ModelError::OutOfRange(format!(
                         "{bpm} BPM is outside {TEMPO_MIN}..={TEMPO_MAX}"

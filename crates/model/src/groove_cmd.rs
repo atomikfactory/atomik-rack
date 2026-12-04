@@ -1,7 +1,7 @@
 //! Planning of the quantize and groove commands (`ApplyQuantize`, `QuantizeNotes`, `SetGroove`,
 //! `RenameGroove`, `DeleteGroove`, `ExtractGroove`); the arithmetic is in [`crate::groove`].
 
-use crate::controller_edit::follow_note_moves;
+use crate::controller_edit::{follow_note_moves, follow_note_moves_params};
 use crate::groove::{
     GROOVE_STRENGTH_MAX, Groove, MAX_GROOVES, QuantizeParams, builtin_groove, extract_groove,
     quantize_notes_in,
@@ -83,6 +83,11 @@ fn clip_edit(
     } else {
         c.controllers.clone()
     };
+    let param_lanes = if params.param_lanes && !c.param_lanes.is_empty() {
+        follow_note_moves_params(&c.param_lanes, &out.moves(notes))
+    } else {
+        c.param_lanes.clone()
+    };
     Ok(Some(Edit::Clip {
         device,
         lane,
@@ -90,6 +95,7 @@ fn clip_edit(
         new: Some(Clip {
             content: ClipContent::Notes(out.notes.into()),
             controllers,
+            param_lanes,
             ..c.clone()
         }),
     }))

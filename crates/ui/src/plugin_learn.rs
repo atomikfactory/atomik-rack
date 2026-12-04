@@ -11,6 +11,11 @@
 //! ([`UiAction::OpenPluginPresets`]). The status text keeps at least [`MIN_STATUS_W`]; on a strip
 //! too narrow for that the name goes first, then the arrows.
 //!
+//! **Bypass.** A plugin gets a BYPASS toggle after the Learn buttons: it switches the plugin's
+//! own `bypass` param (one undo step, like the switch of any device). On a narrow strip the
+//! preset name goes first, then the preset arrows, then BYPASS, so the status text keeps its
+//! room. The name opens the list as a pop-up under the strip ([`crate::PluginPresetPopup`]).
+//!
 //! **Pick before touching.** At most one of the two toggles is armed. With LEARN AUTOMATION, the
 //! next control the user moves in the plugin shows its automation lane in the arrangement (an
 //! empty lane is added when it has none); with LEARN MIDI, that control is armed as the MIDI
@@ -34,7 +39,7 @@ use crate::paint::fit_label_raw;
 use crate::seq_paint::{self as sp, SeqTheme};
 use crate::theme::Theme;
 use crate::tooltip::Help;
-use atomik_model::DeviceKey;
+use atomik_model::{Command, DeviceKey};
 use vello::kurbo::{Affine, Point, Rect};
 
 /// The height of the strip (logical pixels).
@@ -43,6 +48,7 @@ const PAD: f64 = 8.0;
 const NAME_W: f64 = 140.0;
 const AUTO_W: f64 = 132.0;
 const MIDI_W: f64 = 100.0;
+const BYPASS_W: f64 = 64.0;
 const GAP: f64 = 6.0;
 const BTN_H: f64 = 20.0;
 const CLOSE_W: f64 = 22.0;
@@ -114,6 +120,9 @@ pub struct PresetRects {
 pub struct PluginLearnState {
     /// The plugin's presets, `None` when it offers none (the strip has no preset buttons).
     pub presets: Option<PluginPresetsUi>,
+    /// Whether the plugin is bypassed; `None` when the device has no bypass (the strip has no
+    /// BYPASS button).
+    pub bypassed: Option<bool>,
     /// The plugin device (path key).
     pub device: DeviceKey,
     /// The plugin's name, drawn as it is.
@@ -221,6 +230,7 @@ impl PluginLearnStrip {
             scale: 1.0,
             state: PluginLearnState {
                 presets: None,
+                bypassed: None,
                 device: DeviceKey(String::new()),
                 plugin: String::new(),
                 mode: None,
@@ -318,6 +328,16 @@ impl PluginLearnStrip {
         Rect::new(x, y, x + MIDI_W, y + BTN_H)
     }
 
+    /// The BYPASS toggle, right of LEARN MIDI. It is dropped when the strip is too narrow to
+    /// leave [`MIN_STATUS_W`] for the status text after it (the preset buttons go first).
+    pub fn bypass_rect(&self) -> Option<Rect> {
+        self.state.bypassed?;
+        let x = self.midi_rect().x1 + GAP;
+        let y = self.button_top();
+        let r = Rect::new(x, y, x + BYPASS_W, y + BTN_H);
+        (self.room_right() - (r.x1 + 2.0 * GAP) >= MIN_STATUS_W).then_some(r)
+    }
+
     /// The `×` that disarms.
     pub fn close_rect(&self) -> Rect {
         let x1 = self.bounds.x1 - PAD;
@@ -349,6 +369,7 @@ impl PluginLearnStrip {
         let buttons = [
             Some(self.automation_rect()),
             Some(self.midi_rect()),
+            self.bypass_rect(),
             Some(self.close_rect()),
             self.dock_rect(),
             self.shut_rect(),
@@ -395,7 +416,7 @@ impl PluginLearnStrip {
     }
 
     fn status_left(&self) -> f64 {
-        self.midi_rect().x1 + 2.0 * GAP
+        self.bypass_rect().unwrap_or(self.midi_rect()).x1 + 2.0 * GAP
     }
 
     /// The right end of the room between the Learn buttons and the docking buttons.
@@ -413,6 +434,10 @@ impl PluginLearnStrip {
     /// before the arrows when the room is short, and the arrows when even they do not fit.
     pub fn preset_rects(&self) -> Option<PresetRects> {
         self.state.presets.as_ref()?;
+        // The arrows go before the BYPASS button does.
+        if self.state.bypassed.is_some() && self.bypass_rect().is_none() {
+            return None;
+        }
         let right = self.room_right();
         let room = right - self.status_left();
         let arrows = 2.0 * ARROW_W + GAP;
@@ -441,6 +466,14 @@ impl PluginLearnStrip {
         })
     }
 
+    /// Where the preset list drops from: the name button, else the arrows together (the name
+    /// is dropped on a narrow strip). `None` for a plugin without presets or a strip too narrow
+    /// for the arrows.
+    pub fn preset_anchor(&self) -> Option<Rect> {
+        let p = self.preset_rects()?;
+        Some(p.name.unwrap_or_else(|| p.prev.union(p.next)))
+    }
+
     // ------------------------------------------------------------------ events
 
     /// What the control under `pos` does, for its tooltip.
@@ -461,6 +494,19 @@ impl PluginLearnStrip {
                     "Touch a control in the plugin, then move a hardware control to map it",
                 )
                 .id("modal.plugin_learn.midi"),
+            );
+        }
+        if let Some(r) = self.bypass_rect().filter(|r| r.contains(pos)) {
+            return Some(
+                Help::new(
+                    r,
+                    if self.state.bypassed == Some(true) {
+                        "Bypassed: the plugin is left out. Click to switch it back in"
+                    } else {
+                        "Leave this plugin out of the signal path"
+                    },
+                )
+                .id("modal.plugin_learn.bypass"),
             );
         }
         if self.close_rect().contains(pos) {
@@ -543,6 +589,17 @@ impl PluginLearnStrip {
                     out.push(self.request(PluginLearnRequest::Toggle(PluginLearnMode::Automation)));
                 } else if self.midi_rect().contains(*pos) {
                     out.push(self.request(PluginLearnRequest::Toggle(PluginLearnMode::Midi)));
+                } else if self.bypass_rect().is_some_and(|r| r.contains(*pos)) {
+                    out.push(UiAction::Command(Command::SetParam {
+                        key: self.state.device.clone(),
+                        param: "bypass".to_owned(),
+                        value: if self.state.bypassed == Some(true) {
+                            0.0
+                        } else {
+                            1.0
+                        },
+                        merge: None,
+                    }));
                 } else if self.close_rect().contains(*pos) {
                     out.push(self.request(PluginLearnRequest::Off));
                 } else if self.dock_rect().is_some_and(|r| r.contains(*pos)) {
@@ -625,6 +682,10 @@ impl PluginLearnStrip {
             lit(PluginLearnMode::Midi).then_some(t.warning),
             hovered(midi),
         );
+        if let Some(r) = self.bypass_rect() {
+            let lit = (self.state.bypassed == Some(true)).then_some(t.warning);
+            sp::button(c, st, r, "BYPASS", lit, hovered(r));
+        }
         let close = self.close_rect();
         sp::button(c, st, close, "\u{d7}", None, hovered(close));
         if let Some(r) = self.dock_rect() {

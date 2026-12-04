@@ -371,6 +371,8 @@ pub struct AppCore<S: EngineSink> {
     /// The spectrum and phase meter devices of the flat rack and their analysis state.
     analysers: analysers::Analysers,
     observed: observed::Observed,
+    /// The Graintable devices of the flat rack and their live peaks feed (`app_core_grain_view.rs`).
+    grain_views: grain_view::GrainViews,
     /// The audio track tuners that show and what the engine was told about them.
     tuners: tuner::Tuners,
     /// The EQs whose analyser the engine was told to run.
@@ -452,6 +454,8 @@ pub struct AppCore<S: EngineSink> {
     now_seconds: f64,
     /// The merge group of the tempo taps of the sequence in progress.
     tap_merge: u64,
+    /// The rows of the MIDI routing table (see `app_core_routes.rs`).
+    midi_routes: Vec<crate::settings::MidiRoute>,
     /// The taps of the tap-tempo button.
     tap: crate::tap_tempo::TapTempo,
     /// Stop returns the playhead to where playback started (the second Stop goes to the start).
@@ -465,6 +469,12 @@ pub struct AppCore<S: EngineSink> {
     /// Which imported audio files are warped to the song tempo.
     warp_imports: crate::import_warp::WarpImports,
     import_placement: crate::import_warp::ImportPlacement,
+    /// The stretch mode of a clip warped on import, and whether the file's tempo is detected.
+    import_warp_mode: atomik_model::WarpMode,
+    import_detect_tempo: bool,
+    /// Where File > Import Audio puts files: the track and the start.
+    import_destination: crate::import_warp::ImportDestination,
+    import_position: crate::import_warp::ImportPosition,
     /// The note clip an open drag edited, to complete under `keep_events` when the drag ends.
     keep_pending: Option<ClipId>,
     /// The next applied command is folded into the undo step before it (a follow-up).
@@ -546,6 +556,9 @@ pub struct AppCore<S: EngineSink> {
     /// Momentary params (the gain tool's RESET): the device, the param and the frames left before
     /// it is sent 0 again (see [`UiAction::PulseParam`]).
     param_pulses: Vec<(DeviceKey, String, u8)>,
+    /// The preset list the name on a plugin window's strip opens (the strip's own pop-up window
+    /// shows it).
+    plugin_preset_popup: atomik_ui::PluginPresetPopup,
     /// The plugin parameter pane and whether it is shown.
     plugin_params: PluginParamsView,
     plugin_params_open: bool,
@@ -746,6 +759,7 @@ impl<S: EngineSink> AppCore<S> {
             vca_lanes: Vec::new(),
             analysers: analysers::Analysers::default(),
             observed: observed::Observed::default(),
+            grain_views: grain_view::GrainViews::default(),
             tuners: tuner::Tuners::default(),
             eq_live: eq_live::EqLive::default(),
             eq_spectra: eq_spectrum::EqSpectra::default(),
@@ -792,6 +806,7 @@ impl<S: EngineSink> AppCore<S> {
             fx_meter_rebuilds: 0,
             fx_meter_buf: vec![0.0; FX_METER_CAPACITY],
             param_pulses: Vec::new(),
+            plugin_preset_popup: atomik_ui::PluginPresetPopup::new(theme.clone()),
             plugin_params: PluginParamsView::new(theme),
             file_browser: atomik_ui::FileBrowserView::new(Theme::dark()),
             piano_keys: atomik_ui::PianoKeysView::new(Theme::dark()),
@@ -840,6 +855,7 @@ impl<S: EngineSink> AppCore<S> {
             quantize: InputQuantize::OFF,
             now_seconds: 0.0,
             tap_merge: 0,
+            midi_routes: Vec::new(),
             tap: crate::tap_tempo::TapTempo::default(),
             return_to_start_on_stop: false,
             last_start: None,
@@ -847,6 +863,10 @@ impl<S: EngineSink> AppCore<S> {
             keep_events: KeepEvents::default(),
             warp_imports: crate::import_warp::WarpImports::default(),
             import_placement: crate::import_warp::ImportPlacement::default(),
+            import_warp_mode: atomik_model::WarpMode::Beats,
+            import_detect_tempo: true,
+            import_destination: crate::import_warp::ImportDestination::default(),
+            import_position: crate::import_warp::ImportPosition::default(),
             keep_pending: None,
             join_next: false,
             auto_color: false,
@@ -1856,6 +1876,7 @@ impl<S: EngineSink> AppCore<S> {
         self.sync_midi_marks();
         self.follow_selected_device();
         self.target.set(self.notes_target());
+        self.publish_midi_routes();
         self.sync_master_keyboard_marker();
         self.views_synced_at = Some(revision);
     }
@@ -2109,6 +2130,7 @@ impl<S: EngineSink> AppCore<S> {
         self.fx_meter_seq.clear();
         self.analysers.restart();
         self.observed.restart();
+        self.grain_views.restart();
         self.tuners.restart();
         self.eq_live.restart();
         self.eq_spectra.restart();
@@ -2127,6 +2149,7 @@ impl<S: EngineSink> AppCore<S> {
         self.analysers
             .set_devices(analysers::analyser_keys(&expanded));
         self.observed.set_devices(&expanded);
+        self.grain_views.set_devices(&expanded);
         clock.lap(&mut stages, "build");
         for device in &expanded.devices {
             // A frozen device keeps its place in the id order but is not built.
@@ -2205,6 +2228,7 @@ impl<S: EngineSink> AppCore<S> {
         self.feed_device_meters();
         self.feed_device_scopes();
         self.feed_observed();
+        self.feed_graintable_views();
         self.feed_tuners();
         self.feed_spectrum_eq();
         self.feed_meter_panels();
@@ -2563,6 +2587,7 @@ impl<S: EngineSink> AppCore<S> {
             self.plugin_devices = plugins::plugin_keys(exp);
             self.analysers.set_devices(analysers::analyser_keys(exp));
             self.observed.set_devices(exp);
+            self.grain_views.set_devices(exp);
         }
         self.flush_song(&mut stale);
         if frozen_changed {
@@ -3258,6 +3283,8 @@ impl<S: EngineSink> AppCore<S> {
             can_delete: !console.vcas.is_empty(),
             can_route: console.vcas.iter().any(|v| !v.members.is_empty()),
             can_unroute: console.vcas.iter().any(|v| v.bus.is_some()),
+            can_nest: console.vcas.len() >= 2,
+            can_unnest: console.vcas.iter().any(|v| v.parent.is_some()),
             can_folder: self.followable_folder(pane).is_some(),
             can_route_folder: self.routable_folder(pane).is_some(),
             can_unroute_folder: self
@@ -3510,6 +3537,60 @@ impl<S: EngineSink> AppCore<S> {
             self.apply_command(Command::Console(atomik_model::ConsoleCommand::UnrouteVca {
                 vca: id,
             }))
+            .is_ok()
+        })
+    }
+
+    /// Mixer > Nest Group in Group: each group the selected strips are in goes inside the group
+    /// `parent` (else the last group), one undo step each. A group that is the parent itself is
+    /// skipped. False, with a message, when no group can be nested or the model refuses.
+    pub fn nest_vca(&mut self, pane: Pane, parent: Option<u32>) -> bool {
+        let Some(parent) = parent.or_else(|| self.doc().console.vcas.last().map(|v| v.id)) else {
+            self.reject("There is no VCA group yet: use Create VCA from Selection".into());
+            return false;
+        };
+        let ids: Vec<u32> = self
+            .vca_ids(pane, None)
+            .into_iter()
+            .filter(|id| *id != parent)
+            .collect();
+        if ids.is_empty() {
+            self.reject(
+                "Select a channel in another VCA group to put that group inside this one".into(),
+            );
+            return false;
+        }
+        ids.into_iter().all(|id| {
+            self.apply_command(Command::Console(
+                atomik_model::ConsoleCommand::SetVcaParent {
+                    vca: id,
+                    parent: Some(parent),
+                },
+            ))
+            .is_ok()
+        })
+    }
+
+    /// Mixer > Take Group Out of Group: group `vca` (else the groups the selected strips are in)
+    /// goes back to the top, one undo step each. False, with a message, when none is inside a group.
+    pub fn unnest_vca(&mut self, pane: Pane, vca: Option<u32>) -> bool {
+        let console = &self.doc().console;
+        let ids: Vec<u32> = self
+            .vca_ids(pane, vca)
+            .into_iter()
+            .filter(|id| console.vca(*id).is_some_and(|g| g.parent.is_some()))
+            .collect();
+        if ids.is_empty() {
+            self.reject("Select a channel in a VCA group that is inside another group".into());
+            return false;
+        }
+        ids.into_iter().all(|id| {
+            self.apply_command(Command::Console(
+                atomik_model::ConsoleCommand::SetVcaParent {
+                    vca: id,
+                    parent: None,
+                },
+            ))
             .is_ok()
         })
     }
@@ -4083,6 +4164,23 @@ impl<S: EngineSink> AppCore<S> {
     /// Sets where the next dropped audio files start.
     pub fn set_import_placement(&mut self, mode: crate::import_warp::ImportPlacement) {
         self.import_placement = mode;
+    }
+
+    /// Sets where File > Import Audio puts the next files: on which track and from where.
+    pub fn set_import_destination(
+        &mut self,
+        destination: crate::import_warp::ImportDestination,
+        position: crate::import_warp::ImportPosition,
+    ) {
+        self.import_destination = destination;
+        self.import_position = position;
+    }
+
+    /// Sets the stretch mode a clip warped on import gets, and whether the tempo of the file is
+    /// detected (its metadata and the length of its bars) for the next imports.
+    pub fn set_import_warp_options(&mut self, mode: atomik_model::WarpMode, detect_tempo: bool) {
+        self.import_warp_mode = mode;
+        self.import_detect_tempo = detect_tempo;
     }
 
     /// Sets the warp-on-import choice for the next imports.
@@ -4683,6 +4781,9 @@ mod audition;
 #[path = "app_core_players.rs"]
 mod players;
 
+#[path = "app_core_grain_view.rs"]
+mod grain_view;
+
 #[path = "app_core_observed.rs"]
 mod observed;
 
@@ -4800,6 +4901,10 @@ mod snapshots;
 
 #[path = "app_core_midimap.rs"]
 mod midimap;
+
+#[path = "app_core_routes.rs"]
+mod routes;
+pub use routes::{key_modifiers, key_note};
 
 #[path = "app_core_vision.rs"]
 mod vision;
@@ -5294,6 +5399,10 @@ mod fx_tests;
 #[cfg(test)]
 #[path = "app_core_analyser_tests.rs"]
 mod analyser_tests;
+
+#[cfg(test)]
+#[path = "app_core_grain_view_tests.rs"]
+mod grain_view_tests;
 
 #[cfg(test)]
 #[path = "app_core_observed_tests.rs"]

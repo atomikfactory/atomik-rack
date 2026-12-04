@@ -19,12 +19,18 @@ const PRESENT: u64 = 1 << 48;
 pub struct NoteTarget {
     packed: AtomicU64,
     preview: crate::preview_notes::PreviewNotes,
+    routes: RouteTable,
 }
 
 impl NoteTarget {
     /// No target.
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// The routing table: the devices some input channels play whatever the keyboard follows.
+    pub fn routes(&self) -> &RouteTable {
+        &self.routes
     }
 
     /// The queue of the notes sent to [`crate::preview_notes::PREVIEW_TARGET`].
@@ -54,6 +60,106 @@ impl NoteTarget {
     }
 }
 
+/// Most rows in the routing table.
+pub const MAX_ROUTES: usize = 32;
+
+/// The key a port is known by in the routing table: a hash of its name (the name in the
+/// settings), never 0.
+pub fn port_key(name: &str) -> u64 {
+    let mut hash = 0xcbf2_9ce4_8422_2325_u64;
+    for byte in name.bytes() {
+        hash ^= u64::from(byte);
+        hash = hash.wrapping_mul(0x0000_0100_0000_01b3);
+    }
+    hash.max(1)
+}
+
+/// One row of the [`RouteTable`]: an input port, a channel (or any) and the target it plays.
+#[derive(Debug, Default)]
+struct RouteRow {
+    port: AtomicU64,
+    /// The packed target (bit 48 set = present, as in [`NoteTarget`]) with the channel in bits
+    /// 56..61: 0 for any channel, else the 0-based channel plus one.
+    target: AtomicU64,
+}
+
+/// The routing table: which device an input port plays on a MIDI channel, so several
+/// controllers can play different devices at once with no track armed. The UI thread writes it,
+/// the MIDI input threads read it; both are lock-free and allocation-free (a few atomic loads).
+#[derive(Debug)]
+pub struct RouteTable {
+    rows: [RouteRow; MAX_ROUTES],
+}
+
+impl Default for RouteTable {
+    fn default() -> Self {
+        Self {
+            rows: std::array::from_fn(|_| RouteRow::default()),
+        }
+    }
+}
+
+impl RouteTable {
+    /// Replaces the table with `rows` (port key, channel 0..=15 or any, target), at most
+    /// [`MAX_ROUTES`] of them (the rest are dropped).
+    pub fn set(&self, rows: &[(u64, Option<u8>, Target)]) {
+        for (slot, row) in self.rows.iter().zip(rows) {
+            let (port, channel, (device, socket)) = *row;
+            let code = channel.map_or(0, |c| u64::from(c.min(15)) + 1);
+            slot.port.store(port, Ordering::Relaxed);
+            slot.target.store(
+                PRESENT | (code << 56) | (u64::from(device.0) << 16) | u64::from(socket.0),
+                Ordering::Relaxed,
+            );
+        }
+        for slot in self.rows.iter().skip(rows.len()) {
+            slot.target.store(0, Ordering::Relaxed);
+        }
+    }
+
+    /// Whether the table has no row.
+    pub fn is_empty(&self) -> bool {
+        self.rows
+            .iter()
+            .all(|r| r.target.load(Ordering::Relaxed) == 0)
+    }
+
+    /// The target the input `port` plays on `channel` (0..=15; `None` when the message has no
+    /// channel): a row for the channel wins over a row for any channel. `None` when no row
+    /// applies (the keyboard's target plays).
+    pub fn lookup(&self, port: u64, channel: Option<u8>) -> Option<Target> {
+        let mut any = None;
+        for row in &self.rows {
+            let packed = row.target.load(Ordering::Relaxed);
+            if packed & PRESENT == 0 || row.port.load(Ordering::Relaxed) != port {
+                continue;
+            }
+            let code = (packed >> 56) & 0x1F;
+            let target = (
+                DeviceInstanceId(((packed >> 16) & 0xFFFF_FFFF) as u32),
+                SocketId((packed & 0xFFFF) as u16),
+            );
+            if code == 0 {
+                any.get_or_insert(target);
+            } else if channel == Some((code - 1) as u8) {
+                return Some(target);
+            }
+        }
+        any
+    }
+
+    /// Whether the input `port` has a row for exactly `channel` (a row of its own, not the one
+    /// for any channel).
+    pub fn has_channel_row(&self, port: u64, channel: u8) -> bool {
+        self.rows.iter().any(|row| {
+            let packed = row.target.load(Ordering::Relaxed);
+            packed & PRESENT != 0
+                && row.port.load(Ordering::Relaxed) == port
+                && (packed >> 56) & 0x1F == u64::from(channel) + 1
+        })
+    }
+}
+
 /// Routes each incoming note to a target.
 #[derive(Debug, Clone)]
 pub struct NoteRouter {
@@ -70,6 +176,12 @@ impl NoteRouter {
     /// A router with no held notes.
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// Whether the note `key` is held on some target (its note-on went there and its note-off
+    /// has not come).
+    pub fn holds(&self, key: u8) -> bool {
+        self.held.get(usize::from(key)).is_some_and(Option::is_some)
     }
 
     /// Routes one note, calling `emit` for each (target, event) to send, in order:
@@ -157,6 +269,36 @@ mod tests {
         let mut out = Vec::new();
         r.route(kind, current, |target, kind| out.push((target, kind)));
         out
+    }
+
+    #[test]
+    fn the_route_table_picks_a_row_by_port_and_channel() {
+        let table = RouteTable::default();
+        assert!(table.is_empty());
+        let (a, b) = (port_key("Keys A"), port_key("Keys B"));
+        assert_ne!(a, b);
+        table.set(&[
+            (a, Some(0), t(1, 0)),
+            (a, None, t(2, 0)),
+            (b, Some(9), t(3, 1)),
+        ]);
+        assert!(!table.is_empty());
+        // A row for the channel wins over the row for any channel.
+        assert_eq!(table.lookup(a, Some(0)), Some(t(1, 0)));
+        assert_eq!(table.lookup(a, Some(4)), Some(t(2, 0)));
+        assert_eq!(table.lookup(a, None), Some(t(2, 0)));
+        // Another port has rows of its own.
+        assert_eq!(table.lookup(b, Some(9)), Some(t(3, 1)));
+        assert_eq!(table.lookup(b, Some(0)), None);
+        assert_eq!(table.lookup(port_key("Other"), Some(0)), None);
+        assert!(table.has_channel_row(a, 0));
+        assert!(!table.has_channel_row(a, 1));
+        // Setting the table again drops the rows that are gone.
+        table.set(&[(b, None, t(7, 0))]);
+        assert_eq!(table.lookup(a, Some(0)), None);
+        assert_eq!(table.lookup(b, Some(5)), Some(t(7, 0)));
+        table.set(&[]);
+        assert!(table.is_empty());
     }
 
     #[test]

@@ -20,8 +20,10 @@
 //!     { "name": "Example Keyboard", "enabled": true, "role": "keyboard" },
 //!     { "name": "Example Pads", "enabled": true, "role": "mapping" },
 //!     { "name": "Example Wireless Keys", "offset_ms": -12 },
-//!     { "name": "Example Strip", "mpe": { "enabled": true, "side": "lower", "members": 15 } }
+//!     { "name": "Example Strip", "mpe": { "enabled": true, "side": "lower", "members": 15 } },
+//!     { "name": "Example Transport Box", "role": "mapping", "mmc_device": 3 }
 //!   ],
+//!   "midi_routes": [{ "port": "Example Keyboard", "channel": 2, "device": "Lead" }],
 //!   "workers": 2,
 //!   "workers_auto": true,
 //!   "worker_linger_spins": 500000,
@@ -531,6 +533,56 @@ pub struct MidiInputSetting {
     /// [`MAX_INPUT_OFFSET_MS`].
     #[serde(skip_serializing_if = "is_zero_offset")]
     pub offset_ms: i32,
+    /// The machine control device number the port answers to, `0..=127`; 127 (`7F`) listens to
+    /// every device. A command addressed to another device is left out.
+    #[serde(skip_serializing_if = "is_all_devices")]
+    pub mmc_device: u8,
+}
+
+/// The machine control device number that addresses every device.
+pub const MMC_ALL: u8 = 0x7F;
+/// The device numbers a click on a port's MMC device cycles through.
+pub const MMC_DEVICE_CHOICES: [u8; 9] = [MMC_ALL, 0, 1, 2, 3, 4, 5, 6, 7];
+
+/// Whether an MMC device number is the default (left out of the file).
+fn is_all_devices(device: &u8) -> bool {
+    *device == MMC_ALL
+}
+
+/// The most rows in the MIDI routing table.
+pub const MAX_MIDI_ROUTES: usize = crate::target::MAX_ROUTES;
+
+/// One row of the MIDI routing table: the notes an input port sends on a channel play a device
+/// of the rack, so several controllers can play different devices at once without arming
+/// tracks.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct MidiRoute {
+    /// The input port (as listed in the settings).
+    pub port: String,
+    /// The MIDI channel, 1..=16, or every channel of the port.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub channel: Option<u8>,
+    /// The name of the rack device that plays (compared without regard to case). A name no
+    /// device has leaves the row idle.
+    pub device: String,
+}
+
+impl MidiRoute {
+    /// The next channel in the click cycle: any channel, then 1 to 16, then any again.
+    pub fn next_channel(&self) -> Option<u8> {
+        match self.channel {
+            None => Some(1),
+            Some(c) if c < 16 => Some(c + 1),
+            Some(_) => None,
+        }
+    }
+
+    /// The channel as the dialog and the status line say it: `ch 3` or `any ch`.
+    pub fn channel_label(&self) -> String {
+        self.channel
+            .map_or_else(|| "any ch".to_owned(), |c| format!("ch {c}"))
+    }
 }
 
 /// Whether an input offset is the default (left out of the file).
@@ -546,11 +598,25 @@ impl Default for MidiInputSetting {
             role: MidiInputRole::Keyboard,
             mpe: MpeSetting::default(),
             offset_ms: 0,
+            mmc_device: MMC_ALL,
         }
     }
 }
 
 impl MidiInputSetting {
+    /// The next machine control device number in the click cycle (a number that is none of the
+    /// choices, from a file, goes to the next one above it).
+    pub fn next_mmc_device(&self) -> u8 {
+        if self.mmc_device == MMC_ALL {
+            return MMC_DEVICE_CHOICES[1];
+        }
+        MMC_DEVICE_CHOICES[1..]
+            .iter()
+            .copied()
+            .find(|c| *c > self.mmc_device)
+            .unwrap_or(MMC_ALL)
+    }
+
     /// The next offset in the click cycle: the next of [`INPUT_OFFSET_CHOICES`] above the current
     /// one, wrapping to the first (an offset that is none of them, from a file, goes to the next
     /// one above it).
@@ -801,6 +867,9 @@ pub struct AudioSettings {
     pub plugins: atomik_plugin_host::PluginSettings,
     /// The control surfaces (the Surfaces tab): each runs its own driver on its own ports.
     pub surfaces: Vec<SurfaceSettings>,
+    /// The MIDI routing table: which rack device the notes of an input port play on a channel.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub midi_routes: Vec<MidiRoute>,
     /// The MIDI output port a MIDI Out device uses while it has none of its own (exact or unique
     /// substring of a port name); `None` = such a device sends nothing.
     pub midi_out_port: Option<String>,
@@ -832,6 +901,7 @@ impl Default for AudioSettings {
             stream_budget_bytes: None,
             plugins: atomik_plugin_host::PluginSettings::default(),
             surfaces: Vec::new(),
+            midi_routes: Vec::new(),
             midi_out_port: None,
             sync: SyncSettings::default(),
             device_loss: DeviceLossSettings::default(),
@@ -868,11 +938,26 @@ fn clean_inputs(inputs: Vec<MidiInputSetting>) -> Vec<MidiInputSetting> {
         input.offset_ms = input
             .offset_ms
             .clamp(-MAX_INPUT_OFFSET_MS, MAX_INPUT_OFFSET_MS);
+        input.mmc_device = input.mmc_device.min(MMC_ALL);
         if !input.name.trim().is_empty() && !out.iter().any(|o| o.name == input.name) {
             out.push(input);
         }
     }
     out
+}
+
+/// The routing table without rows that name no port or no device, with channels in 1..=16 and
+/// at most [`MAX_MIDI_ROUTES`] rows.
+fn clean_routes(routes: Vec<MidiRoute>) -> Vec<MidiRoute> {
+    routes
+        .into_iter()
+        .filter(|r| !r.port.trim().is_empty() && !r.device.trim().is_empty())
+        .map(|mut r| {
+            r.channel = r.channel.filter(|c| (1..=16).contains(c));
+            r
+        })
+        .take(MAX_MIDI_ROUTES)
+        .collect()
 }
 
 impl AudioSettings {
@@ -887,6 +972,7 @@ impl AudioSettings {
             midi_out_port: name(self.midi_out_port),
             sync: self.sync.sanitized(),
             surfaces: clean_surfaces(self.surfaces),
+            midi_routes: clean_routes(self.midi_routes),
             device_loss: DeviceLossSettings {
                 last_good: self.device_loss.last_good.map(|g| LastGood {
                     output_device: name(g.output_device),
@@ -1009,6 +1095,14 @@ impl AudioSettings {
     pub fn cycle_midi_input_offset(&mut self, name: &str) {
         if let Some(input) = self.midi_inputs.iter_mut().find(|i| i.name == name) {
             input.offset_ms = input.next_offset_ms();
+        }
+    }
+
+    /// Steps the machine control device number of the port `name` to the next of
+    /// [`MMC_DEVICE_CHOICES`]; a port that is not listed is left alone.
+    pub fn cycle_midi_input_mmc(&mut self, name: &str) {
+        if let Some(input) = self.midi_inputs.iter_mut().find(|i| i.name == name) {
+            input.mmc_device = input.next_mmc_device();
         }
     }
 
@@ -1424,6 +1518,7 @@ mod tests {
                 editors: atomik_plugin_host::EditorHome::InApp,
                 ara_transport: false,
             },
+            midi_routes: Vec::new(),
             surfaces: vec![SurfaceSettings {
                 name: "Desk".into(),
                 enabled: true,
@@ -1944,5 +2039,71 @@ mod tests {
         // A port that is not listed is left alone.
         s.cycle_midi_input_offset("Nobody");
         assert_eq!(s.midi_inputs.len(), 1);
+    }
+}
+
+#[cfg(test)]
+mod routing_tests {
+    use super::*;
+
+    #[test]
+    fn mmc_device_and_routes_round_trip_and_default_to_nothing() {
+        let plain: AudioSettings = serde_json::from_str("{}").unwrap();
+        assert!(plain.midi_routes.is_empty());
+        let none = serde_json::to_string(&plain).unwrap();
+        assert!(
+            !none.contains("midi_routes"),
+            "an empty table is not written"
+        );
+        let s = serde_json::from_str::<AudioSettings>(
+            r#"{ "midi_inputs": [{ "name": "Box", "role": "mapping", "mmc_device": 3 },
+                                 { "name": "Odd", "mmc_device": 200 }],
+                 "midi_routes": [{ "port": "Keys", "channel": 2, "device": "Lead" },
+                                 { "port": "Keys", "channel": 40, "device": "Pad" },
+                                 { "port": "", "device": "x" },
+                                 { "port": "Keys", "device": "" }] }"#,
+        )
+        .unwrap()
+        .sanitized();
+        assert_eq!(s.midi_inputs[0].mmc_device, 3);
+        assert_eq!(
+            s.midi_inputs[1].mmc_device, MMC_ALL,
+            "clamped to every device"
+        );
+        assert_eq!(
+            s.midi_routes.len(),
+            2,
+            "rows without a port or a device are dropped"
+        );
+        assert_eq!(s.midi_routes[0].channel, Some(2));
+        assert_eq!(
+            s.midi_routes[1].channel, None,
+            "a channel out of range is any channel"
+        );
+        let back: AudioSettings =
+            serde_json::from_str(&serde_json::to_string(&s).unwrap()).unwrap();
+        assert_eq!(back.midi_routes, s.midi_routes);
+        assert_eq!(back.midi_inputs[0].mmc_device, 3);
+    }
+
+    #[test]
+    fn the_click_cycles_walk_the_choices() {
+        let mut input = MidiInputSetting::enabled("Box");
+        let mut seen = vec![input.mmc_device];
+        for _ in 0..MMC_DEVICE_CHOICES.len() {
+            input.mmc_device = input.next_mmc_device();
+            seen.push(input.mmc_device);
+        }
+        assert_eq!(
+            seen.first(),
+            seen.last(),
+            "the cycle comes back to every device"
+        );
+        assert_eq!(seen[1], 0);
+        let mut route = MidiRoute::default();
+        for expected in (1..=16).map(Some).chain([None]) {
+            route.channel = route.next_channel();
+            assert_eq!(route.channel, expected);
+        }
     }
 }

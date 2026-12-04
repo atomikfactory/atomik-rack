@@ -29,10 +29,10 @@ editor.legato none | editor | Ctrl+Shift+J
 editor.next_clip | editor | PageDown
 editor.nudge_left | editor | Ctrl+Left
 editor.nudge_left_beat | editor | Ctrl+Shift+Left
-editor.nudge_left_tick | editor | Ctrl+Alt+Shift+Left
+editor.nudge_left_tick | editor | Ctrl+Alt+Shift+Left, Alt+,
 editor.nudge_right | editor | Ctrl+Right
 editor.nudge_right_beat | editor | Ctrl+Shift+Right
-editor.nudge_right_tick | editor | Ctrl+Alt+Shift+Right
+editor.nudge_right_tick | editor | Ctrl+Alt+Shift+Right, Alt+.
 editor.octave_down | editor | Ctrl+Shift+Down
 editor.octave_up | editor | Ctrl+Shift+Up
 editor.previous_clip | editor | PageUp
@@ -194,10 +194,10 @@ sequencer.move_track_down | sequencer | Ctrl+Alt+Shift+Down
 sequencer.move_track_up | sequencer | Ctrl+Alt+Shift+Up
 sequencer.nudge_left | sequencer | Ctrl+Left
 sequencer.nudge_left_beat | sequencer | Ctrl+Shift+Left
-sequencer.nudge_left_tick | sequencer | Ctrl+Alt+Shift+Left
+sequencer.nudge_left_tick | sequencer | Ctrl+Alt+Shift+Left, Alt+,
 sequencer.nudge_right | sequencer | Ctrl+Right
 sequencer.nudge_right_beat | sequencer | Ctrl+Shift+Right
-sequencer.nudge_right_tick | sequencer | Ctrl+Alt+Shift+Right
+sequencer.nudge_right_tick | sequencer | Ctrl+Alt+Shift+Right, Alt+.
 sequencer.open_clip | sequencer | Enter
 sequencer.select_next_clip | sequencer | Right
 sequencer.select_next_track | sequencer | Down

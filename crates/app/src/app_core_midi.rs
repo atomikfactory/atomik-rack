@@ -371,9 +371,15 @@ impl<S: EngineSink> AppCore<S> {
             .map(|s| s.to_string_lossy().trim().to_owned())
             .filter(|s| !s.is_empty())
             .unwrap_or_else(|| "Groove".to_owned());
+        self.free_groove_name_from(&stem)
+    }
+
+    /// The name for a groove called `stem`: cut to what a groove name allows and numbered when
+    /// the song or the built-in grooves have it.
+    pub(super) fn free_groove_name_from(&self, stem: &str) -> String {
         let cut = |s: &str, n: usize| s.chars().take(n).collect::<String>().trim().to_owned();
         let taken = |n: &str| self.doc().song.groove(n).is_some() || builtin_groove(n).is_some();
-        let base = cut(&stem, MAX_GROOVE_NAME);
+        let base = cut(stem, MAX_GROOVE_NAME);
         if !taken(&base) {
             return base;
         }
@@ -381,7 +387,7 @@ impl<S: EngineSink> AppCore<S> {
             .map(|i| {
                 let suffix = format!(" {i}");
                 let room = MAX_GROOVE_NAME - suffix.chars().count();
-                format!("{}{suffix}", cut(&stem, room))
+                format!("{}{suffix}", cut(stem, room))
             })
             .find(|n| !taken(n))
             .expect("an unused name")

@@ -320,16 +320,16 @@ fn names_are_trimmed_unique_and_bounded() {
 }
 
 #[test]
-fn there_are_at_most_sixty_four_and_ids_are_not_reused() {
+fn there_are_at_most_two_hundred_and_fifty_six_and_ids_are_not_reused() {
     let (mut d, r) = project();
     for n in 0..MAX_SNAPSHOTS {
         d.apply(store(&format!("S{n}")), &r).unwrap();
     }
-    assert!(refused(&mut d, &r, store("one more")).contains("at most 64"));
+    assert!(refused(&mut d, &r, store("one more")).contains("at most 256"));
     d.apply(con(ConsoleCommand::DeleteSnapshot { id: 3 }), &r)
         .unwrap();
     d.apply(store("new"), &r).unwrap();
-    assert_eq!(d.doc().console.snapshots.last().unwrap().id, 65);
+    assert_eq!(d.doc().console.snapshots.last().unwrap().id, 257);
 }
 
 #[test]
@@ -682,9 +682,9 @@ fn saved() -> (Document, Registry) {
 fn snapshots_round_trip_in_format_27_in_a_stable_text() {
     let (d, r) = saved();
     let text = save_project(d.doc());
-    assert_eq!(PROJECT_VERSION, 51);
+    assert_eq!(PROJECT_VERSION, 52);
     let v: Value = serde_json::from_str(&text).unwrap();
-    assert_eq!(v["version"], 51);
+    assert_eq!(v["version"], 52);
     let snaps = &v["console"]["snapshots"];
     assert_eq!(snaps[0]["name"], "A");
     assert_eq!(snaps[1]["name"], "Chorus 2");
@@ -716,12 +716,12 @@ fn a_project_without_snapshots_differs_from_its_version_26_file_in_the_version_l
     let (d, r) = project();
     let text = save_project(d.doc());
     assert!(!text.contains("snapshots"));
-    let v26 = text.replace("\"version\": 51", "\"version\": 26");
+    let v26 = text.replace("\"version\": 52", "\"version\": 26");
     let loaded = load_project(&v26, &r).unwrap();
     assert!(loaded.console.snapshots.is_empty());
     assert_eq!(save_project(&loaded), text);
     // A file before the format has no field for them.
-    let with = save_project(saved().0.doc()).replace("\"version\": 51", "\"version\": 26");
+    let with = save_project(saved().0.doc()).replace("\"version\": 52", "\"version\": 26");
     let e = load_project(&with, &r).unwrap_err().to_string();
     assert!(e.contains("snapshots"), "{e}");
 }
@@ -793,11 +793,11 @@ fn a_bad_snapshot_is_refused_with_its_path() {
 }
 
 #[test]
-fn more_than_sixty_four_in_a_file_are_refused() {
+fn more_than_two_hundred_and_fifty_six_in_a_file_are_refused() {
     let (d, r) = project();
     let mut text = save_project(d.doc());
     let one = "{\"id\": 1, \"name\": \"A\", \"devices\": {}}";
-    let many: Vec<String> = (1..=65)
+    let many: Vec<String> = (1..=257)
         .map(|n| {
             one.replace("\"id\": 1", &format!("\"id\": {n}"))
                 .replace("\"A\"", &format!("\"S{n}\""))
@@ -809,5 +809,5 @@ fn more_than_sixty_four_in_a_file_are_refused() {
         1,
     );
     let e = load_project(&text, &r).unwrap_err().to_string();
-    assert!(e.contains("at most 64"), "{e}");
+    assert!(e.contains("at most 256"), "{e}");
 }

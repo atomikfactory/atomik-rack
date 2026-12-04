@@ -1887,6 +1887,7 @@ const COMMANDS: &[CommandDef] = &[
     cmd("mixer.morph_time", "Morph Time", G::Mixer, C::Global)
         .arg(MORPH_TIME_ARGS)
         .menu(),
+    cmd("mixer.nest_vca", "Nest Group in Group", G::Mixer, C::Global).menu(),
     cmd(
         "mixer.next_reference",
         "Next Reference Track",
@@ -2103,6 +2104,13 @@ const COMMANDS: &[CommandDef] = &[
     cmd(
         "mixer.toggle_send_follow",
         "Sends Follow Bus",
+        G::Mixer,
+        C::Global,
+    )
+    .menu(),
+    cmd(
+        "mixer.unnest_vca",
+        "Take Group Out of Group",
         G::Mixer,
         C::Global,
     )

@@ -7,7 +7,9 @@ use crate::import_warp::WarpImports;
 use crate::sink::{RecordingSink, SinkCall};
 use atomik_audio_file::{AudioData, write_wav_f32};
 use atomik_core::PPQ;
-use atomik_model::{AudioClipContent, ClipContent, WarpMode, WarpSettings, empty_doc};
+use atomik_model::{
+    AudioClipContent, ClipContent, StepResolution, WarpMode, WarpSettings, empty_doc,
+};
 use atomik_ui::{ImportTarget, WarpValues};
 use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -388,6 +390,38 @@ fn a_four_bar_loop_at_100_bpm_imported_into_a_120_bpm_song_warps_to_four_bars() 
 }
 
 #[test]
+fn the_import_warp_mode_and_the_tempo_detection_choose_how_a_loop_is_warped() {
+    let t = Tmp::new("loop-mode");
+    // 4 bars at 100 BPM: 9.6 s, into a 120 BPM song.
+    let a = wav(&t, "loop.wav", 460_800, clicks(28_800, 0));
+    let mut c = core_loops();
+    c.set_import_warp_options(atomik_model::WarpMode::Tonal, true);
+    import(&mut c, std::slice::from_ref(&a));
+    let (_, content) = only_clip(&c);
+    assert!(content.warp.enabled);
+    assert_eq!(content.warp.mode, atomik_model::WarpMode::Tonal);
+    assert!((content.warp.source_bpm - 100.0).abs() < 0.01);
+
+    // Without the detection a loop is not recognised: Loops only warps nothing.
+    let mut c = core_loops();
+    c.set_import_warp_options(atomik_model::WarpMode::Beats, false);
+    import(&mut c, std::slice::from_ref(&a));
+    let (_, content) = only_clip(&c);
+    assert_eq!(content.warp, WarpSettings::default());
+
+    // All files without the detection: the song tempo, in the chosen mode.
+    let mut c = core_loops();
+    c.set_warp_imports(WarpImports::All);
+    c.set_import_warp_options(atomik_model::WarpMode::Repitch, false);
+    import(&mut c, &[a]);
+    let (_, content) = only_clip(&c);
+    assert!(content.warp.enabled);
+    assert_eq!(content.warp.mode, atomik_model::WarpMode::Repitch);
+    let bpm = c.doc().song.tempo_table().map().bpm(0.0);
+    assert!((content.warp.source_bpm - bpm).abs() < 0.01);
+}
+
+#[test]
 fn a_one_shot_is_not_warped_and_off_imports_as_is() {
     let t = Tmp::new("shot");
     let a = wav(&t, "hit.wav", 24_000, clicks(24_000, 0));
@@ -614,4 +648,45 @@ fn quantize_audio_moves_the_hits_of_a_reversed_clip_to_the_grid_as_it_plays_them
     assert!(off < 60.0, "{played}");
     c.undo();
     assert_eq!(c.doc(), &before);
+}
+
+#[test]
+fn a_groove_from_an_audio_clip_measures_where_its_transients_fall_and_is_one_undo_step() {
+    let t = Tmp::new("groove_audio");
+    // 120 BPM: an eighth note is 12 000 frames. Every second eighth falls a quarter of a step
+    // (3 000 frames) late.
+    let late = |i: usize| clicks(24_000, 24_000)(i) + clicks(24_000, 15_000)(i);
+    let a = wav(&t, "late.wav", 96_000, late);
+    let mut c = core();
+    let ids = import(&mut c, &[a]);
+    // Nothing selected: refused, and nothing is added.
+    assert!(!c.can_groove_from_audio());
+    assert_eq!(c.groove_from_audio(StepResolution::Eighth, 2), None);
+    assert!(c.last_rejection().is_some());
+    select(&mut c, &ids);
+    assert!(c.can_groove_from_audio());
+    let name = c.groove_from_audio(StepResolution::Eighth, 2);
+    assert_eq!(name.as_deref(), Some("late"), "named after the file");
+    let g = c.doc().song.groove("late").expect("in the library");
+    assert_eq!((g.step, g.slots.len()), (StepResolution::Eighth, 2));
+    let (even, odd) = (g.slots[0], g.slots[1]);
+    assert!(
+        (odd.offset - even.offset - 0.25).abs() < 0.06,
+        "{even:?} {odd:?}"
+    );
+    assert_eq!((even.velocity, odd.velocity), (1.0, 1.0), "timing only");
+    // The clip itself is untouched.
+    assert!(!audio(&c, ids[0]).warp.enabled);
+    // A second measure takes a free name; one undo takes it back.
+    assert_eq!(
+        c.groove_from_audio(StepResolution::Eighth, 2).as_deref(),
+        Some("late 2")
+    );
+    assert!(c.undo());
+    assert!(c.doc().song.groove("late 2").is_none());
+    assert!(c.doc().song.groove("late").is_some());
+    // A reversed clip is refused.
+    reverse_clip(&mut c, ids[0]);
+    assert!(!c.can_groove_from_audio());
+    assert_eq!(c.groove_from_audio(StepResolution::Eighth, 2), None);
 }

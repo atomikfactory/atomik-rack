@@ -329,8 +329,8 @@ fn item(command: &'static str, on: bool) -> Spec {
 }
 
 /// The note tool submenus of `command` (`editor.note_tool` or `sequencer.note_tool`): a
-/// Velocity submenu holding the four velocity tools, then Alter Notes, Randomize Notes and
-/// Set Pitch. The labels and arguments are the ones of the ui crate.
+/// Velocity submenu holding the four velocity tools, then Alter Notes, Randomize Notes, Set
+/// Pitch and Quantize Length. The labels and arguments are the ones of the ui crate.
 fn note_tool_menu(command: &'static str, on: bool) -> Vec<Spec> {
     let group = |name: &'static str, items: &'static [(&'static str, &'static str)]| {
         Spec::submenu(
@@ -2637,6 +2637,7 @@ mod tests {
                 "Alter Notes",
                 "Randomize Notes",
                 "Set Pitch",
+                "Quantize Length",
                 "Scale",
                 "Chord Stamp",
                 "Chords"

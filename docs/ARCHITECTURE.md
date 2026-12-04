@@ -48,7 +48,7 @@ The picture shows the main arrows only; the table below is exact.
 | `atomik-stems` | [crates/stems](../crates/stems) | none (thiserror) | none | Stem separation by signal processing, pure and deterministic, with no model and no download: an STFT (`Stft`, 2048 points, hop 512) and `separate`: chunks of 20 s with 1 s of context and a linear crossfade, a harmonic/percussive split by median filters across time and across frequency (soft masks) for the drums, the harmonic part below a 150 Hz crossover for the bass, the centred harmonic part above it for the vocals (a mono input gets the 200 Hz to 5 kHz band at a lower weight) and the residual for the other stem, so the four add up to the mix; a progress callback, a cancel flag and a `StemSink` that receives the finished samples in order |
 | `atomik-stems-ml` | [crates/stems-ml](../crates/stems-ml) | stems, download (tract-core, flate2, rustfft, thiserror) | none | The optional learned separation, Spleeter 4-stem: `Checkpoint` reads the TensorFlow 1 checkpoint inside Deezer's `4stems.tar.gz` (tar, gzip, the LevelDB-style table of variables, `float32` only, every offset and size checked), `Unet` builds the network of one stem on `tract-core` (strided `Conv`, `Deconv`, batch norm folded into a multiply and add, ELU from `min`/`max`/`exp`, skip concatenations, a dilated mask convolution with a sigmoid), `Spleeter` runs the 4096-point STFT, the four networks (on four threads when memory allows), the ratio masks and the inverse transform patch by patch (512 frames, about 12 s) into the same `StemSink` the built-in split uses, with progress and cancel; `model` pins the one file (address, size, SHA-256, the one redirect host) and what the consent dialog says about it; `testing` makes a tiny checkpoint and archive for tests (the real weights are never in the repository) |
 | `atomik-tab` | [crates/tab](../crates/tab) | core (thiserror, quick-xml, flate2, pdf-writer) | none | Fretted-instrument tablature, pure and headless: the instrument catalogue (`instrument.rs`: strings in tab order with re-entrant tunings, the banjo drone with its start fret, doubled courses, capo and partial capo, custom tunings of 1 to 12 strings), cost-based fretting with a Viterbi pass over sequences (`fretting.rs`), the spelled chord-name grammar (`chord.rs`) and key-aware transposer with capo shapes (`transpose.rs`), the grader of a played pass (`grade.rs`: verdicts, accuracy, session, latency calibration), the chord trainer's chord sets, timed and listen drills and best scores per chord pair (`trainer.rs`, see 6zb), the voicing generator for any tuning with fingers, barres, ranking and a cache (`voicing.rs`), chord sheets in the chords-over-lyrics and bracket forms (`sheet.rs`), the neutral `TabScore` with tracks, notes and techniques (`score.rs`), ASCII tab read and write (`ascii.rs`), the Guitar Pro readers for `.gp3`, `.gp4`, `.gp5`, `.gpx` and `.gp` (`gp/`, see 6t) and MusicXML read and write (`musicxml/`, see 6v), and the PDF printouts of a tab and of a chord sheet (`pdf/`, see 6zc) |
-| `atomik-model` | [crates/model](../crates/model) | core, device-sdk, tab | none | The document: rack, cables, console, song, sample pool, sampler zones, clip step grids; commands, undo, `.atomik` files (format v51), track folders, colours and comments (`organise.rs`), the music theory of the note editors (`theory.rs`), sequencer patterns (`steps.rs`), auto-mapping, pad helpers and slicing helpers (`slices.rs`), the generated documents of the stress options and benches (`stress.rs`), the tab sidecar of note clips (`tab_data.rs`), its edit operations (`tab_edit.rs`) and the technique renderer (`tab_render.rs`), the song chord sheets (`chord_sheets.rs`) |
+| `atomik-model` | [crates/model](../crates/model) | core, device-sdk, tab | none | The document: rack, cables, console, song, sample pool, sampler zones, clip step grids; commands, undo, `.atomik` files (format v52), track folders, colours and comments (`organise.rs`), the music theory of the note editors (`theory.rs`), sequencer patterns (`steps.rs`), auto-mapping, pad helpers and slicing helpers (`slices.rs`), the generated documents of the stress options and benches (`stress.rs`), the tab sidecar of note clips (`tab_data.rs`), its edit operations (`tab_edit.rs`) and the technique renderer (`tab_render.rs`), the song chord sheets (`chord_sheets.rs`) |
 | `atomik-audio-io` | [crates/audio-io](../crates/audio-io) | core, engine | none | cpal streams driving the engine, duplex input, telemetry |
 | `atomik-midi-io` | [crates/midi-io](../crates/midi-io) | core, device-sdk, engine | none | MIDI input and exact event timing, the timed MIDI output scheduler (`out`: a queue per port, the frame-to-time conversion and the output thread), the parser of the control path (`parse_message`), raw ports for control surfaces (`ports`), the control-surface drivers (`surface`: pure, bytes in, actions out, bytes out) and the Standard MIDI File reader and writer (`smf`, pure bytes) |
 | `atomik-plugin-host` | [crates/plugin-host](../crates/plugin-host) | core, device-sdk | `src/fpenv.rs`, `src/ole.rs`, `src/procgroup.rs` | Format-neutral plugin hosting: `PluginDevice`, `PluginManager`, slot and hand-shake, scan, cache, catalog, journal, settings, stand-ins, and detached instances (instances that are in no device: their owner drives the processor, the manager polls, reports and ends them like any other); a catalog entry carries the plugin's ARA info from the scan (`PluginEntry::ara`) |
@@ -267,7 +267,12 @@ WAV ◄──wav::write── Vec<Vec<f32>> ◄──render_offline── Engine
   (`view.toggle_rack_navigator`, no default key) toggles it; the choice is `show_rack_navigator` in
   `ui-state.json` (default on). A new `RackView` has it off, so hosts and goldens that do not ask
   for it are unchanged.
-- **Project files** are `.atomik` JSON, format version 51 (older versions still load; version 51 adds a note track's
+- **Project files** are `.atomik` JSON, format version 52 (older versions still load; version 52 adds a mixer group
+  inside another group (a VCA group's `"parent"`, the id of the group above it, at most `MAX_VCA_DEPTH` (8) levels, no
+  loop) and more than 64 mixer snapshots (up to `MAX_SNAPSHOTS`, 256): neither is ignorable, so a project that uses one
+  says `"compat": 52` and an older version refuses it ("needs a reader of version 52 or later"), while any other
+  project differs from its version 51 file in the version line alone (a project that uses a feature of version 51 says
+  `"compat": 51`, as it did); version 51 adds a note track's
   saved `"lane_split"` (`{"by": "key" | "velocity", "point"}`), a note lane's `"groove"` and `"groove_strength"` (the
   live groove of every clip of the lane, `Lane::groove`; a clip's own groove wins over it and it over the track's), and
   stacked audio lanes (one to 64 `"audio"` lanes on an audio track that play together, each with the optional `"name"`,
@@ -4003,6 +4008,26 @@ tracks, and a group can also **follow** a folder (below).
   (`AddToVca(Some(id))`, `DeleteVca(Some(id))`). The track header and folder row context menus
   have Create VCA (and the folder row Create VCA that Follows).
 
+### Groups of groups
+
+[crates/model/src/console_vca.rs](../crates/model/src/console_vca.rs). A group can sit inside another group
+(`VcaGroup::parent`, set by `SetVcaParent { vca, parent }`, one undo step; `None` takes it back to the top). The depth
+is at most `MAX_VCA_DEPTH` (8) and a group cannot go inside itself or a group inside it. The inner group keeps its own
+members, level, mute and solo; `Console::vca_feed` adds the levels of the groups above to what a member is fed (off
+when one is off, clamped to the range), and takes the mute and the solo of any group on the way, so the outer
+group is a master over everything inside it and soloing it solos everything inside it (`solo_silence` reads the
+same feed). The routing is ordinary cables: a group that plays into a bus feeds that bus into the bus of the group
+above it, and a group without a bus has its members played by the route of the group above
+(`console_group_bus::route_pool`, kept by `sync`), so delay compensation through the nested buses is the engine's
+usual one for a chain of buses. Deleting a group lifts the groups inside it to its own parent. A group in a nest has
+no automation lane (a lane replaces the level its members are fed, which would leave out the other levels):
+`AddAutomationLane` refuses one and `SetVcaParent` refuses a group that has one. A snapshot recall does not touch the
+nesting (it is the structure of the mixer, like the order of the strips). The console draws the groups inside a
+group right after it, set in by a bar for each level, with a fold arrow on a group that has others inside it (view
+state, not saved); the group plate menu has Put in group and Take out of group, and the Mixer menu Nest Group in
+Group, Nest Group in (a row per group) and Take Group Out of Group (`NestVca`, `UnnestVca`, `mixer.nest_vca` and
+`mixer.unnest_vca`). Optional `parent` field of a group, written only when set, project format 52, not ignorable.
+
 ### Groups routed to a bus
 
 [crates/model/src/console_group_bus.rs](../crates/model/src/console_group_bus.rs). A VCA group can play its members
@@ -4167,7 +4192,8 @@ or no snapshot lane, are untouched.
   type, name, sparse params, a container's inside, a plugin's layout and saved state; `SnapshotWiring::effects`).
   It does **not** hold the song (clips, automation, tempo, markers), the other cables or the rest of the rack
   structure (other devices, the order and names of the strips). A snapshot also has a `note` and a `color` for its chip (`SetSnapshotNote`,
-  `SetSnapshotColor`), and a console holds `MAX_SNAPSHOTS` (64).
+  `SetSnapshotColor`), and a console holds `MAX_SNAPSHOTS` (256; 64 before project format 52, and a project with more
+  than 64 says `"compat": 52`).
 - **Recall** (`RackDoc::recall_changes`, pure) lists the params whose effective value differs and
   pushes ordinary `Edit::Param` steps, plus one `Edit::ConsoleVcas` when the groups differ, in one
   compound undo step. The app therefore sends ordinary `ParamChanged` ops to the engine: no routing
@@ -4233,7 +4259,7 @@ or no snapshot lane, are untouched.
 - **Snapshot lane** ([crates/model/src/console_snapshot_lane.rs](../crates/model/src/console_snapshot_lane.rs)):
   an automation lane of the master with the key `snapshot` (`SNAPSHOT_LANE_KEY`; `lane_param` gives the master
   its descriptor, a whole number 1 to `MAX_LANE_SNAPSHOT_ID`: ids are not reused while another is higher, so they go
-  past the 64 of `MAX_SNAPSHOTS`), made by `AddAutomationLane`, so it is drawn in the arrangement and
+  past 64, and a console now holds up to 256 snapshots), made by `AddAutomationLane`, so it is drawn in the arrangement and
   moves, copies and splits with its clips like any lane. Its stepped points name snapshots by id;
   `RackDoc::snapshot_lane_events` flattens them to `(tick, id)`, one per change of snapshot, and
   `AppCore::snapshot_marker_frame` recalls the one the playhead crossed (the later of a marker and a point wins).
@@ -6121,7 +6147,7 @@ the context menus in the **Clipboard, selection and context menus** bullet, and 
 creation chain in the **Creation chain** bullet.
 
 - **Registry and keymap data** ([ui/src/keymap](../crates/ui/src/keymap), pure, no window system).
-  `Registry::bundled()` lists every command (692) by a stable dotted id with label, group, default
+  `Registry::bundled()` lists every command (694) by a stable dotted id with label, group, default
   context, an optional choice argument, and the flags `repeatable`, `menu` and `can_decline`.
   `default_keymap.json` (embedded) holds two profiles, `standard` and `legacy` (the keys of earlier
   versions), as `{ command, arg?, context, chords, os? }`. `Cmd` in a chord is the logical primary

@@ -18,12 +18,16 @@ pub(crate) fn save(doc: &RackDoc) -> String {
     // channels (format 49) needs a reader of 49, and one at 88.2 or 192 kHz or with an interface
     // channel switched off (format 50) a reader of 50: an older reader would drop them, play
     // them wrongly or fail on a channel index. One that uses a saved lane split, a lane groove
-    // or stacked audio lanes (format 51) needs a reader of 51.
+    // or stacked audio lanes (format 51) needs a reader of 51, and one with a group inside a
+    // group or more than 64 mixer snapshots (format 52) a reader of 52.
+    let needs_52 = uses_format_52(doc);
     let needs_51 = uses_format_51(doc);
     let needs_50 = uses_high_rate(doc) || !doc.channels_off.is_none();
     let needs_49 = uses_pattern_offset(doc) || uses_wide_interface(doc);
-    let compat = if needs_51 || doc.ara.has_data() || doc.uses_state_files() {
+    let compat = if needs_52 || doc.ara.has_data() || doc.uses_state_files() {
         PROJECT_VERSION
+    } else if needs_51 {
+        51
     } else if needs_50 {
         50
     } else if needs_49 {
@@ -41,8 +45,8 @@ pub(crate) fn save(doc: &RackDoc) -> String {
                 .collect();
             let _ = writeln!(w, "  \"ignorable\": {{\n{}\n  }},", rows.join(",\n"));
         }
-    } else if needs_51 {
-        // Said outright, so a reader before 51 answers "needs a reader of version 51 or later".
+    } else if needs_52 {
+        // Said outright, so a reader before 52 answers "needs a reader of version 52 or later".
         let _ = writeln!(w, "  \"compat\": {PROJECT_VERSION},");
     }
     let _ = writeln!(w, "  \"sample_rate\": {},", doc.sample_rate);
@@ -408,6 +412,13 @@ pub(super) fn write_song(w: &mut String, song: &Song) {
     }
     let _ = writeln!(w, "{}]", if song.tracks.is_empty() { "" } else { "\n    " });
     let _ = writeln!(w, "  }}");
+}
+
+/// Whether the project uses something of format 52: a mixer group inside another group, or more
+/// than 64 mixer snapshots. The file is then written with `"compat": 52`, so a reader before 52
+/// refuses it instead of flattening the groups or failing on the snapshot count.
+fn uses_format_52(doc: &RackDoc) -> bool {
+    doc.console.vcas.iter().any(|g| g.parent.is_some()) || doc.console.snapshots.len() > 64
 }
 
 /// Whether the project uses something of format 51: a note track's saved split rule, a note

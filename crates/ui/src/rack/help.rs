@@ -2,6 +2,7 @@
 //! that already show a tooltip of their own ([`RackView::tooltip`]) are left out here.
 
 use super::fm6_input::Fm6Part;
+use super::graintable_input::VIEW_HIT;
 use super::{Drag, Hit, PlayerBtn, RackView};
 use crate::arp_panel::{ARP_MODES, ARP_RATES};
 use crate::autolayout;
@@ -124,6 +125,7 @@ fn id_of(hit: Hit) -> Option<&'static str> {
         Hit::DuckPlot(_) => "rack.duck_plot",
         Hit::Fm6(_, Fm6Part::Diagram) => "rack.six_op_algorithm",
         Hit::Fm6(_, Fm6Part::Envelope(_)) => "rack.six_op_envelope",
+        Hit::Graintable(_, n) if n >= VIEW_HIT => "rack.graintable_view",
         Hit::Graintable(..) => "rack.graintable_envelope",
         Hit::TunerButton(_) => "rack.tuner",
         Hit::Preview(_) => "rack.preview_player",
@@ -223,6 +225,9 @@ fn text(hit: Hit) -> Option<Cow<'static, str>> {
         ),
         Hit::Fm6(_, Fm6Part::Diagram) => s(
             "The routing of the operators: click an operator to switch it on or off, click the arrows, the wheel or the free space to step through the routings",
+        ),
+        Hit::Graintable(_, n) if n >= VIEW_HIT => s(
+            "What this slot reads, and where: click or drag to set its position; the shaded band is the spray and the bar under it the grain size",
         ),
         Hit::Graintable(..) => s(
             "A voice envelope: drag a breakpoint for its time (the decay point also sets the sustain level), double-click one to reset it",

@@ -210,6 +210,8 @@ fn the_mixer_menu_and_the_view_menu_without_a_console_devices_switch() {
             ("Delete VCA", None),
             ("Route Group to New Bus", None),
             ("Stop Routing Group", None),
+            ("Nest Group in Group", None),
+            ("Take Group Out of Group", None),
             ("Link Faders", None),
             ("Toggle Polarity", None),
             ("Bypass All Inserts", None),
@@ -1060,6 +1062,16 @@ fn the_vca_commands_are_mixer_menu_items_without_keys_and_name_a_group_by_id() {
             AppCommand::UnrouteVca(None),
             "mixer.unroute_vca",
         ),
+        (
+            "Nest Group in Group",
+            AppCommand::NestVca(None),
+            "mixer.nest_vca",
+        ),
+        (
+            "Take Group Out of Group",
+            AppCommand::UnnestVca(None),
+            "mixer.unnest_vca",
+        ),
     ] {
         let item = mixer
             .items()
@@ -1089,6 +1101,15 @@ fn the_vca_commands_are_mixer_menu_items_without_keys_and_name_a_group_by_id() {
         Some(AppCommand::UnrouteVca(Some(2)))
     );
     assert_eq!(AppCommand::RouteVca(Some(2)).command_id(), None);
+    assert_eq!(
+        AppCommand::from_command("mixer.nest_vca", Some("2")),
+        Some(AppCommand::NestVca(Some(2)))
+    );
+    assert_eq!(
+        AppCommand::from_command("mixer.unnest_vca", Some("2")),
+        Some(AppCommand::UnnestVca(Some(2)))
+    );
+    assert_eq!(AppCommand::NestVca(Some(2)).command_id(), None);
     assert_eq!(
         AppCommand::from_command("mixer.add_to_vca", Some("x")),
         None

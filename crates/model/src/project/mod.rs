@@ -15,7 +15,7 @@
 //!                "buses"?: [{ "bus": key, "name": string }…]     (v12; written only when non-empty),
 //!                "vcas"?: [{ "id", "name", "color"? ("#rrggbb"), "level_db"?, "mute"?, "solo"?,
 //!                            "members": [key…], "follows"? (v43), "bus"?: key, "routed"?: [key…]
-//!                            (v44, ignorable) }…]             (v26; written only when non-empty),
+//!                            (v44, ignorable), "parent"?: id (v52, the group it is inside) }…]             (v26; written only when non-empty),
 //!                "snapshots"?: [{ "id", "name", "devices": {"<key>": {"<param>": value…}…},
 //!                                 "vcas"?: [{ "id", "name", "level_db"?, "mute"?, "solo"?,
 //!                                            "members": [key…] }…] }…]
@@ -521,7 +521,13 @@
 //! `"color"` as a notes lane does. A project that uses any of them is written with `"compat": 51`, so an older version
 //! refuses it (it needs a reader of version 51 or later), and any other project differs from its version 50 file in the
 //! version line alone (a project at 88.2 or 192 kHz or with a channel off says `"compat": 50`, as before).
-//! Saving always writes version 51, with `"compat": 44` and the `"ignorable"` list (see [`schema`]) when the project has no ARA data, no state file, no pattern offset, no more than 32 interface channels, no 88.2 or 192 kHz rate, no channel switched off and none of the lane features of version 51: a reader of 44 opens the file and drops the launcher, the per-note expression, the tab data, the sheets, the song harmony and the pitch edits, one warning each.
+//! Version 52 adds two things, neither ignorable: a mixer group inside another group (a VCA group's `"parent"`, the id of
+//! the group above it, at most 8 levels and no loop, see [`crate::console_vca`]; the levels, mutes and solos of the
+//! groups above count for the members) and more than 64 mixer snapshots (up to 256; the ids already went to 9999). A
+//! project that uses either is written with `"compat": 52`, so an older version refuses it (it needs a reader of version
+//! 52 or later) instead of playing the groups flat or failing on the snapshot count, and any other project differs from
+//! its version 51 file in the version line alone (a project that uses a feature of version 51 says `"compat": 51`).
+//! Saving always writes version 52, with `"compat": 44` and the `"ignorable"` list (see [`schema`]) when the project has no ARA data, no state file, no pattern offset, no more than 32 interface channels, no 88.2 or 192 kHz rate, no channel switched off, none of the lane features of version 51 and none of the features of version 52: a reader of 44 opens the file and drops the launcher, the per-note expression, the tab data, the sheets, the song harmony and the pitch edits, one warning each.
 
 use crate::console::{
     BUS_TYPE, CHANNEL_TYPE, Console, ConsoleBus, ConsoleChannel, FX_SLOTS, MASTER_TYPE,
@@ -636,7 +642,7 @@ pub const PROJECT_FORMAT: &str = "atomik-project";
 /// modulation slots) and 42 (no CV inputs, macro kinds or split pass flags on containers) and 43
 /// (no live track grooves) and 44 (no controller lanes outside note clips) and 46 (no ARA edits) and
 /// 47 (no plugin state files) and 48 (no pattern offsets).
-pub const PROJECT_VERSION: u32 = 51;
+pub const PROJECT_VERSION: u32 = 52;
 
 fn int(v: &Value, path: &JsonPath) -> Result<i64, ModelError> {
     v.as_i64()

@@ -482,6 +482,9 @@ fn vca_summary(doc: &RackDoc) -> Vec<Value> {
             if let Some([r, gr, b]) = g.color {
                 v["color"] = json!(format!("#{r:02x}{gr:02x}{b:02x}"));
             }
+            if let Some(parent) = g.parent {
+                v["parent"] = json!(parent);
+            }
             v
         })
         .collect()

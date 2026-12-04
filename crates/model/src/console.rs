@@ -37,7 +37,7 @@ pub use crate::console_snapshot::{
     MixerState, SnapshotScope, SnapshotVca,
 };
 pub use crate::console_vca::{
-    MAX_VCA_NAME_CHARS, MAX_VCAS, VCA_LANE_PARAM, VCA_MUTE_LANE_PARAM, VCA_PALETTE,
+    MAX_VCA_DEPTH, MAX_VCA_NAME_CHARS, MAX_VCAS, VCA_LANE_PARAM, VCA_MUTE_LANE_PARAM, VCA_PALETTE,
     VCA_SOLO_LANE_PARAM, VcaFeed, VcaGroup, VcaLaneKind, clamp_vca_db, lane_param, vca_lane_id,
     vca_lane_key, vca_lane_key_of, vca_lane_parts,
 };
@@ -818,6 +818,16 @@ pub enum ConsoleCommand {
     DeleteVca {
         /// The group id.
         vca: u32,
+    },
+    /// Put the VCA group `vca` inside the group `parent` (a group of groups), or take it out to the
+    /// top with `None`, in one undo step. Rejected: an unknown group, a group inside itself or a
+    /// group inside it, more than `MAX_VCA_DEPTH` levels, a group that has an automation lane (or a
+    /// parent that has one), and no change.
+    SetVcaParent {
+        /// The group id.
+        vca: u32,
+        /// The group it goes inside, or none for the top.
+        parent: Option<u32>,
     },
     /// Store the mixer as a new snapshot called `name` (trimmed; empty, over
     /// [`MAX_SNAPSHOT_NAME_CHARS`] or taken ignoring case is rejected; at most [`MAX_SNAPSHOTS`]),

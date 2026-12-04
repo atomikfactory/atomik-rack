@@ -65,6 +65,11 @@
 //! it) to the group; a right-click on a channel or bus plate offers New VCA, Add to VCA and Remove
 //! from VCA (`CreateVca`, `AssignToVca`).
 //!
+//! Groups of groups: a group inside another (`VcaGroup::parent`) is shown right after the group above
+//! it, set in by a bar for each level, and a group with others inside it has a fold arrow
+//! ([`VcaPart::Fold`], view state: `ConsoleView::toggle_vca_fold`) that hides the strips of the groups
+//! inside it. The plate menu has Put in group and Take out of group (`SetVcaParent`).
+//!
 //! Snapshots: under the toolbar a slim bar ([`crate::console_snapshots`], [`SNAPSHOT_BAR_H`]) holds
 //! a chip per mixer snapshot, a `+` that stores the mix (`StoreSnapshot`, named `A`, `B`, `1`, ...),
 //! the A/B compare toggle (`Compare`, with an END button while it is on) and a status text. A click
@@ -409,6 +414,8 @@ enum MenuItem {
     RenameVca(u32),
     /// Delete this group.
     DeleteVca(u32),
+    /// Put this group inside the other group (`Some`), or take it out to the top (`None`).
+    VcaParent(u32, Option<u32>),
     /// Give this group a colour (`None` clears it).
     VcaColor(u32, Option<[u8; 3]>),
     /// Select the members of this group in the console.
@@ -900,8 +907,13 @@ pub struct ConsoleView {
     strips: Vec<StripView>,
     n_channels: usize,
     master: Option<StripView>,
-    /// The VCA strips, in group order, after the buses.
+    /// The VCA strips shown, after the buses: the groups at the top in group order, each followed by
+    /// the groups inside it, none of those inside a folded group.
     vcas: Vec<VcaView>,
+    /// Every group, shown or folded away, in the same order.
+    vca_all: Vec<VcaView>,
+    /// The groups whose inner groups are folded away (view state, not saved).
+    vca_folded: BTreeSet<u32>,
     /// The snapshot chips, the compare in progress and what a recall of the current snapshot
     /// skips (see [`crate::console_snapshots`]).
     snaps: Vec<SnapView>,
@@ -1008,6 +1020,8 @@ impl ConsoleView {
             n_channels: 0,
             master: None,
             vcas: Vec::new(),
+            vca_all: Vec::new(),
+            vca_folded: BTreeSet::new(),
             snaps: Vec::new(),
             compare: None,
             compare_strip: None,
@@ -1600,6 +1614,89 @@ impl ConsoleView {
         }
     }
 
+    /// Folds away (or shows again) the groups inside group `id`: their strips leave the console
+    /// (or come back). A group with no group inside it has nothing to fold.
+    pub fn toggle_vca_fold(&mut self, id: u32) {
+        if !self.vca_all.iter().any(|v| v.parent == Some(id)) {
+            return;
+        }
+        if !self.vca_folded.remove(&id) {
+            self.vca_folded.insert(id);
+        }
+        self.vcas = self.visible_vcas();
+        self.repaint = true;
+    }
+
+    /// True when the groups inside group `id` are folded away.
+    pub fn vca_folded(&self, id: u32) -> bool {
+        self.vca_folded.contains(&id)
+    }
+
+    /// The groups of `vca_all` that are shown: those with no folded group above them, with the
+    /// fold state of each set.
+    fn visible_vcas(&self) -> Vec<VcaView> {
+        self.vca_all
+            .iter()
+            .filter(|v| {
+                let mut up = v.parent;
+                let mut guard = 0;
+                while let Some(p) = up {
+                    if self.vca_folded.contains(&p) || guard > 16 {
+                        return false;
+                    }
+                    guard += 1;
+                    up = self
+                        .vca_all
+                        .iter()
+                        .find(|o| o.id == p)
+                        .and_then(|o| o.parent);
+                }
+                true
+            })
+            .map(|v| VcaView {
+                collapsed: self.vca_folded.contains(&v.id),
+                ..v.clone()
+            })
+            .collect()
+    }
+
+    /// True when group `id` may go inside group `parent`: not itself, not a group inside it, no
+    /// more than the model's depth, and neither has an automation lane.
+    fn vca_can_nest(&self, id: u32, parent: u32) -> bool {
+        let find = |i: u32| self.vca_all.iter().find(|v| v.id == i);
+        let (Some(g), Some(p)) = (find(id), find(parent)) else {
+            return false;
+        };
+        if id == parent || g.parent == Some(parent) || g.lane || p.lane {
+            return false;
+        }
+        // The group above `parent`, up to the top: `id` must not be among them.
+        let mut depth = 1;
+        let mut up = p.parent;
+        while let Some(a) = up {
+            if a == id || depth > atomik_model::MAX_VCA_DEPTH {
+                return false;
+            }
+            depth += 1;
+            up = find(a).and_then(|o| o.parent);
+        }
+        // The levels below `id`.
+        let mut height = 0;
+        let mut level: Vec<u32> = vec![id];
+        while !level.is_empty() && height <= atomik_model::MAX_VCA_DEPTH {
+            level = self
+                .vca_all
+                .iter()
+                .filter(|v| v.parent.is_some_and(|q| level.contains(&q)))
+                .map(|v| v.id)
+                .collect();
+            if !level.is_empty() {
+                height += 1;
+            }
+        }
+        depth + 1 + height <= atomik_model::MAX_VCA_DEPTH
+    }
+
     /// The ids of the VCA groups shown, in strip order (after the buses).
     pub fn vca_ids(&self) -> Vec<u32> {
         self.vcas.iter().map(|v| v.id).collect()
@@ -1623,6 +1720,7 @@ impl ConsoleView {
         let l = cv::vca_layout(self.area_height());
         let r = match part {
             VcaPart::Plate => l.plate,
+            VcaPart::Fold => l.fold,
             VcaPart::Mute => l.mute,
             VcaPart::Solo => l.solo,
             VcaPart::Readout => l.lcd,
@@ -2279,9 +2377,15 @@ impl ConsoleView {
         }
         if let Some(v) = self.vca_at_x(p.x) {
             let lp = Point::new(p.x - self.vca_x(v), p.y - top);
-            return cv::vca_layout(self.area_height())
-                .part(lp)
-                .map_or(Hit::Empty, |part| Hit::Vca(v, part));
+            let folds = self.vcas[v].children > 0;
+            return cv::vca_layout(self.area_height()).part(lp).map_or(
+                Hit::Empty,
+                |part| match part {
+                    // A group with no group inside it has no fold arrow: the plate is there.
+                    VcaPart::Fold if !folds => Hit::Vca(v, VcaPart::Plate),
+                    part => Hit::Vca(v, part),
+                },
+            );
         }
         for (i, s) in self.strips.iter().enumerate() {
             let x = self.strip_x(i);
@@ -2502,8 +2606,10 @@ impl ConsoleView {
                 }
             })
             .collect();
-        if vcas != self.vcas {
-            self.vcas = vcas;
+        let vcas = cv::nest_order(vcas);
+        if vcas != self.vca_all {
+            self.vca_all = vcas;
+            self.vcas = self.visible_vcas();
             if self
                 .rename
                 .as_ref()
@@ -3743,6 +3849,10 @@ impl ConsoleView {
                 return;
             }
             (MenuItem::DeleteVca(id), _) => ConsoleCommand::DeleteVca { vca: *id },
+            (MenuItem::VcaParent(id, parent), _) => ConsoleCommand::SetVcaParent {
+                vca: *id,
+                parent: *parent,
+            },
             (MenuItem::Unfollow(id), _) => ConsoleCommand::SetVcaFollow {
                 vca: *id,
                 folder: None,
@@ -3947,6 +4057,20 @@ impl ConsoleView {
                 ));
             }
         }
+        if self.vcas.get(i).is_some_and(|v| v.parent.is_some()) {
+            items.push((
+                "Take out of group".to_string(),
+                MenuItem::VcaParent(id, None),
+            ));
+        }
+        for g in &self.vca_all {
+            if self.vca_can_nest(id, g.id) {
+                items.push((
+                    format!("Put in group {}", g.name),
+                    MenuItem::VcaParent(id, Some(g.id)),
+                ));
+            }
+        }
         let routed = self.vcas.get(i).is_some_and(|v| v.routed);
         items.push((
             if routed {
@@ -3978,6 +4102,7 @@ impl ConsoleView {
                     self.select_vca_members(id);
                 }
             }
+            VcaPart::Fold => self.toggle_vca_fold(id),
             VcaPart::Mute => out.push(console(ConsoleCommand::SetVcaMute {
                 vca: id,
                 on: !v.mute,

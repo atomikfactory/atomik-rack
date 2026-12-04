@@ -179,3 +179,42 @@ fn a_loop_the_program_exports_comes_back_with_its_tempo() {
     }
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn without_the_tempo_detection_only_all_files_warps_and_at_the_song_tempo() {
+    let meta = FileMeta {
+        tempo_bpm: Some(100.0),
+        ..FileMeta::default()
+    };
+    let frames = bars_at(4, 100.0);
+    let go = |mode| import_warp_detecting(&meta, frames, RATE, 120.0, BAR, mode, false);
+    assert_eq!(go(WarpImports::Off), None);
+    assert_eq!(go(WarpImports::Loops), None);
+    let w = go(WarpImports::All).unwrap();
+    assert_eq!(w.source_bpm, 120.0);
+    let with = import_warp_detecting(&meta, frames, RATE, 120.0, BAR, WarpImports::Loops, true);
+    assert_eq!(with.unwrap().source_bpm, 100.0);
+}
+
+#[test]
+fn the_import_destination_and_position_have_ids_labels_and_cycle() {
+    for d in ImportDestination::ALL {
+        assert_eq!(ImportDestination::from_id(d.id()), Some(d));
+    }
+    assert_eq!(ImportDestination::from_id("nope"), None);
+    assert_eq!(ImportDestination::default(), ImportDestination::Auto);
+    assert_eq!(
+        ImportDestination::Auto.next().next().next(),
+        ImportDestination::Auto
+    );
+    for p in ImportPosition::ALL {
+        assert_eq!(ImportPosition::from_id(p.id()), Some(p));
+    }
+    assert_eq!(ImportPosition::default(), ImportPosition::Playhead);
+    assert_eq!(
+        ImportPosition::Playhead.next().next(),
+        ImportPosition::Playhead
+    );
+    assert_eq!(ImportPosition::Playhead.tick(960), 960);
+    assert_eq!(ImportPosition::Start.tick(960), 0);
+}

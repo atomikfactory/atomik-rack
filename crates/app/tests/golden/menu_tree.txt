@@ -378,8 +378,13 @@ Mixer
     Stop Routing Group >
       Drums
       Bass
+    Nest Group in >
+      Drums
+      Bass
     Route Group to New Bus
     Stop Routing Group
+    Nest Group in Group
+    Take Group Out of Group
     Link Faders
   Channel Strip >
     Toggle Polarity

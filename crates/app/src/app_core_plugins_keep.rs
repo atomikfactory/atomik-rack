@@ -32,6 +32,7 @@ pub(super) fn keeps_plugins(command: &Command) -> bool {
         | Command::Disconnect { .. }
         | Command::SetParam { .. }
         | Command::SetTempo { .. }
+        | Command::DragTempo { .. }
         | Command::RegisterAsset { .. }
         | Command::RelinkAsset { .. }
         | Command::RenameAsset { .. }
@@ -225,6 +226,7 @@ fn console_keeps_plugins(command: &ConsoleCommand) -> bool {
         | ConsoleCommand::SetVcaMute { .. }
         | ConsoleCommand::SetVcaSolo { .. }
         | ConsoleCommand::AssignToVca { .. }
+        | ConsoleCommand::SetVcaParent { .. }
         | ConsoleCommand::DeleteVca { .. }
         | ConsoleCommand::StoreSnapshot { .. }
         | ConsoleCommand::UpdateSnapshot { .. }

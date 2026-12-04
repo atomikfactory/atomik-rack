@@ -91,6 +91,28 @@ fichiers. Chaque partie explique ses commandes dans le mode aide, qui renvoie ic
   pour le déplacer, clic droit ou gomme pour le supprimer, Ctrl-clic pour passer de la rampe au palier, ALLÉGER pour
   nettoyer la voie. Les flèches de la pastille de voie parcourent les voies du clip, et + VOIE ajoute une voie pour le
   dernier contrôle touché.
+- **Quantifier les durées et les voies de paramètres.** Le panneau Quantifier a une ligne **Durée des notes** (Désactivé,
+  ou une grille de la noire à la triple croche, un triolet ou une mesure) et une **Force de la durée** : chaque note
+  quantifiée prend le multiple le plus proche de cette durée (au moins une grille), en partie sous 100 %, que son début
+  soit quantifié ou non (une force de 0 pour le début ne change que les durées). **Déplacer les voies de paramètres**
+  (activé par défaut, à côté de Déplacer les contrôleurs) emporte les points des voies de paramètres du clip avec les
+  notes qui bougent : un point situé entre l'ancien début d'une note et le nouveau se déplace de la même distance, si
+  bien qu'un balayage de filtre reste avec sa note. Le tout forme une seule étape d'annulation avec la quantification.
+  Le menu Outils de notes du piano roll et des clips propose Quantifier la durée, qui cale les durées sur une noire, une
+  croche, une double croche, une triple croche ou un triolet et laisse les débuts en place.
+- **Groove d'un clip audio.** GROOVE D'UN CLIP AUDIO, dans le panneau Quantifier, mesure les transitoires du clip audio
+  sélectionné (une boucle de batterie, une partie jouée) par rapport à la grille du morceau, avec le pas et le nombre de
+  positions réglés au-dessus, et ajoute le résultat aux grooves du morceau sous le nom du clip. Il sert partout où un
+  groove sert : Appliquer, le groove en direct d'un clip, d'une voie ou d'une piste. Un groove audio ne porte que le
+  timing (toutes les échelles de vélocité valent 1) ; le clip n'est pas modifié et un clip inversé est refusé. Une seule
+  étape d'annulation.
+- **Contact d'automation dès l'appui.** Pendant qu'une prise enregistre, une voie en mode Touch écrit dès que vous
+  appuyez sur son contrôle, et non à son premier changement : un bouton, un curseur ou un fader tenu sans bouger écrit la
+  valeur qu'il affichait, et l'écriture s'arrête quand vous le lâchez. Il en va de même pour les contrôles propres à un
+  plugin (du début à la fin de son geste), pour un contrôle MIDI assigné (de son premier message jusqu'à ce qu'il reste
+  immobile une demi-seconde) et pour les faders sensibles au toucher d'une surface (du doigt posé au doigt levé). Latch
+  démarre lui aussi à l'appui. La voie est tenue à la valeur affichée par le contrôle dès l'appui, pour ne pas lutter
+  avec la main. Un clic droit n'appuie sur rien, et le bounce n'est pas touché.
 - **Démarrer un pattern en cours de route.** Un clip de pattern (un clip de la voie Pattern d'un séquenceur pas à pas,
   d'un séquenceur CV ou d'un générateur de batterie) peut démarrer son pattern à un autre pas. Ouvrez Affichage >
   Inspecteur, sélectionnez le clip et réglez DÉCALAGE PATTERN (0 à 63 pas ; glissez ou faites défiler, ou double-cliquez pour
@@ -154,24 +176,40 @@ fichiers. Chaque partie explique ses commandes dans le mode aide, qui renvoie ic
   d'un plugin qui ne prend que du MIDI ordinaire ; les plugins qui acceptent les expressions de notes reçoivent les
   courbes sans cela.
 - **La table de mixage.** Une tranche par canal, avec ses sections (entrée, égaliseur, compresseur, envois, pan et
-  fader), les emplacements d'insert, le choix de la sortie, des instantanés de tout le mixage et des groupes qui
-  déplacent plusieurs faders ensemble.
+  fader), les emplacements d'insert, le choix de la sortie, des instantanés de tout le mixage (jusqu'à 256) et des
+  groupes qui déplacent plusieurs faders ensemble. Un groupe peut se placer dans un autre groupe (Placer dans le groupe
+  dans le menu de la plaque d'un groupe, ou Table de mixage > Placer le groupe dans un groupe) : le niveau, la sourdine et le
+  solo du groupe extérieur valent pour tout ce qu'il contient, un groupe qui joue dans un bus envoie ce bus dans le bus
+  du groupe au-dessus, et la table de mixage affiche les groupes d'un groupe juste après lui, décalés d'une barre par
+  niveau, avec une flèche pour les replier ou les montrer. Les groupes vont jusqu'à huit niveaux de profondeur ; un
+  groupe qui a une voie d'automation ne peut pas être imbriqué.
 - **L'explorateur de fichiers.** Les emplacements à gauche, les fichiers à droite. Il trie par nom, durée ou taille,
   écoute un aperçu de l'audio quand vous sélectionnez un fichier, et avance et recule comme un navigateur web. Tous les
   emplacements liste d'un coup les fichiers du dossier de la bibliothèque et de chaque dossier en signet, d'après un
   index tenu à jour en arrière-plan (un disque absent garde ses fichiers listés) : une seule recherche trouve un
   fichier où qu'il soit. Espace sur une rangée `.mid` joue ses notes. Dans la section Appareils, le menu du clic droit
   propose Masquer l'appareil et Afficher les appareils masqués pour garder la palette aux appareils que vous utilisez.
+  Une étoile ou un tag sur un appareil intégré agit comme sur un fichier : les lieux Favoris et de tags le listent, et
+  une étoile le place aussi en tête de son groupe dans le navigateur d'appareils du rack.
   Les plugins installés y figurent aussi, à côté des appareils intégrés, avec les mêmes Masquer l'appareil, Favori et
   Tags (l'étoile et les tags sont ceux du Gestionnaire de plugins, gardés par identifiant de plugin :
   une nouvelle analyse les conserve) ; les lieux Favoris et de tags les listent aussi, et un double clic ajoute le
   plugin au rack. Gestionnaire de plugins > Désactiver reste un interrupteur à part. Réglages > Workflow > Placement
   au dépôt choisit si l'audio déposé commence à la position de dépôt, à la tête de lecture ou au début du morceau.
+  Réglages > Workflow > Mode de warp à l'import choisit le mode d'étirement d'un clip warpé à l'import (Temps, Tonal
+  ou Rééchantillonnage), et Détecter le tempo à l'import coupe la lecture du tempo du fichier (ses métadonnées, ou la
+  longueur de ses mesures) : désactivé, seul Warp à l'import > Tous les fichiers warpe, au tempo du morceau. Réglages > Workflow > Destination de l'import choisit où Fichier > Importer de l'audio
+  place les fichiers (la piste audio sélectionnée et sa voie sélectionnée, de nouvelles pistes, ou la piste sélectionnée
+  s'il y en a une, par défaut) et Position de l'import les fait commencer à la tête de lecture (par défaut) ou au début
+  du morceau.
 - **Numérotation du do central.** Réglages > Workflow > Le do central (note 60) est choisit C4 (par défaut) ou C3 pour
   le numéro d'octave de chaque nom de note : touches et règle du piano roll, inspecteur de notes, éditeurs de zones et
   d'échantillons, accordeur, clavier piano, entrées Hauteur des outils de notes et noms du mappage MIDI. Les noms de
   notes tapés dans l'inspecteur sont lus de la même façon. Ce choix est une préférence d'affichage gardée dans
   `workflow.json` ; les morceaux ne changent pas.
+- **Décaler d'un tick.** Dans le séquenceur et le piano roll, `Alt+,` et `Alt+.` (`Opt` sur macOS) décalent d'un tick vers
+  la gauche et vers la droite les clips ou les notes sélectionnés, comme le faisaient déjà `Ctrl+Alt+Maj+Gauche` et
+  `Droite` (`Cmd+Opt+Maj` sur macOS). Les touches historiques ne changent pas.
 - **Historique d'annulation.** La première fois dans une session que l'historique d'annulation abandonne ses plus
   anciennes étapes (au-delà de 1 000 étapes ou de son budget de mémoire), la ligne d'état le dit : « Les plus anciennes
   étapes d'annulation ont été abandonnées pour économiser la mémoire » ; elle ne le dit qu'une fois.
@@ -296,7 +334,7 @@ jusqu'à 16 voix complètent l'ensemble.
 
 Le Graintable a un panneau à lui. La case A et la case B sont deux colonnes (le moteur, la source et le choix de table,
 puis la position, la transposition et le pan), avec le Mélange et le Niveau entre elles et l'entrée directe à droite :
-un gros bouton GEL qui s'allume tant que l'entrée est figée, et la Longueur du direct. En dessous viennent la section
+un gros bouton GEL qui s'allume tant que l'entrée est figée, et la Longueur du direct. En dessous viennent les vues de position (plus bas), la section
 des grains, la plage du Pitch sync, le filtre, les sections de hauteur et de spectre, les deux enveloppes dessinées et
 les deux LFO. Une commande qu'aucun moteur n'utilise est assombrie (la section des grains tant qu'aucune case ne joue
 de grains, le choix de table d'une case qui n'est pas une table d'ondes, etc.) ; une commande assombrie fonctionne
@@ -305,6 +343,18 @@ la gauche ou la droite pour le temps d'attaque, de decay ou de relâchement ; le
 le déplace vers le haut ou le bas. Un glissement entier est une seule étape d'annulation, Échap remet les valeurs, et
 un double clic sur un point le remet à zéro. Les boutons d'enveloppe, les voix, la plage de pitch bend, la dispersion
 de la molette et les réglages CV sont sur la face arrière, à côté des prises.
+
+Sous les deux cases se trouvent leurs vues de position, VUE A et VUE B, côte à côte. Une vue montre ce que lit sa case
+et à quel endroit : pour un moteur grains, spectral ou Pitch sync qui lit l'échantillon, la forme d'onde de
+l'échantillon chargé (le son intégré s'il n'y en a pas) ; s'il lit l'entrée directe, les crêtes des dernières secondes
+entendues, les plus anciennes à gauche et les plus récentes à droite, sur la Longueur du direct ; pour le moteur à
+table d'ondes, les trames de sa table côte à côte, les deux entre lesquelles se trouve la position allumées. La ligne
+est la position, la bande teintée autour d'elle la dispersion (aussi large que le dit le bouton Dispersion) et, pour
+le moteur à grains, une barre sous la position aussi longue qu'un grain par rapport à la fenêtre, la taille du grain
+étant écrite en haut. Cliquez ou faites glisser dans une vue pour régler la position de sa case : un glissement entier
+est une seule étape d'annulation et Échap remet la position. Les repères suivent les boutons ; une modulation déplace
+le son, pas le dessin. Une case dont le moteur est coupé assombrit sa vue. Les crêtes de l'entrée directe ne sont
+relevées que tant qu'une vue qui les montre est à l'écran.
 
 ### Modèle physique {#physical-model}
 
@@ -870,6 +920,42 @@ mémorisé sous le nom de port du contrôleur, et le contrôleur fonctionne la f
   cocher de la dernière page de l'assistant et des pastilles dans Réglages > Contrôleurs tant que la surface fait
   tourner un profil. Elles sont enregistrées dans le fichier du profil ; un profil d'une version antérieure se lit avec
   les valeurs par défaut.
+- **Pages de boutons d'usine.** Un type d'appareil qui a un réglage d'usine (le Poly Synth, le Compresseur, la
+  Réverbération, l'Écho, le Délai stéréo et la Distorsion) place les paramètres les plus utiles sur les premières
+  pages de boutons : sur le Poly Synth, la première page est la fréquence de coupure, la résonance, la quantité
+  d'enveloppe du filtre, le mélange des oscillateurs, l'attaque et le relâchement de l'amplitude, le chorus et le
+  niveau général. Les autres paramètres suivent dans l'ordre de l'appareil, rien n'est donc inaccessible. Un type
+  d'appareil sans réglage d'usine garde son ordre.
+- **Faders sensibles au toucher.** Un profil peut nommer un capteur de contact pour un fader (`fader_touch` avec
+  l'indice du fader, ou `master_touch`), une note ou un contrôleur actif tant qu'un doigt est sur le fader. Le contact
+  démarre et termine un toucher d'automation et une seule étape d'annulation, comme sur les surfaces à huit faders et
+  en OSC. L'assistant ne les apprend pas ; ajoutez les entrées au fichier du profil.
+
+## Routage MIDI, contrôle de machine et touches de l'ordinateur {#midi-routing-machine-control-and-computer-keys}
+
+- **Table de routage.** Dans Réglages > Audio, sous les entrées MIDI, **Ajouter une route pour** une entrée clavier
+  ajoute une ligne : les notes de cette entrée sur un canal (ou sur tous) jouent l'appareil du rack de ce nom, quel
+  que soit l'appareil armé ou sélectionné. Cliquez sur l'appareil pour parcourir ceux du rack, sur **changer le
+  canal** pour parcourir tous les canaux puis 1 à 16, sur **supprimer cette route** pour retirer la ligne. Deux
+  claviers peuvent jouer deux appareils en même temps, et la même touche sur deux canaux joue deux notes. Un canal
+  sans ligne joue l'appareil sélectionné comme avant. Une ligne nomme son appareil : elle suit cet appareil dans le
+  projet ouvert, et un nom qu'aucun appareil ne porte laisse la ligne inactive. La table fait partie des réglages
+  de l'application, pas du projet.
+- **Numéro d'appareil du contrôle de machine.** Une entrée réglée sur **assignations seules** répond aux commandes
+  de contrôle de machine (lecture, arrêt, enregistrement, positionnement). Sa pastille **MMC** (Réglages > Audio)
+  parcourt tous les appareils (127, par défaut) puis les numéros 0 à 7 : avec un numéro, seules les commandes
+  adressées à ce numéro ou à tous les appareils sont suivies, deux boîtiers sur deux ports ne déplacent donc pas
+  tous deux le transport.
+- **Touches de l'ordinateur dans l'apprentissage MIDI.** Armez une commande avec l'apprentissage MIDI et appuyez
+  sur une touche (ou un accord comme Ctrl+Maj+F6) au lieu de bouger un contrôleur : la touche devient la source de
+  l'assignation, affichée « Touche d'ordinateur Ctrl+Shift+F6 » dans la liste des assignations MIDI avec le port « Touches de
+  l'ordinateur ». Une touche se comporte comme un pad : bascule, bouton momentané ou pas. Une touche qui est un
+  raccourci du programme garde son raccourci et ne peut pas être apprise ; une touche apprise ne fait rien tant
+  qu'un champ de texte a le clavier. Une assignation sur l'appareil actif agit sur l'appareil actif ; une assignation
+  sur un appareil précis agit sur lui quel que soit l'appareil actif. La touche est enregistrée dans le projet comme
+  toute assignation.
+- **Tempo depuis une surface.** Un bouton ou un fader assigné au tempo, et les frappes du Tap Tempo, changent le
+  tempo en une seule étape d'annulation pour tout le geste.
 
 ## Ducking {#ducking}
 
@@ -947,7 +1033,9 @@ La ligne sous les cases dit ce que pèsera le partage (« This share will be abo
 d'avertissement au-dessus de 500 Mo, et le message au démarrage du partage donne d'abord la taille. PARTAGER demande un
 nom de fichier (`<titre>.atomikz`) et écrit le fichier sur un thread de travail, avec la progression dans la ligne
 d'état et **Fichier > Fichiers du projet > Annuler l'archive du projet** pour l'arrêter ; une annulation ou un échec ne
-laisse aucun fichier derrière lui.
+laisse aucun fichier derrière lui. L'export d'archive de projet et le dépaquetage d'une archive affichent la même
+progression, en pourcentage après ce qui s'exécute (« Writing Night Drive.atomikz 42% »), et s'arrêtent avec la même
+commande.
 
 Le fichier est une archive de projet (le même ZIP stocké qu'Exporter l'archive du projet, si bien que n'importe quel
 outil ZIP l'ouvre) avec davantage dedans : le projet et chaque fichier audio qu'il utilise (pris dans le dossier du
@@ -1156,9 +1244,13 @@ L'activation des plugins, les dossiers d'analyse et le bac à sable restent dans
   mêmes boutons, et un toucher sur l'une de ses rangées fonctionne de la même façon.
   Un plugin qui offre des préréglages (préréglages CLAP, fichiers de préréglages, listes de programmes d'un plugin VST3)
   a aussi sur la bande `<`, le nom du dernier préréglage chargé et `>` : les flèches chargent le préréglage précédent et
-  le suivant, et un clic sur le nom ouvre la liste des préréglages (celle du panneau PARAMS, qui apparaît dans la
-  fenêtre principale). Sur une bande étroite, le nom disparaît d'abord, puis les flèches, pour que le texte d'état
-  reste lisible.
+  le suivant, et un clic sur le nom ouvre la liste sous la forme d'une petite fenêtre sous la bande : une zone de
+  recherche (tapez pour réduire la liste) et les préréglages, avec le dernier chargé en surbrillance. Cliquez un
+  préréglage, ou utilisez Haut, Bas et Entrée, pour le charger en une seule étape d'annulation ; Échap ou un clic à
+  l'extérieur ferme la fenêtre. Là où le système ne peut pas l'afficher, la liste apparaît à la place dans le panneau
+  PARAMS. Un bouton BYPASS après les boutons d'apprentissage écarte le plugin du trajet du signal et le remet en service
+  (une seule étape d'annulation ; allumé tant qu'il est contourné). Sur une bande étroite, le nom du préréglage
+  disparaît d'abord, puis les flèches, puis BYPASS, pour que le texte d'état reste lisible.
 - **Programmes VST3.** Un plugin VST3 dont les unités offrent des listes de programmes les montre dans son menu de
   préréglages, groupés par liste, avant ses fichiers `.vstpreset`. En choisir un règle le paramètre de changement de
   programme de l'unité, comme le ferait un changement dans l'éditeur propre du plugin.

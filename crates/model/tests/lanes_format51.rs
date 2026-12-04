@@ -91,8 +91,12 @@ fn played(d: &Document) -> Vec<(i64, i64, u8, f32)> {
 }
 
 #[test]
-fn the_format_is_51() {
-    assert_eq!(PROJECT_VERSION, 51);
+fn the_format_is_at_least_51() {
+    assert_eq!(
+        PROJECT_VERSION.max(51),
+        PROJECT_VERSION,
+        "a later format keeps the format 51 rules"
+    );
 }
 
 // ---------------------------------------------------------------- the saved lane split
@@ -193,7 +197,7 @@ fn a_saved_split_round_trips_and_says_compat_51_and_no_split_changes_nothing() {
             "{text}"
         );
         assert!(
-            text.contains("\"version\": 51,\n  \"compat\": 51,\n"),
+            text.contains("\"version\": 52,\n  \"compat\": 51,\n"),
             "{text}"
         );
         assert!(!text.contains("ignorable"));
@@ -222,16 +226,16 @@ fn a_reader_of_50_refuses_a_file_with_a_split_and_the_field_is_unknown_before_51
     // A reader that is older than the file reads "compat" and answers that it needs 51 (this
     // version stands for the later one: a file of the next version that needs the next reader).
     let later = text
-        .replace("\"version\": 51,", "\"version\": 52,")
-        .replace("\"compat\": 51", "\"compat\": 52");
-    let e = load_project(&later, &reg).expect_err("needs 52");
+        .replace("\"version\": 52,", "\"version\": 53,")
+        .replace("\"compat\": 51", "\"compat\": 53");
+    let e = load_project(&later, &reg).expect_err("needs 53");
     assert!(
-        e.to_string().contains("needs a reader of version 52"),
+        e.to_string().contains("needs a reader of version 53"),
         "{e}"
     );
     // Version 50 has no such field.
     let old = text
-        .replace("\"version\": 51,", "\"version\": 50,")
+        .replace("\"version\": 52,", "\"version\": 50,")
         .replace("  \"compat\": 51,\n", "");
     let e = load_project(&old, &reg)
         .expect_err("unknown field")
@@ -433,7 +437,7 @@ fn a_lane_groove_is_written_with_its_strength_and_read_back_and_says_compat_51()
         "100 is the default: {full}"
     );
     assert!(
-        full.contains("\"version\": 51,\n  \"compat\": 51,\n"),
+        full.contains("\"version\": 52,\n  \"compat\": 51,\n"),
         "{full}"
     );
     d.apply(groove_cmd(1, Some(live("Late", 40))), &reg)
@@ -681,7 +685,7 @@ fn stacked_audio_lanes_are_saved_with_their_fields_and_say_compat_51() {
     }
     let text = save_project(d.doc());
     assert!(
-        text.contains("\"version\": 51,\n  \"compat\": 51,\n"),
+        text.contains("\"version\": 52,\n  \"compat\": 51,\n"),
         "{text}"
     );
     assert_eq!(text.matches("\"kind\": \"audio\"").count(), 2);
@@ -698,7 +702,7 @@ fn stacked_audio_lanes_are_saved_with_their_fields_and_say_compat_51() {
     assert_eq!(save_project(&back), text, "canonical");
     // A reader of 50 refused it by compat; a file of version 50 cannot have a second lane.
     let old = text
-        .replace("\"version\": 51,", "\"version\": 50,")
+        .replace("\"version\": 52,", "\"version\": 50,")
         .replace("  \"compat\": 51,\n", "");
     let e = load_project(&old, &reg)
         .expect_err("single lane")

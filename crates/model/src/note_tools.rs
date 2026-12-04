@@ -11,7 +11,7 @@
 //! already taken at its tick keeps its old key (or, when that was taken too, the nearest free
 //! one), so no note is ever dropped or stacked.
 
-use crate::groove::{MIN_VELOCITY, hash64, signed_unit};
+use crate::groove::{MIN_VELOCITY, QUANTIZE_GRID_MAX, hash64, quantize_length, signed_unit};
 use crate::history::Edit;
 use crate::song::{Clip, ClipContent, ClipId, Note, SongCommand};
 use crate::song_cmd::{bad, check_note, range};
@@ -74,6 +74,15 @@ pub enum NoteTool {
         /// Ticks past the next start, `-`[`MAX_LEGATO`]`..=`[`MAX_LEGATO`].
         overlap: i64,
     },
+    /// Every note length moves to the nearest multiple of `grid` ticks (at least one grid long)
+    /// by `strength` of the way, `0..=1` (the length option of a quantize, see
+    /// [`crate::groove::quantize_length`]). Starts do not move.
+    QuantizeLength {
+        /// The length grid in ticks, `1..=`[`QUANTIZE_GRID_MAX`].
+        grid: i64,
+        /// How far each length moves towards the grid, `0..=1`.
+        strength: f32,
+    },
 }
 
 impl NoteTool {
@@ -87,6 +96,14 @@ impl NoteTool {
             }
         };
         match *self {
+            NoteTool::QuantizeLength { grid, strength } => {
+                if !(1..=QUANTIZE_GRID_MAX).contains(&grid) {
+                    return Err(format!(
+                        "length grid {grid} is outside 1..={QUANTIZE_GRID_MAX}"
+                    ));
+                }
+                unit("length strength", strength)
+            }
             NoteTool::SetVelocity(v) => unit("velocity", v),
             NoteTool::ScaleVelocity(f) => {
                 if (0.0..=MAX_VELOCITY_SCALE).contains(&f) {
@@ -142,6 +159,7 @@ impl NoteTool {
             NoteTool::SetPitch(_) => "Set Pitch",
             NoteTool::Transpose(_) => "Transpose Notes",
             NoteTool::Legato { .. } => "Make Legato",
+            NoteTool::QuantizeLength { .. } => "Quantize Note Length",
         }
     }
 }
@@ -328,6 +346,10 @@ fn run(
                 ..*n
             })
         }
+        NoteTool::QuantizeLength { grid, strength } => map(&|n| Note {
+            length: quantize_length(n.length, grid, strength),
+            ..*n
+        }),
         NoteTool::Legato { overlap } => {
             let starts: BTreeSet<i64> = chosen().map(|(_, n)| n.tick).collect();
             map(&|n| match starts.range(n.tick + 1..).next() {

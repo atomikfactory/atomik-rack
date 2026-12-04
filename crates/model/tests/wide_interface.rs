@@ -25,19 +25,19 @@ fn more_than_32_channels_need_a_reader_of_49_and_32_or_fewer_do_not() {
     for (i, o) in [(33, 2), (2, 33), (64, 64), (33, 33)] {
         let text = with_channels(i, o);
         assert!(
-            text.contains("\"version\": 51,\n  \"compat\": 49,\n"),
+            text.contains("\"version\": 52,\n  \"compat\": 49,\n"),
             "{i}/{o}: {text}"
         );
         assert!(!text.contains("ignorable"), "{i}/{o}");
         // This version reads it back; a later one that needs a reader of 51 is refused with
         // the clean message.
         load_project(&text, &reg).unwrap();
-        let ahead = text.replace("\"version\": 51,", "\"version\": 52,");
+        let ahead = text.replace("\"version\": 52,", "\"version\": 53,");
         load_project(&ahead, &reg).unwrap();
-        let later = ahead.replace("\"compat\": 49", "\"compat\": 52");
+        let later = ahead.replace("\"compat\": 49", "\"compat\": 53");
         let e = load_project(&later, &reg).expect_err("needs 51");
         assert!(
-            e.to_string().contains("needs a reader of version 52"),
+            e.to_string().contains("needs a reader of version 53"),
             "{e}"
         );
     }

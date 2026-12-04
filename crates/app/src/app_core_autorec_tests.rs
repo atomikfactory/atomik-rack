@@ -1201,3 +1201,195 @@ fn a_pattern_device_alone_does_not_make_a_take_without_something_to_record() {
     set_on(&mut c, "seq", "pattern", 2.0, None);
     assert!(lanes_of(&c, "seq").is_empty());
 }
+
+// ------------------------------------------------------------------ touch from the press
+
+fn touched(c: &mut AppCore<RecordingSink>, device: &str, param: &str) {
+    c.handle_action(UiAction::ParamTouched {
+        device: key(device),
+        param: param.into(),
+    });
+}
+
+#[test]
+fn a_press_starts_the_touch_with_the_shown_value_and_the_release_ends_it() {
+    let mut c = core();
+    // The lane plays 2000 from the start; the document still holds the default.
+    add_step_clip(&mut c, 1, step_clip(0, 2 * BAR, 2000.0));
+    arm(&mut c, CUTOFF);
+    record(&mut c);
+    c.sink_mut().take();
+    let cutoff = pid(&c, CUTOFF);
+    at(&mut c, 1000, 0);
+    touched(&mut c, "a", CUTOFF);
+    let calls = c.sink_mut().take();
+    assert_eq!(
+        holds(&calls),
+        [vec![cutoff]],
+        "the lane is held at the press, before any move"
+    );
+    assert!(
+        calls.iter().any(|call| matches!(
+            call,
+            SinkCall::Param { param, plain, .. } if *param == cutoff.1 && (*plain - 2000.0).abs() < 1e-3
+        )),
+        "the engine keeps the value the control shows: {calls:?}"
+    );
+    at(&mut c, 2000, 0);
+    set(&mut c, CUTOFF, 6000.0, Some(7));
+    at(&mut c, 3000, 0);
+    release(&mut c);
+    at(&mut c, 8000, 0);
+    record(&mut c);
+    // From the press (tick 1000), not from the first move (tick 2000); the first point is what
+    // the control showed.
+    let written = clips(&c, 1);
+    let new = written.iter().find(|w| w.0 == 1000).expect("the touch");
+    assert_eq!(new.1, 2000, "to the release");
+    assert_eq!(new.2, [(0, 2000.0), (1000, 6000.0)]);
+}
+
+#[test]
+fn a_press_that_never_moves_holds_the_shown_value_for_the_press() {
+    let mut c = core();
+    add_step_clip(&mut c, 1, step_clip(0, 2 * BAR, 2000.0));
+    arm(&mut c, CUTOFF);
+    record(&mut c);
+    at(&mut c, 1500, 0);
+    touched(&mut c, "a", CUTOFF);
+    at(&mut c, 2500, 0);
+    release(&mut c);
+    at(&mut c, 6000, 0);
+    record(&mut c);
+    let written = clips(&c, 1);
+    assert!(
+        written.contains(&(1500, 1000, vec![(0, 2000.0)])),
+        "{written:?}"
+    );
+}
+
+#[test]
+fn the_pointer_release_ends_a_press_and_a_right_click_presses_nothing() {
+    let mut c = core();
+    arm(&mut c, CUTOFF);
+    record(&mut c);
+    c.sink_mut().take();
+    // A right click: nothing is held.
+    at(&mut c, 1000, 0);
+    c.pointer_pressed(false);
+    touched(&mut c, "a", CUTOFF);
+    assert!(holds(&c.sink_mut().take()).is_empty());
+    c.pointer_released();
+    // A left press holds the lane until the pointer comes up (no EndMerge needed).
+    at(&mut c, 2000, 0);
+    c.pointer_pressed(true);
+    touched(&mut c, "a", CUTOFF);
+    assert_eq!(holds(&c.sink_mut().take()).len(), 1);
+    at(&mut c, 2600, 0);
+    c.pointer_released();
+    assert_eq!(holds(&c.sink_mut().take()), [vec![]]);
+    at(&mut c, 5000, 0);
+    record(&mut c);
+    let written = clips(&c, 1);
+    assert_eq!(written.len(), 1, "{written:?}");
+    assert_eq!((written[0].0, written[0].1), (2000, 600));
+}
+
+#[test]
+fn a_press_without_a_take_or_a_lane_writes_nothing() {
+    let mut c = core();
+    touched(&mut c, "a", CUTOFF);
+    assert!(holds(&c.sink_mut().take()).is_empty(), "no take");
+    // A take with another lane armed: the pressed one is not written.
+    arm(&mut c, RESO);
+    record(&mut c);
+    c.sink_mut().take();
+    at(&mut c, 1000, 0);
+    touched(&mut c, "a", CUTOFF);
+    assert!(holds(&c.sink_mut().take()).is_empty());
+    at(&mut c, 3000, 0);
+    release(&mut c);
+    record(&mut c);
+    assert!(clips(&c, 1).is_empty() && clips(&c, 2).is_empty());
+}
+
+#[test]
+fn a_control_that_reports_no_press_is_back_dated_to_the_pointer_press() {
+    let mut c = core();
+    arm(&mut c, CUTOFF);
+    record(&mut c);
+    at(&mut c, 1000, 0);
+    c.pointer_pressed(true);
+    at(&mut c, 2000, 0);
+    set(&mut c, CUTOFF, 6000.0, Some(7));
+    at(&mut c, 3000, 0);
+    c.pointer_released();
+    release(&mut c);
+    at(&mut c, 5000, 0);
+    record(&mut c);
+    let written = clips(&c, 1);
+    assert_eq!(written.len(), 1, "{written:?}");
+    assert_eq!(written[0].0, 1000, "from the press");
+    assert_eq!(written[0].2.len(), 2, "{written:?}");
+    assert_eq!(written[0].2[1], (1000, 6000.0));
+}
+
+#[test]
+fn a_press_on_a_parameter_without_a_lane_makes_a_lane_only_if_it_moves_and_from_the_press() {
+    let mut c = bare();
+    c.set_auto_create_lanes(true);
+    record(&mut c);
+    c.sink_mut().take();
+    // Pressed and let go: no lane.
+    at(&mut c, 500, 0);
+    touched(&mut c, "a", CUTOFF);
+    at(&mut c, 800, 0);
+    release(&mut c);
+    // Pressed at 1000, moved at 2000.
+    at(&mut c, 1000, 0);
+    touched(&mut c, "b", DRIVE);
+    assert!(
+        holds(&c.sink_mut().take()).is_empty(),
+        "no lane to hold yet"
+    );
+    at(&mut c, 2000, 0);
+    set_on(&mut c, "b", DRIVE, 0.9, Some(7));
+    at(&mut c, 2500, 0);
+    release(&mut c);
+    at(&mut c, 6000, 0);
+    record(&mut c);
+    assert!(lanes_of(&c, "a").is_empty(), "a press alone makes no lane");
+    let lane = c
+        .doc()
+        .song
+        .track(&key("b"))
+        .unwrap()
+        .lanes
+        .iter()
+        .find(|l| matches!(l.kind, atomik_model::LaneKind::Automation(_)))
+        .expect("the created lane")
+        .clone();
+    assert_eq!(
+        lane.clips[0].start, 1000,
+        "the created lane starts at the press"
+    );
+    assert_eq!(lane.clips[0].length, 1500);
+}
+
+#[test]
+fn a_press_in_overwrite_changes_nothing_and_in_latch_opens_the_write() {
+    let mut c = core();
+    set_mode(&mut c, CUTOFF, WriteMode::Latch);
+    arm(&mut c, CUTOFF);
+    record(&mut c);
+    at(&mut c, 1000, 0);
+    touched(&mut c, "a", CUTOFF);
+    at(&mut c, 1500, 0);
+    release(&mut c);
+    at(&mut c, 4000, 0);
+    record(&mut c);
+    let written = clips(&c, 1);
+    assert_eq!(written.len(), 1, "{written:?}");
+    assert_eq!(written[0].0, 1000, "latched from the press");
+    assert_eq!(written[0].1, 3000, "to the stop");
+}

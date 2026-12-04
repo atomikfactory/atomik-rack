@@ -1,12 +1,17 @@
-//! The Graintable's rack panel: two slot columns, the live input with a big FREEZE button, the
-//! grain, filter, pitch and spectral sections, the two envelopes drawn and draggable and the
-//! LFOs. The rarely touched controls (the envelope knobs, voices, bend, the CV trims) are on the
-//! back panel; the modulation matrix is the device's usual one.
+//! The Graintable's rack panel: two slot columns, the live input with a big FREEZE button, a
+//! position view for each slot, the grain, filter, pitch and spectral sections, the two
+//! envelopes drawn and draggable and the LFOs. The rarely touched controls (the envelope knobs,
+//! voices, bend, the CV trims) are on the back panel; the modulation matrix is the device's usual
+//! one.
 //!
 //! ```text
 //! SLOT A                    MIX         SLOT B                    LIVE
 //! [engine][source][table]   (mix)(lvl)  [engine][source][table]   [ FREEZE ]
 //! (position)(transp)(pan)               (position)(transp)(pan)    (length)
+//! VIEW A                                VIEW B
+//! +-----------------------------------+ +-----------------------------------+
+//! |  .||.   .|||||.     |spray|  .|||. | |  the frames of the table, one each |
+//! +-----------------------------------+ +-----------------------------------+
 //! GRAIN  [window](density)(size)(spray)(scan)(timing)(spread)(reverse)(limit)   PITCH SYNC
 //! FILTER [on][mode](cutoff)(res)(key)(env)      PITCH (key)(fine)(random)   SPECTRAL (blur)(shift)
 //! AMP ENV  +---------+  MOD ENV  +---------+  LFO 1 [wave](rate)   LFO 2 [wave](rate)
@@ -25,16 +30,35 @@
 //! right), a drag of the decay breakpoint sets the decay time and the sustain level together;
 //! one undo step per drag, Escape puts the values of the press back and a double click puts the
 //! breakpoint's params back to their defaults.
+//!
+//! **The position views.** Each slot shows what its engine reads, and where. A grain, spectral or
+//! pitch-sync engine that reads the **sample** shows its waveform (the window of the first zone,
+//! from the peaks of its asset that the app fed the view with, or the built-in source); one that
+//! reads the **live input** shows the peaks of its recent audio, the oldest at the left and the
+//! newest at the right, over the length the `live.length` knob sets. The **wavetable** engine
+//! shows the frames of its table side by side (the position is the frame), the ones the position
+//! lies between lit. Over the first two: the **position** (a line with a triangle), the **spray**
+//! band centred on it (the spray is its width, as a fraction of the window) and, for the grain
+//! engine, the **grain size** as a bar from the position (its length against the length of the
+//! window, with the size in ms written over it). A press or a drag on a view sets the slot's
+//! position to the place under the pointer, rounded to a tenth of a percent, as one undo step;
+//! Escape puts the value of the press back. The markers show the knobs: the modulation moves the
+//! sound, not the drawing. A slot whose engine is off dims its view.
 
 use crate::autolayout::{
     self, CONTENT_X, MARGIN_BOTTOM, MARGIN_TOP, PlacedControl, SOCKET_CELL, Section, TITLE_H,
 };
 use crate::canvas::{Align, Canvas, CanvasExt, TextRun, pt};
+use crate::granular_panel::{GrainInfo, SampleInfo, paint_zone_wave};
 use crate::theme::{Theme, mix};
 use crate::widget::current_value;
 use atomik_core::ParamDescriptor;
 use atomik_device_sdk::{ControlKind, DeviceDescriptor, RACK_UNIT};
+use atomik_devices::graintable::{LIVE_BIN_MS, LIVE_BINS};
+use atomik_dsp::grain::default_source;
+use atomik_dsp::wavetable::{FRAMES, TABLE_COUNT, TABLE_NAMES, display_frame};
 use atomik_model::RackDevice;
+use std::sync::OnceLock;
 use vello::kurbo::{BezPath, Circle, Line, Point, Rect, RoundedRect};
 use vello::peniko::Color;
 
@@ -64,6 +88,14 @@ const ENV_W: f64 = 180.0;
 const SHELF_H: f64 = TITLE_H + autolayout::ROW_H;
 /// Height of the top shelf: a title, a row of choices and a row of knobs.
 const TOP_H: f64 = TITLE_H + CHOICE_H + 2.0 + autolayout::ROW_H;
+/// Height of a position view, below its title.
+const VIEW_H: f64 = 46.0;
+/// Height of the shelf of the two views: a title and the views.
+const VIEW_SHELF_H: f64 = TITLE_H + VIEW_H;
+/// Margin between the frame of a view and what it draws.
+const VIEW_INSET: f64 = 6.0;
+/// Points of the curve of one frame of a table in the view.
+const FRAME_POINTS: usize = 24;
 /// Radius, in px, within which a press takes a breakpoint of an envelope.
 pub const PICK_RADIUS: f64 = 9.0;
 /// Fraction of the width of an envelope display the held stretch takes.
@@ -105,6 +137,8 @@ pub struct GraintablePanel {
     pub tables: [Rect; 2],
     /// The source pick of each slot.
     pub sources: [Rect; 2],
+    /// The position view of each slot (see [`view_track`]).
+    pub views: [Rect; 2],
     /// Bit `n` is set when param `n` is placed on the back panel.
     pub back_mask: u128,
 }
@@ -352,8 +386,24 @@ pub fn graintable_layout(desc: &DeviceDescriptor) -> autolayout::PanelSpec {
         y0 + TITLE_H + CHOICE_H + 2.0,
     );
 
+    // The views shelf: what each slot reads, side by side across the panel.
+    let view_y = y0 + TOP_H + 4.0;
+    let view_w = (x1 - x0 - GAP) / 2.0;
+    let mut views = [Rect::ZERO; 2];
+    for (s, view) in views.iter_mut().enumerate() {
+        let x = x0 + s as f64 * (view_w + GAP);
+        section(
+            &mut sections,
+            if s == 0 { "VIEW A" } else { "VIEW B" },
+            x,
+            view_y,
+            view_w,
+        );
+        *view = Rect::new(x, view_y + TITLE_H, x + view_w, view_y + VIEW_SHELF_H);
+    }
+
     // The grain shelf: the window, the grain knobs and the pitch-sync range.
-    let grain_y = y0 + TOP_H + 4.0;
+    let grain_y = view_y + VIEW_SHELF_H + 4.0;
     section(&mut sections, "GRAIN", x0, grain_y, 10.0);
     let grain_end = row(
         &mut front,
@@ -520,7 +570,11 @@ pub fn graintable_layout(desc: &DeviceDescriptor) -> autolayout::PanelSpec {
     for e in &mut envelopes {
         *e = shift(*e);
     }
-    for t in tables.iter_mut().chain(sources.iter_mut()) {
+    for t in tables
+        .iter_mut()
+        .chain(sources.iter_mut())
+        .chain(views.iter_mut())
+    {
         *t = shift(*t);
     }
     let (freeze, grain, spectral, psync) =
@@ -571,6 +625,7 @@ pub fn graintable_layout(desc: &DeviceDescriptor) -> autolayout::PanelSpec {
         psync,
         tables,
         sources,
+        views,
         back_mask,
     });
     spec
@@ -730,8 +785,182 @@ pub fn dimmed(panel: &GraintablePanel, device: &RackDevice, desc: &DeviceDescrip
         if ![ENGINE_GRAIN, ENGINE_SPECTRAL, ENGINE_PSYNC].contains(e) {
             out.push(panel.sources[s]);
         }
+        // A slot that is off plays nothing: its view is dimmed.
+        if *e < ENGINE_GRAIN {
+            out.push(panel.views[s]);
+        }
     }
     out
+}
+
+// ------------------------------------------------------------------ the position views
+
+/// What a slot's position view shows.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ViewKind {
+    /// The slot is off.
+    Off,
+    /// The waveform of the loaded sample (or of the built-in source).
+    Sample,
+    /// The peaks of the live input.
+    Live,
+    /// The frames of a factory table (its index).
+    Table(usize),
+}
+
+/// A slot's view: what it shows and whether the grain size is drawn.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SlotView {
+    /// What the view shows.
+    pub kind: ViewKind,
+    /// The grain engine's size bar is drawn (only the grain engine reads `grain.size`).
+    pub size: bool,
+}
+
+/// What the view of slot `slot` (0 or 1) shows for the device's params now.
+pub fn slot_view(device: &RackDevice, desc: &DeviceDescriptor, slot: usize) -> SlotView {
+    let engine = value(device, desc, &slot_key(slot, "engine")).round();
+    let live = value(device, desc, &slot_key(slot, "source")).round() >= 1.0;
+    let reads = |live: bool| {
+        if live {
+            ViewKind::Live
+        } else {
+            ViewKind::Sample
+        }
+    };
+    let kind = if engine == ENGINE_WAVETABLE {
+        let table = value(device, desc, &slot_key(slot, "table"))
+            .round()
+            .max(0.0) as usize;
+        ViewKind::Table(table.min(TABLE_COUNT - 1))
+    } else if [ENGINE_GRAIN, ENGINE_SPECTRAL, ENGINE_PSYNC].contains(&engine) {
+        reads(live)
+    } else {
+        ViewKind::Off
+    };
+    SlotView {
+        kind,
+        size: engine == ENGINE_GRAIN,
+    }
+}
+
+/// The frame of a view without its margin: what it draws in.
+pub fn view_inner(view: Rect) -> Rect {
+    Rect::new(
+        view.x0 + VIEW_INSET,
+        view.y0 + VIEW_INSET,
+        view.x1 - VIEW_INSET,
+        view.y1 - VIEW_INSET,
+    )
+}
+
+/// The span of a view that the position `0..=1` runs over: the left edge is 0, the right edge 1.
+/// A table's frames are cells with the frame at their middle, so its span stops half a cell
+/// short of each edge of the drawing.
+pub fn view_track(view: Rect, kind: ViewKind) -> Rect {
+    let inner = view_inner(view);
+    match kind {
+        ViewKind::Table(_) => {
+            let half = inner.width() / FRAMES as f64 / 2.0;
+            Rect::new(inner.x0 + half, inner.y0, inner.x1 - half, inner.y1)
+        }
+        _ => inner,
+    }
+}
+
+/// The position `0..=1` at x `x` of a view, rounded to a tenth of a percent (so a drag does not
+/// flood the document with commands). Points outside the span give 0 or 1.
+pub fn view_position_at(view: Rect, kind: ViewKind, x: f64) -> f32 {
+    let track = view_track(view, kind);
+    let f = ((x - track.x0) / track.width().max(1.0)).clamp(0.0, 1.0);
+    ((f * 1000.0).round() / 1000.0) as f32
+}
+
+/// The x of position `position` in a view.
+pub fn view_x(view: Rect, kind: ViewKind, position: f32) -> f64 {
+    let track = view_track(view, kind);
+    track.x0 + f64::from(position.clamp(0.0, 1.0)) * track.width()
+}
+
+/// The edges of the spray band round `position`, as fractions of the window: the spray is its
+/// width, kept inside the window.
+pub fn spray_band(position: f32, spray: f32) -> (f32, f32) {
+    let half = spray.clamp(0.0, 1.0) * 0.5;
+    (
+        (position - half).clamp(0.0, 1.0),
+        (position + half).clamp(0.0, 1.0),
+    )
+}
+
+/// The length of the window a view shows, in ms: the sample's window (the built-in source's
+/// when the device has no zone; `None` for a zone whose pool entry is missing), the live length,
+/// no window for a table.
+pub fn window_ms(
+    kind: ViewKind,
+    sample: Option<&SampleInfo>,
+    has_zone: bool,
+    live_ms: f32,
+) -> Option<f32> {
+    match kind {
+        ViewKind::Sample if !has_zone => Some(builtin_ms()),
+        ViewKind::Sample => sample.map(|s| (s.seconds * 1000.0) as f32),
+        ViewKind::Live => Some(live_ms),
+        _ => None,
+    }
+}
+
+/// The length of the built-in source, in ms (measured once from the device's own arithmetic).
+fn builtin_ms() -> f32 {
+    static MS: OnceLock<f32> = OnceLock::new();
+    *MS.get_or_init(|| default_source(48_000.0).len() as f32 / 48.0)
+}
+
+/// The share of the window a grain of `size_ms` covers, `0..=1`.
+pub fn grain_fraction(size_ms: f32, window_ms: f32) -> f32 {
+    if window_ms > 0.0 {
+        (size_ms / window_ms).clamp(0.0, 1.0)
+    } else {
+        0.0
+    }
+}
+
+/// The peaks of the live window over `columns` columns, the oldest sound at the first: the
+/// window is the newest `live_ms` of `bins` (the newest at the end, [`LIVE_BIN_MS`] each); what
+/// the input has not filled yet is silence.
+pub fn live_columns(bins: &[f32], live_ms: f32, columns: usize) -> Vec<f32> {
+    let want = ((live_ms / LIVE_BIN_MS).ceil().max(1.0) as usize).min(LIVE_BINS);
+    let have = bins.len().min(want);
+    let pad = want - have;
+    let newest = &bins[bins.len() - have..];
+    (0..columns)
+        .map(|c| {
+            let from = c * want / columns.max(1);
+            let to = ((c + 1) * want / columns.max(1)).max(from + 1).min(want);
+            (from..to)
+                .filter_map(|i| i.checked_sub(pad).and_then(|j| newest.get(j)))
+                .fold(0.0f32, |m, p| if p.is_finite() { m.max(*p) } else { m })
+        })
+        .collect()
+}
+
+/// The curves of the frames of factory table `table`, one per frame, made once.
+fn table_frames(table: usize) -> &'static [[f32; FRAME_POINTS]] {
+    static CACHE: [OnceLock<Vec<[f32; FRAME_POINTS]>>; TABLE_COUNT] =
+        [const { OnceLock::new() }; TABLE_COUNT];
+    CACHE[table.min(TABLE_COUNT - 1)].get_or_init(|| {
+        (0..FRAMES)
+            .map(|f| {
+                let mut curve = [0.0; FRAME_POINTS];
+                display_frame(table, f as f32 / (FRAMES - 1) as f32, &mut curve);
+                curve
+            })
+            .collect()
+    })
+}
+
+/// The name of factory table `table`.
+fn table_name(table: usize) -> &'static str {
+    TABLE_NAMES[table.min(TABLE_COUNT - 1)]
 }
 
 // ------------------------------------------------------------------ painting
@@ -745,8 +974,8 @@ fn lcd<C: Canvas + ?Sized>(c: &mut C, theme: &Theme, r: Rect) {
     );
 }
 
-/// Draws the panel's extras: the big FREEZE button's frame, the envelope displays and the
-/// dimming of the controls no engine uses (drawn last, over the controls).
+/// Draws the panel's extras: the big FREEZE button's frame, the position views, the envelope
+/// displays and the dimming of the controls no engine uses (drawn last, over the controls).
 pub(crate) fn paint_panel<C: Canvas + ?Sized>(
     c: &mut C,
     theme: &Theme,
@@ -754,7 +983,11 @@ pub(crate) fn paint_panel<C: Canvas + ?Sized>(
     device: &RackDevice,
     desc: &DeviceDescriptor,
     accent: Color,
+    grain: &GrainInfo<'_>,
 ) {
+    for (s, r) in panel.views.iter().enumerate() {
+        paint_view(c, theme, *r, device, desc, s, accent, grain);
+    }
     // The FREEZE button: a plate round the toggle that lights while the input is held.
     let frozen = value(device, desc, "live.freeze") >= 0.5;
     let plate = RoundedRect::from_rect(panel.freeze, 4.0);
@@ -777,6 +1010,207 @@ pub(crate) fn paint_panel<C: Canvas + ?Sized>(
             RoundedRect::from_rect(r.inflate(2.0, 1.0), 3.0),
             Color::BLACK.with_alpha(0.42),
         );
+    }
+}
+
+/// One slot's position view: the source, the spray band, the grain size and the position.
+#[allow(clippy::too_many_arguments)]
+fn paint_view<C: Canvas + ?Sized>(
+    c: &mut C,
+    theme: &Theme,
+    r: Rect,
+    device: &RackDevice,
+    desc: &DeviceDescriptor,
+    slot: usize,
+    accent: Color,
+    grain: &GrainInfo<'_>,
+) {
+    lcd(c, theme, r);
+    let view = slot_view(device, desc, slot);
+    let inner = view_inner(r);
+    let position = value(device, desc, &slot_key(slot, "position")).clamp(0.0, 1.0);
+    let muted = mix(theme.lcd, theme.text_muted, 0.9);
+    let x_of = |f: f32| view_x(r, view.kind, f);
+    let mut caption = None;
+    match view.kind {
+        ViewKind::Off => {}
+        ViewKind::Sample => {
+            // The spray band first, the waveform over it.
+            paint_spray(c, device, desc, r, view.kind, position, accent);
+            let zone = device.zones.first();
+            paint_zone_wave(c, theme, inner, zone, grain.peaks, accent);
+            caption = Some(match (zone, grain.sample) {
+                (Some(_), Some(s)) => {
+                    TextRun::verbatim(s.name.clone(), pt(r.x0 + 8.0, r.y1 - 4.0), 7.5, muted)
+                }
+                _ => TextRun::new("Built-in source", pt(r.x0 + 8.0, r.y1 - 4.0), 7.5, muted),
+            });
+        }
+        ViewKind::Live => {
+            paint_spray(c, device, desc, r, view.kind, position, accent);
+            let live_ms = value(device, desc, "live.length");
+            paint_live(c, theme, inner, grain.live, live_ms, accent);
+            caption = Some(TextRun::new(
+                "Live input",
+                pt(r.x0 + 8.0, r.y1 - 4.0),
+                7.5,
+                muted,
+            ));
+        }
+        ViewKind::Table(table) => {
+            paint_frames(c, theme, r, table, position, accent);
+            caption = Some(TextRun::verbatim(
+                table_name(table),
+                pt(r.x0 + 8.0, r.y1 - 4.0),
+                7.5,
+                muted,
+            ));
+        }
+    }
+    if view.kind == ViewKind::Off {
+        return;
+    }
+    // The grain size: a bar from the position, as long as a grain is against the window.
+    if view.size {
+        let size = value(device, desc, "grain.size");
+        let live_ms = value(device, desc, "live.length");
+        let has_zone = !device.zones.is_empty();
+        if let Some(window) = window_ms(view.kind, grain.sample, has_zone, live_ms) {
+            let x0 = x_of(position);
+            let x1 = x_of((position + grain_fraction(size, window)).min(1.0)).max(x0 + 2.0);
+            let y = inner.y1 - 1.5;
+            c.stroke_with(
+                Line::new(pt(x0, y), pt(x1, y)),
+                2.0,
+                theme.ink.with_alpha(0.55),
+            );
+        }
+        c.text(
+            &TextRun::new(
+                format!("{} ms", size.round() as i32),
+                pt(r.x1 - 8.0, r.y0 + 9.0),
+                7.5,
+                muted,
+            )
+            .align(Align::End),
+        );
+    }
+    // The position: a line with a triangle on top.
+    let x = x_of(position).round() + 0.5;
+    c.stroke_with(
+        Line::new(pt(x, inner.y0 + 4.0), pt(x, inner.y1)),
+        1.5,
+        mix(accent, Color::WHITE, 0.3),
+    );
+    let mut tri = BezPath::new();
+    tri.move_to(pt(x - 4.0, inner.y0));
+    tri.line_to(pt(x + 4.0, inner.y0));
+    tri.line_to(pt(x, inner.y0 + 5.0));
+    tri.close_path();
+    c.fill_with(tri, mix(accent, Color::WHITE, 0.3));
+    if let Some(text) = caption {
+        c.text(&text);
+    }
+    c.text(
+        &TextRun::new(
+            format!("{} %", (position * 100.0).round() as i32),
+            pt(r.x1 - 8.0, r.y1 - 4.0),
+            7.5,
+            muted,
+        )
+        .align(Align::End),
+    );
+}
+
+/// The spray band round the position, over the whole height of the view.
+fn paint_spray<C: Canvas + ?Sized>(
+    c: &mut C,
+    device: &RackDevice,
+    desc: &DeviceDescriptor,
+    r: Rect,
+    kind: ViewKind,
+    position: f32,
+    accent: Color,
+) {
+    let spray = value(device, desc, "grain.spray");
+    if spray <= 0.0 {
+        return;
+    }
+    let inner = view_inner(r);
+    let (lo, hi) = spray_band(position, spray);
+    let (x0, x1) = (view_x(r, kind, lo), view_x(r, kind, hi));
+    c.fill_with(
+        Rect::new(x0, inner.y0, x1.max(x0 + 1.0), inner.y1),
+        accent.with_alpha(0.16),
+    );
+}
+
+/// The peaks of the live input, the oldest at the left, as a mirrored bar chart.
+fn paint_live<C: Canvas + ?Sized>(
+    c: &mut C,
+    theme: &Theme,
+    area: Rect,
+    bins: &[f32],
+    live_ms: f32,
+    accent: Color,
+) {
+    let cy = area.center().y;
+    let half = area.height() * 0.5 - 2.0;
+    c.stroke_with(
+        Line::new(pt(area.x0, cy.round() + 0.5), pt(area.x1, cy.round() + 0.5)),
+        0.5,
+        theme.section_line,
+    );
+    let columns = area.width().floor().max(1.0) as usize;
+    let peaks = live_columns(bins, live_ms, columns);
+    let mut path = BezPath::new();
+    let y_of = |v: f32, sign: f64| cy - sign * f64::from(v).min(1.0) * half;
+    for (i, p) in peaks.iter().enumerate() {
+        let at = pt(area.x0 + i as f64 + 0.5, y_of(*p, 1.0));
+        if i == 0 {
+            path.move_to(at);
+        } else {
+            path.line_to(at);
+        }
+    }
+    for (i, p) in peaks.iter().enumerate().rev() {
+        path.line_to(pt(area.x0 + i as f64 + 0.5, y_of(*p, -1.0)));
+    }
+    path.close_path();
+    c.fill_with(path, accent.with_alpha(0.62));
+}
+
+/// The frames of a table side by side, the two the position lies between lit, the nearer brighter.
+fn paint_frames<C: Canvas + ?Sized>(
+    c: &mut C,
+    theme: &Theme,
+    r: Rect,
+    table: usize,
+    position: f32,
+    accent: Color,
+) {
+    let kind = ViewKind::Table(table);
+    let (inner, track) = (view_inner(r), view_track(r, kind));
+    let cell = inner.width() / FRAMES as f64;
+    let mid = inner.center().y;
+    let amp = inner.height() * 0.5 - 3.0;
+    let at = f64::from(position.clamp(0.0, 1.0)) * (FRAMES - 1) as f64;
+    let base = mix(theme.lcd, theme.text_muted, 0.45);
+    for (f, curve) in table_frames(table).iter().enumerate() {
+        let centre = track.x0 + f as f64 / (FRAMES - 1) as f64 * track.width();
+        let near = (1.0 - (f as f64 - at).abs()).clamp(0.0, 1.0);
+        let color = mix(base, accent, near as f32);
+        let mut path = BezPath::new();
+        for (i, v) in curve.iter().enumerate() {
+            let x = centre - cell * 0.4 + (i as f64 / (FRAME_POINTS - 1) as f64) * cell * 0.8;
+            let y = mid - f64::from(*v).clamp(-1.0, 1.0) * amp;
+            if i == 0 {
+                path.move_to(pt(x, y));
+            } else {
+                path.line_to(pt(x, y));
+            }
+        }
+        c.stroke_with(path, 0.9 + near * 0.8, color);
     }
 }
 

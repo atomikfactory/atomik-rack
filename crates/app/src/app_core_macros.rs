@@ -570,6 +570,8 @@ impl<S: EngineSink> AppCore<S> {
     pub(super) fn param_touched(&mut self, device: &DeviceKey, param: &str) {
         self.macros.touched.insert(device.clone(), param.to_owned());
         self.autorec.last_param = Some((device.clone(), param.to_owned()));
+        // A take writes from the press, not from the first move.
+        self.press_from_pointer(device, param);
         // The last control pressed is the one the camera turns.
         self.camera_aim(device, param);
         self.plugin_learn_pane_touch(device, param);

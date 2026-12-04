@@ -17,6 +17,7 @@ const BOUNDS: Rect = Rect::new(0.0, 0.0, 720.0, atomik_ui::LEARN_STRIP_HEIGHT);
 fn state(mode: Option<PluginLearnMode>, status: PluginLearnStatus) -> PluginLearnState {
     PluginLearnState {
         presets: None,
+        bypassed: None,
         device: key("lead"),
         plugin: "Test Synth".into(),
         mode,
@@ -343,5 +344,138 @@ fn a_narrow_strip_drops_the_name_before_the_arrows_and_the_arrows_last() {
             assert!(p.prev.x0 - v.midi_rect().x1 >= atomik_ui::plugin_learn::MIN_STATUS_W);
             assert!(p.next.x1 <= v.close_rect().x0);
         }
+    }
+}
+
+fn with_bypass(bypassed: bool) -> PluginLearnState {
+    PluginLearnState {
+        bypassed: Some(bypassed),
+        ..with_presets(Some("Warm Pad"))
+    }
+}
+
+#[test]
+fn a_plugin_without_a_bypass_has_no_bypass_button() {
+    let v = strip(state(None, PluginLearnStatus::Waiting));
+    assert!(v.bypass_rect().is_none());
+    assert!(!texts(&v).iter().any(|t| t == "BYPASS"));
+}
+
+#[test]
+fn the_bypass_button_switches_the_plugins_bypass_param_and_says_so() {
+    use atomik_model::Command;
+    let ask = |value| {
+        UiAction::Command(Command::SetParam {
+            key: key("lead"),
+            param: "bypass".into(),
+            value,
+            merge: None,
+        })
+    };
+    let mut v = strip(with_bypass(false));
+    let r = v.bypass_rect().expect("the button shows");
+    assert!(v.midi_rect().x1 <= r.x0, "it follows the Learn buttons");
+    assert!(texts(&v).iter().any(|t| t == "BYPASS"));
+    assert_eq!(click(&mut v, r.center()), vec![ask(1.0)]);
+    assert_eq!(v.hit(r.center()), DockStripHit::Button);
+    let help = v.help_at(r.center()).expect("a tooltip");
+    assert_eq!(help.id.as_deref(), Some("modal.plugin_learn.bypass"));
+    // Bypassed: the button is lit and the next click switches the plugin back in.
+    let mut v = strip(with_bypass(true));
+    assert_eq!(click(&mut v, r.center()), vec![ask(0.0)]);
+    assert!(
+        v.help_at(r.center()).unwrap().text.starts_with("Bypassed"),
+        "the tooltip tells the state"
+    );
+}
+
+#[test]
+fn the_status_text_and_the_preset_group_make_room_for_the_bypass_button() {
+    let v = strip(with_bypass(false));
+    let (b, p) = (v.bypass_rect().unwrap(), v.preset_rects().unwrap());
+    assert!(p.prev.x0 - b.x1 >= atomik_ui::plugin_learn::MIN_STATUS_W);
+}
+
+#[test]
+fn a_narrow_strip_drops_the_preset_name_then_the_arrows_then_bypass_never_overlapping() {
+    let mut shown = Vec::new();
+    for width in [
+        900.0, 700.0, 640.0, 600.0, 560.0, 520.0, 480.0, 440.0, 400.0, 300.0,
+    ] {
+        let mut v = strip(with_bypass(false));
+        v.set_bounds(Rect::new(0.0, 0.0, width, atomik_ui::LEARN_STRIP_HEIGHT));
+        let p = v.preset_rects();
+        let b = v.bypass_rect();
+        shown.push((
+            p.is_some_and(|p| p.name.is_some()),
+            p.is_some(),
+            b.is_some(),
+        ));
+        // The name goes before the arrows, the arrows before the bypass button.
+        if p.is_some_and(|p| p.name.is_some()) {
+            assert!(b.is_some());
+        }
+        if p.is_some() {
+            assert!(b.is_some(), "{width}: the arrows keep the bypass");
+        }
+        if width < 440.0 {
+            continue; // the Learn buttons alone no longer fit
+        }
+        let mut parts = vec![v.automation_rect(), v.midi_rect(), v.close_rect()];
+        parts.extend(b);
+        if let Some(p) = p {
+            parts.extend([p.prev, p.next]);
+            parts.extend(p.name);
+        }
+        for (i, a) in parts.iter().enumerate() {
+            for o in &parts[i + 1..] {
+                assert!(
+                    a.x1 <= o.x0 + 1e-9 || o.x1 <= a.x0 + 1e-9,
+                    "{width}: {a:?} {o:?}"
+                );
+            }
+        }
+    }
+    assert_eq!(shown[0], (true, true, true), "a wide strip has everything");
+    assert!(
+        shown.contains(&(false, true, true)),
+        "a width with arrows and no name: {shown:?}"
+    );
+    assert!(
+        shown.contains(&(false, false, true)),
+        "a width with the bypass button alone: {shown:?}"
+    );
+    assert!(
+        shown.contains(&(false, false, false)),
+        "a width with neither: {shown:?}"
+    );
+}
+
+#[test]
+fn the_preset_anchor_is_the_name_or_the_arrows_and_none_without_presets() {
+    let mut v = strip(with_bypass(false));
+    v.set_bounds(Rect::new(0.0, 0.0, 900.0, atomik_ui::LEARN_STRIP_HEIGHT));
+    assert_eq!(v.preset_anchor(), v.preset_rects().unwrap().name);
+    let mut v = strip(with_bypass(false));
+    v.set_bounds(Rect::new(0.0, 0.0, 840.0, atomik_ui::LEARN_STRIP_HEIGHT));
+    v.set_dock(PluginDockUi::CanDock);
+    let p = v.preset_rects().unwrap();
+    assert!(p.name.is_none(), "no room for the name beside DOCK IN APP");
+    assert_eq!(v.preset_anchor(), Some(p.prev.union(p.next)));
+    assert!(
+        strip(state(None, PluginLearnStatus::Waiting))
+            .preset_anchor()
+            .is_none()
+    );
+}
+
+#[test]
+fn the_strip_with_bypass_matches_its_golden() {
+    for (name, bypassed) in [("bypass_off", false), ("bypass_on", true)] {
+        let mut v = strip(with_bypass(bypassed));
+        v.set_bounds(Rect::new(0.0, 0.0, 900.0, atomik_ui::LEARN_STRIP_HEIGHT));
+        let mut dl = DisplayList::new();
+        v.paint(&mut dl);
+        starter::check_golden(&format!("plugin_learn_strip_{name}_1x.json"), &dl.to_json());
     }
 }

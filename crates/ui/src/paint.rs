@@ -1444,7 +1444,15 @@ fn record_panel_body<C: Canvas + ?Sized>(c: &mut C, theme: &Theme, info: &PanelI
                 crate::fm6_panel::paint_panel(c, theme, &panel, device, desc, info.accent);
             }
             if let (Some(panel), Some(device)) = (info.spec.graintable, info.device) {
-                crate::graintable_panel::paint_panel(c, theme, &panel, device, desc, info.accent);
+                crate::graintable_panel::paint_panel(
+                    c,
+                    theme,
+                    &panel,
+                    device,
+                    desc,
+                    info.accent,
+                    &info.grain,
+                );
             }
             if let (Some(panel), Some(device)) = (info.spec.granular, info.device) {
                 crate::granular_panel::paint_panel(

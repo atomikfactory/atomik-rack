@@ -8,6 +8,7 @@ use super::gpu_recovery::{self, ForcedLoss, Recovery};
 use super::gpu_select::{self, AdapterDesc};
 use super::learn_strips::{Dock, LearnStrips};
 use super::plugin_windows::PluginWindows;
+use super::preset_popup::{PopupRequest, PresetPopupWindow};
 use super::window_logic;
 use crate::app_core::{AppCore, default_registry};
 use crate::cli::Cli;
@@ -508,6 +509,7 @@ pub fn run(cli: Cli) -> Result<(), String> {
         stopped: false,
         plugin_windows: PluginWindows::default(),
         learn_strips: LearnStrips::default(),
+        preset_popup: PresetPopupWindow::default(),
         dock_frames: DockFrames::default(),
         recovery: Recovery::default(),
         forced_loss: gpu_recovery::forced_period(
@@ -658,6 +660,8 @@ struct App {
     plugin_windows: PluginWindows,
     /// The Learn strips docked to the plugin editor windows.
     learn_strips: LearnStrips,
+    /// The preset pop-up of the strips (at most one is open).
+    preset_popup: PresetPopupWindow,
     /// The plugin editors that sit inside the main window.
     dock_frames: DockFrames,
     /// The loss of the graphics device and the way back (see [`super::gpu_recovery`]).
@@ -1279,6 +1283,33 @@ impl App {
         }
     }
 
+    /// Opens the preset pop-up a strip asked for (the core already holds its list).
+    fn open_preset_popup(&mut self, event_loop: &ActiveEventLoop, request: PopupRequest) {
+        let Some(song) = self.shell.song_mut(request.doc) else {
+            return;
+        };
+        self.preset_popup.open(
+            event_loop,
+            &mut self.gpu,
+            &mut self.text,
+            song.core_mut(),
+            &request,
+        );
+    }
+
+    /// Closes the pop-up window the core closed and repaints the one that changed.
+    fn sync_preset_popup(&mut self) {
+        let Some(doc) = self.preset_popup.doc() else {
+            return;
+        };
+        match self.shell.song_mut(doc) {
+            Some(song) => self
+                .preset_popup
+                .sync(&mut self.gpu, &mut self.text, song.core_mut()),
+            None => self.preset_popup.close(),
+        }
+    }
+
     /// Keeps the frames of the plugin editors that sit inside each song's main window.
     fn sync_dock_frames(&mut self, event_loop: &ActiveEventLoop) {
         for id in self.shell.ids() {
@@ -1516,6 +1547,7 @@ impl App {
         }
         self.dock_frames.drop_surfaces();
         self.learn_strips.drop_surfaces();
+        self.preset_popup.drop_surfaces();
     }
 
     /// One attempt to build the graphics again: a new context (instance, adapter, device and
@@ -1575,7 +1607,13 @@ impl App {
         self.dock_frames
             .recreate_surfaces(&mut self.gpu, &mut self.text)?;
         self.learn_strips
-            .recreate_surfaces(&mut self.gpu, &mut self.text)
+            .recreate_surfaces(&mut self.gpu, &mut self.text)?;
+        let popup_doc = self.preset_popup.doc();
+        let core = popup_doc
+            .and_then(|d| self.shell.song_mut(d))
+            .map(|s| s.core_mut());
+        self.preset_popup
+            .recreate_surfaces(&mut self.gpu, &mut self.text, core)
     }
 
     /// Marks every window of every song to be painted and asks the system for a redraw.
@@ -1703,7 +1741,10 @@ impl App {
             window_logic::is_minimized((size.width, size.height))
                 || w.window.is_minimized() == Some(true)
         });
-        let others = self.plugin_windows.any() || self.learn_strips.any() || self.dock_frames.any();
+        let others = self.plugin_windows.any()
+            || self.learn_strips.any()
+            || self.dock_frames.any()
+            || self.preset_popup.any();
         window_logic::all_minimized(sizes, others)
     }
 
@@ -2758,17 +2799,56 @@ impl App {
         self.shell.apply_language_globally();
         // The frame of a plugin editor inside the main window: its buttons and drags.
         if let Some(doc) = self.dock_frames.doc_of(id) {
+            let mut request = None;
             if let Some(song) = self.shell.song_mut(doc) {
-                self.dock_frames
-                    .event(&mut self.gpu, &mut self.text, id, event, song.core_mut());
+                request = self.dock_frames.event(
+                    &mut self.gpu,
+                    &mut self.text,
+                    id,
+                    event,
+                    song.core_mut(),
+                );
+            }
+            if let Some(mut request) = request {
+                // The frame's place is in the main window's client area: the pop-up needs the
+                // screen's, and the main window owns it.
+                if let Some(main) = self.windows.get(&(doc, WindowKind::Main)) {
+                    if let Ok(origin) = main.window.inner_position() {
+                        request.at = (request.at.0 + origin.x, request.at.1 + origin.y);
+                    }
+                    request.owner = super::plugin_windows::hwnd_of(&main.window);
+                }
+                self.open_preset_popup(event_loop, request);
+            }
+            return;
+        }
+        // The preset pop-up of a strip: its keys, clicks and focus.
+        if let Some(doc) = self.preset_popup.doc_of(id) {
+            if let Some(song) = self.shell.song_mut(doc) {
+                self.preset_popup.event(
+                    &mut self.gpu,
+                    &mut self.text,
+                    event,
+                    song.core_mut(),
+                    self.os,
+                );
             }
             return;
         }
         // A Learn strip of a plugin editor: its buttons go to the core.
         if let Some(doc) = self.learn_strips.doc_of(id) {
+            let mut request = None;
             if let Some(song) = self.shell.song_mut(doc) {
-                self.learn_strips
-                    .event(&mut self.gpu, &mut self.text, id, event, song.core_mut());
+                request = self.learn_strips.event(
+                    &mut self.gpu,
+                    &mut self.text,
+                    id,
+                    event,
+                    song.core_mut(),
+                );
+            }
+            if let Some(request) = request {
+                self.open_preset_popup(event_loop, request);
             }
             return;
         }
@@ -3024,6 +3104,7 @@ impl App {
         }
         self.sync_learn_strips(event_loop);
         self.sync_dock_frames(event_loop);
+        self.sync_preset_popup();
         self.shell.select(self.shell.play_focus());
         // Engine garbage is dropped here, on the UI thread, every tick; the transport
         // position and recorded notes are read too.
@@ -3069,7 +3150,8 @@ impl App {
                 || self.held_buttons.any()
                 || self.plugin_windows.any()
                 || self.learn_strips.any()
-                || self.dock_frames.any(),
+                || self.dock_frames.any()
+                || self.preset_popup.any(),
             stream: songs.iter().any(|s| s.core().sink().is_running()),
             plugins: songs.iter().any(|s| s.core().plugin_instance_count() > 0),
             minimized,

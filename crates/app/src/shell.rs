@@ -1184,6 +1184,7 @@ impl<B: AudioBackend> Shell<B> {
                 .core
                 .set_plugins_user(crate::plugins_user::PluginsUser::load(path));
         }
+        shell.configure_routes();
         shell.configure_surface();
         shell.core.set_reference_path(
             options_library_path
@@ -3479,9 +3480,11 @@ impl<B: AudioBackend> Shell<B> {
         let pane = self.live_pane(self.focus);
         let target = self.core.quantize_target(pane);
         let can_extract = self.core.groove_source(pane).is_some();
+        let can_audio = self.core.can_groove_from_audio();
         let grooves = self.core.groove_entries();
         if let Some(view) = &mut self.quantize {
             view.set_grooves(grooves);
+            view.set_can_audio(can_audio);
             view.set_target(
                 target.text(),
                 target != crate::app_core::QuantizeTarget::None,
@@ -3544,6 +3547,17 @@ impl<B: AudioBackend> Shell<B> {
             }
             QuantizeAction::Delete(name) => self.core.delete_groove(&name),
             QuantizeAction::FromMidi => return vec![ShellRequest::PickGrooveMidi],
+            QuantizeAction::FromAudio => {
+                if let Some(name) = self
+                    .core
+                    .groove_from_audio(values.extract_step, values.extract_slots)
+                {
+                    self.sync_quantize();
+                    if let Some(view) = &mut self.quantize {
+                        view.select_groove(&name);
+                    }
+                }
+            }
         }
         self.sync_quantize();
         self.repaint = true;
@@ -4339,6 +4353,14 @@ impl<B: AudioBackend> Shell<B> {
         self.core.set_warp_imports(self.workflow.warp_imports);
         self.core
             .set_import_placement(self.workflow.import_placement);
+        self.core.set_import_warp_options(
+            self.workflow.import_warp_mode,
+            self.workflow.import_detect_tempo,
+        );
+        self.core.set_import_destination(
+            self.workflow.import_destination,
+            self.workflow.import_position,
+        );
         atomik_core::set_middle_c(self.workflow.middle_c);
         self.core
             .set_master_keyboard_mode(self.workflow.master_keyboard);
@@ -4407,6 +4429,7 @@ impl<B: AudioBackend> Shell<B> {
             )
             .with_themes(self.theme_rows(), self.system_dark);
         dialog.set_auto_level(self.auto_level);
+        dialog.set_route_devices(self.core.routable_devices());
         dialog.set_camera_models(self.core.camera_models());
         dialog.set_camera_project(self.core.camera_override());
         if let Some(tab) = tab {
@@ -5712,7 +5735,15 @@ impl<B: AudioBackend> Shell<B> {
             return self.halted_pointer(window, event);
         }
         let modal = self.modal_open();
+        // A control pressed while a take runs starts its stretch at the press; the release of
+        // the pointer ends it (see `AppCore::press_param`).
+        if let UiEvent::PointerDown { button, .. } = event {
+            self.core.pointer_pressed(*button == PointerButton::Primary);
+        }
         let mut requests = self.handle_event_inner(window, event, under);
+        if matches!(event, UiEvent::PointerUp { .. }) {
+            self.core.pointer_released();
+        }
         self.track_tooltip(window, event);
         self.track_help(window, event);
         self.sync_library_ui();
@@ -7341,7 +7372,21 @@ impl<B: AudioBackend> Shell<B> {
                     // Every command declined: the focused view gets the key (text, Escape).
                     self.route_key(event);
                 }
-                Route::Release | Route::Text | Route::Unbound => self.route_key(event),
+                // A key no shortcut takes may be a learned key of a mapping (or the control a
+                // waiting MIDI Learn is for): the mapping takes it, the view does not.
+                Route::Release | Route::Unbound => {
+                    if let Some(note) = crate::app_core::key_note(key)
+                        && self.core.computer_key(
+                            note,
+                            crate::app_core::key_modifiers(*modifiers),
+                            *pressed,
+                        )
+                    {
+                        return Vec::new();
+                    }
+                    self.route_key(event);
+                }
+                Route::Text => self.route_key(event),
             }
             return Vec::new();
         }
@@ -10577,6 +10622,14 @@ impl<B: AudioBackend> Shell<B> {
                 self.core.unroute_vca(self.live_pane(self.focus), id);
                 Vec::new()
             }
+            AppCommand::NestVca(id) => {
+                self.core.nest_vca(self.live_pane(self.focus), id);
+                Vec::new()
+            }
+            AppCommand::UnnestVca(id) => {
+                self.core.unnest_vca(self.live_pane(self.focus), id);
+                Vec::new()
+            }
             AppCommand::StoreSnapshot => {
                 self.core.store_snapshot(None);
                 Vec::new()
@@ -11527,6 +11580,14 @@ impl<B: AudioBackend> Shell<B> {
         self.fold_repaint();
     }
 
+    /// Hands the MIDI routing table of the settings to the core.
+    fn configure_routes(&mut self) {
+        let routes = self.core.sink().settings().midi_routes.clone();
+        if routes != self.core.midi_routes() {
+            self.core.set_midi_routes(routes);
+        }
+    }
+
     /// Opens the control surfaces the settings name (each with its driver and ports), or closes
     /// them. Nothing happens when the settings are the ones they already run with. A port that
     /// cannot be opened is reported, and a surface with no open port is not set up.
@@ -11890,6 +11951,7 @@ impl<B: AudioBackend> Shell<B> {
             session.set_enabled(true);
             self.core.rebuild_engine();
         }
+        self.configure_routes();
         self.configure_surface();
         if (gain - self.core.metronome_gain()).abs() > f32::EPSILON {
             self.core.set_metronome_gain(gain);
@@ -12440,6 +12502,10 @@ impl<B: AudioBackend> Shell<B> {
         }
         if let Some(progress) = self.core.import_progress() {
             text = format!("{progress} \u{b7} {text}");
+        }
+        if let Some((fraction, what)) = self.core.archive_progress() {
+            let percent = (fraction * 100.0).floor() as u32;
+            text = format!("{what} {percent}% \u{b7} {text}");
         }
         if let Some(progress) = self.core.notes_progress() {
             text = format!("{} \u{b7} {text}", progress.text);

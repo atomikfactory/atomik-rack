@@ -520,6 +520,59 @@ fn a_gui_gesture_from_a_sandboxed_plugin_with_zero_markers_is_recorded() {
     assert_eq!(value, Some(0.4));
 }
 
+/// The plugin's begin gesture is the press: a take that writes the param's lane starts there,
+/// before any change, and the end gesture lets go.
+#[test]
+fn a_plugin_begin_gesture_starts_the_touch_and_the_end_gesture_ends_it() {
+    let mut core = plugin_core(OfflineSink::new());
+    add_plugin(&mut core, SYNTH, "lead");
+    settle(&mut core);
+    let dev = key("lead");
+    core.apply_command(Command::Song(atomik_model::SongCommand::AddTrack {
+        device: dev.clone(),
+    }))
+    .unwrap();
+    core.apply_command(Command::Song(
+        atomik_model::SongCommand::AddAutomationLane {
+            device: dev.clone(),
+            param: "p2".into(),
+        },
+    ))
+    .unwrap();
+    core.handle_action(UiAction::ToggleLaneArm {
+        device: dev.clone(),
+        param: "p2".into(),
+    });
+    core.handle_action(UiAction::Transport(
+        atomik_ui::TransportAction::ToggleRecord,
+    ));
+    assert!(core.is_recording());
+    let writing = |core: &AppCore<OfflineSink>, dev: &DeviceKey| {
+        core.writing_automation_lanes()
+            .contains(&(dev.clone(), "p2".to_string()))
+    };
+    assert!(!writing(&core, &dev));
+    let edit = |core: &mut AppCore<OfflineSink>, phase, value| {
+        post(
+            core,
+            &dev,
+            PluginMessage::ParamEdit {
+                id: 2,
+                value,
+                phase,
+            },
+        );
+        core.frame();
+    };
+    edit(&mut core, ParamPhase::Begin, 0.0);
+    assert!(
+        writing(&core, &dev),
+        "written from the begin gesture, before any change"
+    );
+    edit(&mut core, ParamPhase::End, 0.0);
+    assert!(!writing(&core, &dev), "the end gesture lets go");
+}
+
 #[test]
 fn a_gui_gesture_is_one_undo_step_and_is_not_echoed_to_the_plugin() {
     let mut core = plugin_core(OfflineSink::new());

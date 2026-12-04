@@ -10,15 +10,73 @@ may break APIs and the patch and project formats.
 
 ### Added
 
+- **Easier tick nudge.** In the standard keys, `Alt+,` and `Alt+.` nudge the selected clips or notes one tick left and
+  right in the sequencer and the piano roll; the long `Ctrl+Alt+Shift+Left` and `Right` chords still work. The
+  legacy keys are unchanged.
+- **Import destination.** Settings > Workflow > Import destination chooses where File > Import Audio puts the files:
+  on the selected audio track (its selected lane), on new tracks, or on the selected track when there is one and on new
+  tracks when there is not (the default, as before). Import position starts them at the playhead (snapped to the grid,
+  as before) or at the start of the song. Both are kept in `workflow.json`.
+- **Starred built-in devices lead the rack's device browser.** The star of a built-in device in the Devices section
+  (the Favourites and tag places already listed it) now also puts it first in its group of the rack's device browser,
+  as a starred plugin leads its kind.
+- **Progress for project archives.** While an archive is written (Export Project Archive, Share) or unpacked, the
+  status line shows what runs and how far it is, as a percentage; File > Project Files > Cancel Project Archive stops
+  it and leaves no file behind.
+- **Warp mode and tempo detection on import.** Settings > Workflow > Warp mode on import chooses the stretch mode
+  (Beats, the default, Tonal or Repitch) of an imported clip that is warped, and Detect tempo on import (on by
+  default) can switch off the reading of a file's tempo from its metadata and from the length of its bars: with it off
+  only Warp on import > All files warps, at the song tempo. Both are kept in `workflow.json`.
+- **MIDI routing table.** Settings > Audio lists routes: the notes of an input port on one channel (or any) play a
+  named rack device, whatever is armed or selected, so two keyboards can play two devices at once. A route is
+  added, retargeted, given another channel or removed with a click each.
+- **MMC device number per port.** An input for mappings only answers machine control commands addressed to its
+  device number (0 to 7) or to every device (127, the default).
+- **Computer keys in MIDI Learn.** A key or a chord such as Ctrl+Shift+F6 can be the source of a mapping, as a
+  toggle, a momentary button or a step. A shortcut of the program cannot be learned, and a learned key does nothing
+  while a text field has the keyboard.
+- **Factory knob pages.** A control surface's knobs reach the most useful parameters first on the Poly Synth,
+  Compressor, Reverb, Echo, Stereo Delay and Distortion.
+- **Touch-sensitive faders in controller profiles.** A profile can name the touch sensor of a fader or of the master
+  fader; touching it starts and ends an automation touch.
+- **Quantize note lengths.** The Quantize panel has a **Note length** row (a grid from a quarter note to a 32nd, a
+  triplet or a bar, or Off) and a **Length strength**: each note takes the nearest multiple of that length, partway
+  at less than 100 %, in the same undo step as the quantize. The Note Tools menu has **Quantize Length** for the lengths
+  alone.
+- **Parameter lanes move with quantize.** A clip's device-parameter lanes follow the notes a quantize moves, like the
+  controller lanes: **Move param lanes**, on by default, in the Quantize panel.
+- **Groove from an audio clip.** GROOVE FROM AUDIO CLIP in the Quantize panel turns the transients of the selected
+  audio clip into a groove, named after the clip, that works anywhere a groove does.
+- **Automation touch starts at the press.** A Touch (or Latch) take writes from the moment a control is pressed, not
+  from its first change, and ends at the release: knobs, sliders and faders, a plugin's own gesture, a mapped MIDI
+  control and the touch faders of a surface. The control is held at the value it shows from the press.
+- **Groups of groups.** A mixer group can sit inside another group: Put in group on a group's plate menu, or Mixer >
+  Nest Group in Group (and Take Group Out of Group) for the groups of the selected strips. The outer group's level,
+  mute and solo count for everything inside it (levels add up in dB, a muted or soloed outer group mutes or solos
+  all its inner groups), a group that plays into a bus feeds that bus into the bus of the group above it, and
+  deleting a group lifts the groups inside it one level up. Groups can go eight levels deep; the console shows the
+  groups inside a group right after it, set in by a bar for each level, and a fold arrow on a group hides or shows the
+  groups inside it. A group that has an automation lane cannot be nested (and a nested group cannot get one).
+- **More than 64 mixer snapshots.** A mixer now holds up to 256 snapshots (64 before), and a snapshot lane point can
+  recall any of them by its number.
+
 - **Graintable panel.** The Graintable has a front panel of its own instead of the generated grid of 57 knobs: slot
   A and slot B as two columns (engine, source, table, position, transpose, pan), a big FREEZE button for the live
   input, the grain, filter, pitch and spectral sections, the amp and mod envelopes drawn as pictures whose points
   can be dragged (one undo step, Escape and a double click as on the Six-Op FM), and the LFOs. Controls that no
   engine uses are dimmed but still work. The envelope knobs, voices, bend, wheel spray and CV trims are on the back.
+- **Graintable position views.** Under the two slots of the Graintable's panel, VIEW A and VIEW B show what each slot
+  reads and where: the waveform of the sample (or of the built-in sound), the peaks of the last seconds of the live
+  input (the oldest at the left, over the Live length) or the frames of the slot's wavetable. Over it are the position,
+  the spray as a shaded band round it and, for the grain engine, the grain size as a bar from the position with its
+  length in ms. A click or a drag in a view sets the position of the slot as one undo step (Escape puts it back). The
+  peaks of the live input are only gathered while a view that shows them is on screen.
 - **Presets on the plugin window's strip.** The strip above a plugin editor window gets `<`, the name of the preset
   loaded last and `>` for a plugin that offers presets (CLAP presets, preset files, the program lists of a VST3 plugin):
-  the arrows load the previous and the next preset and the name opens the list. On a narrow strip the name is dropped
-  before the arrows.
+  the arrows load the previous and the next preset and the name opens the list as a small pop-up under the strip, with
+  a search box, arrows plus Enter to pick, and Esc or a click outside to close. A BYPASS button after the Learn buttons
+  leaves the plugin out of the signal path and back in (one undo step). On a narrow strip the name is dropped first,
+  then the arrows, then BYPASS.
 - **Spleeter stem separation (optional).** Separate Stems can now use Deezer's Spleeter 4-stem model instead of the
   built-in split: the stems are cleaner (the kick stays out of the bass, a centred guitar out of the vocals), and it
   takes a few seconds per minute of music. The dialog has a choice, **Built-in (fast)**, still the default, or
@@ -30,6 +88,14 @@ may break APIs and the patch and project formats.
   to the clip.
 
 ### Changed
+
+- **Tempo from a surface is one undo step.** A knob or fader mapped to the tempo changes it in one undo step for the
+  whole gesture instead of one step per message.
+- **Project format 52.** A group inside another group and more than 64 mixer snapshots are new in format 52. A project
+  that uses one of them says `"compat": 52`, so an older version (0.5.0-rc.7 reads up to format 50, the next release
+  candidate up to 51) refuses it and says it needs a reader of version 52 or later instead of playing the groups
+  flat; every other project differs from its format 51 file in the version line alone and opens in the older version
+  as before.
 
 - **Organ panel: three sets of drawbars.** The lower manual's nine drawbars are drawn as real drawbars in a row under
   the upper manual's (pull to set, footage names, the same colours and gestures), and the pedal bass has its two

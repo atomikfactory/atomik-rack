@@ -187,3 +187,21 @@ fn hovering_away_from_the_arrangement_or_cancelling_clears_the_drop_indicator() 
     s.handle(&UiEvent::FileHoverCancel);
     assert!(s.core().arrangement().drop_hover().is_none());
 }
+
+#[test]
+fn the_status_bar_shows_the_archive_progress_and_a_cancel_clears_it() {
+    let mut s = shell();
+    let dir = std::env::temp_dir().join(format!("atomik-app-shell-archive-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    s.export_archive_to(&dir.join("progress.atomikz"));
+    assert!(s.core().archive_busy());
+    s.poll_status();
+    let text = s.status_text().to_owned();
+    assert!(text.contains("Writing progress.atomikz "), "{text}");
+    assert!(text.contains('%'), "{text}");
+    s.core_mut().cancel_archive();
+    s.core_mut().wait_background();
+    s.poll_status();
+    assert!(!s.status_text().contains("Writing progress.atomikz"));
+    assert!(!dir.join("progress.atomikz.part").exists());
+}

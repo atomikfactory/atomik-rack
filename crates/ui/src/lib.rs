@@ -455,6 +455,7 @@ pub mod plugin_learn;
 pub mod plugin_manager;
 pub mod plugin_panel;
 pub mod plugin_params;
+pub mod plugin_preset_popup;
 pub mod plugin_settings;
 pub mod practice_bar;
 pub mod quantize_panel;
@@ -608,6 +609,9 @@ pub use plugin_manager::{
     PluginManagerAction, PluginManagerData, PluginManagerRow, PluginManagerView, StatusFilter,
 };
 pub use plugin_params::{PluginGestureMerger, PluginParamsView};
+pub use plugin_preset_popup::{
+    POPUP_ROW_H, POPUP_ROWS, POPUP_W, PluginPresetPopup, PresetPopupOutcome,
+};
 pub use plugin_settings::PluginSettingsView;
 pub use practice_bar::{
     HISTORY_SHOWN, ListenState, MAX_SPEED_PERCENT, MIN_SPEED_PERCENT, PracticeBar, PracticeItem,

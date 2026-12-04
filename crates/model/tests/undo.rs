@@ -305,3 +305,35 @@ fn merge_does_not_survive_undo() {
         "the drag after undo is its own step"
     );
 }
+
+#[test]
+fn tempo_moves_of_one_gesture_are_one_undo_step() {
+    let reg = registry();
+    let mut d = Document::new(empty_doc());
+    let start = d.doc().tempo_bpm;
+    for bpm in [100.0, 110.0, 125.0] {
+        d.apply(Command::DragTempo { bpm, merge: 7 }, &reg).unwrap();
+    }
+    assert_eq!(d.doc().tempo_bpm, 125.0);
+    // A second gesture is a step of its own.
+    d.apply(
+        Command::DragTempo {
+            bpm: 130.0,
+            merge: 8,
+        },
+        &reg,
+    )
+    .unwrap();
+    d.undo().unwrap();
+    assert_eq!(
+        d.doc().tempo_bpm,
+        125.0,
+        "the second gesture alone is undone"
+    );
+    d.undo().unwrap();
+    assert_eq!(d.doc().tempo_bpm, start, "the first gesture is one step");
+    assert!(!d.can_undo());
+    // Out of range is refused like SetTempo.
+    d.apply(Command::DragTempo { bpm: 5.0, merge: 9 }, &reg)
+        .unwrap_err();
+}

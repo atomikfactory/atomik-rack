@@ -79,6 +79,26 @@ controls in Help Mode, which links here.
   point, drag to draw freehand, drag a point to move it, right-click or the eraser to delete it, Ctrl-click to switch
   ramp and step, THIN to clean the lane up. The arrows of the lane chip step through the clip's lanes, and + LANE adds
   a lane for the control you touched last.
+- **Quantizing lengths and parameter lanes.** The Quantize panel has a **Note length** row (Off, or a grid from a quarter
+  note down to a 32nd, a triplet or a bar) and a **Length strength**: every quantized note takes the nearest multiple of
+  that length (at least one grid long), partway at less than 100 %, with its start quantized or not (a strength of 0
+  for the start changes only the lengths). **Move param lanes** (on by default, next to Move controllers) carries the
+  points of the clip's parameter lanes along with the notes that move: a point between a note's old start and its new
+  one moves by the same distance, so a filter sweep stays with its note. Each is one undo step with the quantize. The
+  Note Tools menu of the piano roll and of the clips has Quantize Length, which snaps the lengths to a quarter, an eighth,
+  a 16th, a 32nd or a triplet and leaves the starts where they are.
+- **Groove from an audio clip.** GROOVE FROM AUDIO CLIP in the Quantize panel measures the transients of the selected
+  audio clip (a drum loop, a played part) against the song's grid, with the step and the number of slots set above it,
+  and adds the result to the song's grooves under the clip's name. Use it anywhere a groove is used: Apply, the live
+  groove of a clip, a lane or a track. An audio groove carries timing only (every velocity scale is 1); the clip is not
+  changed, and a reversed clip is refused. One undo step.
+- **Automation touch from the press.** While a take records, a Touch lane writes from the moment you press its control,
+  not from its first change: a knob, slider or fader held without moving writes the value it showed, and the stretch
+  ends when you let go. The same goes for a plugin's own controls (from the start to the end of its gesture), for a
+  mapped MIDI control (from its first message until it stays still for half a second) and for the touch-sensitive
+  faders of a surface (from the finger touching to the finger lifting). Latch starts at the press as well. The lane is
+  held at the value the control shows from the press, so it does not fight the hand. A right click presses nothing, and
+  bouncing is not affected.
 - **Starting a pattern part-way.** A pattern clip (a clip of the Pattern lane of a step sequencer, a CV sequencer or a
   drum generator) can start its pattern at another step. Open View > Inspector, select the clip and set PATTERN OFFSET
   (0 to 63 steps; drag or scroll it, or double-click to type): while the clip plays, the device starts the pattern
@@ -132,21 +152,36 @@ controls in Help Mode, which links here.
   upper zone, or press MPE on the panel of a plugin that takes plain MIDI; plugins that take note expressions get the
   curves without it.
 - **The mixer.** One strip per channel, with its sections (input, EQ, compressor, sends, pan and fader), the insert
-  slots, the output choice, snapshots of the whole mix and groups that move several faders together.
+  slots, the output choice, snapshots of the whole mix (up to 256) and groups that move several faders together. A
+  group can sit inside another group (Put in group on a group's plate menu, or Mixer > Nest Group in Group): the outer
+  group's level, mute and solo count for everything inside it, a group that plays into a bus feeds that bus into the bus
+  of the group above it, and the console shows the groups inside a group right after it, set in by a bar for each
+  level, with a fold arrow to hide or show them. Groups go eight levels deep; a group with an automation lane cannot be
+  nested.
 - **The file browser.** The places on the left, the files on the right. It sorts by name, length or size, previews
   audio when you select a file, and goes back and forward like a web browser. All Locations lists the files of the
   library folder and of every bookmarked folder at once from an index kept up to date in the background (a drive that
   is not there keeps its files listed), so one search finds a file wherever it is. Space on a `.mid` row plays its
   notes. In the Devices section the right-click menu has Hide Device and Show Hidden Devices to keep the palette to the
-  devices you use. Installed plugins are listed there too, next to the built-in devices, with the same Hide Device,
+  devices you use. A star or a tag on a built-in device works as it does on a file: the Favourites and tag places list
+  it, and a star also puts it first in its group of the rack's device browser. Installed plugins are listed there too, next to the built-in devices, with the same Hide Device,
   Favourite and Tags (the stars and tags are the Plugin Manager's, kept by plugin id so a rescan keeps them); the
   Favourites and tag places list them as well, and a double click adds the plugin to the rack. Plugin Manager >
   Disable stays a separate switch. Settings > Workflow > Drop placement chooses whether dropped audio starts at the
   drop position, the playhead or the start of the song.
+  Settings > Workflow > Warp mode on import picks the stretch mode of a clip that is warped on import (Beats, Tonal or
+  Repitch), and Detect tempo on import switches the reading of the file's tempo (its metadata, or the length of its
+  bars) off: with it off only Warp on import > All files warps, and at the song tempo. Settings > Workflow > Import
+  destination chooses where File > Import Audio puts the files (the selected audio track and its selected lane, new
+  tracks, or the selected track when there is one, which is the default) and Import position starts them at the
+  playhead (the default) or at the start of the song.
 - **Middle C naming.** Settings > Workflow > Middle C (note 60) is chooses C4 (the default) or C3 for the octave
   number in every note name: the piano roll keys and ruler, the note inspector, the zone and sample editors, the
   tuner, the piano keys, the note tools' Set Pitch entries and the MIDI mapping names. Typed note names in the note
   inspector are read the same way. The choice is a display preference kept in `workflow.json`; songs do not change.
+- **Nudge by a tick.** In the sequencer and the piano roll `Alt+,` and `Alt+.` (`Opt` on macOS) nudge the selected clips
+  or notes one tick left and right, as `Ctrl+Alt+Shift+Left` and `Right` (`Cmd+Opt+Shift` on macOS) always did. The
+  legacy keys are unchanged.
 - **Undo history.** The first time in a session that the undo history drops its oldest steps (past 1,000 steps or its
   memory budget) the status line says "Older undo steps were dropped to keep memory in check"; it says it once.
 - **The rack.** Each device has a name, a fold button and its own controls. Hover a knob in Help Mode to read its
@@ -256,7 +291,7 @@ and up to 16 voices complete it.
 
 The Graintable has a panel of its own. Slot A and slot B are two columns (the engine, the source and the table pick,
 then the position, transpose and pan), with the Mix and Level between them and the live input at the right: a big
-FREEZE button that lights while the input is held, and the Live length. Below them are the grain section, the pitch
+FREEZE button that lights while the input is held, and the Live length. Below them are the position views (below), the grain section, the pitch
 sync range, the filter, the pitch and spectral sections, the two envelopes drawn as pictures and the two LFOs. A
 control that no engine uses is dimmed (the grain section while neither slot plays grains, the table pick of a slot
 that is not a wavetable, and so on); a dimmed control still works, it is just not heard. In an envelope picture, drag
@@ -264,6 +299,17 @@ the A, D or R point left and right for the attack, decay or release time; the D 
 you drag it up and down. A whole drag is one undo step, Escape puts the values back, and a double click on a point
 resets it. The envelope knobs, voices, bend range, the mod wheel's spray and the CV trims are on the back panel next to
 the sockets.
+
+Under the two slots sit their position views, VIEW A and VIEW B, side by side. A view shows what its slot reads and
+where: for a grain, spectral or pitch sync engine reading the sample, the waveform of the loaded sample (the built-in
+sound when there is none); reading the live input, the peaks of the last seconds it heard, the oldest at the left and
+the newest at the right, over the Live length; for the wavetable engine, the frames of its table side by side, the two
+the position lies between lit. The line is the position, the shaded band round it the spray (as wide as the Spray
+knob says), and, for the grain engine, a bar under the position as long as a grain is against the window, with the
+grain size written at the top. Click or drag in a view to set the position of its slot: the whole drag is one undo
+step and Escape puts the position back. The markers follow the knobs; a modulation moves the sound, not the drawing.
+A slot whose engine is off dims its view. The peaks of the live input are only gathered while a view that shows them
+is on screen.
 
 ### Physical Model
 
@@ -753,6 +799,38 @@ plugged in.
   profile, on remembers the page of every device for the session) are check boxes on the last page of the wizard and
   chips in Settings > Controllers while the surface runs a profile. They are saved in the profile file; a profile from
   an earlier version reads as the defaults.
+- **Factory knob pages.** A device type that has a factory mapping (the Poly Synth, Compressor, Reverb, Echo,
+  Stereo Delay and Distortion) puts the parameters that matter most on the first pages of the knobs: on the Poly
+  Synth the first page is cutoff, resonance, filter envelope amount, oscillator mix, amp attack and release, chorus
+  mix and master level. The other parameters follow in the device's own order, so nothing becomes unreachable. A
+  device type with no factory mapping keeps its own order.
+- **Touch-sensitive faders.** A profile can name a touch sensor for a fader (`fader_touch` with the fader's index,
+  or `master_touch`), a note or a controller that is on while a finger is on the fader. The touch starts and ends
+  an automation touch and one undo step, the same as on the eight-fader and OSC surfaces. The set-up wizard does not
+  learn touch sensors; add the entries to the profile file.
+
+## MIDI routing, machine control and computer keys
+
+- **Routing table.** In Settings > Audio, under the MIDI inputs, **Add a route for** a keyboard input adds a row:
+  the notes of that input on one channel (or any channel) play the rack device of that name, whatever is armed or
+  selected. Click the device to step through the devices of the rack, click **change the channel** to step through
+  any channel and 1 to 16, click **remove this route** to drop the row. Two keyboards can play two devices at once,
+  and the same key on two channels plays two notes. A channel with no row plays the selected device as before. A
+  row names its device, so it follows that device in whichever project is open; a name no device has leaves the row
+  idle. The table is part of the app settings, not of the project.
+- **Machine control device number.** An input set to **mappings only** answers machine control commands (play, stop,
+  record, locate). Its **MMC device** chip (Settings > Audio) steps through every device (127, the default) and
+  the numbers 0 to 7: with a number set, only commands addressed to that number or to every device are obeyed, so
+  two boxes on two ports do not both move the transport.
+- **Computer keys in MIDI Learn.** Arm a control with MIDI Learn and press a key (or a chord such as Ctrl+Shift+F6)
+  instead of moving a controller: the key becomes the source of the mapping, shown as "Computer key Ctrl+Shift+F6" in the
+  MIDI Mappings list with the port "Computer keys". A key works as a pad does: a toggle, a momentary button or a
+  step. A key that is a shortcut of the program keeps its shortcut and cannot be learned; a learned key does
+  nothing while a text field has the keyboard. A mapping on the focused device acts on whichever device is
+  focused; a mapping on a given device acts on that device whatever is focused. The key is saved in the project like
+  any other mapping.
+- **Tempo from a surface.** A knob or fader mapped to the tempo, and the taps of Tap Tempo, change the tempo as one
+  undo step for the whole gesture.
 
 ## Ducking
 
@@ -826,7 +904,9 @@ song information: SHARE writes them into it, as one undo step, when you changed 
 The line under the boxes says what the share will weigh ("This share will be about 12.3 MB"); it turns to the warning
 colour above 500 MB, and the message when the share starts says the size first. SHARE asks for a file name
 (`<title>.atomikz`) and writes the file on a worker, with progress in the status line and **File > Project Files >
-Cancel Project Archive** to stop it; a cancel or a failure leaves no file behind.
+Cancel Project Archive** to stop it; a cancel or a failure leaves no file behind. Export Project Archive and the
+unpacking of an archive show the same progress, as a percentage after what runs ("Writing Night Drive.atomikz 42%"),
+and stop with the same command.
 
 The file is a project archive (the same stored ZIP as Export Project Archive, so any ZIP tool opens it) with more in
 it: the project and every audio file it uses (taken from the project's folder, so the receiver needs neither your audio
@@ -1020,8 +1100,12 @@ plugins on, the scan folders and the sandbox stay in Audio > Plugins.
   has the same two buttons, and a touch on one of its rows works the same way.
   A plugin that offers presets (CLAP presets, preset files, the program lists of a VST3 plugin) also gets `<`, the name
   of the preset loaded last and `>` on the strip: the arrows load the previous and the next preset, and a click on the
-  name opens the list of presets (the one of the PARAMS pane, which comes up in the main window). On a narrow strip the
-  name goes first, then the arrows, so the status text stays readable.
+  name opens the list as a small pop-up under the strip: a search box (type to narrow the list) and the presets, with
+  the one loaded last highlighted. Click a preset, or use Up, Down and Enter, to load it as one undo step; Esc or a click
+  outside closes the pop-up. Where the system cannot show the pop-up window, the list comes up in the PARAMS pane
+  instead. A BYPASS button after the Learn buttons leaves the plugin out of the signal path and switches it back in
+  (one undo step; lit while bypassed). On a narrow strip the preset name goes first, then the arrows, then BYPASS, so the
+  status text stays readable.
 - **VST3 programs.** A VST3 plugin whose units offer program lists shows those programs in its preset menu, grouped by
   list, before its `.vstpreset` files. Choosing one sets the unit's program-change parameter, as a change in the
   plugin's own editor would.
