@@ -156,7 +156,7 @@ mod tests {
             "file:///etc/passwd",
             "see file:///c:/secret",
             "open https://example.com/a now",
-            "the sample at D:\\samples\\kick.wav",
+            "the sample at D:\\Users\\me\\kick.wav",
             "x \\\\host\\share",
         ] {
             assert!(looks_like_path(p), "{p}");
