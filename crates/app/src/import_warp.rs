@@ -130,6 +130,102 @@ impl ImportPlacement {
     }
 }
 
+/// Which track File > Import Audio puts files on (Settings, Workflow, **Import destination**).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum ImportDestination {
+    /// On the selected audio track, else on new tracks.
+    #[default]
+    Auto,
+    /// One new audio track per file, whatever is selected.
+    NewTracks,
+    /// On the selected audio track (its selected lane); new tracks when none is selected.
+    Selected,
+}
+
+impl ImportDestination {
+    /// Every choice, in menu order.
+    pub const ALL: [Self; 3] = [Self::Auto, Self::NewTracks, Self::Selected];
+
+    /// The name saved in `workflow.json`.
+    pub fn id(self) -> &'static str {
+        match self {
+            Self::Auto => "auto",
+            Self::NewTracks => "new",
+            Self::Selected => "selected",
+        }
+    }
+
+    /// The choice saved as `id`, if it is one.
+    pub fn from_id(id: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|m| m.id() == id)
+    }
+
+    /// Display label.
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Auto => "Selected or new",
+            Self::NewTracks => "New tracks",
+            Self::Selected => "Selected track",
+        }
+    }
+
+    /// The next choice in [`Self::ALL`], wrapping.
+    pub fn next(self) -> Self {
+        let i = Self::ALL.iter().position(|m| *m == self).unwrap_or(0);
+        Self::ALL[(i + 1) % Self::ALL.len()]
+    }
+}
+
+/// Where File > Import Audio starts the files (Settings, Workflow, **Import position**).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum ImportPosition {
+    /// At the snapped playhead.
+    #[default]
+    Playhead,
+    /// At the start of the song.
+    Start,
+}
+
+impl ImportPosition {
+    /// Every choice, in menu order.
+    pub const ALL: [Self; 2] = [Self::Playhead, Self::Start];
+
+    /// The name saved in `workflow.json`.
+    pub fn id(self) -> &'static str {
+        match self {
+            Self::Playhead => "playhead",
+            Self::Start => "start",
+        }
+    }
+
+    /// The choice saved as `id`, if it is one.
+    pub fn from_id(id: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|m| m.id() == id)
+    }
+
+    /// Display label.
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Playhead => "At the playhead",
+            Self::Start => "At the start of the song",
+        }
+    }
+
+    /// The next choice in [`Self::ALL`], wrapping.
+    pub fn next(self) -> Self {
+        let i = Self::ALL.iter().position(|m| *m == self).unwrap_or(0);
+        Self::ALL[(i + 1) % Self::ALL.len()]
+    }
+
+    /// The tick the files start at, given the snapped `playhead`.
+    pub fn tick(self, playhead: i64) -> i64 {
+        match self {
+            Self::Playhead => playhead,
+            Self::Start => 0,
+        }
+    }
+}
+
 /// How an imported clip is warped.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct ImportWarp {

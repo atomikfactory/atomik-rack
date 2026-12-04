@@ -470,6 +470,9 @@ pub struct AppCore<S: EngineSink> {
     /// The stretch mode of a clip warped on import, and whether the file's tempo is detected.
     import_warp_mode: atomik_model::WarpMode,
     import_detect_tempo: bool,
+    /// Where File > Import Audio puts files: the track and the start.
+    import_destination: crate::import_warp::ImportDestination,
+    import_position: crate::import_warp::ImportPosition,
     /// The note clip an open drag edited, to complete under `keep_events` when the drag ends.
     keep_pending: Option<ClipId>,
     /// The next applied command is folded into the undo step before it (a follow-up).
@@ -859,6 +862,8 @@ impl<S: EngineSink> AppCore<S> {
             import_placement: crate::import_warp::ImportPlacement::default(),
             import_warp_mode: atomik_model::WarpMode::Beats,
             import_detect_tempo: true,
+            import_destination: crate::import_warp::ImportDestination::default(),
+            import_position: crate::import_warp::ImportPosition::default(),
             keep_pending: None,
             join_next: false,
             auto_color: false,
@@ -4099,6 +4104,16 @@ impl<S: EngineSink> AppCore<S> {
     /// Sets where the next dropped audio files start.
     pub fn set_import_placement(&mut self, mode: crate::import_warp::ImportPlacement) {
         self.import_placement = mode;
+    }
+
+    /// Sets where File > Import Audio puts the next files: on which track and from where.
+    pub fn set_import_destination(
+        &mut self,
+        destination: crate::import_warp::ImportDestination,
+        position: crate::import_warp::ImportPosition,
+    ) {
+        self.import_destination = destination;
+        self.import_position = position;
     }
 
     /// Sets the stretch mode a clip warped on import gets, and whether the tempo of the file is

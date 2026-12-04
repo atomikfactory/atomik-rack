@@ -171,7 +171,10 @@ fichiers. Chaque partie explique ses commandes dans le mode aide, qui renvoie ic
   au dépôt choisit si l'audio déposé commence à la position de dépôt, à la tête de lecture ou au début du morceau.
   Réglages > Workflow > Mode de warp à l'import choisit le mode d'étirement d'un clip warpé à l'import (Temps, Tonal
   ou Rééchantillonnage), et Détecter le tempo à l'import coupe la lecture du tempo du fichier (ses métadonnées, ou la
-  longueur de ses mesures) : désactivé, seul Warp à l'import > Tous les fichiers warpe, au tempo du morceau.
+  longueur de ses mesures) : désactivé, seul Warp à l'import > Tous les fichiers warpe, au tempo du morceau. Réglages > Workflow > Destination de l'import choisit où Fichier > Importer de l'audio
+  place les fichiers (la piste audio sélectionnée et sa voie sélectionnée, de nouvelles pistes, ou la piste sélectionnée
+  s'il y en a une, par défaut) et Position de l'import les fait commencer à la tête de lecture (par défaut) ou au début
+  du morceau.
 - **Numérotation du do central.** Réglages > Workflow > Le do central (note 60) est choisit C4 (par défaut) ou C3 pour
   le numéro d'octave de chaque nom de note : touches et règle du piano roll, inspecteur de notes, éditeurs de zones et
   d'échantillons, accordeur, clavier piano, entrées Hauteur des outils de notes et noms du mappage MIDI. Les noms de

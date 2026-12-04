@@ -10,6 +10,10 @@ may break APIs and the patch and project formats.
 
 ### Added
 
+- **Import destination.** Settings > Workflow > Import destination chooses where File > Import Audio puts the files:
+  on the selected audio track (its selected lane), on new tracks, or on the selected track when there is one and on new
+  tracks when there is not (the default, as before). Import position starts them at the playhead (snapped to the grid,
+  as before) or at the start of the song. Both are kept in `workflow.json`.
 - **Starred built-in devices lead the rack's device browser.** The star of a built-in device in the Devices section
   (the Favourites and tag places already listed it) now also puts it first in its group of the rack's device browser,
   as a starred plugin leads its kind.

@@ -6904,3 +6904,12 @@ The stretch mode of an imported clip that is warped: Beats for drums and percuss
 Detect tempo on import => Détecter le tempo à l'import
 On reads the tempo of an imported file from its metadata or from the length of its bars. Off leaves that out: only All files warps, at the song tempo. => Activé lit le tempo d'un fichier importé dans ses métadonnées ou d'après la longueur de ses mesures. Désactivé s'en passe : seul Tous les fichiers warpe, au tempo du morceau.
 All files => Tous les fichiers
+
+# Import destination and position
+Import destination => Destination de l'import
+Where File > Import Audio puts the files: on the selected audio track (its selected lane), on new tracks, or on the selected track when there is one and new tracks when there is not. => Où Fichier > Importer de l'audio place les fichiers : sur la piste audio sélectionnée (sa voie sélectionnée), sur de nouvelles pistes, ou sur la piste sélectionnée s'il y en a une et sur de nouvelles pistes sinon.
+Import position => Position de l'import
+Where File > Import Audio starts the files: at the playhead (snapped to the grid) or at the start of the song. => Où Fichier > Importer de l'audio fait commencer les fichiers : à la tête de lecture (aimantée à la grille) ou au début du morceau.
+Selected or new => Sélection ou nouvelles
+New tracks => Nouvelles pistes
+Selected track => Piste sélectionnée

@@ -419,9 +419,10 @@ impl<S: EngineSink> AppCore<S> {
         }
     }
 
-    /// Where File > Import Audio puts files: the selected audio track (rack selection, else
-    /// the track of the first selected arrangement clip), else new tracks; at the playhead
-    /// snapped to the arrangement's grid.
+    /// Where File > Import Audio puts files, by the Import destination and Import position
+    /// settings. By default: the selected audio track (rack selection, else the track of the
+    /// first selected arrangement clip), else new tracks; at the playhead snapped to the
+    /// arrangement's grid.
     pub fn import_dialog_target(&self) -> (ImportTarget, i64) {
         let doc = self.doc();
         let selected = self.view.selected().cloned().or_else(|| {
@@ -429,12 +430,15 @@ impl<S: EngineSink> AppCore<S> {
             Some(doc.song.clip(id)?.0.device.clone())
         });
         let target = match selected {
-            Some(key) if doc.is_audio_track(&key, &self.registry) => {
+            Some(key)
+                if self.import_destination != crate::import_warp::ImportDestination::NewTracks
+                    && doc.is_audio_track(&key, &self.registry) =>
+            {
                 ImportTarget::ExistingTrack(key)
             }
             _ => ImportTarget::NewTracks,
         };
-        (target, self.snapped_playhead())
+        (target, self.import_position.tick(self.snapped_playhead()))
     }
 
     /// The playhead snapped to the arrangement grid (never negative).

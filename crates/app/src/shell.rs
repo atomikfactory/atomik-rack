@@ -4343,6 +4343,10 @@ impl<B: AudioBackend> Shell<B> {
             self.workflow.import_warp_mode,
             self.workflow.import_detect_tempo,
         );
+        self.core.set_import_destination(
+            self.workflow.import_destination,
+            self.workflow.import_position,
+        );
         atomik_core::set_middle_c(self.workflow.middle_c);
         self.core
             .set_master_keyboard_mode(self.workflow.master_keyboard);

@@ -12,7 +12,7 @@
 //!   phase, such as the rack layout flags), so saving never drops them.
 
 use crate::focus_follows::FocusFollows;
-use crate::import_warp::{ImportPlacement, WarpImports};
+use crate::import_warp::{ImportDestination, ImportPlacement, ImportPosition, WarpImports};
 use crate::master_keyboard::MasterKeyboard;
 use crate::midi_file::MidiResolution;
 use crate::performance::Performance;
@@ -92,6 +92,11 @@ pub struct WorkflowPrefs {
     pub warp_imports: WarpImports,
     /// Where audio files dropped into the arrangement start.
     pub import_placement: ImportPlacement,
+    /// Which track File > Import Audio puts files on (default: the selected audio track, else new
+    /// tracks).
+    pub import_destination: ImportDestination,
+    /// Where File > Import Audio starts the files (default: at the playhead).
+    pub import_position: ImportPosition,
     /// The stretch mode a freshly imported audio clip is warped with (default Beats).
     pub import_warp_mode: atomik_model::WarpMode,
     /// Whether the tempo of an imported file is detected from its metadata and its length
@@ -548,6 +553,8 @@ impl Default for WorkflowPrefs {
             keep_events: KeepEvents::default(),
             warp_imports: WarpImports::default(),
             import_placement: ImportPlacement::default(),
+            import_destination: ImportDestination::default(),
+            import_position: ImportPosition::default(),
             import_warp_mode: atomik_model::WarpMode::Beats,
             import_detect_tempo: true,
             middle_c: atomik_core::MiddleC::default(),
@@ -647,6 +654,16 @@ impl WorkflowPrefs {
                 .and_then(Value::as_str)
                 .and_then(ImportPlacement::from_id)
                 .unwrap_or(defaults.import_placement),
+            import_destination: obj
+                .get("import_destination")
+                .and_then(Value::as_str)
+                .and_then(ImportDestination::from_id)
+                .unwrap_or(defaults.import_destination),
+            import_position: obj
+                .get("import_position")
+                .and_then(Value::as_str)
+                .and_then(ImportPosition::from_id)
+                .unwrap_or(defaults.import_position),
             import_warp_mode: obj
                 .get("import_warp_mode")
                 .and_then(Value::as_str)
@@ -770,6 +787,8 @@ impl WorkflowPrefs {
                             | "keep_events"
                             | "warp_imports"
                             | "import_placement"
+                            | "import_destination"
+                            | "import_position"
                             | "import_warp_mode"
                             | "import_detect_tempo"
                             | "middle_c"
@@ -855,6 +874,14 @@ impl WorkflowPrefs {
         map.insert(
             "import_placement".into(),
             Value::String(self.import_placement.id().into()),
+        );
+        map.insert(
+            "import_destination".into(),
+            Value::String(self.import_destination.id().into()),
+        );
+        map.insert(
+            "import_position".into(),
+            Value::String(self.import_position.id().into()),
         );
         map.insert(
             "import_warp_mode".into(),
@@ -1577,6 +1604,29 @@ mod tests {
             let back = WorkflowPrefs::from_json(&set.to_json()).unwrap();
             assert_eq!(back, set);
             assert!(back.extra.is_empty());
+        }
+    }
+
+    #[test]
+    fn the_import_destination_and_position_default_and_round_trip() {
+        let d = WorkflowPrefs::default();
+        assert_eq!(d.import_destination, ImportDestination::Auto);
+        assert_eq!(d.import_position, ImportPosition::Playhead);
+        let odd = WorkflowPrefs::from_json(r#"{"import_destination": 4, "import_position": "x"}"#)
+            .unwrap();
+        assert_eq!(odd.import_destination, ImportDestination::Auto);
+        assert_eq!(odd.import_position, ImportPosition::Playhead);
+        for destination in ImportDestination::ALL {
+            for position in ImportPosition::ALL {
+                let set = WorkflowPrefs {
+                    import_destination: destination,
+                    import_position: position,
+                    ..WorkflowPrefs::default()
+                };
+                let back = WorkflowPrefs::from_json(&set.to_json()).unwrap();
+                assert_eq!(back, set);
+                assert!(back.extra.is_empty());
+            }
         }
     }
 
