@@ -1,7 +1,8 @@
-//! The observed flag of the mastering device and the phase meter in the app core.
+//! The observed flag of the mastering device, the phase meter and the Graintable in the app core.
 //!
-//! Both devices measure loudness and true peak (the phase meter also the stereo image) only for
-//! their panel. They own a [`atomik_device_sdk::ScopeTap`] that carries the flag
+//! The mastering device and the phase meter measure loudness and true peak (the phase meter also
+//! the stereo image) only for their panel; the Graintable writes the peaks of its live input only
+//! for its position view. They own a [`atomik_device_sdk::ScopeTap`] that carries the flag
 //! ([`atomik_device_sdk::ScopeTap::set_observed`]): on by default, so an offline render, a test and
 //! the QA server never see it change. The windowed app ([`AppCore::set_analyse_only_shown`]) says
 //! no for a device whose panel is not on screen ([`atomik_ui::RackView::is_panel_visible`]: not
@@ -15,7 +16,11 @@ use super::*;
 use std::collections::BTreeMap;
 
 /// The device types that carry the flag.
-const OBSERVED_TYPES: [&str; 2] = ["atomik.mastering", "atomik.phase-meter"];
+const OBSERVED_TYPES: [&str; 3] = [
+    "atomik.mastering",
+    "atomik.phase-meter",
+    "atomik.graintable",
+];
 
 /// The devices of the rack that carry the flag and what the engine was told.
 #[derive(Default)]

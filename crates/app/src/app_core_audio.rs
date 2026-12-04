@@ -419,9 +419,10 @@ impl<S: EngineSink> AppCore<S> {
         }
     }
 
-    /// Where File > Import Audio puts files: the selected audio track (rack selection, else
-    /// the track of the first selected arrangement clip), else new tracks; at the playhead
-    /// snapped to the arrangement's grid.
+    /// Where File > Import Audio puts files, by the Import destination and Import position
+    /// settings. By default: the selected audio track (rack selection, else the track of the
+    /// first selected arrangement clip), else new tracks; at the playhead snapped to the
+    /// arrangement's grid.
     pub fn import_dialog_target(&self) -> (ImportTarget, i64) {
         let doc = self.doc();
         let selected = self.view.selected().cloned().or_else(|| {
@@ -429,12 +430,15 @@ impl<S: EngineSink> AppCore<S> {
             Some(doc.song.clip(id)?.0.device.clone())
         });
         let target = match selected {
-            Some(key) if doc.is_audio_track(&key, &self.registry) => {
+            Some(key)
+                if self.import_destination != crate::import_warp::ImportDestination::NewTracks
+                    && doc.is_audio_track(&key, &self.registry) =>
+            {
                 ImportTarget::ExistingTrack(key)
             }
             _ => ImportTarget::NewTracks,
         };
-        (target, self.snapped_playhead())
+        (target, self.import_position.tick(self.snapped_playhead()))
     }
 
     /// The playhead snapped to the arrangement grid (never negative).
@@ -1544,13 +1548,14 @@ impl<S: EngineSink> AppCore<S> {
         let rate = self.doc().sample_rate;
         let warp = {
             let song = &self.doc().song;
-            crate::import_warp::import_warp(
+            crate::import_warp::import_warp_detecting(
                 &loaded.meta,
                 info.frames,
                 rate,
                 song.tempo_table().map().bpm(start as f64),
                 song.bar_ticks_at(start),
                 self.warp_imports,
+                self.import_detect_tempo,
             )
         };
         let length = match &warp {
@@ -1648,6 +1653,7 @@ impl<S: EngineSink> AppCore<S> {
         };
         let mut content = content.clone();
         content.warp.enabled = true;
+        content.warp.mode = self.import_warp_mode;
         content.warp.source_bpm =
             source_bpm.clamp(atomik_model::WARP_BPM_MIN, atomik_model::WARP_BPM_MAX);
         let command = Command::Song(SongCommand::SetAudioClip {

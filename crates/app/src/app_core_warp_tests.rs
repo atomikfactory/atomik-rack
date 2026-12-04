@@ -390,6 +390,38 @@ fn a_four_bar_loop_at_100_bpm_imported_into_a_120_bpm_song_warps_to_four_bars() 
 }
 
 #[test]
+fn the_import_warp_mode_and_the_tempo_detection_choose_how_a_loop_is_warped() {
+    let t = Tmp::new("loop-mode");
+    // 4 bars at 100 BPM: 9.6 s, into a 120 BPM song.
+    let a = wav(&t, "loop.wav", 460_800, clicks(28_800, 0));
+    let mut c = core_loops();
+    c.set_import_warp_options(atomik_model::WarpMode::Tonal, true);
+    import(&mut c, std::slice::from_ref(&a));
+    let (_, content) = only_clip(&c);
+    assert!(content.warp.enabled);
+    assert_eq!(content.warp.mode, atomik_model::WarpMode::Tonal);
+    assert!((content.warp.source_bpm - 100.0).abs() < 0.01);
+
+    // Without the detection a loop is not recognised: Loops only warps nothing.
+    let mut c = core_loops();
+    c.set_import_warp_options(atomik_model::WarpMode::Beats, false);
+    import(&mut c, std::slice::from_ref(&a));
+    let (_, content) = only_clip(&c);
+    assert_eq!(content.warp, WarpSettings::default());
+
+    // All files without the detection: the song tempo, in the chosen mode.
+    let mut c = core_loops();
+    c.set_warp_imports(WarpImports::All);
+    c.set_import_warp_options(atomik_model::WarpMode::Repitch, false);
+    import(&mut c, &[a]);
+    let (_, content) = only_clip(&c);
+    assert!(content.warp.enabled);
+    assert_eq!(content.warp.mode, atomik_model::WarpMode::Repitch);
+    let bpm = c.doc().song.tempo_table().map().bpm(0.0);
+    assert!((content.warp.source_bpm - bpm).abs() < 0.01);
+}
+
+#[test]
 fn a_one_shot_is_not_warped_and_off_imports_as_is() {
     let t = Tmp::new("shot");
     let a = wav(&t, "hit.wav", 24_000, clicks(24_000, 0));

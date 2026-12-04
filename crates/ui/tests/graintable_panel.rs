@@ -1,20 +1,25 @@
 //! The Graintable's rack panel: the layout (every param reachable, nothing overlapping),
 //! display-list goldens (front, front with other engines and a held input, back), the dimming of
-//! the controls no engine uses, the envelope displays following the params, the tooltips and
+//! the controls no engine uses, the envelope displays following the params, the position views
+//! (geometry, the sample, live and table pictures, the drag as one undo step), the tooltips and
 //! the gestures: drag a breakpoint (one undo step), Escape, double-click reset.
 //! Regenerate with `ATOMIK_UPDATE_GOLDEN=1 cargo test -p atomik-ui --test graintable_panel`.
 
 mod support;
 
 use atomik_device_sdk::is_mod_slot_key;
-use atomik_model::{Document, RackDoc};
+use atomik_devices::graintable::{LIVE_BIN_MS, LIVE_BINS};
+use atomik_model::{Document, RackDoc, ZoneDoc};
 use atomik_ui::graintable_panel::{
-    ENVELOPES, EnvPoint, GRAINTABLE_TYPE, dimmed, env_descriptors, env_inner, env_points,
-    graintable_help, graintable_label, graintable_layout,
+    ENVELOPES, EnvPoint, GRAINTABLE_TYPE, ViewKind, dimmed, env_descriptors, env_inner, env_points,
+    grain_fraction, graintable_help, graintable_label, graintable_layout, live_columns, slot_view,
+    spray_band, view_inner, view_position_at, view_track, view_x, window_ms,
 };
 use atomik_ui::kurbo::{Point, Rect};
 use atomik_ui::{DisplayList, Flip, Key, Modifiers, PointerButton, RackView, UiAction, UiEvent};
 use std::path::PathBuf;
+use support::audio::pyramid;
+use support::sampler::{FR_A, S_A, sampler_doc};
 use support::*;
 
 const UPDATE_ENV: &str = "ATOMIK_UPDATE_GOLDEN";
@@ -105,6 +110,7 @@ fn every_param_is_placed_once_and_nothing_overlaps() {
             .collect();
         if !face_back {
             cells.extend(g.envelopes);
+            cells.extend(g.views);
         }
         for (a, ra) in cells.iter().enumerate() {
             assert!(panel.contains_rect(*ra), "{ra:?} in the panel");
@@ -527,5 +533,378 @@ fn a_double_click_on_a_breakpoint_resets_it_to_its_defaults() {
     assert_eq!(
         param(&document, "env.mod.sustain"),
         default("env.mod.sustain")
+    );
+}
+
+// ------------------------------------------------------------------ the position views
+
+/// One Graintable with the sampler fixture's assets in the pool and `zones` on it.
+fn with_zones(zones: Vec<ZoneDoc>, params: &[(&str, f32)]) -> RackDoc {
+    let mut doc = sampler_doc(zones);
+    doc.devices.retain(|d| d.key == key("sampler"));
+    doc.cables.clear();
+    let d = &mut doc.devices[0];
+    d.key = key("gt");
+    d.type_id = GRAINTABLE_TYPE.to_string();
+    d.name = "Graintable".to_string();
+    for (k, v) in params {
+        d.params.insert((*k).to_string(), *v);
+    }
+    doc
+}
+
+fn view_of(doc: &RackDoc) -> RackView {
+    view(doc, &registry())
+}
+
+#[test]
+fn the_views_sit_side_by_side_between_the_top_shelf_and_the_grain_section() {
+    let d = desc();
+    let s = graintable_layout(d);
+    let g = s.graintable.unwrap();
+    let at = |key: &str| {
+        let i = d.params.iter().position(|p| p.key == key).unwrap();
+        s.front.iter().find(|c| c.param == i).unwrap().rect
+    };
+    let [a, b] = g.views;
+    assert!(a.x1 < b.x0 && (a.y0 - b.y0).abs() < 1e-9 && (a.height() - b.height()).abs() < 1e-9);
+    assert!(a.y0 >= at("slot_a.position").y1, "below the slot knobs");
+    assert!(a.y1 <= at("grain.density").y0, "above the grain knobs");
+    assert!(a.width() > 250.0, "wide enough to see a waveform");
+    for name in ["VIEW A", "VIEW B"] {
+        assert!(s.front_sections.iter().any(|x| x.label == name), "{name}");
+    }
+}
+
+#[test]
+fn a_view_shows_what_the_engine_of_its_slot_reads() {
+    let kind = |params: &[(&str, f32)], slot| {
+        let doc = only(params);
+        slot_view(&doc.devices[0], desc(), slot)
+    };
+    // The default patch: slot A grains from the sample, slot B plays a table.
+    assert_eq!(kind(&[], 0).kind, ViewKind::Sample);
+    assert!(kind(&[], 0).size, "the grain engine has a size");
+    assert_eq!(kind(&[], 1).kind, ViewKind::Table(0));
+    assert!(!kind(&[], 1).size, "a table has no grain size");
+    assert_eq!(kind(&[("slot_b.engine", 0.0)], 1).kind, ViewKind::Off);
+    let live = kind(&[("slot_a.source", 1.0)], 0);
+    assert_eq!(live.kind, ViewKind::Live);
+    assert_eq!(
+        kind(&[("slot_b.engine", 2.0), ("slot_b.table", 7.0)], 1).kind,
+        ViewKind::Table(7)
+    );
+    // The spectral and pitch sync engines read the source but have no grain size.
+    for engine in [3.0, 4.0] {
+        let s = kind(&[("slot_a.engine", engine), ("slot_a.source", 1.0)], 0);
+        assert_eq!((s.kind, s.size), (ViewKind::Live, false), "engine {engine}");
+    }
+}
+
+#[test]
+fn the_position_runs_from_the_left_edge_to_the_right_edge_of_the_drawing() {
+    let r = Rect::new(100.0, 10.0, 440.0, 56.0);
+    let inner = view_inner(r);
+    assert!(inner.x0 > r.x0 && inner.x1 < r.x1 && inner.y0 > r.y0 && inner.y1 < r.y1);
+    for kind in [ViewKind::Sample, ViewKind::Live] {
+        assert_eq!(view_position_at(r, kind, inner.x0), 0.0);
+        assert_eq!(view_position_at(r, kind, inner.x1), 1.0);
+        assert_eq!(view_position_at(r, kind, r.x0 - 50.0), 0.0, "clamped");
+        assert_eq!(view_position_at(r, kind, r.x1 + 50.0), 1.0, "clamped");
+        let mid = view_position_at(r, kind, inner.center().x);
+        assert!((mid - 0.5).abs() < 0.002, "{mid}");
+        assert_eq!(view_x(r, kind, 0.0), inner.x0);
+        assert_eq!(view_x(r, kind, 1.0), inner.x1);
+    }
+    // The values are rounded to a tenth of a percent.
+    let p = view_position_at(r, ViewKind::Sample, inner.x0 + 0.123_456 * inner.width());
+    assert_eq!(p, 0.123);
+    // A table's frames are cells with the frame in the middle: its span stops half a cell short.
+    let t = ViewKind::Table(0);
+    let track = view_track(r, t);
+    assert!(track.x0 > inner.x0 && track.x1 < inner.x1);
+    let cell = inner.width() / 16.0;
+    assert!((track.x0 - inner.x0 - cell / 2.0).abs() < 1e-9);
+    assert_eq!(view_position_at(r, t, track.x0), 0.0);
+    assert_eq!(view_position_at(r, t, track.x1), 1.0);
+}
+
+#[test]
+fn the_spray_band_is_as_wide_as_the_spray_and_stays_in_the_window() {
+    assert_eq!(spray_band(0.5, 0.2), (0.4, 0.6));
+    assert_eq!(spray_band(0.05, 0.4), (0.0, 0.25), "cut at the start");
+    assert_eq!(spray_band(0.95, 0.4), (0.75, 1.0), "cut at the end");
+    assert_eq!(spray_band(0.3, 0.0), (0.3, 0.3), "no spray, no width");
+    assert_eq!(spray_band(0.5, 3.0), (0.0, 1.0));
+}
+
+#[test]
+fn the_grain_size_is_a_share_of_the_window() {
+    assert_eq!(grain_fraction(100.0, 1000.0), 0.1);
+    assert_eq!(
+        grain_fraction(500.0, 100.0),
+        1.0,
+        "a grain longer than the window"
+    );
+    assert_eq!(grain_fraction(100.0, 0.0), 0.0);
+    // The window: the live length, the sample's window, the built-in source, none for a table.
+    assert_eq!(window_ms(ViewKind::Live, None, false, 1500.0), Some(1500.0));
+    assert!(window_ms(ViewKind::Sample, None, false, 0.0).is_some_and(|m| m > 100.0));
+    assert_eq!(
+        window_ms(ViewKind::Sample, None, true, 0.0),
+        None,
+        "no pool entry"
+    );
+    assert_eq!(window_ms(ViewKind::Table(0), None, false, 0.0), None);
+}
+
+#[test]
+fn the_live_window_is_the_newest_part_of_the_peaks_and_fills_from_the_right() {
+    // 100 ms of window is 13 bins of 8 ms.
+    let want = (100.0 / LIVE_BIN_MS).ceil() as usize;
+    assert_eq!(want, 13);
+    let bins: Vec<f32> = (0..LIVE_BINS)
+        .map(|i| i as f32 / LIVE_BINS as f32)
+        .collect();
+    let cols = live_columns(&bins, 100.0, want);
+    assert_eq!(cols.len(), want);
+    assert_eq!(
+        cols[want - 1],
+        bins[LIVE_BINS - 1],
+        "the newest at the right"
+    );
+    assert_eq!(
+        cols[0],
+        bins[LIVE_BINS - want],
+        "the oldest of the window at the left"
+    );
+    // Fewer bins than the window: silence at the left, the sound at the right.
+    let few = [0.5f32, 0.7];
+    let cols = live_columns(&few, 100.0, want);
+    assert_eq!(&cols[want - 2..], &few);
+    assert!(cols[..want - 2].iter().all(|c| *c == 0.0));
+    // More bins than columns: the loudest of each column's bins.
+    let cols = live_columns(&[0.1, 0.9, 0.2, 0.3], 32.0, 2);
+    assert_eq!(cols, vec![0.9, 0.3]);
+    // Nothing yet, and a window longer than the bins can hold.
+    assert!(live_columns(&[], 1000.0, 8).iter().all(|c| *c == 0.0));
+    assert_eq!(live_columns(&bins, 99_999.0, 4).len(), 4);
+    assert!(
+        live_columns(&[f32::NAN, 0.4], 16.0, 2)
+            .iter()
+            .all(|c| c.is_finite())
+    );
+}
+
+#[test]
+fn the_views_are_drawn_and_named() {
+    let (doc, mut v) = setup(&[]);
+    let t = texts_of(&mut v, &doc);
+    for want in ["VIEW A", "VIEW B", "Built-in source", "90 ms", "20 %"] {
+        assert!(t.iter().any(|x| x == want), "{want} in {t:?}");
+    }
+    // A table names itself and a live source says so.
+    let (doc, mut v) = setup(&[
+        ("slot_a.engine", 2.0),
+        ("slot_a.table", 3.0),
+        ("slot_b.engine", 4.0),
+        ("slot_b.source", 1.0),
+    ]);
+    let t = texts_of(&mut v, &doc);
+    assert!(t.iter().any(|x| x == "Live input"), "{t:?}");
+    assert!(
+        t.iter().any(|x| x == atomik_dsp::wavetable::TABLE_NAMES[3]),
+        "{t:?}"
+    );
+    // The size is only for the grain engine.
+    assert!(!t.iter().any(|x| x.ends_with(" ms")), "{t:?}");
+}
+
+#[test]
+fn the_views_follow_the_params_the_sample_and_the_live_peaks() {
+    let moved = |params: &[(&str, f32)]| {
+        let (doc, mut v) = setup(params);
+        json_of(&mut v, &doc)
+    };
+    let base = moved(&[]);
+    // The position, the spray and the grain size each move the picture.
+    for (k, val) in [
+        ("slot_a.position", 0.7),
+        ("grain.spray", 0.5),
+        ("grain.size", 300.0),
+        ("slot_a.engine", 2.0),
+        ("slot_a.source", 1.0),
+    ] {
+        assert_ne!(moved(&[(k, val)]), base, "{k}");
+    }
+    // The wavetable frame the position lies in.
+    let table = |p: f32| moved(&[("slot_a.engine", 2.0), ("slot_a.position", p)]);
+    assert_ne!(table(0.1), table(0.9));
+    assert_ne!(
+        moved(&[("slot_a.engine", 2.0), ("slot_a.table", 1.0)]),
+        moved(&[("slot_a.engine", 2.0), ("slot_a.table", 2.0)]),
+        "another table draws other frames"
+    );
+    // The sample: its waveform replaces the built-in one once its peaks are in.
+    let doc = with_zones(vec![ZoneDoc::new(S_A, FR_A)], &[]);
+    let mut v = view_of(&doc);
+    let without = json_of(&mut v, &doc);
+    v.set_sample_peaks(S_A, pyramid(FR_A, 2));
+    let with = json_of(&mut v, &doc);
+    assert_ne!(with, without, "the peaks of the zone's asset are drawn");
+    let texts = texts_of(&mut v, &doc);
+    assert!(texts.iter().any(|x| x == "piano_C3.wav"), "{texts:?}");
+    // The live input: the peaks the app fed.
+    let doc = only(&[("slot_a.source", 1.0)]);
+    let mut v = view_of(&doc);
+    let silent = json_of(&mut v, &doc);
+    v.set_graintable_live(&key("gt"), &[0.2, 0.6, 0.9, 0.4]);
+    assert_ne!(json_of(&mut v, &doc), silent);
+    assert_eq!(v.graintable_live(&key("gt")).len(), 4);
+    v.set_graintable_live(&key("gt"), &[]);
+    assert_eq!(json_of(&mut v, &doc), silent, "no peaks: as before");
+}
+
+#[test]
+fn the_peaks_are_taken_once_and_cached() {
+    let doc = with_zones(vec![ZoneDoc::new(S_A, FR_A)], &[]);
+    let mut v = view_of(&doc);
+    v.set_sample_peaks(S_A, pyramid(FR_A, 2));
+    let first = json_of(&mut v, &doc);
+    // Painting again reads the pyramid the view holds, it asks the app for nothing.
+    assert_eq!(json_of(&mut v, &doc), first);
+    assert_eq!(json_of(&mut v, &doc), first);
+    // A live feed that did not change does not touch the panel.
+    let doc = only(&[("slot_a.source", 1.0)]);
+    let mut v = view_of(&doc);
+    v.set_graintable_live(&key("gt"), &[0.3, 0.5]);
+    let _ = json_of(&mut v, &doc);
+    assert!(!v.needs_repaint());
+    v.set_graintable_live(&key("gt"), &[0.3, 0.5]);
+    assert!(!v.needs_repaint(), "the same peaks again change nothing");
+    v.set_graintable_live(&key("gt"), &[0.3, 0.6]);
+    assert!(v.needs_repaint());
+}
+
+#[test]
+fn a_slot_that_is_off_dims_its_view() {
+    let d = desc();
+    let doc = only(&[("slot_b.engine", 0.0)]);
+    let g = graintable_layout(d).graintable.unwrap();
+    let dim = dimmed(&g, &doc.devices[0], d);
+    assert!(dim.contains(&g.views[1]) && !dim.contains(&g.views[0]));
+    let (doc2, mut v2) = setup(&[("slot_b.engine", 1.0)]);
+    let dim = dimmed(&g, &doc2.devices[0], d);
+    assert!(!dim.contains(&g.views[1]));
+    let (doc, mut v) = setup(&[("slot_b.engine", 0.0)]);
+    assert_ne!(json_of(&mut v, &doc), json_of(&mut v2, &doc2));
+}
+
+fn view_point(v: &RackView, slot: usize, at: f64) -> Point {
+    let r = v.graintable_view_rect(&key("gt"), slot).expect("a view");
+    // The press lands in the drawing (inside the frame's margin), `at` is 0..=1 across it.
+    let inner = view_inner(r);
+    Point::new(inner.x0 + at * inner.width(), inner.center().y)
+}
+
+#[test]
+fn a_press_on_a_view_sets_the_position_and_a_drag_moves_it_as_one_undo_step() {
+    let (mut document, mut v) = rig(&[]);
+    let before = param(&document, "slot_a.position");
+    let depth = document.undo_depth();
+    let (from, path) = (
+        view_point(&v, 0, 0.25),
+        [
+            view_point(&v, 0, 0.5),
+            view_point(&v, 0, 0.75),
+            view_point(&v, 0, 0.9),
+        ],
+    );
+    let all = drag(&mut document, &mut v, from, &path);
+    assert!(commands(&all).len() >= 4, "{all:?}");
+    let after = param(&document, "slot_a.position");
+    assert!((after - 0.9).abs() < 0.01, "{before} -> {after}");
+    assert_eq!(
+        document.undo_depth(),
+        depth + 1,
+        "one undo step for the drag"
+    );
+    assert_eq!(param(&document, "slot_b.position"), 0.0, "slot B untouched");
+    document.undo();
+    assert_eq!(param(&document, "slot_a.position"), before);
+}
+
+#[test]
+fn a_press_alone_sets_the_position_where_it_lands_and_the_second_view_is_slot_b() {
+    let (mut document, mut v) = rig(&[("slot_b.engine", 1.0)]);
+    let at = view_point(&v, 1, 0.6);
+    drag(&mut document, &mut v, at, &[]);
+    let b = param(&document, "slot_b.position");
+    assert!((b - 0.6).abs() < 0.01, "{b}");
+    assert_eq!(param(&document, "slot_a.position"), 0.2);
+}
+
+#[test]
+fn a_view_drag_on_a_table_picks_the_frame_and_a_slot_that_is_off_takes_no_press() {
+    let (mut document, mut v) = rig(&[("slot_a.engine", 2.0), ("slot_b.engine", 0.0)]);
+    let r = v.graintable_view_rect(&key("gt"), 0).unwrap();
+    let track = view_track(r, ViewKind::Table(0));
+    let p = |f: f64| Point::new(track.x0 + f * track.width(), track.center().y);
+    drag(&mut document, &mut v, p(0.0), &[p(1.0)]);
+    assert_eq!(param(&document, "slot_a.position"), 1.0);
+    drag(&mut document, &mut v, p(0.5), &[]);
+    assert!((param(&document, "slot_a.position") - 0.5).abs() < 0.002);
+    // Slot B is off.
+    let depth = document.undo_depth();
+    let (from, to) = (view_point(&v, 1, 0.5), view_point(&v, 1, 0.8));
+    let all = drag(&mut document, &mut v, from, &[to]);
+    assert!(commands(&all).is_empty(), "{all:?}");
+    assert_eq!(document.undo_depth(), depth);
+}
+
+#[test]
+fn escape_puts_the_position_of_the_press_back() {
+    let (mut document, mut v) = rig(&[]);
+    let before = param(&document, "slot_a.position");
+    let (a, b) = (view_point(&v, 0, 0.8), view_point(&v, 0, 0.9));
+    send(&mut document, &mut v, &down(a));
+    send(&mut document, &mut v, &mv(b));
+    assert!(param(&document, "slot_a.position") > 0.85);
+    send(
+        &mut document,
+        &mut v,
+        &UiEvent::Key {
+            key: Key::Escape,
+            modifiers: Modifiers::NONE,
+            pressed: true,
+        },
+    );
+    send(&mut document, &mut v, &up(b));
+    assert_eq!(param(&document, "slot_a.position"), before);
+}
+
+#[test]
+fn the_view_has_a_tooltip_and_a_help_id_of_its_own() {
+    let (_doc, v) = setup(&[]);
+    let at = view_point(&v, 0, 0.5);
+    let tip = v.help_at_with(at, false).expect("a tooltip");
+    assert!(
+        tip.text.contains("click or drag to set its position"),
+        "{}",
+        tip.text
+    );
+    assert_eq!(
+        tip.id.map(|c| c.to_string()),
+        Some("rack.graintable_view".to_string())
+    );
+    // The envelopes keep theirs.
+    let env = v
+        .graintable_point_center(&key("gt"), 0, EnvPoint::Decay)
+        .unwrap();
+    assert_eq!(
+        v.help_at_with(env, false)
+            .and_then(|h| h.id)
+            .map(|c| c.to_string()),
+        Some("rack.graintable_envelope".to_string())
     );
 }

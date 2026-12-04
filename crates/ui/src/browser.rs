@@ -164,6 +164,8 @@ pub struct Browser {
     pub hidden: std::collections::BTreeSet<String>,
     /// Hidden devices are listed anyway.
     pub show_hidden: bool,
+    /// The type ids of the built-in devices the user starred: they lead their group of the list.
+    pub favourites: std::collections::BTreeSet<String>,
 }
 
 /// What a chip of the plugin tag cloud filters on.
@@ -479,7 +481,7 @@ impl Browser {
             .filter(|d| matches(d, self.query()))
             .filter(|_| self.chips_on.is_empty() || self.active_chips().is_empty())
             .collect();
-        rows.sort_by_key(|d| group_of(d.type_id));
+        rows.sort_by_key(|d| (group_of(d.type_id), !self.favourites.contains(d.type_id)));
         rows
     }
 
@@ -1428,6 +1430,35 @@ mod tests {
             "a hidden favourite does not make the group"
         );
         assert_eq!(browser.plugins.len(), 4, "the entries are still there");
+    }
+
+    #[test]
+    fn a_starred_built_in_device_leads_its_group() {
+        let reg = registry();
+        let names = |b: &Browser| -> Vec<&'static str> {
+            b.rows(&reg).into_iter().map(|d| d.type_id).collect()
+        };
+        let plain = Browser::default();
+        let order = names(&plain);
+        let last_plain = *order
+            .iter()
+            .rev()
+            .find(|id| group_of(id) == 0)
+            .expect("a plain device");
+        let first_plain = order[0];
+        assert_ne!(last_plain, first_plain);
+        let starred = Browser {
+            favourites: [last_plain.to_owned()].into(),
+            ..Browser::default()
+        };
+        let after = names(&starred);
+        assert_eq!(after[0], last_plain, "the starred device leads its group");
+        assert_eq!(after.len(), order.len());
+        let mut a = after.clone();
+        let mut b = order.clone();
+        a.sort_unstable();
+        b.sort_unstable();
+        assert_eq!(a, b, "nothing is added or lost");
     }
 
     fn listed_plugins(b: &Browser, reg: &Registry) -> Vec<String> {

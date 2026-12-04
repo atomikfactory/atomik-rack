@@ -139,6 +139,8 @@ Laisser le pointeur sur un bouton environ 0,6 seconde affiche dessous une info-b
 | Aimantation activée/désactivée | - | `S` (sequencer, editor) |
 | Couper à la tête de lecture | `Ctrl+E` (sequencer) | `Alt+X` (sequencer) |
 | Descendre la piste | - | `Ctrl+Alt+Maj+Bas` (sequencer) |
+| Décaler les clips vers la droite d'un tick | `Ctrl+Alt+Maj+Droite` (sequencer) | `Ctrl+Alt+Maj+Droite`, `Alt+.` (sequencer) |
+| Décaler les clips vers la gauche d'un tick | `Ctrl+Alt+Maj+Gauche` (sequencer) | `Ctrl+Alt+Maj+Gauche`, `Alt+,` (sequencer) |
 | Fermer le clip | - | `Échap` (sequencer) |
 | Fondu enchaîné audio (basculer) | - | `X` (sequencer) |
 | Fusionner les voies de notes | - | `Ctrl+R` (sequencer) |
@@ -167,10 +169,10 @@ Laisser le pointeur sur un bouton environ 0,6 seconde affiche dessous une info-b
 | Clip suivant | - | `Page suiv.` (editor) |
 | Décaler vers la droite | `Droite` (editor) | `Ctrl+Droite` (editor) |
 | Décaler vers la droite d'un temps | `Maj+Droite` (editor) | `Ctrl+Maj+Droite` (editor) |
-| Décaler vers la droite d'un tick | `Alt+Droite` (editor) | `Ctrl+Alt+Maj+Droite` (editor) |
+| Décaler vers la droite d'un tick | `Alt+Droite` (editor) | `Ctrl+Alt+Maj+Droite`, `Alt+.` (editor) |
 | Décaler vers la gauche | `Gauche` (editor) | `Ctrl+Gauche` (editor) |
 | Décaler vers la gauche d'un temps | `Maj+Gauche` (editor) | `Ctrl+Maj+Gauche` (editor) |
-| Décaler vers la gauche d'un tick | `Alt+Gauche` (editor) | `Ctrl+Alt+Maj+Gauche` (editor) |
+| Décaler vers la gauche d'un tick | `Alt+Gauche` (editor) | `Ctrl+Alt+Maj+Gauche`, `Alt+,` (editor) |
 | Joindre les notes | - | `Ctrl+J` (editor) |
 | Quantifier | `Q`, `Maj+Q` (editor) | `Ctrl+K` (sequencer, editor) |
 | Rendre legato (aucun) | - | `Ctrl+Maj+J` (editor) |
@@ -336,10 +338,10 @@ Laisser le pointeur sur un bouton environ 0,6 seconde affiche dessous une info-b
 | Descendre la piste | sequencer | `Ctrl+Alt+Maj+Bas` | `Cmd+Opt+Maj+Bas` | `Ctrl+Alt+Maj+Bas` |
 | Décaler les clips vers la droite | sequencer | `Ctrl+Droite` | `Cmd+Droite` | `Ctrl+Droite` |
 | Décaler les clips vers la droite d'un temps | sequencer | `Ctrl+Maj+Droite` | `Cmd+Maj+Droite` | `Ctrl+Maj+Droite` |
-| Décaler les clips vers la droite d'un tick | sequencer | `Ctrl+Alt+Maj+Droite` | `Cmd+Opt+Maj+Droite` | `Ctrl+Alt+Maj+Droite` |
+| Décaler les clips vers la droite d'un tick | sequencer | `Ctrl+Alt+Maj+Droite`, `Alt+.` | `Cmd+Opt+Maj+Droite`, `Opt+.` | `Ctrl+Alt+Maj+Droite`, `Alt+.` |
 | Décaler les clips vers la gauche | sequencer | `Ctrl+Gauche` | `Cmd+Gauche` | `Ctrl+Gauche` |
 | Décaler les clips vers la gauche d'un temps | sequencer | `Ctrl+Maj+Gauche` | `Cmd+Maj+Gauche` | `Ctrl+Maj+Gauche` |
-| Décaler les clips vers la gauche d'un tick | sequencer | `Ctrl+Alt+Maj+Gauche` | `Cmd+Opt+Maj+Gauche` | `Ctrl+Alt+Maj+Gauche` |
+| Décaler les clips vers la gauche d'un tick | sequencer | `Ctrl+Alt+Maj+Gauche`, `Alt+,` | `Cmd+Opt+Maj+Gauche`, `Opt+,` | `Ctrl+Alt+Maj+Gauche`, `Alt+,` |
 | Fermer le clip | sequencer | `Échap` | `Échap` | `Échap` |
 | Fondu enchaîné audio (basculer) | sequencer | `X` | `X` | `X` |
 | Fusionner les voies de notes | sequencer | `Ctrl+R` | `Cmd+R` | `Ctrl+R` |
@@ -377,10 +379,10 @@ Laisser le pointeur sur un bouton environ 0,6 seconde affiche dessous une info-b
 | Couper les notes | editor | `M` | `M` | `M` |
 | Décaler vers la droite | editor | `Ctrl+Droite` | `Cmd+Droite` | `Ctrl+Droite` |
 | Décaler vers la droite d'un temps | editor | `Ctrl+Maj+Droite` | `Cmd+Maj+Droite` | `Ctrl+Maj+Droite` |
-| Décaler vers la droite d'un tick | editor | `Ctrl+Alt+Maj+Droite` | `Cmd+Opt+Maj+Droite` | `Ctrl+Alt+Maj+Droite` |
+| Décaler vers la droite d'un tick | editor | `Ctrl+Alt+Maj+Droite`, `Alt+.` | `Cmd+Opt+Maj+Droite`, `Opt+.` | `Ctrl+Alt+Maj+Droite`, `Alt+.` |
 | Décaler vers la gauche | editor | `Ctrl+Gauche` | `Cmd+Gauche` | `Ctrl+Gauche` |
 | Décaler vers la gauche d'un temps | editor | `Ctrl+Maj+Gauche` | `Cmd+Maj+Gauche` | `Ctrl+Maj+Gauche` |
-| Décaler vers la gauche d'un tick | editor | `Ctrl+Alt+Maj+Gauche` | `Cmd+Opt+Maj+Gauche` | `Ctrl+Alt+Maj+Gauche` |
+| Décaler vers la gauche d'un tick | editor | `Ctrl+Alt+Maj+Gauche`, `Alt+,` | `Cmd+Opt+Maj+Gauche`, `Opt+,` | `Ctrl+Alt+Maj+Gauche`, `Alt+,` |
 | Joindre les notes | editor | `Ctrl+J` | `Cmd+J` | `Ctrl+J` |
 | Quantifier | sequencer | `Ctrl+K` | `Cmd+K` | `Ctrl+K` |
 | Quantifier | editor | `Ctrl+K` | `Cmd+K` | `Ctrl+K` |

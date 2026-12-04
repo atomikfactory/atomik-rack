@@ -64,7 +64,10 @@
 //!   2 ms, switches and fades it in.
 //! * **Realtime.** Nothing allocates, locks or blocks in `process`, `reset`, `set_param` and
 //!   `swap_samples`: every voice owns its grain pools, the windows are built at construction and
-//!   the live ring is allocated by `prepare`. Deterministic: each note seeds its random streams
+//!   the live ring is allocated by `prepare`. The panel's live view reads the peaks of the input
+//!   (one bin per [`LIVE_BIN_MS`]) from the device's scope tap, which is written only while the
+//!   interface says it is live and the device observed, and never while the input is frozen.
+//!   Deterministic: each note seeds its random streams
 //!   from the patch seed and its start number. Output is bounded by 4. A device with no sounding
 //!   voice is skipped by the engine; it keeps writing the ring (silence) while it is skipped.
 
@@ -74,8 +77,8 @@ use atomik_core::{BATCH, NoteKind, ParamDescriptor, ParamId, Taper, Unit, db_to_
 use atomik_device_sdk::{
     Device, DeviceDescriptor, DeviceFactory, DeviceKind, Direction, MOD_SLOT_PARAMS, ModBus,
     ModSource, ModTables, ModTarget, PrepareInfo, ProcessContext, SampleBuffer, SampleMap,
-    SampleMapRef, SocketDescriptor, SocketId, SocketKind, Zone, join_params, mod_slot_params,
-    velocity_to_7bit,
+    SampleMapRef, ScopeTap, SocketDescriptor, SocketId, SocketKind, Zone, join_params,
+    mod_slot_params, velocity_to_7bit,
 };
 use atomik_dsp::grain::{
     GrainClock, GrainParams, GrainPool, GrainSource, MAX_GRAINS, MAX_STEP, Window, WindowBank,
@@ -103,6 +106,10 @@ pub const MAX_VOICES: usize = 16;
 pub const LIVE_MAX_MS: f32 = 4_000.0;
 /// What the live ring holds beyond that window, in ms: the longest grain and some room.
 const LIVE_MARGIN_MS: f32 = 2_100.0;
+/// How much sound, in ms, one bin of the panel's live view covers (see [`PeakFeed`]).
+pub const LIVE_BIN_MS: f32 = 8.0;
+/// The most bins the live view reads: the longest window of the live input, one bin more.
+pub const LIVE_BINS: usize = (LIVE_MAX_MS / LIVE_BIN_MS) as usize + 1;
 
 const fn param(
     id: u32,
@@ -1244,6 +1251,81 @@ impl LiveRing {
     }
 }
 
+/// The peaks of the live input the panel's position view draws: one bin per [`LIVE_BIN_MS`] of
+/// the input, each the loudest sample of its stretch, pushed as one frame into a [`ScopeTap`]
+/// the interface reads (`Device::scope_tap`). Display only, so it costs one relaxed load per batch
+/// while nothing looks (the tap is not live, or the app says no panel shows the device), and it
+/// allocates nothing: the tap's ring is made by the interface when it asks for it. It stops
+/// while the input is frozen, like the live ring, so the view keeps what the engines read.
+#[derive(Debug)]
+struct PeakFeed {
+    tap: Arc<ScopeTap>,
+    /// Frames of a bin at the sample rate of `prepare`.
+    bin: usize,
+    /// Frames and loudest sample of the bin being filled.
+    count: usize,
+    peak: f32,
+}
+
+impl PeakFeed {
+    fn new() -> Self {
+        Self {
+            tap: Arc::new(ScopeTap::on_demand()),
+            bin: (48_000.0 * LIVE_BIN_MS * 0.001) as usize,
+            count: 0,
+            peak: 0.0,
+        }
+    }
+
+    /// Sets the bin length for `sample_rate` and forgets the bin being filled.
+    fn set_rate(&mut self, sample_rate: f32) {
+        self.bin = ((sample_rate * LIVE_BIN_MS * 0.001).round() as usize).max(1);
+        self.restart();
+    }
+
+    fn restart(&mut self) {
+        self.count = 0;
+        self.peak = 0.0;
+    }
+
+    /// Whether anything wants the bins: the tap is live and the device is observed.
+    fn wanted(&self) -> bool {
+        self.tap.is_live() && self.tap.is_observed()
+    }
+
+    /// Adds one frame of loudness `peak`.
+    fn add(&mut self, peak: f32) {
+        if peak.is_finite() {
+            self.peak = self.peak.max(peak);
+        }
+        self.count += 1;
+        if self.count >= self.bin {
+            self.tap.push(&[self.peak], &[self.peak]);
+            self.restart();
+        }
+    }
+
+    /// One batch of input.
+    fn push(&mut self, l: &[f32; BATCH], r: &[f32; BATCH], frozen: bool) {
+        if frozen || !self.wanted() {
+            return;
+        }
+        for (a, b) in l.iter().zip(r) {
+            self.add(a.abs().max(b.abs()));
+        }
+    }
+
+    /// `frames` frames of silence (what a skipped batch writes into the ring).
+    fn push_silence(&mut self, frames: usize, frozen: bool) {
+        if frozen || !self.wanted() {
+            return;
+        }
+        for _ in 0..frames {
+            self.add(0.0);
+        }
+    }
+}
+
 /// What a render segment hands every voice besides the audio.
 struct Env<'a> {
     banks: Banks<'a>,
@@ -2083,6 +2165,8 @@ pub struct Graintable {
     current: Option<SampleMapRef>,
     draining: Option<SampleMapRef>,
     ring: LiveRing,
+    /// The peaks of the live input for the panel's position view.
+    peaks: PeakFeed,
     /// Whether the device said at the end of its last batch that it is quiescent.
     rest: bool,
 }
@@ -2114,6 +2198,7 @@ impl Graintable {
             current: None,
             draining: None,
             ring: LiveRing::new(),
+            peaks: PeakFeed::new(),
             rest: false,
         };
         s.apply_all();
@@ -2331,6 +2416,7 @@ impl Device for Graintable {
         self.lfo2 = Lfo::new(derive_seed(info.seed, 1));
         self.ring
             .resize(((LIVE_MAX_MS + LIVE_MARGIN_MS) * 0.001 * sr).ceil() as usize);
+        self.peaks.set_rate(sr);
         // The spectral engine's frames: one stream per lane, made here (the audio path allocates nothing).
         let spectral = SpectralTables::new(frame_len(sr));
         for v in &mut self.voices {
@@ -2358,6 +2444,7 @@ impl Device for Graintable {
         self.master.set_immediate(m);
         self.fresh = true;
         self.ring.clear();
+        self.peaks.restart();
         self.ctl.reset();
         self.shared.bend = 0.0;
         self.shared.wheel = 0.0;
@@ -2438,6 +2525,7 @@ impl Device for Graintable {
         } else {
             in_l
         };
+        self.peaks.push(&in_l, &in_r, self.ring.frozen);
         self.ring.push(&in_l, &in_r);
         let events = ctx.notes_in(NOTES_IN);
         let mut lfo1 = [0.0f32; BATCH];
@@ -2551,7 +2639,12 @@ impl Device for Graintable {
     fn idle_advance(&mut self, frames: usize) {
         self.lfo1.skip(frames);
         self.lfo2.skip(frames);
+        self.peaks.push_silence(frames, self.ring.frozen);
         self.ring.push_silence(frames);
+    }
+
+    fn scope_tap(&self) -> Option<Arc<ScopeTap>> {
+        Some(Arc::clone(&self.peaks.tap))
     }
 }
 

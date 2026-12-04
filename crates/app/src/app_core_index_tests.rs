@@ -512,6 +512,46 @@ fn a_plugin_is_hidden_starred_and_tagged_like_a_built_in_device() {
 }
 
 #[test]
+fn a_built_in_device_is_starred_and_tagged_in_the_palette_and_leads_the_racks_browser() {
+    let cfg = Tmp::new("palette-built-in-marks");
+    let lib = Tmp::new("palette-built-in-marks-lib");
+    let mut c = core_in(&cfg, &lib.0);
+    show_devices(&mut c);
+    let registry = default_registry();
+    let last = c.view.browser().rows(&registry)[1].type_id.to_owned();
+    assert!(device_ids(&c).contains(&last));
+    let uri = atomik_library::device_uri(&last);
+    let first_rack_row =
+        |c: &AppCore<RecordingSink>| c.view.browser().rows(&registry)[0].type_id.to_owned();
+    assert_ne!(first_rack_row(&c), last);
+
+    // The star: the row, the Favourites place and the rack's device browser all show it.
+    c.browse(BrowseAction::ToggleFavorite(vec![uri.clone()]));
+    wait_browser(&mut c);
+    show_devices(&mut c);
+    assert!(row_of(&c, &last).unwrap().favorite);
+    c.browse(BrowseAction::Show(Place::Favorites));
+    wait_browser(&mut c);
+    assert_eq!(device_ids(&c), std::slice::from_ref(&last));
+    assert_eq!(last_places(&c).favorites, 1);
+    assert_eq!(first_rack_row(&c), last, "a star leads the group");
+
+    // A tag lists it in its place.
+    c.browse(BrowseAction::AddTag {
+        paths: vec![uri.clone()],
+        tag: "Mine".into(),
+    });
+    wait_browser(&mut c);
+    c.browse(BrowseAction::Show(Place::Tag("Mine".into())));
+    wait_browser(&mut c);
+    assert_eq!(device_ids(&c), std::slice::from_ref(&last));
+
+    // Taking the star off puts it back in its place.
+    c.browse(BrowseAction::ToggleFavorite(vec![uri]));
+    assert_ne!(first_rack_row(&c), last);
+}
+
+#[test]
 fn a_hidden_plugin_stays_hidden_after_a_rescan_and_across_sessions() {
     let cfg = Tmp::new("palette-plugin-rescan");
     let lib = Tmp::new("palette-plugin-rescan-lib");

@@ -13,6 +13,7 @@ mod native_child;
 #[cfg(target_os = "macos")]
 mod native_menu;
 mod plugin_windows;
+mod preset_popup;
 mod self_test;
 mod window_logic;
 

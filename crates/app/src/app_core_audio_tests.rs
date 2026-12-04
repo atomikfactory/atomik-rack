@@ -725,6 +725,31 @@ fn the_dialog_imports_onto_the_selected_audio_track_at_the_snapped_playhead() {
 }
 
 #[test]
+fn the_import_destination_and_position_settings_steer_the_dialog() {
+    use crate::import_warp::{ImportDestination, ImportPosition};
+    let t = Tmp::new("dialog-settings");
+    let f = wav(&t, "a.wav", 4_800, 48_000, 1.0);
+    let mut c = core();
+    import(&mut c, &[f], ImportTarget::NewTracks, 0);
+    let track = c.doc().song.tracks[0].device.clone();
+    c.select(Some(track.clone()));
+    c.transport_action(atomik_ui::TransportAction::Locate(PPQ + 5));
+
+    // New tracks, whatever is selected.
+    c.set_import_destination(ImportDestination::NewTracks, ImportPosition::Playhead);
+    assert_eq!(c.import_dialog_target(), (ImportTarget::NewTracks, PPQ));
+    // The selected track, from the start of the song.
+    c.set_import_destination(ImportDestination::Selected, ImportPosition::Start);
+    assert_eq!(
+        c.import_dialog_target(),
+        (ImportTarget::ExistingTrack(track), 0)
+    );
+    // With nothing selected the selected-track choice falls back to new tracks.
+    c.select(None);
+    assert_eq!(c.import_dialog_target(), (ImportTarget::NewTracks, 0));
+}
+
+#[test]
 fn the_arrangement_drop_action_imports_through_the_core() {
     let t = Tmp::new("action");
     let f = wav(&t, "a.wav", 4_800, 48_000, 1.0);

@@ -1,0 +1,12 @@
+{"ops":[
+{"transform":[1.00,0.00,0.00,1.00,0.00,0.00]},
+{"clip":{"rect":[0.00,0.00,320.00,116.00]}},
+{"fill":{"rect":[0.00,0.00,320.00,116.00]},"brush":"#0b0c0eec"},
+{"stroke":{"rect":[0.50,0.50,319.50,115.50]},"width":1.00,"cap":"round","join":"round","brush":"#ffffff24"},
+{"fill":{"rrect":[4.00,4.00,316.00,26.00,3.00]},"brush":"#0f1214ff"},
+{"stroke":{"rrect":[4.50,4.50,315.50,25.50,3.50]},"width":1.00,"cap":"round","join":"round","brush":"#ffe08aff"},
+{"text":"faczz|","at":[12.00,19.00],"size":10.50,"weight":400,"align":"start","color":"#ece8e1ff"},
+{"text":"No preset matches","at":[12.00,46.00],"size":10.50,"weight":400,"align":"start","color":"#8f96a0ff"},
+{"pop_clip":true},
+{"pop_transform":true}
+]}

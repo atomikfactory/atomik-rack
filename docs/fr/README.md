@@ -189,16 +189,27 @@ fichiers. Chaque partie explique ses commandes dans le mode aide, qui renvoie ic
   index tenu à jour en arrière-plan (un disque absent garde ses fichiers listés) : une seule recherche trouve un
   fichier où qu'il soit. Espace sur une rangée `.mid` joue ses notes. Dans la section Appareils, le menu du clic droit
   propose Masquer l'appareil et Afficher les appareils masqués pour garder la palette aux appareils que vous utilisez.
+  Une étoile ou un tag sur un appareil intégré agit comme sur un fichier : les lieux Favoris et de tags le listent, et
+  une étoile le place aussi en tête de son groupe dans le navigateur d'appareils du rack.
   Les plugins installés y figurent aussi, à côté des appareils intégrés, avec les mêmes Masquer l'appareil, Favori et
   Tags (l'étoile et les tags sont ceux du Gestionnaire de plugins, gardés par identifiant de plugin :
   une nouvelle analyse les conserve) ; les lieux Favoris et de tags les listent aussi, et un double clic ajoute le
   plugin au rack. Gestionnaire de plugins > Désactiver reste un interrupteur à part. Réglages > Workflow > Placement
   au dépôt choisit si l'audio déposé commence à la position de dépôt, à la tête de lecture ou au début du morceau.
+  Réglages > Workflow > Mode de warp à l'import choisit le mode d'étirement d'un clip warpé à l'import (Temps, Tonal
+  ou Rééchantillonnage), et Détecter le tempo à l'import coupe la lecture du tempo du fichier (ses métadonnées, ou la
+  longueur de ses mesures) : désactivé, seul Warp à l'import > Tous les fichiers warpe, au tempo du morceau. Réglages > Workflow > Destination de l'import choisit où Fichier > Importer de l'audio
+  place les fichiers (la piste audio sélectionnée et sa voie sélectionnée, de nouvelles pistes, ou la piste sélectionnée
+  s'il y en a une, par défaut) et Position de l'import les fait commencer à la tête de lecture (par défaut) ou au début
+  du morceau.
 - **Numérotation du do central.** Réglages > Workflow > Le do central (note 60) est choisit C4 (par défaut) ou C3 pour
   le numéro d'octave de chaque nom de note : touches et règle du piano roll, inspecteur de notes, éditeurs de zones et
   d'échantillons, accordeur, clavier piano, entrées Hauteur des outils de notes et noms du mappage MIDI. Les noms de
   notes tapés dans l'inspecteur sont lus de la même façon. Ce choix est une préférence d'affichage gardée dans
   `workflow.json` ; les morceaux ne changent pas.
+- **Décaler d'un tick.** Dans le séquenceur et le piano roll, `Alt+,` et `Alt+.` (`Opt` sur macOS) décalent d'un tick vers
+  la gauche et vers la droite les clips ou les notes sélectionnés, comme le faisaient déjà `Ctrl+Alt+Maj+Gauche` et
+  `Droite` (`Cmd+Opt+Maj` sur macOS). Les touches historiques ne changent pas.
 - **Historique d'annulation.** La première fois dans une session que l'historique d'annulation abandonne ses plus
   anciennes étapes (au-delà de 1 000 étapes ou de son budget de mémoire), la ligne d'état le dit : « Les plus anciennes
   étapes d'annulation ont été abandonnées pour économiser la mémoire » ; elle ne le dit qu'une fois.
@@ -323,7 +334,7 @@ jusqu'à 16 voix complètent l'ensemble.
 
 Le Graintable a un panneau à lui. La case A et la case B sont deux colonnes (le moteur, la source et le choix de table,
 puis la position, la transposition et le pan), avec le Mélange et le Niveau entre elles et l'entrée directe à droite :
-un gros bouton GEL qui s'allume tant que l'entrée est figée, et la Longueur du direct. En dessous viennent la section
+un gros bouton GEL qui s'allume tant que l'entrée est figée, et la Longueur du direct. En dessous viennent les vues de position (plus bas), la section
 des grains, la plage du Pitch sync, le filtre, les sections de hauteur et de spectre, les deux enveloppes dessinées et
 les deux LFO. Une commande qu'aucun moteur n'utilise est assombrie (la section des grains tant qu'aucune case ne joue
 de grains, le choix de table d'une case qui n'est pas une table d'ondes, etc.) ; une commande assombrie fonctionne
@@ -332,6 +343,18 @@ la gauche ou la droite pour le temps d'attaque, de decay ou de relâchement ; le
 le déplace vers le haut ou le bas. Un glissement entier est une seule étape d'annulation, Échap remet les valeurs, et
 un double clic sur un point le remet à zéro. Les boutons d'enveloppe, les voix, la plage de pitch bend, la dispersion
 de la molette et les réglages CV sont sur la face arrière, à côté des prises.
+
+Sous les deux cases se trouvent leurs vues de position, VUE A et VUE B, côte à côte. Une vue montre ce que lit sa case
+et à quel endroit : pour un moteur grains, spectral ou Pitch sync qui lit l'échantillon, la forme d'onde de
+l'échantillon chargé (le son intégré s'il n'y en a pas) ; s'il lit l'entrée directe, les crêtes des dernières secondes
+entendues, les plus anciennes à gauche et les plus récentes à droite, sur la Longueur du direct ; pour le moteur à
+table d'ondes, les trames de sa table côte à côte, les deux entre lesquelles se trouve la position allumées. La ligne
+est la position, la bande teintée autour d'elle la dispersion (aussi large que le dit le bouton Dispersion) et, pour
+le moteur à grains, une barre sous la position aussi longue qu'un grain par rapport à la fenêtre, la taille du grain
+étant écrite en haut. Cliquez ou faites glisser dans une vue pour régler la position de sa case : un glissement entier
+est une seule étape d'annulation et Échap remet la position. Les repères suivent les boutons ; une modulation déplace
+le son, pas le dessin. Une case dont le moteur est coupé assombrit sa vue. Les crêtes de l'entrée directe ne sont
+relevées que tant qu'une vue qui les montre est à l'écran.
 
 ### Modèle physique {#physical-model}
 
@@ -1010,7 +1033,9 @@ La ligne sous les cases dit ce que pèsera le partage (« This share will be abo
 d'avertissement au-dessus de 500 Mo, et le message au démarrage du partage donne d'abord la taille. PARTAGER demande un
 nom de fichier (`<titre>.atomikz`) et écrit le fichier sur un thread de travail, avec la progression dans la ligne
 d'état et **Fichier > Fichiers du projet > Annuler l'archive du projet** pour l'arrêter ; une annulation ou un échec ne
-laisse aucun fichier derrière lui.
+laisse aucun fichier derrière lui. L'export d'archive de projet et le dépaquetage d'une archive affichent la même
+progression, en pourcentage après ce qui s'exécute (« Writing Night Drive.atomikz 42% »), et s'arrêtent avec la même
+commande.
 
 Le fichier est une archive de projet (le même ZIP stocké qu'Exporter l'archive du projet, si bien que n'importe quel
 outil ZIP l'ouvre) avec davantage dedans : le projet et chaque fichier audio qu'il utilise (pris dans le dossier du
@@ -1219,9 +1244,13 @@ L'activation des plugins, les dossiers d'analyse et le bac à sable restent dans
   mêmes boutons, et un toucher sur l'une de ses rangées fonctionne de la même façon.
   Un plugin qui offre des préréglages (préréglages CLAP, fichiers de préréglages, listes de programmes d'un plugin VST3)
   a aussi sur la bande `<`, le nom du dernier préréglage chargé et `>` : les flèches chargent le préréglage précédent et
-  le suivant, et un clic sur le nom ouvre la liste des préréglages (celle du panneau PARAMS, qui apparaît dans la
-  fenêtre principale). Sur une bande étroite, le nom disparaît d'abord, puis les flèches, pour que le texte d'état
-  reste lisible.
+  le suivant, et un clic sur le nom ouvre la liste sous la forme d'une petite fenêtre sous la bande : une zone de
+  recherche (tapez pour réduire la liste) et les préréglages, avec le dernier chargé en surbrillance. Cliquez un
+  préréglage, ou utilisez Haut, Bas et Entrée, pour le charger en une seule étape d'annulation ; Échap ou un clic à
+  l'extérieur ferme la fenêtre. Là où le système ne peut pas l'afficher, la liste apparaît à la place dans le panneau
+  PARAMS. Un bouton BYPASS après les boutons d'apprentissage écarte le plugin du trajet du signal et le remet en service
+  (une seule étape d'annulation ; allumé tant qu'il est contourné). Sur une bande étroite, le nom du préréglage
+  disparaît d'abord, puis les flèches, puis BYPASS, pour que le texte d'état reste lisible.
 - **Programmes VST3.** Un plugin VST3 dont les unités offrent des listes de programmes les montre dans son menu de
   préréglages, groupés par liste, avant ses fichiers `.vstpreset`. En choisir un règle le paramètre de changement de
   programme de l'unité, comme le ferait un changement dans l'éditeur propre du plugin.

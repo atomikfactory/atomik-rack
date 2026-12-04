@@ -6895,6 +6895,36 @@ How far the cutoff CV moves the cutoff => Combien le CV de coupure déplace la c
 A voice envelope: drag a breakpoint for its time (the decay point also sets the sustain level), double-click one to reset it => Une enveloppe de voix : faites glisser un point pour son temps (le point de decay règle aussi le sustain), double-cliquez pour le remettre
 Voice envelope => Enveloppe de voix
 The attack, decay, sustain and release of the voice. Drag a breakpoint left and right for its time; the decay point also sets the sustain level when dragged up and down. Double-click a breakpoint to reset it. => L'attaque, le decay, le sustain et le relâchement de la voix. Faites glisser un point à gauche ou à droite pour son temps ; le point de decay règle aussi le sustain quand on le déplace vers le haut ou le bas. Double-cliquez sur un point pour le remettre.
+VIEW A => VUE A
+VIEW B => VUE B
+Live input => Entrée directe
+Built-in source => Source intégrée
+What this slot reads, and where: click or drag to set its position; the shaded band is the spray and the bar under it the grain size => Ce que lit cette case, et où : cliquez ou faites glisser pour régler sa position ; la bande teintée est la dispersion et la barre dessous la taille des grains
+Position view => Vue de position
+What one slot reads, and where: its sample, the last seconds of the live input (the oldest at the left) or the frames of its wavetable. The line is the position, the shaded band the spray and, for the grain engine, the bar under it the grain size. Click or drag to set the position; Escape puts it back. => Ce que lit une case, et où : son échantillon, les dernières secondes de l'entrée directe (les plus anciennes à gauche) ou les trames de sa table d'ondes. La ligne est la position, la bande teintée la dispersion et, pour le moteur à grains, la barre dessous la taille des grains. Cliquez ou faites glisser pour régler la position ; Échap la remet.
+Search presets => Chercher un préréglage
+No preset matches => Aucun préréglage ne correspond
+This plugin has no presets to list => Ce plugin n'a pas de préréglages à lister
+Bypassed: the plugin is left out. Click to switch it back in => Contourné : le plugin est écarté. Cliquez pour le remettre en service
+Leave this plugin out of the signal path => Écarter ce plugin du trajet du signal
+Leaves the plugin out of the signal path, or switches it back in. One undo step. => Écarte le plugin du trajet du signal, ou le remet en service. Une seule étape d'annulation.
+Opens the list of this plugin's presets under the strip: type to search, Up and Down then Enter to load one, Esc to close. => Ouvre sous la bande la liste des préréglages de ce plugin : tapez pour chercher, Haut et Bas puis Entrée pour en charger un, Échap pour fermer.
+
+# Import warp mode and tempo detection
+Warp mode on import => Mode de warp à l'import
+The stretch mode of an imported clip that is warped: Beats for drums and percussive loops, Tonal for sustained material, Repitch to change speed and pitch together. => Le mode d'étirement d'un clip importé qui est warpé : Temps pour les batteries et les boucles percussives, Tonal pour les sons tenus, Rééchantillonnage pour changer ensemble la vitesse et la hauteur.
+Detect tempo on import => Détecter le tempo à l'import
+On reads the tempo of an imported file from its metadata or from the length of its bars. Off leaves that out: only All files warps, at the song tempo. => Activé lit le tempo d'un fichier importé dans ses métadonnées ou d'après la longueur de ses mesures. Désactivé s'en passe : seul Tous les fichiers warpe, au tempo du morceau.
+All files => Tous les fichiers
+
+# Import destination and position
+Import destination => Destination de l'import
+Where File > Import Audio puts the files: on the selected audio track (its selected lane), on new tracks, or on the selected track when there is one and new tracks when there is not. => Où Fichier > Importer de l'audio place les fichiers : sur la piste audio sélectionnée (sa voie sélectionnée), sur de nouvelles pistes, ou sur la piste sélectionnée s'il y en a une et sur de nouvelles pistes sinon.
+Import position => Position de l'import
+Where File > Import Audio starts the files: at the playhead (snapped to the grid) or at the start of the song. => Où Fichier > Importer de l'audio fait commencer les fichiers : à la tête de lecture (aimantée à la grille) ou au début du morceau.
+Selected or new => Sélection ou nouvelles
+New tracks => Nouvelles pistes
+Selected track => Piste sélectionnée
 MIDI inputs for mappings only: machine control device (click to change) => Entrées MIDI pour les assignations seules : numéro d'appareil MMC (cliquer pour changer)
 MIDI routing: the notes of a channel play a device (click to change) => Routage MIDI : les notes d'un canal jouent un appareil (cliquer pour changer)
 {name}: MMC all devices => {name} : MMC tous les appareils

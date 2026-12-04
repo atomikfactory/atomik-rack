@@ -339,6 +339,7 @@ fn the_learn_strip_of_a_plugin_window_in_french() {
             v.set_bounds(Rect::new(0.0, 0.0, 720.0, atomik_ui::LEARN_STRIP_HEIGHT));
             v.set_state(PluginLearnState {
                 presets: None,
+                bypassed: None,
                 device: key("lead"),
                 plugin: "Test Synth".into(),
                 mode,
@@ -759,6 +760,64 @@ fn the_plucked_strings_panel_in_french() {
         let mut v = view(&doc, &reg);
         let mut dl = DisplayList::new();
         v.paint(&mut dl, &doc, &reg);
+        dl
+    });
+}
+
+/// The strip with BYPASS and presets, and the preset pop-up, in French.
+#[test]
+fn the_plugin_strip_bypass_and_the_preset_popup_in_french() {
+    use atomik_ui::plugin_data::PresetItem;
+    use atomik_ui::{
+        PluginLearnState, PluginLearnStatus, PluginLearnStrip, PluginPresetPopup, PluginPresetsUi,
+    };
+    french("plugin_learn_strip_bypass_on_1x.json", || {
+        let mut v = PluginLearnStrip::new(Theme::dark());
+        v.set_bounds(Rect::new(0.0, 0.0, 900.0, atomik_ui::LEARN_STRIP_HEIGHT));
+        v.set_state(PluginLearnState {
+            presets: Some(PluginPresetsUi {
+                name: Some("Warm Pad".into()),
+            }),
+            bypassed: Some(true),
+            device: key("lead"),
+            plugin: "Test Synth".into(),
+            mode: None,
+            status: PluginLearnStatus::Waiting,
+        });
+        let mut dl = DisplayList::new();
+        v.paint(&mut dl);
+        dl
+    });
+    let item = |id: &str, group: &str, name: &str| PresetItem {
+        id: id.into(),
+        name: name.into(),
+        group: group.into(),
+    };
+    let list = vec![
+        item("warm", "Factory", "Warm Pad"),
+        item("glass", "Factory", "Glass Bells"),
+        item("sub", "Bass", "Sub Drop"),
+        item("pluck", "", "Soft Pluck"),
+    ];
+    french("plugin_preset_popup_open_1x.json", || {
+        let mut p = PluginPresetPopup::new(Theme::dark());
+        p.open(key("lead"), list.clone(), Some("glass".into()));
+        let mut dl = DisplayList::new();
+        p.paint(&mut dl);
+        dl
+    });
+    french("plugin_preset_popup_empty_1x.json", || {
+        let mut p = PluginPresetPopup::new(Theme::dark());
+        p.open(key("lead"), list.clone(), None);
+        for c in "zzz".chars() {
+            p.handle(&atomik_ui::UiEvent::Key {
+                key: atomik_ui::Key::Char(c),
+                modifiers: atomik_ui::Modifiers::NONE,
+                pressed: true,
+            });
+        }
+        let mut dl = DisplayList::new();
+        p.paint(&mut dl);
         dl
     });
 }

@@ -10,6 +10,23 @@ may break APIs and the patch and project formats.
 
 ### Added
 
+- **Easier tick nudge.** In the standard keys, `Alt+,` and `Alt+.` nudge the selected clips or notes one tick left and
+  right in the sequencer and the piano roll; the long `Ctrl+Alt+Shift+Left` and `Right` chords still work. The
+  legacy keys are unchanged.
+- **Import destination.** Settings > Workflow > Import destination chooses where File > Import Audio puts the files:
+  on the selected audio track (its selected lane), on new tracks, or on the selected track when there is one and on new
+  tracks when there is not (the default, as before). Import position starts them at the playhead (snapped to the grid,
+  as before) or at the start of the song. Both are kept in `workflow.json`.
+- **Starred built-in devices lead the rack's device browser.** The star of a built-in device in the Devices section
+  (the Favourites and tag places already listed it) now also puts it first in its group of the rack's device browser,
+  as a starred plugin leads its kind.
+- **Progress for project archives.** While an archive is written (Export Project Archive, Share) or unpacked, the
+  status line shows what runs and how far it is, as a percentage; File > Project Files > Cancel Project Archive stops
+  it and leaves no file behind.
+- **Warp mode and tempo detection on import.** Settings > Workflow > Warp mode on import chooses the stretch mode
+  (Beats, the default, Tonal or Repitch) of an imported clip that is warped, and Detect tempo on import (on by
+  default) can switch off the reading of a file's tempo from its metadata and from the length of its bars: with it off
+  only Warp on import > All files warps, at the song tempo. Both are kept in `workflow.json`.
 - **MIDI routing table.** Settings > Audio lists routes: the notes of an input port on one channel (or any) play a
   named rack device, whatever is armed or selected, so two keyboards can play two devices at once. A route is
   added, retargeted, given another channel or removed with a click each.
@@ -48,10 +65,18 @@ may break APIs and the patch and project formats.
   input, the grain, filter, pitch and spectral sections, the amp and mod envelopes drawn as pictures whose points
   can be dragged (one undo step, Escape and a double click as on the Six-Op FM), and the LFOs. Controls that no
   engine uses are dimmed but still work. The envelope knobs, voices, bend, wheel spray and CV trims are on the back.
+- **Graintable position views.** Under the two slots of the Graintable's panel, VIEW A and VIEW B show what each slot
+  reads and where: the waveform of the sample (or of the built-in sound), the peaks of the last seconds of the live
+  input (the oldest at the left, over the Live length) or the frames of the slot's wavetable. Over it are the position,
+  the spray as a shaded band round it and, for the grain engine, the grain size as a bar from the position with its
+  length in ms. A click or a drag in a view sets the position of the slot as one undo step (Escape puts it back). The
+  peaks of the live input are only gathered while a view that shows them is on screen.
 - **Presets on the plugin window's strip.** The strip above a plugin editor window gets `<`, the name of the preset
   loaded last and `>` for a plugin that offers presets (CLAP presets, preset files, the program lists of a VST3 plugin):
-  the arrows load the previous and the next preset and the name opens the list. On a narrow strip the name is dropped
-  before the arrows.
+  the arrows load the previous and the next preset and the name opens the list as a small pop-up under the strip, with
+  a search box, arrows plus Enter to pick, and Esc or a click outside to close. A BYPASS button after the Learn buttons
+  leaves the plugin out of the signal path and back in (one undo step). On a narrow strip the name is dropped first,
+  then the arrows, then BYPASS.
 - **Spleeter stem separation (optional).** Separate Stems can now use Deezer's Spleeter 4-stem model instead of the
   built-in split: the stems are cleaner (the kick stays out of the bass, a centred guitar out of the vocals), and it
   takes a few seconds per minute of music. The dialog has a choice, **Built-in (fast)**, still the default, or

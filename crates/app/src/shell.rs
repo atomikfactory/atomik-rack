@@ -4353,6 +4353,14 @@ impl<B: AudioBackend> Shell<B> {
         self.core.set_warp_imports(self.workflow.warp_imports);
         self.core
             .set_import_placement(self.workflow.import_placement);
+        self.core.set_import_warp_options(
+            self.workflow.import_warp_mode,
+            self.workflow.import_detect_tempo,
+        );
+        self.core.set_import_destination(
+            self.workflow.import_destination,
+            self.workflow.import_position,
+        );
         atomik_core::set_middle_c(self.workflow.middle_c);
         self.core
             .set_master_keyboard_mode(self.workflow.master_keyboard);
@@ -12494,6 +12502,10 @@ impl<B: AudioBackend> Shell<B> {
         }
         if let Some(progress) = self.core.import_progress() {
             text = format!("{progress} \u{b7} {text}");
+        }
+        if let Some((fraction, what)) = self.core.archive_progress() {
+            let percent = (fraction * 100.0).floor() as u32;
+            text = format!("{what} {percent}% \u{b7} {text}");
         }
         if let Some(progress) = self.core.notes_progress() {
             text = format!("{} \u{b7} {text}", progress.text);

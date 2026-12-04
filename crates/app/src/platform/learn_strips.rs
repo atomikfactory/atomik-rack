@@ -25,6 +25,8 @@
 //! Like the rest of the platform layer the windows are not unit-tested; the placement is.
 
 use super::gpu::{FrameResult, GpuContext, WindowSurface};
+use super::plugin_windows::hwnd_of;
+use super::preset_popup::PopupRequest;
 use crate::app_core::AppCore;
 use crate::session::{LiveSession, SystemBackend};
 use crate::windows::DocId;
@@ -32,7 +34,7 @@ use atomik_model::DeviceKey;
 use atomik_ui::kurbo::{Point, Rect};
 use atomik_ui::{
     LEARN_STRIP_HEIGHT, Modifiers, PluginLearnStrip, PointerButton, SceneCanvas, TextEngine, Theme,
-    UiEvent,
+    UiAction, UiEvent,
 };
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -94,6 +96,8 @@ struct Strip {
     view: PluginLearnStrip,
     at: Frame,
     scale: f64,
+    /// The strip's own window (a `HWND`, Windows only): the owner of its preset pop-up.
+    hwnd: Option<isize>,
 }
 
 /// The strips that are open, one per open editor whose frame is known.
@@ -238,6 +242,7 @@ impl LearnStrips {
                 None
             }
         };
+        let hwnd = hwnd_of(&window);
         let mut view = PluginLearnStrip::new(theme.clone());
         view.set_scale(dock.scale);
         view.set_bounds(logical_bounds(at, dock.scale));
@@ -251,6 +256,7 @@ impl LearnStrips {
                 view,
                 at,
                 scale: dock.scale,
+                hwnd,
             },
         );
     }
@@ -287,13 +293,9 @@ impl LearnStrips {
         id: WindowId,
         event: WindowEvent,
         core: &mut Core,
-    ) {
-        let Some(editor) = self.ids.get(&id).cloned() else {
-            return;
-        };
-        let Some(strip) = self.strips.get_mut(&editor) else {
-            return;
-        };
+    ) -> Option<PopupRequest> {
+        let editor = self.ids.get(&id).cloned()?;
+        let strip = self.strips.get_mut(&editor)?;
         let scale = strip.scale.max(0.1);
         let ui = match event {
             WindowEvent::CursorMoved { position, .. } => Some(UiEvent::PointerMove {
@@ -324,8 +326,24 @@ impl LearnStrips {
             }
             _ => None,
         };
+        let mut request = None;
         if let Some(ui) = ui {
             for action in strip.view.handle(&ui) {
+                // The name of the preset opens the list under the strip, in a window of its own.
+                if let (UiAction::OpenPluginPresets { device }, Some(anchor)) =
+                    (&action, strip.view.preset_anchor())
+                {
+                    request = Some(PopupRequest {
+                        doc: editor.0,
+                        device: device.clone(),
+                        at: (
+                            strip.at.0 + (anchor.x0 * scale).round() as i32,
+                            strip.at.1 + strip.at.3 as i32,
+                        ),
+                        scale,
+                        owner: strip.hwnd,
+                    });
+                }
                 core.handle_action(action);
             }
             strip.view.set_state(core.plugin_learn_state(&editor.1));
@@ -333,6 +351,7 @@ impl LearnStrips {
                 paint(gpu, text, strip);
             }
         }
+        request
     }
 }
 

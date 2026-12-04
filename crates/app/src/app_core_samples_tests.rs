@@ -1182,3 +1182,39 @@ fn a_drop_onto_a_graintable_is_its_one_sample_and_the_next_drop_replaces_it() {
     let back = c.doc().device(&key("grn")).unwrap().zones.clone();
     assert_eq!((back.len(), back[0].end), (1, 4_800));
 }
+
+#[test]
+fn the_graintable_panel_gets_the_peaks_of_its_sample_from_the_pool_once() {
+    let t = Tmp::new("graintable-peaks");
+    let mut c = AppCore::with_doc(RecordingSink::new(), empty_doc(), None);
+    c.apply_command(Command::AddDevice {
+        index: usize::MAX,
+        type_id: atomik_devices::graintable::DESCRIPTOR.type_id.into(),
+        key: Some(key("gt")),
+    })
+    .unwrap();
+    c.handle_action(UiAction::ImportSamples {
+        paths: vec![wav(&t, "pad.wav", 4_800, 1.0)],
+        device: key("gt"),
+        at_key: None,
+    });
+    c.wait_background();
+    let hash = c.doc().assets.keys().next().unwrap().clone();
+    assert_eq!(c.peaks().len(), 1, "one decode, one pyramid");
+    let (doc, registry) = (c.doc().clone(), default_registry());
+    let paint = |c: &mut AppCore<RecordingSink>| {
+        let mut list = atomik_ui::DisplayList::new();
+        c.view_mut().paint(&mut list, &doc, &registry);
+        list.to_json()
+    };
+    let with = paint(&mut c);
+    // Frames and a second paint ask for nothing more: the view keeps the pyramid it was given.
+    c.frame();
+    c.frame();
+    c.wait_background();
+    assert_eq!(c.peaks().len(), 1);
+    assert_eq!(paint(&mut c), with);
+    // Without the peaks the view draws no waveform of the sample.
+    c.view_mut().clear_sample_peaks(&hash);
+    assert_ne!(paint(&mut c), with, "the waveform is drawn from the peaks");
+}

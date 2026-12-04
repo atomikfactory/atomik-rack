@@ -371,6 +371,8 @@ pub struct AppCore<S: EngineSink> {
     /// The spectrum and phase meter devices of the flat rack and their analysis state.
     analysers: analysers::Analysers,
     observed: observed::Observed,
+    /// The Graintable devices of the flat rack and their live peaks feed (`app_core_grain_view.rs`).
+    grain_views: grain_view::GrainViews,
     /// The audio track tuners that show and what the engine was told about them.
     tuners: tuner::Tuners,
     /// The EQs whose analyser the engine was told to run.
@@ -467,6 +469,12 @@ pub struct AppCore<S: EngineSink> {
     /// Which imported audio files are warped to the song tempo.
     warp_imports: crate::import_warp::WarpImports,
     import_placement: crate::import_warp::ImportPlacement,
+    /// The stretch mode of a clip warped on import, and whether the file's tempo is detected.
+    import_warp_mode: atomik_model::WarpMode,
+    import_detect_tempo: bool,
+    /// Where File > Import Audio puts files: the track and the start.
+    import_destination: crate::import_warp::ImportDestination,
+    import_position: crate::import_warp::ImportPosition,
     /// The note clip an open drag edited, to complete under `keep_events` when the drag ends.
     keep_pending: Option<ClipId>,
     /// The next applied command is folded into the undo step before it (a follow-up).
@@ -548,6 +556,9 @@ pub struct AppCore<S: EngineSink> {
     /// Momentary params (the gain tool's RESET): the device, the param and the frames left before
     /// it is sent 0 again (see [`UiAction::PulseParam`]).
     param_pulses: Vec<(DeviceKey, String, u8)>,
+    /// The preset list the name on a plugin window's strip opens (the strip's own pop-up window
+    /// shows it).
+    plugin_preset_popup: atomik_ui::PluginPresetPopup,
     /// The plugin parameter pane and whether it is shown.
     plugin_params: PluginParamsView,
     plugin_params_open: bool,
@@ -748,6 +759,7 @@ impl<S: EngineSink> AppCore<S> {
             vca_lanes: Vec::new(),
             analysers: analysers::Analysers::default(),
             observed: observed::Observed::default(),
+            grain_views: grain_view::GrainViews::default(),
             tuners: tuner::Tuners::default(),
             eq_live: eq_live::EqLive::default(),
             eq_spectra: eq_spectrum::EqSpectra::default(),
@@ -794,6 +806,7 @@ impl<S: EngineSink> AppCore<S> {
             fx_meter_rebuilds: 0,
             fx_meter_buf: vec![0.0; FX_METER_CAPACITY],
             param_pulses: Vec::new(),
+            plugin_preset_popup: atomik_ui::PluginPresetPopup::new(theme.clone()),
             plugin_params: PluginParamsView::new(theme),
             file_browser: atomik_ui::FileBrowserView::new(Theme::dark()),
             piano_keys: atomik_ui::PianoKeysView::new(Theme::dark()),
@@ -850,6 +863,10 @@ impl<S: EngineSink> AppCore<S> {
             keep_events: KeepEvents::default(),
             warp_imports: crate::import_warp::WarpImports::default(),
             import_placement: crate::import_warp::ImportPlacement::default(),
+            import_warp_mode: atomik_model::WarpMode::Beats,
+            import_detect_tempo: true,
+            import_destination: crate::import_warp::ImportDestination::default(),
+            import_position: crate::import_warp::ImportPosition::default(),
             keep_pending: None,
             join_next: false,
             auto_color: false,
@@ -2113,6 +2130,7 @@ impl<S: EngineSink> AppCore<S> {
         self.fx_meter_seq.clear();
         self.analysers.restart();
         self.observed.restart();
+        self.grain_views.restart();
         self.tuners.restart();
         self.eq_live.restart();
         self.eq_spectra.restart();
@@ -2131,6 +2149,7 @@ impl<S: EngineSink> AppCore<S> {
         self.analysers
             .set_devices(analysers::analyser_keys(&expanded));
         self.observed.set_devices(&expanded);
+        self.grain_views.set_devices(&expanded);
         clock.lap(&mut stages, "build");
         for device in &expanded.devices {
             // A frozen device keeps its place in the id order but is not built.
@@ -2209,6 +2228,7 @@ impl<S: EngineSink> AppCore<S> {
         self.feed_device_meters();
         self.feed_device_scopes();
         self.feed_observed();
+        self.feed_graintable_views();
         self.feed_tuners();
         self.feed_spectrum_eq();
         self.feed_meter_panels();
@@ -2567,6 +2587,7 @@ impl<S: EngineSink> AppCore<S> {
             self.plugin_devices = plugins::plugin_keys(exp);
             self.analysers.set_devices(analysers::analyser_keys(exp));
             self.observed.set_devices(exp);
+            self.grain_views.set_devices(exp);
         }
         self.flush_song(&mut stale);
         if frozen_changed {
@@ -4145,6 +4166,23 @@ impl<S: EngineSink> AppCore<S> {
         self.import_placement = mode;
     }
 
+    /// Sets where File > Import Audio puts the next files: on which track and from where.
+    pub fn set_import_destination(
+        &mut self,
+        destination: crate::import_warp::ImportDestination,
+        position: crate::import_warp::ImportPosition,
+    ) {
+        self.import_destination = destination;
+        self.import_position = position;
+    }
+
+    /// Sets the stretch mode a clip warped on import gets, and whether the tempo of the file is
+    /// detected (its metadata and the length of its bars) for the next imports.
+    pub fn set_import_warp_options(&mut self, mode: atomik_model::WarpMode, detect_tempo: bool) {
+        self.import_warp_mode = mode;
+        self.import_detect_tempo = detect_tempo;
+    }
+
     /// Sets the warp-on-import choice for the next imports.
     pub fn set_warp_imports(&mut self, mode: crate::import_warp::WarpImports) {
         self.warp_imports = mode;
@@ -4742,6 +4780,9 @@ mod audition;
 
 #[path = "app_core_players.rs"]
 mod players;
+
+#[path = "app_core_grain_view.rs"]
+mod grain_view;
 
 #[path = "app_core_observed.rs"]
 mod observed;
@@ -5358,6 +5399,10 @@ mod fx_tests;
 #[cfg(test)]
 #[path = "app_core_analyser_tests.rs"]
 mod analyser_tests;
+
+#[cfg(test)]
+#[path = "app_core_grain_view_tests.rs"]
+mod grain_view_tests;
 
 #[cfg(test)]
 #[path = "app_core_observed_tests.rs"]

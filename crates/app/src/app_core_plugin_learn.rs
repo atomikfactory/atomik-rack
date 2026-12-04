@@ -23,6 +23,7 @@
 
 use super::*;
 use atomik_model::{MidiSource, MidiTarget};
+use atomik_ui::plugin_data::PresetItem;
 use atomik_ui::{
     PluginLearnMode, PluginLearnRequest, PluginLearnState, PluginLearnStatus, PluginPresetsUi,
 };
@@ -72,8 +73,20 @@ impl<S: EngineSink> AppCore<S> {
             _ => None,
         };
         let arm = self.plugins.learn.arms.get(device);
+        let bypassed = self
+            .doc()
+            .resolve(device)
+            .filter(|d| d.plugin.is_some())
+            .map(|d| {
+                d.params
+                    .get(atomik_model::BYPASS_PARAM)
+                    .copied()
+                    .unwrap_or(0.0)
+                    >= 0.5
+            });
         PluginLearnState {
             presets,
+            bypassed,
             device: device.clone(),
             plugin,
             mode: arm.map(|a| a.mode),
@@ -188,7 +201,10 @@ impl<S: EngineSink> AppCore<S> {
     }
 
     /// The editor of `device` closed: its Learn mode goes, and so does its last message.
-    pub(super) fn plugin_learn_window_closed(&mut self, device: &DeviceKey) {
+    pub(crate) fn plugin_learn_window_closed(&mut self, device: &DeviceKey) {
+        if self.plugin_preset_popup.device() == Some(device) {
+            self.plugin_preset_popup.close();
+        }
         self.disarm_plugin_learn(device);
         self.plugins.learn.last.remove(device);
         if self.plugins.focused_window.as_ref() == Some(device) {
@@ -325,5 +341,68 @@ impl<S: EngineSink> AppCore<S> {
             param: name,
             source: source.describe(),
         };
+    }
+}
+
+// ------------------------------------------------------------------ the preset pop-up
+
+impl<S: EngineSink> AppCore<S> {
+    /// Opens the preset list of `device`'s plugin as the pop-up of its window's strip (the name
+    /// on the strip asks for it): the search box and the presets, the one loaded last
+    /// highlighted. False, with a message, for a plugin that has none to list.
+    pub fn open_plugin_preset_popup(&mut self, device: &DeviceKey) -> bool {
+        self.retry_failed_presets(device);
+        let list: Vec<PresetItem> = self
+            .plugin_presets(device)
+            .into_iter()
+            .map(|p| PresetItem {
+                id: p.id,
+                name: p.name,
+                group: p.group,
+            })
+            .collect();
+        if list.is_empty() {
+            self.report("This plugin has no presets to list");
+            return false;
+        }
+        let current = self.plugin_preset_current(device).map(str::to_owned);
+        self.plugin_preset_popup.open(device.clone(), list, current);
+        true
+    }
+
+    /// The preset pop-up of the strips (closed unless a strip's name opened it).
+    pub fn plugin_preset_popup(&self) -> &atomik_ui::PluginPresetPopup {
+        &self.plugin_preset_popup
+    }
+
+    /// The preset pop-up, mutably (its window paints it).
+    pub fn plugin_preset_popup_mut(&mut self) -> &mut atomik_ui::PluginPresetPopup {
+        &mut self.plugin_preset_popup
+    }
+
+    /// Closes the preset pop-up (Esc, a click outside, its window losing the focus).
+    pub fn close_plugin_preset_popup(&mut self) {
+        self.plugin_preset_popup.close();
+    }
+
+    /// One event of the pop-up's window: choosing a preset loads it, and closes the pop-up.
+    pub fn plugin_preset_popup_event(&mut self, event: &atomik_ui::UiEvent) {
+        let out = self.plugin_preset_popup.handle(event);
+        for action in out.actions {
+            self.handle_action(action);
+        }
+        if out.close {
+            self.plugin_preset_popup.close();
+        }
+    }
+
+    /// The preset list in the parameter pane of the main window: where the name on the strip
+    /// goes when the system cannot show the strip's pop-up window.
+    pub fn open_plugin_presets_in_pane(&mut self, device: &DeviceKey) {
+        self.plugin_preset_popup.close();
+        self.open_plugin_params(device);
+        self.retry_failed_presets(device);
+        self.feed_preset_bar();
+        self.plugin_params.open_preset_list();
     }
 }
