@@ -8,6 +8,8 @@ may break APIs and the patch and project formats.
 
 ## [Unreleased]
 
+## [0.5.0-rc.8] - 2026-12-04
+
 ### Added
 
 - **Easier tick nudge.** In the standard keys, `Alt+,` and `Alt+.` nudge the selected clips or notes one tick left and
