@@ -532,7 +532,7 @@ fn a_built_in_device_is_starred_and_tagged_in_the_palette_and_leads_the_racks_br
     assert!(row_of(&c, &last).unwrap().favorite);
     c.browse(BrowseAction::Show(Place::Favorites));
     wait_browser(&mut c);
-    assert_eq!(device_ids(&c), [last.clone()]);
+    assert_eq!(device_ids(&c), std::slice::from_ref(&last));
     assert_eq!(last_places(&c).favorites, 1);
     assert_eq!(first_rack_row(&c), last, "a star leads the group");
 
@@ -544,7 +544,7 @@ fn a_built_in_device_is_starred_and_tagged_in_the_palette_and_leads_the_racks_br
     wait_browser(&mut c);
     c.browse(BrowseAction::Show(Place::Tag("Mine".into())));
     wait_browser(&mut c);
-    assert_eq!(device_ids(&c), [last.clone()]);
+    assert_eq!(device_ids(&c), std::slice::from_ref(&last));
 
     // Taking the star off puts it back in its place.
     c.browse(BrowseAction::ToggleFavorite(vec![uri]));

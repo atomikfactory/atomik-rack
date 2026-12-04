@@ -394,7 +394,7 @@ fn the_import_warp_mode_and_the_tempo_detection_choose_how_a_loop_is_warped() {
     let a = wav(&t, "loop.wav", 460_800, clicks(28_800, 0));
     let mut c = core_loops();
     c.set_import_warp_options(atomik_model::WarpMode::Tonal, true);
-    import(&mut c, &[a.clone()]);
+    import(&mut c, std::slice::from_ref(&a));
     let (_, content) = only_clip(&c);
     assert!(content.warp.enabled);
     assert_eq!(content.warp.mode, atomik_model::WarpMode::Tonal);
@@ -403,7 +403,7 @@ fn the_import_warp_mode_and_the_tempo_detection_choose_how_a_loop_is_warped() {
     // Without the detection a loop is not recognised: Loops only warps nothing.
     let mut c = core_loops();
     c.set_import_warp_options(atomik_model::WarpMode::Beats, false);
-    import(&mut c, &[a.clone()]);
+    import(&mut c, std::slice::from_ref(&a));
     let (_, content) = only_clip(&c);
     assert_eq!(content.warp, WarpSettings::default());
 
