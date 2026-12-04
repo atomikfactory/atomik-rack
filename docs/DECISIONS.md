@@ -2961,3 +2961,43 @@ cleanly" in this bump.
 
 **Status.** The format bump was approved by the owner; the rest chosen by the implementing agent for review. Open: a group
 with an automation lane cannot be nested; the fold state of the groups in the console is not saved with the project.
+
+## CV. A proposal of the assistant is a trial of the song, accepted as one undo step, and the project does not change
+
+**Question.** The AI co-producer changes the song, so what is the thing the user accepts, and how does it sit with undo,
+the engine and the project file?
+
+**Decision.** The assistant never edits the song. It writes a **proposal**: titled items, each a few ops of a small
+vocabulary (`AssistOp` in `atomik-model`: a new instrument or effect of a built-in type, parameters, tempo, key, chords,
+markers and sections, a note lane, clips, notes, note tools, takes, mixer settings; connect, library items, fixes and
+commands are reserved and answer "not available yet"). Things are named by short aliases of the conversation (`t3`, `d12`,
+`c41`, `t3.l2`, never reused) or by a `$ref` an earlier op made; an unknown alias is an error. The ops compile to the same
+commands a user's edit would have been, on a copy of the song, so a refused op comes back to the model as a sentence and
+the card's diff is the existing song comparison.
+
+The song itself only changes when the user acts. **Preview** applies the compiled commands as a trial of the document, the
+mechanism the patch browser uses: the song really changes, so the views show it and the engine plays it, and nothing is on
+the undo stack. **Accept** commits the trial as one undo step named `Assistant` (the app keeps the proposal's title for the
+step: `Assistant: <title>`, in the history list). Accepting without a preview applies and commits at once; accepting
+some items applies those and what they depend on, and leaves the rest open. **Reject** keeps the proposal and it can be
+opened again. Any edit of the user's, an undo or redo, a patch audition, a stretch drag or a new recording ends the preview
+first: the song and the redo history are put back and the proposal stays. When the song's revision is not the one the
+proposal was drafted against, the ops are compiled again against the song as it is: they still apply (the card says so and
+shows the fresh diff) or the proposal is stale, with the reason. Preview and accept are refused while recording and allowed
+while playing. Notes that wait for a proposal (from a generator) are held by the proposal store, and generated material goes
+on a new note lane named `AI: <part>` or a take over the clip it varies.
+
+**Format.** None. Proposals, drafts, aliases and the titles of the steps are app data. The only trace in a project is
+the name of the lane an accepted proposal made, which the user can rename. The model gains one method
+(`Document::commit_trial_as`, a trial committed under a name of its own); nothing about how a project is written or read
+moved.
+
+**Rejected.** Making `Command` serialisable and letting the model send commands (a wire format that would have to stay
+stable, with every internal change); applying a proposal to the song and undoing it on reject (an engine that plays the
+change and then a step to unwind, and the redo history lost); a second history for the assistant's edits; an undo label that
+carries the title in the model (labels are static text the interface translates, so the model names the step `Assistant` and
+the app adds the title).
+
+**Status.** Chosen by the implementing agent for review. The other lane of the same phase adds its own entry (CU); this one is CV.
+Open: the Edit menu says `Undo Assistant` (the static label); the history list and `AppCore::assist_step_title` carry the
+title, and a later part that builds the cards can put it in the menu.

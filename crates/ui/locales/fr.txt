@@ -2041,6 +2041,13 @@ Language of the interface => Langue de l'interface
 System: the language of the computer, English if unknown => Système : la langue de l'ordinateur, l'anglais si elle est inconnue
 French: the whole interface, not the manual => Français : toute l'interface, sauf le manuel
 System => Système
+# The assistant's proposals (the undo step an accepted proposal makes, and what a card says)
+Assistant => Assistant
+Assistant: {title} => Assistant : {title}
+The song changed since this was proposed; it still applies. => Le morceau a changé depuis cette proposition ; elle s'applique toujours.
+Recording is on: stop it to preview or accept a proposal => L'enregistrement est en cours : arrêtez-le pour écouter ou accepter une proposition
+Nothing is left to apply => Il ne reste rien à appliquer
+
 # Names of keys and modifiers as the keyboard sheet and the menus write them
 key:Shift => Maj
 key:Enter => Entrée

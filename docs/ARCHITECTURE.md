@@ -8678,6 +8678,37 @@ the document information (title, author, creator), nothing else.
 - The QA server's `session_tab` has `format: pdf` for `export` and `export_sheet` with `page`, `diagrams` and
   `bars_per_line`. The registry ids `file.export_tab_pdf` and `file.export_sheet_pdf` have no key.
 
+## 6zd. The assistant's proposals
+
+The assistant (the AI co-producer) changes a song only through **proposals** the user previews and accepts. No
+provider, network or chat is involved in this part: it is the model of an edit that the assistant's tools will hand to
+the app, and it runs headless in the core (decision CV in `docs/DECISIONS.md`).
+
+- **Ops** ([`model/src/assist_ops.rs`](../crates/model/src/assist_ops.rs)): `AssistOp` is the whole vocabulary, pure
+  and serde, one JSON object per op with a `v` field (unknown ops and fields are errors). It creates built-in
+  instruments and effects, sets parameters (built-ins, and plugins already in the song, by key or name), tempo, key
+  and chords, markers and sections, note lanes, clips, notes, note tools, takes and mixer settings. `connect`,
+  `disconnect`, `load_library_item`, `apply_fix` and `run_command` parse and compile to "not available yet".
+  `remove_device`, `delete_clip` and `write_notes` with `replace` are destructive.
+- **Aliases** ([`model/src/assist_alias.rs`](../crates/model/src/assist_alias.rs)): `AliasMap` gives the things of a
+  song short names per conversation (`t3` track, `d12` device, `c41` clip, `s2` section, `m1` marker, `t3.l2` lane).
+  Ops name things only by alias or by a `$ref` an earlier op made. An alias is never reused: when its thing goes away
+  it is retired and naming it is an error that says so.
+- **Compiler** ([`model/src/assist_compile.rs`](../crates/model/src/assist_compile.rs)): `compile_ops` turns ops into
+  ordinary `Command`s, applying each to a scratch `Document` as it goes, so an op sees what the ones before it made and
+  a command the model refuses stops the compile with a sentence naming the op. `Command` stays a Rust type: it is not
+  a wire format. Generated material goes on a new note lane named `AI: <part>` or a take over the clip it varies.
+- **Store and lifecycle** ([`app/src/assist/`](../crates/app/src/assist/mod.rs) the proposal, its items and the store,
+  [`app_core_assist.rs`](../crates/app/src/app_core_assist.rs) the lifecycle on `AppCore`): a draft compiles on a copy
+  of the song and keeps the proposal; a preview applies the commands with `Document::apply_trial` through the usual
+  command path (so the engine and the views follow as for any edit); an accept is `Document::commit_trial_as`, one undo
+  step named `Assistant`, with the proposal's title kept by the app for the history list; a partial accept applies the
+  checked items and what they depend on; a reject keeps the proposal. An edit of the user's, an undo or redo, a patch
+  audition, a stretch drag or a recording ends the preview with `cancel_trial`, which puts back the song and the redo
+  history. A song whose revision moved since the draft is compiled again: the proposal still applies (with a note and a
+  fresh diff) or is stale, with the reason. Preview and accept are refused while recording and work while playing.
+- **Format**: none. Proposals, drafts and aliases are app data; the project file is as it was.
+
 ## 7. The UI crate
 
 `atomik-ui` has no window-system dependency and no time source. The app feeds `UiEvent`s and applies
