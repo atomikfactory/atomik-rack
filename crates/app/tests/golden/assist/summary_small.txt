@@ -1,0 +1,9 @@
+SONG tempo=92 meter=4/4 key="A minor" end=bar 17 rate=48000 rev=N
+SECTIONS s1 name="intro" 1-4 | s2 name="verse" 5-8
+MARKERS m1 name="Drop" bar 5
+CHORDS 1 Am | 3 F | 5 C | 7 G
+TRACKS
+t1 name="Drums" inst=d1 atomik.poly-synth lanes=1 clips: c1 5+4 notes=4 name="groove"
+t2 name="Bass" inst=d4 atomik.poly-synth fx=[d8 atomik.eq] lanes=1 clips: c2 1+4 notes=2
+t3 name="Lead" inst=d6 atomik.poly-synth lanes=2 clips: c3@l1 3+2 notes=1, c4@l2 7+1 notes=1, lane t3.l2 name="AI: counter"
+MIXER t1 fader=-3 pan=0 | t2 fader=-6 pan=-0.3 sends:[r1 -12] | t3 fader=0 pan=0 mute

@@ -1,0 +1,35 @@
+SONG tempo=128 meter=4/4 key="F# dorian" end=bar 161 rate=48000 rev=N
+SECTIONS s1 name="intro" 1-8 | s2 name="drop" 9-24
+CHORDS 1 F#m7 | 3 B
+TRACKS
+t1 name="Track name 1" inst=d1 atomik.poly-synth lanes=1 clips=40 notes=960
+t2 name="Track name 2" inst=d4 atomik.poly-synth lanes=1 clips=40 notes=960
+t3 name="Track name 3" inst=d6 atomik.poly-synth lanes=1 clips=40 notes=960
+t4 name="Track name 4" inst=d8 atomik.poly-synth lanes=1 clips=40 notes=960
+t5 name="Track name 5" inst=d10 atomik.poly-synth lanes=1 clips=40 notes=960
+t6 name="Track name 6" inst=d12 atomik.poly-synth lanes=1 clips=40 notes=960
+t7 name="Track name 7" inst=d14 atomik.poly-synth lanes=1 clips=40 notes=960
+t8 name="Track name 8" inst=d16 atomik.poly-synth lanes=1 clips=40 notes=960
+t9 name="Track name 9" inst=d18 atomik.poly-synth lanes=1 clips=40 notes=960
+t10 name="Track name 10" inst=d20 atomik.poly-synth lanes=1 clips=40 notes=960
+t11 name="Track name 11" inst=d22 atomik.poly-synth lanes=1 clips=40 notes=960
+t12 name="Track name 12" inst=d24 atomik.poly-synth lanes=1 clips=40 notes=960
+t13 name="Track name 13" inst=d26 atomik.poly-synth lanes=1 clips=40 notes=960
+t14 name="Track name 14" inst=d28 atomik.poly-synth lanes=1 clips=40 notes=960
+t15 name="Track name 15" inst=d30 atomik.poly-synth lanes=1 clips=40 notes=960
+t16 name="Track name 16" inst=d32 atomik.poly-synth lanes=1 clips=40 notes=960
+t17 name="Track name 17" inst=d34 atomik.poly-synth lanes=1 clips=40 notes=960
+t18 name="Track name 18" inst=d36 atomik.poly-synth lanes=1 clips=40 notes=960
+t19 name="Track name 19" inst=d38 atomik.poly-synth lanes=1 clips=40 notes=960
+t20 name="Track name 20" inst=d40 atomik.poly-synth lanes=1 clips=40 notes=960
+t21 name="Track name 21" inst=d42 atomik.poly-synth lanes=1 clips=40 notes=960
+t22 name="Track name 22" inst=d44 atomik.poly-synth lanes=1 clips=40 notes=960
+t23 name="Track name 23" inst=d46 atomik.poly-synth lanes=1 clips=40 notes=960
+t24 name="Track name 24" inst=d48 atomik.poly-synth lanes=1 clips=40 notes=960
+t25 name="Track name 25" inst=d50 atomik.poly-synth lanes=1 clips=40 notes=960
+t26 name="Track name 26" inst=d52 atomik.poly-synth lanes=1 clips=40 notes=960
+t27 name="Track name 27" inst=d54 atomik.poly-synth lanes=1 clips=40 notes=960
+t28 name="Track name 28" inst=d56 atomik.poly-synth lanes=1 clips=40 notes=960
+t29 name="Track name 29" inst=d58 atomik.poly-synth lanes=1 clips=40 notes=960
+t30 name="Track name 30" inst=d60 atomik.poly-synth lanes=1 clips=40 notes=960
+MIXER t1 fader=0 pan=0 | t2 fader=0 pan=0 | t3 fader=0 pan=0 | t4 fader=0 pan=0 | t5 fader=0 pan=0 | t6 fader=0 pan=0 | t7 fader=0 pan=0 | t8 fader=0 pan=0 | t9 fader=0 pan=0 | t10 fader=0 pan=0 | t11 fader=0 pan=0 | t12 fader=0 pan=0 | t13 fader=0 pan=0 | t14 fader=0 pan=0 | t15 fader=0 pan=0 | t16 fader=0 pan=0 | t17 fader=0 pan=0 | t18 fader=0 pan=0 | t19 fader=0 pan=0 | t20 fader=0 pan=0 | t21 fader=0 pan=0 | t22 fader=0 pan=0 | t23 fader=0 pan=0 | t24 fader=0 pan=0 | t25 fader=0 pan=0 | t26 fader=0 pan=0 | t27 fader=0 pan=0 | t28 fader=0 pan=0 | t29 fader=0 pan=0 | t30 fader=0 pan=0

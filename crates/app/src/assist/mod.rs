@@ -23,9 +23,16 @@
 //! Preview and accept are refused while recording; they work while playing.
 //!
 //! Proposals, drafts and aliases are app data: the project file does not change.
+//!
+//! What the model reads and calls lives in [`tools`]: the song summary ([`summary`]), the read
+//! tools, the proposal tools and the limits of a request. Names of the user's reach the model only
+//! quoted, escaped and capped ([`text`]).
 
 mod proposal;
 mod store;
+mod summary;
+mod text;
+pub mod tools;
 
 pub use proposal::{
     MAX_ITEMS, MAX_NOTES, MAX_OPS, MAX_PER_REQUEST, Proposal, ProposalDraft, ProposalItem, Touches,
@@ -33,6 +40,10 @@ pub use proposal::{
 };
 pub(crate) use store::Preview;
 pub use store::{AssistState, Note, ProposalEntry, Status};
+pub use summary::{
+    Detail, SelectionInfo, SummaryCache, SummaryOptions, TOKEN_BUDGET, estimate_tokens,
+};
+pub use text::{LONG_CAP, NAME_CAP, looks_like_path, quote};
 
 /// Why a lifecycle call did nothing.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -87,5 +98,9 @@ pub struct AssistReport {
     pub notes: usize,
 }
 
+#[cfg(test)]
+mod summary_tests;
+#[cfg(test)]
+mod test_support;
 #[cfg(test)]
 mod tests;

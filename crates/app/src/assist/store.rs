@@ -7,6 +7,8 @@
 
 use super::AssistReport;
 use super::proposal::{Proposal, ProposalItem};
+use super::summary::SummaryCache;
+use super::tools::{RequestGate, RequestLimits, RequestRun};
 use atomik_model::assist_alias::AliasMap;
 use atomik_model::assist_compile::RefTable;
 use atomik_model::assist_ops::NoteSpec;
@@ -101,6 +103,18 @@ pub struct AssistState {
     pub(crate) preview: Option<Preview>,
     /// Undo step stamp -> the proposal title it was made for.
     pub(crate) titles: BTreeMap<u64, String>,
+    /// The limits every request runs under (a setting; a new project keeps them).
+    pub(crate) limits: RequestLimits,
+    /// Whether names go to the model as `Track 3`, `Synth 2` (a setting; a new project keeps it).
+    pub(crate) anonymise: bool,
+    /// Lets one request run at a time per project, and six a minute.
+    pub(crate) gate: RequestGate,
+    /// The request that is running, if any.
+    pub(crate) run: Option<RequestRun>,
+    /// The song summary of the last revision.
+    pub(crate) summary: SummaryCache,
+    /// The pane that has the keyboard, as the shell last said.
+    pub(crate) focus: Option<String>,
     next_proposal: u32,
     next_draft: u32,
 }
@@ -108,7 +122,11 @@ pub struct AssistState {
 impl AssistState {
     /// Forgets everything (a new or opened project).
     pub(crate) fn reset(&mut self) {
+        let limits = self.limits.clone();
+        let anonymise = self.anonymise;
         *self = Self::default();
+        self.limits = limits;
+        self.anonymise = anonymise;
     }
 
     /// The proposals, oldest first.

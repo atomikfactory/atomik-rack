@@ -22,6 +22,7 @@
 //! Preview and accept are refused while recording and work while playing.
 
 use super::*;
+use crate::assist::tools::Revision;
 use crate::assist::{
     AssistError, AssistReport, MAX_NOTES, MAX_PER_REQUEST, Note, Preview, ProposalDraft,
     ProposalEntry, ProposalItem, Status, Touches, check_items, closure,
@@ -61,7 +62,7 @@ impl<S: EngineSink> AppCore<S> {
 
     /// The song as the proposals see it: the document itself, or, while a proposal is previewed,
     /// the document as it was before the preview. With the revision it had then.
-    fn assist_base(&self) -> (Document, u64) {
+    pub(super) fn assist_base(&self) -> (Document, u64) {
         match &self.assist.preview {
             Some(p) if self.document.in_trial() => {
                 let mut base = self.document.clone();
@@ -156,6 +157,19 @@ impl<S: EngineSink> AppCore<S> {
         }
     }
 
+    /// Checks the items of a draft against `base`: the shape, each item alone with what it
+    /// depends on (or the user could not check it by itself), then all together.
+    fn assist_check_draft(&self, base: &Document, items: &[ProposalItem]) -> Result<Built, String> {
+        check_items(items)?;
+        for item in items {
+            let ids = closure(items, std::slice::from_ref(&item.id))?;
+            let own: Vec<&ProposalItem> = items.iter().filter(|i| ids.contains(&i.id)).collect();
+            self.assist_compile(base, &own, RefTable::new())?;
+        }
+        let all: Vec<&ProposalItem> = items.iter().collect();
+        self.assist_compile(base, &all, RefTable::new())
+    }
+
     // ------------------------------------------------------------------ draft
 
     /// Drafts a proposal: compiles every item (each with what it depends on, then all together)
@@ -175,16 +189,7 @@ impl<S: EngineSink> AppCore<S> {
                 "one request may draft at most {MAX_PER_REQUEST} proposals"
             ));
         }
-        check_items(&draft.items)?;
-        // Each item must apply with only what it depends on, or the user could not check it alone.
-        for item in &draft.items {
-            let ids = closure(&draft.items, std::slice::from_ref(&item.id))?;
-            let own: Vec<&ProposalItem> =
-                draft.items.iter().filter(|i| ids.contains(&i.id)).collect();
-            self.assist_compile(&base, &own, RefTable::new())?;
-        }
-        let all: Vec<&ProposalItem> = draft.items.iter().collect();
-        let built = self.assist_compile(&base, &all, RefTable::new())?;
+        let built = self.assist_check_draft(&base, &draft.items)?;
         let diff = compare_docs(base.doc(), built.after.doc(), &self.registry).lines();
         let touches = self.assist_touches(&built.compiled.touches, &built.refs);
         let id = self.assist.next_proposal_id();
@@ -215,6 +220,75 @@ impl<S: EngineSink> AppCore<S> {
             note: None,
             refs: RefTable::new(),
         });
+        Ok(report)
+    }
+
+    /// Replaces the title, the summary and/or the items of a proposal that is open, has nothing
+    /// applied and is not being previewed (a stale one may be revised: that is how it is fixed).
+    /// The result is checked like a new draft against the song as it is now; the song does not
+    /// change.
+    ///
+    /// # Errors
+    /// A sentence for the model: no such proposal, it is accepted, rejected, partly applied or
+    /// previewed, or the new items are refused.
+    pub fn assist_revise(&mut self, id: &str, change: Revision) -> Result<AssistReport, String> {
+        let (base, revision) = self.assist_base();
+        self.assist.aliases.sync(base.doc());
+        let entry = self
+            .assist
+            .proposal(id)
+            .ok_or_else(|| format!("there is no proposal `{id}`"))?;
+        match entry.status {
+            Status::Accepted => return Err(format!("`{id}` is already in the song")),
+            Status::Rejected => {
+                return Err(format!(
+                    "the user rejected `{id}`: draft a new proposal if they ask again"
+                ));
+            }
+            Status::Open | Status::Stale(_) => {}
+        }
+        if !entry.applied.is_empty() {
+            return Err(format!(
+                "part of `{id}` is already in the song: draft a new proposal for the rest"
+            ));
+        }
+        if self.assist.previewing() == Some(id) {
+            return Err(format!(
+                "the user is looking at a preview of `{id}`: wait for them to answer it"
+            ));
+        }
+        let title = change.title.unwrap_or_else(|| entry.proposal.title.clone());
+        if title.trim().is_empty() {
+            return Err("a proposal needs a title".to_owned());
+        }
+        let summary = change
+            .summary
+            .unwrap_or_else(|| entry.proposal.summary.clone());
+        let items = change.items.unwrap_or_else(|| entry.proposal.items.clone());
+        let built = self.assist_check_draft(&base, &items)?;
+        let diff = compare_docs(base.doc(), built.after.doc(), &self.registry).lines();
+        let touches = self.assist_touches(&built.compiled.touches, &built.refs);
+        let report = AssistReport {
+            id: id.to_owned(),
+            items: items.iter().map(|i| i.id.clone()).collect(),
+            diff: diff.clone(),
+            note: None,
+            destructive: built.compiled.destructive,
+            notes: built.compiled.notes,
+        };
+        if let Some(e) = self.assist.proposal_mut(id) {
+            e.proposal.title = title;
+            e.proposal.summary = summary;
+            e.proposal.items = items;
+            e.proposal.touches = touches;
+            e.proposal.destructive = built.compiled.destructive;
+            e.proposal.base_revision = revision;
+            e.status = Status::Open;
+            e.applied.clear();
+            e.diff = diff;
+            e.note = None;
+            e.refs = RefTable::new();
+        }
         Ok(report)
     }
 

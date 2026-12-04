@@ -5009,6 +5009,9 @@ mod trainer_ops;
 #[path = "app_core_assist.rs"]
 mod assist_ops;
 
+#[path = "app_core_assist_tools.rs"]
+mod assist_tool_ops;
+
 #[path = "app_core_create.rs"]
 mod create_ops;
 
