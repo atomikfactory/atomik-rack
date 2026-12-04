@@ -325,6 +325,7 @@ dependencies = [
  "muda",
  "png",
  "pollster",
+ "proptest",
  "rfd",
  "serde",
  "serde_json",

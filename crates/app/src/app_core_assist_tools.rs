@@ -1,0 +1,169 @@
+//! The assistant's tools on the app core: the host the tools read through, and the request that
+//! runs them.
+//!
+//! [`AppCore`] implements [`AssistHost`]: the tools read the song as the proposals see it (never
+//! a preview), the conversation's aliases and the proposal store, and draft or revise proposals
+//! through the same code the cards use. A request ([`AppCore::assist_begin_request`]) is the
+//! unit of the limits: [`AppCore::assist_tool_call`] runs one tool for the running request and
+//! counts it; one request runs at a time per project.
+//!
+//! The limits and the "anonymise names" option are settings that a new or opened project keeps.
+
+use super::*;
+use crate::assist::tools::{
+    AssistHost, RequestLimits, RequestRun, Revision, ToolRegistry, ToolResult,
+};
+use crate::assist::{AssistReport, ProposalDraft, SelectionInfo, SummaryOptions};
+use atomik_model::assist_alias::AliasMap;
+use std::borrow::Cow;
+
+impl<S: EngineSink> AppCore<S> {
+    /// The limits every request runs under.
+    pub fn assist_limits(&self) -> &RequestLimits {
+        &self.assist.limits
+    }
+
+    /// Sets the limits of the requests that begin from now on (the proposal ones are brought
+    /// down to what the store enforces).
+    pub fn set_assist_limits(&mut self, limits: RequestLimits) {
+        self.assist.limits = limits.clamped();
+    }
+
+    /// Whether names go to the model as `Track 3`, `Synth 2`.
+    pub fn assist_anonymise(&self) -> bool {
+        self.assist.anonymise
+    }
+
+    /// Sets "anonymise names".
+    pub fn set_assist_anonymise(&mut self, on: bool) {
+        self.assist.anonymise = on;
+        self.assist.summary.clear();
+    }
+
+    /// Tells the tools which pane has the keyboard (`piano roll`); `None` when unknown.
+    pub fn set_assist_focus(&mut self, pane: Option<&str>) {
+        self.assist.focus = pane.map(str::to_owned);
+    }
+
+    /// Begins a request at `now_ms` (the caller's monotonic clock) and returns its id.
+    ///
+    /// # Errors
+    /// A sentence for the user: a request is running for this project, or six began in the last
+    /// minute.
+    pub fn assist_begin_request(&mut self, created: &str, now_ms: u64) -> Result<String, String> {
+        let limits = self.assist.limits.clone();
+        let run = self.assist.gate.begin(&limits, created, now_ms)?;
+        let id = run.id.clone();
+        self.assist.run = Some(run);
+        Ok(id)
+    }
+
+    /// Ends the running request (answered, stopped or failed): the next may begin.
+    pub fn assist_end_request(&mut self) {
+        self.assist.run = None;
+        self.assist.gate.end();
+    }
+
+    /// The running request, if any.
+    pub fn assist_run(&self) -> Option<&RequestRun> {
+        self.assist.run.as_ref()
+    }
+
+    /// Runs the tool `name` for the running request, counting it against the limits. Without a
+    /// running request the result is an error.
+    pub fn assist_tool_call(
+        &mut self,
+        tools: &ToolRegistry,
+        name: &str,
+        args: &str,
+        now_ms: u64,
+    ) -> ToolResult {
+        let Some(mut run) = self.assist.run.take() else {
+            return ToolResult {
+                is_error: true,
+                content: "no request is running".to_owned(),
+            };
+        };
+        let result = tools.call(self, &mut run, name, args, now_ms);
+        // A request the tools ended (the app ended it while the call ran) stays ended.
+        if self.assist.gate.busy() {
+            self.assist.run = Some(run);
+        }
+        result
+    }
+}
+
+impl<S: EngineSink> AssistHost for AppCore<S> {
+    fn base(&self) -> (Cow<'_, RackDoc>, u64) {
+        if self.assist.preview.is_some() && self.document.in_trial() {
+            let (base, revision) = self.assist_base();
+            (Cow::Owned(base.doc().clone()), revision)
+        } else {
+            (Cow::Borrowed(self.document.doc()), self.document.revision())
+        }
+    }
+
+    fn registry(&self) -> &Registry {
+        &self.registry
+    }
+
+    fn sync_aliases(&mut self) {
+        if self.assist.preview.is_some() && self.document.in_trial() {
+            let (base, _) = self.assist_base();
+            self.assist.aliases.sync(base.doc());
+        } else {
+            self.assist.aliases.sync(self.document.doc());
+        }
+    }
+
+    fn aliases(&self) -> &AliasMap {
+        &self.assist.aliases
+    }
+
+    fn anonymise(&self) -> bool {
+        self.assist.anonymise
+    }
+
+    fn selection(&self) -> SelectionInfo {
+        SelectionInfo {
+            focused: self.assist.focus.clone(),
+            tracks: self.arrangement.selected_tracks(),
+            clips: self.arrangement.selected_clips(),
+            devices: self.view.selected_path().into_iter().collect(),
+        }
+    }
+
+    fn summary(&mut self, opts: &SummaryOptions) -> String {
+        self.sync_aliases();
+        let owned;
+        let (rack, revision): (&RackDoc, u64) =
+            if self.assist.preview.is_some() && self.document.in_trial() {
+                let (base, revision) = self.assist_base();
+                owned = base;
+                (owned.doc(), revision)
+            } else {
+                (self.document.doc(), self.document.revision())
+            };
+        let state = &mut self.assist;
+        state
+            .summary
+            .get(rack, &self.registry, &state.aliases, revision, opts)
+            .to_owned()
+    }
+
+    fn draft_notes(&self, id: &str) -> Option<usize> {
+        self.assist.draft(id).map(<[_]>::len)
+    }
+
+    fn proposal_request(&self, id: &str) -> Option<String> {
+        self.assist.proposal(id).map(|e| e.proposal.request.clone())
+    }
+
+    fn propose(&mut self, draft: ProposalDraft) -> Result<AssistReport, String> {
+        self.assist_propose(draft)
+    }
+
+    fn revise(&mut self, id: &str, change: Revision) -> Result<AssistReport, String> {
+        self.assist_revise(id, change)
+    }
+}

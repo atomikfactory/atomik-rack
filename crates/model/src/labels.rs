@@ -13,6 +13,11 @@ use std::collections::VecDeque;
 /// The name of a step whose command has no entry in the table.
 pub const DEFAULT_LABEL: &str = "Edit";
 
+/// The name of the undo step an accepted assistant proposal makes. The app writes the
+/// proposal's title after it ("Assistant: Bassline for the drop"); the model only knows the
+/// fixed part, so the labels stay static text the interface can translate.
+pub const ASSISTANT_LABEL: &str = "Assistant";
+
 /// One step of the history as the history list shows it: its name and a stamp that identifies
 /// it. Stamps rise with every step the documents of the process record (a step keeps its stamp
 /// through undo and redo, a joined or merged step keeps the first one), so the app can attach

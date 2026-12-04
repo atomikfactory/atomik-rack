@@ -9,6 +9,9 @@
 pub mod ara;
 mod ara_cmd;
 mod asset_usage;
+pub mod assist_alias;
+pub mod assist_compile;
+pub mod assist_ops;
 mod audio_edit;
 mod audio_join;
 mod audio_notes;
@@ -334,7 +337,7 @@ pub use key_detect::{
     KeyGuess, detect_key, detect_key_from_profile, detect_song_key, song_note_weights,
 };
 use labels::Labels;
-pub use labels::{DEFAULT_LABEL, HistoryStep};
+pub use labels::{ASSISTANT_LABEL, DEFAULT_LABEL, HistoryStep};
 pub use launcher::{
     LaunchQuantize, Launcher, LauncherClip, LauncherCommand, MAX_LOOP_TICKS, MAX_SCENES,
     MIN_LOOP_TICKS, Scene, SlotRef,
@@ -2080,16 +2083,29 @@ impl Document {
 
     /// Accepts the open trial: its steps become one undo step (none when it changed nothing).
     pub fn commit_trial(&mut self) {
+        self.commit_trial_named(None);
+    }
+
+    /// [`Document::commit_trial`] with a name of its own for the step, instead of the one of
+    /// the trial's first command (the assistant's proposals are called [`ASSISTANT_LABEL`]).
+    pub fn commit_trial_as(&mut self, label: &'static str) {
+        self.commit_trial_named(Some(label));
+    }
+
+    fn commit_trial_named(&mut self, label: Option<&'static str>) {
         self.merge = None;
         for edit in self.trial_redo.drain(..) {
             edit.collect_assets(&mut self.dropped_assets);
         }
         self.labels.trial_redo.clear();
         let labels = std::mem::take(&mut self.labels.trial);
-        let step_name = labels
-            .first()
-            .copied()
-            .unwrap_or_else(|| HistoryStep::new(DEFAULT_LABEL));
+        let step_name = match label {
+            Some(label) => HistoryStep::new(label),
+            None => labels
+                .first()
+                .copied()
+                .unwrap_or_else(|| HistoryStep::new(DEFAULT_LABEL)),
+        };
         match self.trial.len() {
             0 => {}
             1 => {

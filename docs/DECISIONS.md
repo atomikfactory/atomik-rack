@@ -3012,6 +3012,46 @@ project.
 
 **Status.** The design was approved by the owner on 2026-12-04.
 
+## CV. A proposal of the assistant is a trial of the song, accepted as one undo step, and the project does not change
+
+**Question.** The AI co-producer changes the song, so what is the thing the user accepts, and how does it sit with undo,
+the engine and the project file?
+
+**Decision.** The assistant never edits the song. It writes a **proposal**: titled items, each a few ops of a small
+vocabulary (`AssistOp` in `atomik-model`: a new instrument or effect of a built-in type, parameters, tempo, key, chords,
+markers and sections, a note lane, clips, notes, note tools, takes, mixer settings; connect, library items, fixes and
+commands are reserved and answer "not available yet"). Things are named by short aliases of the conversation (`t3`, `d12`,
+`c41`, `t3.l2`, never reused) or by a `$ref` an earlier op made; an unknown alias is an error. The ops compile to the same
+commands a user's edit would have been, on a copy of the song, so a refused op comes back to the model as a sentence and
+the card's diff is the existing song comparison.
+
+The song itself only changes when the user acts. **Preview** applies the compiled commands as a trial of the document, the
+mechanism the patch browser uses: the song really changes, so the views show it and the engine plays it, and nothing is on
+the undo stack. **Accept** commits the trial as one undo step named `Assistant` (the app keeps the proposal's title for the
+step: `Assistant: <title>`, in the history list). Accepting without a preview applies and commits at once; accepting
+some items applies those and what they depend on, and leaves the rest open. **Reject** keeps the proposal and it can be
+opened again. Any edit of the user's, an undo or redo, a patch audition, a stretch drag or a new recording ends the preview
+first: the song and the redo history are put back and the proposal stays. When the song's revision is not the one the
+proposal was drafted against, the ops are compiled again against the song as it is: they still apply (the card says so and
+shows the fresh diff) or the proposal is stale, with the reason. Preview and accept are refused while recording and allowed
+while playing. Notes that wait for a proposal (from a generator) are held by the proposal store, and generated material goes
+on a new note lane named `AI: <part>` or a take over the clip it varies.
+
+**Format.** None. Proposals, drafts, aliases and the titles of the steps are app data. The only trace in a project is
+the name of the lane an accepted proposal made, which the user can rename. The model gains one method
+(`Document::commit_trial_as`, a trial committed under a name of its own); nothing about how a project is written or read
+moved.
+
+**Rejected.** Making `Command` serialisable and letting the model send commands (a wire format that would have to stay
+stable, with every internal change); applying a proposal to the song and undoing it on reject (an engine that plays the
+change and then a step to unwind, and the redo history lost); a second history for the assistant's edits; an undo label that
+carries the title in the model (labels are static text the interface translates, so the model names the step `Assistant` and
+the app adds the title).
+
+**Status.** Chosen by the implementing agent for review. The other lane of the same phase adds its own entry (CU); this one is CV.
+Open: the Edit menu says `Undo Assistant` (the static label); the history list and `AppCore::assist_step_title` carry the
+title, and a later part that builds the cards can put it in the menu.
+
 ## CW. The assistant's keys are in the system's key store, its agreements and settings in `assistant.json`, and a send to a host that was not agreed to is refused at the transport
 
 **Question.** Item CU said a key is never written to a setting, a project, a log or the clipboard, and that the user agrees
@@ -3061,6 +3101,48 @@ the ones written later.
 
 **Project format.** No change.
 
-**Status.** Chosen by the implementing agent for review. Open for the owner: whether to add the Linux store with a reviewed
-advisory ignore (three advisories, all "merged into `zbus` 6", review by a date) rather than waiting for `secret-service`
-to move to `zbus` 6.
+**Status.** Chosen by the implementing agent for review. The owner chose (2026-12-04) to wait: Linux keeps keys for this
+run only until `secret-service` moves to `zbus` 6; no advisory is ignored.
+
+## CX. What the assistant's model reads and calls: one summary, a closed set of tools, and limits in the tool layer
+
+**Question.** The assistant's model has to see the song and ask for things without ever being able to do more than draft
+proposals, whatever the text it reads says. Where is that line drawn, and what does the model see?
+
+**Decision.** *Song summary.* A compact line format built from the document and the conversation's aliases (`song_summary`,
+`app/src/assist/summary.rs`): the song line (tempo, meter, key, end, revision), sections, markers, chords, one line per track
+(its alias, name, instrument, effects, clips with their alias, start bar and length) and the mixer, then what is selected.
+Notes are never in it. It is cached per `Document::revision` and kept under about 3000 tokens (bytes / 4): a song whose
+full text is longer collapses each track to one line, and a still longer one lists the first tracks and counts the rest
+(`song_summary` with `tracks` reads the others in full). Text the user typed (track, device, clip, lane, section, marker
+and plugin names) appears only in quoted fields, with control and direction characters dropped, `\` and `"` escaped and a
+cap of 40 characters (200 for a longer text); song info, file paths and plugin state never appear. An "anonymise names"
+setting replaces names by `Track 3`, `Synth 2`, `Clip 5` and keeps the role of a section or marker that is a song part
+(`verse`, `drop`).
+
+*Tools.* The registry (`app/src/assist/tools/`) is the only way in. A tool is a name, a description, a JSON Schema with
+`additionalProperties: false` (plain `serde_json::Value`, so the provider layer maps it without this crate depending on
+it), a handler and a kind (cheap read, analysis, proposal). Every call is counted, parsed (truncated or invalid JSON is an
+error result), refused if any string looks like a path or an address, validated against the schema, then run; the
+handlers check aliases against the conversation's map. The AI-1 tools are `song_summary`, `get_notes`, `get_device`,
+`find_params`, `device_types`, `selection`, `propose` and `revise_proposal`; generators, analyses, the library and the
+manual come in later phases. No tool changes the song: `propose` and `revise_proposal` only write proposals, and the
+user's accept is what applies one. `get_notes` gives song positions as `bar.beat.16th key len16 vel` (bars, beats and
+sixteenths from 1, middle C is `C4`) and says that the ops' `start` and `len` are quarter-note beats from the start of the
+clip; the conversion is one function with a round-trip test.
+
+*Limits.* Per request, settable (`RequestLimits`): 30 tool calls (every call counts, a nonsense one too), 8 analyses, 5
+proposals, 200 ops and 4000 notes in a proposal, 5 minutes, and per project one request at a time and 6 starts a minute.
+The store keeps its hard caps, so a limit above them is brought down. A proposal counts when it is drafted; revising one
+(`revise_proposal`, only an open proposal of the same request with nothing applied) is a tool call but not a new proposal.
+There is no cost limit: money is shown to the user, never used to stop a request. The limits read no clock: the caller
+passes the time in milliseconds.
+
+**Rejected.** Putting the rules in the system prompt (a hijacked model ignores it; the tool layer cannot be talked out of
+them); a path check only on fields named like paths (a path can hide in a name or a summary); giving the model the whole
+document as JSON (tokens, and every typed name unquoted); tokenising with a real tokenizer (bytes / 4 is the estimate the
+design uses and no provider is needed to measure it).
+
+**Status.** Chosen by the implementing agent for review. Open: the summary lists a clip by bar, so a clip that starts off a
+bar line is shown as `9.3+2`; the settings for the limits and for anonymising names have no pane yet (the app core holds
+them); the focused pane in `selection` is told to the core by the shell, which does not do it yet.

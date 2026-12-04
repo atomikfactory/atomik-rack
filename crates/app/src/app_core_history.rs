@@ -131,7 +131,10 @@ impl<S: EngineSink> AppCore<S> {
             .document
             .history()
             .map(|step| HistoryRow {
-                label: step.label.to_owned(),
+                // A step an accepted proposal made carries the proposal's title.
+                label: self
+                    .assist_title_of(step.stamp)
+                    .unwrap_or_else(|| step.label.to_owned()),
                 age_secs: self.history_times.at(step.stamp).map(age),
             })
             .collect();
