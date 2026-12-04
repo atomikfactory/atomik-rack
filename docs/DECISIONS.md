@@ -2961,3 +2961,53 @@ cleanly" in this bump.
 
 **Status.** The format bump was approved by the owner; the rest chosen by the implementing agent for review. Open: a group
 with an automation lane cannot be nested; the fold state of the groups in the console is not saved with the project.
+
+## CU. The assistant is the program's second network client: one request per model turn, to the address the user set up
+
+**Question.** Rule S made the update check the only network request the program makes. An assistant that talks to a
+language model needs a request of its own, with a body that holds the user's words and parts of the song. What is the
+network rule now, and what keeps it as auditable as before?
+
+**Options.**
+
+1. No assistant, or an assistant that only works on this computer through a process the user starts by hand.
+2. An assistant that talks to a service chosen by the program.
+3. An assistant that talks only to the address the user set up (a cloud with the user's own key, or a server on this
+   computer), behind the same kind of trait and fake as the update check.
+
+For the client: the `ureq` already in the program (blocking, rustls), or an asynchronous framework with its own
+runtime. For streaming: the answer is read as it arrives on the assistant's worker thread, so a blocking client is
+enough.
+
+**Implications.** Option 1 leaves the feature to those who run a server and wire it up themselves; option 2 would put the
+program in the middle of a service and a bill, which is not what it is for. Option 3 keeps the program a client of what
+the user already has: no model ships with the program, nothing is chosen for the user, and nothing is sent until the user
+has picked a provider and said yes to what it receives. A blocking `ureq` on one worker is the reasoning of rule S again:
+a small tree, no runtime. The new risk is the content of the request, not its existence, so the rule has to say what
+goes and has to make it visible.
+
+**Decision.** Option 3, in `crates/ai` (`atomik-ai`), which does not depend on the application and follows the shape of
+`atomik-update` and `atomik-download`:
+
+- Rule S stays as it was for the update check. The assistant is a second client with its own rules: one POST per model
+  turn (and a read of the model list) to the address the user configured, HTTPS only, except `http` to `localhost`,
+  `127.0.0.1` and `::1`, which the program treats as this computer; no redirect, no cookie, a generic User-Agent
+  (`atomik-rack/<version>`), a connect time of 10 s, an idle time of 60 s between bytes of the answer, an answer cap of
+  8 MiB and a request cap of 4 MiB.
+- The assistant is off until a provider is set up and the user has agreed, once per provider and address, to what is sent;
+  until then no request is made and no thread runs.
+- Everything goes through the `HttpPost` trait. The way to it is a `Transport` that writes a send-log record for every
+  request (time, provider, host, model, request id, bytes each way, tokens, cost, the kinds of content, and the request
+  with the key replaced by dots), including a request that is refused or fails, so nothing can be sent without a record.
+  The adapters cannot be built without a `Transport`. Tests use `FakeHttp` and never reach the network.
+- A key is read from a `KeyStore` when a request is built. It is never stored in a record, a setting, a project, a log, a
+  crash report or the clipboard; the type that holds it prints as dots.
+- The cost of a request is shown (a price table for the models whose price is published, tokens only for the others,
+  nothing for a provider on this computer); it is never used to stop a request.
+- Providers are presets of two adapters: Claude's own API, and the OpenAI-compatible API for OpenAI, Ollama, LM Studio, a
+  llama.cpp server and any other address. None is preselected.
+
+**Project format.** No change: the conversation, the proposals and the send log are application data, not part of the
+project.
+
+**Status.** The design was approved by the owner on 2026-12-04.

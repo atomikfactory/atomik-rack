@@ -1179,11 +1179,21 @@ you work in.
 ## Privacy
 
 Atomik Rack sends nothing about the user or the computer. Besides the one-time downloads of model files, which only the
-user starts after a dialog (the hand models and the stem models, nothing is sent with them), its only network request is
+user starts after a dialog (the hand models and the stem models, nothing is sent with them), its only network request besides the assistant (below) is
 the optional check for a newer version (Help > Check for Updates, and once a day when the user said Yes to the question at the first start): one
 HTTPS request to the project's page for the list of releases, carrying only the program name and version as the
 User-Agent. Nothing is downloaded or installed, and until the question is answered nothing is sent. How it works is in
 [ARCHITECTURE.md](ARCHITECTURE.md#the-update-check); the choice is in [DECISIONS.md](DECISIONS.md#s-the-update-check).
+
+The assistant is off until you set up a provider (Claude, OpenAI, Ollama, LM Studio, a llama.cpp server, or any other
+OpenAI-compatible address) and agree to what is sent to it; none is chosen for you and nothing is downloaded. Once it is
+on, each request is one HTTPS request to the address you set up (plain `http` only to this computer), carrying your
+message, a short text summary of the song and the notes or numbers the assistant asks for. It never carries audio unless
+you switch that on for one request, nor file paths, plugin states, the author, e-mail or web address of the song info,
+or anything about the computer. Your key is kept in the system's key store (or for this session only, where there is
+none) and is never written to a project, a setting, a log or the clipboard. Every request is written to the send log,
+with the key hidden, so you can read exactly what left the computer, and each request shows what it cost. What the
+provider does with the request is governed by that provider's own terms. Nothing is queued or sent in the background.
 
 Other documents:
 

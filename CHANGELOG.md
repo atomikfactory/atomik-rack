@@ -8,6 +8,13 @@ may break APIs and the patch and project formats.
 
 ## [Unreleased]
 
+### Added
+
+- **Assistant groundwork.** A new `atomik-ai` crate that talks to Claude, OpenAI, Ollama, LM Studio, a llama.cpp server or any
+  other OpenAI-compatible address, works out the cost of each request and records every request it makes. Nothing in the
+  program uses it yet: the assistant stays off until it is set up and agreed to, and the manual's Privacy section says
+  what it can send.
+
 ## [0.5.0-rc.8] - 2026-12-04
 
 ### Added

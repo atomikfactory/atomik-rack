@@ -1337,12 +1337,24 @@ chacune de ces fenêtres, la même barre que dans la fenêtre principale : les m
 
 Atomik Rack n'envoie rien sur l'utilisateur ni sur l'ordinateur. En dehors des téléchargements uniques de fichiers de
 modèles, que seul l'utilisateur lance après une boîte de dialogue (les modèles de la main et les modèles de stems, rien
-n'est envoyé avec eux), sa seule requête réseau est la vérification facultative d'une version plus récente (Aide >
+n'est envoyé avec eux), sa seule requête réseau en dehors de l'assistant (ci-dessous) est la vérification facultative d'une version plus récente (Aide >
 Rechercher des mises à jour, et une fois par jour quand l'utilisateur a répondu Oui à la question du premier
 démarrage) : une requête HTTPS vers la page du projet pour la liste des versions, qui ne porte que le nom et la version
 du programme comme User-Agent. Rien n'est téléchargé ni installé, et tant que la question n'a pas reçu de réponse rien
 n'est envoyé. Le fonctionnement est décrit dans [ARCHITECTURE.md](../ARCHITECTURE.md#the-update-check) ; le choix est
 dans [DECISIONS.md](../DECISIONS.md#s-the-update-check).
+
+L'assistant est désactivé tant que vous n'avez pas configuré un fournisseur (Claude, OpenAI, Ollama, LM Studio, un
+serveur llama.cpp ou toute autre adresse compatible OpenAI) et accepté ce qui lui est envoyé ; aucun n'est choisi à
+votre place et rien n'est téléchargé. Une fois activé, chaque demande est une requête HTTPS vers l'adresse que vous avez
+configurée (le simple `http` seulement vers cet ordinateur), qui porte votre message, un court résumé textuel du morceau
+et les notes ou les chiffres que l'assistant demande. Elle ne porte jamais d'audio, sauf si vous l'activez pour une seule
+demande, ni chemins de fichiers, états de plugins, auteur, e-mail ou adresse web des infos du morceau, ni rien sur
+l'ordinateur. Votre clé est conservée dans le coffre de clés du système (ou pour cette session seulement, quand il n'y en
+a pas) et n'est jamais écrite dans un projet, un réglage, un journal ni le presse-papiers. Chaque demande est inscrite
+dans le journal des envois, clé masquée, pour que vous lisiez exactement ce qui a quitté l'ordinateur, et chaque demande
+affiche son coût. Ce que le fournisseur fait de la demande relève de ses propres conditions. Rien n'est mis en file d'attente ni
+envoyé en arrière-plan.
 
 Autres documents :
 
