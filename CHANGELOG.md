@@ -22,6 +22,17 @@ may break APIs and the patch and project formats.
   Compressor, Reverb, Echo, Stereo Delay and Distortion.
 - **Touch-sensitive faders in controller profiles.** A profile can name the touch sensor of a fader or of the master
   fader; touching it starts and ends an automation touch.
+- **Quantize note lengths.** The Quantize panel has a **Note length** row (a grid from a quarter note to a 32nd, a
+  triplet or a bar, or Off) and a **Length strength**: each note takes the nearest multiple of that length, partway
+  at less than 100 %, in the same undo step as the quantize. The Note Tools menu has **Quantize Length** for the lengths
+  alone.
+- **Parameter lanes move with quantize.** A clip's device-parameter lanes follow the notes a quantize moves, like the
+  controller lanes: **Move param lanes**, on by default, in the Quantize panel.
+- **Groove from an audio clip.** GROOVE FROM AUDIO CLIP in the Quantize panel turns the transients of the selected
+  audio clip into a groove, named after the clip, that works anywhere a groove does.
+- **Automation touch starts at the press.** A Touch (or Latch) take writes from the moment a control is pressed, not
+  from its first change, and ends at the release: knobs, sliders and faders, a plugin's own gesture, a mapped MIDI
+  control and the touch faders of a surface. The control is held at the value it shows from the press.
 
 - **Graintable panel.** The Graintable has a front panel of its own instead of the generated grid of 57 knobs: slot
   A and slot B as two columns (engine, source, table, position, transpose, pan), a big FREEZE button for the live

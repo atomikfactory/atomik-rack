@@ -79,6 +79,26 @@ controls in Help Mode, which links here.
   point, drag to draw freehand, drag a point to move it, right-click or the eraser to delete it, Ctrl-click to switch
   ramp and step, THIN to clean the lane up. The arrows of the lane chip step through the clip's lanes, and + LANE adds
   a lane for the control you touched last.
+- **Quantizing lengths and parameter lanes.** The Quantize panel has a **Note length** row (Off, or a grid from a quarter
+  note down to a 32nd, a triplet or a bar) and a **Length strength**: every quantized note takes the nearest multiple of
+  that length (at least one grid long), partway at less than 100 %, with its start quantized or not (a strength of 0
+  for the start changes only the lengths). **Move param lanes** (on by default, next to Move controllers) carries the
+  points of the clip's parameter lanes along with the notes that move: a point between a note's old start and its new
+  one moves by the same distance, so a filter sweep stays with its note. Each is one undo step with the quantize. The
+  Note Tools menu of the piano roll and of the clips has Quantize Length, which snaps the lengths to a quarter, an eighth,
+  a 16th, a 32nd or a triplet and leaves the starts where they are.
+- **Groove from an audio clip.** GROOVE FROM AUDIO CLIP in the Quantize panel measures the transients of the selected
+  audio clip (a drum loop, a played part) against the song's grid, with the step and the number of slots set above it,
+  and adds the result to the song's grooves under the clip's name. Use it anywhere a groove is used: Apply, the live
+  groove of a clip, a lane or a track. An audio groove carries timing only (every velocity scale is 1); the clip is not
+  changed, and a reversed clip is refused. One undo step.
+- **Automation touch from the press.** While a take records, a Touch lane writes from the moment you press its control,
+  not from its first change: a knob, slider or fader held without moving writes the value it showed, and the stretch
+  ends when you let go. The same goes for a plugin's own controls (from the start to the end of its gesture), for a
+  mapped MIDI control (from its first message until it stays still for half a second) and for the touch-sensitive
+  faders of a surface (from the finger touching to the finger lifting). Latch starts at the press as well. The lane is
+  held at the value the control shows from the press, so it does not fight the hand. A right click presses nothing, and
+  bouncing is not affected.
 - **Starting a pattern part-way.** A pattern clip (a clip of the Pattern lane of a step sequencer, a CV sequencer or a
   drum generator) can start its pattern at another step. Open View > Inspector, select the clip and set PATTERN OFFSET
   (0 to 63 steps; drag or scroll it, or double-click to type): while the clip plays, the device starts the pattern

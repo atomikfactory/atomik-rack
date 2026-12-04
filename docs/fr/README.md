@@ -91,6 +91,28 @@ fichiers. Chaque partie explique ses commandes dans le mode aide, qui renvoie ic
   pour le déplacer, clic droit ou gomme pour le supprimer, Ctrl-clic pour passer de la rampe au palier, ALLÉGER pour
   nettoyer la voie. Les flèches de la pastille de voie parcourent les voies du clip, et + VOIE ajoute une voie pour le
   dernier contrôle touché.
+- **Quantifier les durées et les voies de paramètres.** Le panneau Quantifier a une ligne **Durée des notes** (Désactivé,
+  ou une grille de la noire à la triple croche, un triolet ou une mesure) et une **Force de la durée** : chaque note
+  quantifiée prend le multiple le plus proche de cette durée (au moins une grille), en partie sous 100 %, que son début
+  soit quantifié ou non (une force de 0 pour le début ne change que les durées). **Déplacer les voies de paramètres**
+  (activé par défaut, à côté de Déplacer les contrôleurs) emporte les points des voies de paramètres du clip avec les
+  notes qui bougent : un point situé entre l'ancien début d'une note et le nouveau se déplace de la même distance, si
+  bien qu'un balayage de filtre reste avec sa note. Le tout forme une seule étape d'annulation avec la quantification.
+  Le menu Outils de notes du piano roll et des clips propose Quantifier la durée, qui cale les durées sur une noire, une
+  croche, une double croche, une triple croche ou un triolet et laisse les débuts en place.
+- **Groove d'un clip audio.** GROOVE D'UN CLIP AUDIO, dans le panneau Quantifier, mesure les transitoires du clip audio
+  sélectionné (une boucle de batterie, une partie jouée) par rapport à la grille du morceau, avec le pas et le nombre de
+  positions réglés au-dessus, et ajoute le résultat aux grooves du morceau sous le nom du clip. Il sert partout où un
+  groove sert : Appliquer, le groove en direct d'un clip, d'une voie ou d'une piste. Un groove audio ne porte que le
+  timing (toutes les échelles de vélocité valent 1) ; le clip n'est pas modifié et un clip inversé est refusé. Une seule
+  étape d'annulation.
+- **Contact d'automation dès l'appui.** Pendant qu'une prise enregistre, une voie en mode Touch écrit dès que vous
+  appuyez sur son contrôle, et non à son premier changement : un bouton, un curseur ou un fader tenu sans bouger écrit la
+  valeur qu'il affichait, et l'écriture s'arrête quand vous le lâchez. Il en va de même pour les contrôles propres à un
+  plugin (du début à la fin de son geste), pour un contrôle MIDI assigné (de son premier message jusqu'à ce qu'il reste
+  immobile une demi-seconde) et pour les faders sensibles au toucher d'une surface (du doigt posé au doigt levé). Latch
+  démarre lui aussi à l'appui. La voie est tenue à la valeur affichée par le contrôle dès l'appui, pour ne pas lutter
+  avec la main. Un clic droit n'appuie sur rien, et le bounce n'est pas touché.
 - **Démarrer un pattern en cours de route.** Un clip de pattern (un clip de la voie Pattern d'un séquenceur pas à pas,
   d'un séquenceur CV ou d'un générateur de batterie) peut démarrer son pattern à un autre pas. Ouvrez Affichage >
   Inspecteur, sélectionnez le clip et réglez DÉCALAGE PATTERN (0 à 63 pas ; glissez ou faites défiler, ou double-cliquez pour

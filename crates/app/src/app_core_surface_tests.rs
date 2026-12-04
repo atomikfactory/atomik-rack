@@ -480,3 +480,62 @@ fn removing_the_surface_lets_it_go_offline_and_a_core_without_one_ignores_frames
     c.surface_frame(5.0);
     assert!(s.take_sent().is_empty());
 }
+
+/// A touch fader is the press of its control: a take that writes the fader's lane starts at the
+/// touch, even when the finger never moves the fader, and the lifted finger ends it.
+#[test]
+fn a_touched_fader_starts_the_take_at_the_touch_and_the_lift_ends_it() {
+    use atomik_engine::TransportState;
+    let (mut c, s) = core(1);
+    let ch = channel(1);
+    c.apply_command(Command::Song(SongCommand::AddAutomationLane {
+        device: ch.clone(),
+        param: "fader".into(),
+    }))
+    .unwrap();
+    c.handle_action(UiAction::ToggleLaneArm {
+        device: ch.clone(),
+        param: "fader".into(),
+    });
+    let mut t = Clock(0.0);
+    t.frame(&mut c);
+    let at = |c: &mut AppCore<RecordingSink>, tick: i64| {
+        c.sink_mut().state = TransportState {
+            playing: true,
+            tick,
+            engine_frame: 1000 + tick as u64,
+            loop_end: 4 * atomik_core::PPQ,
+            ..TransportState::default()
+        };
+    };
+    at(&mut c, 0);
+    c.handle_action(UiAction::Transport(
+        atomik_ui::TransportAction::ToggleRecord,
+    ));
+    assert!(c.is_recording());
+    at(&mut c, 1000);
+    s.feed(&[0x90, 0x68, 0x7F]);
+    t.frame(&mut c);
+    assert!(
+        c.writing_automation_lanes()
+            .contains(&(ch.clone(), "fader".to_owned())),
+        "written from the touch"
+    );
+    at(&mut c, 2000);
+    s.feed(&[0x90, 0x68, 0x00]);
+    t.frame(&mut c);
+    assert!(c.writing_automation_lanes().is_empty(), "the lift lets go");
+    at(&mut c, 4000);
+    c.handle_action(UiAction::Transport(
+        atomik_ui::TransportAction::ToggleRecord,
+    ));
+    let track = c.doc().song.track(&ch).unwrap();
+    let clips = &track.lanes[0].clips;
+    assert_eq!(clips.len(), 1);
+    assert_eq!((clips[0].start, clips[0].length), (1000, 1000));
+    let ClipContent::Automation(points) = &clips[0].content else {
+        panic!("automation");
+    };
+    assert_eq!(points.len(), 1);
+    assert!(near(points[0].value, 0.75), "the shown value: {points:?}");
+}

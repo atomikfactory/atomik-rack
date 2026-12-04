@@ -3020,6 +3020,10 @@ impl<S: EngineSink> AppCore<S> {
                 self.camera_plugin_touch(&key, param, false, self.plugins.clock);
                 self.plugins.gesture_touched.insert(key.clone());
                 self.plugins.open_gestures.insert((key.clone(), param));
+                // The plugin's own begin gesture is the press: a take writes from here.
+                if self.param_known(&key, param) {
+                    self.press_param(&key, &format!("p{param}"));
+                }
                 self.plugins.merger.begin(&key, param)
             }
             ParamPhase::Change => {

@@ -176,6 +176,11 @@ impl MidiControl {
         self.now = now;
     }
 
+    /// True while a gesture of `key` is open.
+    pub(super) fn has_gesture(&self, key: &GestureKey) -> bool {
+        self.gestures.iter().any(|g| &g.key == key)
+    }
+
     /// True while a finger holds the gesture of `key`.
     pub(super) fn is_held(&self, key: &GestureKey) -> bool {
         self.gestures.iter().any(|g| &g.key == key && g.held)
@@ -451,6 +456,23 @@ impl<S: EngineSink> AppCore<S> {
         self.transport_action(action);
     }
 
+    /// Opens (or keeps open) the held-control gesture of `key` and returns its merge id. A gesture
+    /// that opens now is the press of its control: a take that writes the control's lane starts
+    /// there, whether or not the first message moves the value (the timeout ends it).
+    pub(super) fn open_gesture(
+        &mut self,
+        key: GestureKey,
+        held: bool,
+        target: Option<&Resolved>,
+    ) -> u64 {
+        if !self.midi.has_gesture(&key)
+            && let Some(r) = target
+        {
+            self.press_resolved(r);
+        }
+        self.midi.gesture(key, held)
+    }
+
     /// Ends the gestures whose control has been still for the timeout (merge, automation touch).
     pub(super) fn end_expired_gestures(&mut self) {
         if self.midi.expire() {
@@ -697,14 +719,15 @@ impl<S: EngineSink> AppCore<S> {
                 _ => {}
             },
             Some(Effect::Set(norm)) => {
-                let merge = continuous.then(|| self.midi.gesture(GestureKey::Map(m.id), false));
+                let merge = continuous
+                    .then(|| self.open_gesture(GestureKey::Map(m.id), false, Some(&resolved)));
                 self.set_resolved(&resolved, norm, merge);
             }
             None => {
                 // A control held still (a repeated value, a knob waiting to catch the target)
                 // keeps its gesture open while it keeps talking.
                 if continuous {
-                    let _ = self.midi.gesture(GestureKey::Map(m.id), false);
+                    let _ = self.open_gesture(GestureKey::Map(m.id), false, Some(&resolved));
                 }
             }
         }

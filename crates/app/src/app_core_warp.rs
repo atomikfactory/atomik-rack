@@ -32,16 +32,23 @@
 //!   move them to the grid ([`atomik_model::quantize_audio`]) with the grid and strength of the
 //!   quantize options.
 //!
+//! * **Groove from an audio clip** ([`AppCore::groove_from_audio`]) finds the transients of the
+//!   selected audio clip, turns them into song ticks through the clip's time map and measures
+//!   them like a groove from a MIDI file ([`atomik_model::groove::extract_groove_from_onsets`]).
+//!   The groove joins the song's library under the clip's name; the clip is not touched.
+//!
 //! Each is one undo step however many clips are selected.
 
 use super::audio_edit_ops::{Selected, for_each_chunk};
 use super::*;
 use crate::audio_import::spawn_warp;
 use atomik_engine::SongAsset;
+use atomik_model::groove::extract_groove_from_onsets;
 use atomik_model::song::effective_tracks;
 use atomik_model::{
-    AudioClipContent, AudioQuantize, ClipContent, ClipId, QuantizeParams, WarpJob, bpm_for_beats,
-    estimate_bpm, quantize_audio, warp_job, warp_jobs_with,
+    AudioClipContent, AudioQuantize, ClipContent, ClipId, QuantizeParams, SongCommand,
+    StepResolution, WarpJob, bpm_for_beats, estimate_bpm, quantize_audio, tick_at_source, warp_job,
+    warp_jobs_with,
 };
 use atomik_render::ara_live::AraLive;
 use atomik_render::warp::job_bytes;
@@ -547,5 +554,75 @@ impl<S: EngineSink> AppCore<S> {
             return self.reject(why.unwrap_or_else(|| "Nothing to quantize".to_owned()));
         }
         self.set_contents(changes);
+    }
+
+    /// Whether a groove can be measured from the audio the arrangement has selected: an audio
+    /// clip that plays forwards.
+    pub fn can_groove_from_audio(&self) -> bool {
+        self.selected_audio().iter().any(|s| !s.content.reverse)
+    }
+
+    /// Measures the groove of the first selected audio clip from where its transients fall and
+    /// adds it to the song's library, named after the clip (or its file; a taken name gets a
+    /// number): the transients are read as [`Self::quantize_audio_with`] reads them, placed on the
+    /// song's grid by the clip's time map, and measured against `step` in `slots` slots. The
+    /// groove carries timing only. Returns its name, or `None` after a reported failure (no audio
+    /// clip, a reversed one, no transient). One undo step.
+    pub fn groove_from_audio(&mut self, step: StepResolution, slots: usize) -> Option<String> {
+        let Some(s) = self.selected_audio().into_iter().next() else {
+            self.reject("Select an audio clip to measure a groove from".to_owned());
+            return None;
+        };
+        if s.content.reverse {
+            self.reject(
+                "A reversed clip has no groove to measure: reverse it back first".to_owned(),
+            );
+            return None;
+        }
+        let rate = self.doc().sample_rate;
+        let Some((mono, from)) = self.detector_samples(&s) else {
+            self.reject("The audio file is missing".to_owned());
+            return None;
+        };
+        let song = &self.doc().song;
+        let (_, _, clip) = song.clip(s.id)?;
+        let (start, end) = (clip.start, clip.end());
+        let ticks: Vec<i64> = atomik_dsp::detect_onsets(&[&mono], rate, SENSITIVITY)
+            .into_iter()
+            .map(|o| {
+                tick_at_source(song, rate, start, &s.content, (from + o) as f64).round() as i64
+            })
+            .filter(|t| (start..end).contains(t))
+            .collect();
+        let stem = clip
+            .name
+            .clone()
+            .or_else(|| {
+                self.doc()
+                    .assets
+                    .get(&s.content.asset)
+                    .map(|m| m.original_name.clone())
+            })
+            .map(|n| {
+                let n = n.trim();
+                n.rsplit_once('.').map_or(n, |(stem, _)| stem).to_owned()
+            })
+            .filter(|n| !n.trim().is_empty())
+            .unwrap_or_else(|| "Groove".to_owned());
+        let name = self.free_groove_name_from(&stem);
+        let groove = match extract_groove_from_onsets(&name, &ticks, step, slots) {
+            Ok(g) => g,
+            Err(e) => {
+                self.report(format!("{stem}: {e}"));
+                return None;
+            }
+        };
+        self.apply_command(Command::Song(SongCommand::SetGroove(groove)))
+            .ok()?;
+        self.report(format!(
+            "Added the groove {name} from {} transients of {stem}",
+            ticks.len()
+        ));
+        Some(name)
     }
 }

@@ -3480,9 +3480,11 @@ impl<B: AudioBackend> Shell<B> {
         let pane = self.live_pane(self.focus);
         let target = self.core.quantize_target(pane);
         let can_extract = self.core.groove_source(pane).is_some();
+        let can_audio = self.core.can_groove_from_audio();
         let grooves = self.core.groove_entries();
         if let Some(view) = &mut self.quantize {
             view.set_grooves(grooves);
+            view.set_can_audio(can_audio);
             view.set_target(
                 target.text(),
                 target != crate::app_core::QuantizeTarget::None,
@@ -3545,6 +3547,17 @@ impl<B: AudioBackend> Shell<B> {
             }
             QuantizeAction::Delete(name) => self.core.delete_groove(&name),
             QuantizeAction::FromMidi => return vec![ShellRequest::PickGrooveMidi],
+            QuantizeAction::FromAudio => {
+                if let Some(name) = self
+                    .core
+                    .groove_from_audio(values.extract_step, values.extract_slots)
+                {
+                    self.sync_quantize();
+                    if let Some(view) = &mut self.quantize {
+                        view.select_groove(&name);
+                    }
+                }
+            }
         }
         self.sync_quantize();
         self.repaint = true;
@@ -5714,7 +5727,15 @@ impl<B: AudioBackend> Shell<B> {
             return self.halted_pointer(window, event);
         }
         let modal = self.modal_open();
+        // A control pressed while a take runs starts its stretch at the press; the release of
+        // the pointer ends it (see `AppCore::press_param`).
+        if let UiEvent::PointerDown { button, .. } = event {
+            self.core.pointer_pressed(*button == PointerButton::Primary);
+        }
         let mut requests = self.handle_event_inner(window, event, under);
+        if matches!(event, UiEvent::PointerUp { .. }) {
+            self.core.pointer_released();
+        }
         self.track_tooltip(window, event);
         self.track_help(window, event);
         self.sync_library_ui();
