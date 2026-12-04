@@ -109,6 +109,8 @@ atomik-testkit = { workspace = true, features = ["backend"] }
 atomik-test-ara-core.workspace = true
 # The call into a test plugin library that sets a knob inside it (how slow its analysis is).
 atomik-plugin-vst3.workspace = true
+# Property tests of the assistant's proposals (accept then undo, cancel, partial accept).
+proptest.workspace = true
 
 [lints]
 workspace = true

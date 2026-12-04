@@ -437,6 +437,7 @@ impl<S: EngineSink> AppCore<S> {
     /// Puts the document back to before the open preview, then applies `command` as a new one
     /// that adds no undo step until it is accepted.
     fn trial_step(&mut self, command: WorkflowCommand) {
+        self.end_assist_preview();
         self.rewind_stretch();
         self.trial_next = true;
         let _ = self.apply_command(Command::Workflow(command));

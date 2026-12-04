@@ -15,6 +15,7 @@ pub mod ara_monitor;
 pub mod ara_sched;
 pub mod ara_worker;
 pub mod archive_worker;
+pub mod assist;
 pub mod audio_import;
 pub mod audio_record;
 pub mod audio_relink;

@@ -499,6 +499,11 @@ pub struct AppCore<S: EngineSink> {
     /// The next applied command is a step of the open patch trial: no undo entry (see
     /// `Document::apply_trial`).
     trial_next: bool,
+    /// The assistant's proposals, drafts and aliases (see `app_core_assist`).
+    assist: crate::assist::AssistState,
+    /// A command of an assistant proposal is being applied: the creation chain's app-side
+    /// extras (arming bookkeeping, selecting what was made) stay out of it.
+    assist_applying: bool,
     /// A clip-edge stretch drag is open as a trial (`app_core_workflow`).
     stretch_open: bool,
     take: Option<Take>,
@@ -877,6 +882,8 @@ impl<S: EngineSink> AppCore<S> {
             midi_chords_from_notes: false,
             take_import: None,
             trial_next: false,
+            assist: crate::assist::AssistState::default(),
+            assist_applying: false,
             stretch_open: false,
             take: None,
             autorec: autorec::AutoRec::new(),
@@ -1139,6 +1146,9 @@ impl<S: EngineSink> AppCore<S> {
         if !trial {
             self.commit_patch_browse();
             self.commit_stretch();
+            // An edit of the user's ends the preview of a proposal: the song goes back to what
+            // it was and the edit then applies to that.
+            self.end_assist_preview();
         }
         // Converting the loop of an audio clip to one clip is a render, then a command.
         let Some(command) = self.render_audio_loops(command) else {
@@ -1157,10 +1167,16 @@ impl<S: EngineSink> AppCore<S> {
         // Muting an automation lane holds the value it gave.
         let command = self.hold_on_mute(command);
         // The creation chain tells the model which tracks an earlier auto-route armed.
-        let command = self.prepare_creation(command);
+        // (A proposal's commands carry what they need: it never arms a track or moves the
+        // selection.)
+        let command = if self.assist_applying {
+            command
+        } else {
+            self.prepare_creation(command)
+        };
         // A workflow command (paste, duplicate, join) selects what it created once it ran.
         let workflow = match &command {
-            Command::Workflow(w) => {
+            Command::Workflow(w) if !self.assist_applying => {
                 let w = w.clone();
                 let pre = self.workflow_pre(&w);
                 Some((w, pre))
@@ -1718,6 +1734,11 @@ impl<S: EngineSink> AppCore<S> {
 
     /// Undoes the last step; false when there is nothing to undo.
     pub fn undo(&mut self) -> bool {
+        // With a proposal previewed, Undo ends the preview (like Escape) and does nothing else.
+        if self.assist.preview.is_some() {
+            self.end_assist_preview();
+            return false;
+        }
         self.commit_patch_browse();
         self.plugins_flush_dirty(true);
         let depth = self.document.undo_depth();
@@ -1735,6 +1756,10 @@ impl<S: EngineSink> AppCore<S> {
 
     /// Redoes the last undone step; false when there is nothing to redo.
     pub fn redo(&mut self) -> bool {
+        if self.assist.preview.is_some() {
+            self.end_assist_preview();
+            return false;
+        }
         self.commit_patch_browse();
         self.plugins_flush_dirty(false);
         let done = catch_unwind(AssertUnwindSafe(|| self.document.try_redo()));
@@ -2016,6 +2041,7 @@ impl<S: EngineSink> AppCore<S> {
         self.plugin_params_open = false;
         self.set_saved(doc.clone());
         self.end_patch_browse_for_new_document();
+        self.end_assist_for_new_document();
         self.document = Document::new(doc);
         self.apply_memory_limits();
         // The new project's plugin params that a plugin's own table leaves out stay listed.
@@ -4374,6 +4400,8 @@ impl<S: EngineSink> AppCore<S> {
     }
 
     fn start_recording(&mut self) {
+        // The song is about to be written to: a previewed proposal goes first.
+        self.end_assist_preview();
         if self.practice.speed() != 100 {
             self.reject(
                 "recording needs the practice speed at 100%: set it back first".to_string(),
@@ -4977,6 +5005,9 @@ mod chord_sheet_ops;
 
 #[path = "app_core_chord_trainer.rs"]
 mod trainer_ops;
+
+#[path = "app_core_assist.rs"]
+mod assist_ops;
 
 #[path = "app_core_create.rs"]
 mod create_ops;
