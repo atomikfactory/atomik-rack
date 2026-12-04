@@ -8707,6 +8707,18 @@ the app, and it runs headless in the core (decision CV in `docs/DECISIONS.md`).
   audition, a stretch drag or a recording ends the preview with `cancel_trial`, which puts back the song and the redo
   history. A song whose revision moved since the draft is compiled again: the proposal still applies (with a note and a
   fresh diff) or is stale, with the reason. Preview and accept are refused while recording and work while playing.
+- **Summary** ([`app/src/assist/summary.rs`](../crates/app/src/assist/summary.rs), `text.rs`): what the model sees of a
+  song, in a line format built on the `AliasMap` (decision CW): song, sections, markers, chords, one line per track,
+  mixer, selection. Cached per `Document::revision`, about 3000 tokens at most (a long song collapses to one line per
+  track), user text only in quoted, escaped, capped `name=` fields, never song info, paths or plugin state, and an
+  anonymise option. `get_notes` returns the notes as a grid (`bar.beat.16th key len16 vel`).
+- **Tools** ([`app/src/assist/tools/`](../crates/app/src/assist/tools/mod.rs)): the `ToolRegistry` is the only way the
+  model acts. A tool is a name, a description, a JSON Schema (`additionalProperties: false`, as `serde_json::Value`), a
+  handler and a kind. `ToolRegistry::call` counts the call against the request's limits (`RequestLimits`: 30 tool calls,
+  8 analyses, 5 proposals, 200 ops and 4000 notes a proposal, 5 minutes; `RequestGate`: one request at a time and 6 a
+  minute per project), parses the arguments, refuses paths and addresses, validates against the schema and runs the
+  handler through the `AssistHost` trait, which `AppCore` implements (`app_core_assist_tools.rs`). The read tools answer
+  from the song as it is (never a preview); `propose` and `revise_proposal` only write proposals. There is no cost limit.
 - **Format**: none. Proposals, drafts and aliases are app data; the project file is as it was.
 
 ## 7. The UI crate

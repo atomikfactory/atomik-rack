@@ -3001,3 +3001,46 @@ the app adds the title).
 **Status.** Chosen by the implementing agent for review. The other lane of the same phase adds its own entry (CU); this one is CV.
 Open: the Edit menu says `Undo Assistant` (the static label); the history list and `AppCore::assist_step_title` carry the
 title, and a later part that builds the cards can put it in the menu.
+
+## CW. What the assistant's model reads and calls: one summary, a closed set of tools, and limits in the tool layer
+
+**Question.** The assistant's model has to see the song and ask for things without ever being able to do more than draft
+proposals, whatever the text it reads says. Where is that line drawn, and what does the model see?
+
+**Decision.** *Song summary.* A compact line format built from the document and the conversation's aliases (`song_summary`,
+`app/src/assist/summary.rs`): the song line (tempo, meter, key, end, revision), sections, markers, chords, one line per track
+(its alias, name, instrument, effects, clips with their alias, start bar and length) and the mixer, then what is selected.
+Notes are never in it. It is cached per `Document::revision` and kept under about 3000 tokens (bytes / 4): a song whose
+full text is longer collapses each track to one line, and a still longer one lists the first tracks and counts the rest
+(`song_summary` with `tracks` reads the others in full). Text the user typed (track, device, clip, lane, section, marker
+and plugin names) appears only in quoted fields, with control and direction characters dropped, `\` and `"` escaped and a
+cap of 40 characters (200 for a longer text); song info, file paths and plugin state never appear. An "anonymise names"
+setting replaces names by `Track 3`, `Synth 2`, `Clip 5` and keeps the role of a section or marker that is a song part
+(`verse`, `drop`).
+
+*Tools.* The registry (`app/src/assist/tools/`) is the only way in. A tool is a name, a description, a JSON Schema with
+`additionalProperties: false` (plain `serde_json::Value`, so the provider layer maps it without this crate depending on
+it), a handler and a kind (cheap read, analysis, proposal). Every call is counted, parsed (truncated or invalid JSON is an
+error result), refused if any string looks like a path or an address, validated against the schema, then run; the
+handlers check aliases against the conversation's map. The AI-1 tools are `song_summary`, `get_notes`, `get_device`,
+`find_params`, `device_types`, `selection`, `propose` and `revise_proposal`; generators, analyses, the library and the
+manual come in later phases. No tool changes the song: `propose` and `revise_proposal` only write proposals, and the
+user's accept is what applies one. `get_notes` gives song positions as `bar.beat.16th key len16 vel` (bars, beats and
+sixteenths from 1, middle C is `C4`) and says that the ops' `start` and `len` are quarter-note beats from the start of the
+clip; the conversion is one function with a round-trip test.
+
+*Limits.* Per request, settable (`RequestLimits`): 30 tool calls (every call counts, a nonsense one too), 8 analyses, 5
+proposals, 200 ops and 4000 notes in a proposal, 5 minutes, and per project one request at a time and 6 starts a minute.
+The store keeps its hard caps, so a limit above them is brought down. A proposal counts when it is drafted; revising one
+(`revise_proposal`, only an open proposal of the same request with nothing applied) is a tool call but not a new proposal.
+There is no cost limit: money is shown to the user, never used to stop a request. The limits read no clock: the caller
+passes the time in milliseconds.
+
+**Rejected.** Putting the rules in the system prompt (a hijacked model ignores it; the tool layer cannot be talked out of
+them); a path check only on fields named like paths (a path can hide in a name or a summary); giving the model the whole
+document as JSON (tokens, and every typed name unquoted); tokenising with a real tokenizer (bytes / 4 is the estimate the
+design uses and no provider is needed to measure it).
+
+**Status.** Chosen by the implementing agent for review. Open: the summary lists a clip by bar, so a clip that starts off a
+bar line is shown as `9.3+2`; the settings for the limits and for anonymising names have no pane yet (the app core holds
+them); the focused pane in `selection` is told to the core by the shell, which does not do it yet.
