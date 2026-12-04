@@ -27,6 +27,8 @@ pub struct ProbeReport {
     pub capabilities: Capabilities,
     /// How many models the server listed (`None`: it has no list, or the list failed).
     pub models_listed: Option<usize>,
+    /// The models the server listed, for the picker (empty when it listed none).
+    pub models: Vec<ModelInfo>,
     /// Plain notes for the settings ("this server does not stream tool calls").
     pub notes: Vec<String>,
 }
@@ -151,8 +153,11 @@ impl OpenAiProvider {
     /// provider and returned for the settings to keep.
     pub fn probe(&mut self, model: &str) -> Result<ProbeReport, ProviderError> {
         let mut notes = Vec::new();
-        let models_listed = match self.list_models() {
-            Ok(list) => Some(list.len()),
+        let (models, models_listed) = match self.list_models() {
+            Ok(list) => {
+                let n = list.len();
+                (list, Some(n))
+            }
             Err(
                 e @ (ProviderError::Auth(_)
                 | ProviderError::Network(_)
@@ -162,7 +167,7 @@ impl OpenAiProvider {
             }
             Err(e) => {
                 notes.push(format!("the server has no usable model list ({e})"));
-                None
+                (Vec::new(), None)
             }
         };
         if model.is_empty() {
@@ -244,6 +249,7 @@ impl OpenAiProvider {
         Ok(ProbeReport {
             capabilities: caps,
             models_listed,
+            models,
             notes,
         })
     }

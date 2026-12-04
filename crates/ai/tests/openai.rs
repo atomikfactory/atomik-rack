@@ -440,6 +440,14 @@ fn test_connection_finds_streaming_tool_calls() {
     assert!(report.capabilities.tools && report.capabilities.streaming_tools);
     assert!(report.capabilities.usage_in_stream);
     assert_eq!(report.models_listed, Some(2));
+    assert_eq!(
+        report
+            .models
+            .iter()
+            .map(|m| m.id.as_str())
+            .collect::<Vec<_>>(),
+        ["llama3", "qwen"]
+    );
     assert_eq!(rig.sink.len(), 2, "the probe is logged too");
 }
 
