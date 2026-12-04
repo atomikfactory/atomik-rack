@@ -225,6 +225,7 @@ fn console_keeps_plugins(command: &ConsoleCommand) -> bool {
         | ConsoleCommand::SetVcaMute { .. }
         | ConsoleCommand::SetVcaSolo { .. }
         | ConsoleCommand::AssignToVca { .. }
+        | ConsoleCommand::SetVcaParent { .. }
         | ConsoleCommand::DeleteVca { .. }
         | ConsoleCommand::StoreSnapshot { .. }
         | ConsoleCommand::UpdateSnapshot { .. }

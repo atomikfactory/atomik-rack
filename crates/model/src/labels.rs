@@ -185,6 +185,7 @@ fn console_label(c: &ConsoleCommand) -> &'static str {
         ConsoleCommand::UnrouteVca { .. } => "Stop Routing Group",
         ConsoleCommand::AssignToVca { .. } => "Assign to VCA",
         ConsoleCommand::DeleteVca { .. } => "Delete VCA",
+        ConsoleCommand::SetVcaParent { .. } => "Nest Group",
         ConsoleCommand::SetSnapshotEffects { .. } => "Snapshot Effect Parameters",
         ConsoleCommand::SetSnapshotNote { .. } => "Snapshot Note",
         ConsoleCommand::SetSnapshotColor { .. } => "Snapshot Colour",

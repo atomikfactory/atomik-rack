@@ -391,6 +391,7 @@ pub(crate) static SPECS: &[FieldSpec] = &[
     field(Vca, "follows", 43).ignorable(),
     field(Vca, "bus", 44).ignorable(),
     field(Vca, "routed", 44).ignorable(),
+    field(Vca, "parent", 52).opt_in(),
     field(FolderRoute, "folder", 44).req().ignorable(),
     field(FolderRoute, "bus", 44).req().ignorable(),
     field(FolderRoute, "members", 44).req().ignorable(),

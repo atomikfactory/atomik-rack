@@ -3258,6 +3258,8 @@ impl<S: EngineSink> AppCore<S> {
             can_delete: !console.vcas.is_empty(),
             can_route: console.vcas.iter().any(|v| !v.members.is_empty()),
             can_unroute: console.vcas.iter().any(|v| v.bus.is_some()),
+            can_nest: console.vcas.len() >= 2,
+            can_unnest: console.vcas.iter().any(|v| v.parent.is_some()),
             can_folder: self.followable_folder(pane).is_some(),
             can_route_folder: self.routable_folder(pane).is_some(),
             can_unroute_folder: self
@@ -3510,6 +3512,60 @@ impl<S: EngineSink> AppCore<S> {
             self.apply_command(Command::Console(atomik_model::ConsoleCommand::UnrouteVca {
                 vca: id,
             }))
+            .is_ok()
+        })
+    }
+
+    /// Mixer > Nest Group in Group: each group the selected strips are in goes inside the group
+    /// `parent` (else the last group), one undo step each. A group that is the parent itself is
+    /// skipped. False, with a message, when no group can be nested or the model refuses.
+    pub fn nest_vca(&mut self, pane: Pane, parent: Option<u32>) -> bool {
+        let Some(parent) = parent.or_else(|| self.doc().console.vcas.last().map(|v| v.id)) else {
+            self.reject("There is no VCA group yet: use Create VCA from Selection".into());
+            return false;
+        };
+        let ids: Vec<u32> = self
+            .vca_ids(pane, None)
+            .into_iter()
+            .filter(|id| *id != parent)
+            .collect();
+        if ids.is_empty() {
+            self.reject(
+                "Select a channel in another VCA group to put that group inside this one".into(),
+            );
+            return false;
+        }
+        ids.into_iter().all(|id| {
+            self.apply_command(Command::Console(
+                atomik_model::ConsoleCommand::SetVcaParent {
+                    vca: id,
+                    parent: Some(parent),
+                },
+            ))
+            .is_ok()
+        })
+    }
+
+    /// Mixer > Take Group Out of Group: group `vca` (else the groups the selected strips are in)
+    /// goes back to the top, one undo step each. False, with a message, when none is inside a group.
+    pub fn unnest_vca(&mut self, pane: Pane, vca: Option<u32>) -> bool {
+        let console = &self.doc().console;
+        let ids: Vec<u32> = self
+            .vca_ids(pane, vca)
+            .into_iter()
+            .filter(|id| console.vca(*id).is_some_and(|g| g.parent.is_some()))
+            .collect();
+        if ids.is_empty() {
+            self.reject("Select a channel in a VCA group that is inside another group".into());
+            return false;
+        }
+        ids.into_iter().all(|id| {
+            self.apply_command(Command::Console(
+                atomik_model::ConsoleCommand::SetVcaParent {
+                    vca: id,
+                    parent: None,
+                },
+            ))
             .is_ok()
         })
     }

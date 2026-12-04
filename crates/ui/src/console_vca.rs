@@ -63,6 +63,14 @@ pub struct VcaView {
     pub lanes: [bool; 3],
     /// The group plays into a bus (its menu offers to stop).
     pub routed: bool,
+    /// The id of the group this one is inside, or none.
+    pub parent: Option<u32>,
+    /// How many levels of groups it is in: 1 at the top, 2 inside a group, and so on.
+    pub depth: usize,
+    /// How many groups are directly inside it.
+    pub children: usize,
+    /// The groups inside it are folded away (their strips are not shown).
+    pub collapsed: bool,
 }
 
 impl VcaView {
@@ -80,6 +88,10 @@ impl VcaView {
             lane: false,
             lanes: [false; 3],
             routed: g.bus.is_some(),
+            parent: g.parent,
+            depth: 1,
+            children: 0,
+            collapsed: false,
         }
     }
 }
@@ -94,6 +106,8 @@ pub fn color_of([r, g, b]: [u8; 3]) -> Color {
 pub enum VcaPart {
     /// The name plate (click selects the members, double-click renames, right-click the menu).
     Plate,
+    /// The fold arrow of a group that has groups inside it (click folds or unfolds them).
+    Fold,
     /// The mute button.
     Mute,
     /// The solo button.
@@ -110,6 +124,8 @@ pub enum VcaPart {
 pub struct VcaLayout {
     /// The name plate.
     pub plate: Rect,
+    /// The fold arrow, at the top right of the plate.
+    pub fold: Rect,
     /// The mute button.
     pub mute: Rect,
     /// The solo button.
@@ -123,6 +139,7 @@ pub struct VcaLayout {
 /// The layout of a VCA strip `height` tall.
 pub fn vca_layout(height: f64) -> VcaLayout {
     let plate = Rect::new(0.0, 0.0, STRIP_W, PLATE_H);
+    let fold = Rect::new(STRIP_W - 22.0, 4.0, STRIP_W - 4.0, 22.0);
     let by = PLATE_H + 4.0;
     let half = STRIP_W / 2.0;
     let mute = Rect::new(PAD, by, half - 1.0, by + BUTTON_H);
@@ -137,6 +154,7 @@ pub fn vca_layout(height: f64) -> VcaLayout {
     let fader = Rect::new(0.0, top, STRIP_W, (height - 4.0).max(top + FADER_MIN_H));
     VcaLayout {
         plate,
+        fold,
         mute,
         solo,
         lcd,
@@ -147,7 +165,9 @@ pub fn vca_layout(height: f64) -> VcaLayout {
 impl VcaLayout {
     /// The part at strip point `p`.
     pub fn part(&self, p: vello::kurbo::Point) -> Option<VcaPart> {
-        if self.plate.contains(p) {
+        if self.fold.contains(p) {
+            Some(VcaPart::Fold)
+        } else if self.plate.contains(p) {
             Some(VcaPart::Plate)
         } else if self.mute.contains(p) {
             Some(VcaPart::Mute)
@@ -247,15 +267,43 @@ pub fn paint_strip(
         sp::lcd(c, st, field, Some(t.focus));
         edit.paint(c, field, 10.0, 12.0, FieldColors::of(t), true);
     } else {
+        // A group inside others is set in by a bar for each level above it, and a group with
+        // groups inside it keeps room for its fold arrow.
+        let indent = v.depth.saturating_sub(1).min(6) as f64 * 4.0;
+        let room = if v.children > 0 { 24.0 } else { 8.0 };
         c.text(
             &TextRun::new(
-                crate::paint::fit_label_raw(&v.name, plate.width() - 8.0, 10.0),
-                pt(plate.x0 + 5.0, plate.y0 + 18.0),
+                crate::paint::fit_label_raw(&v.name, plate.width() - room - indent, 10.0),
+                pt(plate.x0 + 5.0 + indent, plate.y0 + 18.0),
                 10.0,
                 Color::WHITE,
             )
             .weight(700),
         );
+    }
+    for level in 1..v.depth.min(7) {
+        let bx = plate.x0 + 2.0 + (level - 1) as f64 * 4.0;
+        sp::rect(
+            c,
+            Rect::new(bx, plate.y0 + 6.0, bx + 2.0, plate.y1 - 3.0),
+            Color::WHITE.with_alpha(0.6),
+        );
+    }
+    if v.children > 0 {
+        let f = l.fold;
+        let (cx, cy) = (f.center().x, f.center().y);
+        let mut tri = BezPath::new();
+        if v.collapsed {
+            tri.move_to(pt(cx - 3.0, cy - 5.0));
+            tri.line_to(pt(cx + 4.0, cy));
+            tri.line_to(pt(cx - 3.0, cy + 5.0));
+        } else {
+            tri.move_to(pt(cx - 5.0, cy - 3.0));
+            tri.line_to(pt(cx + 5.0, cy - 3.0));
+            tri.line_to(pt(cx, cy + 4.0));
+        }
+        tri.close_path();
+        c.fill_with(tri, Color::WHITE.with_alpha(0.85));
     }
     c.text(
         &TextRun::new(
@@ -322,4 +370,43 @@ pub fn chip(c: &mut dyn Canvas, plate: Rect, color: Color) {
         Color::BLACK.with_alpha(0.4),
     );
     c.fill_with(RoundedRect::from_rect(chip, 2.0), color);
+}
+
+/// Puts the groups in the order their strips are shown: each group at the top in the order given,
+/// every group inside it right after it (and the ones inside those after them), in the order
+/// given. Sets each view's `depth` and `children`. Groups with none inside any other come out in
+/// the order they went in, so a console without nesting is as it was. A group whose parent is not
+/// in the list is shown at the top.
+pub fn nest_order(views: Vec<VcaView>) -> Vec<VcaView> {
+    fn walk(
+        views: &[VcaView],
+        id: Option<u32>,
+        depth: usize,
+        done: &mut Vec<bool>,
+        out: &mut Vec<VcaView>,
+    ) {
+        for (i, v) in views.iter().enumerate() {
+            let top = id.is_none() && v.parent.is_none_or(|p| !views.iter().any(|o| o.id == p));
+            if done[i] || !(top || (id.is_some() && v.parent == id)) {
+                continue;
+            }
+            done[i] = true;
+            out.push(VcaView {
+                depth,
+                children: views.iter().filter(|o| o.parent == Some(v.id)).count(),
+                ..v.clone()
+            });
+            walk(views, Some(v.id), depth + 1, done, out);
+        }
+    }
+    let mut done = vec![false; views.len()];
+    let mut out = Vec::with_capacity(views.len());
+    walk(&views, None, 1, &mut done, &mut out);
+    // A loop (a hand-edited file the model refuses) would leave some out: show them at the top.
+    for (i, v) in views.iter().enumerate() {
+        if !done[i] {
+            out.push(v.clone());
+        }
+    }
+    out
 }

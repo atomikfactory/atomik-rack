@@ -14,11 +14,18 @@
 //! bus is deleted is forgotten, and the strips stay as they are. A strip the route already owns is
 //! never moved again, so an output a user chose by hand for one member stays.
 //!
+//! **Groups of groups.** A group inside another group ([`VcaGroup::parent`]) that plays into a bus
+//! feeds that bus into the bus of the group it sits in: the outer route owns the inner group's bus
+//! as one of its strips ([`route_pool`]), and where the inner group has no bus its members belong
+//! to the outer route directly. Solo, mute and level pass through the levels (see
+//! [`crate::console_vca`]); the delay of the plugins on the way is compensated like any other
+//! chain of buses, since the routing is ordinary cables.
+//!
 //! One bus per group; several groups may share a bus. The commands are `RouteVcaToBus`,
 //! `RouteVcaToNewBus` and `UnrouteVca`, each one undo step on one [`Edit::ConsoleVcas`] plus the
 //! cable edits.
 
-use crate::console::{ConsoleCommand, OutputDest, output_dest};
+use crate::console::{Console, ConsoleCommand, OutputDest, output_dest};
 use crate::console_bus::{check_dest, create_bus, set_output};
 use crate::console_cmd::{Planner, bad};
 use crate::console_vca::VcaGroup;
@@ -26,16 +33,47 @@ use crate::history::Edit;
 use crate::{DeviceKey, ModelError, RackDoc};
 use atomik_device_sdk::Registry;
 
+/// The strips a route of `group` can own: its members, and for each group inside it the bus of
+/// that group when it has one (a nested group's output feeds the group it sits in), else the
+/// strips that group's own route could own, down the levels. In the order found.
+pub(crate) fn route_pool(console: &Console, group: &VcaGroup) -> Vec<DeviceKey> {
+    fn walk(console: &Console, id: u32, depth: usize, out: &mut Vec<DeviceKey>) {
+        if depth > crate::console_vca::MAX_VCA_DEPTH {
+            return;
+        }
+        for c in console.vca_children(id) {
+            match &c.bus {
+                Some(b) if console.bus_index(b).is_some() => {
+                    if !out.contains(b) {
+                        out.push(b.clone());
+                    }
+                }
+                _ => {
+                    for m in &c.members {
+                        if !out.contains(m) {
+                            out.push(m.clone());
+                        }
+                    }
+                    walk(console, c.id, depth + 1, out);
+                }
+            }
+        }
+    }
+    let mut out = group.members.clone();
+    walk(console, group.id, 1, &mut out);
+    let order: Vec<&DeviceKey> = console.strip_keys().collect();
+    out.sort_by_key(|m| order.iter().position(|k| *k == m).unwrap_or(usize::MAX));
+    out
+}
+
 /// The members of `group` a route to `bus` would own now: those it owns already and those that can
 /// go on the bus (not the bus itself, no loop), in console order.
 fn wanted_members(doc: &RackDoc, group: &VcaGroup, bus: &DeviceKey) -> Vec<DeviceKey> {
-    group
-        .members
-        .iter()
+    route_pool(&doc.console, group)
+        .into_iter()
         .filter(|m| {
             group.routed.contains(m) || check_dest(doc, m, &OutputDest::Bus(bus.clone())).is_ok()
         })
-        .cloned()
         .collect()
 }
 
@@ -196,7 +234,8 @@ pub(crate) fn sync(doc: &RackDoc, registry: &Registry) -> Option<Edit> {
             return false;
         }
         let want = wanted_members(doc, g, bus);
-        want == g.routed && g.routed.iter().all(|r| g.members.contains(r))
+        let pool = route_pool(&doc.console, g);
+        want == g.routed && g.routed.iter().all(|r| pool.contains(r))
     });
     if steady {
         return None;
@@ -215,10 +254,11 @@ pub(crate) fn sync(doc: &RackDoc, registry: &Registry) -> Option<Edit> {
             g.routed.clear();
             continue;
         }
+        let pool = route_pool(&doc.console, g);
         let gone: Vec<DeviceKey> = g
             .routed
             .iter()
-            .filter(|r| !g.members.contains(r))
+            .filter(|r| !pool.contains(r))
             .cloned()
             .collect();
         if back_to_master(&mut p, &bus, &gone).is_err() {
@@ -227,10 +267,10 @@ pub(crate) fn sync(doc: &RackDoc, registry: &Registry) -> Option<Edit> {
         let mut routed: Vec<DeviceKey> = g
             .routed
             .iter()
-            .filter(|r| g.members.contains(r))
+            .filter(|r| pool.contains(r))
             .cloned()
             .collect();
-        for m in &g.members {
+        for m in &pool {
             if routed.contains(m) {
                 continue;
             }

@@ -27,6 +27,7 @@ fn vca_doc() -> RackDoc {
             follows: None,
             bus: None,
             routed: Vec::new(),
+            parent: None,
         },
         VcaGroup {
             id: 2,
@@ -39,6 +40,7 @@ fn vca_doc() -> RackDoc {
             follows: None,
             bus: None,
             routed: Vec::new(),
+            parent: None,
         },
     ];
     doc
@@ -583,6 +585,7 @@ fn a_track_whose_channel_is_in_a_group_gets_the_groups_colour_bar() {
         follows: None,
         bus: None,
         routed: Vec::new(),
+        parent: None,
     });
     assert!(paint(&doc).contains(chip), "the bar shows the colour");
     // A group without a colour still marks its tracks (neutral), and leaving it removes the bar.
@@ -743,6 +746,7 @@ fn grouped_song() -> (
         follows: None,
         bus: None,
         routed: Vec::new(),
+        parent: None,
     });
     let v = support::song::arrangement(&doc, &reg);
     (doc, reg, v)
@@ -1030,4 +1034,113 @@ fn a_vca_with_a_level_lane_wears_the_mark_and_follows_the_lane_value() {
         "{shown_texts:?}"
     );
     assert_eq!(doc.console.vca(1).unwrap().level_db, -6.0);
+}
+
+// ---------------------------------------------------------------- groups of groups
+
+/// `vca_doc` with a third group `Bass` (id 3, no member) inside `Drums`, which comes between the
+/// two top groups in the list: the strips are shown Drums, Bass, Keys.
+fn nested_doc() -> RackDoc {
+    let mut doc = vca_doc();
+    doc.console.vcas.insert(
+        1,
+        VcaGroup {
+            id: 3,
+            name: "Bass".into(),
+            color: None,
+            level_db: 0.0,
+            mute: false,
+            solo: false,
+            members: Vec::new(),
+            follows: None,
+            bus: None,
+            routed: Vec::new(),
+            parent: Some(1),
+        },
+    );
+    doc
+}
+
+#[test]
+fn a_group_inside_a_group_is_shown_right_after_it() {
+    let (doc, reg) = (nested_doc(), console_registry());
+    let v = wide_view(&doc, &reg);
+    assert_eq!(v.vca_ids(), [1, 3, 2]);
+    // A console with no nesting lists the groups in order, as it did.
+    let (flat, reg) = (vca_doc(), console_registry());
+    assert_eq!(wide_view(&flat, &reg).vca_ids(), [1, 2]);
+}
+
+#[test]
+fn the_fold_arrow_hides_and_shows_the_groups_inside() {
+    let (doc, reg) = (nested_doc(), console_registry());
+    let mut v = wide_view(&doc, &reg);
+    assert!(!v.vca_folded(1));
+    let a = click_part(&mut v, &doc, &reg, 1, VcaPart::Fold);
+    assert!(console_cmds(&a).is_empty(), "folding is view state");
+    assert!(v.vca_folded(1));
+    assert_eq!(v.vca_ids(), [1, 2], "Bass is folded away");
+    assert!(v.vca_rect(3).is_none());
+    click_part(&mut v, &doc, &reg, 1, VcaPart::Fold);
+    assert_eq!(v.vca_ids(), [1, 3, 2]);
+    // A group with no group inside it has no arrow: the click is on its plate.
+    v.toggle_vca_fold(2);
+    assert!(!v.vca_folded(2), "nothing to fold");
+    // The fold survives a sync.
+    v.toggle_vca_fold(1);
+    v.sync(&doc, &reg);
+    assert_eq!(v.vca_ids(), [1, 2]);
+}
+
+#[test]
+fn the_plate_menu_puts_a_group_in_another_and_takes_it_out() {
+    let (doc, reg) = (nested_doc(), console_registry());
+    let mut v = wide_view(&doc, &reg);
+    // Keys (2) can go inside Drums (1) or Bass (3); Bass (3) is in Drums already.
+    let p = part(&v, 2, VcaPart::Plate);
+    right_click(&mut v, &doc, &reg, p);
+    let items = v.menu_items();
+    assert!(items.iter().any(|s| s == "Put in group Drums"), "{items:?}");
+    assert!(items.iter().any(|s| s == "Put in group Bass"), "{items:?}");
+    assert!(!items.iter().any(|s| s == "Take out of group"));
+    let a = pick(&mut v, &doc, &reg, "Put in group Bass");
+    assert_eq!(
+        console_cmds(&a),
+        [ConsoleCommand::SetVcaParent {
+            vca: 2,
+            parent: Some(3)
+        }]
+    );
+    // Drums cannot go inside the group that is inside it.
+    let p = part(&v, 1, VcaPart::Plate);
+    right_click(&mut v, &doc, &reg, p);
+    let items = v.menu_items();
+    assert!(!items.iter().any(|s| s == "Put in group Bass"), "{items:?}");
+    assert!(items.iter().any(|s| s == "Put in group Keys"), "{items:?}");
+    v.handle(&key_event(Key::Escape), &doc, &reg);
+    // Bass is inside Drums: it can be taken out.
+    let p = part(&v, 3, VcaPart::Plate);
+    right_click(&mut v, &doc, &reg, p);
+    let a = pick(&mut v, &doc, &reg, "Take out of group");
+    assert_eq!(
+        console_cmds(&a),
+        [ConsoleCommand::SetVcaParent {
+            vca: 3,
+            parent: None
+        }]
+    );
+}
+
+#[test]
+fn the_painted_console_names_the_nested_groups_and_folds_them_away() {
+    let (doc, reg) = (nested_doc(), console_registry());
+    let mut v = console_view(&doc, &reg);
+    v.set_bounds(atomik_ui::kurbo::Rect::new(0.0, 0.0, 2600.0, 760.0));
+    v.sync(&doc, &reg);
+    let shown = texts(&mut v, &doc, &reg);
+    assert!(shown.iter().any(|t| t == "VCA 3"), "{shown:?}");
+    v.toggle_vca_fold(1);
+    let folded = texts(&mut v, &doc, &reg);
+    assert!(!folded.iter().any(|t| t == "VCA 3"), "{folded:?}");
+    assert!(folded.iter().any(|t| t == "VCA 1") && folded.iter().any(|t| t == "VCA 2"));
 }

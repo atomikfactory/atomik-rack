@@ -232,14 +232,14 @@ fn commands_without_a_snapshot_say_what_to_do() {
 }
 
 #[test]
-fn sixty_four_snapshots_are_the_most() {
+fn two_hundred_and_fifty_six_snapshots_are_the_most() {
     let mut c = core();
-    for _ in 0..64 {
+    for _ in 0..atomik_model::MAX_SNAPSHOTS {
         assert!(c.store_snapshot(None));
     }
     assert!(!c.snapshot_menu().can_store);
     assert!(!c.store_snapshot(None));
-    assert!(c.last_rejection().unwrap().contains("at most 64"));
+    assert!(c.last_rejection().unwrap().contains("at most 256"));
 }
 
 #[test]

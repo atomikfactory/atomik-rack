@@ -24,6 +24,17 @@
 //! stays until it is deleted. Every command is one undo step on one [`Edit::ConsoleVcas`]; a
 //! level drag carries a merge id like a fader drag.
 //!
+//! **Groups of groups.** A group can sit inside another ([`VcaGroup::parent`], at most
+//! [`MAX_VCA_DEPTH`] levels, no cycle). The inner group keeps its own members, level, mute and
+//! solo; what a strip plays is its own fader plus the levels of its group and of every group
+//! above it, it is muted when any of them is muted and soloed when any of them is soloed, so
+//! the outer group is a master over everything inside it ([`Console::vca_feed`]). A level that
+//! adds up below the bottom is off. Nesting a group, or taking it out, is one undo step
+//! (`SetVcaParent`); deleting a group lifts the groups inside it to its own parent. A group that
+//! has a lane, or whose parent has one, cannot be nested: a lane replaces the level its members
+//! are fed, which would leave out the other levels. A group's bus is routed into the bus of the
+//! group it sits in, see [`crate::console_group_bus`].
+//!
 //! The group ids count from 1 and are never reused while the group lives (`max + 1`).
 //!
 //! **Following a folder.** A group can follow a track folder ([`VcaGroup::follows`]): its
@@ -48,6 +59,8 @@ use std::collections::BTreeSet;
 pub const MAX_VCA_NAME_CHARS: usize = 32;
 /// Most VCA groups in a console.
 pub const MAX_VCAS: usize = 64;
+/// Most levels of groups one inside the other: a group at the top is level 1.
+pub const MAX_VCA_DEPTH: usize = 8;
 
 /// The colours new groups take in turn (group `id` takes entry `(id - 1) % 6`), the palette of the
 /// markers and tracks: red, orange, yellow, green, blue, purple.
@@ -88,6 +101,9 @@ pub struct VcaGroup {
     /// The members the route has put on the bus, in console order; empty without a bus. A member
     /// that is not listed is routed at the next command; one listed keeps whatever output it has.
     pub routed: Vec<DeviceKey>,
+    /// The id of the group this one is nested in (see the module documentation), or none for a
+    /// group at the top. Written only when set (an optional field of project format 52).
+    pub parent: Option<u32>,
 }
 
 /// What the engine strip of a member is fed from its group (`internal.vca_*`); all at their
@@ -367,12 +383,90 @@ impl Console {
     }
 
     /// What the strip `strip` is fed from its group (the default outside a group).
+    ///
+    /// For a group inside other groups the levels add up along the way to the top (off when one
+    /// is off), and the mute and the solo are those of any group on the way.
     pub fn vca_feed(&self, strip: &DeviceKey) -> VcaFeed {
-        self.vca_of(strip).map_or(VcaFeed::NONE, |v| VcaFeed {
-            db: v.level_db,
-            mute: v.mute,
-            solo: v.solo,
-        })
+        let Some(v) = self.vca_of(strip) else {
+            return VcaFeed::NONE;
+        };
+        if v.parent.is_none() {
+            return VcaFeed {
+                db: v.level_db,
+                mute: v.mute,
+                solo: v.solo,
+            };
+        }
+        let mut feed = VcaFeed::NONE;
+        let mut off = false;
+        for g in self.vca_chain(v.id) {
+            off |= g.level_db <= VCA_MIN_DB;
+            feed.db += g.level_db;
+            feed.mute |= g.mute;
+            feed.solo |= g.solo;
+        }
+        feed.db = if off || feed.db <= VCA_MIN_DB {
+            VCA_MIN_DB
+        } else {
+            feed.db.min(VCA_MAX_DB)
+        };
+        feed
+    }
+
+    /// The group `id` and the groups above it, the group first, at most [`MAX_VCA_DEPTH`] of
+    /// them (a chain that loops, which a valid project does not have, is cut there).
+    pub fn vca_chain(&self, id: u32) -> Vec<&VcaGroup> {
+        let mut out = Vec::new();
+        let mut at = self.vca(id);
+        while let Some(g) = at {
+            if out.len() >= MAX_VCA_DEPTH {
+                break;
+            }
+            out.push(g);
+            at = g.parent.and_then(|p| self.vca(p));
+        }
+        out
+    }
+
+    /// The groups directly inside group `id`, in list order.
+    pub fn vca_children(&self, id: u32) -> impl Iterator<Item = &VcaGroup> {
+        self.vcas.iter().filter(move |v| v.parent == Some(id))
+    }
+
+    /// Every group inside group `id`, at any depth (the ids, depth first, in list order).
+    pub fn vca_descendants(&self, id: u32) -> Vec<u32> {
+        fn walk(console: &Console, root: u32, at: u32, out: &mut Vec<u32>) {
+            for c in console.vca_children(at) {
+                if c.id != root && !out.contains(&c.id) {
+                    out.push(c.id);
+                    walk(console, root, c.id, out);
+                }
+            }
+        }
+        let mut out: Vec<u32> = Vec::new();
+        walk(self, id, id, &mut out);
+        out
+    }
+
+    /// The level of group `id`: 1 for a group at the top, 2 for one inside it, and so on (0 for
+    /// a group that does not exist).
+    pub fn vca_depth(&self, id: u32) -> usize {
+        self.vca_chain(id).len()
+    }
+
+    /// How many levels of groups sit below group `id`: 0 for a group with no group inside it.
+    pub fn vca_height(&self, id: u32) -> usize {
+        let base = self.vca_depth(id);
+        self.vca_descendants(id)
+            .iter()
+            .map(|d| self.vca_depth(*d).saturating_sub(base))
+            .max()
+            .unwrap_or(0)
+    }
+
+    /// True when group `id` is inside a group or has groups inside it.
+    pub fn vca_nested(&self, id: u32) -> bool {
+        self.vca(id).is_some_and(|g| g.parent.is_some()) || self.vca_children(id).next().is_some()
     }
 
     /// The strips in console order: the channels, then the buses.
@@ -599,6 +693,7 @@ pub(crate) fn plan(p: &mut Planner<'_>, command: ConsoleCommand) -> Result<(), M
                     follows: None,
                     bus: None,
                     routed: Vec::new(),
+                    parent: None,
                 });
                 Ok(())
             })
@@ -637,6 +732,7 @@ pub(crate) fn plan(p: &mut Planner<'_>, command: ConsoleCommand) -> Result<(), M
                     follows: Some(folder),
                     bus: None,
                     routed: Vec::new(),
+                    parent: None,
                 });
                 Ok(())
             })
@@ -755,7 +851,12 @@ pub(crate) fn plan(p: &mut Planner<'_>, command: ConsoleCommand) -> Result<(), M
                     .iter()
                     .position(|v| v.id == vca)
                     .ok_or_else(|| bad(format!("there is no VCA group {vca}")))?;
-                groups.remove(index);
+                let above = groups.remove(index).parent;
+                // The groups inside it move up to its own parent (or to the top).
+                groups
+                    .iter_mut()
+                    .filter(|g| g.parent == Some(vca))
+                    .for_each(|g| g.parent = above);
                 Ok(())
             })?;
             for (master, key) in lanes {
@@ -763,6 +864,46 @@ pub(crate) fn plan(p: &mut Planner<'_>, command: ConsoleCommand) -> Result<(), M
                 p.push(edit);
             }
             Ok(())
+        }
+        ConsoleCommand::SetVcaParent { vca, parent } => {
+            let console = &p.doc().console;
+            let Some(group) = console.vca(vca) else {
+                return Err(bad(format!("there is no VCA group {vca}")));
+            };
+            if group.parent == parent {
+                return Err(bad(match parent {
+                    Some(_) => format!("the VCA \"{}\" is already in that group", group.name),
+                    None => format!("the VCA \"{}\" is not inside a group", group.name),
+                }));
+            }
+            if let Some(id) = parent {
+                let Some(outer) = console.vca(id) else {
+                    return Err(bad(format!("there is no VCA group {id}")));
+                };
+                if id == vca || console.vca_descendants(vca).contains(&id) {
+                    return Err(bad(format!(
+                        "the VCA \"{}\" cannot go inside itself or a group inside it",
+                        group.name
+                    )));
+                }
+                if console.vca_depth(id) + 1 + console.vca_height(vca) > MAX_VCA_DEPTH {
+                    return Err(bad(format!(
+                        "groups go at most {MAX_VCA_DEPTH} levels deep"
+                    )));
+                }
+                for g in [group, outer] {
+                    if !p.doc().vca_lanes_of(g.id).is_empty() {
+                        return Err(bad(format!(
+                            "the VCA \"{}\" has an automation lane; delete the lane before nesting it",
+                            g.name
+                        )));
+                    }
+                }
+            }
+            edit_groups(p, |groups| {
+                group_mut(groups, vca)?.parent = parent;
+                Ok(())
+            })
         }
         other => unreachable!("{other:?} is not a VCA command"),
     }

@@ -154,8 +154,13 @@ fichiers. Chaque partie explique ses commandes dans le mode aide, qui renvoie ic
   d'un plugin qui ne prend que du MIDI ordinaire ; les plugins qui acceptent les expressions de notes reçoivent les
   courbes sans cela.
 - **La table de mixage.** Une tranche par canal, avec ses sections (entrée, égaliseur, compresseur, envois, pan et
-  fader), les emplacements d'insert, le choix de la sortie, des instantanés de tout le mixage et des groupes qui
-  déplacent plusieurs faders ensemble.
+  fader), les emplacements d'insert, le choix de la sortie, des instantanés de tout le mixage (jusqu'à 256) et des
+  groupes qui déplacent plusieurs faders ensemble. Un groupe peut se placer dans un autre groupe (Placer dans le groupe
+  dans le menu de la plaque d'un groupe, ou Table de mixage > Placer le groupe dans un groupe) : le niveau, la sourdine et le
+  solo du groupe extérieur valent pour tout ce qu'il contient, un groupe qui joue dans un bus envoie ce bus dans le bus
+  du groupe au-dessus, et la table de mixage affiche les groupes d'un groupe juste après lui, décalés d'une barre par
+  niveau, avec une flèche pour les replier ou les montrer. Les groupes vont jusqu'à huit niveaux de profondeur ; un
+  groupe qui a une voie d'automation ne peut pas être imbriqué.
 - **L'explorateur de fichiers.** Les emplacements à gauche, les fichiers à droite. Il trie par nom, durée ou taille,
   écoute un aperçu de l'audio quand vous sélectionnez un fichier, et avance et recule comme un navigateur web. Tous les
   emplacements liste d'un coup les fichiers du dossier de la bibliothèque et de chaque dossier en signet, d'après un

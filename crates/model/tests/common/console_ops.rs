@@ -44,6 +44,8 @@ pub enum ConsoleOp {
     UnrouteVca(usize),
     /// A group is deleted (with its level lane).
     DeleteVca(usize),
+    /// A group goes inside another one, or (`None`) back to the top.
+    NestVca(usize, Option<usize>),
 }
 
 pub fn console_op() -> impl Strategy<Value = ConsoleOp> {
@@ -73,6 +75,7 @@ pub fn console_op() -> impl Strategy<Value = ConsoleOp> {
         2 => (i(), proptest::option::of(i())).prop_map(|(v, b)| ConsoleOp::RouteVca(v, b)),
         1 => i().prop_map(ConsoleOp::UnrouteVca),
         1 => i().prop_map(ConsoleOp::DeleteVca),
+        3 => (i(), proptest::option::of(i())).prop_map(|(v, p)| ConsoleOp::NestVca(v, p)),
     ]
 }
 
@@ -205,6 +208,16 @@ pub fn resolve_console(op: &ConsoleOp, doc: &RackDoc) -> Option<Command> {
                 vca: vcas.get(v % vcas.len().max(1))?.id,
             })
         }
+        ConsoleOp::NestVca(v, p) => {
+            let vcas = &doc.console.vcas;
+            c(ConsoleCommand::SetVcaParent {
+                vca: vcas.get(v % vcas.len().max(1))?.id,
+                parent: match p {
+                    Some(p) => Some(vcas.get(p % vcas.len().max(1))?.id),
+                    None => None,
+                },
+            })
+        }
         ConsoleOp::DeleteVca(v) => {
             let vcas = &doc.console.vcas;
             c(ConsoleCommand::DeleteVca {
@@ -300,8 +313,32 @@ pub fn assert_console_invariants(doc: &RackDoc) {
             Some(b) => assert!(console.bus_index(b).is_some(), "group bus {b} is not a bus"),
             None => assert!(v.routed.is_empty(), "routed strips without a bus"),
         }
+        // A group inside another group: its bus, and the strips of the groups inside it that
+        // have no bus, are the ones a route may own besides its members.
+        let inside = console.vca_descendants(v.id);
         for r in &v.routed {
-            assert!(v.members.contains(r), "routed strip {r} is not a member");
+            assert!(
+                v.members.contains(r)
+                    || inside.iter().filter_map(|d| console.vca(*d)).any(|d| {
+                        d.bus.as_ref() == Some(r) || (d.bus.is_none() && d.members.contains(r))
+                    }),
+                "routed strip {r} is not a member"
+            );
+        }
+        if let Some(p) = v.parent {
+            assert!(console.vca(p).is_some(), "the group above {} is gone", v.id);
+            let chain = console.vca_chain(v.id);
+            assert!(
+                chain.len() < atomik_model::MAX_VCA_DEPTH
+                    || chain.last().is_some_and(|a| a.parent.is_none()),
+                "groups nest too deep or in a loop"
+            );
+        }
+        if console.vca_nested(v.id) {
+            assert!(
+                doc.vca_lanes_of(v.id).is_empty(),
+                "a nested group has a lane"
+            );
         }
         for m in &v.members {
             assert!(

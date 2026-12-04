@@ -378,8 +378,13 @@ Table de mixage
     Arrêter le routage du groupe >
       Drums
       Bass
+    Placer le groupe dans >
+      Drums
+      Bass
     Router le groupe vers un nouveau bus
     Arrêter le routage du groupe
+    Placer le groupe dans un groupe
+    Sortir le groupe de son groupe
     Lier les faders
   Tranche de console >
     Inverser la polarité

@@ -163,8 +163,28 @@ impl RackDoc {
                 ),
                 _ => {}
             }
+            if let Some(parent) = g.parent {
+                let chain = c.vca_chain(g.id);
+                if c.vca(parent).is_none() {
+                    found.add(
+                        format!("console.vcas[{i}].parent"),
+                        format!("there is no group {parent}"),
+                    );
+                } else if chain.len() >= crate::console::MAX_VCA_DEPTH
+                    && chain.last().is_some_and(|a| a.parent.is_some())
+                {
+                    found.add(
+                        format!("console.vcas[{i}].parent"),
+                        format!(
+                            "groups nest at most {} levels and never in a loop",
+                            crate::console::MAX_VCA_DEPTH
+                        ),
+                    );
+                }
+            }
+            let pool = crate::console_group_bus::route_pool(c, g);
             for m in &g.routed {
-                if !g.members.contains(m) {
+                if !pool.contains(m) {
                     found.add(
                         format!("console.vcas[{i}].routed"),
                         format!("{m} is not a member of the group"),

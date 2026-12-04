@@ -2924,3 +2924,40 @@ details above were chosen by the implementing agent for review. Hand checks left
 GitHub in the application window (the program's own client was tested against a local server and the pinned file was
 fetched once by hand to pin the hash, but the real redirect was not exercised by it), the sound of the stems on real
 music, and the dialog in the window.
+
+## CT. Mixer groups inside groups, and a console of up to 256 snapshots (project format 52)
+
+**Question.** A mixer group (a VCA group) is a flat set of strips. Folders of tracks nest, groups cannot, and a snapshot
+lane that names ids past 64 is held back by the 64 snapshots a console keeps. What does the mixer hold now?
+
+**Decision.** Project format 52. A group has an optional `parent` (`SetVcaParent`, one undo step; deleting a group lifts
+the groups inside it to its own parent). A group can go at most 8 levels deep and never inside itself or a group inside
+it. What a strip plays adds the levels of every group above it (in dB, off when one is off, clamped to the range), and
+the mute and the solo of any group above count as the strip's own; the engine is fed the sum through the same
+`internal.vca_*` params as before, so nothing in the engine or the bounce changed and a project without nesting renders the
+same bytes. Routing is ordinary cables: a group that plays into a bus feeds that bus into the bus of the group above it, a
+group without a bus has its members played by the route above it (`route_pool`, kept by the same `sync` that follows a
+strip joining or leaving a group), and delay compensation through the nested buses is the engine's usual one. The console
+draws the groups inside a group right after it, set in by a bar for each level, with a fold arrow (view state); the Mixer
+menu and the plate menu nest and take out (`NestVca`, `UnnestVca`). The console holds up to 256 snapshots (`MAX_SNAPSHOTS`,
+64 before). The snapshot lane already named ids to 9999 (an id is not reused while another is higher), so the limit that
+mattered was the count of snapshots, not a bit mask: the lane's point value is a number.
+
+**Format.** Both are `opt_in`: a project that nests a group or holds more than 64 snapshots says `"compat": 52`, so a reader
+of 51 refuses it ("needs a reader of version 52 or later") instead of playing the groups flat or failing on the count; any
+other project differs from its version 51 file in the version line alone.
+
+**Rejected.** A group with a lane inside a nest: a lane replaces the level its members are fed, which would leave out
+the other levels, so a nested group has no lane and a group with a lane cannot be nested (the alternative, a second
+engine param for the sum of the levels above, would touch the engine and the bounce for a case nobody asked for);
+storing the nesting in a snapshot (it is the structure of the mixer, like the order of the strips, and a recall would
+have to build and tear down groups); a separate snapshot lane encoding for ids past 64 (the lane was not the limit); a
+dedicated pattern clip type (below).
+
+**Not done: a dedicated pattern clip.** A pattern clip stays an ordinary automation clip on the pattern-select lane. A
+distinct clip type is a new clip kind in the song model, the arrangement, the clip commands, the clipboard, the flattening
+and the file, and it does not share its fields with anything in this change, so it does not fit "only if it fits
+cleanly" in this bump.
+
+**Status.** The format bump was approved by the owner; the rest chosen by the implementing agent for review. Open: a group
+with an automation lane cannot be nested; the fold state of the groups in the console is not saved with the project.

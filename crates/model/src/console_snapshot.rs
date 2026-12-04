@@ -76,8 +76,8 @@ use std::collections::BTreeMap;
 pub const MAX_SNAPSHOT_NAME_CHARS: usize = 32;
 /// Longest snapshot note, in characters.
 pub const MAX_SNAPSHOT_NOTE_CHARS: usize = 200;
-/// Most snapshots in a console.
-pub const MAX_SNAPSHOTS: usize = 64;
+/// Most snapshots in a console: 64 before project format 52, 256 now (a project with more than 64 needs a reader of 52).
+pub const MAX_SNAPSHOTS: usize = 256;
 
 /// The param of an insert or return effect that a snapshot keeps.
 const BYPASS: &str = "bypass";

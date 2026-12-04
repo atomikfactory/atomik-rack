@@ -10577,6 +10577,14 @@ impl<B: AudioBackend> Shell<B> {
                 self.core.unroute_vca(self.live_pane(self.focus), id);
                 Vec::new()
             }
+            AppCommand::NestVca(id) => {
+                self.core.nest_vca(self.live_pane(self.focus), id);
+                Vec::new()
+            }
+            AppCommand::UnnestVca(id) => {
+                self.core.unnest_vca(self.live_pane(self.focus), id);
+                Vec::new()
+            }
             AppCommand::StoreSnapshot => {
                 self.core.store_snapshot(None);
                 Vec::new()
