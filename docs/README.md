@@ -144,6 +144,9 @@ controls in Help Mode, which links here.
   Favourites and tag places list them as well, and a double click adds the plugin to the rack. Plugin Manager >
   Disable stays a separate switch. Settings > Workflow > Drop placement chooses whether dropped audio starts at the
   drop position, the playhead or the start of the song.
+  Settings > Workflow > Warp mode on import picks the stretch mode of a clip that is warped on import (Beats, Tonal or
+  Repitch), and Detect tempo on import switches the reading of the file's tempo (its metadata, or the length of its
+  bars) off: with it off only Warp on import > All files warps, and at the song tempo.
 - **Middle C naming.** Settings > Workflow > Middle C (note 60) is chooses C4 (the default) or C3 for the octave
   number in every note name: the piano roll keys and ruler, the note inspector, the zone and sample editors, the
   tuner, the piano keys, the note tools' Set Pitch entries and the MIDI mapping names. Typed note names in the note

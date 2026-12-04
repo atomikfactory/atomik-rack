@@ -6897,3 +6897,10 @@ Bypassed: the plugin is left out. Click to switch it back in => Contourné : le 
 Leave this plugin out of the signal path => Écarter ce plugin du trajet du signal
 Leaves the plugin out of the signal path, or switches it back in. One undo step. => Écarte le plugin du trajet du signal, ou le remet en service. Une seule étape d'annulation.
 Opens the list of this plugin's presets under the strip: type to search, Up and Down then Enter to load one, Esc to close. => Ouvre sous la bande la liste des préréglages de ce plugin : tapez pour chercher, Haut et Bas puis Entrée pour en charger un, Échap pour fermer.
+
+# Import warp mode and tempo detection
+Warp mode on import => Mode de warp à l'import
+The stretch mode of an imported clip that is warped: Beats for drums and percussive loops, Tonal for sustained material, Repitch to change speed and pitch together. => Le mode d'étirement d'un clip importé qui est warpé : Temps pour les batteries et les boucles percussives, Tonal pour les sons tenus, Rééchantillonnage pour changer ensemble la vitesse et la hauteur.
+Detect tempo on import => Détecter le tempo à l'import
+On reads the tempo of an imported file from its metadata or from the length of its bars. Off leaves that out: only All files warps, at the song tempo. => Activé lit le tempo d'un fichier importé dans ses métadonnées ou d'après la longueur de ses mesures. Désactivé s'en passe : seul Tous les fichiers warpe, au tempo du morceau.
+All files => Tous les fichiers

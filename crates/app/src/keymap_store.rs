@@ -92,6 +92,11 @@ pub struct WorkflowPrefs {
     pub warp_imports: WarpImports,
     /// Where audio files dropped into the arrangement start.
     pub import_placement: ImportPlacement,
+    /// The stretch mode a freshly imported audio clip is warped with (default Beats).
+    pub import_warp_mode: atomik_model::WarpMode,
+    /// Whether the tempo of an imported file is detected from its metadata and its length
+    /// (default on).
+    pub import_detect_tempo: bool,
     /// Which octave number middle C (note 60) carries in every note name (default C4).
     pub middle_c: atomik_core::MiddleC,
     /// How the master keyboard picks its track (default Standard: it follows the selection).
@@ -543,6 +548,8 @@ impl Default for WorkflowPrefs {
             keep_events: KeepEvents::default(),
             warp_imports: WarpImports::default(),
             import_placement: ImportPlacement::default(),
+            import_warp_mode: atomik_model::WarpMode::Beats,
+            import_detect_tempo: true,
             middle_c: atomik_core::MiddleC::default(),
             master_keyboard: MasterKeyboard::default(),
             focus_follows: FocusFollows::default(),
@@ -640,6 +647,15 @@ impl WorkflowPrefs {
                 .and_then(Value::as_str)
                 .and_then(ImportPlacement::from_id)
                 .unwrap_or(defaults.import_placement),
+            import_warp_mode: obj
+                .get("import_warp_mode")
+                .and_then(Value::as_str)
+                .and_then(atomik_model::WarpMode::from_id)
+                .unwrap_or(defaults.import_warp_mode),
+            import_detect_tempo: obj
+                .get("import_detect_tempo")
+                .and_then(Value::as_bool)
+                .unwrap_or(defaults.import_detect_tempo),
             middle_c: obj
                 .get("middle_c")
                 .and_then(Value::as_str)
@@ -754,6 +770,8 @@ impl WorkflowPrefs {
                             | "keep_events"
                             | "warp_imports"
                             | "import_placement"
+                            | "import_warp_mode"
+                            | "import_detect_tempo"
                             | "middle_c"
                             | "master_keyboard"
                             | "focus_follows"
@@ -837,6 +855,14 @@ impl WorkflowPrefs {
         map.insert(
             "import_placement".into(),
             Value::String(self.import_placement.id().into()),
+        );
+        map.insert(
+            "import_warp_mode".into(),
+            Value::String(self.import_warp_mode.id().into()),
+        );
+        map.insert(
+            "import_detect_tempo".into(),
+            Value::Bool(self.import_detect_tempo),
         );
         map.insert("middle_c".into(), Value::String(self.middle_c.id().into()));
         map.insert(
@@ -1527,6 +1553,28 @@ mod tests {
             let text = set.to_json();
             assert!(text.contains(&format!("\"warp_imports\": \"{}\"", mode.id())));
             let back = WorkflowPrefs::from_json(&text).unwrap();
+            assert_eq!(back, set);
+            assert!(back.extra.is_empty());
+        }
+    }
+
+    #[test]
+    fn the_import_warp_mode_and_tempo_detection_default_and_round_trip() {
+        let d = WorkflowPrefs::default();
+        assert_eq!(d.import_warp_mode, atomik_model::WarpMode::Beats);
+        assert!(d.import_detect_tempo);
+        let odd =
+            WorkflowPrefs::from_json(r#"{"import_warp_mode": 3, "import_detect_tempo": "x"}"#)
+                .unwrap();
+        assert_eq!(odd.import_warp_mode, atomik_model::WarpMode::Beats);
+        assert!(odd.import_detect_tempo);
+        for mode in atomik_model::WarpMode::ALL {
+            let set = WorkflowPrefs {
+                import_warp_mode: mode,
+                import_detect_tempo: false,
+                ..WorkflowPrefs::default()
+            };
+            let back = WorkflowPrefs::from_json(&set.to_json()).unwrap();
             assert_eq!(back, set);
             assert!(back.extra.is_empty());
         }

@@ -1544,13 +1544,14 @@ impl<S: EngineSink> AppCore<S> {
         let rate = self.doc().sample_rate;
         let warp = {
             let song = &self.doc().song;
-            crate::import_warp::import_warp(
+            crate::import_warp::import_warp_detecting(
                 &loaded.meta,
                 info.frames,
                 rate,
                 song.tempo_table().map().bpm(start as f64),
                 song.bar_ticks_at(start),
                 self.warp_imports,
+                self.import_detect_tempo,
             )
         };
         let length = match &warp {
@@ -1648,6 +1649,7 @@ impl<S: EngineSink> AppCore<S> {
         };
         let mut content = content.clone();
         content.warp.enabled = true;
+        content.warp.mode = self.import_warp_mode;
         content.warp.source_bpm =
             source_bpm.clamp(atomik_model::WARP_BPM_MIN, atomik_model::WARP_BPM_MAX);
         let command = Command::Song(SongCommand::SetAudioClip {

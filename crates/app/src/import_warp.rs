@@ -149,11 +149,26 @@ pub fn import_warp(
     bar_ticks: i64,
     mode: WarpImports,
 ) -> Option<ImportWarp> {
+    import_warp_detecting(meta, frames, rate, song_bpm, bar_ticks, mode, true)
+}
+
+/// [`import_warp`] with the tempo detection switched: with `detect` off the file's own tempo
+/// and the length of its bars are not looked at, so only [`WarpImports::All`] warps anything
+/// and it takes the song tempo.
+pub fn import_warp_detecting(
+    meta: &FileMeta,
+    frames: u64,
+    rate: u32,
+    song_bpm: f64,
+    bar_ticks: i64,
+    mode: WarpImports,
+    detect: bool,
+) -> Option<ImportWarp> {
     if mode == WarpImports::Off || frames == 0 || rate == 0 || bar_ticks <= 0 {
         return None;
     }
     let beats_per_bar = bar_ticks as f64 / PPQ as f64;
-    let found = if meta.one_shot {
+    let found = if meta.one_shot || !detect {
         None
     } else {
         from_metadata(meta, frames, rate)

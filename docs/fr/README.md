@@ -169,6 +169,9 @@ fichiers. Chaque partie explique ses commandes dans le mode aide, qui renvoie ic
   une nouvelle analyse les conserve) ; les lieux Favoris et de tags les listent aussi, et un double clic ajoute le
   plugin au rack. Gestionnaire de plugins > Désactiver reste un interrupteur à part. Réglages > Workflow > Placement
   au dépôt choisit si l'audio déposé commence à la position de dépôt, à la tête de lecture ou au début du morceau.
+  Réglages > Workflow > Mode de warp à l'import choisit le mode d'étirement d'un clip warpé à l'import (Temps, Tonal
+  ou Rééchantillonnage), et Détecter le tempo à l'import coupe la lecture du tempo du fichier (ses métadonnées, ou la
+  longueur de ses mesures) : désactivé, seul Warp à l'import > Tous les fichiers warpe, au tempo du morceau.
 - **Numérotation du do central.** Réglages > Workflow > Le do central (note 60) est choisit C4 (par défaut) ou C3 pour
   le numéro d'octave de chaque nom de note : touches et règle du piano roll, inspecteur de notes, éditeurs de zones et
   d'échantillons, accordeur, clavier piano, entrées Hauteur des outils de notes et noms du mappage MIDI. Les noms de

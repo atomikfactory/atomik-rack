@@ -99,6 +99,10 @@ pub enum Cycle {
     WarpImports,
     /// Where audio files dropped into the arrangement start.
     ImportPlacement,
+    /// The stretch mode a clip warped on import gets.
+    ImportWarpMode,
+    /// Whether the tempo of an imported file is detected.
+    ImportDetectTempo,
     /// How the master keyboard picks its track.
     MasterKeyboard,
     /// Which octave number middle C carries in note names.
@@ -377,6 +381,22 @@ impl WorkflowTab {
                 "Where audio files dropped into the arrangement start: at the drop position, at the playhead, or at the start of the song.",
                 self.prefs.import_placement.label(),
             ),
+            (
+                Cycle::ImportWarpMode,
+                "Warp mode on import",
+                "The stretch mode of an imported clip that is warped: Beats for drums and percussive loops, Tonal for sustained material, Repitch to change speed and pitch together.",
+                self.prefs.import_warp_mode.label(),
+            ),
+            (
+                Cycle::ImportDetectTempo,
+                "Detect tempo on import",
+                "On reads the tempo of an imported file from its metadata or from the length of its bars. Off leaves that out: only All files warps, at the song tempo.",
+                if self.prefs.import_detect_tempo {
+                    "On"
+                } else {
+                    "Off"
+                },
+            ),
         ] {
             cycles.push(CycleRow {
                 rect: Rect::new(x0, y, x0 + inner, y + ROW),
@@ -461,6 +481,17 @@ impl WorkflowTab {
                             }
                             Cycle::ImportPlacement => {
                                 self.prefs.import_placement = self.prefs.import_placement.next();
+                            }
+                            Cycle::ImportWarpMode => {
+                                let all = atomik_model::WarpMode::ALL;
+                                let i = all
+                                    .iter()
+                                    .position(|m| *m == self.prefs.import_warp_mode)
+                                    .unwrap_or(0);
+                                self.prefs.import_warp_mode = all[(i + 1) % all.len()];
+                            }
+                            Cycle::ImportDetectTempo => {
+                                self.prefs.import_detect_tempo = !self.prefs.import_detect_tempo;
                             }
                         }
                     }

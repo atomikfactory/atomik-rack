@@ -16,6 +16,10 @@ may break APIs and the patch and project formats.
 - **Progress for project archives.** While an archive is written (Export Project Archive, Share) or unpacked, the
   status line shows what runs and how far it is, as a percentage; File > Project Files > Cancel Project Archive stops
   it and leaves no file behind.
+- **Warp mode and tempo detection on import.** Settings > Workflow > Warp mode on import chooses the stretch mode
+  (Beats, the default, Tonal or Repitch) of an imported clip that is warped, and Detect tempo on import (on by
+  default) can switch off the reading of a file's tempo from its metadata and from the length of its bars: with it off
+  only Warp on import > All files warps, at the song tempo. Both are kept in `workflow.json`.
 - **Graintable panel.** The Graintable has a front panel of its own instead of the generated grid of 57 knobs: slot
   A and slot B as two columns (engine, source, table, position, transpose, pan), a big FREEZE button for the live
   input, the grain, filter, pitch and spectral sections, the amp and mod envelopes drawn as pictures whose points

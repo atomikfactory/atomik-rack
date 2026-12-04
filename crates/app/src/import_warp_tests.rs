@@ -179,3 +179,19 @@ fn a_loop_the_program_exports_comes_back_with_its_tempo() {
     }
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn without_the_tempo_detection_only_all_files_warps_and_at_the_song_tempo() {
+    let meta = FileMeta {
+        tempo_bpm: Some(100.0),
+        ..FileMeta::default()
+    };
+    let frames = bars_at(4, 100.0);
+    let go = |mode| import_warp_detecting(&meta, frames, RATE, 120.0, BAR, mode, false);
+    assert_eq!(go(WarpImports::Off), None);
+    assert_eq!(go(WarpImports::Loops), None);
+    let w = go(WarpImports::All).unwrap();
+    assert_eq!(w.source_bpm, 120.0);
+    let with = import_warp_detecting(&meta, frames, RATE, 120.0, BAR, WarpImports::Loops, true);
+    assert_eq!(with.unwrap().source_bpm, 100.0);
+}
