@@ -388,6 +388,9 @@ pub enum ShellRequest {
     /// Show a save dialog for the diagnostics report (Help > Export Diagnostics), named by
     /// [`crate::diagnostics::default_file_name`], then call [`Shell::export_diagnostics_to`].
     PickExportDiagnostics,
+    /// Show a save dialog for the assistant's send log (the view's Export), then call
+    /// [`Shell::export_send_log_to`].
+    PickExportSendLog,
     /// Show a save dialog for the device parameter list, named by
     /// [`crate::device_info::default_file_name`], then call [`Shell::export_device_info_to`].
     PickExportDeviceInfo,
@@ -662,6 +665,12 @@ pub struct Shell<B: AudioBackend> {
     updater: Updater,
     /// The question or the news of the update check, while it shows.
     update_notice: Option<UpdateNotice>,
+    /// The assistant: its preferences, key store, send log and totals (it is off until set up).
+    assistant: crate::assistant_hub::AssistantHub,
+    /// The question asked before the assistant sends to a provider, while it shows.
+    consent: Option<crate::consent_dialog::ConsentDialog>,
+    /// Help > Assistant Send Log, while it shows.
+    send_log_view: Option<crate::sendlog_view::SendLogView>,
     /// The consent dialog of the hand model download, while it shows.
     camera_dialog: Option<atomik_ui::CameraDialogView>,
     /// The Separate Stems dialog, while it shows.
@@ -1015,6 +1024,7 @@ impl<B: AudioBackend> Shell<B> {
         startup_notes.extend(built.report.summary());
         let keymap_stamp = keymap_path.as_deref().and_then(stamp_of);
         let export_prefs_path = Self::export_prefs_file(options.settings_path.as_deref());
+        let assistant = crate::assistant_hub::AssistantHub::new(options.settings_path.as_deref());
         let export_presets_path = options.settings_path.as_deref().map(presets_path);
         let options_library_path = options.library_path.clone();
         // The first start: the settings file is written when the setup is done or skipped (or
@@ -1127,6 +1137,9 @@ impl<B: AudioBackend> Shell<B> {
             start_screen_waiting: false,
             updater: Updater::new(updates_path),
             update_notice: None,
+            assistant,
+            consent: None,
+            send_log_view: None,
             camera_dialog: None,
             stems_dialog: None,
             camera_preview: atomik_ui::CameraPreviewView::new(),
@@ -4427,7 +4440,8 @@ impl<B: AudioBackend> Shell<B> {
                 KeymapEditor::new(self.os, self.default_profile, self.user_keymap.clone()),
                 self.workflow.clone(),
             )
-            .with_themes(self.theme_rows(), self.system_dark);
+            .with_themes(self.theme_rows(), self.system_dark)
+            .with_assistant(self.assistant.prefs().clone(), self.assistant_env());
         dialog.set_auto_level(self.auto_level);
         dialog.set_route_devices(self.core.routable_devices());
         dialog.set_camera_models(self.core.camera_models());
@@ -7217,6 +7231,14 @@ impl<B: AudioBackend> Shell<B> {
                 AboutOutcome::OpenUrl(url) => vec![ShellRequest::OpenUrl(url)],
             };
         }
+        // The question before the assistant sends to a provider is modal, over the Settings
+        // dialog it may have been asked from, and so is the send log.
+        if let Some(requests) = self.consent_event(event) {
+            return requests;
+        }
+        if let Some(requests) = self.send_log_event(event) {
+            return requests;
+        }
         // The consent to download the hand models is modal.
         if let Some(requests) = self.camera_dialog_event(event) {
             return requests;
@@ -7238,6 +7260,7 @@ impl<B: AudioBackend> Shell<B> {
                 DialogOutcome::Cancel => self.dialog = None,
                 DialogOutcome::Apply(settings) => {
                     let prefs = dialog.preferences();
+                    let assistant = dialog.assistant_prefs();
                     let profiles = dialog.profile_changes();
                     let project = dialog.has_camera_tab().then(|| dialog.camera_project());
                     self.dialog = None;
@@ -7247,14 +7270,17 @@ impl<B: AudioBackend> Shell<B> {
                     self.save_profile_options(profiles);
                     self.apply_preferences(prefs);
                     self.apply_settings(settings);
+                    self.apply_assistant(assistant);
                 }
                 DialogOutcome::CalibrateCamera(settings) => {
                     let prefs = dialog.preferences();
+                    let assistant = dialog.assistant_prefs();
                     let profiles = dialog.profile_changes();
                     self.dialog = None;
                     self.save_profile_options(profiles);
                     self.apply_preferences(prefs);
                     self.apply_settings(settings);
+                    self.apply_assistant(assistant);
                     self.core.camera_calibrate();
                 }
                 DialogOutcome::ExportKeymap => return vec![ShellRequest::PickExportKeymap],
@@ -7263,6 +7289,7 @@ impl<B: AudioBackend> Shell<B> {
                 DialogOutcome::PickScratchFolder => return vec![ShellRequest::PickScratchFolder],
                 DialogOutcome::PickFfmpegFolder => return vec![ShellRequest::PickFfmpegFolder],
                 DialogOutcome::PickBackupFolder => return vec![ShellRequest::PickBackupFolder],
+                DialogOutcome::Assistant(action) => return self.assistant_action(action),
                 DialogOutcome::ListCameras => dialog.set_camera_list(self.core.camera_list()),
                 DialogOutcome::DeleteCameraModels => {
                     self.core.camera_delete_models();
@@ -10882,6 +10909,10 @@ impl<B: AudioBackend> Shell<B> {
                 self.check_for_updates_command();
                 Vec::new()
             }
+            AppCommand::AssistantSendLog => {
+                self.open_send_log();
+                Vec::new()
+            }
             AppCommand::About => {
                 self.about = Some(AboutBox::new(crate::about_box::VERSION));
                 self.close_menubars();
@@ -11463,6 +11494,7 @@ impl<B: AudioBackend> Shell<B> {
         self.sync_export();
         self.sync_film();
         self.poll_updates();
+        self.poll_assistant();
         self.sync_audio_setup();
         self.sync_masking();
         self.sync_bass_read();
@@ -12962,6 +12994,7 @@ impl<B: AudioBackend> Shell<B> {
         self.paint_camera_preview(canvas, &theme);
         self.paint_camera_dialog(canvas, &theme);
         self.paint_stems_dialog(canvas, &theme);
+        self.paint_assistant_modals(canvas, &theme);
         canvas.pop_transform();
     }
 }
@@ -13095,6 +13128,8 @@ mod audio_setup_impl;
 #[path = "shell_stems.rs"]
 mod stems_impl;
 
+#[path = "shell_assistant.rs"]
+mod assistant_impl;
 #[path = "shell_camera.rs"]
 mod camera_impl;
 #[path = "shell_cpu.rs"]
@@ -13366,6 +13401,10 @@ mod cpu_tests;
 #[cfg(test)]
 #[path = "shell_update_tests.rs"]
 mod update_tests;
+
+#[cfg(test)]
+#[path = "shell_assistant_tests.rs"]
+mod assistant_tests;
 
 #[cfg(test)]
 #[path = "shell_save_tests.rs"]

@@ -3011,3 +3011,56 @@ goes and has to make it visible.
 project.
 
 **Status.** The design was approved by the owner on 2026-12-04.
+
+## CW. The assistant's keys are in the system's key store, its agreements and settings in `assistant.json`, and a send to a host that was not agreed to is refused at the transport
+
+**Question.** Item CU said a key is never written to a setting, a project, a log or the clipboard, and that the user agrees
+once per provider and address. Where does a key live, where are the agreement and the settings kept, and what makes
+"no request without an agreement" more than a promise of the code that builds the request?
+
+**Options.**
+
+1. Keys in the settings file (simple, and exactly what the rule forbids), or in a file of the program's own, encrypted
+   with a secret kept beside it.
+2. The operating system's credential store (Credential Manager, the Keychain, the Secret Service), through
+   `keyring-core` and one store crate per system, with an in-memory store where there is none.
+3. A prompt for the key on every start.
+
+For the settings: a block in `settings.json` or `workflow.json`, or a file of their own. For the agreement: a check in
+the code that builds the request, or a gate in the client that every request goes through.
+
+**Implications.** Option 1 is a secret next to the thing that unlocks it. Option 3 is safe and tiresome enough that people
+paste the key into a note. Option 2 is what each system offers for this; its cost is a dependency per system, and on
+Linux the pure-Rust Secret Service client (`zbus-secret-service-keyring-store`, about 64 crates) fails the advisory check
+today because `zbus`, `zvariant`, `zvariant_derive` and `zbus_names` are marked unmaintained, with no upgrade available
+to `secret-service` 5. The libdbus variant is not an option (a C library, the kind of build rule the program avoids). A
+file of its own for the assistant keeps the other two files and their goldens as they are, and holds the one list the
+assistant needs (the providers, the agreements, the prices the user set, the retention) in one place. A gate in the
+client makes "nothing is sent to a host that was not agreed to" true of every request the program can make, including
+the ones written later.
+
+**Decision.**
+
+- Keys go to the system's credential store, as an entry of the service `atomik-rack` whose account is `provider:<id>`:
+  Credential Manager on Windows, the Keychain on macOS. Where there is no store (Linux, until the advisory is
+  resolved or a reviewed ignore is added) the keys are held in memory for the run, and Settings > Assistant says so.
+  The key field is write-only (it shows dots once a key is stored; there is no copy, and cut and copy are ignored in
+  the field), and a provider that is removed takes its key with it.
+- The assistant's settings are `assistant.json` next to `settings.json`: the switch, the provider in use, the providers
+  (kind, name, address, model), the agreements (provider and host), the prices the user set, anonymised names, working
+  while the song plays, the chat history mode and the send log's retention. Loading is lenient and saving atomic, like the
+  other preference files. The key is not in it, and a test scans every file the assistant writes for a fake key.
+- The agreement is one entry per provider and host. Changing the address of a provider to another host makes the old
+  entry stop applying, and the question is asked again. Yes is stored, No leaves the assistant off. The Settings
+  dialog cannot add an agreement (only the question can), and an agreement can be taken back there.
+- Every request goes through a `ConsentGate` over the HTTP client: a request to a host that is not in the agreements is
+  refused before it is made, and the refusal is written to the send log like any other request.
+- The send log is a file of JSON lines in the data folder (`assistant-send-log.jsonl`), trimmed to the days and the
+  megabytes the user sets (30 and 50 by default), oldest first. The cost totals of the run and of the month
+  (`assistant-cost.json`) are kept beside it. Nothing caps the cost.
+
+**Project format.** No change.
+
+**Status.** Chosen by the implementing agent for review. Open for the owner: whether to add the Linux store with a reviewed
+advisory ignore (three advisories, all "merged into `zbus` 6", review by a date) rather than waiting for `secret-service`
+to move to `zbus` 6.

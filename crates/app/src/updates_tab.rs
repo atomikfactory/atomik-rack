@@ -23,7 +23,7 @@ const WRAP: usize = 92;
 
 /// The words under the row.
 const NOTES: [&str; 3] = [
-    "Atomik Rack asks github.com for the list of releases once a day, and only after you say Yes. It is the only network request the program makes.",
+    "Atomik Rack asks github.com for the list of releases once a day, and only after you say Yes. Apart from the assistant, which is off until you set it up in Settings > Assistant, it is the only network request the program makes.",
     "It sends the address and the User-Agent atomik-rack/<version>: no identifier, no cookie, nothing about you or this computer. A newer version is only announced; nothing is downloaded or installed.",
     "Help > Check for Updates asks now, whatever the answer here.",
 ];

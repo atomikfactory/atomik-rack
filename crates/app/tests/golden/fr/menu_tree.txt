@@ -695,6 +695,7 @@ Aide
   Documentation
   Signaler un problème
   Rechercher des mises à jour
+  Journal des envois de l'assistant
   ---
   Exporter le diagnostic…
   Exporter la liste des paramètres de l'appareil…

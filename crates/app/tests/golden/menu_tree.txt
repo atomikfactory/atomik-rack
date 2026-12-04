@@ -695,6 +695,7 @@ Help
   Documentation
   Report an Issue
   Check for Updates
+  Assistant Send Log
   ---
   Export Diagnostics…
   Export Device Parameter List…

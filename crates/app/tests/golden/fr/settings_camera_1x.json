@@ -17,6 +17,7 @@
 {"fill":{"rrect":[50.00,316.00,198.00,346.00,5.00]},"brush":"#ffe08ab0"},
 {"text":"Caméra","at":[62.00,335.50],"size":13.00,"weight":400,"align":"start","color":"#ece8e1ff"},
 {"text":"Thèmes","at":[62.00,367.50],"size":13.00,"weight":400,"align":"start","color":"#ece8e1ff"},
+{"text":"Assistant","at":[62.00,399.50],"size":13.00,"weight":400,"align":"start","color":"#ece8e1ff"},
 {"text":"Caméra","at":[264.00,78.00],"size":13.00,"weight":400,"align":"start","color":"#ece8e1ff"},
 {"text":"Automatique : la première caméra","at":[264.00,96.00],"size":11.00,"weight":400,"align":"start","color":"#8f96a0ff"},
 {"fill":{"rrect":[804.00,66.00,832.00,94.00,6.00]},"brush":"#262a30ff"},

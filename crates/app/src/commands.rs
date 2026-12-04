@@ -871,6 +871,8 @@ pub enum AppCommand {
     /// Help ▸ Check for Updates: asks the project page for the newest release now (with the
     /// question first while it is unanswered).
     CheckForUpdates,
+    /// Help ▸ Assistant Send Log: every request the assistant made, with what it carried and cost.
+    AssistantSendLog,
     /// Help ▸ About Atomik Rack…: the version, the licence and the notices.
     About,
     /// View ▸ Theme: dark, light, or the operating system's.
@@ -1483,6 +1485,7 @@ impl AppCommand {
             AppCommand::Documentation => ("help.documentation", None),
             AppCommand::ReportIssue => ("help.report_issue", None),
             AppCommand::CheckForUpdates => ("help.check_for_updates", None),
+            AppCommand::AssistantSendLog => ("help.assistant_send_log", None),
             AppCommand::About => ("help.about", None),
             AppCommand::SetTheme(t) => ("view.theme", Some(t.id())),
             AppCommand::NextTheme => ("view.next_theme", None),
@@ -2051,6 +2054,7 @@ impl AppCommand {
             ("help.documentation", None) => AppCommand::Documentation,
             ("help.report_issue", None) => AppCommand::ReportIssue,
             ("help.check_for_updates", None) => AppCommand::CheckForUpdates,
+            ("help.assistant_send_log", None) => AppCommand::AssistantSendLog,
             ("help.about", None) => AppCommand::About,
             ("view.theme", Some(a)) => AppCommand::SetTheme(ThemeChoice::from_id(a)?),
             ("view.next_theme", None) => AppCommand::NextTheme,
@@ -5237,6 +5241,7 @@ fn menus_in_english(
                 item("Documentation", AppCommand::Documentation),
                 item("Report an Issue", AppCommand::ReportIssue),
                 item("Check for Updates", AppCommand::CheckForUpdates),
+                item("Assistant Send Log", AppCommand::AssistantSendLog),
                 MenuEntry::Separator,
                 item("Export Diagnostics\u{2026}", AppCommand::ExportDiagnostics),
                 item(
@@ -5828,6 +5833,7 @@ mod tests {
             AppCommand::Documentation,
             AppCommand::ReportIssue,
             AppCommand::CheckForUpdates,
+            AppCommand::AssistantSendLog,
             AppCommand::About,
             AppCommand::AppZoom(ZoomChange::In),
             AppCommand::AppZoom(ZoomChange::Out),
@@ -6434,6 +6440,7 @@ mod tests {
                 "Documentation",
                 "Report an Issue",
                 "Check for Updates",
+                "Assistant Send Log",
                 "Export Diagnostics\u{2026}",
                 "Export Device Parameter List\u{2026}",
                 "About Atomik Rack"

@@ -17,6 +17,7 @@
 {"fill":{"rrect":[50.00,316.00,198.00,346.00,5.00]},"brush":"#ffe08ab0"},
 {"text":"Caméra","at":[62.00,335.50],"size":13.00,"weight":400,"align":"start","color":"#ece8e1ff"},
 {"text":"Thèmes","at":[62.00,367.50],"size":13.00,"weight":400,"align":"start","color":"#ece8e1ff"},
+{"text":"Assistant","at":[62.00,399.50],"size":13.00,"weight":400,"align":"start","color":"#ece8e1ff"},
 {"fill":{"rrect":[228.00,66.00,304.00,94.00,6.00]},"brush":"#262a30ff"},
 {"text":"Retour","at":[266.00,84.00],"size":12.00,"weight":400,"align":"center","color":"#ece8e1ff"},
 {"fill":{"rrect":[758.00,66.00,862.00,94.00,6.00]},"brush":"#262a30ff"},

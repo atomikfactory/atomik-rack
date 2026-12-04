@@ -17,6 +17,7 @@
 {"text":"Backup","at":[62.00,303.50],"size":13.00,"weight":400,"align":"start","color":"#f3e9ffff"},
 {"text":"Camera","at":[62.00,335.50],"size":13.00,"weight":400,"align":"start","color":"#f3e9ffff"},
 {"text":"Themes","at":[62.00,367.50],"size":13.00,"weight":400,"align":"start","color":"#f3e9ffff"},
+{"text":"Assistant","at":[62.00,399.50],"size":13.00,"weight":400,"align":"start","color":"#f3e9ffff"},
 {"text":"Theme","at":[264.00,78.00],"size":13.00,"weight":400,"align":"start","color":"#f3e9ffff"},
 {"text":"Dark, light, or the system's setting. More themes are in the Themes tab.","at":[264.00,96.00],"size":11.00,"weight":400,"align":"start","color":"#a99bc9ff"},
 {"fill":{"rrect":[820.00,68.00,940.00,96.00,6.00]},"brush":"#2d1d54ff"},

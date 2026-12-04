@@ -733,6 +733,8 @@ impl<B: AudioBackend> Shell<B> {
     pub(super) fn modal_open(&self) -> bool {
         self.dialog.is_some()
             || self.about.is_some()
+            || self.consent.is_some()
+            || self.send_log_view.is_some()
             || self.start_screen.is_some()
             || self.controller_wizard.is_some()
             || self.audio_setup.is_some()
