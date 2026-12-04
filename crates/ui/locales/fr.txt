@@ -2410,6 +2410,12 @@ triplet_sixteenth => triolet de doubles croches
 velocity_ramp:between => rampe de vélocité : entre
 velocity_ramp:fade_in => rampe de vélocité : fondu entrant
 velocity_ramp:fade_out => rampe de vélocité : fondu sortant
+length:quarter => longueur : noires
+length:eighth => longueur : croches
+length:sixteenth => longueur : doubles croches
+length:thirty_second => longueur : triples croches
+length:triplet_eighth => longueur : triolets de croches
+length:triplet_sixteenth => longueur : triolets de doubles croches
 empty: the system path is searched => vide : le chemin du système est utilisé
 the temporary folder of the system => le dossier temporaire du système
 
