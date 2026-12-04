@@ -55,6 +55,8 @@ enum Reading {
     Detents(i32),
     /// A key went down.
     Press,
+    /// A finger touched (`true`) or left (`false`) a fader.
+    Touch(bool),
 }
 
 /// A surface driver for a controller profile.
@@ -194,6 +196,22 @@ impl ProfileDriver {
         if msg.channel != control.channel {
             return None;
         }
+        // A touch sensor is on while a finger is on the fader: a note on and off, or a
+        // controller that is 64 and over while it is touched.
+        if matches!(control.role, Role::FaderTouch(_) | Role::MasterTouch) {
+            return match (control.source, msg.kind) {
+                (SourceKind::Note(n), MessageKind::NoteOn { key, .. }) if key == n => {
+                    Some(Reading::Touch(true))
+                }
+                (SourceKind::Note(n), MessageKind::NoteOff { key }) if key == n => {
+                    Some(Reading::Touch(false))
+                }
+                (SourceKind::Cc(n), MessageKind::Cc { number, value }) if number == n => {
+                    Some(Reading::Touch(value & 0x7F >= 64))
+                }
+                _ => None,
+            };
+        }
         match (control.source, msg.kind) {
             (SourceKind::Cc(n), MessageKind::Cc { number, value }) if number == n => {
                 Some(seven_bit(control.mode, value & 0x7F))
@@ -309,6 +327,14 @@ impl ProfileDriver {
                     actions.push(SurfaceAction::MasterFader(value));
                 }
             }
+            (Role::FaderTouch(i), Reading::Touch(touched)) => {
+                if let Some(strip) = self.strip_of(i, state.strips.len()) {
+                    actions.push(SurfaceAction::Touch { strip, touched });
+                }
+            }
+            (Role::MasterTouch, Reading::Touch(touched)) => {
+                actions.push(SurfaceAction::MasterTouch(touched));
+            }
             (Role::Play, Reading::Press) => {
                 actions.push(SurfaceAction::Transport(TransportButton::Play));
             }
@@ -329,7 +355,7 @@ impl ProfileDriver {
             (Role::PageUp, Reading::Press) => self.turn_page(1, state, actions),
             _ => return,
         }
-        if !matches!(reading, Reading::Press) {
+        if !matches!(reading, Reading::Press | Reading::Touch(_)) {
             self.quiet_for(index);
         }
     }
@@ -406,7 +432,12 @@ impl ProfileDriver {
             Role::Stop => on(!state.transport.playing),
             Role::Record => on(state.transport.recording),
             Role::Loop => on(state.transport.looping),
-            Role::BankLeft | Role::BankRight | Role::PageDown | Role::PageUp => None,
+            Role::BankLeft
+            | Role::BankRight
+            | Role::PageDown
+            | Role::PageUp
+            | Role::FaderTouch(_)
+            | Role::MasterTouch => None,
         }
     }
 }
@@ -430,7 +461,7 @@ fn seven_bit(mode: ControlMode, value: u8) -> Reading {
 fn fader_value(now: f32, reading: Reading) -> Option<f32> {
     match reading {
         Reading::Level(v) => Some(v),
-        Reading::Detents(0) | Reading::Press => None,
+        Reading::Detents(0) | Reading::Press | Reading::Touch(_) => None,
         Reading::Detents(d) => Some((now + d as f32 * DEFAULT_SENSITIVITY).clamp(0.0, 1.0)),
     }
 }

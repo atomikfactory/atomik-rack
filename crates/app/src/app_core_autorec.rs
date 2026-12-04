@@ -16,6 +16,17 @@
 //!   plugin gesture's end); a command without one touches for an instant. Undo and redo are not
 //!   captured. Controller (MIDI CC) input has no path to a parameter yet, so it cannot be
 //!   recorded; see the roadmap.
+//! * **Press.** A touch starts at the press, not at the first change: a control that reports its
+//!   press ([`atomik_ui::UiAction::ParamTouched`] of a knob, a slider, a fader or a parameter row,
+//!   a plugin's begin gesture, the first message of a MIDI-learned control, the touch of a
+//!   surface's fader) opens the stretch of its lane (`AppCore::press_param`) with the value the
+//!   control shows, so a control held still is written as a held value, and the release ends it
+//!   (the pointer release, a plugin's end gesture, the timeout of a MIDI control, the lifted
+//!   finger). A press that moves nothing writes one point; a press on a parameter that has no
+//!   lane writes nothing unless it then moves (a created lane or a clip lane starts at the press
+//!   then). A control that does not report its press is back-dated to the pointer press on the
+//!   first move. Only the primary button presses (a right click opens a menu). The engine holds
+//!   the lane from the press, at the value the control shows.
 //! * **Hold.** While a lane is being written (Overwrite from the start, Latch from the first
 //!   touch, Touch while held) it is held in the engine, so the old points do not fight the
 //!   value being moved. Between touches in Touch the lane plays as it was; a container's macro
@@ -65,6 +76,7 @@
 //!   dragged while it ran, and warped audio follows the map at render time.
 //! * An engine restart cancels the take without a clip, like a MIDI take.
 
+use super::midimap::Resolved;
 use super::*;
 use crate::record::ParamPass;
 use atomik_engine::HOLD_CAPACITY;
@@ -108,6 +120,15 @@ pub(super) struct AutoRec {
     pub(super) clip_mode: WriteMode,
     /// The control touched last (what the piano roll's + LANE adds a lane for).
     pub(super) last_param: Option<LaneId>,
+    /// The controls held down now: where each was pressed and the value it showed there. Cleared
+    /// by every release.
+    pressed: BTreeMap<LaneId, (i64, f32)>,
+    /// The transport tick of the last primary pointer press that is still down.
+    pointer_tick: Option<i64>,
+    /// The pointer press that is down is not a primary one (a right click presses nothing).
+    pointer_secondary: bool,
+    /// A press from the pointer is open: the pointer release ends it.
+    ui_pressed: bool,
 }
 
 impl AutoRec {
@@ -116,6 +137,10 @@ impl AutoRec {
             clip_params: false,
             clip_mode: WriteMode::Touch,
             last_param: None,
+            pressed: BTreeMap::new(),
+            pointer_tick: None,
+            pointer_secondary: false,
+            ui_pressed: false,
             armed: BTreeSet::new(),
             tempo_armed: false,
             thinning: DEFAULT_AUTOMATION_THINNING,
@@ -126,6 +151,10 @@ impl AutoRec {
         }
     }
 }
+
+/// A move of a parameter that no lane of the take owns yet, with where its control was pressed
+/// (the tick and the value it showed) when the press was reported.
+type PressedMove = (DeviceKey, String, f32, i64, Option<(i64, f32)>);
 
 /// A running automation take.
 #[derive(Debug)]
@@ -679,6 +708,9 @@ impl<S: EngineSink> AppCore<S> {
             downbeat_at_or_after(table.map(), tick)
         };
         let bpm_now = self.doc().song.tempo_table().map().bpm(tick as f64) as f32;
+        // A held move of a lane whose press was not reported starts at the pointer press: the
+        // values the lanes showed there (looked up once per touch).
+        let back = self.back_date(ops, merge);
         let Some(take) = self.autorec.take.as_mut() else {
             return;
         };
@@ -690,8 +722,8 @@ impl<S: EngineSink> AppCore<S> {
             }
         }
         let mut touched = false;
-        let mut fresh = Vec::new();
-        let mut clip_moves = Vec::new();
+        let mut fresh: Vec<PressedMove> = Vec::new();
+        let mut clip_moves: Vec<PressedMove> = Vec::new();
         for op in ops {
             let SyncOp::ParamChanged { key, param, value } = op else {
                 continue;
@@ -701,21 +733,30 @@ impl<S: EngineSink> AppCore<S> {
             } else {
                 tick
             };
-            if let Some(lane) = take.lanes.get_mut(&(key.clone(), param.clone())) {
+            let id = (key.clone(), param.clone());
+            let pressed = self.autorec.pressed.get(&id).copied();
+            if let Some(lane) = take.lanes.get_mut(&id) {
+                if let Some((tick, shown)) = back
+                    .as_ref()
+                    .and_then(|(t, v)| v.get(&id).copied().or(Some(lane.value)).map(|v| (*t, v)))
+                    && !lane.pass.is_writing()
+                {
+                    lane.pass.press(tick, shown);
+                }
                 lane.pass.change(at, *value, merge.is_some());
                 lane.value = *value;
                 touched = true;
             } else if create || param == PATTERN_PARAM {
-                fresh.push((key.clone(), param.clone(), *value, at));
+                fresh.push((key.clone(), param.clone(), *value, at, pressed));
             } else if take.clip_rec {
-                clip_moves.push((key.clone(), param.clone(), *value, at));
+                clip_moves.push((key.clone(), param.clone(), *value, at, pressed));
             }
         }
-        for (device, param, value, at) in clip_moves {
-            touched |= self.capture_clip_param(device, param, value, at, merge.is_some());
+        for (device, param, value, at, press) in clip_moves {
+            touched |= self.capture_clip_param(device, param, value, at, merge.is_some(), press);
         }
-        for (device, param, value, at) in fresh {
-            touched |= self.start_created_lane(device, param, value, at, merge.is_some());
+        for (device, param, value, at, press) in fresh {
+            touched |= self.start_created_lane(device, param, value, at, merge.is_some(), press);
         }
         if touched {
             self.update_automation_hold();
@@ -733,6 +774,7 @@ impl<S: EngineSink> AppCore<S> {
         value: f32,
         tick: i64,
         held: bool,
+        press: Option<(i64, f32)>,
     ) -> bool {
         let id = (device.clone(), param.clone());
         if self
@@ -757,11 +799,17 @@ impl<S: EngineSink> AppCore<S> {
         if !known && take.clip_lanes.len() >= atomik_model::MAX_PARAM_LANES {
             return false;
         }
-        let lane = take.clip_lanes.entry(id).or_insert_with(|| ClipLaneTake {
-            pass: PassRecorder::new(mode, tick, value),
-            laps: Vec::new(),
-            value,
-            range,
+        let lane = take.clip_lanes.entry(id).or_insert_with(|| {
+            // The control was pressed before it moved: the stretch starts at the press.
+            let (at, first) = press.filter(|_| held).unwrap_or((tick, value));
+            let mut pass = PassRecorder::new(mode, at, first);
+            pass.press(at, first);
+            ClipLaneTake {
+                pass,
+                laps: Vec::new(),
+                value,
+                range,
+            }
         });
         lane.pass.change(tick, value, held);
         lane.value = value;
@@ -779,6 +827,7 @@ impl<S: EngineSink> AppCore<S> {
         value: f32,
         tick: i64,
         held: bool,
+        press: Option<(i64, f32)>,
     ) -> bool {
         let id = (device.clone(), param.clone());
         if self
@@ -811,7 +860,13 @@ impl<S: EngineSink> AppCore<S> {
         } else {
             WriteMode::Touch
         };
-        let mut pass = PassRecorder::new(mode, tick, value);
+        // The control was pressed before it moved: the stretch starts at the press (a pattern
+        // change is written on its downbeat, whatever the press).
+        let (at, first) = press
+            .filter(|_| held && param != PATTERN_PARAM)
+            .unwrap_or((tick, value));
+        let mut pass = PassRecorder::new(mode, at, first);
+        pass.press(at, first);
         pass.change(tick, value, held);
         take.lanes.insert(
             id,
@@ -877,8 +932,115 @@ impl<S: EngineSink> AppCore<S> {
         }
     }
 
+    /// The pointer went down (`primary`: the main button). Only a primary press touches a control;
+    /// its tick is where a control that reports no press is back-dated to.
+    pub fn pointer_pressed(&mut self, primary: bool) {
+        self.autorec.pointer_secondary = !primary;
+        self.autorec.pointer_tick = None;
+        if primary && self.autorec.take.is_some() {
+            let state = self.sink.transport_state();
+            self.autorec.pointer_tick = Some(self.automation_tick(&state));
+        }
+    }
+
+    /// The pointer went up: a press that came from the pointer ends with it.
+    pub fn pointer_released(&mut self) {
+        self.autorec.pointer_tick = None;
+        self.autorec.pointer_secondary = false;
+        if self.autorec.ui_pressed {
+            self.release_automation();
+        }
+    }
+
+    /// A control of the UI was pressed (`UiAction::ParamTouched`): see [`Self::press_param`].
+    pub(super) fn press_from_pointer(&mut self, device: &DeviceKey, param: &str) {
+        if self.autorec.pointer_secondary || self.autorec.take.is_none() {
+            return;
+        }
+        self.autorec.ui_pressed = true;
+        self.press_param(device, param);
+    }
+
+    /// The value a lane's control shows at `tick`: what the lane plays there, else the document's
+    /// value.
+    fn shown_value(&self, id: &LaneId, tick: i64) -> Option<f32> {
+        self.doc()
+            .automation_values_at(tick as f64)
+            .get(id)
+            .copied()
+            .or_else(|| self.lane_value(&id.0, &id.1))
+    }
+
+    /// The shown values at the pointer press, when a held move of a lane that a take writes
+    /// arrives with no press reported for it (its stretch is not open yet).
+    fn back_date(
+        &self,
+        ops: &[SyncOp],
+        merge: Option<u64>,
+    ) -> Option<(i64, atomik_model::ShownValues)> {
+        let take = self.autorec.take.as_ref()?;
+        let tick = self.autorec.pointer_tick.filter(|_| merge.is_some())?;
+        let waiting = ops.iter().any(|op| {
+            matches!(op, SyncOp::ParamChanged { key, param, .. }
+                if take.lanes.get(&(key.clone(), param.clone())).is_some_and(|l| !l.pass.is_writing()))
+        });
+        waiting.then(|| (tick, self.doc().automation_values_at(tick as f64)))
+    }
+
+    /// The control of `param` on `device` was pressed while a take runs: the stretch its lane
+    /// writes (Touch, Latch) starts here, with the value the control shows, and the engine holds
+    /// the lane at that value from now on (see the module docs). A parameter without a lane of
+    /// its own is only remembered (a created lane or a clip lane starts at the press if it then
+    /// moves). Not a pattern parameter.
+    pub(super) fn press_param(&mut self, device: &DeviceKey, param: &str) {
+        if self.autorec.take.is_none() {
+            return;
+        }
+        let state = self.sink.transport_state();
+        self.advance_automation(&state);
+        let tick = self.automation_tick(&state);
+        let id = (device.clone(), param.to_owned());
+        let Some(shown) = self.shown_value(&id, tick) else {
+            return;
+        };
+        self.autorec.pressed.insert(id.clone(), (tick, shown));
+        if param == PATTERN_PARAM {
+            return;
+        }
+        let Some(take) = self.autorec.take.as_mut() else {
+            return;
+        };
+        let mut writing = false;
+        if let Some(lane) = take.lanes.get_mut(&id) {
+            lane.pass.press(tick, shown);
+            writing = true;
+        }
+        if let Some(lane) = take.clip_lanes.get_mut(&id) {
+            lane.pass.press(tick, shown);
+            writing = true;
+        }
+        if writing {
+            // The engine holds the lane: it must hold the value the control shows, not the one
+            // the document kept while the lane played.
+            if self.lane_host(device, param).as_ref() == Some(&id) {
+                self.send_param(device, param, shown);
+            }
+            self.update_automation_hold();
+        }
+    }
+
+    /// A control that is driven by a MIDI message or a surface was pressed: see
+    /// [`Self::press_param`].
+    pub(super) fn press_resolved(&mut self, r: &Resolved) {
+        if let Resolved::Param { key, desc } = r {
+            self.press_param(key, desc.key);
+        }
+    }
+
     /// The pointer was released (a drag ended): Touch lets go.
     pub(super) fn release_automation(&mut self) {
+        self.autorec.pressed.clear();
+        self.autorec.ui_pressed = false;
         let tick = self.automation_tick(&self.sink.transport_state());
         let Some(take) = self.autorec.take.as_mut() else {
             return;

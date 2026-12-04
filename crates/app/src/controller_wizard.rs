@@ -37,7 +37,12 @@ impl Group {
             Role::Knob(_) => Some(Group::Knobs),
             Role::Fader(_) | Role::MasterFader => Some(Group::Faders),
             Role::Play | Role::Stop | Role::Record | Role::Loop => Some(Group::Keys),
-            Role::BankLeft | Role::BankRight | Role::PageDown | Role::PageUp => None,
+            Role::BankLeft
+            | Role::BankRight
+            | Role::PageDown
+            | Role::PageUp
+            | Role::FaderTouch(_)
+            | Role::MasterTouch => None,
         }
     }
 
@@ -170,6 +175,8 @@ impl Wizard {
                 Role::Knob(n) => format!("Move knob {n}"),
                 Role::Fader(n) => format!("Move fader {n}"),
                 Role::MasterFader => "Move the master fader".to_owned(),
+                Role::FaderTouch(n) => format!("Touch fader {n}"),
+                Role::MasterTouch => "Touch the master fader".to_owned(),
                 Role::Play => "Press Play".to_owned(),
                 Role::Stop => "Press Stop".to_owned(),
                 Role::Record => "Press Record".to_owned(),

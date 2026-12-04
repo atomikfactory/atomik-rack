@@ -87,6 +87,17 @@ pub const GROUPS: &[(&str, &[(&str, &str)])] = &[
             ("pitch:71", "B4"),
         ],
     ),
+    (
+        "Quantize Length",
+        &[
+            ("length:quarter", "Quarter Notes"),
+            ("length:eighth", "Eighth Notes"),
+            ("length:sixteenth", "16th Notes"),
+            ("length:thirty_second", "32nd Notes"),
+            ("length:triplet_eighth", "Eighth Triplets"),
+            ("length:triplet_sixteenth", "16th Triplets"),
+        ],
+    ),
 ];
 
 /// Every argument, flat, in menu order: the choices of the two commands.
@@ -134,6 +145,12 @@ pub const NOTE_TOOL_ARGS: &[&str] = &[
     "pitch:69",
     "pitch:70",
     "pitch:71",
+    "length:quarter",
+    "length:eighth",
+    "length:sixteenth",
+    "length:thirty_second",
+    "length:triplet_eighth",
+    "length:triplet_sixteenth",
 ];
 
 /// The values of `editor.legato`: how the notes meet. `overlap` and `gap` are a 1/16 note.
@@ -174,6 +191,21 @@ pub fn chop_grid(arg: Option<&str>, step: i64) -> Option<i64> {
     }
 }
 
+/// The grid of a `length` argument in ticks (`None` for an unknown one): the note value every
+/// length snaps to, from a quarter note down to a 32nd.
+pub fn length_grid(arg: &str) -> Option<i64> {
+    let ppq = crate::timeline::PPQ;
+    match arg {
+        "quarter" => Some(ppq),
+        "eighth" => Some(ppq / 2),
+        "sixteenth" => Some(ppq / 4),
+        "thirty_second" => Some(ppq / 8),
+        "triplet_eighth" => Some(ppq / 3),
+        "triplet_sixteenth" => Some(ppq / 6),
+        _ => None,
+    }
+}
+
 /// The tool an argument names, with `seed` for the random ones (`None` for an unknown or
 /// out-of-range argument).
 pub fn parse_note_tool(arg: &str, seed: u32) -> Option<NoteTool> {
@@ -210,6 +242,10 @@ pub fn parse_note_tool(arg: &str, seed: u32) -> Option<NoteTool> {
             seed,
         },
         "pitch" => NoteTool::SetPitch(u8::try_from(number()?).ok()?),
+        "length" => NoteTool::QuantizeLength {
+            grid: length_grid(value)?,
+            strength: 1.0,
+        },
         "transpose" => NoteTool::Transpose(i8::try_from(value.parse::<i32>().ok()?).ok()?),
         "legato" => NoteTool::Legato {
             overlap: legato_overlap(Some(value))?,
@@ -345,13 +381,21 @@ mod tests {
         for arg in NOTE_TOOL_ARGS {
             assert!(parse_note_tool(arg, 1).is_some(), "{arg}");
         }
-        for (arg, label) in GROUPS.last().unwrap().1 {
+        for (arg, label) in GROUPS.iter().find(|g| g.0 == "Set Pitch").unwrap().1 {
             let key: u8 = arg.trim_start_matches("pitch:").parse().unwrap();
             assert_eq!(pitch_label(key), *label);
         }
         assert_eq!(parse_note_tool("nope:1", 0), None);
         assert_eq!(parse_note_tool("pitch:200", 0), None);
         assert_eq!(parse_note_tool("alter:500", 0), None);
+        assert_eq!(
+            parse_note_tool("length:sixteenth", 0),
+            Some(NoteTool::QuantizeLength {
+                grid: crate::timeline::PPQ / 4,
+                strength: 1.0
+            })
+        );
+        assert_eq!(parse_note_tool("length:nope", 0), None);
         assert_eq!(legato_overlap(Some("x")), None);
         assert_eq!(chop_grid(Some("x"), 5), None);
     }

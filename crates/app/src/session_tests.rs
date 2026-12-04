@@ -200,6 +200,7 @@ fn settings() -> AudioSettings {
         stream_budget_bytes: None,
         plugins: atomik_plugin_host::PluginSettings::default(),
         surfaces: Vec::new(),
+        midi_routes: Vec::new(),
         midi_out_port: None,
         sync: crate::settings::SyncSettings::default(),
         device_loss: crate::settings::DeviceLossSettings::default(),

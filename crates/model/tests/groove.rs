@@ -706,3 +706,181 @@ fn a_grid_per_note_snaps_a_long_note_to_the_big_grid_and_a_short_one_to_a_fine_g
     assert_eq!(ticks, [PPQ, 2 * PPQ + 4 * S + (400 + S / 2) / S * S]);
     d.doc().validate().unwrap();
 }
+
+// ----- parameter lanes follow their notes, a length grid ---------------------------------
+
+fn param_points_of(d: &Document, id: u64) -> Vec<(i64, f32)> {
+    let (_, _, c) = d.doc().song.clip(ClipId(id)).unwrap();
+    c.param_lanes
+        .iter()
+        .flat_map(|l| l.points.iter().map(|p| (p.tick, p.value)))
+        .collect()
+}
+
+/// [`with_controllers`] with a device-parameter lane of the same shape instead.
+fn with_param_lane(reg: &Registry) -> Document {
+    let mut d = song_start(reg);
+    d.apply(add_track("synth"), reg).unwrap();
+    let mut clip = notes_clip(
+        0,
+        BAR,
+        vec![note(S + 300, S, 60, 0.8), note(3 * S + 200, S, 62, 0.8)],
+    );
+    clip.param_lanes = vec![atomik_model::ParamLane::new(
+        key("synth"),
+        "filter.cutoff",
+        vec![
+            point(S + 300, 100.0, Curve::Step),
+            point(S + 800, 200.0, Curve::Step),
+            point(3 * S + 200, 300.0, Curve::Step),
+            point(3 * S + 900, 400.0, Curve::Step),
+        ],
+    )];
+    d.apply(add_clip("synth", 0, clip), reg).unwrap();
+    d
+}
+
+#[test]
+fn parameter_lane_points_move_with_their_notes_in_one_undo_step() {
+    let reg = registry();
+    let mut d = with_param_lane(&reg);
+    let before = save_project(d.doc());
+    quantize(&mut d, &reg, &[1], QuantizeParams::default());
+    assert_eq!(
+        param_points_of(&d, 1),
+        [
+            (S, 100.0),
+            (S + 800, 200.0),
+            (3 * S, 300.0),
+            (3 * S + 900, 400.0)
+        ]
+    );
+    d.doc().validate().unwrap();
+    d.undo().unwrap();
+    assert_eq!(save_project(d.doc()), before, "one undo restores all");
+    d.redo().unwrap();
+    assert_eq!(param_points_of(&d, 1)[0], (S, 100.0));
+}
+
+#[test]
+fn parameter_lane_points_stay_when_the_option_is_off_or_only_lengths_change() {
+    let reg = registry();
+    let mut d = with_param_lane(&reg);
+    let original = param_points_of(&d, 1);
+    quantize(
+        &mut d,
+        &reg,
+        &[1],
+        QuantizeParams {
+            param_lanes: false,
+            ..QuantizeParams::default()
+        },
+    );
+    assert_eq!(param_points_of(&d, 1), original, "the option is off");
+
+    let mut d = with_param_lane(&reg);
+    quantize(
+        &mut d,
+        &reg,
+        &[1],
+        QuantizeParams {
+            strength: 0.0,
+            length_grid: 3 * S,
+            ..QuantizeParams::default()
+        },
+    );
+    assert_eq!(param_points_of(&d, 1), original, "no start moved");
+
+    // Only the second note is quantized: only its points can move.
+    let mut d = with_param_lane(&reg);
+    d.apply(
+        sc(SongCommand::QuantizeNotes {
+            clip: ClipId(1),
+            notes: vec![1],
+            quantize: QuantizeParams::default(),
+        }),
+        &reg,
+    )
+    .unwrap();
+    let after = param_points_of(&d, 1);
+    assert_eq!(&after[..2], &original[..2]);
+    assert_eq!(after[2], (3 * S, 300.0));
+    assert_eq!(after[3], original[3]);
+}
+
+#[test]
+fn a_length_grid_quantizes_note_lengths_by_strength_in_one_undo_step() {
+    let reg = registry();
+    let mut d = song_start(&reg);
+    d.apply(add_track("lead"), &reg).unwrap();
+    d.apply(
+        add_clip(
+            "lead",
+            0,
+            notes_clip(
+                0,
+                BAR,
+                vec![
+                    note(0, S + 40, 60, 0.8),
+                    note(2 * S, 3 * S - 30, 62, 0.8),
+                    note(6 * S, 5, 64, 0.8),
+                ],
+            ),
+        ),
+        &reg,
+    )
+    .unwrap();
+    let before = save_project(d.doc());
+    let only_lengths = QuantizeParams {
+        strength: 0.0,
+        length_grid: S,
+        ..QuantizeParams::default()
+    };
+    quantize(&mut d, &reg, &[1], only_lengths.clone());
+    let n = notes_of(&d, 1);
+    assert_eq!(
+        n.iter().map(|n| (n.tick, n.length)).collect::<Vec<_>>(),
+        [(0, S), (2 * S, 3 * S), (6 * S, S)],
+        "starts stay, lengths snap, a short note is one grid long"
+    );
+    d.undo().unwrap();
+    assert_eq!(save_project(d.doc()), before);
+    // Half strength moves a length half way.
+    quantize(
+        &mut d,
+        &reg,
+        &[1],
+        QuantizeParams {
+            length_strength: 0.5,
+            ..only_lengths
+        },
+    );
+    assert_eq!(notes_of(&d, 1)[0].length, S + 20);
+    // Strength 0 for both changes nothing: the command is refused and nothing is recorded.
+    let e = rejects(
+        &mut d,
+        apply_q(
+            QuantizeParams {
+                strength: 0.0,
+                length_strength: 0.0,
+                length_grid: S,
+                ..QuantizeParams::default()
+            },
+            vec![1],
+        ),
+        &reg,
+    );
+    assert!(matches!(e, ModelError::BadSong(_)), "{e}");
+    // A grid out of range is refused.
+    rejects(
+        &mut d,
+        apply_q(
+            QuantizeParams {
+                length_grid: -4,
+                ..QuantizeParams::default()
+            },
+            vec![1],
+        ),
+        &reg,
+    );
+}

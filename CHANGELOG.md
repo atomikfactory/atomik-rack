@@ -10,6 +10,29 @@ may break APIs and the patch and project formats.
 
 ### Added
 
+- **MIDI routing table.** Settings > Audio lists routes: the notes of an input port on one channel (or any) play a
+  named rack device, whatever is armed or selected, so two keyboards can play two devices at once. A route is
+  added, retargeted, given another channel or removed with a click each.
+- **MMC device number per port.** An input for mappings only answers machine control commands addressed to its
+  device number (0 to 7) or to every device (127, the default).
+- **Computer keys in MIDI Learn.** A key or a chord such as Ctrl+Shift+F6 can be the source of a mapping, as a
+  toggle, a momentary button or a step. A shortcut of the program cannot be learned, and a learned key does nothing
+  while a text field has the keyboard.
+- **Factory knob pages.** A control surface's knobs reach the most useful parameters first on the Poly Synth,
+  Compressor, Reverb, Echo, Stereo Delay and Distortion.
+- **Touch-sensitive faders in controller profiles.** A profile can name the touch sensor of a fader or of the master
+  fader; touching it starts and ends an automation touch.
+- **Quantize note lengths.** The Quantize panel has a **Note length** row (a grid from a quarter note to a 32nd, a
+  triplet or a bar, or Off) and a **Length strength**: each note takes the nearest multiple of that length, partway
+  at less than 100 %, in the same undo step as the quantize. The Note Tools menu has **Quantize Length** for the lengths
+  alone.
+- **Parameter lanes move with quantize.** A clip's device-parameter lanes follow the notes a quantize moves, like the
+  controller lanes: **Move param lanes**, on by default, in the Quantize panel.
+- **Groove from an audio clip.** GROOVE FROM AUDIO CLIP in the Quantize panel turns the transients of the selected
+  audio clip into a groove, named after the clip, that works anywhere a groove does.
+- **Automation touch starts at the press.** A Touch (or Latch) take writes from the moment a control is pressed, not
+  from its first change, and ends at the release: knobs, sliders and faders, a plugin's own gesture, a mapped MIDI
+  control and the touch faders of a surface. The control is held at the value it shows from the press.
 - **Groups of groups.** A mixer group can sit inside another group: Put in group on a group's plate menu, or Mixer >
   Nest Group in Group (and Take Group Out of Group) for the groups of the selected strips. The outer group's level,
   mute and solo count for everything inside it (levels add up in dB, a muted or soloed outer group mutes or solos
@@ -41,6 +64,8 @@ may break APIs and the patch and project formats.
 
 ### Changed
 
+- **Tempo from a surface is one undo step.** A knob or fader mapped to the tempo changes it in one undo step for the
+  whole gesture instead of one step per message.
 - **Project format 52.** A group inside another group and more than 64 mixer snapshots are new in format 52. A project
   that uses one of them says `"compat": 52`, so an older version (0.5.0-rc.7 reads up to format 50, the next release
   candidate up to 51) refuses it and says it needs a reader of version 52 or later instead of playing the groups

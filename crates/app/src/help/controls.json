@@ -1402,6 +1402,10 @@
     "title": "Groove from a file",
     "text": "Measures the feel of a MIDI file as a new groove. Dropping a MIDI file on the panel does the same."
   },
+  "modal.quantize.audio": {
+    "title": "Groove from an audio clip",
+    "text": "Measures the feel of the selected audio clip from where its transients fall, and keeps it as a new groove."
+  },
   "modal.quantize.delete": {
     "title": "Delete groove",
     "text": "Deletes this groove from the song."

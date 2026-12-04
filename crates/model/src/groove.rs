@@ -63,11 +63,21 @@
 //! and a short one on a fine grid in one quantize, instead of every note on one value. A groove
 //! sets one grid (its step), so the option does nothing while a groove is named.
 //!
-//! # Controller lanes
+//! # Controller lanes and parameter lanes
 //!
 //! Controller lane points of a note clip follow their notes ([`QuantizeParams::controllers`],
 //! [`crate::controller_edit::follow_note_moves`]): a point between a note's old start (included)
-//! and its new start (excluded) moves by the same distance as the note.
+//! and its new start (excluded) moves by the same distance as the note. The clip's
+//! device-parameter lanes do the same under [`QuantizeParams::param_lanes`]
+//! ([`crate::controller_edit::follow_note_moves_params`], the same rule).
+//!
+//! # Note lengths
+//!
+//! [`QuantizeParams::length_grid`] quantizes the lengths: a note takes the nearest multiple of
+//! the length grid (at least one grid long) by [`QuantizeParams::length_strength`]
+//! ([`quantize_length`]). It runs after the start moved and the other length options, before
+//! legato (which then decides the end of a note by itself). The same arithmetic is the note tool
+//! [`crate::NoteTool::QuantizeLength`].
 
 use crate::song::{MAX_TICK, Note, StepResolution};
 use atomik_core::{MeterMap, PPQ};
@@ -254,6 +264,14 @@ pub struct QuantizeParams {
     /// Controller lane points of the note clips move with their notes (see
     /// [`crate::controller_edit::follow_note_moves`]).
     pub controllers: bool,
+    /// Device-parameter lane points of the note clips move with their notes (see
+    /// [`crate::controller_edit::follow_note_moves_params`]).
+    pub param_lanes: bool,
+    /// The grid the note lengths snap to, in ticks: `0` leaves the lengths alone, else
+    /// `1..=`[`QUANTIZE_GRID_MAX`] (see [`quantize_length`]).
+    pub length_grid: i64,
+    /// How far a length moves towards its grid length, `0..=1`.
+    pub length_strength: f32,
 }
 
 impl Default for QuantizeParams {
@@ -273,6 +291,9 @@ impl Default for QuantizeParams {
             seed: 0,
             grid_by_length: false,
             controllers: true,
+            param_lanes: true,
+            length_grid: 0,
+            length_strength: 1.0,
         }
     }
 }
@@ -286,7 +307,14 @@ impl QuantizeParams {
                 self.grid
             ));
         }
+        if self.length_grid != 0 && !(1..=QUANTIZE_GRID_MAX).contains(&self.length_grid) {
+            return Err(format!(
+                "quantize length grid {} is 0 (off) or inside 1..={QUANTIZE_GRID_MAX}",
+                self.length_grid
+            ));
+        }
         for (what, v) in [
+            ("length strength", self.length_strength),
             ("strength", self.strength),
             ("groove velocity", self.groove_velocity),
             ("humanize time", self.humanize_time),
@@ -315,7 +343,21 @@ impl QuantizeParams {
             && self.humanize_velocity == 0.0
             && self.humanize_length == 0.0
             && !self.legato
+            && !(self.length_grid > 0 && self.length_strength > 0.0)
     }
+}
+
+/// The length a note of `length` ticks takes under a length quantize: the nearest multiple of
+/// `grid` (a half goes up, and a note is at least one grid long), reached by `strength` of the
+/// way (`0..=1`), rounded to a tick and never below one tick or above [`MAX_TICK`]. At full
+/// strength the result is a fixed point.
+pub fn quantize_length(length: i64, grid: i64, strength: f32) -> i64 {
+    let grid = grid.clamp(1, QUANTIZE_GRID_MAX);
+    let whole = (length.max(1).saturating_add(grid / 2))
+        .div_euclid(grid)
+        .max(1);
+    let target = whole.saturating_mul(grid).min(MAX_TICK);
+    towards(length, target as f64, strength.clamp(0.0, 1.0)).clamp(1, MAX_TICK)
 }
 
 /// The grid a note of `length` ticks takes when each note picks its own: the nearest of `limit`
@@ -587,6 +629,9 @@ pub fn quantize_notes_in(
                 let ticks = u * f64::from(params.humanize_length) * HUMANIZE_TIME_TICKS as f64;
                 length += ticks.round() as i64;
             }
+            if params.length_grid > 0 {
+                length = quantize_length(length.max(1), params.length_grid, params.length_strength);
+            }
             Note {
                 tick: (start - origin).clamp(0, MAX_TICK),
                 length: length.clamp(1, MAX_TICK),
@@ -728,6 +773,26 @@ pub fn extract_groove(
     };
     g.validate()?;
     Ok(g)
+}
+
+/// Measures the groove of audio from the song ticks of its transients (onsets): the timing of
+/// [`extract_groove`] with every onset as a note of the same loudness, so the velocity of each
+/// slot stays 1 (an audio groove carries timing only). `Err` when there is no onset or `slots`
+/// is out of range.
+pub fn extract_groove_from_onsets(
+    name: &str,
+    onset_ticks: &[i64],
+    resolution: StepResolution,
+    slots: usize,
+) -> Result<Groove, String> {
+    if onset_ticks.is_empty() {
+        return Err("no transient to measure a groove from".into());
+    }
+    let notes: Vec<Note> = onset_ticks
+        .iter()
+        .map(|&t| Note::new(t.clamp(0, MAX_TICK), 1, 60, 0.8))
+        .collect();
+    extract_groove(name, &notes, 0, resolution, slots)
 }
 
 #[cfg(test)]
@@ -1262,5 +1327,67 @@ mod tests {
         let notes = [note(S + 300, 60), note(2 * S, 62), note(3 * S - 400, 64)];
         let out = quantize_notes(&notes, None, 0, 1, &params(), None);
         assert_eq!(out.moves(&notes), [(S + 300, S), (3 * S - 400, 3 * S)]);
+    }
+
+    #[test]
+    fn quantize_length_snaps_to_the_nearest_multiple_and_is_a_fixed_point() {
+        assert_eq!(quantize_length(S + 100, S, 1.0), S);
+        assert_eq!(quantize_length(S + S / 2, S, 1.0), 2 * S, "a half goes up");
+        assert_eq!(quantize_length(3, S, 1.0), S, "at least one grid");
+        assert_eq!(quantize_length(S + 100, S, 0.5), S + 50);
+        assert_eq!(quantize_length(S + 100, S, 0.0), S + 100);
+        for len in [1, 7, 100, 700, 5000] {
+            let once = quantize_length(len, S, 1.0);
+            assert_eq!(quantize_length(once, S, 1.0), once);
+        }
+    }
+
+    #[test]
+    fn the_length_grid_only_touches_lengths_and_selected_notes() {
+        let notes = [Note::new(0, S + 50, 60, 0.8), Note::new(S, S + 50, 62, 0.8)];
+        let p = QuantizeParams {
+            strength: 0.0,
+            length_grid: S,
+            ..params()
+        };
+        assert!(!p.is_identity(None));
+        let out = q(&notes, &p, None);
+        assert_eq!(out[0].tick, 0);
+        assert_eq!(out.iter().map(|n| n.length).collect::<Vec<_>>(), [S, S]);
+        let only_second: BTreeSet<usize> = [1].into();
+        let out = quantize_notes(&notes, Some(&only_second), 0, 1, &p, None).notes;
+        assert_eq!(out[0].length, S + 50);
+        assert_eq!(out[1].length, S);
+        let off = QuantizeParams {
+            strength: 0.0,
+            length_grid: S,
+            length_strength: 0.0,
+            ..params()
+        };
+        assert!(off.is_identity(None));
+        assert!(
+            QuantizeParams {
+                length_grid: -1,
+                ..params()
+            }
+            .validate()
+            .is_err()
+        );
+    }
+
+    #[test]
+    fn a_groove_from_onsets_measures_timing_only() {
+        // Odd sixteenths a quarter step late, even ones on the grid.
+        let late = S / 4;
+        let ticks: Vec<i64> = (0..8)
+            .map(|i| i * S + if i % 2 == 1 { late } else { 0 })
+            .collect();
+        let g = extract_groove_from_onsets("Loop", &ticks, StepResolution::Sixteenth, 2).unwrap();
+        assert_eq!(g.name, "Loop");
+        assert_eq!(g.slots[0], GrooveSlot::STRAIGHT);
+        assert_eq!(g.slots[1].offset, 0.25);
+        assert_eq!(g.slots[1].velocity, 1.0);
+        assert!(extract_groove_from_onsets("x", &[], StepResolution::Sixteenth, 2).is_err());
+        assert!(extract_groove_from_onsets("x", &ticks, StepResolution::Sixteenth, 0).is_err());
     }
 }

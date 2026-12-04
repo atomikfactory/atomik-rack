@@ -41,7 +41,9 @@ use crate::paint::{fit_label, fit_label_raw};
 use crate::seq_paint::{self as sp, SeqTheme};
 use crate::theme::Theme;
 use crate::tooltip::Help;
-use atomik_model::{CAMERA_PORT, MapMode, MidiMapping, MidiSource, RelativeKind};
+use atomik_model::{
+    CAMERA_PORT, KEYS_PORT, MapMode, MidiMapping, MidiSource, RelativeKind, modifiers_label,
+};
 use vello::kurbo::{Affine, Point, Rect};
 
 const PAD: f64 = 14.0;
@@ -795,13 +797,17 @@ impl MidiMapsView {
             let port = match (&m.source.surface, &m.source.port) {
                 (Some(surface), _) => format!("[{surface}]"),
                 (None, Some(port)) if port == CAMERA_PORT => "Camera".to_owned(),
+                (None, Some(port)) if port == KEYS_PORT => "Computer keys".to_owned(),
                 (None, Some(port)) => port.clone(),
                 (None, None) => "Any port".to_owned(),
             };
-            let channel = m
-                .source
-                .channel
-                .map_or_else(|| "Any".to_owned(), |c| (u16::from(c) + 1).to_string());
+            // A key's channel is the modifiers held with it.
+            let channel = match (m.source.key_chord(), m.source.channel) {
+                (Some((mods, _)), _) => modifiers_label(mods),
+                (None, channel) => {
+                    channel.map_or_else(|| "Any".to_owned(), |c| (u16::from(c) + 1).to_string())
+                }
+            };
             for (x, text) in [(col.port, port), (col.channel, channel)] {
                 let r = cell(x);
                 sp::button(

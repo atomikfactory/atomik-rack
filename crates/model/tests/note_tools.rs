@@ -217,3 +217,39 @@ fn legato_runs_each_note_to_the_next_start_and_a_gap_or_overlap_shifts_the_end()
     };
     assert!(d.apply(tool(&[1], None, far), &reg).is_err());
 }
+
+#[test]
+fn quantize_length_snaps_lengths_of_a_selection_in_one_undo_step() {
+    let reg = registry();
+    let mut d = doc(&reg);
+    // Lengthen a few notes off the grid first.
+    d.apply(tool(&[1], None, NoteTool::Legato { overlap: -10 }), &reg)
+        .unwrap();
+    let before = save_project(d.doc());
+    let starts: Vec<i64> = notes_of(&d, 1).iter().map(|n| n.tick).collect();
+    let snap = NoteTool::QuantizeLength {
+        grid: S,
+        strength: 1.0,
+    };
+    d.apply(tool(&[1], Some(vec![0, 1]), snap), &reg).unwrap();
+    let n = notes_of(&d, 1);
+    assert_eq!((n[0].length, n[1].length), (S, S));
+    assert_eq!(n[2].length, S - 10, "unselected notes keep their length");
+    assert_eq!(n.iter().map(|n| n.tick).collect::<Vec<_>>(), starts);
+    assert_eq!(d.undo_label(), Some("Quantize Note Length"));
+    d.undo().unwrap();
+    assert_eq!(save_project(d.doc()), before);
+    // Strength 0, or a grid out of range, is refused.
+    for bad in [
+        NoteTool::QuantizeLength {
+            grid: S,
+            strength: 0.0,
+        },
+        NoteTool::QuantizeLength {
+            grid: 0,
+            strength: 1.0,
+        },
+    ] {
+        assert!(d.apply(tool(&[1], None, bad), &reg).is_err());
+    }
+}

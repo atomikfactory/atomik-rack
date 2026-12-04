@@ -91,6 +91,28 @@ fichiers. Chaque partie explique ses commandes dans le mode aide, qui renvoie ic
   pour le déplacer, clic droit ou gomme pour le supprimer, Ctrl-clic pour passer de la rampe au palier, ALLÉGER pour
   nettoyer la voie. Les flèches de la pastille de voie parcourent les voies du clip, et + VOIE ajoute une voie pour le
   dernier contrôle touché.
+- **Quantifier les durées et les voies de paramètres.** Le panneau Quantifier a une ligne **Durée des notes** (Désactivé,
+  ou une grille de la noire à la triple croche, un triolet ou une mesure) et une **Force de la durée** : chaque note
+  quantifiée prend le multiple le plus proche de cette durée (au moins une grille), en partie sous 100 %, que son début
+  soit quantifié ou non (une force de 0 pour le début ne change que les durées). **Déplacer les voies de paramètres**
+  (activé par défaut, à côté de Déplacer les contrôleurs) emporte les points des voies de paramètres du clip avec les
+  notes qui bougent : un point situé entre l'ancien début d'une note et le nouveau se déplace de la même distance, si
+  bien qu'un balayage de filtre reste avec sa note. Le tout forme une seule étape d'annulation avec la quantification.
+  Le menu Outils de notes du piano roll et des clips propose Quantifier la durée, qui cale les durées sur une noire, une
+  croche, une double croche, une triple croche ou un triolet et laisse les débuts en place.
+- **Groove d'un clip audio.** GROOVE D'UN CLIP AUDIO, dans le panneau Quantifier, mesure les transitoires du clip audio
+  sélectionné (une boucle de batterie, une partie jouée) par rapport à la grille du morceau, avec le pas et le nombre de
+  positions réglés au-dessus, et ajoute le résultat aux grooves du morceau sous le nom du clip. Il sert partout où un
+  groove sert : Appliquer, le groove en direct d'un clip, d'une voie ou d'une piste. Un groove audio ne porte que le
+  timing (toutes les échelles de vélocité valent 1) ; le clip n'est pas modifié et un clip inversé est refusé. Une seule
+  étape d'annulation.
+- **Contact d'automation dès l'appui.** Pendant qu'une prise enregistre, une voie en mode Touch écrit dès que vous
+  appuyez sur son contrôle, et non à son premier changement : un bouton, un curseur ou un fader tenu sans bouger écrit la
+  valeur qu'il affichait, et l'écriture s'arrête quand vous le lâchez. Il en va de même pour les contrôles propres à un
+  plugin (du début à la fin de son geste), pour un contrôle MIDI assigné (de son premier message jusqu'à ce qu'il reste
+  immobile une demi-seconde) et pour les faders sensibles au toucher d'une surface (du doigt posé au doigt levé). Latch
+  démarre lui aussi à l'appui. La voie est tenue à la valeur affichée par le contrôle dès l'appui, pour ne pas lutter
+  avec la main. Un clic droit n'appuie sur rien, et le bounce n'est pas touché.
 - **Démarrer un pattern en cours de route.** Un clip de pattern (un clip de la voie Pattern d'un séquenceur pas à pas,
   d'un séquenceur CV ou d'un générateur de batterie) peut démarrer son pattern à un autre pas. Ouvrez Affichage >
   Inspecteur, sélectionnez le clip et réglez DÉCALAGE PATTERN (0 à 63 pas ; glissez ou faites défiler, ou double-cliquez pour
@@ -875,6 +897,42 @@ mémorisé sous le nom de port du contrôleur, et le contrôleur fonctionne la f
   cocher de la dernière page de l'assistant et des pastilles dans Réglages > Contrôleurs tant que la surface fait
   tourner un profil. Elles sont enregistrées dans le fichier du profil ; un profil d'une version antérieure se lit avec
   les valeurs par défaut.
+- **Pages de boutons d'usine.** Un type d'appareil qui a un réglage d'usine (le Poly Synth, le Compresseur, la
+  Réverbération, l'Écho, le Délai stéréo et la Distorsion) place les paramètres les plus utiles sur les premières
+  pages de boutons : sur le Poly Synth, la première page est la fréquence de coupure, la résonance, la quantité
+  d'enveloppe du filtre, le mélange des oscillateurs, l'attaque et le relâchement de l'amplitude, le chorus et le
+  niveau général. Les autres paramètres suivent dans l'ordre de l'appareil, rien n'est donc inaccessible. Un type
+  d'appareil sans réglage d'usine garde son ordre.
+- **Faders sensibles au toucher.** Un profil peut nommer un capteur de contact pour un fader (`fader_touch` avec
+  l'indice du fader, ou `master_touch`), une note ou un contrôleur actif tant qu'un doigt est sur le fader. Le contact
+  démarre et termine un toucher d'automation et une seule étape d'annulation, comme sur les surfaces à huit faders et
+  en OSC. L'assistant ne les apprend pas ; ajoutez les entrées au fichier du profil.
+
+## Routage MIDI, contrôle de machine et touches de l'ordinateur {#midi-routing-machine-control-and-computer-keys}
+
+- **Table de routage.** Dans Réglages > Audio, sous les entrées MIDI, **Ajouter une route pour** une entrée clavier
+  ajoute une ligne : les notes de cette entrée sur un canal (ou sur tous) jouent l'appareil du rack de ce nom, quel
+  que soit l'appareil armé ou sélectionné. Cliquez sur l'appareil pour parcourir ceux du rack, sur **changer le
+  canal** pour parcourir tous les canaux puis 1 à 16, sur **supprimer cette route** pour retirer la ligne. Deux
+  claviers peuvent jouer deux appareils en même temps, et la même touche sur deux canaux joue deux notes. Un canal
+  sans ligne joue l'appareil sélectionné comme avant. Une ligne nomme son appareil : elle suit cet appareil dans le
+  projet ouvert, et un nom qu'aucun appareil ne porte laisse la ligne inactive. La table fait partie des réglages
+  de l'application, pas du projet.
+- **Numéro d'appareil du contrôle de machine.** Une entrée réglée sur **assignations seules** répond aux commandes
+  de contrôle de machine (lecture, arrêt, enregistrement, positionnement). Sa pastille **MMC** (Réglages > Audio)
+  parcourt tous les appareils (127, par défaut) puis les numéros 0 à 7 : avec un numéro, seules les commandes
+  adressées à ce numéro ou à tous les appareils sont suivies, deux boîtiers sur deux ports ne déplacent donc pas
+  tous deux le transport.
+- **Touches de l'ordinateur dans l'apprentissage MIDI.** Armez une commande avec l'apprentissage MIDI et appuyez
+  sur une touche (ou un accord comme Ctrl+Maj+F6) au lieu de bouger un contrôleur : la touche devient la source de
+  l'assignation, affichée « Touche d'ordinateur Ctrl+Shift+F6 » dans la liste des assignations MIDI avec le port « Touches de
+  l'ordinateur ». Une touche se comporte comme un pad : bascule, bouton momentané ou pas. Une touche qui est un
+  raccourci du programme garde son raccourci et ne peut pas être apprise ; une touche apprise ne fait rien tant
+  qu'un champ de texte a le clavier. Une assignation sur l'appareil actif agit sur l'appareil actif ; une assignation
+  sur un appareil précis agit sur lui quel que soit l'appareil actif. La touche est enregistrée dans le projet comme
+  toute assignation.
+- **Tempo depuis une surface.** Un bouton ou un fader assigné au tempo, et les frappes du Tap Tempo, changent le
+  tempo en une seule étape d'annulation pour tout le geste.
 
 ## Ducking {#ducking}
 

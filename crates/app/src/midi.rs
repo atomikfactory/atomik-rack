@@ -20,11 +20,13 @@
 
 use crate::midi_control::ControlHub;
 use crate::record::RecordTap;
-use crate::target::{NoteRouter, NoteTarget, Target};
+use crate::target::{NoteRouter, NoteTarget, Target, port_key};
 use atomik_core::{MpeZones, NoteKind};
 use atomik_engine::{EngineError, FrameClock, LiveNoteSender, ScheduledNote};
 use atomik_midi_io::mpe::{Events, MpeInput};
-use atomik_midi_io::{MidiError, RunningStatus, event_frame, parse, parse_message, parse_mmc};
+use atomik_midi_io::{
+    MMC_ALL_DEVICES, MidiError, RunningStatus, event_frame, parse, parse_message, parse_mmc_for,
+};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Instant;
@@ -99,6 +101,11 @@ pub struct MidiLink {
     pub mpe: Option<MpeZones>,
     /// Milliseconds every event of the port is placed later on the timeline (negative: earlier).
     pub offset_ms: i32,
+    /// The machine control device number the port answers to (`7F`: every device).
+    pub mmc_device: u8,
+    /// The name the port is known by in the routing table (the name in the settings); empty
+    /// reads the port's own name.
+    pub route_name: Arc<str>,
 }
 
 impl MidiLink {
@@ -123,6 +130,25 @@ impl MidiLink {
             plays_notes: true,
             mpe: None,
             offset_ms: 0,
+            mmc_device: MMC_ALL_DEVICES,
+            route_name: Arc::from(""),
+        }
+    }
+
+    /// This link for a port that answers to machine control device number `device` (`7F`: every
+    /// device).
+    pub fn with_mmc_device(&self, device: u8) -> Self {
+        Self {
+            mmc_device: device.min(MMC_ALL_DEVICES),
+            ..self.clone()
+        }
+    }
+
+    /// This link for a port the routing table knows as `name`.
+    pub fn with_route_name(&self, name: &str) -> Self {
+        Self {
+            route_name: Arc::from(name),
+            ..self.clone()
         }
     }
 
@@ -230,6 +256,11 @@ pub struct NoteForwarder {
     mpe: Option<MpeInput>,
     /// Milliseconds the port's events are placed later (negative: earlier).
     offset_ms: i32,
+    /// The key of the port in the routing table; 0 when it has no rows to look up.
+    route_key: u64,
+    /// One router per MIDI channel, for the channels the routing table gives a device of their
+    /// own (a note-off follows its note-on on that channel). Empty without a routing key.
+    channel_routers: Vec<NoteRouter>,
 }
 
 impl Default for NoteForwarder {
@@ -247,7 +278,19 @@ impl NoteForwarder {
             last_frame: 0,
             mpe: None,
             offset_ms: 0,
+            route_key: 0,
+            channel_routers: Vec::new(),
         }
+    }
+
+    /// This forwarder looking the port up in the routing table of the target cell under `name`:
+    /// a channel with a row plays that row's device (what the keyboard follows does not matter),
+    /// the others play the shared target.
+    #[must_use]
+    pub fn with_route_name(mut self, name: &str) -> Self {
+        self.route_key = port_key(name);
+        self.channel_routers = vec![NoteRouter::new(); 16];
+        self
     }
 
     /// This forwarder with every event placed `offset_ms` milliseconds later (negative: earlier).
@@ -322,6 +365,13 @@ impl NoteForwarder {
         if events.is_empty() {
             return;
         }
+        // The channel of the message, for the routing table (an MPE port plays one note per
+        // channel: it has no use for it).
+        let channel = if self.mpe.is_some() {
+            None
+        } else {
+            self.state.channel()
+        };
         let offset_ms = self.offset_ms;
         let mapped = clock.map_or(0, |(frame, clock_at)| {
             let frame = event_frame(frame, clock_at, at, sample_rate, latency_frames);
@@ -333,16 +383,46 @@ impl NoteForwarder {
         if consumed {
             return;
         }
+        let routes = target.routes();
+        let routed = if self.route_key == 0 {
+            None
+        } else {
+            routes.lookup(self.route_key, channel)
+        };
+        // A channel with a row of its own has its own router, so the same key on two channels
+        // plays two devices; everything else shares the port's router.
+        let own = channel.filter(|c| {
+            routed.is_some()
+                && usize::from(*c) < self.channel_routers.len()
+                && routes.has_channel_row(self.route_key, *c)
+        });
+        let current = routed.or_else(|| target.get());
         for &kind in events.as_slice() {
-            self.router
-                .route(kind, target.get(), |(device, socket), kind| {
-                    emit(ScheduledNote {
-                        frame,
-                        device,
-                        socket,
-                        kind,
-                    });
+            // A release finds the channel router that holds its note, even when the row went
+            // away while the key was down.
+            let own = own.or_else(|| {
+                let c = channel?;
+                match kind {
+                    NoteKind::Off { key }
+                        if self.channel_routers.get(usize::from(c))?.holds(key) =>
+                    {
+                        Some(c)
+                    }
+                    _ => None,
+                }
+            });
+            let router = match own {
+                Some(c) => &mut self.channel_routers[usize::from(c)],
+                None => &mut self.router,
+            };
+            router.route(kind, current, |(device, socket), kind| {
+                emit(ScheduledNote {
+                    frame,
+                    device,
+                    socket,
+                    kind,
                 });
+            });
         }
     }
 }
@@ -375,8 +455,15 @@ pub struct PortInput {
 impl PortInput {
     /// The input of port `port` feeding the engine through `link`.
     pub fn new(port: &str, link: MidiLink) -> Self {
+        let route_name = if link.route_name.is_empty() {
+            port
+        } else {
+            &link.route_name
+        };
         Self {
-            forwarder: NoteForwarder::with_mpe(link.mpe).with_offset_ms(link.offset_ms),
+            forwarder: NoteForwarder::with_mpe(link.mpe)
+                .with_offset_ms(link.offset_ms)
+                .with_route_name(route_name),
             control_state: RunningStatus::default(),
             port: Arc::from(port),
             link,
@@ -401,7 +488,7 @@ impl PortInput {
         // A mapping-role port also carries machine control (SysEx): play, stop, record and
         // locate for the transport, handled by the UI thread.
         if !link.plays_notes && bytes.first() == Some(&0xF0) {
-            if let Some(command) = parse_mmc(bytes) {
+            if let Some(command) = parse_mmc_for(bytes, link.mmc_device) {
                 link.hub.push_mmc(command);
             }
             return;
@@ -1005,6 +1092,76 @@ mod tests {
         let mut seen = Vec::new();
         hub.drain(&mut seen);
         assert!(seen.is_empty(), "{seen:?}");
+    }
+
+    /// A port set to an MMC device number takes the commands for it and for every device.
+    #[test]
+    fn machine_control_honours_the_device_number_of_the_port() {
+        let (link, _tap, _target) = link_with_tap();
+        let hub = Arc::clone(&link.hub);
+        let mut three = PortInput::new("Three", link.with_plays_notes(false).with_mmc_device(3));
+        let mut all = PortInput::new("All", link.with_plays_notes(false));
+        let to = |device: u8, command: u8| [0xF0, 0x7F, device, 0x06, command, 0xF7];
+        three.on_message(&to(4, 0x02));
+        let mut got = Vec::new();
+        hub.drain_mmc(&mut got);
+        assert!(got.is_empty(), "another device's command is left out");
+        three.on_message(&to(3, 0x02));
+        three.on_message(&to(0x7F, 0x01));
+        all.on_message(&to(9, 0x09));
+        hub.drain_mmc(&mut got);
+        assert_eq!(
+            got,
+            [
+                atomik_midi_io::Mmc::Play,
+                atomik_midi_io::Mmc::Stop,
+                atomik_midi_io::Mmc::Pause
+            ]
+        );
+    }
+
+    /// Two controllers play two devices at once from the routing table, with nothing armed: a
+    /// channel with a row plays its device (the same key on two channels is two notes), the rest
+    /// plays the shared target, and a note-off follows its note-on.
+    #[test]
+    fn the_routing_table_sends_two_inputs_to_two_devices() {
+        let (link, tap, target) = link_with_tap();
+        tap.set_armed(&[
+            DeviceInstanceId(3),
+            DeviceInstanceId(4),
+            DeviceInstanceId(5),
+        ]);
+        target.set(Some((DeviceInstanceId(3), SocketId(9))));
+        let key_a = crate::target::port_key("Keys A");
+        let key_b = crate::target::port_key("Keys B");
+        target.routes().set(&[
+            (key_a, None, (DeviceInstanceId(4), SocketId(9))),
+            (key_b, Some(1), (DeviceInstanceId(5), SocketId(9))),
+            (key_b, Some(2), (DeviceInstanceId(4), SocketId(9))),
+        ]);
+        let mut a = PortInput::new("Keys A", link.clone());
+        let mut b = PortInput::new("Keys B", link);
+        a.on_message(&[0x90, 60, 100]);
+        // Keys B: channel 2 and channel 3 (rows), channel 1 (none: the shared target).
+        b.on_message(&[0x91, 60, 100]);
+        b.on_message(&[0x92, 60, 100]);
+        b.on_message(&[0x90, 61, 100]);
+        // The rows go away: the release still goes where its note went.
+        target.routes().set(&[]);
+        b.on_message(&[0x81, 60, 0]);
+        let mut out = Vec::new();
+        tap.drain(&mut out);
+        let seen: Vec<(u32, NoteKind)> = out.iter().map(|n| (n.device.0, n.kind)).collect();
+        assert_eq!(seen.len(), 5, "{seen:?}");
+        assert_eq!(seen[0].0, 4, "Keys A plays device 4 on any channel");
+        assert_eq!(seen[1].0, 5, "Keys B channel 2 plays device 5");
+        assert_eq!(seen[2].0, 4, "Keys B channel 3 plays device 4");
+        assert_eq!(
+            seen[3].0, 3,
+            "a channel with no row plays the shared target"
+        );
+        assert!(matches!(seen[4].1, NoteKind::Off { key: 60 }));
+        assert_eq!(seen[4].0, 5, "the release follows its note");
     }
 
     /// A port that only feeds the mappings plays nothing, but the mappings still see it and
