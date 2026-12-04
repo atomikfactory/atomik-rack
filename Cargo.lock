@@ -259,7 +259,7 @@ checksum = "1505bd5d3d116872e7271a6d4e16d81d0c8570876c8de68093a09ac269d8aac0"
 
 [[package]]
 name = "atomik-app"
-version = "0.5.0-rc.7"
+version = "0.5.0-rc.8"
 dependencies = [
  "arboard",
  "atomik-audio-file",
@@ -311,11 +311,11 @@ dependencies = [
 
 [[package]]
 name = "atomik-ara-api"
-version = "0.5.0-rc.7"
+version = "0.5.0-rc.8"
 
 [[package]]
 name = "atomik-audio-file"
-version = "0.5.0-rc.7"
+version = "0.5.0-rc.8"
 dependencies = [
  "atomik-library",
  "atomik-testkit",
@@ -329,7 +329,7 @@ dependencies = [
 
 [[package]]
 name = "atomik-audio-io"
-version = "0.5.0-rc.7"
+version = "0.5.0-rc.8"
 dependencies = [
  "atomik-core",
  "atomik-device-sdk",
@@ -346,7 +346,7 @@ dependencies = [
 
 [[package]]
 name = "atomik-core"
-version = "0.5.0-rc.7"
+version = "0.5.0-rc.8"
 dependencies = [
  "proptest",
  "thiserror 2.0.21",
@@ -354,7 +354,7 @@ dependencies = [
 
 [[package]]
 name = "atomik-device-sdk"
-version = "0.5.0-rc.7"
+version = "0.5.0-rc.8"
 dependencies = [
  "atomik-core",
  "thiserror 2.0.21",
@@ -362,7 +362,7 @@ dependencies = [
 
 [[package]]
 name = "atomik-devices"
-version = "0.5.0-rc.7"
+version = "0.5.0-rc.8"
 dependencies = [
  "atomik-core",
  "atomik-device-sdk",
@@ -374,7 +374,7 @@ dependencies = [
 
 [[package]]
 name = "atomik-download"
-version = "0.5.0-rc.7"
+version = "0.5.0-rc.8"
 dependencies = [
  "sha2",
  "thiserror 2.0.21",
@@ -383,7 +383,7 @@ dependencies = [
 
 [[package]]
 name = "atomik-dsp"
-version = "0.5.0-rc.7"
+version = "0.5.0-rc.8"
 dependencies = [
  "atomik-core",
  "atomik-testkit",
@@ -394,7 +394,7 @@ dependencies = [
 
 [[package]]
 name = "atomik-engine"
-version = "0.5.0-rc.7"
+version = "0.5.0-rc.8"
 dependencies = [
  "atomik-core",
  "atomik-device-sdk",
@@ -408,7 +408,7 @@ dependencies = [
 
 [[package]]
 name = "atomik-library"
-version = "0.5.0-rc.7"
+version = "0.5.0-rc.8"
 dependencies = [
  "proptest",
  "serde",
@@ -418,7 +418,7 @@ dependencies = [
 
 [[package]]
 name = "atomik-mcp"
-version = "0.5.0-rc.7"
+version = "0.5.0-rc.8"
 dependencies = [
  "atomik-app",
  "atomik-audio-file",
@@ -435,7 +435,7 @@ dependencies = [
 
 [[package]]
 name = "atomik-midi-io"
-version = "0.5.0-rc.7"
+version = "0.5.0-rc.8"
 dependencies = [
  "atomik-core",
  "atomik-device-sdk",
@@ -449,7 +449,7 @@ dependencies = [
 
 [[package]]
 name = "atomik-model"
-version = "0.5.0-rc.7"
+version = "0.5.0-rc.8"
 dependencies = [
  "atomik-core",
  "atomik-device-sdk",
@@ -466,7 +466,7 @@ dependencies = [
 
 [[package]]
 name = "atomik-play"
-version = "0.5.0-rc.7"
+version = "0.5.0-rc.8"
 dependencies = [
  "atomik-audio-io",
  "atomik-core",
@@ -482,7 +482,7 @@ dependencies = [
 
 [[package]]
 name = "atomik-plugin-ara"
-version = "0.5.0-rc.7"
+version = "0.5.0-rc.8"
 dependencies = [
  "atomik-ara-api",
  "atomik-core",
@@ -499,7 +499,7 @@ dependencies = [
 
 [[package]]
 name = "atomik-plugin-clap"
-version = "0.5.0-rc.7"
+version = "0.5.0-rc.8"
 dependencies = [
  "atomik-ara-api",
  "atomik-core",
@@ -517,7 +517,7 @@ dependencies = [
 
 [[package]]
 name = "atomik-plugin-host"
-version = "0.5.0-rc.7"
+version = "0.5.0-rc.8"
 dependencies = [
  "atomik-core",
  "atomik-device-sdk",
@@ -535,7 +535,7 @@ dependencies = [
 
 [[package]]
 name = "atomik-plugin-hostd"
-version = "0.5.0-rc.7"
+version = "0.5.0-rc.8"
 dependencies = [
  "atomik-audio-file",
  "atomik-core",
@@ -557,7 +557,7 @@ dependencies = [
 
 [[package]]
 name = "atomik-plugin-ipc"
-version = "0.5.0-rc.7"
+version = "0.5.0-rc.8"
 dependencies = [
  "atomik-core",
  "atomik-device-sdk",
@@ -574,7 +574,7 @@ dependencies = [
 
 [[package]]
 name = "atomik-plugin-sandbox"
-version = "0.5.0-rc.7"
+version = "0.5.0-rc.8"
 dependencies = [
  "atomik-core",
  "atomik-device-sdk",
@@ -588,7 +588,7 @@ dependencies = [
 
 [[package]]
 name = "atomik-plugin-scan"
-version = "0.5.0-rc.7"
+version = "0.5.0-rc.8"
 dependencies = [
  "atomik-device-sdk",
  "atomik-plugin-clap",
@@ -599,7 +599,7 @@ dependencies = [
 
 [[package]]
 name = "atomik-plugin-vst3"
-version = "0.5.0-rc.7"
+version = "0.5.0-rc.8"
 dependencies = [
  "atomik-ara-api",
  "atomik-core",
@@ -616,7 +616,7 @@ dependencies = [
 
 [[package]]
 name = "atomik-render"
-version = "0.5.0-rc.7"
+version = "0.5.0-rc.8"
 dependencies = [
  "atomik-audio-file",
  "atomik-audio-io",
@@ -643,7 +643,7 @@ dependencies = [
 
 [[package]]
 name = "atomik-stems"
-version = "0.5.0-rc.7"
+version = "0.5.0-rc.8"
 dependencies = [
  "proptest",
  "thiserror 2.0.21",
@@ -651,7 +651,7 @@ dependencies = [
 
 [[package]]
 name = "atomik-stems-ml"
-version = "0.5.0-rc.7"
+version = "0.5.0-rc.8"
 dependencies = [
  "atomik-download",
  "atomik-stems",
@@ -664,7 +664,7 @@ dependencies = [
 
 [[package]]
 name = "atomik-tab"
-version = "0.5.0-rc.7"
+version = "0.5.0-rc.8"
 dependencies = [
  "atomik-core",
  "flate2",
@@ -676,14 +676,14 @@ dependencies = [
 
 [[package]]
 name = "atomik-test-ara-core"
-version = "0.5.0-rc.7"
+version = "0.5.0-rc.8"
 dependencies = [
  "atomik-ara-api",
 ]
 
 [[package]]
 name = "atomik-test-clap"
-version = "0.5.0-rc.7"
+version = "0.5.0-rc.8"
 dependencies = [
  "atomik-test-clap-shell",
  "atomik-test-plugin-core",
@@ -691,7 +691,7 @@ dependencies = [
 
 [[package]]
 name = "atomik-test-clap-ara"
-version = "0.5.0-rc.7"
+version = "0.5.0-rc.8"
 dependencies = [
  "atomik-ara-api",
  "atomik-test-ara-core",
@@ -701,7 +701,7 @@ dependencies = [
 
 [[package]]
 name = "atomik-test-clap-ara-bad"
-version = "0.5.0-rc.7"
+version = "0.5.0-rc.8"
 dependencies = [
  "atomik-ara-api",
  "atomik-test-ara-core",
@@ -711,7 +711,7 @@ dependencies = [
 
 [[package]]
 name = "atomik-test-clap-bad"
-version = "0.5.0-rc.7"
+version = "0.5.0-rc.8"
 dependencies = [
  "atomik-test-clap-shell",
  "atomik-test-plugin-core",
@@ -719,7 +719,7 @@ dependencies = [
 
 [[package]]
 name = "atomik-test-clap-crash"
-version = "0.5.0-rc.7"
+version = "0.5.0-rc.8"
 dependencies = [
  "atomik-test-clap-shell",
  "atomik-test-plugin-core",
@@ -727,7 +727,7 @@ dependencies = [
 
 [[package]]
 name = "atomik-test-clap-hang"
-version = "0.5.0-rc.7"
+version = "0.5.0-rc.8"
 dependencies = [
  "atomik-test-clap-shell",
  "atomik-test-plugin-core",
@@ -735,7 +735,7 @@ dependencies = [
 
 [[package]]
 name = "atomik-test-clap-leak"
-version = "0.5.0-rc.7"
+version = "0.5.0-rc.8"
 dependencies = [
  "atomik-test-clap-shell",
  "atomik-test-plugin-core",
@@ -743,7 +743,7 @@ dependencies = [
 
 [[package]]
 name = "atomik-test-clap-mix"
-version = "0.5.0-rc.7"
+version = "0.5.0-rc.8"
 dependencies = [
  "atomik-test-clap-shell",
  "atomik-test-plugin-core",
@@ -751,7 +751,7 @@ dependencies = [
 
 [[package]]
 name = "atomik-test-clap-shell"
-version = "0.5.0-rc.7"
+version = "0.5.0-rc.8"
 dependencies = [
  "atomik-ara-api",
  "atomik-test-plugin-core",
@@ -760,7 +760,7 @@ dependencies = [
 
 [[package]]
 name = "atomik-test-clap-variants"
-version = "0.5.0-rc.7"
+version = "0.5.0-rc.8"
 dependencies = [
  "atomik-test-clap-shell",
  "atomik-test-plugin-core",
@@ -768,11 +768,11 @@ dependencies = [
 
 [[package]]
 name = "atomik-test-plugin-core"
-version = "0.5.0-rc.7"
+version = "0.5.0-rc.8"
 
 [[package]]
 name = "atomik-test-vst3"
-version = "0.5.0-rc.7"
+version = "0.5.0-rc.8"
 dependencies = [
  "atomik-test-plugin-core",
  "atomik-test-vst3-shell",
@@ -780,7 +780,7 @@ dependencies = [
 
 [[package]]
 name = "atomik-test-vst3-ara"
-version = "0.5.0-rc.7"
+version = "0.5.0-rc.8"
 dependencies = [
  "atomik-ara-api",
  "atomik-test-ara-core",
@@ -790,7 +790,7 @@ dependencies = [
 
 [[package]]
 name = "atomik-test-vst3-ara-bad"
-version = "0.5.0-rc.7"
+version = "0.5.0-rc.8"
 dependencies = [
  "atomik-ara-api",
  "atomik-test-ara-core",
@@ -800,7 +800,7 @@ dependencies = [
 
 [[package]]
 name = "atomik-test-vst3-bad"
-version = "0.5.0-rc.7"
+version = "0.5.0-rc.8"
 dependencies = [
  "atomik-test-plugin-core",
  "atomik-test-vst3-shell",
@@ -808,7 +808,7 @@ dependencies = [
 
 [[package]]
 name = "atomik-test-vst3-crash"
-version = "0.5.0-rc.7"
+version = "0.5.0-rc.8"
 dependencies = [
  "atomik-test-plugin-core",
  "atomik-test-vst3-shell",
@@ -816,7 +816,7 @@ dependencies = [
 
 [[package]]
 name = "atomik-test-vst3-hang"
-version = "0.5.0-rc.7"
+version = "0.5.0-rc.8"
 dependencies = [
  "atomik-test-plugin-core",
  "atomik-test-vst3-shell",
@@ -824,7 +824,7 @@ dependencies = [
 
 [[package]]
 name = "atomik-test-vst3-leak"
-version = "0.5.0-rc.7"
+version = "0.5.0-rc.8"
 dependencies = [
  "atomik-test-plugin-core",
  "atomik-test-vst3-shell",
@@ -832,7 +832,7 @@ dependencies = [
 
 [[package]]
 name = "atomik-test-vst3-shell"
-version = "0.5.0-rc.7"
+version = "0.5.0-rc.8"
 dependencies = [
  "atomik-test-plugin-core",
  "vst3",
@@ -840,7 +840,7 @@ dependencies = [
 
 [[package]]
 name = "atomik-test-vst3-variants"
-version = "0.5.0-rc.7"
+version = "0.5.0-rc.8"
 dependencies = [
  "atomik-test-plugin-core",
  "atomik-test-vst3-shell",
@@ -848,7 +848,7 @@ dependencies = [
 
 [[package]]
 name = "atomik-testkit"
-version = "0.5.0-rc.7"
+version = "0.5.0-rc.8"
 dependencies = [
  "atomik-audio-io",
  "atomik-core",
@@ -859,7 +859,7 @@ dependencies = [
 
 [[package]]
 name = "atomik-ui"
-version = "0.5.0-rc.7"
+version = "0.5.0-rc.8"
 dependencies = [
  "atomik-audio-file",
  "atomik-core",
@@ -884,7 +884,7 @@ dependencies = [
 
 [[package]]
 name = "atomik-update"
-version = "0.5.0-rc.7"
+version = "0.5.0-rc.8"
 dependencies = [
  "log",
  "serde_json",
@@ -894,7 +894,7 @@ dependencies = [
 
 [[package]]
 name = "atomik-video"
-version = "0.5.0-rc.7"
+version = "0.5.0-rc.8"
 dependencies = [
  "log",
  "serde_json",
@@ -905,7 +905,7 @@ dependencies = [
 
 [[package]]
 name = "atomik-vision"
-version = "0.5.0-rc.7"
+version = "0.5.0-rc.8"
 dependencies = [
  "atomik-download",
  "clap",
