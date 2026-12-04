@@ -5,8 +5,9 @@
 //! The assistant is off until the user sets up a provider and agrees to what is sent. When it
 //! runs, a request is one POST per model turn to the address the user configured, over HTTPS
 //! (plain `http` only to this computer), with a generic User-Agent, no redirect and no cookie.
-//! Nothing here depends on the application: the key store, the send log file and the window
-//! are the application's, behind [`KeyStore`] and [`SendLogSink`].
+//! Nothing here depends on the application: the window and the tool layer are the application's;
+//! the key store and the send log are behind [`KeyStore`] and [`SendLogSink`] (the system's own key store
+//! and the send log file are here too: [`default_key_store`], [`FileSendLog`], [`CostTotals`]).
 //!
 //! The crate is shaped like `atomik-update` and `atomik-download`: everything that touches the
 //! network goes through a trait ([`HttpPost`]), the real client is one small type
@@ -28,10 +29,13 @@ mod http;
 mod keys;
 mod message;
 mod openai;
+mod os_keys;
 mod provider;
 mod sendlog;
+mod sendlog_file;
 mod sse;
 pub mod testing;
+mod totals;
 
 pub use anthropic::{ANTHROPIC_VERSION, AnthropicProvider, OPAQUE_PROVIDER};
 pub use common::RetryPolicy;
@@ -49,6 +53,9 @@ pub use message::{
     Part, Role, StopReason, StreamEvent, ToolDef, Usage,
 };
 pub use openai::{OpenAiProvider, ProbeReport};
+pub use os_keys::{
+    KeyStoreChoice, KeyringStore, NOTE_MEMORY, NOTE_SYSTEM, SERVICE, default_key_store,
+};
 pub use provider::{
     ApiStyle, ChatProvider, DEFAULT_CLAUDE_MODEL, DEFAULT_EFFORT, ModelInfo, PRESETS, Preset,
     ProviderInfo, ProviderKind,
@@ -57,4 +64,9 @@ pub use sendlog::{
     ExchangeMeta, Outcome, REDACTED, SendLogRecord, SendLogSink, Sent, Transport, redact_request,
     unix_seconds,
 };
+pub use sendlog_file::{
+    DEFAULT_RETENTION, FanOutSink, FileSendLog, Retention, SEND_LOG_FILE, read_records,
+    write_atomic,
+};
 pub use sse::{SseEvent, SseParser};
+pub use totals::{CostTotals, TOTALS_FILE, Totals, month_of};
