@@ -56,6 +56,7 @@ const EXPECTED_TOOLS: &[&str] = &[
     "session_param_search",
     "library_list",
     "session_library",
+    "session_assist",
 ];
 
 #[test]

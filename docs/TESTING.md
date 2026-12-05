@@ -3041,7 +3041,7 @@ says it could not check and the daily check says nothing.
 
 ## The assistant's settings, consent and send log
 
-The assistant's conversation is described in the next section; this one is the part that must be right before one exists: the key, the
+The conversation is described in the next section; this one is what must be right before one exists: the key, the
 agreement, the record of every request and the Settings page. No test reaches the network: the application
 window installs the real client (`UreqPost`) and the system's key store, and a `Shell` starts with a client
 that fails every request and keys in memory, so the tests use `FakeHttp` (`atomik_ai::testing`) and never touch
@@ -3089,8 +3089,9 @@ that stands in for the real client under the real provider adapters. The worker 
   per project and cleared, and keeping none writing nothing. The history trimming (old summaries stubbed, old tool
   results cleared past 60 000 tokens, the oldest turns dropped past 150 000) and the chat store have their own tests.
 - `crates/app/src/shell_assistant_e2e_tests.rs` drives the whole path through the shell on a small song: a golden
-  proposal (the proposal JSON and its diff lines in `crates/app/tests/golden/assistant_proposal.json`; accept makes a render within
-  0.5 dB of the level in `assistant_accept_render.txt`; undo gives back a document equal to the original), the injection tests with an "obedient" scripted model (names and song
+  proposal (the proposal JSON and its diff lines in `crates/app/tests/golden/assistant_proposal.json`; accept makes a
+  render within 0.5 dB of the level in `assistant_accept_render.txt`; undo gives back a document equal to the
+  original), the injection tests with an "obedient" scripted model (names and song
   info that carry instructions: nothing applies without an accept, a destructive part is flagged, limits stop a
   runaway loop), and the privacy tests (every byte through the HTTP client has a record in the send log, the fake key
   is in no file the assistant writes, no agreement means no request, Off means no worker thread).

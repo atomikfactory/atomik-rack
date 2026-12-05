@@ -777,7 +777,7 @@ fn card_layout(b: &mut Builder, c: &Card) {
         b.text(
             inner,
             room,
-            &t("The song changed since this was proposed; it still applies."),
+            t("The song changed since this was proposed; it still applies."),
             SMALL,
             Tone::Muted,
             true,
@@ -808,14 +808,14 @@ fn card_layout(b: &mut Builder, c: &Card) {
             b.text(
                 inner,
                 room,
-                &t("From an earlier session: ask again to get it back."),
+                t("From an earlier session: ask again to get it back."),
                 SMALL,
                 Tone::Muted,
                 true,
             );
         }
         CardState::Accepted => {
-            b.text(inner, room, &t("Accepted"), SMALL, Tone::Add, true);
+            b.text(inner, room, t("Accepted"), SMALL, Tone::Add, true);
         }
         CardState::Rejected => {
             b.buttons(
@@ -1254,10 +1254,8 @@ impl AssistantView {
                     self.repaint.set(true);
                 }
             }
-            UiEvent::Ime(ime) if ready => {
-                if self.composer.handle_ime(ime) {
-                    self.repaint.set(true);
-                }
+            UiEvent::Ime(ime) if ready && self.composer.handle_ime(ime) => {
+                self.repaint.set(true);
             }
             _ => {}
         }

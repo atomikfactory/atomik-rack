@@ -25,9 +25,9 @@ use crate::sink::EngineSink;
 use atomik_ai::{Effort, PriceTable};
 use std::collections::VecDeque;
 use std::path::PathBuf;
+use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, Sender, channel};
-use std::sync::Arc;
 
 /// The time the tool calls of one frame may take, in microseconds.
 pub const FRAME_BUDGET_US: u64 = 2_000;
@@ -420,21 +420,14 @@ impl AssistAgent {
     fn run_calls<S: EngineSink>(&mut self, core: &mut AppCore<S>, budget_us: u64) -> bool {
         let started = self.clock.now_us();
         let mut changed = false;
-        loop {
-            let Some(active) = self.active.as_mut() else {
-                break;
-            };
+        while let Some(active) = self.active.as_mut() {
             let Some(call) = active.calls.pop_front() else {
                 break;
             };
             let request = active.request.clone();
             let before = core.assist().proposals().len();
-            let result = core.assist_tool_call(
-                &self.registry,
-                &call.name,
-                &call.args,
-                self.clock.now_ms(),
-            );
+            let result =
+                core.assist_tool_call(&self.registry, &call.name, &call.args, self.clock.now_ms());
             if result.is_error {
                 if matches!(call.name.as_str(), "propose" | "revise_proposal") {
                     self.chat.push_activity("A proposal needs a fix");
