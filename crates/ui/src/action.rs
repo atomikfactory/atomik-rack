@@ -25,6 +25,8 @@ pub enum UiAction {
     /// state right after the `n`-th undo step. The host undoes or redoes as many steps as it
     /// takes (see [`crate::HistoryView`]).
     HistoryGoto(usize),
+    /// The Assistant pane asked for something (see [`crate::AssistantAction`]).
+    Assistant(crate::assistant_panel::AssistantAction),
     /// Arrangement clips were dragged out of the arrangement and dropped at `pos` (window logical
     /// pixels): on a launcher slot, perhaps.
     ClipsDragged {

@@ -3928,6 +3928,13 @@ const COMMANDS: &[CommandDef] = &[
         C::Global,
     )
     .menu(),
+    cmd(
+        "view.detach_assistant",
+        "Detach Assistant",
+        G::View,
+        C::Global,
+    )
+    .menu(),
     cmd("view.detach_browser", "Detach Browser", G::View, C::Global).menu(),
     cmd("view.detach_console", "Detach Mixer", G::View, C::Global).menu(),
     cmd(
@@ -4013,6 +4020,7 @@ const COMMANDS: &[CommandDef] = &[
         .arg(THEME_ARGS)
         .menu(),
     cmd("view.theme_manager", "Theme Manager", G::View, C::Global).menu(),
+    cmd("view.toggle_assistant", "Assistant", G::View, C::Global).menu(),
     cmd("view.toggle_big_meter", "Big Meter", G::View, C::Global).menu(),
     cmd("view.toggle_browser", "Device Browser", G::View, C::Global).menu(),
     cmd("view.toggle_chord_lane", "Chord Lane", G::View, C::Global).menu(),

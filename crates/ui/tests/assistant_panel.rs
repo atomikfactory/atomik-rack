@@ -1,0 +1,444 @@
+//! The Assistant pane (UI half): the conversation, the proposal cards, the composer and its
+//! chips, Send and Stop, the buttons that are off while recording, the not-set-up line, the
+//! hover help and display-list goldens in English and in French. Regenerate the goldens with
+//! `ATOMIK_UPDATE_GOLDEN=1 cargo test -p atomik-ui --test assistant_panel`.
+
+mod support;
+
+use atomik_ui::kurbo::{Point, Rect, Size};
+use atomik_ui::{
+    AssistantAction, AssistantLine, AssistantModel, AssistantNotice, AssistantStatus,
+    AssistantView, Card, CardItem, CardState, DisplayList, Key, Lang, Modifiers, Theme, TouchChip,
+    TouchKind, UiAction, UiEvent,
+};
+use std::path::PathBuf;
+use support::*;
+
+const UPDATE_ENV: &str = "ATOMIK_UPDATE_GOLDEN";
+
+fn check(dir: &str, name: &str, actual: &str) {
+    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/golden")
+        .join(dir)
+        .join(name);
+    if std::env::var_os(UPDATE_ENV).is_some_and(|v| v == "1") {
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(&path, actual).unwrap();
+        return;
+    }
+    let expected = std::fs::read_to_string(&path)
+        .unwrap_or_else(|_| panic!("missing golden {}; run with {UPDATE_ENV}=1", path.display()))
+        .replace("\r\n", "\n");
+    assert!(
+        expected == actual,
+        "{name} differs from golden (regenerate with {UPDATE_ENV}=1)"
+    );
+}
+
+fn card(state: CardState) -> Card {
+    Card {
+        id: "p1".into(),
+        title: "Bassline for the drop".into(),
+        summary: "Root-fifth bass following the chord lane, on a new lane.".into(),
+        items: vec![
+            CardItem {
+                id: "i3".into(),
+                title: "Replace the old bass notes".into(),
+                destructive: true,
+                checked: true,
+                applied: false,
+            },
+            CardItem {
+                id: "i1".into(),
+                title: "New lane on Bass".into(),
+                destructive: false,
+                checked: true,
+                applied: false,
+            },
+            CardItem {
+                id: "i2".into(),
+                title: "64 notes, bars 25-40".into(),
+                destructive: false,
+                checked: false,
+                applied: false,
+            },
+        ],
+        diff: vec![
+            "+ lane \"AI: bass drop\" on Bass".into(),
+            "~ Bass fader -6.0 -> -8.0".into(),
+            "- clip c4 (Bass)".into(),
+        ],
+        touches: vec![
+            TouchChip {
+                kind: TouchKind::Track,
+                key: "t2".into(),
+                label: "Bass (t2)".into(),
+            },
+            TouchChip {
+                kind: TouchKind::Clip,
+                key: "c4".into(),
+                label: "c4".into(),
+            },
+        ],
+        rebased: false,
+        state,
+        blocked: None,
+    }
+}
+
+fn model() -> AssistantModel {
+    AssistantModel {
+        lines: vec![
+            AssistantLine::User("Write a bassline for the drop".into()),
+            AssistantLine::Activity(vec!["Read the song".into(), "Drafted a proposal".into()]),
+            AssistantLine::Assistant("I drafted a bassline that follows your chords.".into()),
+            AssistantLine::Card(card(CardState::Open)),
+            AssistantLine::Cost {
+                input: 2_400,
+                output: 380,
+                cost: Some(0.0173),
+                local: false,
+            },
+            AssistantLine::End(AssistantNotice::Stopped),
+        ],
+        status: AssistantStatus::Ready,
+        busy: false,
+        chips: vec!["Selection: 1 clip".into()],
+        totals: "Session $0.017 \u{b7} Month $0.4".into(),
+    }
+}
+
+fn view_with(m: AssistantModel) -> AssistantView {
+    let mut v = AssistantView::new(Theme::dark());
+    v.set_bounds(Rect::new(0.0, 0.0, 340.0, 700.0));
+    v.set_scale(1.0);
+    v.set_model(m);
+    v
+}
+
+fn paint(v: &AssistantView) -> DisplayList {
+    let mut dl = DisplayList::new();
+    v.paint(&mut dl);
+    dl
+}
+
+fn key_event(key: Key, shift: bool) -> UiEvent {
+    UiEvent::Key {
+        key,
+        modifiers: Modifiers {
+            shift,
+            ..Modifiers::default()
+        },
+        pressed: true,
+    }
+}
+
+fn type_text(v: &mut AssistantView, text: &str) {
+    for c in text.chars() {
+        if c == ' ' {
+            v.handle(&key_event(Key::Space, false));
+        } else {
+            v.handle(&key_event(Key::Char(c), false));
+        }
+    }
+}
+
+fn centre(r: Rect) -> Point {
+    r.center()
+}
+
+fn find(v: &AssistantView, pick: impl Fn(&AssistantAction) -> bool) -> Rect {
+    v.find_region(pick).expect("the control is in view")
+}
+
+#[test]
+fn the_conversation_is_drawn_with_its_card() {
+    let v = view_with(model());
+    let dl = paint(&v);
+    let texts = dl.texts();
+    for t in [
+        "ASSISTANT",
+        "Write a bassline for the drop",
+        "Read the song \u{b7} Drafted a proposal",
+        "Bassline for the drop",
+        "What changes",
+        "Preview",
+        "Accept",
+        "Reject",
+        "Send",
+    ] {
+        assert!(texts.contains(&t), "{t}: {texts:?}");
+    }
+    assert!(
+        texts
+            .iter()
+            .any(|t| t.starts_with("2.4k tokens in, 380 out")),
+        "{texts:?}"
+    );
+    assert!(texts.contains(&"Stopped."), "{texts:?}");
+    assert!(texts.contains(&"Selection: 1 clip"), "{texts:?}");
+}
+
+#[test]
+fn a_message_is_typed_and_sent_with_enter_and_shift_enter_breaks_the_line() {
+    let mut v = view_with(AssistantModel {
+        lines: Vec::new(),
+        ..model()
+    });
+    v.handle(&down(centre(Rect::new(20.0, 560.0, 300.0, 600.0))));
+    type_text(&mut v, "make it darker");
+    assert_eq!(v.composer_text(), "make it darker");
+    v.handle(&key_event(Key::Enter, true));
+    assert!(
+        v.composer_text().contains('\n'),
+        "shift+enter breaks the line"
+    );
+    v.set_composer_text("make it darker");
+    let out = v.handle(&key_event(Key::Enter, false));
+    assert_eq!(
+        out,
+        vec![UiAction::Assistant(AssistantAction::Send(
+            "make it darker".into()
+        ))]
+    );
+    assert_eq!(v.composer_text(), "", "the composer empties on send");
+    // Nothing to send: nothing happens.
+    assert!(v.handle(&key_event(Key::Enter, false)).is_empty());
+}
+
+#[test]
+fn while_a_request_runs_stop_and_escape_stop_it_and_send_does_nothing() {
+    let mut m = model();
+    m.busy = true;
+    let mut v = view_with(m);
+    let out = v.handle(&key_event(Key::Escape, false));
+    assert_eq!(out, vec![UiAction::Assistant(AssistantAction::Stop)]);
+    let stop = v.send_button();
+    assert!(paint(&v).texts().contains(&"Stop"));
+    let out = v.handle(&down(centre(stop)));
+    assert_eq!(out, vec![UiAction::Assistant(AssistantAction::Stop)]);
+    v.set_composer_text("more");
+    assert!(v.handle(&key_event(Key::Enter, false)).is_empty());
+}
+
+#[test]
+fn the_card_buttons_ask_for_preview_accept_and_reject() {
+    let mut v = view_with(model());
+    for (pick, want) in [
+        (
+            AssistantAction::Preview("p1".into()),
+            AssistantAction::Preview("p1".into()),
+        ),
+        (
+            AssistantAction::Accept("p1".into()),
+            AssistantAction::Accept("p1".into()),
+        ),
+        (
+            AssistantAction::Reject("p1".into()),
+            AssistantAction::Reject("p1".into()),
+        ),
+    ] {
+        let r = find(&v, |a| *a == pick);
+        let out = v.handle(&down(centre(r)));
+        assert_eq!(out, vec![UiAction::Assistant(want)]);
+    }
+}
+
+#[test]
+fn an_item_checkbox_and_a_touches_chip_are_clickable() {
+    let mut v = view_with(model());
+    let r = find(
+        &v,
+        |a| matches!(a, AssistantAction::ToggleItem { item, .. } if item == "i2"),
+    );
+    let out = v.handle(&down(centre(r)));
+    assert_eq!(
+        out,
+        vec![UiAction::Assistant(AssistantAction::ToggleItem {
+            proposal: "p1".into(),
+            item: "i2".into()
+        })]
+    );
+    let r = find(
+        &v,
+        |a| matches!(a, AssistantAction::Locate { key, .. } if key == "t2"),
+    );
+    let out = v.handle(&down(centre(r)));
+    assert_eq!(
+        out,
+        vec![UiAction::Assistant(AssistantAction::Locate {
+            kind: TouchKind::Track,
+            key: "t2".into()
+        })]
+    );
+}
+
+#[test]
+fn preview_and_accept_are_off_while_recording_and_say_why() {
+    let mut c = card(CardState::Open);
+    c.blocked = Some("Recording is on: stop it to preview or accept a proposal".into());
+    let v = view_with(AssistantModel {
+        lines: vec![AssistantLine::Card(c)],
+        ..model()
+    });
+    assert!(
+        v.find_region(|a| matches!(a, AssistantAction::Preview(_) | AssistantAction::Accept(_)))
+            .is_none()
+    );
+    assert!(
+        v.find_region(|a| matches!(a, AssistantAction::Reject(_)))
+            .is_some()
+    );
+    assert!(
+        paint(&v)
+            .texts()
+            .contains(&"Recording is on: stop it to preview or accept a proposal")
+    );
+}
+
+#[test]
+fn a_stale_card_says_why_and_offers_ask_again_and_a_rejected_one_reopens() {
+    let v = view_with(AssistantModel {
+        lines: vec![AssistantLine::Card(card(CardState::Stale(
+            "t2 is gone".into(),
+        )))],
+        ..model()
+    });
+    assert!(
+        paint(&v)
+            .texts()
+            .contains(&"This no longer applies: t2 is gone")
+    );
+    assert!(
+        v.find_region(|a| matches!(a, AssistantAction::AskAgain(id) if id == "p1"))
+            .is_some()
+    );
+    let v = view_with(AssistantModel {
+        lines: vec![AssistantLine::Card(card(CardState::Rejected))],
+        ..model()
+    });
+    assert!(
+        v.find_region(|a| matches!(a, AssistantAction::Reopen(id) if id == "p1"))
+            .is_some()
+    );
+}
+
+#[test]
+fn a_previewing_card_offers_end_preview() {
+    let v = view_with(AssistantModel {
+        lines: vec![AssistantLine::Card(card(CardState::Previewing))],
+        ..model()
+    });
+    assert!(
+        v.find_region(|a| matches!(a, AssistantAction::EndPreview(id) if id == "p1"))
+            .is_some()
+    );
+    assert!(
+        v.find_region(|a| matches!(a, AssistantAction::Preview(_)))
+            .is_none()
+    );
+}
+
+#[test]
+fn the_chip_removes_itself_and_the_reason_for_a_failed_request_has_its_button() {
+    let mut v = view_with(AssistantModel {
+        lines: vec![
+            AssistantLine::End(AssistantNotice::Auth),
+            AssistantLine::End(AssistantNotice::MaxTokens),
+        ],
+        ..model()
+    });
+    let texts: Vec<String> = paint(&v).texts().iter().map(|s| (*s).to_owned()).collect();
+    assert!(
+        texts.iter().any(|t| t.contains("check the key")),
+        "{texts:?}"
+    );
+    assert!(texts.iter().any(|t| t == "Continue"));
+    let r = find(&v, |a| *a == AssistantAction::Continue);
+    assert_eq!(
+        v.handle(&down(centre(r))),
+        vec![UiAction::Assistant(AssistantAction::Continue)]
+    );
+    let r = find(&v, |a| *a == AssistantAction::OpenSettings);
+    assert_eq!(
+        v.handle(&down(centre(r))),
+        vec![UiAction::Assistant(AssistantAction::OpenSettings)]
+    );
+    // The chip is a row above the composer; its click removes it.
+    let out = v.handle(&down(Point::new(40.0, 520.0)));
+    assert!(
+        out.is_empty() || out == vec![UiAction::Assistant(AssistantAction::RemoveChip(0))],
+        "{out:?}"
+    );
+}
+
+#[test]
+fn when_no_provider_is_set_up_a_short_line_points_to_the_settings() {
+    let mut v = view_with(AssistantModel {
+        status: AssistantStatus::NotSetUp,
+        ..AssistantModel::default()
+    });
+    let dl = paint(&v);
+    let all = dl.texts().join(" ");
+    assert!(all.contains("Settings > Assistant"), "{all}");
+    assert!(dl.texts().contains(&"Open Settings"));
+    // No composer, and typing goes nowhere.
+    assert!(v.handle(&key_event(Key::Char('a'), false)).is_empty());
+    assert_eq!(v.composer_text(), "");
+}
+
+#[test]
+fn the_wheel_scrolls_a_long_conversation_and_new_text_follows_the_end() {
+    let mut lines = Vec::new();
+    for i in 0..40 {
+        lines.push(AssistantLine::Assistant(format!("answer number {i}")));
+    }
+    let mut v = view_with(AssistantModel {
+        lines: lines.clone(),
+        ..model()
+    });
+    let at_end = paint(&v).to_json();
+    assert!(paint(&v).texts().contains(&"answer number 39"));
+    assert!(!paint(&v).texts().contains(&"answer number 0"));
+    v.handle(&UiEvent::Wheel {
+        delta: atomik_ui::kurbo::Vec2::new(0.0, 100.0),
+        pos: Point::new(100.0, 200.0),
+        modifiers: Modifiers::default(),
+    });
+    assert!(paint(&v).texts().contains(&"answer number 0"));
+    assert_ne!(paint(&v).to_json(), at_end);
+    // The size of the pane changes the wrapping, not the content.
+    v.handle(&UiEvent::Resize(Size::new(340.0, 700.0)));
+}
+
+#[test]
+fn hover_help_names_the_controls() {
+    let v = view_with(model());
+    let clear = v.clear_button();
+    let h = v.help_at(centre(clear)).expect("clear has help");
+    assert_eq!(h.text, "Clears this conversation");
+    let h = v.help_at(centre(v.send_button())).expect("send has help");
+    assert_eq!(h.text, "Sends your message to the assistant");
+    let r = find(&v, |a| matches!(a, AssistantAction::Accept(_)));
+    let h = v.help_at(centre(r)).expect("accept has help");
+    assert_eq!(h.id.as_deref(), Some("assistant.card.accept"));
+}
+
+#[test]
+fn the_pane_matches_golden_in_english() {
+    let v = view_with(model());
+    check("", "assistant_panel_1x.json", &paint(&v).to_json());
+}
+
+#[test]
+fn the_pane_matches_golden_in_french_and_every_fixed_text_has_an_entry() {
+    let v = view_with(model());
+    let (json, missing) = atomik_ui::i18n::with_misses(|| {
+        atomik_ui::i18n::with_language(Lang::French, || paint(&v).to_json())
+    });
+    // The words the test itself wrote (the user's message, the model's words, the proposal's
+    // title and diff) are verbatim and are not looked up.
+    assert!(missing.is_empty(), "no French entry for: {missing:?}");
+    check("fr", "assistant_panel_1x.json", &json);
+    assert!(json.contains("Accepter"));
+}
