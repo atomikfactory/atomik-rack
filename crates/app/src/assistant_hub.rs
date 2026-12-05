@@ -11,6 +11,7 @@
 //! send log like any other request. "Test connection" is the only request built here; it runs on
 //! its own thread and never on the interface thread.
 
+use crate::assist::agent::ProviderMaker;
 use crate::assistant_prefs::{AssistantPrefs, ProviderEntry, assistant_path, history_dir};
 use atomik_ai::{
     ApiStyle, ChatProvider, CostTotals, FanOutSink, FileSendLog, HttpError, HttpPost, HttpRequest,
@@ -117,6 +118,20 @@ pub struct AssistantHub {
     send_log: Option<Arc<FileSendLog>>,
     totals: Arc<CostTotals>,
     test: Option<TestJob>,
+    /// A provider that stands in for the real one (tests and the QA session): nothing leaves.
+    stand_in: Option<ProviderMaker>,
+}
+
+/// What a request needs to know about the provider in use.
+pub struct ProviderSetup {
+    /// Makes the provider (on the worker).
+    pub maker: ProviderMaker,
+    /// The model to ask for.
+    pub model: String,
+    /// How hard to think.
+    pub effort: atomik_ai::Effort,
+    /// The prices to show the cost with.
+    pub prices: atomik_ai::PriceTable,
 }
 
 impl std::fmt::Debug for AssistantHub {
@@ -158,6 +173,7 @@ impl AssistantHub {
             send_log,
             totals,
             test: None,
+            stand_in: None,
         };
         hub.sync_allowed();
         hub
@@ -212,9 +228,72 @@ impl AssistantHub {
         self.prefs.consented(kind)
     }
 
-    /// Whether the assistant may run (on, a provider in use, agreed to).
+    /// Whether the assistant may run (on, a provider in use, agreed to; or a stand-in provider is
+    /// installed and the assistant is on).
     pub fn ready(&self) -> bool {
-        self.prefs.ready()
+        self.prefs.ready() || (self.stand_in.is_some() && self.prefs.enabled)
+    }
+
+    /// The folder of the saved chat histories, when this program has a data folder.
+    pub fn history_folder(&self) -> Option<&Path> {
+        self.history.as_deref()
+    }
+
+    /// Installs a provider that stands in for the real one (a scripted model of a test or of the
+    /// QA session). Nothing is sent anywhere while it is installed, so no agreement is asked.
+    pub fn set_stand_in(&mut self, maker: Option<ProviderMaker>) {
+        self.stand_in = maker;
+    }
+
+    /// Whether a stand-in provider is installed.
+    pub fn has_stand_in(&self) -> bool {
+        self.stand_in.is_some()
+    }
+
+    /// Turns the assistant on without a provider, for a test or the QA session.
+    pub fn force_enabled(&mut self, on: bool) {
+        self.prefs.enabled = on;
+    }
+
+    /// What a request needs: how to make the provider in use, the model, the effort and the
+    /// prices. The provider is built on the worker, through the consent gate and the send log.
+    ///
+    /// # Errors
+    /// A sentence for the user: no provider is set up.
+    pub fn provider_setup(&self) -> Result<ProviderSetup, String> {
+        if let Some(maker) = &self.stand_in {
+            return Ok(ProviderSetup {
+                maker: Arc::clone(maker),
+                model: "fake-model".to_owned(),
+                effort: atomik_ai::DEFAULT_EFFORT,
+                prices: atomik_ai::PriceTable::builtin(),
+            });
+        }
+        let entry = self
+            .prefs
+            .active_provider()
+            .cloned()
+            .ok_or_else(|| "No provider is set up".to_owned())?;
+        let config = entry.config();
+        let transport = self.transport();
+        let keys = Arc::clone(&self.keys);
+        let prices = self.prefs.price_table();
+        let maker_prices = prices.clone();
+        let maker: ProviderMaker = Arc::new(move || {
+            build_provider(
+                &config,
+                transport.clone(),
+                Arc::clone(&keys),
+                maker_prices.clone(),
+            )
+            .map_err(|e| e.to_string())
+        });
+        Ok(ProviderSetup {
+            maker,
+            model: entry.model.clone(),
+            effort: atomik_ai::DEFAULT_EFFORT,
+            prices,
+        })
     }
 
     /// Whether a key is stored for `kind`.

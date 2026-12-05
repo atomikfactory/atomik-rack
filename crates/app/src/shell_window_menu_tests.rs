@@ -314,6 +314,7 @@ fn pane_of_window(window: WindowKind) -> Pane {
         WindowKind::Video => Pane::Video,
         WindowKind::RecordingMeter => Pane::RecordingMeter,
         WindowKind::Fretboard => Pane::Fretboard,
+        WindowKind::Assistant => Pane::Assistant,
         WindowKind::Console => Pane::Console,
         WindowKind::Main | WindowKind::Rack => Pane::Rack,
     }

@@ -220,6 +220,8 @@ View
     Device Browser
     File Browser
     Detach Browser
+    Assistant
+    Detach Assistant
     Piano Keys
     Track Panel
     Rack

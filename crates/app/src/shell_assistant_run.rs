@@ -1,0 +1,382 @@
+//! The assistant's conversation in the shell: the Assistant pane, the requests of the user, the
+//! agent loop once a frame.
+//!
+//! The pane is a view ([`atomik_ui::AssistantView`]) handed a plain model each time something it
+//! shows changed (a fingerprint decides, so an idle frame builds nothing). Its buttons come back as
+//! [`AssistantAction`]s: the song's own ones (preview, accept, reject, check an item) are answered
+//! by the app core; the rest (send, stop, clear, open the settings, remove a chip, ask again,
+//! continue) are answered here. A message goes through [`Shell::assistant_may_send`] first: a
+//! missing agreement opens the consent dialog instead of sending.
+//!
+//! The pane exists while the assistant is on. Turning the assistant off ends the worker thread.
+
+use super::*;
+use crate::assist::agent::{EndKind, Entry, StartRequest};
+use atomik_ui::{
+    ASSISTANT_PANEL_WIDTH, AssistantAction, AssistantLine, AssistantModel, AssistantNotice,
+    AssistantStatus,
+};
+
+/// The narrowest the docked pane is made when the window is small; below it the pane is hidden
+/// (it can be detached).
+const MIN_ASSISTANT_WIDTH: f64 = 220.0;
+
+fn notice_of(end: &EndKind) -> AssistantNotice {
+    match end {
+        EndKind::Done | EndKind::Stopped => AssistantNotice::Stopped,
+        EndKind::Limit(what) => AssistantNotice::Limit(what.clone()),
+        EndKind::Auth => AssistantNotice::Auth,
+        EndKind::RateLimit(s) => AssistantNotice::RateLimit(*s),
+        EndKind::Offline => AssistantNotice::Offline,
+        EndKind::Refusal => AssistantNotice::Refusal,
+        EndKind::MaxTokens => AssistantNotice::MaxTokens,
+        EndKind::Overloaded => AssistantNotice::Overloaded,
+        EndKind::Failed(why) => AssistantNotice::Failed(why.clone()),
+    }
+}
+
+impl<B: AudioBackend> Shell<B> {
+    /// The name of the step Undo runs, for the Edit menu: `Assistant: <title>` for a step an
+    /// accepted proposal made, else the step's own name.
+    pub fn undo_menu_label(&self) -> Option<std::borrow::Cow<'static, str>> {
+        match self.core.assist_step_proposal_title() {
+            Some(title) => Some(std::borrow::Cow::Owned(atomik_ui::i18n::tf(
+                "Assistant: {title}",
+                &[("title", &title)],
+            ))),
+            None => self
+                .core
+                .document()
+                .undo_label()
+                .map(std::borrow::Cow::Borrowed),
+        }
+    }
+
+    /// The assistant is on: its pane and commands exist.
+    pub(super) fn assistant_available(&self) -> bool {
+        self.assistant.prefs().enabled
+    }
+
+    /// The Assistant pane shows (docked or in its window): the assistant is on and the pane was
+    /// switched on. Off hides it whatever was saved.
+    pub(super) fn assistant_pane_shown(&self) -> bool {
+        self.ui.assistant_visible && self.assistant_available()
+    }
+
+    /// The column of the docked pane: on the right, left of the Undo History column, narrower
+    /// when the window leaves the rest less than [`MIN_REST_WIDTH`].
+    pub(super) fn assistant_rect(&self) -> Option<Rect> {
+        if !self.assistant_pane_shown() || self.assistant_detached() {
+            return None;
+        }
+        let left = self.file_browser_rect().map_or(0.0, |r| r.x1);
+        let right = self
+            .history_rect()
+            .or_else(|| self.track_panel_rect())
+            .map_or(self.size().width, |r| r.x0);
+        let top = self.top();
+        let bottom = self.content_bottom().max(top + 1.0);
+        let room = (right - left - MIN_REST_WIDTH).max(0.0);
+        let width = ASSISTANT_PANEL_WIDTH.min(room);
+        (width >= MIN_ASSISTANT_WIDTH).then(|| Rect::new(right - width, top, right, bottom))
+    }
+
+    /// What the commands say when the assistant is off.
+    pub(super) fn assistant_unavailable(&mut self) {
+        self.notify(atomik_ui::i18n::t(
+            "The assistant is off: turn it on in Settings > Assistant",
+        ));
+    }
+
+    /// View > Panels > Assistant: shows or hides the pane (a detached one closes its window).
+    pub(super) fn toggle_assistant(&mut self) {
+        if !self.assistant_available() {
+            self.assistant_unavailable();
+            return;
+        }
+        if self.assistant_detached() {
+            self.set_detached(WindowKind::Assistant, false);
+            self.ui.assistant_visible = false;
+        } else {
+            self.ui.assistant_visible = !self.ui.assistant_visible;
+        }
+        let shown = self.assistant_pane_shown();
+        let focus = if shown {
+            Pane::Assistant
+        } else {
+            self.live_pane(self.focus)
+        };
+        self.set_focus(focus);
+        self.layout_view();
+        self.ui_changed();
+        self.repaint = true;
+    }
+
+    /// The context chips the next request will carry: the user's selection and the loop range,
+    /// each with the index that removes it.
+    fn assistant_chips(&self) -> Vec<(usize, String)> {
+        let mut out = Vec::new();
+        if !self.chips_off[0] {
+            let sel = crate::assist::tools::AssistHost::selection(&*self.core);
+            let label = if !sel.clips.is_empty() {
+                Some(atomik_ui::i18n::tn(
+                    sel.clips.len() as u64,
+                    "Selection: {n} clip",
+                    "Selection: {n} clips",
+                ))
+            } else if !sel.tracks.is_empty() {
+                Some(atomik_ui::i18n::tn(
+                    sel.tracks.len() as u64,
+                    "Selection: {n} track",
+                    "Selection: {n} tracks",
+                ))
+            } else if !sel.devices.is_empty() {
+                Some(atomik_ui::i18n::tn(
+                    sel.devices.len() as u64,
+                    "Selection: {n} device",
+                    "Selection: {n} devices",
+                ))
+            } else {
+                None
+            };
+            out.extend(label.map(|l| (0, l)));
+        }
+        if !self.chips_off[1]
+            && let Some((a, b)) = self.loop_bars()
+        {
+            out.push((
+                1,
+                atomik_ui::i18n::tf(
+                    "Loop: bars {a}-{b}",
+                    &[("a", &a.to_string()), ("b", &b.to_string())],
+                ),
+            ));
+        }
+        out
+    }
+
+    /// The first and last bar of the loop range, while the loop is on.
+    fn loop_bars(&self) -> Option<(u32, u32)> {
+        let song = &self.core.doc().song;
+        if !song.loop_enabled || song.loop_range.1 <= song.loop_range.0 {
+            return None;
+        }
+        let table = atomik_core::MeterTable::new(&song.meter).ok()?;
+        let map = table.map();
+        let first = map.bar_at(song.loop_range.0);
+        let last = map.bar_at((song.loop_range.1 - 1).max(song.loop_range.0));
+        Some((first, last.max(first)))
+    }
+
+    /// What the pane shows now.
+    fn assistant_model(&self) -> AssistantModel {
+        let lines = self
+            .agent
+            .chat()
+            .entries
+            .iter()
+            .map(|e| match e {
+                Entry::User(t) => AssistantLine::User(t.clone()),
+                Entry::Assistant(t) => AssistantLine::Assistant(t.clone()),
+                Entry::Activity(labels) => AssistantLine::Activity(
+                    labels
+                        .iter()
+                        .map(|l| atomik_ui::i18n::t(l).to_owned())
+                        .collect(),
+                ),
+                Entry::Card { proposal, title } => {
+                    AssistantLine::Card(self.core.assist_card(proposal, title))
+                }
+                Entry::Cost {
+                    input,
+                    output,
+                    cost,
+                    local,
+                } => AssistantLine::Cost {
+                    input: *input,
+                    output: *output,
+                    cost: *cost,
+                    local: *local,
+                },
+                Entry::End(k) => AssistantLine::End(notice_of(k)),
+            })
+            .collect();
+        let session = self.assistant.totals().session();
+        let month = self.assistant.totals().month();
+        let totals = if session.requests + month.requests == 0 {
+            String::new()
+        } else {
+            atomik_ui::i18n::tf(
+                "Session {session} \u{b7} Month {month}",
+                &[
+                    (
+                        "session",
+                        &atomik_ui::assistant_panel::money(session.cost_usd),
+                    ),
+                    ("month", &atomik_ui::assistant_panel::money(month.cost_usd)),
+                ],
+            )
+        };
+        AssistantModel {
+            lines,
+            status: if self.assistant.ready() {
+                AssistantStatus::Ready
+            } else {
+                AssistantStatus::NotSetUp
+            },
+            busy: self.agent.busy(),
+            chips: self.assistant_chips().into_iter().map(|(_, l)| l).collect(),
+            totals,
+        }
+    }
+
+    /// A fingerprint of everything the pane shows: the model is rebuilt only when it changes.
+    fn assistant_stamp_now(&self) -> u64 {
+        let mut h: u64 = 0xcbf2_9ce4_8422_2325;
+        let mut mix = |n: u64| {
+            h ^= n;
+            h = h.wrapping_mul(0x0100_0000_01b3);
+        };
+        mix(self.agent.chat().revision());
+        mix(self.core.assist_cards_stamp());
+        mix(u64::from(self.assistant.ready()));
+        mix(u64::from(self.agent.busy()));
+        mix(self.assistant.totals().session().requests);
+        mix(self.assistant.totals().month().requests);
+        mix(u64::from(self.chips_off[0]) + 2 * u64::from(self.chips_off[1]));
+        // The selection and the loop change the chips.
+        let sel = crate::assist::tools::AssistHost::selection(&*self.core);
+        mix(((sel.clips.len() as u64) << 20)
+            | ((sel.tracks.len() as u64) << 10)
+            | sel.devices.len() as u64);
+        let song = &self.core.doc().song;
+        mix(song.loop_range.0 as u64 ^ (song.loop_range.1 as u64).rotate_left(17));
+        mix(u64::from(song.loop_enabled));
+        h
+    }
+
+    /// Per frame: ends the worker when the assistant is off, follows the project and the history
+    /// setting, runs the agent loop, answers the pane's buttons and refreshes the pane.
+    pub(super) fn drive_assistant(&mut self) {
+        if !self.assistant_available() {
+            if self.agent.worker_running() || self.agent.busy() {
+                self.agent.shutdown(&mut self.core);
+            }
+            return;
+        }
+        let keep =
+            self.assistant.prefs().history == crate::assistant_prefs::HistoryMode::PerProject;
+        self.agent.set_keep_history(keep);
+        let project = self.core.file().map(Path::to_path_buf);
+        self.agent.set_project(&mut self.core, project);
+        self.agent.poll(&mut self.core);
+        for action in self.core.take_assistant_requests() {
+            self.assistant_request(action);
+        }
+        if self.assistant_pane_shown() {
+            let stamp = self.assistant_stamp_now();
+            if stamp != self.assistant_stamp {
+                self.assistant_stamp = stamp;
+                let model = self.assistant_model();
+                self.core.assistant_view_mut().set_model(model);
+                self.repaint = true;
+            }
+        }
+    }
+
+    /// What the pane asked of the shell.
+    fn assistant_request(&mut self, action: AssistantAction) {
+        match action {
+            AssistantAction::Send(text) => self.assistant_send(text),
+            AssistantAction::Continue => self.assistant_send("Continue.".to_owned()),
+            AssistantAction::AskAgain(id) => {
+                let why = match self.core.assist().proposal(&id).map(|e| e.status.clone()) {
+                    Some(crate::assist::Status::Stale(why)) => why,
+                    _ => "it no longer applies".to_owned(),
+                };
+                let text = format!(
+                    "The proposal {id} no longer applies: {why}. Please draft it again for the song as it is now."
+                );
+                self.assistant_send(text);
+            }
+            AssistantAction::Stop => self.agent.stop(&mut self.core),
+            AssistantAction::Clear => self.agent.clear_history(&mut self.core),
+            AssistantAction::OpenSettings => {
+                self.open_settings(Some(crate::settings_dialog::Tab::Assistant));
+            }
+            AssistantAction::RemoveChip(i) => {
+                let kinds: Vec<usize> =
+                    self.assistant_chips().into_iter().map(|(k, _)| k).collect();
+                if let Some(k) = kinds.get(i) {
+                    self.chips_off[*k] = true;
+                }
+            }
+            _ => {}
+        }
+        self.assistant_stamp = 0;
+        self.repaint = true;
+    }
+
+    /// Sends a message of the user as a request: asks the consent question first when it has not
+    /// been answered, then starts the agent loop.
+    pub fn assistant_send(&mut self, text: String) {
+        if !self.assistant_may_send() {
+            if self.assistant.prefs().enabled && self.assistant.prefs().active_provider().is_none()
+            {
+                self.notify(atomik_ui::i18n::t(
+                    "No provider is set up: choose one in Settings > Assistant",
+                ));
+            }
+            return;
+        }
+        let setup = match self.assistant.provider_setup() {
+            Ok(s) => s,
+            Err(e) => {
+                self.notify(e);
+                return;
+            }
+        };
+        crate::assist::tools::AssistHost::sync_aliases(&mut *self.core);
+        let request = StartRequest {
+            text,
+            maker: setup.maker,
+            model: setup.model,
+            effort: setup.effort,
+            prices: setup.prices,
+            include_selection: !self.chips_off[0],
+            time_range: if self.chips_off[1] {
+                None
+            } else {
+                self.loop_bars()
+            },
+            created: crate::logging::utc_stamp(crate::logging::unix_seconds()),
+        };
+        match self.agent.start(&mut self.core, request) {
+            Ok(()) => self.chips_off = [false; 2],
+            Err(e) => self.notify(e),
+        }
+        self.assistant_stamp = 0;
+    }
+
+    /// Switches the assistant on with a stand-in provider (a scripted model) and shows the pane:
+    /// for the tests and `session_assist` of the QA server. Nothing is sent anywhere.
+    pub fn assistant_qa_start(&mut self, maker: crate::assist::agent::ProviderMaker) {
+        self.assistant.set_stand_in(Some(maker));
+        self.assistant.force_enabled(true);
+        self.ui.assistant_visible = true;
+        self.layout_view();
+        self.ui_changed();
+        self.assistant_stamp = 0;
+        self.repaint = true;
+    }
+
+    /// The agent loop (the conversation, the worker): for tests and the QA session.
+    pub fn assistant_agent(&self) -> &crate::assist::agent::AssistAgent {
+        &self.agent
+    }
+
+    /// Runs the agent loop and the pane once, as the frame does.
+    pub fn assistant_step(&mut self) {
+        self.drive_assistant();
+    }
+}

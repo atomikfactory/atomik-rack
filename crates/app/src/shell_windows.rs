@@ -24,6 +24,8 @@ const RACK_SIZE: Size = Size::new(1280.0, 720.0);
 const CONSOLE_SIZE: Size = Size::new(1280.0, 520.0);
 /// The size a detached browser window opens with when no geometry was saved.
 const BROWSER_SIZE: Size = Size::new(420.0, 720.0);
+/// The size a detached Assistant window opens with when no geometry was saved.
+const ASSISTANT_SIZE: Size = Size::new(420.0, 720.0);
 /// The size the Spectrum EQ window opens with when no geometry was saved.
 const SPECTRUM_EQ_SIZE: (f64, f64) = atomik_ui::spectrum_eq::DEFAULT_SIZE;
 /// The size the Recording Meter window opens with when no geometry was saved.
@@ -80,6 +82,7 @@ fn pane_of(kind: WindowKind) -> Pane {
         WindowKind::Video => Pane::Video,
         WindowKind::RecordingMeter => Pane::RecordingMeter,
         WindowKind::Fretboard => Pane::Fretboard,
+        WindowKind::Assistant => Pane::Assistant,
         WindowKind::Main | WindowKind::Rack => Pane::Rack,
     }
 }
@@ -201,6 +204,10 @@ impl<B: AudioBackend> Shell<B> {
         self.detached(WindowKind::Browser)
     }
 
+    pub(super) fn assistant_detached(&self) -> bool {
+        self.detached(WindowKind::Assistant)
+    }
+
     /// The window that shows `pane`: its own while detached, else the main window.
     pub fn window_of(&self, pane: Pane) -> WindowKind {
         match pane {
@@ -212,6 +219,7 @@ impl<B: AudioBackend> Shell<B> {
             Pane::RecordingMeter => WindowKind::RecordingMeter,
             Pane::Fretboard => WindowKind::Fretboard,
             Pane::FileBrowser if self.browser_detached() => WindowKind::Browser,
+            Pane::Assistant if self.assistant_detached() => WindowKind::Assistant,
             _ => WindowKind::Main,
         }
     }
@@ -234,6 +242,7 @@ impl<B: AudioBackend> Shell<B> {
             Pane::FileBrowser => l.file_browser,
             Pane::TrackPanel => l.track_panel,
             Pane::History => l.history,
+            Pane::Assistant => l.assistant,
             Pane::Console => (self.lower_pane() == Pane::Console)
                 .then_some(l.song)
                 .flatten(),
@@ -276,6 +285,7 @@ impl<B: AudioBackend> Shell<B> {
             WindowKind::Video,
             WindowKind::RecordingMeter,
             WindowKind::Fretboard,
+            WindowKind::Assistant,
         ] {
             if self.detached(kind) {
                 self.open_window(kind);
@@ -332,6 +342,7 @@ impl<B: AudioBackend> Shell<B> {
             WindowKind::Video => Size::new(VIDEO_SIZE.0, VIDEO_SIZE.1),
             WindowKind::RecordingMeter => Size::new(RECORDING_METER_SIZE.0, RECORDING_METER_SIZE.1),
             WindowKind::Fretboard => Size::new(FRETBOARD_SIZE.0, FRETBOARD_SIZE.1),
+            WindowKind::Assistant => ASSISTANT_SIZE,
             WindowKind::Main | WindowKind::Rack => RACK_SIZE,
         });
         let scale = self.scale();
@@ -356,6 +367,7 @@ impl<B: AudioBackend> Shell<B> {
             WindowKind::Video => self.core.video_window_mut().set_scale(scale),
             WindowKind::RecordingMeter => self.core.recording_meter_mut().set_scale(scale),
             WindowKind::Fretboard => self.core.fretboard_mut().set_scale(scale),
+            WindowKind::Assistant => self.core.assistant_view_mut().set_scale(scale),
             WindowKind::Main => {
                 self.core.arrangement_mut().set_scale(scale);
                 self.core.piano_roll_mut().set_scale(scale);
@@ -482,6 +494,9 @@ impl<B: AudioBackend> Shell<B> {
                 self.core.piano_keys_mut().set_scale(scale);
                 self.core.track_panel_mut().set_scale(scale);
                 self.core.history_mut().set_scale(scale);
+                if !self.assistant_detached() {
+                    self.core.assistant_view_mut().set_scale(scale);
+                }
                 // The panes that sit in the main window while attached.
                 if !self.rack_detached() {
                     self.core.handle_event(&UiEvent::ScaleChanged(scale));
@@ -511,6 +526,23 @@ impl<B: AudioBackend> Shell<B> {
             // closing that window docks it again.
             self.ui.file_browser_visible = true;
             self.core.set_file_browser_visible(true);
+            if detached {
+                self.open_window(kind);
+            } else {
+                self.wins.remove(&kind);
+                self.apply_scale(WindowKind::Main);
+            }
+            self.set_focus(if detached { pane } else { self.live_pane(pane) });
+            self.focused = self.window_of(self.focus);
+            self.layout_view();
+            self.write_ui_state();
+            self.repaint = true;
+            return;
+        }
+        if kind == WindowKind::Assistant {
+            // The pane shows wherever it is: detaching keeps it shown, in its own window;
+            // closing that window docks it again.
+            self.ui.assistant_visible = true;
             if detached {
                 self.open_window(kind);
             } else {
@@ -645,6 +677,7 @@ impl<B: AudioBackend> Shell<B> {
                 | WindowKind::RecordingMeter
                 | WindowKind::Fretboard
                 | WindowKind::PianoKeys
+                | WindowKind::Assistant
                 | WindowKind::Browser => {}
             }
             self.seq_only_prev = None;
@@ -723,6 +756,7 @@ impl<B: AudioBackend> Shell<B> {
                 WindowKind::Video => Pane::Video,
                 WindowKind::RecordingMeter => Pane::RecordingMeter,
                 WindowKind::Fretboard => Pane::Fretboard,
+                WindowKind::Assistant => Pane::Assistant,
             }
         };
         self.set_focus(pane);

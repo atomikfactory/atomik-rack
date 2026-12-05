@@ -1220,6 +1220,42 @@ much went each way, the tokens and the cost. Select a row to read the request ex
 hidden. **Export...** writes the records to a file, **Clear** empties the log. Records older than the days set, or
 beyond the size set, are dropped, oldest first.
 
+**The Assistant pane.** Once the assistant is on, **View > Panels > Assistant** (`Ctrl+Shift+A`, `Cmd+Shift+A` on macOS)
+shows its pane on the right of the window, left of the Undo History and Track Panel columns. **View > Panels > Detach
+Assistant** puts it in a window of its own (closing that window docks it again), like the rack, the mixer and the
+browser. While the assistant is off the pane and its commands do nothing; when it is on but no provider is set up or
+agreed to, the pane says so and **Open Settings** goes to the page.
+
+- **Talking to it.** Type in the box at the bottom and press Enter (Shift+Enter breaks the line) or **Send**. Each
+  message is one request that you start: the assistant cannot start one by itself, one runs at a time per project, and at
+  most six start in a minute. Its answer streams in as plain text; an address in a reply is only text and is never
+  opened. A quiet line under it lists the tools it used (**Read the song · Drafted a proposal**), and each request shows
+  what it cost, tokens and dollars (or **this computer** for a local server), with this run's and this month's totals
+  under the box. Nothing is ever stopped because of cost.
+- **Context chips.** Above the box, **Selection: 1 clip** and **Loop: bars 9-16** say what goes with your message
+  besides the song summary: what you have selected and the loop range. The **x** of a chip leaves it out of the next
+  message.
+- **Stop.** **Stop** (the Send button while a request runs) or Esc in the box ends the request at once; what the
+  assistant had not finished is not kept. When a request ends for another reason the pane says so in plain words: the
+  key was refused (check it in Settings > Assistant), too many requests (with the time to wait), no connection, the
+  model declined, the answer was cut at its length limit (**Continue** asks it to go on), or a limit of the request
+  was reached (30 tool calls, 8 analyses, 5 proposals, 5 minutes, settable).
+- **Proposal cards.** When the assistant wants to change the song it drafts a proposal and a card appears in the
+  conversation: a title, a summary, the **parts** with check boxes (a part that takes something away is red and listed
+  first; unchecking a part unchecks what depends on it), **What changes** (the same lines as the comparison of two
+  versions: `+` added, `-` removed, `~` changed) and chips for what it touches (click one to select it in the song).
+  **Preview** tries the checked parts in the song without keeping them: the arrangement, the rack and the mixer show
+  them and playback plays them; **End preview**, or any edit of yours, puts the song back, and the card stays.
+  **Accept** puts the checked parts in the song as one undo step called **Assistant: the title**; the Edit menu says
+  so (**Undo Assistant: Bassline for the drop**). **Reject** closes the card, which stays in the conversation and can be
+  opened again. A card accepted in part stays open for the rest. If the song changed since the proposal was drafted
+  and it still applies, the card says so and shows the fresh changes; if it no longer applies the card says why and
+  **Ask again** sends the failure and a fresh summary to the assistant. Preview and Accept are off while recording
+  (the card says why) and work while the song plays. Nothing the assistant says changes the song until you accept.
+- **History.** The conversation of a project is kept in the program's data folder, keyed by the project file (a song
+  that was never saved keeps it for this run), or not at all with **Keep none**; **Clear** in the pane header and
+  **Clear History** in the settings delete it. It is never in the project file.
+
 ## Privacy
 
 Atomik Rack sends nothing about the user or the computer. Besides the one-time downloads of model files, which only the

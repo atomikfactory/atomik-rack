@@ -580,6 +580,13 @@ impl<S: EngineSink> AppCore<S> {
         self.assist_title_of(step.stamp)
     }
 
+    /// The title of the proposal whose undo step Undo would undo, `None` for any other step.
+    pub fn assist_step_proposal_title(&self) -> Option<String> {
+        let at = self.document.history_position().checked_sub(1)?;
+        let step = self.document.history().nth(at)?;
+        self.assist.titles.get(&step.stamp).cloned()
+    }
+
     /// A project was opened or started: the proposals belonged to the old one.
     pub(super) fn end_assist_for_new_document(&mut self) {
         self.assist.reset();

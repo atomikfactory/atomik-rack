@@ -3041,7 +3041,7 @@ says it could not check and the daily check says nothing.
 
 ## The assistant's settings, consent and send log
 
-The assistant has no conversation yet; what exists is the part that must be right before one does: the key, the
+The assistant's conversation is described in the next section; this one is the part that must be right before one exists: the key, the
 agreement, the record of every request and the Settings page. No test reaches the network: the application
 window installs the real client (`UreqPost`) and the system's key store, and a `Shell` starts with a client
 that fails every request and keys in memory, so the tests use `FakeHttp` (`atomik_ai::testing`) and never touch
@@ -3074,6 +3074,61 @@ Hand checks (they need the network and a key; never put a real key in a test, a 
    assistant off: nothing is asked and nothing is sent.
 4. Repeat in French (Settings > Video & updates > Language): every text of the page, the question and the log is
    French.
+
+## The assistant's conversation, pane and proposal cards
+
+The agent loop (`crates/app/src/assist/agent/`) runs against a scripted model, never a network: `atomik_ai::testing`
+has the `FakeProvider` (a script of replies: text, tool calls with split arguments, tokens, errors) and the `FakeHttp`
+that stands in for the real client under the real provider adapters. The worker thread is the real one.
+
+- `cargo test -p atomik-app --lib assist::agent` covers the loop on a headless app core: a plain answer, reading then
+  drafting (the song does not change until an accept), a tool error that goes back to the model, one tool call a frame
+  when the budget is spent, a runaway model ended at its limit with no tool call left without its result, Stop (at
+  once, the gate open again, what the stopped request still says ignored), each way of failing (key refused, rate
+  limit with its retry-after, offline, declined, cut short), six requests a minute and one at a time, the history kept
+  per project and cleared, and keeping none writing nothing. The history trimming (old summaries stubbed, old tool
+  results cleared past 60 000 tokens, the oldest turns dropped past 150 000) and the chat store have their own tests.
+- `crates/app/src/shell_assistant_e2e_tests.rs` drives the whole path through the shell on a small song: a golden
+  proposal (the proposal JSON and its diff lines in `crates/app/tests/golden/assistant_proposal.json`; accept makes a render within
+  0.5 dB of the level in `assistant_accept_render.txt`; undo gives back a document equal to the original), the injection tests with an "obedient" scripted model (names and song
+  info that carry instructions: nothing applies without an accept, a destructive part is flagged, limits stop a
+  runaway loop), and the privacy tests (every byte through the HTTP client has a record in the send log, the fake key
+  is in no file the assistant writes, no agreement means no request, Off means no worker thread).
+- `cargo test -p atomik-ui --test assistant_panel` tests the pane and a card (typing, Send, Stop and Esc, the buttons
+  off while recording, the stale and rejected cards, the not-set-up line, the hover help) and holds the goldens of its
+  display list in English and in French (`tests/golden/assistant_panel_1x.json`, `tests/golden/fr/`).
+- The QA server's `session_assist` runs the same loop on the headless session (docs/MCP.md has the recipe), so the pane
+  and its cards can be read with `session_texts` and `session_screenshot`.
+- A live smoke test against a real provider exists only behind an environment variable and never runs in CI:
+  `ATOMIK_ASSIST_LIVE_KEY` (the key) with `ATOMIK_ASSIST_LIVE_PROVIDER` (`anthropic`, the default, or `openai`) and
+  `cargo test -p atomik-app --test assistant_live -- --ignored` sends one small request and checks that a reply came
+  back and is in the send log. Without the variable the test skips itself.
+
+Hand checks (they need a provider; never put a real key in a test, a fixture or a log):
+
+1. With a real Claude key set up in Settings > Assistant and the question answered, open View > Panels > Assistant and
+   ask "what is in my song?": the answer streams in, the line under it lists **Read the song**, the cost of the request
+   shows under the answer and the totals under the box, and the request is in Help > Assistant Send Log with the key
+   hidden. Ask for "a simple bass line for the drop": a card appears.
+2. With a local server (Ollama or LM Studio and a model that calls tools): the same, with **this computer** where the
+   cost would be.
+3. **Preview while playing.** Press play, press **Preview** on a card: the new notes are heard on the next pass and the
+   arrangement shows them; **End preview** takes them out; the undo history has no step. Then **Preview**, edit
+   something by hand (move a clip): the preview ends by itself and the card stays.
+4. **Preview, a hand edit, then Accept.** Preview a card, edit another clip, press **Accept**: the card says the song
+   changed and still applies (or says why it no longer does and offers **Ask again**), and Edit > Undo reads
+   **Undo Assistant: the title** and takes the whole proposal out in one step.
+5. **Recording gate.** Arm a track and record: **Preview** and **Accept** are off and the card says why; **Reject**
+   still works. Stop the recording: they come back.
+6. **Stop mid-stream.** Ask for something long and press **Stop** while the answer streams (try Esc in the box too): the
+   text stops at once, the line says it was stopped, and the next message works.
+7. **Failures read plainly.** Paste a wrong key: "check the key" with **Open Settings**. Unplug the network: "no
+   connection". Ask many short messages in a minute: "too many requests" with a time. Ask for a very long answer with a
+   low token limit: **Continue**.
+8. **Detach the pane.** View > Panels > Detach Assistant: the pane opens in a window of its own, with its conversation;
+   close the window and it docks again. Turn the assistant off in Settings: the pane disappears and no worker runs.
+9. Quit with a conversation, open the project again: the conversation is there; with **Keep none** it is not; **Clear**
+   in the pane header empties it. Repeat the whole check in French.
 
 ## Hand tracking (webcam)
 

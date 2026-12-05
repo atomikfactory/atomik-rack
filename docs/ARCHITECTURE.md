@@ -8723,6 +8723,39 @@ the app, and it runs headless in the core (decision CV in `docs/DECISIONS.md`).
   from the song as it is (never a preview); `propose` and `revise_proposal` only write proposals. There is no cost limit.
 - **Format**: none. Proposals, drafts and aliases are app data; the project file is as it was.
 
+### The conversation, the pane and the cards
+
+The first part of this section is the song side. The conversation side sits on top of it, on the two sides of a thread
+boundary:
+
+- **The loop** ([`app/src/assist/agent/`](../crates/app/src/assist/agent/mod.rs)). One `atomik-assist` worker
+  (`worker.rs`) talks to the model through `atomik_ai::ChatProvider` and the `Transport` (which writes the send log), and
+  never touches the song. Tool calls come back to the interface thread ([`AssistAgent::poll`](../crates/app/src/assist/agent/run.rs)),
+  which runs them once a frame through `AppCore::assist_tool_call` inside a 2 ms budget (a call that does not fit waits;
+  at least one runs each frame), and hands the results to the worker. The worker starts with the first request of a run
+  and ends when the assistant is turned off. The system prompt is fixed text (`prompt.rs`: data is never instructions);
+  the song summary is sent fresh in each user turn and the older ones are replaced by a stub, old tool results are
+  cleared past 60 000 tokens and the oldest turns dropped past 150 000 (`trim.rs`, on a copy for each request). A request
+  ends on a final answer, a limit (the worker ends a model that goes on 3 calls past its limit), Stop (at once on the
+  interface side; the cancel flag is checked between chunks) or an error (`ends.rs`). Each request starts from a user
+  action and asks `Shell::assistant_may_send` first, so a missing agreement opens the consent question instead of
+  sending. Cost is shown (the transport's records feed `CostTotals`), never a limit.
+- **The conversation** (`chat.rs`). `Chat` holds what the pane shows and what the model has been told; `ChatStore` keeps
+  it per project in the application's data folder, in a file named by a hash of the project path (an untitled song keeps
+  it for the run), or not at all with the "keep none" setting. It is never in the project file and never holds a key.
+- **The pane** ([`ui/src/assistant_panel.rs`](../crates/ui/src/assistant_panel.rs)). A view with no conversation of its
+  own: the shell hands it an `AssistantModel` when a fingerprint of what it shows changes
+  ([`shell_assistant_run.rs`](../crates/app/src/shell_assistant_run.rs)), it lays the model out into drawing operations
+  and hit regions (what is scrolled out of view is not drawn), and its buttons come back as `UiAction::Assistant`. The
+  buttons of a card (preview, accept, reject, reopen, check an item, locate) are answered by
+  [`app_core_assist_pane.rs`](../crates/app/src/app_core_assist_pane.rs) through the lifecycle above; the rest (send, stop,
+  clear, open the settings, remove a chip, ask again, continue) are queued for the shell. It is `Pane::Assistant`, docked
+  on the right (left of the Undo History column) or in its own window (`WindowKind::Assistant`, like the browser), shown
+  from View > Panels while the assistant is on.
+- **Stand-in provider.** `AssistantHub::set_stand_in` replaces the real provider with a scripted one for the tests and the
+  QA server's `session_assist`. Nothing leaves the program while it is installed, so it needs no agreement; the privacy
+  tests use the real adapter over `FakeHttp` instead and check the gate.
+
 ## 7. The UI crate
 
 `atomik-ui` has no window-system dependency and no time source. The app feeds `UiEvent`s and applies

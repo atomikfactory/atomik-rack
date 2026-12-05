@@ -570,6 +570,9 @@ pub struct Layout {
     /// The Undo History column (only while it shows): on the right of the window, left of the
     /// Track Panel column when both show.
     pub history: Option<Rect>,
+    /// The Assistant column (only while it shows docked): on the right of the window, left of
+    /// the Undo History column.
+    pub assistant: Option<Rect>,
 }
 
 /// What the shell tells the user once the audio stream that was being opened on the worker has
@@ -667,6 +670,12 @@ pub struct Shell<B: AudioBackend> {
     update_notice: Option<UpdateNotice>,
     /// The assistant: its preferences, key store, send log and totals (it is off until set up).
     assistant: crate::assistant_hub::AssistantHub,
+    /// The agent loop: the conversation, the worker and the tool budget (see `shell_assistant`).
+    agent: crate::assist::agent::AssistAgent,
+    /// What the pane showed last (the model is rebuilt only when this changes).
+    assistant_stamp: u64,
+    /// The context chips the user removed for the next request.
+    chips_off: [bool; 2],
     /// The question asked before the assistant sends to a provider, while it shows.
     consent: Option<crate::consent_dialog::ConsentDialog>,
     /// Help > Assistant Send Log, while it shows.
@@ -1137,6 +1146,11 @@ impl<B: AudioBackend> Shell<B> {
             start_screen_waiting: false,
             updater: Updater::new(updates_path),
             update_notice: None,
+            agent: crate::assist::agent::AssistAgent::new(
+                assistant.history_folder().map(Path::to_path_buf),
+            ),
+            assistant_stamp: 0,
+            chips_off: [false; 2],
             assistant,
             consent: None,
             send_log_view: None,
@@ -4904,6 +4918,10 @@ impl<B: AudioBackend> Shell<B> {
                 ContextStack::new(&[Context::Text, Context::Files])
             }
             Pane::FileBrowser => ContextStack::new(&[Context::Files]),
+            Pane::Assistant if self.core.assistant_view().is_text_owner() => {
+                ContextStack::new(&[Context::Text])
+            }
+            Pane::Assistant => ContextStack::global(),
             Pane::PianoKeys if self.core.piano_keys().is_typing() => {
                 ContextStack::new(&[Context::Keys])
             }
@@ -4949,8 +4967,12 @@ impl<B: AudioBackend> Shell<B> {
             single_column: view.single_column(),
             can_undo: self.core.document().can_undo(),
             can_redo: self.core.document().can_redo(),
-            undo_label: self.core.document().undo_label(),
-            redo_label: self.core.document().redo_label(),
+            undo_label: self.undo_menu_label(),
+            redo_label: self
+                .core
+                .document()
+                .redo_label()
+                .map(std::borrow::Cow::Borrowed),
             can_edit: self.core.has_selection(self.live_pane(self.focus)),
             can_paste: self.core.can_paste(self.live_pane(self.focus)),
             can_combine,
@@ -5025,6 +5047,8 @@ impl<B: AudioBackend> Shell<B> {
             fretboard_labels: self.ui.fretboard_labels,
             fretboard_voicing: self.ui.fretboard_voicing,
             browser_detached: self.browser_detached(),
+            assistant: self.assistant_pane_shown(),
+            assistant_detached: self.assistant_detached(),
             sequencer_only: self.in_sequencer_only(),
             editor: !self.lower_is_console()
                 && !matches!(self.lower_pane(), Pane::Arrangement | Pane::Console),
@@ -5140,8 +5164,9 @@ impl<B: AudioBackend> Shell<B> {
         let fb = self.file_browser_rect();
         let tp = self.track_panel_rect();
         let hp = self.history_rect();
+        let ap = self.assistant_rect();
         let x0 = fb.map_or(0.0, |r| r.x1);
-        let right = hp.or(tp).map_or(self.size().width, |r| r.x0);
+        let right = ap.or(hp).or(tp).map_or(self.size().width, |r| r.x0);
         let w = (right - x0).max(1.0);
         let x1 = x0 + w;
         let top = self.top();
@@ -5156,6 +5181,7 @@ impl<B: AudioBackend> Shell<B> {
                 file_browser: fb,
                 track_panel: tp,
                 history: hp,
+                assistant: ap,
             };
         }
         if !self.ui.show_song {
@@ -5168,6 +5194,7 @@ impl<B: AudioBackend> Shell<B> {
                 file_browser: fb,
                 track_panel: tp,
                 history: hp,
+                assistant: ap,
             };
         }
         if !self.rack_in_main() {
@@ -5185,6 +5212,7 @@ impl<B: AudioBackend> Shell<B> {
                 file_browser: fb,
                 track_panel: tp,
                 history: hp,
+                assistant: ap,
             };
         }
         let avail = (bottom - top - TRANSPORT_HEIGHT - DIVIDER_HEIGHT).max(2.0);
@@ -5205,6 +5233,7 @@ impl<B: AudioBackend> Shell<B> {
             file_browser: fb,
             track_panel: tp,
             history: hp,
+            assistant: ap,
         }
     }
 
@@ -5245,6 +5274,9 @@ impl<B: AudioBackend> Shell<B> {
         }
         if let Some(panel) = l.history {
             self.core.history_mut().set_bounds(panel);
+        }
+        if let Some((_, rect)) = self.pane_rect(Pane::Assistant) {
+            self.core.assistant_view_mut().set_bounds(rect);
         }
         if self.launcher_on_top() {
             self.core.launcher_mut().set_bounds(l.rack);
@@ -5565,6 +5597,7 @@ impl<B: AudioBackend> Shell<B> {
             Pane::Rack if self.rack_detached() => Pane::Rack,
             Pane::Console if self.console_detached() => Pane::Console,
             Pane::FileBrowser if self.browser_detached() => Pane::FileBrowser,
+            Pane::Assistant if self.assistant_detached() => Pane::Assistant,
             Pane::Arrangement
             | Pane::PianoRoll
             | Pane::TabEditor
@@ -5605,6 +5638,7 @@ impl<B: AudioBackend> Shell<B> {
             Pane::Fretboard if !self.detached(WindowKind::Fretboard) => self.live_pane(Pane::Rack),
             Pane::TrackPanel if !self.core.track_panel_visible() => self.live_pane(Pane::Rack),
             Pane::History if !self.core.history_visible() => self.live_pane(Pane::Rack),
+            Pane::Assistant if !self.assistant_pane_shown() => self.live_pane(Pane::Rack),
             Pane::Rack if self.maximised() => Pane::Console,
             Pane::Rack if !self.rack_in_main() => self.song_pane(),
             other => other,
@@ -5658,6 +5692,9 @@ impl<B: AudioBackend> Shell<B> {
         self.core
             .file_browser_mut()
             .set_focused(pane == Pane::FileBrowser);
+        self.core
+            .assistant_view_mut()
+            .set_focused(pane == Pane::Assistant);
         let released = self
             .core
             .piano_keys_mut()
@@ -5684,13 +5721,16 @@ impl<B: AudioBackend> Shell<B> {
                 WindowKind::Video => Pane::Video,
                 WindowKind::RecordingMeter => Pane::RecordingMeter,
                 WindowKind::Fretboard => Pane::Fretboard,
+                WindowKind::Assistant => Pane::Assistant,
                 _ => Pane::Rack,
             };
             let (_, rect) = self.pane_rect(pane)?;
             return rect.contains(pos).then_some(Ok(pane));
         }
         let l = self.layout();
-        if l.history.is_some_and(|r| r.contains(pos)) {
+        if l.assistant.is_some_and(|r| r.contains(pos)) {
+            Some(Ok(Pane::Assistant))
+        } else if l.history.is_some_and(|r| r.contains(pos)) {
             Some(Ok(Pane::History))
         } else if l.track_panel.is_some_and(|r| r.contains(pos)) {
             Some(Ok(Pane::TrackPanel))
@@ -9906,6 +9946,18 @@ impl<B: AudioBackend> Shell<B> {
                 self.repaint = true;
                 Vec::new()
             }
+            AppCommand::ToggleAssistant => {
+                self.toggle_assistant();
+                Vec::new()
+            }
+            AppCommand::DetachAssistant => {
+                if self.assistant_available() {
+                    self.set_detached(WindowKind::Assistant, !self.assistant_detached());
+                } else {
+                    self.assistant_unavailable();
+                }
+                Vec::new()
+            }
             AppCommand::ToggleHistory => {
                 let visible = !self.core.history_visible();
                 self.core.set_history_visible(visible);
@@ -12703,6 +12755,9 @@ impl<B: AudioBackend> Shell<B> {
                 return self.repaint || win.dirty || self.core.file_browser().needs_repaint();
             }
             WindowKind::PianoKeys => return self.repaint || win.dirty,
+            WindowKind::Assistant => {
+                return self.repaint || win.dirty || self.core.assistant_view().needs_repaint();
+            }
             WindowKind::Fretboard => {
                 return self.repaint || win.dirty || self.core.fretboard().needs_repaint();
             }
@@ -12723,6 +12778,9 @@ impl<B: AudioBackend> Shell<B> {
                 && self.core.file_browser().needs_repaint())
             || (self.core.track_panel_visible() && self.core.track_panel().needs_repaint())
             || (self.core.history_visible() && self.core.history().needs_repaint())
+            || (self.assistant_pane_shown()
+                && !self.assistant_detached()
+                && self.core.assistant_view().needs_repaint())
             || (self.launcher_on_top() && self.core.launcher().needs_repaint())
             || (self.ui.show_song
                 && match self.song_pane() {
@@ -12768,6 +12826,7 @@ impl<B: AudioBackend> Shell<B> {
             | WindowKind::RecordingMeter
             | WindowKind::Fretboard
             | WindowKind::PianoKeys
+            | WindowKind::Assistant
             | WindowKind::Browser => {
                 self.paint_detached(window, canvas);
             }
@@ -12810,6 +12869,9 @@ impl<B: AudioBackend> Shell<B> {
         if l.history.is_some() {
             self.core.sync_history();
             self.core.paint_pane(Pane::History, canvas);
+        }
+        if l.assistant.is_some() {
+            self.core.paint_pane(Pane::Assistant, canvas);
         }
         if l.song.is_some() {
             let pane = self.song_pane();
@@ -13130,6 +13192,8 @@ mod stems_impl;
 
 #[path = "shell_assistant.rs"]
 mod assistant_impl;
+#[path = "shell_assistant_run.rs"]
+mod assistant_run_impl;
 #[path = "shell_camera.rs"]
 mod camera_impl;
 #[path = "shell_cpu.rs"]
@@ -13405,6 +13469,10 @@ mod update_tests;
 #[cfg(test)]
 #[path = "shell_assistant_tests.rs"]
 mod assistant_tests;
+
+#[cfg(test)]
+#[path = "shell_assistant_e2e_tests.rs"]
+mod assistant_e2e_tests;
 
 #[cfg(test)]
 #[path = "shell_save_tests.rs"]

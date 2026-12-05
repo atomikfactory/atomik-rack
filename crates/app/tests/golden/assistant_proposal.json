@@ -1,0 +1,108 @@
+{
+  "diff": [
+    "TRACKS",
+    "  ~ Bass",
+    "    Clips: 1 -> 2",
+    "    Notes: 8 -> 12",
+    "",
+    "MIXER",
+    "  ~ Console Channel: fader 75% -> 64%"
+  ],
+  "proposal": {
+    "base_revision": null,
+    "created": null,
+    "destructive": false,
+    "id": "p1",
+    "items": [
+      {
+        "depends_on": [],
+        "id": "i1",
+        "ops": [
+          {
+            "name": "AI: bass drop",
+            "op": "add_note_lane",
+            "ref": "$L1",
+            "track": "t1",
+            "v": 1
+          }
+        ],
+        "title": "New lane on the track"
+      },
+      {
+        "depends_on": [
+          "i1"
+        ],
+        "id": "i2",
+        "ops": [
+          {
+            "bars": 1,
+            "lane": "$L1",
+            "name": null,
+            "notes": [
+              {
+                "key": 36,
+                "len": 1.0,
+                "start": 0.0,
+                "vel": 100
+              },
+              {
+                "key": 43,
+                "len": 1.0,
+                "start": 1.0,
+                "vel": 90
+              },
+              {
+                "key": 36,
+                "len": 1.0,
+                "start": 2.0,
+                "vel": 100
+              },
+              {
+                "key": 43,
+                "len": 1.0,
+                "start": 3.0,
+                "vel": 90
+              }
+            ],
+            "op": "add_clip",
+            "ref": "$C1",
+            "start_bar": 3,
+            "v": 1
+          }
+        ],
+        "title": "Four notes in bar 3"
+      },
+      {
+        "depends_on": [],
+        "id": "i3",
+        "ops": [
+          {
+            "fader_db": -4.0,
+            "mute": null,
+            "op": "set_mix",
+            "pan": null,
+            "send": null,
+            "solo": null,
+            "track": "t1",
+            "v": 1
+          }
+        ],
+        "title": "Track fader to -4 dB"
+      }
+    ],
+    "request": "r1",
+    "summary": "A root-fifth bass on a new lane.",
+    "title": "Bassline for the drop",
+    "touches": {
+      "clips": [
+        "$C1"
+      ],
+      "devices": [
+        "d2"
+      ],
+      "tracks": [
+        "t1"
+      ]
+    }
+  }
+}

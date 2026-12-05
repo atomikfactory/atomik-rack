@@ -11,12 +11,12 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
-const FAKE_KEY: &str = "sk-test-FAKE";
+pub(super) const FAKE_KEY: &str = "sk-test-FAKE";
 
-struct Config(PathBuf);
+pub(super) struct Config(pub(super) PathBuf);
 
 impl Config {
-    fn new() -> Self {
+    pub(super) fn new() -> Self {
         static N: AtomicU64 = AtomicU64::new(0);
         let n = N.fetch_add(1, Ordering::Relaxed);
         let dir =
@@ -26,7 +26,7 @@ impl Config {
         Self(dir)
     }
 
-    fn shell(&self, http: &Arc<FakeHttp>) -> Shell<NullBackend> {
+    pub(super) fn shell(&self, http: &Arc<FakeHttp>) -> Shell<NullBackend> {
         let session = LiveSession::new(NullBackend, AudioSettings::default(), false);
         let mut s = Shell::new(
             AppCore::new(session),
@@ -69,7 +69,7 @@ fn settle(s: &mut Shell<NullBackend>) {
     panic!("the test did not finish");
 }
 
-fn click(s: &mut Shell<NullBackend>, at: Point) -> Vec<ShellRequest> {
+pub(super) fn click(s: &mut Shell<NullBackend>, at: Point) -> Vec<ShellRequest> {
     s.handle(&UiEvent::PointerDown {
         pos: at,
         button: PointerButton::Primary,
@@ -86,7 +86,7 @@ fn escape(s: &mut Shell<NullBackend>) -> Vec<ShellRequest> {
     })
 }
 
-fn size() -> Size {
+pub(super) fn size() -> Size {
     Size::new(1000.0, 800.0)
 }
 
@@ -97,11 +97,11 @@ fn models() -> FakeReply {
     )
 }
 
-fn claude() -> ProviderEntry {
+pub(super) fn claude() -> ProviderEntry {
     ProviderEntry::from_preset(ProviderKind::Anthropic)
 }
 
-fn prefs_with_claude() -> AssistantPrefs {
+pub(super) fn prefs_with_claude() -> AssistantPrefs {
     let mut p = AssistantPrefs::default();
     p.add_provider(ProviderKind::Anthropic);
     p.enabled = true;

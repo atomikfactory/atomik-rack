@@ -977,6 +977,8 @@ mod tests {
             video_window: false,
             recording_meter: false,
             video_overlay: true,
+            assistant: false,
+            assistant_detached: false,
             fretboard: false,
             fretboard_detached: false,
             fretboard_left_handed: false,

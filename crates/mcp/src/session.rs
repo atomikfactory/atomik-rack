@@ -323,6 +323,7 @@ fn window_name(kind: WindowKind) -> &'static str {
         WindowKind::PianoKeys => "piano-keys",
         WindowKind::Video => "video",
         WindowKind::RecordingMeter => "recording-meter",
+        WindowKind::Assistant => "assistant",
         WindowKind::Fretboard => "fretboard",
     }
 }
@@ -344,9 +345,10 @@ fn parse_window(name: Option<&str>) -> Result<WindowKind, String> {
         Some("piano-keys") => Ok(WindowKind::PianoKeys),
         Some("video") => Ok(WindowKind::Video),
         Some("recording-meter") => Ok(WindowKind::RecordingMeter),
+        Some("assistant") => Ok(WindowKind::Assistant),
         Some("fretboard") => Ok(WindowKind::Fretboard),
         Some(other) => Err(format!(
-            "window must be main, rack, console, spectrum-eq, browser, piano-keys, video, fretboard or recording-meter, not `{other}`"
+            "window must be main, rack, console, spectrum-eq, browser, piano-keys, video, fretboard, recording-meter or assistant, not `{other}`"
         )),
     }
 }
@@ -1095,6 +1097,7 @@ fn pointer(server: &mut Server, args: &Args) -> Result<ToolOutput, String> {
                 WindowKind::Video => Pane::Video,
                 WindowKind::RecordingMeter => Pane::RecordingMeter,
                 WindowKind::Fretboard => Pane::Fretboard,
+                WindowKind::Assistant => Pane::Assistant,
                 _ => Pane::Console,
             };
             let (_, rect) = session.shell().pane_rect(pane)?;
@@ -1376,7 +1379,7 @@ fn window_def() -> Value {
             (
                 "window",
                 "string",
-                "main, rack, console, spectrum-eq, browser, piano-keys, video, fretboard or recording-meter: the window to act on.",
+                "main, rack, console, spectrum-eq, browser, piano-keys, video, fretboard, recording-meter or assistant: the window to act on.",
             ),
             ("width", "number", "resize: the logical width (200..8192)."),
             (

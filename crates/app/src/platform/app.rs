@@ -387,6 +387,7 @@ pub fn run(cli: Cli) -> Result<(), String> {
             WindowKind::Video => AppCommand::ToggleVideo,
             WindowKind::RecordingMeter => AppCommand::ToggleRecordingMeter,
             WindowKind::Fretboard => AppCommand::DetachFretboard,
+            WindowKind::Assistant => AppCommand::DetachAssistant,
             WindowKind::Main | WindowKind::Rack => AppCommand::DetachRack,
         };
         if *kind != WindowKind::Main && !shell.detached(*kind) {

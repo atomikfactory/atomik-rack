@@ -2586,5 +2586,37 @@
     "title": "Input level",
     "text": "The level of the input after the gain. The lamp lights when it reaches 0 dBFS and stays lit until you click here.",
     "more": "The main window"
+  },
+  "assistant.send": {
+    "title": "Send to the assistant",
+    "text": "Sends your message. The assistant reads the song, then answers or drafts a proposal for you to preview."
+  },
+  "assistant.stop": {
+    "title": "Stop the request",
+    "text": "Stops the request at once. Whatever the assistant has not finished is not kept."
+  },
+  "assistant.clear": {
+    "title": "Clear the conversation",
+    "text": "Clears this conversation, here and in the saved history of this project."
+  },
+  "assistant.card.item": {
+    "title": "Part of a proposal",
+    "text": "Check or uncheck a part of the proposal. A part that others depend on brings them along; one that is red takes something away."
+  },
+  "assistant.card.preview": {
+    "title": "Preview",
+    "text": "Try the checked parts in the song without keeping them. Playback shows them; End preview puts the song back."
+  },
+  "assistant.card.accept": {
+    "title": "Accept",
+    "text": "Put the checked parts in the song as one undo step called Assistant followed by the title."
+  },
+  "assistant.card.reject": {
+    "title": "Reject",
+    "text": "Close this proposal. It stays in the conversation and can be opened again."
+  },
+  "assistant.card.touch": {
+    "title": "What a proposal touches",
+    "text": "Select this in the song so you can see what the proposal touches."
   }
 }

@@ -290,6 +290,7 @@ impl<B: AudioBackend> Shell<B> {
         if let Some(outcome) = self.assistant.poll_test() {
             self.show_test_outcome(&outcome);
         }
+        self.drive_assistant();
     }
 
     fn show_test_outcome(&mut self, outcome: &TestOutcome) {

@@ -10,6 +10,17 @@ may break APIs and the patch and project formats.
 
 ### Added
 
+- **The assistant.** With the assistant on and a provider set up and agreed to, View > Panels > Assistant
+  (`Ctrl+Shift+A`) opens its pane on the right of the window, or in a window of its own (Detach Assistant). Type a
+  message and it reads your song, answers, and drafts **proposals**: cards with a title, a summary, parts you can
+  check, what changes, and what they touch. Preview tries a proposal in the song without keeping it, Accept puts it in
+  as one undo step called "Assistant: the title" (Edit > Undo says so), Reject keeps the card to open again, and a
+  proposal the song has moved away from says why and can be asked again. Nothing changes until you accept; Preview and
+  Accept wait while recording. Each request shows what it cost; Stop and Esc end a request at once, and the pane says
+  plainly when it ended for another reason (key refused, too many requests, offline, declined, cut short, a limit).
+  The conversation is kept per project in the program's data folder (never in the project file), or not at all, and
+  Clear deletes it. The QA server gained `session_assist`, which runs the assistant on the session with a scripted
+  model and returns the cards.
 - **Assistant groundwork.** A new `atomik-ai` crate that talks to Claude, OpenAI, Ollama, LM Studio, a llama.cpp server or any
   other OpenAI-compatible address, works out the cost of each request and records every request it makes. Nothing in the
   program uses it for conversations yet: the assistant stays off until it is set up and agreed to, and the

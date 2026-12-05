@@ -106,6 +106,9 @@ pub enum Pane {
     TrackPanel,
     /// The Undo History panel, docked on the right of the window (left of the Track Panel).
     History,
+    /// The Assistant pane, docked on the right of the window (left of the Undo History panel),
+    /// or filling a window of its own.
+    Assistant,
     /// The clip launcher (in place of the arrangement).
     Launcher,
     /// The Spectrum EQ window: it fills a window of its own.
@@ -501,6 +504,12 @@ pub struct AppCore<S: EngineSink> {
     trial_next: bool,
     /// The assistant's proposals, drafts and aliases (see `app_core_assist`).
     assist: crate::assist::AssistState,
+    /// The Assistant pane (see `app_core_assist_pane`).
+    assistant_view: atomik_ui::AssistantView,
+    /// What the pane asked of the shell (send, stop, clear...).
+    assist_requests: Vec<atomik_ui::AssistantAction>,
+    /// The items the user left checked on each proposal's card.
+    assist_checked: BTreeMap<String, Vec<String>>,
     /// A command of an assistant proposal is being applied: the creation chain's app-side
     /// extras (arming bookkeeping, selecting what was made) stay out of it.
     assist_applying: bool,
@@ -883,6 +892,9 @@ impl<S: EngineSink> AppCore<S> {
             take_import: None,
             trial_next: false,
             assist: crate::assist::AssistState::default(),
+            assistant_view: atomik_ui::AssistantView::new(Theme::dark()),
+            assist_requests: Vec::new(),
+            assist_checked: BTreeMap::new(),
             assist_applying: false,
             stretch_open: false,
             take: None,
@@ -1355,6 +1367,7 @@ impl<S: EngineSink> AppCore<S> {
             UiAction::CrossfadeEnd { commit } => self.end_stretch(commit),
             UiAction::Launcher(action) => self.launcher_action(action),
             UiAction::ClipsDragged { ids, pos } => self.clips_dragged(&ids, pos),
+            UiAction::Assistant(a) => self.handle_assistant_action(a),
             UiAction::HistoryGoto(row) => {
                 self.history_goto(row);
             }
@@ -1632,6 +1645,7 @@ impl<S: EngineSink> AppCore<S> {
             Pane::PianoKeys => self.piano_keys.help_at(pos),
             Pane::TrackPanel => self.track_panel.help_at(pos),
             Pane::History => self.history.help_at(pos),
+            Pane::Assistant => self.assistant_view.help_at(pos),
             Pane::Launcher => self.launcher_view.help_at(pos),
             Pane::SpectrumEq => self.spectrum_eq.help_at(pos),
             Pane::Video => self.video_win.help_at(pos),
@@ -1691,6 +1705,7 @@ impl<S: EngineSink> AppCore<S> {
             Pane::PianoKeys => self.piano_keys.handle(event),
             Pane::TrackPanel => self.track_panel.handle(event),
             Pane::History => self.history.handle(event),
+            Pane::Assistant => self.assistant_view.handle(event),
             Pane::Launcher => self.launcher_view.handle(event),
             Pane::SpectrumEq => self.spectrum_eq.handle(event),
             Pane::Video => self.video_win.handle(event),
@@ -3863,6 +3878,7 @@ impl<S: EngineSink> AppCore<S> {
             Pane::PianoKeys => self.piano_keys.paint(canvas),
             Pane::TrackPanel => self.track_panel.paint(canvas),
             Pane::History => self.history.paint(canvas),
+            Pane::Assistant => self.assistant_view.paint(canvas),
             Pane::Launcher => self.launcher_view.paint(canvas),
             Pane::SpectrumEq => self.spectrum_eq.paint(canvas),
             Pane::Video => self.video_win.paint(canvas),
@@ -5011,6 +5027,9 @@ mod assist_ops;
 
 #[path = "app_core_assist_tools.rs"]
 mod assist_tool_ops;
+
+#[path = "app_core_assist_pane.rs"]
+mod assist_pane_ops;
 
 #[path = "app_core_create.rs"]
 mod create_ops;

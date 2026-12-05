@@ -39,6 +39,7 @@ impl<S: EngineSink> AppCore<S> {
         self.rec_meter.set_theme(theme.clone());
         self.track_panel.set_theme(theme.clone());
         self.history.set_theme(theme.clone());
+        self.assistant_view.set_theme(theme.clone());
         self.launcher_view.set_theme(theme.clone());
         self.piano_keys.set_theme(theme);
     }

@@ -220,6 +220,8 @@ Affichage
     Navigateur d'appareils [F3]
     Explorateur de fichiers [F9]
     Détacher le navigateur
+    Assistant [Ctrl+Maj+A]
+    Détacher l'assistant
     Touches de piano [F4]
     Panneau des pistes
     Rack [F6]

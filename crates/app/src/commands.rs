@@ -613,6 +613,12 @@ pub enum AppCommand {
     DetachConsole,
     /// View ▸ Detach Browser: the file browser in a window of its own, or docked again.
     DetachBrowser,
+    /// View ▸ Panels ▸ Assistant (Cmd+Shift+A): the Assistant pane on the right of the window;
+    /// again hides it.
+    ToggleAssistant,
+    /// View ▸ Panels ▸ Detach Assistant: the Assistant pane in a window of its own, or docked
+    /// again.
+    DetachAssistant,
     /// View ▸ Spectrum EQ (F2): the floating analyser of the selected strip with its EQ points,
     /// in a window of its own; again closes it.
     ToggleSpectrumEq,
@@ -962,6 +968,7 @@ fn window_arg(kind: WindowKind) -> &'static str {
         WindowKind::Video => "video",
         WindowKind::RecordingMeter => "recording-meter",
         WindowKind::Fretboard => "fretboard",
+        WindowKind::Assistant => "assistant",
     }
 }
 
@@ -1363,6 +1370,8 @@ impl AppCommand {
             AppCommand::DetachRack => ("view.detach_rack", None),
             AppCommand::DetachConsole => ("view.detach_console", None),
             AppCommand::DetachBrowser => ("view.detach_browser", None),
+            AppCommand::ToggleAssistant => ("view.toggle_assistant", None),
+            AppCommand::DetachAssistant => ("view.detach_assistant", None),
             AppCommand::ToggleSpectrumEq => ("view.toggle_spectrum_eq", None),
             AppCommand::ToggleVideo => ("view.toggle_video", None),
             AppCommand::ToggleRecordingMeter => ("view.toggle_recording_meter", None),
@@ -1911,6 +1920,8 @@ impl AppCommand {
             ("view.detach_rack", None) => AppCommand::DetachRack,
             ("view.detach_console", None) => AppCommand::DetachConsole,
             ("view.detach_browser", None) => AppCommand::DetachBrowser,
+            ("view.toggle_assistant", None) => AppCommand::ToggleAssistant,
+            ("view.detach_assistant", None) => AppCommand::DetachAssistant,
             ("view.toggle_spectrum_eq", None) => AppCommand::ToggleSpectrumEq,
             ("view.toggle_video", None) => AppCommand::ToggleVideo,
             ("view.toggle_recording_meter", None) => AppCommand::ToggleRecordingMeter,
@@ -2488,7 +2499,7 @@ pub fn quantize_from_word(word: &str) -> Option<atomik_model::LaunchQuantize> {
 }
 
 /// What the menus show as checked or enabled.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct MenuState {
     /// Visible side.
     pub flip: Flip,
@@ -2517,9 +2528,9 @@ pub struct MenuState {
     /// Redo possible.
     pub can_redo: bool,
     /// The name of the step Undo runs (`"Move Device"`), when there is one.
-    pub undo_label: Option<&'static str>,
+    pub undo_label: Option<Cow<'static, str>>,
     /// The name of the step Redo runs.
-    pub redo_label: Option<&'static str>,
+    pub redo_label: Option<Cow<'static, str>>,
     /// The focused pane has a selection Cut, Copy, Duplicate and Delete can work on.
     pub can_edit: bool,
     /// The clipboard holds something the focused pane can paste.
@@ -2659,6 +2670,10 @@ pub struct MenuState {
     pub recording_meter: bool,
     /// The Video window shows its overlay (timecode, frame number).
     pub video_overlay: bool,
+    /// The Assistant pane shows (docked or in its window).
+    pub assistant: bool,
+    /// The Assistant pane is in a window of its own.
+    pub assistant_detached: bool,
     /// The fretboard strip shows under the Tab Editor staff or in its window.
     pub fretboard: bool,
     /// The fretboard is in a window of its own.
@@ -3165,7 +3180,7 @@ fn menus_in_english(
         })
     };
     // Undo and Redo name the step they run ("Undo Move Device").
-    let step = |verb: &'static str, label: Option<&'static str>, command: AppCommand, enabled| {
+    let step = |verb: &'static str, label: Option<&str>, command: AppCommand, enabled| {
         let text = match label {
             Some(l) if enabled => Cow::Owned(format!(
                 "{} {}",
@@ -3546,8 +3561,18 @@ fn menus_in_english(
         Menu {
             title: "Edit",
             entries: vec![
-                step("Undo", state.undo_label, AppCommand::Undo, state.can_undo),
-                step("Redo", state.redo_label, AppCommand::Redo, state.can_redo),
+                step(
+                    "Undo",
+                    state.undo_label.as_deref(),
+                    AppCommand::Undo,
+                    state.can_undo,
+                ),
+                step(
+                    "Redo",
+                    state.redo_label.as_deref(),
+                    AppCommand::Redo,
+                    state.can_redo,
+                ),
                 check(
                     "Undo History",
                     AppCommand::ToggleHistory,
@@ -3732,6 +3757,12 @@ fn menus_in_english(
                             "Detach Browser",
                             AppCommand::DetachBrowser,
                             state.browser_detached,
+                        ),
+                        check("Assistant", AppCommand::ToggleAssistant, state.assistant),
+                        check(
+                            "Detach Assistant",
+                            AppCommand::DetachAssistant,
+                            state.assistant_detached,
                         ),
                         check("Piano Keys", AppCommand::TogglePianoKeys, state.piano_keys),
                         check(
@@ -5484,6 +5515,8 @@ mod tests {
             video_window: false,
             recording_meter: false,
             video_overlay: true,
+            assistant: false,
+            assistant_detached: false,
             fretboard: false,
             fretboard_detached: false,
             fretboard_left_handed: false,
@@ -5743,6 +5776,8 @@ mod tests {
             AppCommand::DetachRack,
             AppCommand::DetachConsole,
             AppCommand::DetachBrowser,
+            AppCommand::ToggleAssistant,
+            AppCommand::DetachAssistant,
             AppCommand::ToggleSpectrumEq,
             AppCommand::ToggleVideo,
             AppCommand::ToggleRecordingMeter,
@@ -6547,8 +6582,8 @@ mod tests {
         let mut s = state();
         s.can_undo = true;
         s.can_redo = true;
-        s.undo_label = Some("Move Device");
-        s.redo_label = Some("Add Clip");
+        s.undo_label = Some("Move Device".into());
+        s.redo_label = Some("Add Clip".into());
         let m = menus(&s, &legacy(Os::Windows));
         let edit = m.iter().find(|m| m.title == "Edit").unwrap();
         let labels: Vec<&str> = edit.items().take(2).map(|i| i.label.as_ref()).collect();
@@ -6774,6 +6809,8 @@ mod tests {
                 video_window: false,
                 recording_meter: false,
                 video_overlay: true,
+                assistant: false,
+                assistant_detached: false,
                 fretboard: false,
                 fretboard_detached: false,
                 fretboard_left_handed: false,

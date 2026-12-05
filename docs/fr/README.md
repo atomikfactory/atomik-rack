@@ -1383,6 +1383,48 @@ requête exactement comme elle a été envoyée, clé masquée. **Exporter...** 
 vide le journal. Les entrées plus anciennes que les jours réglés, ou au-delà de la taille réglée, sont supprimées, les
 plus anciennes d'abord.
 
+**Le panneau Assistant.** Quand l'assistant est activé, **Affichage > Panneaux > Assistant** (`Ctrl+Maj+A`, `Cmd+Maj+A`
+sur macOS) affiche son panneau à droite de la fenêtre, à gauche des colonnes Historique d'annulation et Panneau de
+piste. **Affichage > Panneaux > Détacher l'assistant** le met dans une fenêtre à part (fermer cette fenêtre le remet
+dans la fenêtre principale), comme le rack, la console et le navigateur. Tant que l'assistant est désactivé, le
+panneau et ses commandes ne font rien ; activé mais sans fournisseur configuré ni accepté, le panneau le dit et
+**Ouvrir les réglages** mène à la page.
+
+- **Lui parler.** Tapez dans la zone du bas puis Entrée (Maj+Entrée passe à la ligne) ou **Envoi**. Chaque message est
+  une requête que vous lancez : l'assistant ne peut pas en lancer une tout seul, une seule tourne à la fois par
+  projet, et six au plus démarrent par minute. Sa réponse arrive au fil de l'eau en texte simple ; une adresse dans une
+  réponse n'est que du texte et n'est jamais ouverte. Une ligne discrète dessous liste les outils utilisés (**A lu le
+  morceau · A rédigé une proposition**), et chaque requête affiche ce qu'elle a coûté, en jetons et en dollars (ou
+  **cet ordinateur** pour un serveur local), avec les totaux de la session et du mois sous la zone. Rien n'est jamais
+  arrêté à cause du coût.
+- **Pastilles de contexte.** Au-dessus de la zone, **Sélection : 1 clip** et **Boucle : mesures 9-16** disent ce qui
+  accompagne votre message en plus du résumé du morceau : ce que vous avez sélectionné et la plage de boucle. Le **×**
+  d'une pastille la laisse de côté pour le prochain message.
+- **Arrêt.** **Arrêt** (le bouton Envoi pendant qu'une requête tourne) ou Échap dans la zone termine la requête
+  immédiatement ; ce que l'assistant n'avait pas fini n'est pas gardé. Quand une requête se termine autrement, le
+  panneau le dit en clair : clé refusée (vérifiez-la dans Réglages > Assistant), trop de requêtes (avec le délai
+  d'attente), pas de connexion, modèle qui a refusé, réponse coupée à sa limite de longueur (**Continuer** lui demande
+  de poursuivre), ou limite de la requête atteinte (30 appels d'outils, 8 analyses, 5 propositions, 5 minutes,
+  réglables).
+- **Cartes de proposition.** Quand l'assistant veut modifier le morceau, il rédige une proposition et une carte
+  apparaît dans la conversation : un titre, un résumé, les **parties** avec des cases à cocher (une partie qui supprime
+  quelque chose est en rouge et placée en premier ; décocher une partie décoche celles qui en dépendent), **Ce qui
+  change** (les lignes de la comparaison de deux versions : `+` ajouté, `-` supprimé, `~` modifié) et des pastilles de
+  ce qu'elle touche (cliquez-en une pour la sélectionner dans le morceau). **Pré-écoute** essaie les parties cochées
+  dans le morceau sans les garder : l'arrangement, le rack et la console les montrent et la lecture les joue ; **Fin de
+  la pré-écoute**, ou toute modification de votre part, remet le morceau comme il était, et la carte reste.
+  **Accepter** place les parties cochées dans le morceau en une seule étape d'annulation nommée **Assistant : le
+  titre** ; le menu Édition l'indique (**Annuler Assistant : Ligne de basse pour le drop**). **Rejeter** ferme la carte,
+  qui reste dans la conversation et peut être rouverte. Une carte acceptée en partie reste ouverte pour le reste. Si le
+  morceau a changé depuis la rédaction de la proposition et qu'elle s'applique encore, la carte le dit et montre les
+  changements à jour ; si elle ne s'applique plus, la carte dit pourquoi et **Redemander** envoie l'échec et un résumé
+  à jour à l'assistant. Pré-écoute et Accepter sont désactivés pendant l'enregistrement (la carte dit pourquoi) et
+  fonctionnent pendant la lecture. Rien de ce que dit l'assistant ne modifie le morceau avant que vous acceptiez.
+- **Historique.** La conversation d'un projet est gardée dans le dossier de données du programme, au nom du fichier du
+  projet (un morceau jamais enregistré la garde pour cette session), ou pas du tout avec **Ne rien garder** ;
+  **Effacer** dans l'en-tête du panneau et **Effacer l'historique** dans les réglages la suppriment. Elle n'est jamais
+  dans le fichier du projet.
+
 ## Confidentialité {#privacy}
 
 Atomik Rack n'envoie rien sur l'utilisateur ni sur l'ordinateur. En dehors des téléchargements uniques de fichiers de
