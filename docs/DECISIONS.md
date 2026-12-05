@@ -3146,3 +3146,38 @@ design uses and no provider is needed to measure it).
 **Status.** Chosen by the implementing agent for review. Open: the summary lists a clip by bar, so a clip that starts off a
 bar line is shown as `9.3+2`; the settings for the limits and for anonymising names have no pane yet (the app core holds
 them); the focused pane in `selection` is told to the core by the shell, which does not do it yet.
+
+## CY. The assistant's generators are the program's own engines run on a copy, and a part lands where it cannot cost the user anything
+
+**Question.** The assistant should not invent long note lists: it should use the program's own drum generator, chord
+generator and note tools. Which engines, how are they driven, and where does what they make go in the song?
+
+**Decision.** *Engines.* `gen_drums` plays the drum generator's rules offline (`atomik_devices::drum_generator::render_hits`:
+`generate_pattern` writes the rhythm from the style, density and seed, then the device's own `hit_velocity` rules play it
+bar by bar with variation, ghost notes, fills, accent and swing), so a draft is what the device would play with those
+settings and there is one drum algorithm. `gen_chords` is `progression::generate` voiced with `progression::voice` (the
+chord wheel's code), and returns the chord symbols (written the way `write_chords` reads them back, a property test over
+every mood and key) next to the voiced notes. `note_tool` compiles the same `note_tool` op a proposal would on a scratch
+copy of the document and reads the clip back; transpose in scale, which the editors have no op for, moves notes by scale
+degrees in the tool itself. `theory` answers from `atomik_core::theory`, `progression` and `key_detect`. None of them
+changes the song: each returns a **draft** held by the proposal store (`draft:gN`), and only `propose` places it, so a
+generator costs no proposal and is counted as a cheap read.
+
+*Determinism.* Every generator is a pure function of its arguments and a seed (the default seed is 1): the same call gives
+the same notes on every machine. Each call is a new draft id; the notes of a draft are quarter-note beats from the start of
+its clip, as every op reads them.
+
+*Landing* (the design's rule, with what the AI-1 compiler already does): a part for an existing track goes on a new note lane
+named `AI: <part>` (`add_note_lane` then `add_clip` with the draft); a part about an existing clip goes in as a take
+(`add_take`): the take plays over the clip and the original stays in the take group under it, one pick away; a part for a
+track that does not exist yet starts with `create_instrument` (built-in instruments only) and uses a new lane of that
+track. No compiler change was needed. The system prompt tells the model the order (intent, generator, optional note
+edits, propose) and not to hand-write long note lists when a generator fits.
+
+**Rejected.** A second drum algorithm inside the assistant (two rhythms that drift apart); running the generators through
+the audio engine to read back notes (slow, and nothing needs a real render); letting a generator write straight into the
+song (the model could change the song without a card).
+
+**Status.** Chosen by the implementing agent for review. Open for the owner: "the original keeps playing" in the design can be
+read two ways; this build plays the variation over the original, because the user asked to hear a variation, and the
+original is one comp choice away in the take group. Drum drafts are written for 4/4 bars (the generator's templates are).

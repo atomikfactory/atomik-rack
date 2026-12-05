@@ -10,6 +10,15 @@ may break APIs and the patch and project formats.
 
 ### Added
 
+- **The assistant makes parts with the program's own generators.** Asked for a beat, a chord progression or a change to
+  a clip, the assistant now calls generators instead of writing long lists of notes: drums with the drum generator's
+  rules (four styles, density, variation, fills, accent, swing, the kit keys you name), chords in a key and mood with
+  voice leading (and the chord symbols, so it can fill the chord lane too), the clip editors' note tools (quantize,
+  humanize, velocity shapes, transpose in scale, legato, random alteration) computed on a copy, and theory lookups
+  (scale and chord notes, roman numerals, next chords, the key of a clip). The same seed always gives the same notes and
+  nothing changes until you accept. Generated parts land on a new note lane named "AI: ...", a variation of a clip
+  lands as a take over it with your original in the take group, and a part for a track that does not exist yet brings
+  a new built-in instrument. The drum generator can now also be played offline (`render_hits`), which feeds this.
 - **The assistant.** With the assistant on and a provider set up and agreed to, View > Panels > Assistant
   (`Ctrl+Shift+A`) opens its pane on the right of the window, or in a window of its own (Detach Assistant). Type a
   message and it reads your song, answers, and drafts **proposals**: cards with a title, a summary, parts you can

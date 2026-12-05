@@ -173,8 +173,7 @@ mod tests {
         let hits = render_hits(&spec(DrumStyle::FourOnTheFloor, 3));
         for beat in 0..16 {
             assert!(
-                hits.iter()
-                    .any(|h| h.key == 36 && h.tick == beat * PPQ),
+                hits.iter().any(|h| h.key == 36 && h.tick == beat * PPQ),
                 "no kick on beat {beat}"
             );
         }
