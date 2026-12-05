@@ -3146,3 +3146,46 @@ design uses and no provider is needed to measure it).
 **Status.** Chosen by the implementing agent for review. Open: the summary lists a clip by bar, so a clip that starts off a
 bar line is shown as `9.3+2`; the settings for the limits and for anonymising names have no pane yet (the app core holds
 them); the focused pane in `selection` is told to the core by the shell, which does not do it yet.
+
+## DA. The assistant explains the program from its own text, cites the manual as links, and still answers from it without a provider
+
+**Question.** The assistant is asked how the program works as often as it is asked to change a song. Where does it get its
+answers, how does the user check them, and what happens when no model is available?
+
+**Decision.** *Grounding.* Four read tools (`app/src/assist/tools/explain.rs`, logic in `app/src/assist/teach.rs`) answer from
+the program's own text and nothing else: `manual_search` (a question in, ranked sections out, each with its heading, anchor,
+document and a line of text), `manual_section` (one section by its anchor, capped at 6000 characters, with the headings
+inside it when it is cut), `device_help` (the about line and that device's part of `docs/DEVICES.md`, which is cut into
+sections once and never sent whole: without a query the opening text and the list of sections, with one the sections that
+mention it, each capped) and `control_help` (the entry of `controls.json`, or a parameter's range and unit and its device's
+about line). The search reduces a plain question to its keywords (filler words of both languages dropped, a plural mark
+stripped) and ranks the sections that have all of them first, then the ones that have the most; the manual's own
+search needs every word in one block, which a sentence never satisfies. The tools answer in the language of the request:
+`lang`, else the interface language that every user turn carries (`INTERFACE LANGUAGE en|fr`, set into the app core for the
+tools). Manual text and help text are data like every tool result.
+
+*Citations.* An answer cites a section as `[Manual: <heading>]` (`[Manuel : <heading>]` is read too). The program splits the
+marks out of the answer and checks each against the manual of the interface language, then the other one, by heading or by
+anchor; the anchors of the French manual are the English ones, so either resolves. A section that exists becomes a link shown
+under the answer that opens the built-in manual there, and stays in its sentence as the words `Manual: <title>` (a mark alone
+on its line is dropped, the link carries it); a section that does not exist is plain text, never a link. The system prompt
+asks for this, forbids answering such questions from memory, and says to report that no section was found rather than invent
+one.
+
+*Context.* "What does this do?" needs `selection`, which now also carries the pane the user came from (the pane that had the
+keyboard before the assistant's) and, in Help Mode, the id of the control the pointer last explained (the assistant's own
+controls are left out, since the pointer is on its way to them).
+
+*No provider.* While the assistant is On but cannot send (a setup with no provider is Off, so this is a provider the user has not agreed to yet), the composer of the pane is a
+manual search: what is typed is answered from the manual's search as the same cited links, written into the conversation by
+the program, and nothing is sent. Off has no pane and so no search box.
+
+**Rejected.** Sending the manual, or the device reference (550 KB), with the request (cost, and the model would summarise
+instead of looking); a retrieval index or embeddings (a second system to ship and keep in step with a manual the program
+already searches); letting the model write links (a link is made only by the program, from a section that exists); a
+separate "Explain" entry on the Help Mode panel for the Off state (Off runs nothing by design, and the pane's not-set-up
+state is the natural place).
+
+**Status.** Chosen by the implementing agent for review. Open: the reference for devices is English only (the manual is
+translated, `DEVICES.md` is not); the link is shown under the answer, not inside the sentence, because the pane draws wrapped
+plain text.

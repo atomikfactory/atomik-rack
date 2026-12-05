@@ -10,6 +10,15 @@ may break APIs and the patch and project formats.
 
 ### Added
 
+- **Ask the assistant how the program works.** It now answers questions about Atomik Rack from the program's own text:
+  the manual (English or French), the long help of every control, the about line of each device and its part of the
+  device reference, which it reads one section at a time instead of all at once. Each answer cites what it used as
+  **Manual: Help Mode** and the pane shows the citation as a link that opens the built-in manual at that section; a
+  section that does not exist stays plain text, and an answer with nothing to cite says it found nothing. "What does
+  this do?" knows the pane you came from, what you have selected and, in Help Mode, the control the pointer last
+  explained. The answer follows the language of the interface. While no provider is set up and agreed to yet, the box
+  at the bottom of the pane searches the manual for what you type and shows the matching sections as the same links,
+  and sends nothing anywhere.
 - **The assistant.** With the assistant on and a provider set up and agreed to, View > Panels > Assistant
   (`Ctrl+Shift+A`) opens its pane on the right of the window, or in a window of its own (Detach Assistant). Type a
   message and it reads your song, answers, and drafts **proposals**: cards with a title, a summary, parts you can
