@@ -243,4 +243,38 @@ fn a_generator_that_is_given_nothing_to_follow_says_so_to_the_model() {
     );
     assert_eq!(r["cards"], json!([]));
     assert_eq!(r["unmet"], json!([]));
+#[test]
+fn a_scripted_question_uses_the_explain_tools_and_the_pane_shows_the_citation_as_a_link() {
+    let mut s = server();
+    let r = ok(
+        &mut s,
+        "session_assist",
+        json!({
+            "message": "what does help mode do?",
+            "script": [
+                {"tool_calls": [
+                    {"name": "manual_search", "args": {"query": "help mode", "lang": "en"}},
+                    {"name": "manual_section", "args": {"anchor": "help-mode"}},
+                    {"name": "device_help", "args": {"type_id": "atomik.drum-machine", "query": "pads"}},
+                    {"name": "control_help", "args": {"id": "transport.play"}}
+                ]},
+                {"text": "It explains the control under the pointer. [Manual: Help Mode]"}
+            ]
+        }),
+    );
+    let conversation = r["conversation"].as_array().unwrap();
+    assert_eq!(
+        conversation[1]["activity"],
+        json!([
+            "Searched the manual",
+            "Read the manual",
+            "Read the device help",
+            "Read the control help"
+        ])
+    );
+    assert_eq!(r["unused_turns"], 0);
+    assert_eq!(r["unmet"], json!([]));
+    // The pane draws the answer with its citation as a link under it.
+    let texts = all_texts(&mut s);
+    assert!(texts.iter().any(|t| t == "Manual: Help Mode"), "{texts:?}");
 }

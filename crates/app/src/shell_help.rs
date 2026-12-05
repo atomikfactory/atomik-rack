@@ -21,6 +21,9 @@ pub(super) struct HelpMode {
     pub(super) on: bool,
     /// What the panel shows (`None`: the idle card, before any control was pointed at).
     shown: Option<Resolved>,
+    /// The help id of the control the panel last explained (the assistant's own controls are
+    /// left out: the user is on its way to ask about the one before).
+    control: Option<String>,
 }
 
 impl HelpMode {
@@ -28,6 +31,11 @@ impl HelpMode {
     /// changed).
     pub(super) fn clear_shown(&mut self) {
         self.shown = None;
+    }
+
+    /// The help id of the control last explained, while the mode is on.
+    pub(super) fn control(&self) -> Option<&str> {
+        self.control.as_deref().filter(|_| self.on)
     }
 }
 
@@ -95,6 +103,7 @@ impl<B: AudioBackend> Shell<B> {
     pub(super) fn toggle_help_mode(&mut self) {
         self.help_mode.on = !self.help_mode.on;
         self.help_mode.shown = None;
+        self.help_mode.control = None;
         self.clear_tooltip();
         self.layout_view();
         self.repaint = true;
@@ -136,6 +145,11 @@ impl<B: AudioBackend> Shell<B> {
             return;
         };
         let resolved = crate::help::resolve(&help, self.router.keymap(), self.core.registry());
+        if let Some(id) = help.id.as_deref()
+            && !id.starts_with("assistant.")
+        {
+            self.help_mode.control = Some(id.to_owned());
+        }
         if self.help_mode.shown.as_ref() != Some(&resolved) {
             self.help_mode.shown = Some(resolved);
             self.repaint = true;

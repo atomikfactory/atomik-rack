@@ -676,6 +676,8 @@ pub struct Shell<B: AudioBackend> {
     assistant_stamp: u64,
     /// The context chips the user removed for the next request.
     chips_off: [bool; 2],
+    /// The pane that had the keyboard before the assistant's (what "this" can mean).
+    assistant_prev_focus: Pane,
     /// The question asked before the assistant sends to a provider, while it shows.
     consent: Option<crate::consent_dialog::ConsentDialog>,
     /// Help > Assistant Send Log, while it shows.
@@ -1151,6 +1153,7 @@ impl<B: AudioBackend> Shell<B> {
             ),
             assistant_stamp: 0,
             chips_off: [false; 2],
+            assistant_prev_focus: Pane::Rack,
             assistant,
             consent: None,
             send_log_view: None,
@@ -5647,6 +5650,9 @@ impl<B: AudioBackend> Shell<B> {
 
     fn set_focus(&mut self, pane: Pane) {
         self.focus = pane;
+        if pane != Pane::Assistant {
+            self.assistant_prev_focus = pane;
+        }
         self.remember_focus(pane);
         self.core
             .arrangement_mut()
@@ -13473,6 +13479,10 @@ mod assistant_tests;
 #[cfg(test)]
 #[path = "shell_assistant_e2e_tests.rs"]
 mod assistant_e2e_tests;
+
+#[cfg(test)]
+#[path = "shell_assistant_teach_tests.rs"]
+mod assistant_teach_tests;
 
 #[cfg(test)]
 #[path = "shell_save_tests.rs"]

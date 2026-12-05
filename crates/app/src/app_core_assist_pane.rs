@@ -209,6 +209,7 @@ impl<S: EngineSink> AppCore<S> {
             | AssistantAction::OpenSettings
             | AssistantAction::RemoveChip(_)
             | AssistantAction::AskAgain(_)
+            | AssistantAction::OpenManual(_)
             | AssistantAction::Continue) => self.assist_requests.push(other),
         }
     }

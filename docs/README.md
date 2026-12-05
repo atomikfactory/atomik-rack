@@ -1235,6 +1235,14 @@ agreed to, the pane says so and **Open Settings** goes to the page.
 - **Context chips.** Above the box, **Selection: 1 clip** and **Loop: bars 9-16** say what goes with your message
   besides the song summary: what you have selected and the loop range. The **x** of a chip leaves it out of the next
   message.
+- **Asking how.** Ask how the program works ("what does Help Mode do?", "where is the loop?") and the assistant
+  answers from this manual, the device reference and the help of each control, not from memory, and says where: the
+  answer cites sections as **Manual: Help Mode**, shown as links under it. Click one and the built-in manual opens at
+  that section. A section that does not exist is shown as plain text, never as a link. "What does this do?" works from
+  where you are: the assistant knows the pane that had the keyboard, what you have selected and, in Help Mode, the
+  control the pointer last explained. It answers in the language of the interface (English or French). While no
+  provider is set up and agreed to yet the box becomes a manual search: type a question and the sections that match
+  come back as the same links, with nothing sent anywhere.
 - **Stop.** **Stop** (the Send button while a request runs) or Esc in the box ends the request at once; what the
   assistant had not finished is not kept. When a request ends for another reason the pane says so in plain words: the
   key was refused (check it in Settings > Assistant), too many requests (with the time to wait), no connection, the

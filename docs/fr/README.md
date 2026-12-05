@@ -1400,6 +1400,15 @@ panneau et ses commandes ne font rien ; activé mais sans fournisseur configuré
 - **Pastilles de contexte.** Au-dessus de la zone, **Sélection : 1 clip** et **Boucle : mesures 9-16** disent ce qui
   accompagne votre message en plus du résumé du morceau : ce que vous avez sélectionné et la plage de boucle. Le **×**
   d'une pastille la laisse de côté pour le prochain message.
+- **Demander comment.** Demandez comment le programme fonctionne (« à quoi sert le mode aide ? », « où est la
+  boucle ? ») et l'assistant répond d'après ce manuel, la référence des appareils et l'aide de chaque contrôle, pas de mémoire,
+  et dit où : la réponse cite des sections sous la forme **Manuel : Le mode aide**, affichées comme des liens sous
+  elle. Cliquez-en un et le manuel intégré s'ouvre à cette section. Une section qui n'existe pas est affichée en texte
+  simple, jamais en lien. « À quoi sert ceci ? » marche d'où vous êtes : l'assistant connaît le panneau qui avait le
+  clavier, ce que vous avez sélectionné et, en mode aide, le contrôle que le pointeur a expliqué en dernier. Il répond
+  dans la langue de l'interface (français ou anglais). Tant qu'aucun fournisseur n'est configuré et accepté, la zone
+  devient une recherche dans le manuel : tapez une question et les sections qui correspondent reviennent sous forme
+  des mêmes liens, sans rien envoyer au loin.
 - **Arrêt.** **Arrêt** (le bouton Envoi pendant qu'une requête tourne) ou Échap dans la zone termine la requête
   immédiatement ; ce que l'assistant n'avait pas fini n'est pas gardé. Quand une requête se termine autrement, le
   panneau le dit en clair : clé refusée (vérifiez-la dans Réglages > Assistant), trop de requêtes (avec le délai

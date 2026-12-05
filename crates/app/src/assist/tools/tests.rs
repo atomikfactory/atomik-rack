@@ -69,6 +69,15 @@ fn the_registry_has_the_ai1_tools_with_closed_schemas() {
             "revise_proposal"
         ]
     );
+    // The explain tools follow (their own tests are in `explain_tests`).
+    for name in [
+        "manual_search",
+        "manual_section",
+        "device_help",
+        "control_help",
+    ] {
+        assert!(names.contains(&name), "{name}");
+    }
     for tool in t.tools() {
         assert!(!tool.description.is_empty());
         assert_eq!(tool.schema["type"], "object", "{}", tool.name);

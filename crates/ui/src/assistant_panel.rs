@@ -91,6 +91,9 @@ pub enum AssistantAction {
     },
     /// Ask the assistant to go on (an answer that ran into its length limit).
     Continue,
+    /// Open the built-in manual at this section (a citation of an answer; the anchor of the
+    /// heading).
+    OpenManual(String),
 }
 
 /// What a touches chip stands for.
@@ -193,6 +196,15 @@ pub enum Notice {
     Failed(String),
 }
 
+/// A section of the manual an answer cites, shown as a link under the answer.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SourceLink {
+    /// What the link says (`Manual: Help Mode`, already in the language).
+    pub label: String,
+    /// The anchor of the heading it opens.
+    pub section: String,
+}
+
 /// One line of the conversation.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Line {
@@ -200,6 +212,8 @@ pub enum Line {
     User(String),
     /// What the assistant wrote.
     Assistant(String),
+    /// The sections of the manual the answer above cites, as links that open the manual there.
+    Sources(Vec<SourceLink>),
     /// The tools used (already in the language).
     Activity(Vec<String>),
     /// A proposal card.
@@ -241,6 +255,9 @@ pub struct AssistantModel {
     pub chips: Vec<String>,
     /// This run's cost and this month's, already formatted; empty when nothing was spent.
     pub totals: String,
+    /// While no provider is set up: the composer searches the manual instead of asking the
+    /// assistant, and the hits are shown below the notice.
+    pub manual_search: bool,
 }
 
 impl Default for AssistantModel {
@@ -251,6 +268,7 @@ impl Default for AssistantModel {
             busy: false,
             chips: Vec::new(),
             totals: String::new(),
+            manual_search: false,
         }
     }
 }
@@ -288,6 +306,7 @@ enum Tone {
     Red,
     Warn,
     Add,
+    Link,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -314,6 +333,8 @@ enum Op {
         align: Align,
     },
     Check(Rect, bool, Tone),
+    /// A one pixel line from `x0` to `x1` at `y`.
+    Line(f64, f64, f64, Tone),
 }
 
 impl Op {
@@ -322,6 +343,7 @@ impl Op {
         match self {
             Op::Rect(r, _) | Op::Frame(r, _) | Op::Check(r, _, _) => (r.y0, r.y1),
             Op::Text { y, size, .. } => (*y - f64::from(*size), *y + 4.0),
+            Op::Line(_, _, y, _) => (*y, *y + 1.0),
         }
     }
 }
@@ -450,6 +472,38 @@ impl Builder {
         }
     }
 
+    /// A link to a section of the manual: its label underlined, one row, a click opens it.
+    fn link(&mut self, room: f64, link: &SourceLink) {
+        let per = f64::from(TEXT_SIZE) * ADVANCE;
+        let max = ((room / per).floor() as usize).max(8);
+        let mut label: String = link.label.chars().take(max).collect();
+        if link.label.chars().count() > max {
+            label.pop();
+            label.push('\u{2026}');
+        }
+        let w = (label.chars().count() as f64 * per).min(room);
+        let rect = Rect::new(PAD, self.y, PAD + w, self.y + LINE_H);
+        self.ops.push(Op::Text {
+            x: PAD,
+            y: self.y + LINE_H - 4.0,
+            size: TEXT_SIZE,
+            bold: false,
+            tone: Tone::Link,
+            text: label,
+            verbatim: true,
+            align: Align::Start,
+        });
+        self.ops
+            .push(Op::Line(PAD, PAD + w, self.y + LINE_H - 2.0, Tone::Link));
+        self.regions.push(Region {
+            rect,
+            action: AssistantAction::OpenManual(link.section.clone()),
+            help: "Opens this section of the built-in manual",
+            id: "assistant.source",
+        });
+        self.y += LINE_H;
+    }
+
     /// A row of buttons from the left; returns nothing, moves `y` down one button row.
     fn buttons(
         &mut self,
@@ -547,6 +601,12 @@ fn layout(model: &AssistantModel, width: f64) -> Layout {
             Line::Assistant(text) => {
                 b.text(PAD, room, text, TEXT_SIZE, Tone::Text, true);
                 b.y += 6.0;
+            }
+            Line::Sources(links) => {
+                for link in links {
+                    b.link(room, link);
+                }
+                b.y += 4.0;
             }
             Line::Activity(labels) => {
                 b.text(
@@ -964,9 +1024,26 @@ impl AssistantView {
         }
     }
 
-    /// The pane takes typed text while it has the keyboard and can be used.
+    /// The pane takes typed text while it has the keyboard and has a composer: ready to ask the
+    /// assistant, or searching the manual while no provider is set up.
     pub fn is_text_owner(&self) -> bool {
-        self.focused && self.model.status == PaneStatus::Ready
+        self.focused && self.has_composer()
+    }
+
+    /// Whether the composer is there (ready, or searching the manual).
+    fn has_composer(&self) -> bool {
+        self.model.status == PaneStatus::Ready
+            || (self.model.status == PaneStatus::NotSetUp && self.model.manual_search)
+    }
+
+    /// The height of the notice above the conversation while no provider is set up and the pane
+    /// still shows manual hits.
+    fn banner_h(&self) -> f64 {
+        if self.model.status == PaneStatus::NotSetUp && self.model.manual_search {
+            64.0 + BUTTON_H + PAD
+        } else {
+            0.0
+        }
     }
 
     /// The model shown.
@@ -999,7 +1076,7 @@ impl AssistantView {
     // ------------------------------------------------------------ geometry
 
     fn footer_h(&self) -> f64 {
-        if self.model.status != PaneStatus::Ready {
+        if !self.has_composer() {
             return 0.0;
         }
         let chips = if self.model.chips.is_empty() {
@@ -1015,9 +1092,9 @@ impl AssistantView {
         let b = self.bounds;
         Rect::new(
             b.x0,
-            b.y0 + HEADER_H,
+            b.y0 + HEADER_H + self.banner_h(),
             b.x1,
-            (b.y1 - self.footer_h()).max(b.y0 + HEADER_H + 1.0),
+            (b.y1 - self.footer_h()).max(b.y0 + HEADER_H + self.banner_h() + 1.0),
         )
     }
 
@@ -1144,7 +1221,7 @@ impl AssistantView {
                 Help::new(self.clear_button(), "Clears this conversation").id("assistant.clear"),
             );
         }
-        if self.model.status == PaneStatus::Ready && self.send_rect().contains(pos) {
+        if self.has_composer() && self.send_rect().contains(pos) {
             return Some(if self.model.busy {
                 Help::new(self.send_rect(), "Stops the request now").id("assistant.stop")
             } else {
@@ -1176,7 +1253,7 @@ impl AssistantView {
     /// Handles an event; the actions go to the app.
     pub fn handle(&mut self, event: &UiEvent) -> Vec<UiAction> {
         let mut out = Vec::new();
-        let ready = self.model.status == PaneStatus::Ready;
+        let ready = self.has_composer();
         match event {
             UiEvent::PointerMove { pos, .. } => {
                 let hover = self.region_at(*pos);
@@ -1220,11 +1297,10 @@ impl AssistantView {
                     self.composer.press(*pos, *clicks, modifiers.shift);
                     self.dragging = true;
                     self.repaint.set(true);
-                } else if self.model.status == PaneStatus::NotSetUp {
-                    let open = self.open_settings_rect();
-                    if open.contains(*pos) {
-                        out.push(UiAction::Assistant(AssistantAction::OpenSettings));
-                    }
+                } else if self.model.status == PaneStatus::NotSetUp
+                    && self.open_settings_rect().contains(*pos)
+                {
+                    out.push(UiAction::Assistant(AssistantAction::OpenSettings));
                 } else if let Some(i) = self.region_at(*pos) {
                     let action = self.with_layout(|l| l.regions.get(i).map(|r| r.action.clone()));
                     if let Some(a) = action {
@@ -1290,6 +1366,7 @@ impl AssistantView {
             Tone::Red => self.st.record,
             Tone::Warn => t.warning,
             Tone::Add => t.meter_low,
+            Tone::Link => t.highlight,
         }
     }
 
@@ -1325,7 +1402,9 @@ impl AssistantView {
         );
         if self.model.status == PaneStatus::NotSetUp {
             self.paint_not_set_up(c);
-            return;
+            if !self.model.manual_search {
+                return;
+            }
         }
         self.paint_list(c);
         self.paint_footer(c);
@@ -1427,6 +1506,9 @@ impl AssistantView {
                 let run = run.align(*align);
                 c.text(&if *bold { run.weight(700) } else { run });
             }
+            Op::Line(x0, x1, y, tone) => {
+                c.fill_with(Rect::new(*x0, *y, *x1, *y + 1.0), self.tone(*tone));
+            }
             Op::Check(r, on, tone) => {
                 let color = self.tone(*tone);
                 c.stroke_with(RoundedRect::from_rect(*r, 2.0), 1.0, color);
@@ -1464,7 +1546,11 @@ impl AssistantView {
         let colors = FieldColors::of(t);
         if self.composer.is_empty() && !self.focused {
             c.text(&TextRun::new(
-                "Ask the assistant...",
+                if self.model.status == PaneStatus::Ready {
+                    "Ask the assistant..."
+                } else {
+                    "Search the manual..."
+                },
                 pt(comp.x0 + 8.0, comp.y0 + 14.0),
                 TEXT_SIZE,
                 t.text_muted,
@@ -1477,7 +1563,14 @@ impl AssistantView {
         let (label, enabled) = if self.model.busy {
             ("Stop", true)
         } else {
-            ("Send", !self.composer.text().trim().is_empty())
+            (
+                if self.model.status == PaneStatus::Ready {
+                    "Send"
+                } else {
+                    "Search"
+                },
+                !self.composer.text().trim().is_empty(),
+            )
         };
         c.fill_with(
             RoundedRect::from_rect(send, 3.0),
