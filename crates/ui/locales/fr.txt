@@ -6963,7 +6963,6 @@ Eighth Triplets => Croches en triolet
 Quantize Note Length => Quantifier la durée des notes
 
 # Assistant: Settings > Assistant, the question before sending, and the send log
-Assistant => Assistant
 Use the assistant => Utiliser l'assistant
 Off: no worker, no network connection, and the assistant pane is hidden => Désactivé : rien ne tourne, aucune connexion réseau, et le panneau de l'assistant est masqué
 The assistant is off: nothing runs and nothing is sent => L'assistant est désactivé : rien ne tourne et rien n'est envoyé
