@@ -7166,6 +7166,12 @@ Stops the request at once. Whatever the assistant has not finished is not kept. 
 Clear the conversation => Effacer la conversation
 Clears this conversation, here and in the saved history of this project. => Efface cette conversation, ici et dans l'historique enregistré de ce projet.
 Part of a proposal => Partie d'une proposition
+Reopen a proposal => Rouvrir une proposition
+Opens Settings > Assistant, where you set up the provider, its key and the model. => Ouvre Réglages > Assistant, où vous configurez le fournisseur, sa clé et le modèle.
+The answer reached its length limit. Asks the assistant to go on from where it stopped. => La réponse a atteint sa longueur maximale. Demande à l'assistant de continuer là où il s'est arrêté.
+The song changed and this proposal no longer applies. Sends the reason and a fresh summary of the song so the assistant can draft it again. => Le morceau a changé et cette proposition ne s'applique plus. Envoie la raison et un résumé à jour du morceau pour que l'assistant la rédige à nouveau.
+Opens a rejected proposal again, so you can preview or accept it. => Rouvre une proposition refusée, pour la pré-écouter ou l'accepter.
+Ends the preview and puts the song back as it was. The proposal stays open. => Termine la pré-écoute et remet le morceau comme il était. La proposition reste ouverte.
 
 # Tooltips: assistant pane
 Clears this conversation => Efface cette conversation

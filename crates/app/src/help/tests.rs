@@ -218,7 +218,8 @@ fn rust_files(dir: &Path, out: &mut Vec<PathBuf>) {
 /// prefixes of the help ids. The second list holds those that are not command ids (a command id
 /// may also be a control id, as `transport.play` is, and then is looked up like any other).
 fn ids_in_the_views() -> (Vec<String>, Vec<String>) {
-    const PREFIXES: [&str; 9] = [
+    const PREFIXES: [&str; 10] = [
+        "assistant.",
         "transport.",
         "arrangement.",
         "console.",

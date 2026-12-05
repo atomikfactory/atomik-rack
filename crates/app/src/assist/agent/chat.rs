@@ -232,7 +232,10 @@ mod tests {
         assert_eq!(store.load(a).unwrap().messages, chat.messages);
         assert!(store.load(b).is_none(), "another project has its own");
         store.save(a, &Chat::default()).unwrap();
-        assert!(store.load(a).is_none(), "an empty conversation leaves no file");
+        assert!(
+            store.load(a).is_none(),
+            "an empty conversation leaves no file"
+        );
         let _ = std::fs::remove_dir_all(d);
     }
 

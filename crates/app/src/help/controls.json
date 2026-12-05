@@ -2618,5 +2618,25 @@
   "assistant.card.touch": {
     "title": "What a proposal touches",
     "text": "Select this in the song so you can see what the proposal touches."
+  },
+  "assistant.settings": {
+    "title": "Open Settings",
+    "text": "Opens Settings > Assistant, where you set up the provider, its key and the model."
+  },
+  "assistant.continue": {
+    "title": "Continue",
+    "text": "The answer reached its length limit. Asks the assistant to go on from where it stopped."
+  },
+  "assistant.card.ask_again": {
+    "title": "Ask again",
+    "text": "The song changed and this proposal no longer applies. Sends the reason and a fresh summary of the song so the assistant can draft it again."
+  },
+  "assistant.card.reopen": {
+    "title": "Reopen a proposal",
+    "text": "Opens a rejected proposal again, so you can preview or accept it."
+  },
+  "assistant.card.end_preview": {
+    "title": "End preview",
+    "text": "Ends the preview and puts the song back as it was. The proposal stays open."
   }
 }

@@ -304,10 +304,10 @@ fn run_job(
                 return Flow::Continue;
             }
         };
-        let cost = turn
-            .usage
-            .as_ref()
-            .and_then(|u| job.prices.cost(&info.model_or(&job.model), u, info.is_local));
+        let cost = turn.usage.as_ref().and_then(|u| {
+            job.prices
+                .cost(&info.model_or(&job.model), u, info.is_local)
+        });
         let _ = out.send(FromWorker::Turn {
             request: job.request.clone(),
             usage: turn.usage,

@@ -83,7 +83,10 @@ fn propose_args() -> serde_json::Value {
 fn a_plain_answer_streams_into_the_conversation() {
     let mut c = song();
     let mut agent = AssistAgent::new(None);
-    assert!(!agent.worker_running(), "no worker before the first request");
+    assert!(
+        !agent.worker_running(),
+        "no worker before the first request"
+    );
     let provider = FakeProvider::new().then(
         Reply::text("A bass line is a good start.").with_usage(Usage {
             input_tokens: 900,
@@ -91,7 +94,9 @@ fn a_plain_answer_streams_into_the_conversation() {
             ..Usage::default()
         }),
     );
-    agent.start(&mut c, request("what next?", provider)).unwrap();
+    agent
+        .start(&mut c, request("what next?", provider))
+        .unwrap();
     assert!(agent.worker_running());
     pump(&mut agent, &mut c);
     assert_eq!(kinds(&agent), ["user", "assistant", "cost"]);
@@ -126,7 +131,11 @@ fn the_loop_reads_then_drafts_and_the_song_does_not_change() {
         Entry::Activity(vec!["Read the song".into(), "Drafted a proposal".into()])
     );
     assert_eq!(c.assist().proposals().len(), 1);
-    assert_eq!(c.document().revision(), before, "nothing applies without accept");
+    assert_eq!(
+        c.document().revision(),
+        before,
+        "nothing applies without accept"
+    );
     // The model was offered the tools and the summary came in the user turn, not the system prompt.
     let seen = handle.requests();
     assert_eq!(seen.len(), 3);
@@ -203,7 +212,9 @@ fn a_runaway_model_is_ended_at_the_limit() {
     for _ in 0..12 {
         provider = provider.then(Reply::tool_call("song_summary", json!({})));
     }
-    agent.start(&mut c, request("loop forever", provider)).unwrap();
+    agent
+        .start(&mut c, request("loop forever", provider))
+        .unwrap();
     pump(&mut agent, &mut c);
     assert!(matches!(
         agent.chat().entries.last(),
@@ -211,10 +222,7 @@ fn a_runaway_model_is_ended_at_the_limit() {
     ));
     // The conversation stays valid: no call without its result.
     let m = &agent.chat().messages;
-    let calls: usize = m
-        .iter()
-        .map(|m| m.tool_calls().count())
-        .sum();
+    let calls: usize = m.iter().map(|m| m.tool_calls().count()).sum();
     let results: usize = m
         .iter()
         .flat_map(|m| m.parts.iter())
@@ -234,7 +242,10 @@ fn stop_ends_the_request_at_once_and_a_new_one_can_start() {
     agent.stop(&mut c);
     assert!(!agent.busy());
     assert!(c.assist_run().is_none(), "the gate is open again");
-    assert_eq!(agent.chat().entries.last(), Some(&Entry::End(EndKind::Stopped)));
+    assert_eq!(
+        agent.chat().entries.last(),
+        Some(&Entry::End(EndKind::Stopped))
+    );
     // What the model had not finished is not kept; the user's turn is.
     assert_eq!(agent.chat().messages.len(), 1);
     // The next request runs; what the stopped one still says is ignored.
