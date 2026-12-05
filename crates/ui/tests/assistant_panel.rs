@@ -8,8 +8,8 @@ mod support;
 use atomik_ui::kurbo::{Point, Rect, Size};
 use atomik_ui::{
     AssistantAction, AssistantLine, AssistantModel, AssistantNotice, AssistantStatus,
-    AssistantView, Card, CardItem, CardState, DisplayList, Key, Lang, Modifiers, Theme, TouchChip,
-    TouchKind, UiAction, UiEvent,
+    AssistantView, Card, CardItem, CardState, DisplayList, Key, Lang, Modifiers, SourceLink, Theme,
+    TouchChip, TouchKind, UiAction, UiEvent,
 };
 use std::path::PathBuf;
 use support::*;
@@ -105,6 +105,7 @@ fn model() -> AssistantModel {
         busy: false,
         chips: vec!["Selection: 1 clip".into()],
         totals: "Session $0.017 \u{b7} Month $0.4".into(),
+        manual_search: false,
     }
 }
 
@@ -441,4 +442,238 @@ fn the_pane_matches_golden_in_french_and_every_fixed_text_has_an_entry() {
     assert!(missing.is_empty(), "no French entry for: {missing:?}");
     check("fr", "assistant_panel_1x.json", &json);
     assert!(json.contains("Accepter"));
+}
+
+// ---------------------------------------------------------------------- explaining: manual links
+
+fn links(label_a: &str, label_b: &str) -> AssistantLine {
+    AssistantLine::Sources(vec![
+        SourceLink {
+            label: label_a.into(),
+            section: "help-mode".into(),
+        },
+        SourceLink {
+            label: label_b.into(),
+            section: "devices".into(),
+        },
+    ])
+}
+
+fn cited_model(question: &str, answer: &str, label_a: &str, label_b: &str) -> AssistantModel {
+    AssistantModel {
+        lines: vec![
+            AssistantLine::User(question.into()),
+            AssistantLine::Activity(vec!["Searched the manual".into(), "Read the manual".into()]),
+            AssistantLine::Assistant(answer.into()),
+            links(label_a, label_b),
+            AssistantLine::Cost {
+                input: 1_200,
+                output: 90,
+                cost: Some(0.0042),
+                local: false,
+            },
+        ],
+        status: AssistantStatus::Ready,
+        busy: false,
+        chips: Vec::new(),
+        totals: String::new(),
+        manual_search: false,
+    }
+}
+
+fn cited_english() -> AssistantModel {
+    cited_model(
+        "What does Help Mode do?",
+        "Help Mode explains the control under the pointer. Manual: Help Mode. Every device has a section of its own: Manual: Devices.",
+        "Manual: Help Mode",
+        "Manual: Devices",
+    )
+}
+
+fn cited_french() -> AssistantModel {
+    cited_model(
+        "À quoi sert le mode aide ?",
+        "Le mode aide explique le contrôle sous le pointeur. Manuel : Le mode aide. Chaque appareil a sa section : Manuel : Les appareils.",
+        "Manuel : Le mode aide",
+        "Manuel : Les appareils",
+    )
+}
+
+#[test]
+fn a_cited_section_is_a_link_that_opens_the_manual_at_its_anchor() {
+    let mut v = view_with(cited_english());
+    let r = find(
+        &v,
+        |a| matches!(a, AssistantAction::OpenManual(s) if s == "help-mode"),
+    );
+    let out = v.handle(&down(centre(r)));
+    assert_eq!(
+        out,
+        vec![UiAction::Assistant(AssistantAction::OpenManual(
+            "help-mode".into()
+        ))]
+    );
+    let r = find(
+        &v,
+        |a| matches!(a, AssistantAction::OpenManual(s) if s == "devices"),
+    );
+    let out = v.handle(&down(centre(r)));
+    assert_eq!(
+        out,
+        vec![UiAction::Assistant(AssistantAction::OpenManual(
+            "devices".into()
+        ))]
+    );
+    // The link says where it goes when the pointer rests on it.
+    let h = v.help_at(centre(r)).expect("a link has help");
+    assert_eq!(h.id.as_deref(), Some("assistant.source"));
+    assert_eq!(h.text, "Opens this section of the built-in manual");
+    // The labels are drawn.
+    let dl = paint(&v);
+    assert!(
+        dl.texts().contains(&"Manual: Help Mode"),
+        "{:?}",
+        dl.texts()
+    );
+    assert!(dl.texts().contains(&"Manual: Devices"));
+}
+
+#[test]
+fn an_answer_without_links_has_no_link_regions() {
+    let v = view_with(model());
+    assert!(
+        v.find_region(|a| matches!(a, AssistantAction::OpenManual(_)))
+            .is_none()
+    );
+}
+
+#[test]
+fn a_very_long_label_is_cut_to_the_width_and_still_opens_its_section() {
+    let long = "Manual: ".to_owned() + &"a long heading ".repeat(12);
+    let mut v = view_with(cited_model("q", "answer", &long, "Manual: Devices"));
+    let r = find(
+        &v,
+        |a| matches!(a, AssistantAction::OpenManual(s) if s == "help-mode"),
+    );
+    assert!(r.x1 <= 340.0, "{r:?}");
+    let out = v.handle(&down(centre(r)));
+    assert_eq!(out.len(), 1);
+    assert!(paint(&v).texts().iter().any(|t| t.ends_with('\u{2026}')));
+}
+
+#[test]
+fn the_cited_answer_matches_golden_in_english() {
+    let v = view_with(cited_english());
+    check("", "assistant_panel_cited_1x.json", &paint(&v).to_json());
+}
+
+#[test]
+fn the_cited_answer_matches_golden_in_french_and_every_fixed_text_has_an_entry() {
+    let v = view_with(cited_french());
+    let (json, missing) = atomik_ui::i18n::with_misses(|| {
+        atomik_ui::i18n::with_language(Lang::French, || paint(&v).to_json())
+    });
+    assert!(missing.is_empty(), "no French entry for: {missing:?}");
+    check("fr", "assistant_panel_cited_1x.json", &json);
+    assert!(json.contains("Manuel : Le mode aide"));
+}
+
+// ---------------------------------------------------------------------- no provider: manual search
+
+fn searching() -> AssistantModel {
+    AssistantModel {
+        lines: vec![
+            AssistantLine::User("how do I use help mode".into()),
+            AssistantLine::Assistant(
+                "No provider is set up and agreed to yet, so here are the sections of the manual that match:\n1. Manual: Help Mode Help > Help Mode, or Shift+F1, switches it on and off".into(),
+            ),
+            AssistantLine::Sources(vec![SourceLink {
+                label: "Manual: Help Mode".into(),
+                section: "help-mode".into(),
+            }]),
+        ],
+        status: AssistantStatus::NotSetUp,
+        manual_search: true,
+        ..AssistantModel::default()
+    }
+}
+
+#[test]
+fn without_a_provider_the_box_searches_the_manual_and_the_notice_stays_above_the_hits() {
+    let mut v = view_with(searching());
+    let dl = paint(&v);
+    let all = dl.texts().join(" ");
+    assert!(all.contains("Settings > Assistant"), "{all}");
+    assert!(dl.texts().contains(&"Open Settings"));
+    assert!(dl.texts().contains(&"Search"), "{:?}", dl.texts());
+    assert!(dl.texts().contains(&"Search the manual..."));
+    assert!(!dl.texts().contains(&"Ask the assistant..."));
+    // The composer takes text and Enter sends it as a message the app answers from the manual.
+    v.set_focused(true);
+    assert!(v.is_text_owner());
+    v.set_composer_text("loop");
+    let out = v.handle(&key_event(Key::Enter, false));
+    assert_eq!(
+        out,
+        vec![UiAction::Assistant(AssistantAction::Send("loop".into()))]
+    );
+    // The hits are links, and the send button has its help.
+    let r = find(&v, |a| matches!(a, AssistantAction::OpenManual(_)));
+    assert_eq!(
+        v.handle(&down(centre(r))),
+        vec![UiAction::Assistant(AssistantAction::OpenManual(
+            "help-mode".into()
+        ))]
+    );
+    let h = v.help_at(centre(v.send_button())).expect("send has help");
+    assert_eq!(h.id.as_deref(), Some("assistant.send"));
+}
+
+#[test]
+fn open_settings_still_works_above_the_hits() {
+    let mut v = view_with(searching());
+    let b = v.bounds();
+    let open = Point::new(b.x0 + 8.0 + 20.0, b.y0 + 26.0 + 64.0 + 10.0);
+    assert_eq!(
+        v.handle(&down(open)),
+        vec![UiAction::Assistant(AssistantAction::OpenSettings)]
+    );
+}
+
+#[test]
+fn the_notice_alone_has_no_composer_when_the_app_does_not_offer_the_search() {
+    let mut v = view_with(AssistantModel {
+        manual_search: false,
+        ..searching()
+    });
+    v.set_focused(true);
+    assert!(!v.is_text_owner());
+    assert!(!paint(&v).texts().contains(&"Search the manual..."));
+    assert!(v.handle(&key_event(Key::Char('a'), false)).is_empty());
+}
+
+#[test]
+fn the_search_box_matches_golden_in_english() {
+    let v = view_with(searching());
+    check("", "assistant_panel_search_1x.json", &paint(&v).to_json());
+}
+
+#[test]
+fn the_search_box_matches_golden_in_french_and_every_fixed_text_has_an_entry() {
+    let mut m = searching();
+    m.lines[0] = AssistantLine::User("comment utiliser le mode aide".into());
+    m.lines[1] = AssistantLine::Assistant(
+        "Aucun fournisseur n'est encore configuré et accepté : voici les sections du manuel qui correspondent :\n1. Manuel : Le mode aide".into(),
+    );
+    m.lines[2] = AssistantLine::Sources(vec![SourceLink {
+        label: "Manuel : Le mode aide".into(),
+        section: "help-mode".into(),
+    }]);
+    let v = view_with(m);
+    let (json, missing) = atomik_ui::i18n::with_misses(|| {
+        atomik_ui::i18n::with_language(Lang::French, || paint(&v).to_json())
+    });
+    assert!(missing.is_empty(), "no French entry for: {missing:?}");
+    check("fr", "assistant_panel_search_1x.json", &json);
+    assert!(json.contains("Rechercher dans le manuel..."));
 }
