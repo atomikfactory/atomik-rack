@@ -57,7 +57,7 @@ fn the_registry_has_the_ai1_tools_with_closed_schemas() {
     let t = tools();
     let names: Vec<&str> = t.tools().iter().map(|x| x.name).collect();
     assert_eq!(
-        names,
+        names[..8],
         [
             "song_summary",
             "get_notes",
@@ -69,6 +69,15 @@ fn the_registry_has_the_ai1_tools_with_closed_schemas() {
             "revise_proposal"
         ]
     );
+    // The explain tools follow (their own tests are in `explain_tests`).
+    for name in [
+        "manual_search",
+        "manual_section",
+        "device_help",
+        "control_help",
+    ] {
+        assert!(names.contains(&name), "{name}");
+    }
     for tool in t.tools() {
         assert!(!tool.description.is_empty());
         assert_eq!(tool.schema["type"], "object", "{}", tool.name);
@@ -88,7 +97,7 @@ fn the_registry_has_the_ai1_tools_with_closed_schemas() {
     }
     let kinds: Vec<ToolKind> = t.tools().iter().map(|x| x.kind).collect();
     assert_eq!(kinds[..6], [ToolKind::Read; 6]);
-    assert_eq!(kinds[6..], [ToolKind::Proposal; 2]);
+    assert_eq!(kinds[6..8], [ToolKind::Proposal; 2]);
     // The grid conventions are stated in the tools that read and write notes.
     let notes = t.get("get_notes").unwrap().description;
     assert!(notes.contains("quarter-note beats from the start of the clip"));

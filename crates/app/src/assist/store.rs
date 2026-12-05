@@ -115,6 +115,10 @@ pub struct AssistState {
     pub(crate) summary: SummaryCache,
     /// The pane that has the keyboard, as the shell last said.
     pub(crate) focus: Option<String>,
+    /// The control under the pointer in Help Mode, as the shell last said (its help id).
+    pub(crate) help_control: Option<String>,
+    /// The language of the interface (`en`, `fr`) the running request carries.
+    pub(crate) language: String,
     next_proposal: u32,
     next_draft: u32,
 }

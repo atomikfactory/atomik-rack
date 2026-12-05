@@ -550,6 +550,11 @@ fn selection(host: &mut dyn AssistHost, _: &Call<'_>, _: &Value) -> Result<Strin
     let map = table.map();
     let mut out = selection_line(aliases, &sel);
     out.push('\n');
+    if sel.help_control.is_some() {
+        out.push_str(
+            "help_control is the control under the pointer in Help Mode: \"this\" usually means it; read it with control_help\n",
+        );
+    }
     for id in sel.clips.iter().take(20) {
         let Some(alias) = aliases.clip_alias(*id) else {
             continue;

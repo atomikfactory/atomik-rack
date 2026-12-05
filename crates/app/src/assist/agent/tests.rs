@@ -33,6 +33,7 @@ pub fn request(text: &str, provider: FakeProvider) -> StartRequest {
         include_selection: true,
         time_range: None,
         created: "2026-12-05T10:00:00Z".into(),
+        language: "en".into(),
     }
 }
 

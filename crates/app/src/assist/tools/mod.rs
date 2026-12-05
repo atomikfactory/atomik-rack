@@ -22,8 +22,10 @@
 //! No tool changes the song. Read tools read it; `propose` and `revise_proposal` only write
 //! proposals, which do nothing until the user accepts them. The AI-1 tools are `song_summary`,
 //! `get_notes`, `get_device`, `find_params`, `device_types`, `selection`, `propose` and
-//! `revise_proposal`.
+//! `revise_proposal`. The explain tools (`manual_search`, `manual_section`, `device_help`,
+//! `control_help`, in `explain.rs`) read the program's own manual and help.
 
+mod explain;
 mod grid;
 mod limits;
 mod propose;
@@ -64,6 +66,11 @@ pub trait AssistHost {
     fn anonymise(&self) -> bool;
     /// What the user has selected.
     fn selection(&self) -> SelectionInfo;
+    /// The language of the interface (`en` or `fr`) as the running request carries it: the
+    /// default language of the manual tools.
+    fn language(&self) -> &str {
+        "en"
+    }
     /// The song summary text (aliases synced, cached per revision).
     fn summary(&mut self, opts: &SummaryOptions) -> String;
     /// How many notes the draft `id` holds, if there is such a draft.
@@ -207,6 +214,7 @@ impl ToolRegistry {
     pub fn new() -> Self {
         let mut tools = read::tools();
         tools.extend(propose::tools());
+        tools.extend(explain::tools());
         Self { tools }
     }
 
@@ -289,5 +297,7 @@ impl ToolRegistry {
     }
 }
 
+#[cfg(test)]
+mod explain_tests;
 #[cfg(test)]
 mod tests;

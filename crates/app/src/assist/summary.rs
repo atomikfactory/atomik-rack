@@ -127,6 +127,8 @@ pub struct SelectionInfo {
     pub clips: Vec<ClipId>,
     /// Selected devices of the rack.
     pub devices: Vec<DeviceKey>,
+    /// The id of the control under the pointer in Help Mode (what `control_help` takes).
+    pub help_control: Option<String>,
 }
 
 /// How things are named for the model: the user's own names (quoted), or `Track 3`.
@@ -717,6 +719,9 @@ pub fn selection_line(aliases: &AliasMap, sel: &SelectionInfo) -> String {
     );
     if let Some(f) = &sel.focused {
         parts.push(format!("focused={}", super::text::clean(f, 24)));
+    }
+    if let Some(id) = &sel.help_control {
+        parts.push(format!("help_control={}", super::text::clean(id, 80)));
     }
     if parts.is_empty() {
         "SELECTION none".to_owned()
