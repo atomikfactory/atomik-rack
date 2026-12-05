@@ -1,0 +1,19 @@
+[package]
+name = "atomik-interchange"
+description = "Atomik Rack project interchange: readers for other DAWs' song files (Reason 12-14 first)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+publish = false
+
+[dependencies]
+thiserror.workspace = true
+
+[dev-dependencies]
+proptest.workspace = true
+
+[lints]
+workspace = true

@@ -434,6 +434,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomik-interchange"
+version = "0.5.0-rc.8"
+dependencies = [
+ "proptest",
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "atomik-library"
 version = "0.5.0-rc.8"
 dependencies = [
