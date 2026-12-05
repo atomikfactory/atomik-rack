@@ -26,6 +26,9 @@
 
 mod grid;
 mod limits;
+mod lines;
+#[cfg(test)]
+mod lines_tests;
 mod propose;
 mod read;
 mod schema;
@@ -68,6 +71,9 @@ pub trait AssistHost {
     fn summary(&mut self, opts: &SummaryOptions) -> String;
     /// How many notes the draft `id` holds, if there is such a draft.
     fn draft_notes(&self, id: &str) -> Option<usize>;
+    /// Keeps notes a generator made until a proposal places them; returns the draft's id
+    /// (`draft:g3`), which an op's `notes` names.
+    fn add_draft(&mut self, notes: Vec<atomik_model::assist_ops::NoteSpec>) -> String;
     /// The request that drafted proposal `id`.
     fn proposal_request(&self, id: &str) -> Option<String>;
     /// Drafts a proposal (see [`crate::app_core::AppCore::assist_propose`]).
@@ -207,6 +213,8 @@ impl ToolRegistry {
     pub fn new() -> Self {
         let mut tools = read::tools();
         tools.extend(propose::tools());
+        // The line generators (AI-2): bassline and melody drafts.
+        tools.extend(lines::tools());
         Self { tools }
     }
 

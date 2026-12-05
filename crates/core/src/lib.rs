@@ -7,6 +7,7 @@ pub mod bend;
 mod callback_deadline;
 mod channels;
 pub mod harmony;
+pub mod linegen;
 mod meter_map;
 mod midi;
 pub mod mpe;

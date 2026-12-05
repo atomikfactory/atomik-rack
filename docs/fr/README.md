@@ -1420,6 +1420,19 @@ panneau et ses commandes ne font rien ; activé mais sans fournisseur configuré
   changements à jour ; si elle ne s'applique plus, la carte dit pourquoi et **Redemander** envoie l'échec et un résumé
   à jour à l'assistant. Pré-écoute et Accepter sont désactivés pendant l'enregistrement (la carte dit pourquoi) et
   fonctionnent pendant la lecture. Rien de ce que dit l'assistant ne modifie le morceau avant que vous acceptiez.
+- **Lignes de basse et mélodies.** Demandez « une basse walking sous les accords » ou « une mélodie ascendante sur les
+  mesures 9-16 » : l'assistant la fabrique avec les générateurs du programme et rédige une proposition qui la place sur
+  une nouvelle piste de notes nommée **AI: ...**. La ligne de basse suit la piste d'accords du morceau, les accords lus
+  dans un clip ou des accords que vous nommez, selon un motif (fondamentale, fondamentale et quinte, octave, walking,
+  syncopé, ou sur la grosse caisse d'un clip de batterie), dans une tessiture et avec une densité. Les fondamentales
+  tombent sur les changements d'accord, aucune note ne les franchit, et une ligne walking amène l'accord suivant par un
+  demi-ton. La mélodie reste dans la gamme (la tonalité du morceau, ou une que vous nommez), suit un contour
+  (ascendant, descendant, arche, vague, statique), répète un motif d'une à quatre mesures avec des variations,
+  préfère les degrés conjoints aux sauts et répond à un saut par un retour conjoint, place le premier temps d'une
+  mesure sur une note de l'accord aussi souvent que vous le demandez, et termine chaque phrase de quatre mesures sur un
+  degré stable, la dernière sur la tonique. La même graine donne toujours les mêmes notes : « une autre prise » est
+  une nouvelle graine, et une densité plus élevée ne fait qu'ajouter des notes. Rien n'atteint le morceau avant que
+  vous acceptiez la carte.
 - **Historique.** La conversation d'un projet est gardée dans le dossier de données du programme, au nom du fichier du
   projet (un morceau jamais enregistré la garde pour cette session), ou pas du tout avec **Ne rien garder** ;
   **Effacer** dans l'en-tête du panneau et **Effacer l'historique** dans les réglages la suppriment. Elle n'est jamais

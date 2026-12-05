@@ -143,3 +143,104 @@ fn a_failed_request_reads_as_its_reason() {
     );
     assert!(r.is_error);
 }
+
+/// The ops that put a draft on a new `AI:` lane of a new instrument track.
+fn place_draft(draft: &str, bars: u32, name: &str) -> Value {
+    json!([
+        {"op": "create_instrument", "type_id": "atomik.poly-synth", "name": format!("AI: {name}"), "ref": "$T"},
+        {"op": "add_note_lane", "track": "$T", "name": format!("AI: {name}"), "ref": "$L"},
+        {"op": "add_clip", "lane": "$L", "start_bar": 1, "bars": bars, "notes": draft,
+         "name": format!("AI: {name}")}
+    ])
+}
+
+fn accept_and_undo_once(s: &mut Server, title: &str) {
+    let r = ok(
+        s,
+        "session_assist",
+        json!({"action": "accept", "proposal": "p1"}),
+    );
+    assert_eq!(r["cards"][0]["status"], "Accepted");
+    assert_eq!(r["undo_label"], format!("Assistant: {title}"));
+    ok(s, "session_command", json!({"id": "edit.undo"}));
+    let status = ok(s, "session_status", json!({}));
+    assert_eq!(status["can_undo"], false, "one undo step took it all back");
+}
+
+#[test]
+fn a_walking_bass_under_the_chords_is_drafted_proposed_accepted_and_undone_in_one_step() {
+    let mut s = server();
+    let script = json!([
+        {"tool_calls": [{"name": "gen_bassline", "args": {
+            "chords": [
+                {"bar": 1, "symbol": "Am", "beats": 8}, {"bar": 3, "symbol": "F", "beats": 8},
+                {"bar": 5, "symbol": "C", "beats": 8}, {"bar": 7, "symbol": "G", "beats": 8}],
+            "pattern": "walking", "seed": 2}}]},
+        {"tool_calls": [{"name": "propose", "args": {
+            "title": "Walking bass",
+            "summary": "A walking bass under the four chords.",
+            "items": [{"title": "Bass line", "ops": place_draft("draft:g1", 8, "Bass")}]}}]},
+        {"text": "Preview it, then accept."}
+    ]);
+    let r = ok(
+        &mut s,
+        "session_assist",
+        json!({"message": "a walking bass under the chords", "script": script}),
+    );
+    assert_eq!(
+        r["conversation"][1]["activity"],
+        json!(["Generated a bassline", "Drafted a proposal"])
+    );
+    assert_eq!(r["unmet"], json!([]));
+    let cards = r["cards"].as_array().unwrap();
+    assert_eq!(cards.len(), 1);
+    assert_eq!(cards[0]["title"], "Walking bass");
+    let diff = cards[0]["diff"].to_string();
+    assert!(diff.contains("AI: Bass"), "{diff}");
+    // Drafting changed nothing.
+    let status = ok(&mut s, "session_status", json!({}));
+    assert_eq!(status["can_undo"], false);
+    accept_and_undo_once(&mut s, "Walking bass");
+}
+
+#[test]
+fn a_rising_melody_over_bars_nine_to_sixteen_is_drafted_and_accepted_in_one_step() {
+    let mut s = server();
+    let script = json!([
+        {"tool_calls": [{"name": "gen_melody", "args": {
+            "scale": {"root": "A", "type": "natural_minor"},
+            "contour": "rising", "from_bar": 9, "to_bar": 16, "seed": 5}}]},
+        {"tool_calls": [{"name": "propose", "args": {
+            "title": "Rising melody",
+            "items": [{"title": "Melody", "ops": place_draft("draft:g1", 8, "Melody")}]}}]},
+        {"text": "Here is a rising melody."}
+    ]);
+    let r = ok(
+        &mut s,
+        "session_assist",
+        json!({"message": "a rising melody over bars 9-16", "script": script}),
+    );
+    assert_eq!(
+        r["conversation"][1]["activity"],
+        json!(["Generated a melody", "Drafted a proposal"])
+    );
+    assert_eq!(r["unmet"], json!([]));
+    assert_eq!(r["cards"][0]["title"], "Rising melody");
+    accept_and_undo_once(&mut s, "Rising melody");
+}
+
+#[test]
+fn a_generator_that_is_given_nothing_to_follow_says_so_to_the_model() {
+    let mut s = server();
+    let script = json!([
+        {"tool_calls": [{"name": "gen_bassline", "args": {}}]},
+        {"text": "There are no chords yet."}
+    ]);
+    let r = ok(
+        &mut s,
+        "session_assist",
+        json!({"message": "a bass", "script": script}),
+    );
+    assert_eq!(r["cards"], json!([]));
+    assert_eq!(r["unmet"], json!([]));
+}

@@ -155,6 +155,10 @@ impl<S: EngineSink> AssistHost for AppCore<S> {
         self.assist.draft(id).map(<[_]>::len)
     }
 
+    fn add_draft(&mut self, notes: Vec<atomik_model::assist_ops::NoteSpec>) -> String {
+        self.assist_add_draft(notes)
+    }
+
     fn proposal_request(&self, id: &str) -> Option<String> {
         self.assist.proposal(id).map(|e| e.proposal.request.clone())
     }

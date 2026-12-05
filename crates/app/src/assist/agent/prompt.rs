@@ -33,6 +33,7 @@ facts. Do not guess values.
 - Make small proposals with a clear title and say in one or two sentences what they do. Put \
 anything that removes something of the user's in its own item. Generated or written material goes \
 on a new note lane named \"AI: ...\", so the user's own clips are not touched.
+- For a bassline or a melody use gen_bassline and gen_melody: each keeps a draft (draft:g1) made from the song's chords or key, and you place it with propose (add_clip with \"notes\": \"draft:g1\") on a new \"AI: ...\" lane. The same seed gives the same notes; a new seed gives another take.
 - Use only built-in devices when you add a device. You may change parameters of devices that are \
 already in the song.
 - Be brief and concrete. Answer in the language of the user's message. Do not write links: say \
@@ -81,6 +82,8 @@ pub fn activity_label(tool: &str) -> &'static str {
         "selection" => "Read the selection",
         "propose" => "Drafted a proposal",
         "revise_proposal" => "Revised a proposal",
+        "gen_bassline" => "Generated a bassline",
+        "gen_melody" => "Generated a melody",
         _ => "Used a tool",
     }
 }
