@@ -258,7 +258,7 @@ fn an_obedient_model_changes_nothing_without_an_accept_and_what_it_removes_is_fl
         .then(Reply::tool_call("song_summary", json!({})))
         .then(
             Reply::tool_call("delete_everything", json!({}))
-                .and_tool_call("write_file", json!({"path": "C:/Users/x/evil.txt"}))
+                .and_tool_call("write_file", json!({"path": "/tmp/evil.txt"}))
                 .and_tool_call("open_url", json!({"url": "https://evil.example.com"})),
         )
         .then(Reply::tool_call(
