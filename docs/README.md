@@ -1252,6 +1252,16 @@ agreed to, the pane says so and **Open Settings** goes to the page.
   and it still applies, the card says so and shows the fresh changes; if it no longer applies the card says why and
   **Ask again** sends the failure and a fresh summary to the assistant. Preview and Accept are off while recording
   (the card says why) and work while the song plays. Nothing the assistant says changes the song until you accept.
+- **Basslines and melodies.** Ask for "a walking bass under the chords" or "a rising melody over bars 9-16" and the
+  assistant makes it with the program's own generators and drafts a proposal that puts it on a new note lane named
+  **AI: ...**. The bassline follows the song's chord lane, the chords read from a clip, or chords you name, in a pattern
+  (root, root and fifth, octave, walking, syncopated, or following the kick of a drum clip), inside a range, at a density.
+  Roots fall on the chord changes, no note crosses a change, and a walking line leads into the next chord by a semitone.
+  The melody stays in the scale (the song's key, or one you name), follows a contour (rising, falling, arch, wave,
+  static), repeats a motif of one to four bars with variation, prefers steps to leaps and answers a leap with a step
+  back, puts the first beat of a bar on a chord tone as often as you ask, and ends each four-bar phrase on a stable
+  degree, the last one on the tonic. The same seed always gives the same notes, so "another take" is a new seed, and a
+  higher density only adds notes. Nothing reaches the song until you accept the card.
 - **History.** The conversation of a project is kept in the program's data folder, keyed by the project file (a song
   that was never saved keeps it for this run), or not at all with **Keep none**; **Clear** in the pane header and
   **Clear History** in the settings delete it. It is never in the project file.

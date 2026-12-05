@@ -44,6 +44,11 @@ may break APIs and the patch and project formats.
   it carried, how much went each way, the tokens and the cost, with the request as it was sent (the key hidden)
   when a row is selected. Records older than 30 days (or beyond 50 MB, both settable) are dropped, and the log
   can be exported or cleared. Session and monthly cost totals are kept for the assistant's settings page.
+- **Assistant: basslines and melodies.** The assistant can now generate a bassline under the chords (patterns: root,
+  root and fifth, octave, walking, syncopated, follow the kick of a drum clip) and a melody in a scale (contours:
+  rising, falling, arch, wave, static; a motif that repeats with variation; strong beats on chord tones) with the
+  program's own seeded generators, and drafts a proposal that places it on a new "AI:" note lane. Roots land on chord
+  changes, every note is in range (and, for a melody, in the scale), and the same seed gives the same notes.
 
 ## [0.5.0-rc.8] - 2026-12-04
 

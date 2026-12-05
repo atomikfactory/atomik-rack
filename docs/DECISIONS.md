@@ -3146,3 +3146,48 @@ design uses and no provider is needed to measure it).
 **Status.** Chosen by the implementing agent for review. Open: the summary lists a clip by bar, so a clip that starts off a
 bar line is shown as `9.3+2`; the settings for the limits and for anonymising names have no pane yet (the app core holds
 them); the focused pane in `selection` is told to the core by the shell, which does not do it yet.
+
+## CZ. Bassline and melody generators are pure seeded code in `atomik_core::linegen`, and the tools only draft
+
+**Question.** The assistant should be able to write a bassline and a melody that are musical without trusting the model to
+pick every note. Where does the music live, what makes it musical, and how is a result kept steady and reproducible?
+
+**Decision.** *Where.* `atomik_core::linegen` (next to `theory` and `progression`): `bassline` and `melody` are pure
+functions of a chord timeline, options and a seed; no clips, no UI, no clock. Positions are integer sixteenth notes, the
+random numbers are splitmix64, and nothing uses a function of floating point that differs between platforms, so the same
+inputs give the same notes everywhere. The tools `gen_bassline` and `gen_melody` (`app/src/assist/tools/lines.rs`, a
+cheap-read kind) only turn the song into that input (the chord lane, a clip's chords read with the chord detection of the
+MIDI import, chords given as symbols, the kick of a drum clip: key 35 or 36, else the clip's lowest key, the key of the
+song, the bars) and keep the result as a draft (`draft:gN`, the same store `assist_add_draft` fills); only `propose`
+places it, with an `add_clip` on a new `AI:` lane. A call writes at most 128 bars and the proposal cap of 4000 notes
+applies. The bar length for the grid is the one of the first bar of the range.
+
+*Seeds.* One seed (default 1) for the whole line. What exists at a given density is picked by a per-position hash that
+does not depend on the density, so raising the density only adds notes (a test over random seeds checks the count never
+goes down); the pitches use a stream seeded per chord (bass) or per repetition (melody).
+
+*Bass, musical by construction.* The first note of every chord is its root (its slash bass for a slash chord), for every
+pattern. A note ends at the next onset or at the end of its chord: nothing crosses a change, and a gap between chords is
+a rest. Notes are inside the range (at least an octave wide, so every root exists in it); a chord with no tone in the
+range is a rest. Walking plays chord tones by step on the beats, passing notes a semitone from the next beat at higher
+densities, and its last note of a chord is a semitone from the next chord's root. Syncopated plays offbeats and an
+anticipation just before a change that already plays the next root. Follow-kick plays on the kick and on chord changes.
+
+*Melody, musical by construction.* Pitches are indices into the scale's keys in the range, so every note is in the scale and
+in the range. A motif of one to four bars (rhythm and moves in scale degrees: mostly steps, some repeats, a few leaps)
+repeats through each four-bar phrase and through the phrases, each repetition placed by the contour and varied (a note
+dropped, the last move changed). Then: leaps are capped at a fifth and a leap of a third or more is followed by a step back
+the other way; the last note of each phrase goes to the tonic, third or fifth of the scale (a chord tone of the chord
+under it when it has one; only the tonic for the last phrase); a note on a strong beat goes to the nearest tone of the
+chord under it with the probability `chord_tone_weight` (first beat of a bar) or 60% of it (other beats).
+
+**Rejected.** Letting the model write the notes (unmusical, costly, not reproducible); a random walk with a post-filter to
+the scale (leaps and ranges break); one density threshold shared by the pulse and a random thinning (the count would
+not be monotone in the density); trigonometric contours (last-digit differences between platforms); a separate draft store
+for the generators (the store the drafts already use does the job).
+
+**Project format.** No change.
+
+**Status.** Chosen by the implementing agent for review. Open for the owner: the default ranges (bass E1-E3, melody
+C4-C6), the default density 0.5 and the phrase length of four bars; whether the generators should later get a player or
+menu entry of their own; a variable meter inside the bars uses the first bar's length.
