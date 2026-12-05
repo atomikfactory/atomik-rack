@@ -220,6 +220,8 @@ Affichage
     Navigateur d'appareils [F3]
     Explorateur de fichiers [F9]
     Détacher le navigateur
+    Assistant [Ctrl+Maj+A]
+    Détacher l'assistant
     Touches de piano [F4]
     Panneau des pistes
     Rack [F6]
@@ -695,6 +697,7 @@ Aide
   Documentation
   Signaler un problème
   Rechercher des mises à jour
+  Journal des envois de l'assistant
   ---
   Exporter le diagnostic…
   Exporter la liste des paramètres de l'appareil…

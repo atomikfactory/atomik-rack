@@ -350,6 +350,7 @@ pub mod analyser;
 mod analyser_paint;
 pub mod arp_panel;
 pub mod arrangement;
+pub mod assistant_panel;
 pub mod audio;
 pub mod audio_editor;
 pub mod autolayout;
@@ -520,6 +521,11 @@ pub use arrangement::{
     ArrangementView, AudioHandle, ClipField, CornerButton, HEIGHT_LARGE, HEIGHT_SMALL,
     INSPECTOR_HEIGHT, LaneButton, LaneMenu, MARKER_LIST_WIDTH, MARKER_STRIP_HEIGHT, MeterSource,
     PatternOffsetShown, PointField, PointShown, TrackButton, TrackLevel, TrackMeterInfo,
+};
+pub use assistant_panel::{
+    ASSISTANT_PANEL_WIDTH, AssistantAction, AssistantModel, AssistantView, Card, CardItem,
+    CardState, Line as AssistantLine, Notice as AssistantNotice, PaneStatus as AssistantStatus,
+    TouchChip, TouchKind,
 };
 pub use audio_editor::{AudioEditorView, AudioMode};
 pub use backup_panel::{BackupAction, BackupItem, BackupView};

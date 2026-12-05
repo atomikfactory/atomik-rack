@@ -17,6 +17,7 @@
 {"text":"Sauvegarde","at":[245.00,303.50],"size":13.00,"weight":400,"align":"start","color":"#ece8e1ff"},
 {"text":"Caméra","at":[245.00,335.50],"size":13.00,"weight":400,"align":"start","color":"#ece8e1ff"},
 {"text":"Thèmes","at":[245.00,367.50],"size":13.00,"weight":400,"align":"start","color":"#ece8e1ff"},
+{"text":"Assistant","at":[245.00,399.50],"size":13.00,"weight":400,"align":"start","color":"#ece8e1ff"},
 {"clip":{"rect":[411.00,60.00,1123.00,660.00]}},
 {"fill":{"rrect":[419.00,66.00,435.00,82.00,3.00]},"brush":"#7cc4ffff"},
 {"stroke":{"rrect":[419.00,66.00,435.00,82.00,3.00]},"width":1.20,"cap":"round","join":"round","brush":"#8f96a0ff"},

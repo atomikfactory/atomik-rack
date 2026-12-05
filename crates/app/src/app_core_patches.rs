@@ -580,6 +580,7 @@ impl<S: EngineSink> AppCore<S> {
     /// selecting, stepping and picking patches auditions them (see the module docs). Another
     /// device that was the target is accepted first.
     pub fn begin_patch_browse(&mut self, device: &DeviceKey) {
+        self.end_assist_preview();
         if self.patches.browse.is_some() && !self.browsing(device) {
             self.commit_patch_browse();
         }

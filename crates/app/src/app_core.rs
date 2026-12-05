@@ -106,6 +106,9 @@ pub enum Pane {
     TrackPanel,
     /// The Undo History panel, docked on the right of the window (left of the Track Panel).
     History,
+    /// The Assistant pane, docked on the right of the window (left of the Undo History panel),
+    /// or filling a window of its own.
+    Assistant,
     /// The clip launcher (in place of the arrangement).
     Launcher,
     /// The Spectrum EQ window: it fills a window of its own.
@@ -499,6 +502,17 @@ pub struct AppCore<S: EngineSink> {
     /// The next applied command is a step of the open patch trial: no undo entry (see
     /// `Document::apply_trial`).
     trial_next: bool,
+    /// The assistant's proposals, drafts and aliases (see `app_core_assist`).
+    assist: crate::assist::AssistState,
+    /// The Assistant pane (see `app_core_assist_pane`).
+    assistant_view: atomik_ui::AssistantView,
+    /// What the pane asked of the shell (send, stop, clear...).
+    assist_requests: Vec<atomik_ui::AssistantAction>,
+    /// The items the user left checked on each proposal's card.
+    assist_checked: BTreeMap<String, Vec<String>>,
+    /// A command of an assistant proposal is being applied: the creation chain's app-side
+    /// extras (arming bookkeeping, selecting what was made) stay out of it.
+    assist_applying: bool,
     /// A clip-edge stretch drag is open as a trial (`app_core_workflow`).
     stretch_open: bool,
     take: Option<Take>,
@@ -877,6 +891,11 @@ impl<S: EngineSink> AppCore<S> {
             midi_chords_from_notes: false,
             take_import: None,
             trial_next: false,
+            assist: crate::assist::AssistState::default(),
+            assistant_view: atomik_ui::AssistantView::new(Theme::dark()),
+            assist_requests: Vec::new(),
+            assist_checked: BTreeMap::new(),
+            assist_applying: false,
             stretch_open: false,
             take: None,
             autorec: autorec::AutoRec::new(),
@@ -1139,6 +1158,9 @@ impl<S: EngineSink> AppCore<S> {
         if !trial {
             self.commit_patch_browse();
             self.commit_stretch();
+            // An edit of the user's ends the preview of a proposal: the song goes back to what
+            // it was and the edit then applies to that.
+            self.end_assist_preview();
         }
         // Converting the loop of an audio clip to one clip is a render, then a command.
         let Some(command) = self.render_audio_loops(command) else {
@@ -1157,10 +1179,16 @@ impl<S: EngineSink> AppCore<S> {
         // Muting an automation lane holds the value it gave.
         let command = self.hold_on_mute(command);
         // The creation chain tells the model which tracks an earlier auto-route armed.
-        let command = self.prepare_creation(command);
+        // (A proposal's commands carry what they need: it never arms a track or moves the
+        // selection.)
+        let command = if self.assist_applying {
+            command
+        } else {
+            self.prepare_creation(command)
+        };
         // A workflow command (paste, duplicate, join) selects what it created once it ran.
         let workflow = match &command {
-            Command::Workflow(w) => {
+            Command::Workflow(w) if !self.assist_applying => {
                 let w = w.clone();
                 let pre = self.workflow_pre(&w);
                 Some((w, pre))
@@ -1339,6 +1367,7 @@ impl<S: EngineSink> AppCore<S> {
             UiAction::CrossfadeEnd { commit } => self.end_stretch(commit),
             UiAction::Launcher(action) => self.launcher_action(action),
             UiAction::ClipsDragged { ids, pos } => self.clips_dragged(&ids, pos),
+            UiAction::Assistant(a) => self.handle_assistant_action(a),
             UiAction::HistoryGoto(row) => {
                 self.history_goto(row);
             }
@@ -1616,6 +1645,7 @@ impl<S: EngineSink> AppCore<S> {
             Pane::PianoKeys => self.piano_keys.help_at(pos),
             Pane::TrackPanel => self.track_panel.help_at(pos),
             Pane::History => self.history.help_at(pos),
+            Pane::Assistant => self.assistant_view.help_at(pos),
             Pane::Launcher => self.launcher_view.help_at(pos),
             Pane::SpectrumEq => self.spectrum_eq.help_at(pos),
             Pane::Video => self.video_win.help_at(pos),
@@ -1675,6 +1705,7 @@ impl<S: EngineSink> AppCore<S> {
             Pane::PianoKeys => self.piano_keys.handle(event),
             Pane::TrackPanel => self.track_panel.handle(event),
             Pane::History => self.history.handle(event),
+            Pane::Assistant => self.assistant_view.handle(event),
             Pane::Launcher => self.launcher_view.handle(event),
             Pane::SpectrumEq => self.spectrum_eq.handle(event),
             Pane::Video => self.video_win.handle(event),
@@ -1718,6 +1749,11 @@ impl<S: EngineSink> AppCore<S> {
 
     /// Undoes the last step; false when there is nothing to undo.
     pub fn undo(&mut self) -> bool {
+        // With a proposal previewed, Undo ends the preview (like Escape) and does nothing else.
+        if self.assist.preview.is_some() {
+            self.end_assist_preview();
+            return false;
+        }
         self.commit_patch_browse();
         self.plugins_flush_dirty(true);
         let depth = self.document.undo_depth();
@@ -1735,6 +1771,10 @@ impl<S: EngineSink> AppCore<S> {
 
     /// Redoes the last undone step; false when there is nothing to redo.
     pub fn redo(&mut self) -> bool {
+        if self.assist.preview.is_some() {
+            self.end_assist_preview();
+            return false;
+        }
         self.commit_patch_browse();
         self.plugins_flush_dirty(false);
         let done = catch_unwind(AssertUnwindSafe(|| self.document.try_redo()));
@@ -2016,6 +2056,7 @@ impl<S: EngineSink> AppCore<S> {
         self.plugin_params_open = false;
         self.set_saved(doc.clone());
         self.end_patch_browse_for_new_document();
+        self.end_assist_for_new_document();
         self.document = Document::new(doc);
         self.apply_memory_limits();
         // The new project's plugin params that a plugin's own table leaves out stay listed.
@@ -3837,6 +3878,7 @@ impl<S: EngineSink> AppCore<S> {
             Pane::PianoKeys => self.piano_keys.paint(canvas),
             Pane::TrackPanel => self.track_panel.paint(canvas),
             Pane::History => self.history.paint(canvas),
+            Pane::Assistant => self.assistant_view.paint(canvas),
             Pane::Launcher => self.launcher_view.paint(canvas),
             Pane::SpectrumEq => self.spectrum_eq.paint(canvas),
             Pane::Video => self.video_win.paint(canvas),
@@ -4374,6 +4416,8 @@ impl<S: EngineSink> AppCore<S> {
     }
 
     fn start_recording(&mut self) {
+        // The song is about to be written to: a previewed proposal goes first.
+        self.end_assist_preview();
         if self.practice.speed() != 100 {
             self.reject(
                 "recording needs the practice speed at 100%: set it back first".to_string(),
@@ -4977,6 +5021,15 @@ mod chord_sheet_ops;
 
 #[path = "app_core_chord_trainer.rs"]
 mod trainer_ops;
+
+#[path = "app_core_assist.rs"]
+mod assist_ops;
+
+#[path = "app_core_assist_tools.rs"]
+mod assist_tool_ops;
+
+#[path = "app_core_assist_pane.rs"]
+mod assist_pane_ops;
 
 #[path = "app_core_create.rs"]
 mod create_ops;

@@ -37,7 +37,9 @@ atomik-audio-file.workspace = true
 atomik-library.workspace = true
 # FFmpeg discovery, the film probe and the proxy of a video track (run on a worker).
 atomik-video.workspace = true
-# The optional daily check for a newer release (the only network request the app makes).
+# The assistant: providers, key store, send log and cost totals (the program's second network client, off until set up).
+atomik-ai.workspace = true
+# The optional daily check for a newer release.
 atomik-update.workspace = true
 # The webcam controller: the camera, the hand models, the gesture recogniser and the one-time model download.
 atomik-vision.workspace = true
@@ -109,6 +111,8 @@ atomik-testkit = { workspace = true, features = ["backend"] }
 atomik-test-ara-core.workspace = true
 # The call into a test plugin library that sets a knob inside it (how slow its analysis is).
 atomik-plugin-vst3.workspace = true
+# Property tests of the assistant's proposals (accept then undo, cancel, partial accept).
+proptest.workspace = true
 
 [lints]
 workspace = true

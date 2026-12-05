@@ -17,6 +17,7 @@
 {"text":"Camera","at":[62.00,335.50],"size":13.00,"weight":400,"align":"start","color":"#ece8e1ff"},
 {"fill":{"rrect":[50.00,348.00,198.00,378.00,5.00]},"brush":"#ffe08ab0"},
 {"text":"Themes","at":[62.00,367.50],"size":13.00,"weight":400,"align":"start","color":"#ece8e1ff"},
+{"text":"Assistant","at":[62.00,399.50],"size":13.00,"weight":400,"align":"start","color":"#ece8e1ff"},
 {"fill":{"rrect":[228.00,60.00,940.00,94.00,6.00]},"brush":"#262a30ff"},
 {"fill":{"rrect":[238.00,70.00,252.00,84.00,3.00]},"brush":"#0e1013ff"},
 {"stroke":{"rrect":[238.50,70.50,251.50,83.50,3.50]},"width":1.00,"cap":"round","join":"round","brush":"#ffffff1c"},

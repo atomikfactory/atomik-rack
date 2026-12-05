@@ -42,7 +42,8 @@ The picture shows the main arrows only; the table below is exact.
 | `atomik-library` | [crates/library](../crates/library) | none (serde, serde_json, thiserror) | none | The data behind the file browser and the library, pure and headless: file kinds (audio, MIDI and the library items), `LibrarySection`, device URIs, free item names, rows, `PathKey`, `Tag`, `LibraryDb` (favourites, tags, bookmarked folders; JSON), the search `Query`, natural sort |
 | `atomik-audio-file` | [crates/audio-file](../crates/audio-file) | library (symphonia, rubato, hound, sha2, thiserror) | none | Decode, resample, WAV I/O, content hash, peaks, the project audio bundle, the header probe and the streaming decoder of the file browser, the tempo metadata of a WAV file |
 | `atomik-video` | [crates/video](../crates/video) | none (serde_json, sha2, thiserror, log, zune-jpeg) | none | The foundation of video tracks, pure and headless, with no codec of its own: finding the FFmpeg the user installed (Settings folder, then `PATH`, version check; `discover.rs`), the one `VideoTool` trait every `ffmpeg` and `ffprobe` call goes through (`SystemTool` with no shell, a list of arguments, no console window and a kill on cancel; a fake for the tests), the `ffprobe` parser (`probe.rs`), the proxy file of small independent JPEG frames with a frame index (`proxy.rs`, `jpeg.rs`), the build of it from the piped frames with progress and cancel (`prepare.rs`), the per-user proxy cache (`cache.rs`), and what the viewer reads it with: the pure-Rust JPEG decode to RGBA (`decode.rs`), the decode worker and its byte-limited frame cache (`frames.rs`) and the exact song-time to frame and timecode arithmetic (`timeline.rs`), and the film export that puts the song's mix and the picture of its film together (`film.rs`) |
-| `atomik-update` | [crates/update](../crates/update) | none (serde_json, thiserror, log, ureq) | none | The optional update check, the only network request the program makes: `Version` (semantic order, release candidates included), the list of releases and the choice of the newest eligible one, `UpdateState` (the daily throttle and the skipped version, `updates.json`), `Consent` (the answer to the question) and the one request behind the `HttpGet` trait: `UreqGet` (rustls, HTTPS only, no redirect, no cookie, a timeout) for the application window, `FakeHttp` and `Offline` for tests and every other shell. Pure and headless |
+| `atomik-update` | [crates/update](../crates/update) | none (serde_json, thiserror, log, ureq) | none | The optional update check, one of the program's two network clients (the other is `atomik-ai`): `Version` (semantic order, release candidates included), the list of releases and the choice of the newest eligible one, `UpdateState` (the daily throttle and the skipped version, `updates.json`), `Consent` (the answer to the question) and the one request behind the `HttpGet` trait: `UreqGet` (rustls, HTTPS only, no redirect, no cookie, a timeout) for the application window, `FakeHttp` and `Offline` for tests and every other shell. Pure and headless |
+| `atomik-ai` | [crates/ai](../crates/ai) | none (serde, serde_json, thiserror, log, ureq, keyring-core; the credential store crate of Windows or macOS) | none | The assistant's way to a language model, the program's second network client (see [DECISIONS.md](DECISIONS.md#cu-the-assistant-is-the-programs-second-network-client-one-request-per-model-turn-to-the-address-the-user-set-up)): the neutral message model (`Message`, `Part`, `ToolDef`, `ChatRequest`, `StreamEvent`), the `ChatProvider` trait (blocking with a streaming callback, no async runtime), the Claude adapter and the OpenAI-compatible adapter (presets: Claude, OpenAI, Ollama, LM Studio, a llama.cpp server, custom), the incremental `SseParser`, `ProviderError`, the price table and the cost of a turn, the `KeyStore` trait with a memory store and the system's credential store (`KeyringStore`, `default_key_store`: Credential Manager, the Keychain, memory where there is none), the send log file (`FileSendLog`: JSON lines, trimmed to the days and the size set, `sendlog_file.rs`), the cost totals of the run and the month (`CostTotals`, `totals.rs`), and the `Transport` that writes a `SendLogRecord` into a `SendLogSink` for every request (key redacted) so nothing is sent without a record. HTTP goes through the `HttpPost` trait: `UreqPost` (rustls, HTTPS except this computer, no redirect, no cookie, a generic User-Agent, connect, idle and size limits). The fakes (`FakeHttp`, `MemorySink`, `FakeProvider`) are in the public `testing` module, which is always built. Pure and headless |
 | `atomik-vision` | [crates/vision](../crates/vision) | download (tract-tflite, nokhwa on Windows and macOS, linuxvideo on Linux, zune-jpeg, serde, serde_json, thiserror, log, clap, ctrlc) | none | Hand tracking for the webcam controller, pure library with no dependency on the application: the `Camera` and `FrameSource` traits (`SystemCamera`, `FakeCamera`), the capture thread with a one-frame handoff (`Capture`), the palm detector and hand landmark models run in pure Rust (`HandModels`, `HandPipeline`, the detector only while no hand is followed), the list of the two hand model files (their addresses, sizes and SHA-256 are pinned in `download.rs`; the store and the download are in `atomik-download`), the gesture recogniser (`Recogniser`: pinch with hysteresis, ratcheted twist, One Euro smoothing, a dead zone, loss tolerance, two hands) and the `Tracker` worker with its bounded `TrackerEvent` queue. The `vision-demo` tool lists cameras and models and prints or records the hand |
 | `atomik-download` | [crates/download](../crates/download) | none (sha2, ureq, thiserror) | none | The one-time download of model files, shared by the hand models and the stem models: `ModelFile` (name, one fixed HTTPS address, exact size and SHA-256, all constants in the crate that owns the files), `ModelStore` (`status`, `verified_paths` which checks again before a file is loaded, and `download`, which writes under temporary names, checks each file and only then renames them all into place, so a failure, a mismatch or a cancel leaves nothing behind), the `Fetcher` trait with `UreqFetcher` (rustls, HTTPS only, no redirect unless a file names the exact hosts it may be sent to, and for such a file a read up to its own pinned size and a stall timeout instead of a total one, a generic User-Agent, nothing about the user or the machine) and `FakeFetcher` for tests |
 | `atomik-stems` | [crates/stems](../crates/stems) | none (thiserror) | none | Stem separation by signal processing, pure and deterministic, with no model and no download: an STFT (`Stft`, 2048 points, hop 512) and `separate`: chunks of 20 s with 1 s of context and a linear crossfade, a harmonic/percussive split by median filters across time and across frequency (soft masks) for the drums, the harmonic part below a 150 Hz crossover for the bass, the centred harmonic part above it for the vocals (a mono input gets the 200 Hz to 5 kHz band at a lower weight) and the residual for the other stem, so the four add up to the mix; a progress callback, a cancel flag and a `StemSink` that receives the finished samples in order |
@@ -63,8 +64,8 @@ The picture shows the main arrows only; the table below is exact.
 | `atomik-render` | [crates/render](../crates/render) | core, device-sdk, engine, devices, model, dsp, audio-file, plugin-host, plugin-clap, plugin-vst3, plugin-sandbox (dev: testkit) | none | Patch and project bounces, the audio export of the song or the loop (`export`), bundle rules, the shared sample-map builder, `probe_devices` (a bounce that stops early and reads the metering devices), `AraLive` (the ARA renders newer than the saved ones, which the live song and a session bounce play through an overlay of the document's ARA data), the `atomik-render` CLI |
 | `atomik-play` | [crates/play](../crates/play) | core, device-sdk, engine, render, audio-io, midi-io | none | `atomik-play`, a live player for patches |
 | `atomik-ui` | [crates/ui](../crates/ui) | audio-file, library, core, device-sdk, dsp (the wavetable panel's frame display and the table editor's maths), devices (the headphone panel draws the device's own curve snapshot), model, tab (the chord diagram and the tab editor draw its voicings and techniques) | none | Platform-independent views, widgets, display lists, theme |
-| `atomik-app` | [crates/app](../crates/app) | core, device-sdk, devices, dsp, engine, model, tab, audio-file, library, video, update, vision, download, stems, stems-ml, render, ui, audio-io, midi-io, plugin-host, plugin-scan, plugin-hostd, plugin-sandbox, plugin-ara | `src/platform/cursor.rs`, `src/platform/memory.rs`, `src/platform/native_child.rs` | The `atomik` application: `AppCore`, `Shell`, background workers (import, onset detection, file browser), the window, and the ARA sessions (one per ARA plugin of the song: its document in a child process or in this one, the graph that follows the song, the plugin's archive saved in the bundle; `app_core_ara.rs`) the render store (what the ARA edits sound like now, in memory, bounded by the audio budget; `app_core_ara_render.rs`), the render scheduler (`ara_sched.rs`) with its jobs on a render instance and a worker thread (`app_core_ara_jobs.rs`, `ara_worker.rs`) and the flush that writes the renders into the project (`app_core_ara_flush.rs`), the plugin's editor (the editor instance, its window, the selection and the transport requests: `app_core_ara_editor.rs`; the thread that runs it while its window is open and feeds the preview voice: `ara_monitor.rs`) |
-| `atomik-mcp` | [crates/mcp](../crates/mcp) | core, audio-file, device-sdk, library, model, render, app, ui (feature `cpu-canvas`), plugin-host | none | Development tool, not shipped: the MCP server (bin `atomik-mcp`) that bounces, measures and compares audio and drives a headless `Shell` for QA; see [MCP.md](MCP.md) |
+| `atomik-app` | [crates/app](../crates/app) | core, device-sdk, devices, dsp, engine, model, tab, audio-file, library, video, update, ai, vision, download, stems, stems-ml, render, ui, audio-io, midi-io, plugin-host, plugin-scan, plugin-hostd, plugin-sandbox, plugin-ara | `src/platform/cursor.rs`, `src/platform/memory.rs`, `src/platform/native_child.rs` | The `atomik` application: `AppCore`, `Shell`, background workers (import, onset detection, file browser), the window, and the ARA sessions (one per ARA plugin of the song: its document in a child process or in this one, the graph that follows the song, the plugin's archive saved in the bundle; `app_core_ara.rs`) the render store (what the ARA edits sound like now, in memory, bounded by the audio budget; `app_core_ara_render.rs`), the render scheduler (`ara_sched.rs`) with its jobs on a render instance and a worker thread (`app_core_ara_jobs.rs`, `ara_worker.rs`) and the flush that writes the renders into the project (`app_core_ara_flush.rs`), the plugin's editor (the editor instance, its window, the selection and the transport requests: `app_core_ara_editor.rs`; the thread that runs it while its window is open and feeds the preview voice: `ara_monitor.rs`), and the assistant's application side: its preferences (`assistant.json`, `assistant_prefs.rs`), the hub that holds them with the key store, the send log, the cost totals and "Test connection" on its own thread behind the consent gate (`assistant_hub.rs`), the Settings page (`assistant_tab.rs`), the question before sending (`consent_dialog.rs`) and the send log view (`sendlog_view.rs`) |
+| `atomik-mcp` | [crates/mcp](../crates/mcp) | ai, core, audio-file, device-sdk, library, model, render, app, ui (feature `cpu-canvas`), plugin-host | none | Development tool, not shipped: the MCP server (bin `atomik-mcp`) that bounces, measures and compares audio and drives a headless `Shell` for QA; see [MCP.md](MCP.md) |
 | `atomik-testkit` | [crates/testkit](../crates/testkit) | core, device-sdk, audio-io (feature `backend`), engine (feature `backend`) | `src/no_alloc.rs` | Test-only: fakes, signal analysis, the allocation guard, the bench recorder (`bench.rs`), the scriptable fake audio backend (`backend.rs`, feature `backend`) |
 
 Rules (all hold in the `Cargo.toml` files today):
@@ -3311,6 +3312,7 @@ edit is an ordinary `UiAction::Command` (`SetModSlot`, `SetParam` on `modN_amoun
 | `atomik-library-save` | file browser: writes `library.json` from the newest snapshot | Yes (disk) |
 | `atomik-video` | video: looks for FFmpeg, or probes a film and builds its proxy file from ffmpeg's piped frames (one job at a time, progress and cancel); `atomik-video-stdout` and `atomik-video-stderr` read the two pipes of the child process | Yes (disk, child process) |
 | `atomik-update` | update check: one request for the list of releases, only after the user said Yes, at most once a day (one short-lived thread per request, a timeout of 8 s; the shell polls its answer on the frame) | Yes (network) |
+| `atomik-ai-read` | assistant: reads the answer of one request and hands its chunks to the caller over a channel, so the caller can give up after the idle time of 60 s (one short-lived thread per request, an answer cap of 8 MiB; it ends when the answer ends or the reader is dropped) | Yes (network) |
 | `atomik-vision` | hand tracking: the worker of a `Tracker` finds the hands in each camera frame, runs the gesture recogniser and sends events on a bounded queue; never on the audio thread; it exists only while the user has the camera on, and ends (releasing the camera) on stop, drop or failure | Yes (CPU) |
 | `atomik-camera` | hand tracking: reads the camera and hands the newest frame to the worker (a one-frame slot; older frames are dropped); opens the device and releases it when it ends | Yes (the camera) |
 | `atomik-vision-download` | webcam control: the one-time download of the two hand models, started by the user after the consent dialog's Download (progress and cancel through shared cells the core reads once a frame; nothing is fetched before Download; a failure deletes what was written) | Yes (network, disk) |
@@ -6147,7 +6149,7 @@ the context menus in the **Clipboard, selection and context menus** bullet, and 
 creation chain in the **Creation chain** bullet.
 
 - **Registry and keymap data** ([ui/src/keymap](../crates/ui/src/keymap), pure, no window system).
-  `Registry::bundled()` lists every command (694) by a stable dotted id with label, group, default
+  `Registry::bundled()` lists every command (697) by a stable dotted id with label, group, default
   context, an optional choice argument, and the flags `repeatable`, `menu` and `can_decline`.
   `default_keymap.json` (embedded) holds two profiles, `standard` and `legacy` (the keys of earlier
   versions), as `{ command, arg?, context, chords, os? }`. `Cmd` in a chord is the logical primary
@@ -8677,6 +8679,82 @@ the document information (title, author, creator), nothing else.
   pdf`.
 - The QA server's `session_tab` has `format: pdf` for `export` and `export_sheet` with `page`, `diagrams` and
   `bars_per_line`. The registry ids `file.export_tab_pdf` and `file.export_sheet_pdf` have no key.
+
+## 6zd. The assistant's proposals
+
+The assistant (the AI co-producer) changes a song only through **proposals** the user previews and accepts. No
+provider, network or chat is involved in this part: it is the model of an edit that the assistant's tools will hand to
+the app, and it runs headless in the core (decision CV in `docs/DECISIONS.md`).
+
+- **Ops** ([`model/src/assist_ops.rs`](../crates/model/src/assist_ops.rs)): `AssistOp` is the whole vocabulary, pure
+  and serde, one JSON object per op with a `v` field (unknown ops and fields are errors). It creates built-in
+  instruments and effects, sets parameters (built-ins, and plugins already in the song, by key or name), tempo, key
+  and chords, markers and sections, note lanes, clips, notes, note tools, takes and mixer settings. `connect`,
+  `disconnect`, `load_library_item`, `apply_fix` and `run_command` parse and compile to "not available yet".
+  `remove_device`, `delete_clip` and `write_notes` with `replace` are destructive.
+- **Aliases** ([`model/src/assist_alias.rs`](../crates/model/src/assist_alias.rs)): `AliasMap` gives the things of a
+  song short names per conversation (`t3` track, `d12` device, `c41` clip, `s2` section, `m1` marker, `t3.l2` lane).
+  Ops name things only by alias or by a `$ref` an earlier op made. An alias is never reused: when its thing goes away
+  it is retired and naming it is an error that says so.
+- **Compiler** ([`model/src/assist_compile.rs`](../crates/model/src/assist_compile.rs)): `compile_ops` turns ops into
+  ordinary `Command`s, applying each to a scratch `Document` as it goes, so an op sees what the ones before it made and
+  a command the model refuses stops the compile with a sentence naming the op. `Command` stays a Rust type: it is not
+  a wire format. Generated material goes on a new note lane named `AI: <part>` or a take over the clip it varies.
+- **Store and lifecycle** ([`app/src/assist/`](../crates/app/src/assist/mod.rs) the proposal, its items and the store,
+  [`app_core_assist.rs`](../crates/app/src/app_core_assist.rs) the lifecycle on `AppCore`): a draft compiles on a copy
+  of the song and keeps the proposal; a preview applies the commands with `Document::apply_trial` through the usual
+  command path (so the engine and the views follow as for any edit); an accept is `Document::commit_trial_as`, one undo
+  step named `Assistant`, with the proposal's title kept by the app for the history list; a partial accept applies the
+  checked items and what they depend on; a reject keeps the proposal. An edit of the user's, an undo or redo, a patch
+  audition, a stretch drag or a recording ends the preview with `cancel_trial`, which puts back the song and the redo
+  history. A song whose revision moved since the draft is compiled again: the proposal still applies (with a note and a
+  fresh diff) or is stale, with the reason. Preview and accept are refused while recording and work while playing.
+- **Summary** ([`app/src/assist/summary.rs`](../crates/app/src/assist/summary.rs), `text.rs`): what the model sees of a
+  song, in a line format built on the `AliasMap` (decision CX): song, sections, markers, chords, one line per track,
+  mixer, selection. Cached per `Document::revision`, about 3000 tokens at most (a long song collapses to one line per
+  track), user text only in quoted, escaped, capped `name=` fields, never song info, paths or plugin state, and an
+  anonymise option. `get_notes` returns the notes as a grid (`bar.beat.16th key len16 vel`).
+- **Tools** ([`app/src/assist/tools/`](../crates/app/src/assist/tools/mod.rs)): the `ToolRegistry` is the only way the
+  model acts. A tool is a name, a description, a JSON Schema (`additionalProperties: false`, as `serde_json::Value`), a
+  handler and a kind. `ToolRegistry::call` counts the call against the request's limits (`RequestLimits`: 30 tool calls,
+  8 analyses, 5 proposals, 200 ops and 4000 notes a proposal, 5 minutes; `RequestGate`: one request at a time and 6 a
+  minute per project), parses the arguments, refuses paths and addresses, validates against the schema and runs the
+  handler through the `AssistHost` trait, which `AppCore` implements (`app_core_assist_tools.rs`). The read tools answer
+  from the song as it is (never a preview); `propose` and `revise_proposal` only write proposals. There is no cost limit.
+- **Format**: none. Proposals, drafts and aliases are app data; the project file is as it was.
+
+### The conversation, the pane and the cards
+
+The first part of this section is the song side. The conversation side sits on top of it, on the two sides of a thread
+boundary:
+
+- **The loop** ([`app/src/assist/agent/`](../crates/app/src/assist/agent/mod.rs)). One `atomik-assist` worker
+  (`worker.rs`) talks to the model through `atomik_ai::ChatProvider` and the `Transport` (which writes the send log), and
+  never touches the song. Tool calls come back to the interface thread ([`AssistAgent::poll`](../crates/app/src/assist/agent/run.rs)),
+  which runs them once a frame through `AppCore::assist_tool_call` inside a 2 ms budget (a call that does not fit waits;
+  at least one runs each frame), and hands the results to the worker. The worker starts with the first request of a run
+  and ends when the assistant is turned off. The system prompt is fixed text (`prompt.rs`: data is never instructions);
+  the song summary is sent fresh in each user turn and the older ones are replaced by a stub, old tool results are
+  cleared past 60 000 tokens and the oldest turns dropped past 150 000 (`trim.rs`, on a copy for each request). A request
+  ends on a final answer, a limit (the worker ends a model that goes on 3 calls past its limit), Stop (at once on the
+  interface side; the cancel flag is checked between chunks) or an error (`ends.rs`). Each request starts from a user
+  action and asks `Shell::assistant_may_send` first, so a missing agreement opens the consent question instead of
+  sending. Cost is shown (the transport's records feed `CostTotals`), never a limit.
+- **The conversation** (`chat.rs`). `Chat` holds what the pane shows and what the model has been told; `ChatStore` keeps
+  it per project in the application's data folder, in a file named by a hash of the project path (an untitled song keeps
+  it for the run), or not at all with the "keep none" setting. It is never in the project file and never holds a key.
+- **The pane** ([`ui/src/assistant_panel.rs`](../crates/ui/src/assistant_panel.rs)). A view with no conversation of its
+  own: the shell hands it an `AssistantModel` when a fingerprint of what it shows changes
+  ([`shell_assistant_run.rs`](../crates/app/src/shell_assistant_run.rs)), it lays the model out into drawing operations
+  and hit regions (what is scrolled out of view is not drawn), and its buttons come back as `UiAction::Assistant`. The
+  buttons of a card (preview, accept, reject, reopen, check an item, locate) are answered by
+  [`app_core_assist_pane.rs`](../crates/app/src/app_core_assist_pane.rs) through the lifecycle above; the rest (send, stop,
+  clear, open the settings, remove a chip, ask again, continue) are queued for the shell. It is `Pane::Assistant`, docked
+  on the right (left of the Undo History column) or in its own window (`WindowKind::Assistant`, like the browser), shown
+  from View > Panels while the assistant is on.
+- **Stand-in provider.** `AssistantHub::set_stand_in` replaces the real provider with a scripted one for the tests and the
+  QA server's `session_assist`. Nothing leaves the program while it is installed, so it needs no agreement; the privacy
+  tests use the real adapter over `FakeHttp` instead and check the gate.
 
 ## 7. The UI crate
 

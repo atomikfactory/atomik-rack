@@ -17,6 +17,7 @@
 {"text":"Sauvegarde","at":[62.00,303.50],"size":13.00,"weight":400,"align":"start","color":"#ece8e1ff"},
 {"text":"Caméra","at":[62.00,335.50],"size":13.00,"weight":400,"align":"start","color":"#ece8e1ff"},
 {"text":"Thèmes","at":[62.00,367.50],"size":13.00,"weight":400,"align":"start","color":"#ece8e1ff"},
+{"text":"Assistant","at":[62.00,399.50],"size":13.00,"weight":400,"align":"start","color":"#ece8e1ff"},
 {"clip":{"rect":[228.00,60.00,940.00,732.00]}},
 {"stroke":{"rrect":[236.00,66.00,252.00,82.00,3.00]},"width":1.20,"cap":"round","join":"round","brush":"#8f96a0ff"},
 {"text":"Routage automatique des nouveaux appareils","at":[264.00,78.00],"size":13.00,"weight":400,"align":"start","color":"#ece8e1ff"},

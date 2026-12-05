@@ -45,6 +45,13 @@ redirect, reads at most 1 MiB, and never downloads or installs anything; the rel
 checked tag. The client is `crates/update` (rustls); see [docs/DECISIONS.md](docs/DECISIONS.md#s-the-update-check). A
 report about this request sending more than that is in scope.
 
+The assistant (`crates/ai`) is a second network client. It is off until the user sets up a provider and agrees to what is
+sent, and then makes one HTTPS POST per model turn to the address the user configured (plain `http` only to `localhost`,
+`127.0.0.1` or `::1`), with the same generic User-Agent, no redirect and no cookie. Every request is written to a send log
+with the key hidden, and the key is never stored in a project, a setting or a log; see
+[docs/DECISIONS.md](docs/DECISIONS.md#cu-the-assistant-is-the-programs-second-network-client-one-request-per-model-turn-to-the-address-the-user-set-up).
+A report about a request that sends more than that, or sends without a log record, is in scope.
+
 ## Third-party plugins
 
 Plugin hosting is off until the user enables it. When it is on, each plugin instance runs in its own

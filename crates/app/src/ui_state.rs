@@ -224,6 +224,9 @@ pub struct UiState {
     pub morph_seconds: u8,
     /// The file browser panel shows on the left.
     pub file_browser_visible: bool,
+    /// The Assistant pane shows on the right (docked, or in its window). It shows only while the
+    /// assistant is on.
+    pub assistant_visible: bool,
     /// The width the user gave the file browser column.
     pub file_browser_width: f64,
     /// The share of the panel's height given to its folder tree (the rest is the file list).
@@ -300,6 +303,7 @@ impl Default for UiState {
             big_meter_reference_db: DEFAULT_VU_REFERENCE_DB,
             morph_seconds: 2,
             file_browser_visible: false,
+            assistant_visible: false,
             file_browser_width: FileBrowserView::DEFAULT_WIDTH,
             file_browser_tree_fraction: DEFAULT_TREE_FRACTION,
             file_browser_auto_preview: true,

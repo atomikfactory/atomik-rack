@@ -1,0 +1,29 @@
+//! The agent loop: the conversation between the user, the model and the tools.
+//!
+//! * [`AssistAgent`] (`run.rs`) starts a request, runs the tool calls the worker sends once a
+//!   frame within a time budget, keeps the conversation ([`Chat`]) and ends the request on a
+//!   final answer, a limit, Stop or an error ([`EndKind`]).
+//! * The worker (`worker.rs`) is the `atomik-assist` thread: it talks to the model through the
+//!   provider and the transport (which writes the send log) and never touches the song.
+//! * [`prompt`] holds the fixed system prompt and the shape of a user turn; [`trim`] keeps the
+//!   history short (old summaries and tool results stubbed, the oldest turns dropped).
+//!
+//! The model cannot start a request: each one comes from a user action. Cost is shown, never a
+//! reason to stop.
+
+mod chat;
+mod clock;
+mod ends;
+pub mod prompt;
+mod run;
+pub mod trim;
+mod worker;
+
+pub use chat::{Chat, ChatStore, Entry};
+pub use clock::AssistClock;
+pub use ends::EndKind;
+pub use run::{AssistAgent, FRAME_BUDGET_US, StartRequest};
+pub use worker::ProviderMaker;
+
+#[cfg(test)]
+mod tests;

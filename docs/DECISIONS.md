@@ -2961,3 +2961,188 @@ cleanly" in this bump.
 
 **Status.** The format bump was approved by the owner; the rest chosen by the implementing agent for review. Open: a group
 with an automation lane cannot be nested; the fold state of the groups in the console is not saved with the project.
+
+## CU. The assistant is the program's second network client: one request per model turn, to the address the user set up
+
+**Question.** Rule S made the update check the only network request the program makes. An assistant that talks to a
+language model needs a request of its own, with a body that holds the user's words and parts of the song. What is the
+network rule now, and what keeps it as auditable as before?
+
+**Options.**
+
+1. No assistant, or an assistant that only works on this computer through a process the user starts by hand.
+2. An assistant that talks to a service chosen by the program.
+3. An assistant that talks only to the address the user set up (a cloud with the user's own key, or a server on this
+   computer), behind the same kind of trait and fake as the update check.
+
+For the client: the `ureq` already in the program (blocking, rustls), or an asynchronous framework with its own
+runtime. For streaming: the answer is read as it arrives on the assistant's worker thread, so a blocking client is
+enough.
+
+**Implications.** Option 1 leaves the feature to those who run a server and wire it up themselves; option 2 would put the
+program in the middle of a service and a bill, which is not what it is for. Option 3 keeps the program a client of what
+the user already has: no model ships with the program, nothing is chosen for the user, and nothing is sent until the user
+has picked a provider and said yes to what it receives. A blocking `ureq` on one worker is the reasoning of rule S again:
+a small tree, no runtime. The new risk is the content of the request, not its existence, so the rule has to say what
+goes and has to make it visible.
+
+**Decision.** Option 3, in `crates/ai` (`atomik-ai`), which does not depend on the application and follows the shape of
+`atomik-update` and `atomik-download`:
+
+- Rule S stays as it was for the update check. The assistant is a second client with its own rules: one POST per model
+  turn (and a read of the model list) to the address the user configured, HTTPS only, except `http` to `localhost`,
+  `127.0.0.1` and `::1`, which the program treats as this computer; no redirect, no cookie, a generic User-Agent
+  (`atomik-rack/<version>`), a connect time of 10 s, an idle time of 60 s between bytes of the answer, an answer cap of
+  8 MiB and a request cap of 4 MiB.
+- The assistant is off until a provider is set up and the user has agreed, once per provider and address, to what is sent;
+  until then no request is made and no thread runs.
+- Everything goes through the `HttpPost` trait. The way to it is a `Transport` that writes a send-log record for every
+  request (time, provider, host, model, request id, bytes each way, tokens, cost, the kinds of content, and the request
+  with the key replaced by dots), including a request that is refused or fails, so nothing can be sent without a record.
+  The adapters cannot be built without a `Transport`. Tests use `FakeHttp` and never reach the network.
+- A key is read from a `KeyStore` when a request is built. It is never stored in a record, a setting, a project, a log, a
+  crash report or the clipboard; the type that holds it prints as dots.
+- The cost of a request is shown (a price table for the models whose price is published, tokens only for the others,
+  nothing for a provider on this computer); it is never used to stop a request.
+- Providers are presets of two adapters: Claude's own API, and the OpenAI-compatible API for OpenAI, Ollama, LM Studio, a
+  llama.cpp server and any other address. None is preselected.
+
+**Project format.** No change: the conversation, the proposals and the send log are application data, not part of the
+project.
+
+**Status.** The design was approved by the owner on 2026-12-04.
+
+## CV. A proposal of the assistant is a trial of the song, accepted as one undo step, and the project does not change
+
+**Question.** The AI co-producer changes the song, so what is the thing the user accepts, and how does it sit with undo,
+the engine and the project file?
+
+**Decision.** The assistant never edits the song. It writes a **proposal**: titled items, each a few ops of a small
+vocabulary (`AssistOp` in `atomik-model`: a new instrument or effect of a built-in type, parameters, tempo, key, chords,
+markers and sections, a note lane, clips, notes, note tools, takes, mixer settings; connect, library items, fixes and
+commands are reserved and answer "not available yet"). Things are named by short aliases of the conversation (`t3`, `d12`,
+`c41`, `t3.l2`, never reused) or by a `$ref` an earlier op made; an unknown alias is an error. The ops compile to the same
+commands a user's edit would have been, on a copy of the song, so a refused op comes back to the model as a sentence and
+the card's diff is the existing song comparison.
+
+The song itself only changes when the user acts. **Preview** applies the compiled commands as a trial of the document, the
+mechanism the patch browser uses: the song really changes, so the views show it and the engine plays it, and nothing is on
+the undo stack. **Accept** commits the trial as one undo step named `Assistant` (the app keeps the proposal's title for the
+step: `Assistant: <title>`, in the history list). Accepting without a preview applies and commits at once; accepting
+some items applies those and what they depend on, and leaves the rest open. **Reject** keeps the proposal and it can be
+opened again. Any edit of the user's, an undo or redo, a patch audition, a stretch drag or a new recording ends the preview
+first: the song and the redo history are put back and the proposal stays. When the song's revision is not the one the
+proposal was drafted against, the ops are compiled again against the song as it is: they still apply (the card says so and
+shows the fresh diff) or the proposal is stale, with the reason. Preview and accept are refused while recording and allowed
+while playing. Notes that wait for a proposal (from a generator) are held by the proposal store, and generated material goes
+on a new note lane named `AI: <part>` or a take over the clip it varies.
+
+**Format.** None. Proposals, drafts, aliases and the titles of the steps are app data. The only trace in a project is
+the name of the lane an accepted proposal made, which the user can rename. The model gains one method
+(`Document::commit_trial_as`, a trial committed under a name of its own); nothing about how a project is written or read
+moved.
+
+**Rejected.** Making `Command` serialisable and letting the model send commands (a wire format that would have to stay
+stable, with every internal change); applying a proposal to the song and undoing it on reject (an engine that plays the
+change and then a step to unwind, and the redo history lost); a second history for the assistant's edits; an undo label that
+carries the title in the model (labels are static text the interface translates, so the model names the step `Assistant` and
+the app adds the title).
+
+**Status.** Chosen by the implementing agent for review. The other lane of the same phase adds its own entry (CU); this one is CV.
+Open: the Edit menu says `Undo Assistant` (the static label); the history list and `AppCore::assist_step_title` carry the
+title, and a later part that builds the cards can put it in the menu.
+
+## CW. The assistant's keys are in the system's key store, its agreements and settings in `assistant.json`, and a send to a host that was not agreed to is refused at the transport
+
+**Question.** Item CU said a key is never written to a setting, a project, a log or the clipboard, and that the user agrees
+once per provider and address. Where does a key live, where are the agreement and the settings kept, and what makes
+"no request without an agreement" more than a promise of the code that builds the request?
+
+**Options.**
+
+1. Keys in the settings file (simple, and exactly what the rule forbids), or in a file of the program's own, encrypted
+   with a secret kept beside it.
+2. The operating system's credential store (Credential Manager, the Keychain, the Secret Service), through
+   `keyring-core` and one store crate per system, with an in-memory store where there is none.
+3. A prompt for the key on every start.
+
+For the settings: a block in `settings.json` or `workflow.json`, or a file of their own. For the agreement: a check in
+the code that builds the request, or a gate in the client that every request goes through.
+
+**Implications.** Option 1 is a secret next to the thing that unlocks it. Option 3 is safe and tiresome enough that people
+paste the key into a note. Option 2 is what each system offers for this; its cost is a dependency per system, and on
+Linux the pure-Rust Secret Service client (`zbus-secret-service-keyring-store`, about 64 crates) fails the advisory check
+today because `zbus`, `zvariant`, `zvariant_derive` and `zbus_names` are marked unmaintained, with no upgrade available
+to `secret-service` 5. The libdbus variant is not an option (a C library, the kind of build rule the program avoids). A
+file of its own for the assistant keeps the other two files and their goldens as they are, and holds the one list the
+assistant needs (the providers, the agreements, the prices the user set, the retention) in one place. A gate in the
+client makes "nothing is sent to a host that was not agreed to" true of every request the program can make, including
+the ones written later.
+
+**Decision.**
+
+- Keys go to the system's credential store, as an entry of the service `atomik-rack` whose account is `provider:<id>`:
+  Credential Manager on Windows, the Keychain on macOS. Where there is no store (Linux, until the advisory is
+  resolved or a reviewed ignore is added) the keys are held in memory for the run, and Settings > Assistant says so.
+  The key field is write-only (it shows dots once a key is stored; there is no copy, and cut and copy are ignored in
+  the field), and a provider that is removed takes its key with it.
+- The assistant's settings are `assistant.json` next to `settings.json`: the switch, the provider in use, the providers
+  (kind, name, address, model), the agreements (provider and host), the prices the user set, anonymised names, working
+  while the song plays, the chat history mode and the send log's retention. Loading is lenient and saving atomic, like the
+  other preference files. The key is not in it, and a test scans every file the assistant writes for a fake key.
+- The agreement is one entry per provider and host. Changing the address of a provider to another host makes the old
+  entry stop applying, and the question is asked again. Yes is stored, No leaves the assistant off. The Settings
+  dialog cannot add an agreement (only the question can), and an agreement can be taken back there.
+- Every request goes through a `ConsentGate` over the HTTP client: a request to a host that is not in the agreements is
+  refused before it is made, and the refusal is written to the send log like any other request.
+- The send log is a file of JSON lines in the data folder (`assistant-send-log.jsonl`), trimmed to the days and the
+  megabytes the user sets (30 and 50 by default), oldest first. The cost totals of the run and of the month
+  (`assistant-cost.json`) are kept beside it. Nothing caps the cost.
+
+**Project format.** No change.
+
+**Status.** Chosen by the implementing agent for review. The owner chose (2026-12-04) to wait: Linux keeps keys for this
+run only until `secret-service` moves to `zbus` 6; no advisory is ignored.
+
+## CX. What the assistant's model reads and calls: one summary, a closed set of tools, and limits in the tool layer
+
+**Question.** The assistant's model has to see the song and ask for things without ever being able to do more than draft
+proposals, whatever the text it reads says. Where is that line drawn, and what does the model see?
+
+**Decision.** *Song summary.* A compact line format built from the document and the conversation's aliases (`song_summary`,
+`app/src/assist/summary.rs`): the song line (tempo, meter, key, end, revision), sections, markers, chords, one line per track
+(its alias, name, instrument, effects, clips with their alias, start bar and length) and the mixer, then what is selected.
+Notes are never in it. It is cached per `Document::revision` and kept under about 3000 tokens (bytes / 4): a song whose
+full text is longer collapses each track to one line, and a still longer one lists the first tracks and counts the rest
+(`song_summary` with `tracks` reads the others in full). Text the user typed (track, device, clip, lane, section, marker
+and plugin names) appears only in quoted fields, with control and direction characters dropped, `\` and `"` escaped and a
+cap of 40 characters (200 for a longer text); song info, file paths and plugin state never appear. An "anonymise names"
+setting replaces names by `Track 3`, `Synth 2`, `Clip 5` and keeps the role of a section or marker that is a song part
+(`verse`, `drop`).
+
+*Tools.* The registry (`app/src/assist/tools/`) is the only way in. A tool is a name, a description, a JSON Schema with
+`additionalProperties: false` (plain `serde_json::Value`, so the provider layer maps it without this crate depending on
+it), a handler and a kind (cheap read, analysis, proposal). Every call is counted, parsed (truncated or invalid JSON is an
+error result), refused if any string looks like a path or an address, validated against the schema, then run; the
+handlers check aliases against the conversation's map. The AI-1 tools are `song_summary`, `get_notes`, `get_device`,
+`find_params`, `device_types`, `selection`, `propose` and `revise_proposal`; generators, analyses, the library and the
+manual come in later phases. No tool changes the song: `propose` and `revise_proposal` only write proposals, and the
+user's accept is what applies one. `get_notes` gives song positions as `bar.beat.16th key len16 vel` (bars, beats and
+sixteenths from 1, middle C is `C4`) and says that the ops' `start` and `len` are quarter-note beats from the start of the
+clip; the conversion is one function with a round-trip test.
+
+*Limits.* Per request, settable (`RequestLimits`): 30 tool calls (every call counts, a nonsense one too), 8 analyses, 5
+proposals, 200 ops and 4000 notes in a proposal, 5 minutes, and per project one request at a time and 6 starts a minute.
+The store keeps its hard caps, so a limit above them is brought down. A proposal counts when it is drafted; revising one
+(`revise_proposal`, only an open proposal of the same request with nothing applied) is a tool call but not a new proposal.
+There is no cost limit: money is shown to the user, never used to stop a request. The limits read no clock: the caller
+passes the time in milliseconds.
+
+**Rejected.** Putting the rules in the system prompt (a hijacked model ignores it; the tool layer cannot be talked out of
+them); a path check only on fields named like paths (a path can hide in a name or a summary); giving the model the whole
+document as JSON (tokens, and every typed name unquoted); tokenising with a real tokenizer (bytes / 4 is the estimate the
+design uses and no provider is needed to measure it).
+
+**Status.** Chosen by the implementing agent for review. Open: the summary lists a clip by bar, so a clip that starts off a
+bar line is shown as `9.3+2`; the settings for the limits and for anonymising names have no pane yet (the app core holds
+them); the focused pane in `selection` is told to the core by the shell, which does not do it yet.

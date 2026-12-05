@@ -23,6 +23,7 @@
 //! `docs/MCP.md` is the reference and the QA recipes.
 
 pub mod analysis;
+pub mod assist_tools;
 pub mod b64;
 pub mod library_tools;
 pub mod macro_tools;

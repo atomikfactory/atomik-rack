@@ -267,6 +267,7 @@ view.find_parameter | global | Ctrl+Shift+P
 view.focus_browser_search | global | Ctrl+Shift+F
 view.maximise_console | global | Shift+F5
 view.sequencer_only | global | F7
+view.toggle_assistant | global | Ctrl+Shift+A
 view.toggle_browser | global | F3, Ctrl+F, Ctrl+B
 view.toggle_console | global | F5
 view.toggle_editor | global | F8, Shift+Tab

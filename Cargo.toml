@@ -40,6 +40,7 @@ atomik-plugin-sandbox = { path = "crates/plugin-sandbox" }
 atomik-plugin-hostd = { path = "crates/plugin-hostd" }
 atomik-video = { path = "crates/video" }
 atomik-update = { path = "crates/update" }
+atomik-ai = { path = "crates/ai" }
 atomik-download = { path = "crates/download" }
 atomik-stems = { path = "crates/stems" }
 atomik-stems-ml = { path = "crates/stems-ml" }
@@ -89,6 +90,12 @@ zune-jpeg = { version = "0.5", default-features = false, features = ["std"] }
 # The update check only (crates/update): a small blocking HTTPS client on rustls. No gzip, no cookies, no JSON
 # layer: the request carries a User-Agent and nothing else.
 ureq = { version = "3", default-features = false, features = ["rustls"] }
+# The assistant's key store (crates/ai): the operating system's own credential store through keyring-core and one
+# store crate per system (Windows and macOS). Linux has none for now: its pure-Rust Secret Service client fails the
+# advisory check (zbus and zvariant are marked unmaintained), so there the keys are kept in memory for the run.
+keyring-core = "1.1"
+windows-native-keyring-store = { version = "1.1", default-features = false }
+apple-native-keyring-store = { version = "1.0", features = ["keychain"] }
 # Guitar Pro readers (crates/tab): the XML of .gpx/.gp scores, and raw deflate for the zip of a .gp file.
 quick-xml = "0.42"
 flate2 = { version = "1.1.10", default-features = false, features = ["rust_backend"] }

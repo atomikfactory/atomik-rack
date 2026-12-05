@@ -16,6 +16,8 @@
 //! when [`DialogOutcome::Apply`] arrives and saves `keymap.json` and `workflow.json`. Without
 //! preferences the dialog is the audio-only dialog it always was.
 
+use crate::assistant_prefs::AssistantPrefs;
+use crate::assistant_tab::{AssistantAction, AssistantEnv, AssistantTab};
 use crate::backup_tab::{BackupLayout, BackupTab};
 use crate::camera_tab::{CameraLayout, CameraTab};
 use crate::controller_profile::ProfileOptions;
@@ -285,6 +287,8 @@ pub enum Tab {
     Camera,
     /// The themes: use one, make your own.
     Themes,
+    /// The assistant: providers, keys, consent, cost and the send log.
+    Assistant,
 }
 
 /// The size of the labels in the tab sidebar.
@@ -300,7 +304,7 @@ const MIN_HEIGHT: f64 = 600.0;
 
 impl Tab {
     /// Every tab, in strip order.
-    pub const ALL: [Tab; 10] = [
+    pub const ALL: [Tab; 11] = [
         Tab::Audio,
         Tab::Keyboard,
         Tab::Workflow,
@@ -311,6 +315,7 @@ impl Tab {
         Tab::Backup,
         Tab::Camera,
         Tab::Themes,
+        Tab::Assistant,
     ];
 
     /// The tab label.
@@ -326,6 +331,7 @@ impl Tab {
             Tab::Backup => "Backup",
             Tab::Camera => "Camera",
             Tab::Themes => "Themes",
+            Tab::Assistant => "Assistant",
         }
     }
 
@@ -342,6 +348,7 @@ impl Tab {
             Tab::Backup => "Backups",
             Tab::Camera => "Camera",
             Tab::Themes => "Themes",
+            Tab::Assistant => "Assistant",
         }
     }
 }
@@ -364,6 +371,7 @@ struct Prefs {
     backup: BackupTab,
     camera: CameraTab,
     themes: ThemesTab,
+    assistant: AssistantTab,
     /// The theme in use when it is not a Dark / Light / System choice (see
     /// [`WorkflowPrefs::theme_id`]).
     theme_id: String,
@@ -418,6 +426,8 @@ pub enum DialogOutcome {
     PickFfmpegFolder,
     /// The Backup tab asks for the backup folder (the dialog stays open).
     PickBackupFolder,
+    /// The Assistant tab asks for something that cannot wait for Apply (the dialog stays open).
+    Assistant(AssistantAction),
     /// The Camera tab asks for the list of cameras (the dialog stays open).
     ListCameras,
     /// The Camera tab asks for the downloaded hand models to be deleted (the dialog stays open).
@@ -577,6 +587,7 @@ impl SettingsDialog {
                 crate::vision_link::ModelState::Missing,
             ),
             themes: ThemesTab::new(Vec::new(), String::new()),
+            assistant: AssistantTab::new(AssistantPrefs::default(), AssistantEnv::default()),
             theme_id: workflow.theme_id.clone(),
             system_dark: true,
             workflow: WorkflowTab::new(workflow),
@@ -804,6 +815,29 @@ impl SettingsDialog {
         }
     }
 
+    /// Gives the Assistant tab the preferences to edit and what the shell knows around them.
+    pub fn with_assistant(mut self, prefs: AssistantPrefs, env: AssistantEnv) -> Self {
+        if let Some(p) = &mut self.prefs {
+            p.assistant = AssistantTab::new(prefs, env);
+        }
+        self
+    }
+
+    /// The assistant preferences as edited (`None` for the audio-only dialog).
+    pub fn assistant_prefs(&self) -> Option<AssistantPrefs> {
+        self.prefs.as_ref().map(|p| p.assistant.prefs().clone())
+    }
+
+    /// The Assistant tab, when the dialog has one.
+    pub fn assistant_tab(&self) -> Option<&AssistantTab> {
+        self.prefs.as_ref().map(|p| &p.assistant)
+    }
+
+    /// The Assistant tab, to hand it what the shell found out.
+    pub fn assistant_tab_mut(&mut self) -> Option<&mut AssistantTab> {
+        self.prefs.as_mut().map(|p| &mut p.assistant)
+    }
+
     /// Replaces the backup folder draft of the Backup tab (a picked folder; `None`: no backups).
     pub fn set_backup_folder(&mut self, folder: Option<PathBuf>) {
         if let Some(p) = &mut self.prefs {
@@ -918,7 +952,9 @@ impl SettingsDialog {
     fn natural_panel(&self, tab: Tab, view: Size) -> Rect {
         match tab {
             // Measured from their sections by `frame`.
-            Tab::Audio | Tab::Surfaces | Tab::Sync => Rect::new(0.0, 0.0, 0.0, MIN_HEIGHT),
+            Tab::Audio | Tab::Surfaces | Tab::Sync | Tab::Assistant => {
+                Rect::new(0.0, 0.0, 0.0, MIN_HEIGHT)
+            }
             Tab::Keyboard => {
                 let width = (view.width - 32.0).clamp(320.0, 780.0);
                 let height = (view.height - 48.0).clamp(300.0, (view.height - 32.0).max(300.0));
@@ -2260,6 +2296,7 @@ impl SettingsDialog {
             Tab::Backup => prefs.backup.handle(event, panel),
             Tab::Camera => prefs.camera.handle(event, panel),
             Tab::Themes => prefs.themes.handle(event, panel),
+            Tab::Assistant => prefs.assistant.handle(event, panel),
             Tab::Audio | Tab::Surfaces | Tab::Sync => TabOutcome::Open,
         };
         match out {
@@ -2272,6 +2309,7 @@ impl SettingsDialog {
             TabOutcome::PickScratchFolder => DialogOutcome::PickScratchFolder,
             TabOutcome::PickFfmpegFolder => DialogOutcome::PickFfmpegFolder,
             TabOutcome::PickBackupFolder => DialogOutcome::PickBackupFolder,
+            TabOutcome::Assistant(action) => DialogOutcome::Assistant(action),
             TabOutcome::ListCameras => DialogOutcome::ListCameras,
             TabOutcome::DeleteCameraModels => DialogOutcome::DeleteCameraModels,
             TabOutcome::CalibrateCamera => {
@@ -2388,6 +2426,11 @@ impl SettingsDialog {
             }
             (Tab::Themes, Some(p)) => {
                 p.themes.paint(canvas, theme, panel_rect);
+                self.paint_buttons(canvas, theme, panel_rect);
+                return;
+            }
+            (Tab::Assistant, Some(p)) => {
+                p.assistant.paint(canvas, theme, panel_rect);
                 self.paint_buttons(canvas, theme, panel_rect);
                 return;
             }

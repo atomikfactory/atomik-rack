@@ -1176,14 +1176,104 @@ you work in.
 - **No bar.** The small windows (Spectrum EQ, Piano Keys, Video, Recording Meter) and the detached browser have no menu bar. On macOS the
   menu bar is the system's, at the top of the screen, and the windows draw none.
 
+## The assistant
+
+The assistant is off until you set it up, and while it is off nothing runs, nothing is sent and no network client exists.
+Its page is **Settings > Assistant** (the last of the pages in the sidebar).
+
+- **Off and On.** The switch at the top. Turning it on needs a provider; when you press Apply the first time, the
+  program asks the question below before it sends anything.
+- **Providers.** Add one of Anthropic (Claude), OpenAI, Ollama, LM Studio, a llama.cpp server or a custom
+  OpenAI-compatible address. The preset fills in the name and the address (editable for the servers on this computer and
+  the custom one; plain `http` is accepted only for this computer, every other address must be `https`). None is chosen
+  for you. **Use this provider** picks the one in use; **Remove provider** forgets it and its key.
+- **The key.** Paste it in the key field and press Enter or **Save key**: it goes to the system's key store (Credential
+  Manager on Windows, the Keychain on macOS) and the field then shows dots. It is write-only: **Replace** and
+  **Remove** are the only things you can do with it later, and it is never saved in a setting, a project, a log or the
+  clipboard. Where there is no key store (Linux, for now) keys are kept for the session only, and the page says so.
+- **Model and Test connection.** **Test connection** asks the provider for its models and, for a server of the
+  OpenAI family with a model chosen, finds out whether it calls tools. It runs in the background, fills the model list
+  (click a model to choose it) and says what it found. For Claude the model starts as `claude-opus-5-5`; the picker
+  also lists `claude-sonnet-5-5`. A test is a request like any other: it is in the send log, and it asks the question
+  below first when you have not answered it yet.
+- **Free and private.** Ollama or LM Studio with a model that supports tool calling runs on this computer at no cost and
+  sends nothing away. The program names no model and downloads none.
+- **Cost.** The page shows this run's and this month's totals (requests, tokens, dollars) and the price table, with a
+  price you can set for any model. There is no limit: the cost is shown and never stops a request. A model without a
+  price shows tokens only, and a server on this computer costs nothing.
+- **What is sent.** **Anonymise names** sends tracks, devices and clips as Track 3, Synth 2; **Run while the song plays**
+  (on by default) lets the assistant work during playback.
+- **Chat history.** **Per project** keeps each project's conversation in the program's data folder (never in the project
+  file); **Keep none** forgets it. **Clear History** deletes what is kept.
+- **Send log.** How many days (30 by default) and how many megabytes (50) the log keeps; **Clear send log** empties it.
+
+**The question before sending.** The first time the assistant would send to a provider, and whenever the address of
+that provider moves to another host, a box says who gets the requests and where, which model, what is sent by default
+(your messages, a text summary of the song, the notes of the clips it asks for, numbers from its analyses), what is
+never sent by default (audio, file paths, plug-in states, the author, e-mail and web address of the song, anything about
+the computer), that the provider's own terms and data retention apply, where the key is kept and how the cost is shown.
+**Yes, I agree** is kept for that provider and host (and can be taken back in Settings > Assistant); **No** leaves the
+assistant off. Nothing is ever sent to a host that was not agreed to.
+
+**Help > Assistant Send Log.** Every request, newest first: the time (UTC), who got it, the model, what it carried, how
+much went each way, the tokens and the cost. Select a row to read the request exactly as it was sent, with the key
+hidden. **Export...** writes the records to a file, **Clear** empties the log. Records older than the days set, or
+beyond the size set, are dropped, oldest first.
+
+**The Assistant pane.** Once the assistant is on, **View > Panels > Assistant** (`Ctrl+Shift+A`, `Cmd+Shift+A` on macOS)
+shows its pane on the right of the window, left of the Undo History and Track Panel columns. **View > Panels > Detach
+Assistant** puts it in a window of its own (closing that window docks it again), like the rack, the mixer and the
+browser. While the assistant is off the pane and its commands do nothing; when it is on but no provider is set up or
+agreed to, the pane says so and **Open Settings** goes to the page.
+
+- **Talking to it.** Type in the box at the bottom and press Enter (Shift+Enter breaks the line) or **Send**. Each
+  message is one request that you start: the assistant cannot start one by itself, one runs at a time per project, and at
+  most six start in a minute. Its answer streams in as plain text; an address in a reply is only text and is never
+  opened. A quiet line under it lists the tools it used (**Read the song · Drafted a proposal**), and each request shows
+  what it cost, tokens and dollars (or **this computer** for a local server), with this run's and this month's totals
+  under the box. Nothing is ever stopped because of cost.
+- **Context chips.** Above the box, **Selection: 1 clip** and **Loop: bars 9-16** say what goes with your message
+  besides the song summary: what you have selected and the loop range. The **x** of a chip leaves it out of the next
+  message.
+- **Stop.** **Stop** (the Send button while a request runs) or Esc in the box ends the request at once; what the
+  assistant had not finished is not kept. When a request ends for another reason the pane says so in plain words: the
+  key was refused (check it in Settings > Assistant), too many requests (with the time to wait), no connection, the
+  model declined, the answer was cut at its length limit (**Continue** asks it to go on), or a limit of the request
+  was reached (30 tool calls, 8 analyses, 5 proposals, 5 minutes, settable).
+- **Proposal cards.** When the assistant wants to change the song it drafts a proposal and a card appears in the
+  conversation: a title, a summary, the **parts** with check boxes (a part that takes something away is red and listed
+  first; unchecking a part unchecks what depends on it), **What changes** (the same lines as the comparison of two
+  versions: `+` added, `-` removed, `~` changed) and chips for what it touches (click one to select it in the song).
+  **Preview** tries the checked parts in the song without keeping them: the arrangement, the rack and the mixer show
+  them and playback plays them; **End preview**, or any edit of yours, puts the song back, and the card stays.
+  **Accept** puts the checked parts in the song as one undo step called **Assistant: the title**; the Edit menu says
+  so (**Undo Assistant: Bassline for the drop**). **Reject** closes the card, which stays in the conversation and can be
+  opened again. A card accepted in part stays open for the rest. If the song changed since the proposal was drafted
+  and it still applies, the card says so and shows the fresh changes; if it no longer applies the card says why and
+  **Ask again** sends the failure and a fresh summary to the assistant. Preview and Accept are off while recording
+  (the card says why) and work while the song plays. Nothing the assistant says changes the song until you accept.
+- **History.** The conversation of a project is kept in the program's data folder, keyed by the project file (a song
+  that was never saved keeps it for this run), or not at all with **Keep none**; **Clear** in the pane header and
+  **Clear History** in the settings delete it. It is never in the project file.
+
 ## Privacy
 
 Atomik Rack sends nothing about the user or the computer. Besides the one-time downloads of model files, which only the
-user starts after a dialog (the hand models and the stem models, nothing is sent with them), its only network request is
+user starts after a dialog (the hand models and the stem models, nothing is sent with them), its only network request besides the assistant (below) is
 the optional check for a newer version (Help > Check for Updates, and once a day when the user said Yes to the question at the first start): one
 HTTPS request to the project's page for the list of releases, carrying only the program name and version as the
 User-Agent. Nothing is downloaded or installed, and until the question is answered nothing is sent. How it works is in
 [ARCHITECTURE.md](ARCHITECTURE.md#the-update-check); the choice is in [DECISIONS.md](DECISIONS.md#s-the-update-check).
+
+The assistant is off until you set up a provider (Claude, OpenAI, Ollama, LM Studio, a llama.cpp server, or any other
+OpenAI-compatible address) and agree to what is sent to it; none is chosen for you and nothing is downloaded. Once it is
+on, each request is one HTTPS request to the address you set up (plain `http` only to this computer), carrying your
+message, a short text summary of the song and the notes or numbers the assistant asks for. It never carries audio unless
+you switch that on for one request, nor file paths, plugin states, the author, e-mail or web address of the song info,
+or anything about the computer. Your key is kept in the system's key store (or for this session only, where there is
+none) and is never written to a project, a setting, a log or the clipboard. Every request is written to the send log,
+with the key hidden, so you can read exactly what left the computer, and each request shows what it cost. What the
+provider does with the request is governed by that provider's own terms. Nothing is queued or sent in the background.
 
 Other documents:
 

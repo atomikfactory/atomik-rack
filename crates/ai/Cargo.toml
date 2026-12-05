@@ -1,0 +1,28 @@
+[package]
+name = "atomik-ai"
+description = "Atomik Rack assistant transport: the neutral message model, the chat providers (Claude and OpenAI-compatible endpoints), streaming, cost and the send log records."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+publish = false
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+log.workspace = true
+ureq.workspace = true
+keyring-core.workspace = true
+
+# One credential store per system; no store crate for another system is built.
+[target.'cfg(windows)'.dependencies]
+windows-native-keyring-store.workspace = true
+
+[target.'cfg(target_os = "macos")'.dependencies]
+apple-native-keyring-store.workspace = true
+
+[lints]
+workspace = true
