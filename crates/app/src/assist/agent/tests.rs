@@ -1,0 +1,370 @@
+//! The agent loop against a scripted model on a headless app core: the loop, the worker, the
+//! tool budget, Stop, the limits and how each way of ending reads.
+
+use super::*;
+use crate::app_core::AppCore;
+use crate::assist::test_support::{add_clip, add_track, core};
+use crate::sink::RecordingSink;
+use atomik_ai::testing::{FakeHandle, FakeProvider, Reply};
+use atomik_ai::{Effort, PriceTable, ProviderError, StopReason, Usage};
+use serde_json::json;
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+/// A maker that hands out `provider` once.
+pub fn maker_of(provider: FakeProvider) -> ProviderMaker {
+    let slot = Mutex::new(Some(provider));
+    Arc::new(move || {
+        slot.lock()
+            .ok()
+            .and_then(|mut s| s.take())
+            .map(|p| Box::new(p) as Box<dyn atomik_ai::ChatProvider>)
+            .ok_or_else(|| "the provider was already used".to_owned())
+    })
+}
+
+pub fn request(text: &str, provider: FakeProvider) -> StartRequest {
+    StartRequest {
+        text: text.to_owned(),
+        maker: maker_of(provider),
+        model: "fake-model".into(),
+        effort: Effort::Medium,
+        prices: PriceTable::builtin(),
+        include_selection: true,
+        time_range: None,
+        created: "2026-12-05T10:00:00Z".into(),
+    }
+}
+
+/// Polls until the request ends (or ten seconds pass).
+pub fn pump(agent: &mut AssistAgent, core: &mut AppCore<RecordingSink>) {
+    for _ in 0..5_000 {
+        agent.poll(core);
+        if !agent.busy() {
+            return;
+        }
+        std::thread::sleep(Duration::from_millis(2));
+    }
+    panic!("the request did not end");
+}
+
+fn song() -> AppCore<RecordingSink> {
+    let mut c = core();
+    let t = add_track(&mut c, "Bass");
+    add_clip(&mut c, &t, 1, 4, 8, Some("Riff"));
+    c
+}
+
+fn kinds(agent: &AssistAgent) -> Vec<&'static str> {
+    agent
+        .chat()
+        .entries
+        .iter()
+        .map(|e| match e {
+            Entry::User(_) => "user",
+            Entry::Assistant(_) => "assistant",
+            Entry::Activity(_) => "activity",
+            Entry::Card { .. } => "card",
+            Entry::Cost { .. } => "cost",
+            Entry::End(_) => "end",
+        })
+        .collect()
+}
+
+fn propose_args() -> serde_json::Value {
+    json!({
+        "title": "A faster tempo",
+        "summary": "Sets 120 bpm.",
+        "items": [{"title": "Tempo", "ops": [{"op": "set_tempo", "bpm": 120.0}]}]
+    })
+}
+
+#[test]
+fn a_plain_answer_streams_into_the_conversation() {
+    let mut c = song();
+    let mut agent = AssistAgent::new(None);
+    assert!(!agent.worker_running(), "no worker before the first request");
+    let provider = FakeProvider::new().then(
+        Reply::text("A bass line is a good start.").with_usage(Usage {
+            input_tokens: 900,
+            output_tokens: 12,
+            ..Usage::default()
+        }),
+    );
+    agent.start(&mut c, request("what next?", provider)).unwrap();
+    assert!(agent.worker_running());
+    pump(&mut agent, &mut c);
+    assert_eq!(kinds(&agent), ["user", "assistant", "cost"]);
+    assert_eq!(
+        agent.chat().entries[1],
+        Entry::Assistant("A bass line is a good start.".into())
+    );
+    // The model's side of the conversation: the user turn (summary + words) and its answer.
+    assert_eq!(agent.chat().messages.len(), 2);
+    assert!(c.assist_run().is_none(), "the request is over");
+    agent.shutdown(&mut c);
+    assert!(!agent.worker_running());
+}
+
+#[test]
+fn the_loop_reads_then_drafts_and_the_song_does_not_change() {
+    let mut c = song();
+    let before = c.document().revision();
+    let mut agent = AssistAgent::new(None);
+    let provider = FakeProvider::new()
+        .then(Reply::tool_call("song_summary", json!({})))
+        .then(Reply::tool_call("propose", propose_args()))
+        .then(Reply::text("I drafted it: preview it first."));
+    let handle: FakeHandle = provider.handle();
+    agent
+        .start(&mut c, request("make it faster", provider))
+        .unwrap();
+    pump(&mut agent, &mut c);
+    assert_eq!(kinds(&agent), ["user", "activity", "card", "assistant"]);
+    assert_eq!(
+        agent.chat().entries[1],
+        Entry::Activity(vec!["Read the song".into(), "Drafted a proposal".into()])
+    );
+    assert_eq!(c.assist().proposals().len(), 1);
+    assert_eq!(c.document().revision(), before, "nothing applies without accept");
+    // The model was offered the tools and the summary came in the user turn, not the system prompt.
+    let seen = handle.requests();
+    assert_eq!(seen.len(), 3);
+    assert!(seen[0].tools.iter().any(|t| t.name == "propose"));
+    assert!(!seen[0].system.contains("SONG tempo"));
+    assert!(seen[0].messages[0].text().contains("SONG tempo"));
+    assert!(handle.unmet().is_empty());
+    agent.shutdown(&mut c);
+}
+
+#[test]
+fn a_tool_error_goes_back_to_the_model_and_the_loop_goes_on() {
+    let mut c = song();
+    let mut agent = AssistAgent::new(None);
+    let provider = FakeProvider::new()
+        .then(Reply::tool_call("no_such_tool", json!({})))
+        .then(Reply::text("Sorry, let me answer directly."));
+    let handle = provider.handle();
+    agent.start(&mut c, request("hi", provider)).unwrap();
+    pump(&mut agent, &mut c);
+    let seen = handle.requests();
+    let last = seen[1].messages.last().unwrap();
+    assert!(matches!(
+        &last.parts[0],
+        atomik_ai::Part::ToolResult { is_error: true, content, .. } if content.contains("no tool")
+    ));
+    assert_eq!(kinds(&agent).last(), Some(&"assistant"));
+    agent.shutdown(&mut c);
+}
+
+#[test]
+fn one_call_runs_each_frame_when_the_budget_is_spent() {
+    let mut c = song();
+    let mut agent = AssistAgent::new(None);
+    let provider = FakeProvider::new()
+        .then(
+            Reply::tool_call("selection", json!({}))
+                .and_tool_call("selection", json!({}))
+                .and_tool_call("selection", json!({})),
+        )
+        .then(Reply::text("done"));
+    agent.start(&mut c, request("go", provider)).unwrap();
+    // Wait for the worker to ask for its three calls.
+    let mut waited = 0;
+    while c.assist_run().map_or(0, |r| r.calls()) == 0 && waited < 2_000 {
+        agent.poll_with_budget(&mut c, 0);
+        waited += 1;
+        std::thread::sleep(Duration::from_millis(2));
+    }
+    // With no budget at all, each poll still runs exactly one call.
+    let used = c.assist_run().map_or(0, |r| r.calls());
+    assert_eq!(used, 1, "one call in the first frame");
+    agent.poll_with_budget(&mut c, 0);
+    assert_eq!(c.assist_run().map_or(0, |r| r.calls()), 2);
+    for _ in 0..2_000 {
+        agent.poll_with_budget(&mut c, 0);
+        if !agent.busy() {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(2));
+    }
+    assert!(!agent.busy());
+    agent.shutdown(&mut c);
+}
+
+#[test]
+fn a_runaway_model_is_ended_at_the_limit() {
+    let mut c = song();
+    let mut limits = c.assist_limits().clone();
+    limits.tool_calls = 2;
+    c.set_assist_limits(limits);
+    let mut agent = AssistAgent::new(None);
+    let mut provider = FakeProvider::new();
+    for _ in 0..12 {
+        provider = provider.then(Reply::tool_call("song_summary", json!({})));
+    }
+    agent.start(&mut c, request("loop forever", provider)).unwrap();
+    pump(&mut agent, &mut c);
+    assert!(matches!(
+        agent.chat().entries.last(),
+        Some(Entry::End(EndKind::Limit(why))) if why.contains("tool calls")
+    ));
+    // The conversation stays valid: no call without its result.
+    let m = &agent.chat().messages;
+    let calls: usize = m
+        .iter()
+        .map(|m| m.tool_calls().count())
+        .sum();
+    let results: usize = m
+        .iter()
+        .flat_map(|m| m.parts.iter())
+        .filter(|p| matches!(p, atomik_ai::Part::ToolResult { .. }))
+        .count();
+    assert_eq!(calls, results);
+    assert!(c.assist_run().is_none());
+    agent.shutdown(&mut c);
+}
+
+#[test]
+fn stop_ends_the_request_at_once_and_a_new_one_can_start() {
+    let mut c = song();
+    let mut agent = AssistAgent::new(None);
+    let provider = FakeProvider::new().then(Reply::text("a very long answer ").and_text("more"));
+    agent.start(&mut c, request("talk", provider)).unwrap();
+    agent.stop(&mut c);
+    assert!(!agent.busy());
+    assert!(c.assist_run().is_none(), "the gate is open again");
+    assert_eq!(agent.chat().entries.last(), Some(&Entry::End(EndKind::Stopped)));
+    // What the model had not finished is not kept; the user's turn is.
+    assert_eq!(agent.chat().messages.len(), 1);
+    // The next request runs; what the stopped one still says is ignored.
+    let again = FakeProvider::new().then(Reply::text("hello"));
+    agent.start(&mut c, request("again", again)).unwrap();
+    pump(&mut agent, &mut c);
+    assert!(
+        agent
+            .chat()
+            .entries
+            .iter()
+            .any(|e| *e == Entry::Assistant("hello".into()))
+    );
+    agent.shutdown(&mut c);
+}
+
+#[test]
+fn each_way_of_failing_reads_plainly() {
+    let cases: Vec<(Reply, EndKind)> = vec![
+        (
+            Reply::error(ProviderError::Auth("401".into())),
+            EndKind::Auth,
+        ),
+        (
+            Reply::error(ProviderError::RateLimit {
+                retry_after: Some(Duration::from_secs(17)),
+                message: "slow down".into(),
+            }),
+            EndKind::RateLimit(Some(17)),
+        ),
+        (
+            Reply::error(ProviderError::Network("no route".into())),
+            EndKind::Offline,
+        ),
+        (
+            Reply::text("I cannot help with that.").with_stop(StopReason::Refusal),
+            EndKind::Refusal,
+        ),
+        (
+            Reply::text("and then").with_stop(StopReason::MaxTokens),
+            EndKind::MaxTokens,
+        ),
+    ];
+    for (reply, expected) in cases {
+        let mut c = song();
+        let mut agent = AssistAgent::new(None);
+        agent
+            .start(&mut c, request("x", FakeProvider::new().then(reply)))
+            .unwrap();
+        pump(&mut agent, &mut c);
+        assert_eq!(
+            agent.chat().entries.last(),
+            Some(&Entry::End(expected.clone())),
+            "{expected:?}"
+        );
+        assert!(c.assist_run().is_none());
+        agent.shutdown(&mut c);
+    }
+}
+
+#[test]
+fn six_requests_a_minute_and_one_at_a_time() {
+    let mut c = song();
+    let mut agent = AssistAgent::new(None);
+    agent.set_clock(AssistClock::fixed(1_000));
+    for i in 0..6 {
+        let p = FakeProvider::new().then(Reply::text("ok"));
+        agent.start(&mut c, request(&format!("q{i}"), p)).unwrap();
+        pump(&mut agent, &mut c);
+    }
+    let p = FakeProvider::new().then(Reply::text("no"));
+    let err = agent.start(&mut c, request("q7", p)).unwrap_err();
+    assert!(err.contains("6 requests a minute"), "{err}");
+    agent.shutdown(&mut c);
+}
+
+#[test]
+fn a_second_request_while_one_runs_is_refused() {
+    let mut c = song();
+    let mut agent = AssistAgent::new(None);
+    let p = FakeProvider::new().then(Reply::text("ok"));
+    agent.start(&mut c, request("one", p)).unwrap();
+    let q = FakeProvider::new().then(Reply::text("ok"));
+    assert!(agent.start(&mut c, request("two", q)).is_err());
+    pump(&mut agent, &mut c);
+    agent.shutdown(&mut c);
+}
+
+#[test]
+fn the_conversation_is_kept_per_project_and_cleared_on_request() {
+    let dir = std::env::temp_dir().join(format!("atomik-agent-hist-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let mut c = song();
+    let mut agent = AssistAgent::new(Some(dir.clone()));
+    let project = std::path::PathBuf::from("C:/songs/one.atomik");
+    agent.set_project(&mut c, Some(project.clone()));
+    let p = FakeProvider::new().then(Reply::text("remember me"));
+    agent.start(&mut c, request("hello", p)).unwrap();
+    pump(&mut agent, &mut c);
+    // Another project, then back.
+    agent.set_project(&mut c, Some("C:/songs/two.atomik".into()));
+    assert!(agent.chat().is_empty());
+    agent.set_project(&mut c, Some(project));
+    assert!(
+        agent
+            .chat()
+            .entries
+            .contains(&Entry::Assistant("remember me".into()))
+    );
+    agent.clear_history(&mut c);
+    assert!(agent.chat().is_empty());
+    agent.set_project(&mut c, None);
+    agent.set_project(&mut c, Some("C:/songs/one.atomik".into()));
+    assert!(agent.chat().is_empty(), "the saved copy is gone too");
+    agent.shutdown(&mut c);
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
+fn keeping_none_writes_nothing() {
+    let dir = std::env::temp_dir().join(format!("atomik-agent-none-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let mut c = song();
+    let mut agent = AssistAgent::new(Some(dir.clone()));
+    agent.set_keep_history(false);
+    agent.set_project(&mut c, Some("C:/songs/one.atomik".into()));
+    let p = FakeProvider::new().then(Reply::text("x"));
+    agent.start(&mut c, request("hello", p)).unwrap();
+    pump(&mut agent, &mut c);
+    assert!(!dir.exists() || std::fs::read_dir(&dir).unwrap().next().is_none());
+    agent.shutdown(&mut c);
+    let _ = std::fs::remove_dir_all(dir);
+}

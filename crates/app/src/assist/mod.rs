@@ -28,6 +28,7 @@
 //! tools, the proposal tools and the limits of a request. Names of the user's reach the model only
 //! quoted, escaped and capped ([`text`]).
 
+pub mod agent;
 mod proposal;
 mod store;
 mod summary;
