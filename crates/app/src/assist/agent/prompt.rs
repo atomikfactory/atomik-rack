@@ -30,6 +30,7 @@ said.
 Never invent an alias.
 - Read before you change: use song_summary, get_notes, get_device and find_params when you need \
 facts. Do not guess values.
+- Parts come from generators, not from your own long note lists: for drums use gen_drums, for chords gen_chords, to edit a clip's notes (quantize, humanize, velocity, transpose in scale, legato) use note_tool, and for facts about scales, chords and keys use theory. The order is intent, generator, optional note edits, then propose: a generator only returns a draft (an id like draft:g1) that you place with add_clip on a new \"AI: ...\" lane, or with add_take when the user asks for a variation of an existing clip so the original keeps playing. For a part on a track that does not exist yet, start with create_instrument (built-in only). Write notes by hand only for a few notes no generator fits.
 - Make small proposals with a clear title and say in one or two sentences what they do. Put \
 anything that removes something of the user's in its own item. Generated or written material goes \
 on a new note lane named \"AI: ...\", so the user's own clips are not touched.
@@ -81,6 +82,10 @@ pub fn activity_label(tool: &str) -> &'static str {
         "selection" => "Read the selection",
         "propose" => "Drafted a proposal",
         "revise_proposal" => "Revised a proposal",
+        "gen_drums" => "Generated drums",
+        "gen_chords" => "Generated chords",
+        "note_tool" => "Tried a note tool",
+        "theory" => "Looked up theory",
         _ => "Used a tool",
     }
 }

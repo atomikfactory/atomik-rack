@@ -24,11 +24,16 @@
 //! `get_notes`, `get_device`, `find_params`, `device_types`, `selection`, `propose` and
 //! `revise_proposal`.
 
+mod edit;
+pub(crate) mod generate;
+#[cfg(test)]
+mod generate_tests;
 mod grid;
 mod limits;
 mod propose;
 mod read;
 mod schema;
+mod theory;
 
 pub use grid::{find_clip, key_name, to_beats};
 pub use limits::{RequestGate, RequestLimits, RequestRun, ToolKind};
@@ -40,6 +45,7 @@ use super::{AssistReport, ProposalDraft, ProposalItem};
 use atomik_device_sdk::Registry;
 use atomik_model::RackDoc;
 use atomik_model::assist_alias::AliasMap;
+use atomik_model::assist_ops::NoteSpec;
 use serde_json::Value;
 use std::borrow::Cow;
 use std::cell::Cell;
@@ -70,6 +76,8 @@ pub trait AssistHost {
     fn draft_notes(&self, id: &str) -> Option<usize>;
     /// The request that drafted proposal `id`.
     fn proposal_request(&self, id: &str) -> Option<String>;
+    /// Holds draft notes a generator wrote until a proposal names them; returns the id (`draft:g1`).
+    fn add_draft(&mut self, notes: Vec<NoteSpec>) -> String;
     /// Drafts a proposal (see [`crate::app_core::AppCore::assist_propose`]).
     ///
     /// # Errors
@@ -207,6 +215,7 @@ impl ToolRegistry {
     pub fn new() -> Self {
         let mut tools = read::tools();
         tools.extend(propose::tools());
+        tools.extend(generate::tools());
         Self { tools }
     }
 
