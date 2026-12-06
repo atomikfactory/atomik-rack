@@ -319,3 +319,42 @@ fn comparing_is_symmetric_in_what_it_names() {
             .any(|l| l.trim_start().starts_with("- Removed"))
     );
 }
+
+#[test]
+fn the_key_and_the_chord_lane_are_song_lines() {
+    use atomik_model::theory::{ChordKind, ScaleKind};
+    use atomik_model::{ChordEvent, Key};
+    let (mut d, r) = project();
+    let before = d.doc().clone();
+    assert!(!diff(&before, d.doc(), &r)[0].starts_with("SONG"));
+    let harmony = d
+        .doc()
+        .song
+        .harmony
+        .with_key(Some(Key::new(9, ScaleKind::NaturalMinor)))
+        .unwrap();
+    d.apply(sc(SongCommand::SetHarmony(harmony)), &r).unwrap();
+    let lines = diff(&before, d.doc(), &r);
+    assert!(has(&lines, "~ Key: none -> A minor"), "{lines:?}");
+    let keyed = d.doc().clone();
+    let harmony = d
+        .doc()
+        .song
+        .harmony
+        .with_chord(ChordEvent::new(0, BAR, 9, ChordKind::Minor))
+        .unwrap();
+    d.apply(sc(SongCommand::SetHarmony(harmony)), &r).unwrap();
+    let lines = diff(&keyed, d.doc(), &r);
+    assert!(has(&lines, "~ Chords: 0 -> 1"), "{lines:?}");
+    assert!(!lines.iter().any(|l| l.contains("Key")), "{lines:?}");
+    // The same count with another chord is still a change.
+    let chorded = d.doc().clone();
+    let harmony = d
+        .doc()
+        .song
+        .harmony
+        .with_chord_replaced(0, ChordEvent::new(0, BAR, 5, ChordKind::Major))
+        .unwrap();
+    d.apply(sc(SongCommand::SetHarmony(harmony)), &r).unwrap();
+    assert!(has(&diff(&chorded, d.doc(), &r), "~ Chords changed"));
+}
