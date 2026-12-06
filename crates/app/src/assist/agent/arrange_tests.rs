@@ -156,3 +156,34 @@ fn a_range_with_nothing_in_it_reaches_the_model_as_a_sentence() {
     assert!(c.assist().proposal("p2").is_none());
     agent.shutdown(&mut c);
 }
+
+#[test]
+fn a_duplicated_section_brings_its_chords_and_one_undo_puts_everything_back() {
+    let mut c = song();
+    setup(
+        &mut c,
+        json!([{"op": "write_chords", "mode": "replace", "chords": [
+            {"bar": 1, "symbol": "Am", "beats": 16}, {"bar": 5, "symbol": "F", "beats": 16}]}]),
+    );
+    let before = c.doc().clone();
+    let depth = c.document().undo_depth();
+    let script = FakeProvider::new()
+        .then(Reply::tool_call(
+            "propose",
+            json!({
+                "title": "Repeat the verse",
+                "items": [{"title": "Duplicate the verse", "ops": [
+                    {"op": "duplicate_section", "section": "s1"}]}]
+            }),
+        ))
+        .then(Reply::text("Done."));
+    let mut agent = run(&mut c, "repeat the verse", script);
+    let id = c.assist().proposals().last().unwrap().proposal.id.clone();
+    c.assist_accept(&id, None).unwrap();
+    assert_eq!(c.document().undo_depth(), depth + 1, "one undo step");
+    let ticks: Vec<i64> = c.doc().song.harmony.chords.iter().map(|x| x.tick).collect();
+    assert_eq!(ticks, [0, 4 * BAR, 8 * BAR, 12 * BAR]);
+    assert!(c.undo());
+    assert_eq!(c.doc(), &before);
+    agent.shutdown(&mut c);
+}

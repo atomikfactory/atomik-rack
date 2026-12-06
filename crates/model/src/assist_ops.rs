@@ -575,9 +575,10 @@ pub enum AssistOp {
         /// The last bar to cut, included.
         to_bar: u32,
     },
-    /// Copy a section's clips after it (or to a bar) and mark the copy as a section of its own.
-    /// Chords, markers and tempo or meter changes inside the section are not copied (a range
-    /// copy carries clips, automation clips included, only): write them with the other ops.
+    /// Copy a section's clips and its chords after it (or to a bar) and mark the copy as a
+    /// section of its own. The chords fill the gaps of the chord lane at the new place. Markers
+    /// and tempo or meter changes inside the section are not copied (a range copy carries clips,
+    /// automation clips included, only): write them with the other ops.
     DuplicateSection {
         /// The section (`s2`).
         section: String,

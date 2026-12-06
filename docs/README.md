@@ -1301,8 +1301,8 @@ agreed to, the pane says so and **Open Settings** goes to the page.
   **Insert Bars at Locators** and **Remove Bars at Locators** and copying a time selection, so a clip that crosses the start
   of a range is split there, a copy takes the part of a clip inside the range and leaves the original, and a frozen
   track refuses inserting and removing. A copy carries clips, automation clips included, but not the chord lane,
-  markers, sections or tempo and meter changes; a duplicated section does get its own section marker, named like the
-  original followed by 2. A copy onto bars that already hold clips stacks on top of them. Deleting bars is marked
+  markers, sections or tempo and meter changes; a duplicated section also copies its chords (into the free places of
+  the chord lane) and gets its own section marker, named like the original followed by 2. A copy onto bars that already hold clips stacks on top of them. Deleting bars is marked
   **destructive** on the card and listed first. It reads the bars of each section from the SECTIONS line of the song
   summary. Everything lands as one undo step.
 - **History.** The conversation of a project is kept in the program's data folder, keyed by the project file (a song

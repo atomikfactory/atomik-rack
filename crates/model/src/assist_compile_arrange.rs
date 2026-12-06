@@ -16,9 +16,12 @@
 //! * `move_range` is the same copy, after the range is cut out of the clips (`CutOut`, the razor
 //!   cut: a clip that crosses an edge is split there and the outside parts stay).
 //! * `duplicate_section` is `copy_range` of a section's span, to the bar after it or to a bar,
-//!   plus a section marker for the copy.
+//!   plus a section marker for the copy and the chords of the chord lane inside the span (cut to
+//!   it, shifted, written into the gaps of the destination like `write_chords` in `merge` mode).
+//!   Only this op carries chords: `copy_range` and `move_range` stay clips only.
 
 use super::{Cx, MAX_BAR, MAX_CLIP_BARS, R, clean_name, model};
+use crate::harmony::ChordEvent;
 use crate::song::MAX_MARKER_NAME;
 use crate::{ClipId, ClipSnapshot, Command, DeviceKey, RangeMarker, SongCommand, WorkflowCommand};
 
@@ -238,6 +241,32 @@ impl Cx<'_, '_> {
             let snapshot =
                 ClipSnapshot::capture_ranges(self.rack(), &lanes, range).map_err(model)?;
             self.paste_at(snapshot, at)?;
+        }
+        let shift = at - found.start;
+        let chords: Vec<ChordEvent> = self
+            .rack()
+            .song
+            .harmony
+            .chords
+            .iter()
+            .filter(|c| c.end() > found.start && c.tick < found.end)
+            .map(|c| {
+                let tick = c.tick.max(found.start);
+                let end = c.end().min(found.end);
+                ChordEvent {
+                    tick: tick + shift,
+                    length: end - tick,
+                    ..*c
+                }
+            })
+            .collect();
+        if !chords.is_empty() {
+            let harmony =
+                self.rack()
+                    .song
+                    .harmony
+                    .with_chords_in_range((at, at + length), &chords, true)?;
+            self.apply(Command::Song(SongCommand::SetHarmony(harmony)))?;
         }
         let song = &self.rack().song;
         let mut ranges = song.ranges.clone();

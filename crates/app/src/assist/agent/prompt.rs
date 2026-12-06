@@ -74,7 +74,7 @@ exactly as get_device lists them.
 /// The rules of the arrangement ops (AI-3): copying, moving, inserting and deleting bars.
 const ARRANGE_RULES: &str = "Arrangement:
 - Read the summary's SECTIONS line (and song_summary) for the bars a section covers; name a range by its bars or a section by its alias (duplicate_section). Bars count from 1 and to_bar is included.
-- copy_range copies what the chosen tracks play in a range to another bar and leaves the originals; move_range moves it. Both copy clips only (automation clips too): they do not carry chords, markers, sections or tempo changes, so write those with write_chords, add_marker, add_section and set_tempo.
+- copy_range copies what the chosen tracks play in a range to another bar and leaves the originals; move_range moves it. Both copy clips only (automation clips too): they do not carry chords, markers, sections or tempo changes, so write those with write_chords, add_marker, add_section and set_tempo. duplicate_section also copies the section's chords and marks the copy as a section.
 - To make room, insert_bars first (everything after the bar moves later, on every track, markers and sections too), then copy into the gap. Later ops see the song as the earlier ones left it, so give bars as they are after the insert.
 - delete_bars cuts bars out of the whole arrangement and closes the gap: it is destructive, put it in its own item.
 - A copy onto bars that already hold clips stacks on top of them; insert_bars or move the old clips first if the user wants them to make way.";

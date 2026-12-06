@@ -3346,14 +3346,17 @@ inside, the originals stay, and a copy onto occupied bars stacks, as a paste doe
 
 **What a copy carries.** The app's range copy carries clips, automation clips included; it does not carry the chord lane,
 markers, sections or tempo and meter changes, so `copy_range`, `move_range` and `duplicate_section` do not either (the
-assistant is told to write chords, markers, sections and tempo with the ops for them). The one thing added is the section
-marker of a duplicated section (named like the original followed by ` 2`, or by `name`), since a duplicated section that is
+assistant is told to write chords, markers, sections and tempo with the ops for them). Two things are added to `duplicate_section` alone (owner answer 1, below): the chords of the section's span, and the section
+marker of the copy (named like the original followed by ` 2`, or by `name`), since a duplicated section that is
 not a section would not be one. Insert and delete bars are always for the whole arrangement, as in the app; only the range
 ops take `tracks`.
 
 **Destructive.** `delete_bars` only: it removes what played in the bars. A move loses nothing, and a copy never removes what
 is under it.
 
-**Status.** Chosen by the implementing agent for review. Open for the owner: whether a duplicated section should also copy
-the chord lane of its span (the app's own copy does not), and whether a copy onto occupied bars should make room or replace
-instead of stacking.
+**Status.** Owner answers (2026-12-06): (1) `duplicate_section` also copies the chords of the section's span to the copy:
+chords overlapping the span are cut to it, shifted to the new place and written into the gaps of the chord lane (the
+`merge` rule of `write_chords`, so chords already there stay); markers are not copied and tempo and meter changes are not.
+It stays on `duplicate_section` only: `copy_range` and `move_range` copy an arbitrary slice of selected tracks, and the
+chord lane belongs to the song, not to a track, so they stay clips only. (2) A copy onto occupied bars keeps the app's
+rule: it stacks, no change.

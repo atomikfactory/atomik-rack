@@ -34,7 +34,7 @@ Arrangement, in bars (1-based, to_bar included; tracks? = aliases, missing means
 move_range{from_bar,to_bar,at_bar,tracks?} (cuts the range out and puts it at at_bar; the rest does not move); \
 insert_bars{at_bar,count} (opens empty bars, everything after moves later, on every track); \
 delete_bars{from_bar,to_bar} (destructive: cuts the bars out, everything after moves earlier); \
-duplicate_section{section,at_bar?,name?,tracks?} (copies a section's clips after it or to at_bar and marks the copy as a section; chords, markers and tempo changes are not copied). \
+duplicate_section{section,at_bar?,name?,tracks?} (copies a section's clips and chords after it or to at_bar and marks the copy as a section; markers and tempo changes are not copied; copy_range and move_range carry clips only). \
 Notes are [{start,len,key,vel?}] with start and len in quarter-note beats from the start of the clip (0 is the clip's first beat) and key a MIDI number or a name with middle C = C4 (key 60). \
 Bars count from 1.";
 

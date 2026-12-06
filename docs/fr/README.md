@@ -1481,7 +1481,7 @@ panneau et ses commandes ne font rien ; activé mais sans fournisseur configuré
   début d'une plage est donc coupé à cet endroit, une copie prend la partie d'un clip située dans la plage et laisse
   l'original, et une piste figée refuse l'insertion et la suppression. Une copie emporte les clips, y compris les clips
   d'automation, mais pas la piste d'accords, les marqueurs, les sections ni les changements de tempo et de mesure ; une
-  section dupliquée reçoit en revanche son propre marqueur de section, nommé comme l'original suivi de 2. Une copie
+  section dupliquée copie en revanche aussi ses accords (dans les places libres de la piste d'accords) et reçoit son propre marqueur de section, nommé comme l'original suivi de 2. Une copie
   posée sur des mesures qui contiennent déjà des clips se superpose à eux. Supprimer des mesures est marqué
   **destructif** sur la carte et listé en premier. L'assistant lit les mesures de chaque section sur la ligne SECTIONS
   du résumé du morceau. Le tout forme une seule étape d'annulation.

@@ -236,3 +236,66 @@ fn arrangement_ops_compile_the_same_every_time() {
     let two = run_with(&d, &a, &NoDrafts, ops).unwrap().1;
     assert_eq!(one, two);
 }
+
+fn chords_of(d: &Document) -> Vec<(i64, i64, u8)> {
+    d.doc()
+        .song
+        .harmony
+        .chords
+        .iter()
+        .map(|c| (c.tick, c.length, c.root))
+        .collect()
+}
+
+#[test]
+fn duplicate_section_copies_the_chords_of_its_span_to_the_shifted_bars() {
+    let (base, _) = with_section("verse", 1, 2);
+    let (base, _, _) = run_with(
+        &base,
+        &AliasMap::from_doc(base.doc()),
+        &NoDrafts,
+        json!([{"op": "write_chords", "mode": "replace", "chords": [
+            {"bar": 1, "symbol": "Am", "beats": 4}, {"bar": 2, "symbol": "F", "beats": 4},
+            {"bar": 3, "symbol": "G", "beats": 4}]}]),
+    )
+    .unwrap();
+    let a = AliasMap::from_doc(base.doc());
+    let (d, c, _) = run_with(
+        &base,
+        &a,
+        &NoDrafts,
+        json!([{"op": "duplicate_section", "section": "s1", "at_bar": 5}]),
+    )
+    .unwrap();
+    // The chord of bar 3 is outside the section and is not copied; the two inside land at bars 5-6.
+    assert_eq!(
+        chords_of(&d),
+        [
+            (0, BAR, 9),
+            (BAR, BAR, 5),
+            (2 * BAR, BAR, 7),
+            (4 * BAR, BAR, 9),
+            (5 * BAR, BAR, 5)
+        ]
+    );
+    assert!(!c.destructive);
+    // Chords already at the destination stay: the copy fills only the gaps.
+    let (d, _, _) = run_with(
+        &base,
+        &a,
+        &NoDrafts,
+        json!([{"op": "duplicate_section", "section": "s1", "at_bar": 3}]),
+    )
+    .unwrap();
+    assert_eq!(chords_of(&d).iter().filter(|c| c.0 == 2 * BAR).count(), 1);
+    assert_eq!(chords_of(&d)[2], (2 * BAR, BAR, 7));
+    // copy_range stays clips only.
+    let (d, _, _) = run_with(
+        &base,
+        &a,
+        &NoDrafts,
+        json!([{"op": "copy_range", "from_bar": 1, "to_bar": 2, "at_bar": 5}]),
+    )
+    .unwrap();
+    assert_eq!(chords_of(&d).len(), 3);
+}
