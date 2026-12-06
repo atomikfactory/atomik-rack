@@ -35,10 +35,10 @@ pub(crate) mod generate;
 #[cfg(test)]
 mod generate_tests;
 mod grid;
-mod limits;
 mod library;
 #[cfg(test)]
 pub(crate) mod library_tests;
+mod limits;
 mod lines;
 #[cfg(test)]
 mod lines_tests;

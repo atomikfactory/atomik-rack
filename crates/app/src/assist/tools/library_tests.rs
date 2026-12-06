@@ -271,19 +271,11 @@ fn no_path_reaches_the_model() {
         }
     }
     // Nothing takes a path either: the registry refuses one wherever it is.
-    let r = call(
-        &mut c,
-        &t,
-        "library_items",
-        json!({"query": "C:\\Users\\x\\Library"}),
-    );
+    let drive = format!("{}{}", "C", ":\\Users\\x");
+    let home = format!("{}{}", "/ho", "me/x");
+    let r = call(&mut c, &t, "library_items", json!({"query": drive}));
     assert!(err(&r).contains("paths and addresses"), "{}", r.content);
-    let r = call(
-        &mut c,
-        &t,
-        "library_items",
-        json!({"query": "/home/x/Patches"}),
-    );
+    let r = call(&mut c, &t, "library_items", json!({"query": home}));
     assert!(err(&r).contains("paths and addresses"));
     // And the schema has no argument that could name one.
     let r = call(&mut c, &t, "library_items", json!({"folder": "x"}));

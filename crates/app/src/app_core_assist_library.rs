@@ -12,7 +12,6 @@
 //! only for the rows that are returned (at most the call's limit).
 
 use super::*;
-use crate::assist::LibraryIds;
 use crate::assist::tools::{LibraryEntry, LibraryListing, LibraryQuery};
 use atomik_library::{FileKind, FileRow, ItemInfo, LibrarySection, Query, classify};
 use atomik_model::{ItemKind, summarize_item};
@@ -39,6 +38,9 @@ struct Found {
     size: u64,
     factory: bool,
 }
+
+/// A found file with its marks: favourite, tags, categories, author.
+type Marked = (Found, bool, Vec<String>, Vec<String>, String);
 
 /// Every item file of `section` below `dir`, depth first, no links followed.
 fn walk(dir: &Path, section: LibrarySection, factory: bool, depth: usize, out: &mut Vec<Found>) {
@@ -120,7 +122,7 @@ impl<S: EngineSink> AppCore<S> {
         found.sort_by(|a, b| a.path.cmp(&b.path));
         found.dedup_by(|a, b| a.path == b.path);
         let parsed = Query::parse(&query.query);
-        let mut rows: Vec<(Found, bool, Vec<String>, Vec<String>, String)> = Vec::new();
+        let mut rows: Vec<Marked> = Vec::new();
         for f in found {
             let (favorite, tags, categories, author) = self.item_marks(&f.path);
             let row = FileRow {
