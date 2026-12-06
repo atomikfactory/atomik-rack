@@ -10,6 +10,13 @@ may break APIs and the patch and project formats.
 
 ### Added
 
+- **The assistant uses your library.** Asked for a preset, a pad, a pattern or one of your saved items, the assistant
+  looks in your library folder and in the factory content (device patches, containers, note clips and audio loops, with
+  their tags, favourites and authors) and puts what it finds in a proposal: a patch of a built-in device on a new
+  instrument or effect or onto a device already in the song (marked as replacing a sound, and one undo brings it back),
+  or a note clip on a lane at a bar, exactly as a double click or a drag from the browser would. Items are named by ids
+  the assistant is given for the conversation, never by file paths. Audio loops, containers, patches of several
+  devices and plugin presets are listed but left to you.
 - **Ask the assistant how the program works.** It now answers questions about Atomik Rack from the program's own text:
   the manual (English or French), the long help of every control, the about line of each device and its part of the
   device reference, which it reads one section at a time instead of all at once. Each answer cites what it used as

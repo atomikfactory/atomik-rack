@@ -1283,6 +1283,18 @@ agreed to, the pane says so and **Open Settings** goes to the page.
   proposal. Generated notes land on a new note lane of the track named **AI: the part**, so your own clips are not
   touched; a variation of a clip you have lands as a take over that clip, with your original in the take group under it;
   a part for a track that does not exist yet comes with a new built-in instrument.
+- **Your library.** Ask for "a warm pad preset on a new track" or "add my Kick 01 pattern to the drum lane at bar 1" and
+  the assistant looks in your library folder and in the factory content, the way the Library sections of the browser
+  list them: device patches, containers, note clips and audio loops, with their names, tags, favourites and authors. It
+  finds an item by words, a `#tag` or `fav`, and names it by an id it was given for this conversation, never by a
+  file path (no path is ever sent). It can put a **patch of one built-in device** on a new instrument (with its own
+  track) or a new effect (on a track's inserts, after another effect or on the master), or replace the sound of a
+  device that is already in the song (that part of the proposal is marked as taking something away, and **Undo** brings
+  the old sound back), and it can put a **note clip** on a note lane at a bar. It does what a double click or a drag
+  from the browser does, so the same undo step holds it all. A patch for a plugin, a container, a patch of several
+  devices and an audio loop are listed but not placed by the assistant: it tells you, and you load them from the
+  library yourself. If an item was moved or deleted between the question and the answer, the assistant is told and
+  lists the library again; a card whose item is gone before you accept goes stale.
 - **History.** The conversation of a project is kept in the program's data folder, keyed by the project file (a song
   that was never saved keeps it for this run), or not at all with **Keep none**; **Clear** in the pane header and
   **Clear History** in the settings delete it. It is never in the project file.
