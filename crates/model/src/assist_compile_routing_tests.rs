@@ -1,8 +1,8 @@
 //! The routing ops: returns and sends, buses, sidechains, cables.
 
 use super::*;
-use crate::{INTERFACE_KEY, SocketRef};
 use crate::console::{OutputDest, output_dest};
+use crate::{INTERFACE_KEY, SocketRef};
 use std::collections::BTreeMap;
 
 const REVERB: &str = "atomik.space-reverb";
