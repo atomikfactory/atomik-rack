@@ -421,8 +421,11 @@ mod library {
                     color: None,
                     grid: None,
                     content: ClipContent::Notes(
-                        vec![Note::new(0, 3_840, 36, 0.8), Note::new(2 * 15_360, 3_840, 36, 0.8)]
-                            .into(),
+                        vec![
+                            Note::new(0, 3_840, 36, 0.8),
+                            Note::new(2 * 15_360, 3_840, 36, 0.8),
+                        ]
+                        .into(),
                     ),
                 },
             }),
@@ -447,7 +450,10 @@ mod library {
         let dir = fresh("place");
         let file = project(&dir);
         let lib = dir.join("Library");
-        let mut s = Server::new(Paths::new(repo(), &[]));
+        let mut s = Server::new(Paths::new(
+            repo(),
+            &[PathBuf::from(env!("CARGO_TARGET_TMPDIR"))],
+        ));
         ok(
             &mut s,
             "session_open",
@@ -458,8 +464,14 @@ mod library {
             "session_library",
             json!({"action": "save_selection", "devices": ["lead"]}),
         );
-        ok(&mut s, "session_library", json!({"action": "save_clip", "clip": 1}));
+        ok(
+            &mut s,
+            "session_library",
+            json!({"action": "save_clip", "clip": 1}),
+        );
         let before = tracks(&mut s);
+        // One step of the pane first, so it follows the opened project before a request starts.
+        ok(&mut s, "session_assist", json!({}));
         let r = ok(
             &mut s,
             "session_assist",
@@ -486,7 +498,7 @@ mod library {
         assert_eq!(r["cards"][0]["destructive"], false);
         // No path anywhere in what the session reports.
         let shown = r.to_string();
-        let lib_text = lib.to_string_lossy().replace('\', "/");
+        let lib_text = lib.to_string_lossy().replace('\\', "/");
         assert!(!shown.replace("\\\\", "/").contains(&lib_text), "{shown}");
         assert!(!shown.contains(".atomikpatch") && !shown.contains(".atomikclip"));
         assert_eq!(tracks(&mut s), before, "nothing before the accept");
