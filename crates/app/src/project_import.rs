@@ -1,12 +1,13 @@
 //! Song files of other DAWs (Reason 12 to 14 for now) as an arrangement import.
 //!
-//! A worker ([`spawn_project`]) reads the file with [`atomik_interchange`], stores every
-//! recording a clip plays in the project's bundle at the session rate, and maps the song onto a
-//! [`ProjectImport`]: an instrument track (the closest Atomik instrument) per track with note
-//! clips, an audio track per track with audio clips, the tempo and meter maps and the loop. The UI
-//! thread then registers the assets and applies the import in one undo step, see
-//! `app_core_project.rs`. What could not be brought over (device sounds, mixer settings,
-//! automation other than tempo and meter, blocks, plugins) is listed in [`ImportedProject::left_out`].
+//! Two steps, each on a worker. [`spawn_plan`] reads the file with [`atomik_interchange`] into
+//! a [`ProjectPlan`]: the tracks that hold clips, each with the closest Atomik instrument for a
+//! track that plays notes, and what cannot be brought over. The app shows the plan in the import
+//! dialog, where the user leaves tracks out, picks other instruments and decides on the song's
+//! tempo, meter and loop. [`spawn_project`] then stores every recording the chosen audio clips
+//! play in the project's bundle at the session rate and maps the choices onto a
+//! [`ProjectImport`]; the UI thread registers the assets and applies it in one undo step, see
+//! `app_core_project.rs`.
 
 use crate::audio_import::{DoneGuard, Loaded, Msg, load_asset_for};
 use crate::stream_source::StreamRule;
@@ -28,6 +29,60 @@ pub const PROJECT_EXTENSIONS: [&str; 1] = ["reason"];
 /// The instrument of a track whose device has no closer Atomik match.
 const FALLBACK_INSTRUMENT: &str = "atomik.poly-synth";
 
+/// The instruments the import dialog offers for a track that plays notes, in the order its
+/// arrows step through them (those the registry does not hold are skipped).
+pub const INSTRUMENT_CHOICES: [&str; 13] = [
+    "atomik.poly-synth",
+    "atomik.wavetable-synth",
+    "atomik.fm-synth",
+    "atomik.fm6-synth",
+    "atomik.semi-modular",
+    "atomik.mono-bass",
+    "atomik.organ",
+    "atomik.plucked",
+    "atomik.physical",
+    "atomik.graintable",
+    "atomik.granular",
+    "atomik.sampler",
+    "atomik.drum-machine",
+];
+
+/// One track of the song, as the import dialog offers it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct PlanTrack {
+    /// Index into the song's tracks.
+    pub index: usize,
+    /// The track's name.
+    pub name: String,
+    /// What it plays in the song (its device's type, readable).
+    pub source: String,
+    /// It holds audio clips (an audio track); otherwise note clips.
+    pub audio: bool,
+    /// Its clips.
+    pub clips: usize,
+    /// It is brought in.
+    pub include: bool,
+    /// The Atomik instrument it gets (a type id; empty for an audio track).
+    pub instrument: String,
+}
+
+/// A song read, before anything is stored: what the import dialog shows.
+#[derive(Debug, Clone)]
+pub struct ProjectPlan {
+    /// The file.
+    pub path: PathBuf,
+    /// The file's name.
+    pub name: String,
+    /// The song as read.
+    pub song: reason::Song,
+    /// The tracks that hold clips, top to bottom.
+    pub tracks: Vec<PlanTrack>,
+    /// Take the song's tempo, meter and loop.
+    pub song_settings: bool,
+    /// What cannot be brought over, whatever is chosen.
+    pub left_out: Vec<String>,
+}
+
 /// A song read and mapped, its audio stored, ready for the UI thread.
 pub(crate) struct ImportedProject {
     /// The file's name.
@@ -36,27 +91,42 @@ pub(crate) struct ImportedProject {
     pub loaded: Vec<Loaded>,
     /// What to apply.
     pub import: ProjectImport,
-    /// One line per instrument track: the source device and the instrument it became.
-    pub instruments: Vec<String>,
     /// What was not brought over.
     pub left_out: Vec<String>,
 }
 
-/// Starts a worker that reads the song file `path` into `bundle` at `rate` and sends
-/// [`Msg::Project`].
+/// Starts a worker that reads the song file `path` and sends [`Msg::ProjectPlanned`].
+pub(crate) fn spawn_plan(tx: Sender<Msg>, generation: u64, path: PathBuf) -> std::io::Result<()> {
+    std::thread::Builder::new()
+        .name("atomik-project-read".into())
+        .spawn(move || {
+            let _done = DoneGuard(tx.clone(), Some(Msg::LoadDone));
+            let result = read_plan(&path);
+            let _ = tx.send(Msg::ProjectPlanned {
+                generation,
+                path,
+                result: Box::new(result),
+            });
+        })
+        .map(|_| ())
+}
+
+/// Starts a worker that stores the recordings `plan` needs in `bundle` at `rate`, maps it and
+/// sends [`Msg::Project`].
 pub(crate) fn spawn_project(
     tx: Sender<Msg>,
     generation: u64,
     mut bundle: Bundle,
     rate: u32,
     mut rule: StreamRule,
-    path: PathBuf,
+    plan: ProjectPlan,
 ) -> std::io::Result<()> {
     std::thread::Builder::new()
         .name("atomik-project-import".into())
         .spawn(move || {
             let _done = DoneGuard(tx.clone(), Some(Msg::LoadDone));
-            let result = read_project(&mut bundle, &path, rate, &mut rule);
+            let path = plan.path.clone();
+            let result = read_project(&mut bundle, &plan, rate, &mut rule);
             let _ = tx.send(Msg::Project {
                 generation,
                 path,
@@ -66,44 +136,121 @@ pub(crate) fn spawn_project(
         .map(|_| ())
 }
 
-/// Reads the song at `path`, stores its recordings in `bundle` at `rate` and maps it.
-pub(crate) fn read_project(
-    bundle: &mut Bundle,
-    path: &Path,
-    rate: u32,
-    rule: &mut StreamRule,
-) -> Result<ImportedProject, String> {
-    let name = path.file_name().map_or_else(
+fn file_name(path: &Path) -> String {
+    path.file_name().map_or_else(
         || path.display().to_string(),
         |n| n.to_string_lossy().into_owned(),
-    );
-    let mut file = ReasonFile::open(path, Limits::default()).map_err(|e| e.to_string())?;
-    let song = file.song.clone();
-    let mut left_out = Vec::new();
-    let tempo = song.tempo_map(TEMPO_MIN, TEMPO_MAX);
-    let mut meter_notes = Vec::new();
-    let meter = meter_map(&song, &mut meter_notes);
-    left_out.extend(meter_notes);
+    )
+}
 
-    // Each recording a clip plays, stored once: blob index -> (asset, frames, rate).
-    let mut stored: BTreeMap<usize, Option<(String, u64)>> = BTreeMap::new();
-    let mut loaded: Vec<Loaded> = Vec::new();
-    let mut failed: Vec<String> = Vec::new();
+/// Reads the song at `path` into a plan: nothing is stored.
+pub(crate) fn read_plan(path: &Path) -> Result<ProjectPlan, String> {
+    let file = ReasonFile::open(path, Limits::default()).map_err(|e| e.to_string())?;
+    let song = file.song;
     let mut tracks = Vec::new();
-    let mut instruments = Vec::new();
-    let (mut automation, mut blocks, mut skipped_clips) = (0usize, 0usize, 0usize);
-    for t in &song.tracks {
+    let (mut automation, mut blocks) = (0usize, 0usize);
+    for (index, t) in song.tracks.iter().enumerate() {
         automation += t.automation_clips;
         blocks += t.block_clips;
         let device = song.device(t.device);
-        let track_name = device.map_or_else(String::new, |d| {
+        let name = device.map_or_else(String::new, |d| {
             if d.name.trim().is_empty() {
                 d.display_type().to_owned()
             } else {
                 d.name.clone()
             }
         });
+        let source = device.map_or_else(String::new, |d| d.display_type().to_owned());
         if !t.audio_clips.is_empty() {
+            tracks.push(PlanTrack {
+                index,
+                name,
+                source,
+                audio: true,
+                clips: t.audio_clips.len(),
+                include: true,
+                instrument: String::new(),
+            });
+        } else if !t.note_clips.is_empty() {
+            let instrument = device
+                .and_then(reason::closest_instrument)
+                .unwrap_or(FALLBACK_INSTRUMENT);
+            tracks.push(PlanTrack {
+                index,
+                name,
+                source,
+                audio: false,
+                clips: t.note_clips.len(),
+                include: true,
+                instrument: instrument.to_owned(),
+            });
+        }
+    }
+    let mut left_out = Vec::new();
+    if automation > 0 {
+        left_out.push(format!(
+            "{automation} automation clip(s) other than tempo and meter"
+        ));
+    }
+    if blocks > 0 {
+        left_out.push(format!("{blocks} block clip(s)"));
+    }
+    let plugins: Vec<String> = song
+        .devices
+        .iter()
+        .filter(|d| d.is_plugin())
+        .map(|d| d.display_type().to_owned())
+        .collect();
+    if !plugins.is_empty() {
+        left_out.push(format!(
+            "{} plugin(s): {}",
+            plugins.len(),
+            plugins.join(", ")
+        ));
+    }
+    left_out.push("device sounds, mixer settings and effects".into());
+    Ok(ProjectPlan {
+        path: path.to_path_buf(),
+        name: file_name(path),
+        song,
+        tracks,
+        song_settings: true,
+        left_out,
+    })
+}
+
+/// Stores the recordings the chosen tracks of `plan` play in `bundle` at `rate` and maps the
+/// choices.
+pub(crate) fn read_project(
+    bundle: &mut Bundle,
+    plan: &ProjectPlan,
+    rate: u32,
+    rule: &mut StreamRule,
+) -> Result<ImportedProject, String> {
+    let mut file = ReasonFile::open(&plan.path, Limits::default()).map_err(|e| e.to_string())?;
+    let song = file.song.clone();
+    let mut left_out = plan.left_out.clone();
+    // Clip offsets are times in the song's tempo, whether or not its tempo map comes along.
+    let tempo = song.tempo_map(TEMPO_MIN, TEMPO_MAX);
+    let meter = if plan.song_settings {
+        let mut notes = Vec::new();
+        let m = meter_map(&song, &mut notes);
+        left_out.extend(notes);
+        Some(m)
+    } else {
+        None
+    };
+    // Each recording a clip plays, stored once: blob index -> (asset, frames).
+    let mut stored: BTreeMap<usize, Option<(String, u64)>> = BTreeMap::new();
+    let mut loaded: Vec<Loaded> = Vec::new();
+    let mut failed: Vec<String> = Vec::new();
+    let mut tracks = Vec::new();
+    let mut skipped_clips = 0usize;
+    for pt in plan.tracks.iter().filter(|p| p.include) {
+        let Some(t) = song.tracks.get(pt.index) else {
+            continue;
+        };
+        if pt.audio {
             let mut clips = Vec::new();
             for c in &t.audio_clips {
                 let blob = c
@@ -121,7 +268,7 @@ pub(crate) fn read_project(
                             .recordings
                             .iter()
                             .find(|r| r.blob == Some(blob))
-                            .map_or_else(|| name.clone(), |r| r.name.clone());
+                            .map_or_else(|| plan.name.clone(), |r| r.name.clone());
                         let a = match store_blob(&mut file, bundle, blob, rate, &rec_name, rule) {
                             Ok((one, frames)) => {
                                 let hash = one.hash.clone();
@@ -150,28 +297,16 @@ pub(crate) fn read_project(
             }
             if !clips.is_empty() {
                 tracks.push(ProjectTrack {
-                    name: track_name,
+                    name: pt.name.clone(),
                     content: ProjectTrackContent::Audio { clips },
                 });
             }
-        } else if !t.note_clips.is_empty() {
-            let instrument = device
-                .and_then(reason::closest_instrument)
-                .unwrap_or(FALLBACK_INSTRUMENT);
-            if let Some(d) = device {
-                instruments.push(format!(
-                    "{} ({}) as {}",
-                    track_name,
-                    d.display_type(),
-                    instrument.trim_start_matches("atomik.").replace('-', " ")
-                ));
-            }
-            let clips = t.note_clips.iter().map(note_clip).collect();
+        } else {
             tracks.push(ProjectTrack {
-                name: track_name,
+                name: pt.name.clone(),
                 content: ProjectTrackContent::Notes {
-                    instrument: instrument.to_owned(),
-                    clips,
+                    instrument: pt.instrument.clone(),
+                    clips: t.note_clips.iter().map(note_clip).collect(),
                 },
             });
         }
@@ -188,36 +323,10 @@ pub(crate) fn read_project(
             "{skipped_clips} audio clip(s) whose audio is not in the song"
         ));
     }
-    if automation > 0 {
-        left_out.push(format!(
-            "{automation} automation clip(s) other than tempo and meter"
-        ));
-    }
-    if blocks > 0 {
-        left_out.push(format!(
-            "{blocks} block clip(s) (blocks are not imported yet)"
-        ));
-    }
-    let plugins: Vec<String> = song
-        .devices
-        .iter()
-        .filter(|d| d.is_plugin())
-        .map(|d| d.display_type().to_owned())
-        .collect();
-    if !plugins.is_empty() {
-        left_out.push(format!(
-            "{} plugin(s): {}",
-            plugins.len(),
-            plugins.join(", ")
-        ));
-    }
-    left_out.push(
-        "device sounds, mixer settings and effects (the tracks play Atomik instruments)".into(),
-    );
     let (l, r) = song.loop_range;
     let import = ProjectImport {
         tracks,
-        tempo: Some(
+        tempo: plan.song_settings.then(|| {
             tempo
                 .iter()
                 .map(|c| TempoEvent {
@@ -225,16 +334,15 @@ pub(crate) fn read_project(
                     bpm: c.bpm,
                     ramp: c.ramp,
                 })
-                .collect(),
-        ),
-        meter: Some(meter),
-        loop_range: (l < r).then_some((l, r)),
+                .collect()
+        }),
+        meter,
+        loop_range: (plan.song_settings && l < r).then_some((l, r)),
     };
     Ok(ImportedProject {
-        name,
+        name: plan.name.clone(),
         loaded,
         import,
-        instruments,
         left_out,
     })
 }

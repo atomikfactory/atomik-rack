@@ -708,6 +708,8 @@ pub enum UiAction {
     /// A box or button of the Separate Stems dialog (the stems to make, the consent to download
     /// the models, the progress, a failure).
     StemsDialog(crate::stems_dialog::StemsDialogChoice),
+    /// A box, arrow or button of the Import Song from Another DAW dialog.
+    ProjectDialog(crate::project_dialog::ProjectDialogChoice),
     /// The meter button of a console strip (or its menu): open the meter panel of `kind` on
     /// `device`, or with `toggle` close it when one of that kind is open.
     MeterButton {

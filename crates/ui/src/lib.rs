@@ -459,6 +459,7 @@ pub mod plugin_params;
 pub mod plugin_preset_popup;
 pub mod plugin_settings;
 pub mod practice_bar;
+pub mod project_dialog;
 pub mod quantize_panel;
 pub mod rack;
 pub mod recording_meter;
@@ -622,6 +623,9 @@ pub use plugin_settings::PluginSettingsView;
 pub use practice_bar::{
     HISTORY_SHOWN, ListenState, MAX_SPEED_PERCENT, MIN_SPEED_PERCENT, PracticeBar, PracticeItem,
     PracticeState, SPEED_STEP_PERCENT, TrainerState, TrainerValue, input_label,
+};
+pub use project_dialog::{
+    ProjectDialogChoice, ProjectDialogState, ProjectDialogTrack, ProjectDialogView,
 };
 pub use quantize_panel::{GrooveEntry, QuantizeAction, QuantizeRow, QuantizeValues, QuantizeView};
 pub use rack::{

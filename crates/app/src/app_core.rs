@@ -282,6 +282,9 @@ pub struct AppCore<S: EngineSink> {
     vision: vision::VisionCore,
     /// The Separate Stems dialog, its worker and the backend (see `app_core_stems.rs`).
     stems: stems::StemsState,
+    /// The song file read for the import dialog, while the dialog shows (see
+    /// `app_core_project.rs`).
+    project_plan: Option<crate::project_import::ProjectPlan>,
     /// The control surfaces that are set up, each with its own driver and ports (see
     /// `app_core_surface.rs`).
     surfaces: Vec<crate::surface::SurfaceHost>,
@@ -719,6 +722,7 @@ impl<S: EngineSink> AppCore<S> {
             macros: macro_ops::MacroState::default(),
             vision: vision::VisionCore::default(),
             stems: stems::StemsState::default(),
+            project_plan: None,
             surfaces: Vec::new(),
             surface_commands: Vec::new(),
             rack_focus_request: false,

@@ -1,5 +1,6 @@
-//! File > Import Song from Another DAW in the app core: the worker reads the song, stores its recordings,
-//! and one undo step adds the tracks, clips, tempo, meter and loop.
+//! File > Import Song from Another DAW in the app core: the worker reads the song, the dialog
+//! offers its tracks, and on Import one undo step adds the chosen tracks, clips, tempo, meter and
+//! loop.
 //!
 //! The test songs are not in the repository (they are made in Reason). Set
 //! `ATOMIK_REASON_FIXTURES` to their folder to run these; without it they check nothing.
@@ -7,6 +8,7 @@
 use super::*;
 use crate::sink::RecordingSink;
 use atomik_model::{ClipContent, empty_doc};
+use atomik_ui::ProjectDialogChoice as Choice;
 
 const BAR: i64 = 4 * atomik_core::PPQ;
 
@@ -16,6 +18,20 @@ fn fixture(name: &str) -> Option<PathBuf> {
 
 fn core() -> AppCore<RecordingSink> {
     AppCore::with_doc(RecordingSink::new(), empty_doc(), None)
+}
+
+/// Reads `path` and opens the dialog.
+fn open(c: &mut AppCore<RecordingSink>, path: PathBuf) {
+    c.import_project(path);
+    c.wait_background();
+    assert!(c.project_dialog().is_some(), "the dialog opens");
+}
+
+/// Presses Import and waits for the import.
+fn import(c: &mut AppCore<RecordingSink>) {
+    c.project_dialog_choice(Choice::Import);
+    c.wait_background();
+    assert!(c.project_dialog().is_none());
 }
 
 fn track_named<'a>(c: &'a AppCore<RecordingSink>, name: &str) -> &'a atomik_model::song::Track {
@@ -34,8 +50,19 @@ fn notes_tempo_meter_and_loop_come_in_one_undo_step() {
     };
     let mut c = core();
     let before = c.doc().clone();
-    c.import_project(path);
-    c.wait_background();
+    open(&mut c, path);
+    let dialog = c.project_dialog().unwrap();
+    assert_eq!(dialog.tracks.len(), 1);
+    assert_eq!(dialog.tracks[0].name, "SubTractor 1");
+    assert_eq!(
+        dialog.tracks[0].instrument,
+        c.registry().descriptor("atomik.poly-synth").unwrap().name
+    );
+    assert!(
+        c.doc().song.tracks.is_empty(),
+        "nothing changes before Import"
+    );
+    import(&mut c);
     let doc = c.doc();
     let sub = track_named(&c, "SubTractor 1");
     assert_eq!(
@@ -66,8 +93,8 @@ fn audio_clips_play_the_songs_recordings() {
         return;
     };
     let mut c = core();
-    c.import_project(path);
-    c.wait_background();
+    open(&mut c, path);
+    import(&mut c);
     let doc = c.doc();
     let t = track_named(&c, "Audio Track 1");
     let clips = &t.lanes[0].clips;
@@ -85,6 +112,57 @@ fn audio_clips_play_the_songs_recordings() {
 }
 
 #[test]
+fn the_dialog_leaves_tracks_out_changes_instruments_and_keeps_the_tempo() {
+    let Some(path) = fixture("08-vst3.reason") else {
+        return;
+    };
+    let mut c = core();
+    let before = c.doc().clone();
+    open(&mut c, path);
+    let names: Vec<String> = c
+        .project_dialog()
+        .unwrap()
+        .tracks
+        .iter()
+        .map(|t| t.name.clone())
+        .collect();
+    let sub = names.iter().position(|n| n == "SubTractor 1").unwrap();
+    let audio = names.iter().position(|n| n == "Audio Track 1").unwrap();
+    c.project_dialog_choice(Choice::ToggleTrack(audio));
+    c.project_dialog_choice(Choice::NextInstrument(sub));
+    c.project_dialog_choice(Choice::ToggleSongSettings);
+    import(&mut c);
+    let doc = c.doc();
+    assert!(
+        doc.song
+            .tracks
+            .iter()
+            .all(|t| doc.device(&t.device).unwrap().name != "Audio Track 1")
+    );
+    let t = track_named(&c, "SubTractor 1");
+    assert_eq!(
+        doc.device(&t.device).unwrap().type_id,
+        "atomik.wavetable-synth"
+    );
+    assert_eq!(doc.song.tempo, before.song.tempo, "the tempo stays");
+    assert_eq!(doc.song.meter, before.song.meter);
+}
+
+#[test]
+fn cancel_imports_nothing() {
+    let Some(path) = fixture("02-notes.reason") else {
+        return;
+    };
+    let mut c = core();
+    let before = c.doc().clone();
+    open(&mut c, path);
+    c.project_dialog_choice(Choice::Cancel);
+    c.wait_background();
+    assert!(c.project_dialog().is_none());
+    assert_eq!(c.doc(), &before);
+}
+
+#[test]
 fn a_file_that_is_not_a_reason_song_is_refused() {
     let dir = std::env::temp_dir().join(format!("atomik-project-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
@@ -94,6 +172,7 @@ fn a_file_that_is_not_a_reason_song_is_refused() {
     let before = c.doc().clone();
     c.import_project(path);
     c.wait_background();
+    assert!(c.project_dialog().is_none());
     assert_eq!(c.doc(), &before);
     let _ = std::fs::remove_dir_all(&dir);
 }
@@ -106,8 +185,8 @@ fn a_full_song_imports() {
         return;
     };
     let mut c = core();
-    c.import_project(PathBuf::from(path));
-    c.wait_background();
+    open(&mut c, PathBuf::from(path));
+    import(&mut c);
     let doc = c.doc();
     let (mut notes, mut audio) = (0, 0);
     for t in &doc.song.tracks {

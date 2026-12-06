@@ -689,6 +689,8 @@ pub struct Shell<B: AudioBackend> {
     camera_dialog: Option<atomik_ui::CameraDialogView>,
     /// The Separate Stems dialog, while it shows.
     stems_dialog: Option<atomik_ui::StemsDialogView>,
+    /// The Import Song from Another DAW dialog, while it shows (see `shell_project.rs`).
+    project_dialog: Option<atomik_ui::ProjectDialogView>,
     /// The camera preview box (it paints while the camera is on and the preview is on).
     camera_preview: atomik_ui::CameraPreviewView,
     /// The floating meter panels of console strips and plugin devices.
@@ -1162,6 +1164,7 @@ impl<B: AudioBackend> Shell<B> {
             send_log_view: None,
             camera_dialog: None,
             stems_dialog: None,
+            project_dialog: None,
             camera_preview: atomik_ui::CameraPreviewView::new(),
             meter_panels: atomik_ui::MeterPanelsView::new(),
             cpu_hint: None,
@@ -7296,6 +7299,10 @@ impl<B: AudioBackend> Shell<B> {
         if let Some(requests) = self.stems_dialog_event(event) {
             return requests;
         }
+        // And the song import dialog.
+        if let Some(requests) = self.project_dialog_event(event) {
+            return requests;
+        }
         if let Some(dialog) = &mut self.dialog {
             self.repaint = true;
             // Learning a chord needs the keys as they are pressed (numpad keys included).
@@ -11554,6 +11561,7 @@ impl<B: AudioBackend> Shell<B> {
         self.run_camera_commands();
         self.sync_camera_ui();
         self.sync_stems_ui();
+        self.sync_project_ui();
         self.sync_meter_panels();
         self.sync_plugin_ui();
         self.sync_library_ui();
@@ -13072,6 +13080,7 @@ impl<B: AudioBackend> Shell<B> {
         self.paint_camera_preview(canvas, &theme);
         self.paint_camera_dialog(canvas, &theme);
         self.paint_stems_dialog(canvas, &theme);
+        self.paint_project_dialog(canvas, &theme);
         self.paint_assistant_modals(canvas, &theme);
         canvas.pop_transform();
     }
@@ -13202,6 +13211,9 @@ mod film_impl;
 
 #[path = "shell_audio_setup.rs"]
 mod audio_setup_impl;
+
+#[path = "shell_project.rs"]
+mod project_dialog;
 
 #[path = "shell_stems.rs"]
 mod stems_impl;
