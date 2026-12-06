@@ -905,11 +905,9 @@ mod tests {
 
     #[test]
     fn reserved_ops_parse_and_say_so() {
-        for name in ["apply_fix"] {
-            let o = op(json!({"op": name, "anything": [1, 2]})).unwrap();
-            assert!(o.is_reserved());
-            assert_eq!(o.name(), name);
-        }
+        let o = op(json!({"op": "apply_fix", "anything": [1, 2]})).unwrap();
+        assert!(o.is_reserved());
+        assert_eq!(o.name(), "apply_fix");
     }
 
     #[test]

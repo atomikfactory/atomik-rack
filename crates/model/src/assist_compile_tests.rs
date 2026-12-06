@@ -579,10 +579,8 @@ fn set_mix_sets_the_channel_in_the_units_a_person_says() {
 
 #[test]
 fn reserved_ops_are_not_available_yet() {
-    for name in ["apply_fix"] {
-        let e = fails(json!([{"op": name, "x": 1}]));
-        assert!(e.contains("not available yet"), "{e}");
-    }
+    let e = fails(json!([{"op": "apply_fix", "x": 1}]));
+    assert!(e.contains("not available yet"), "{e}");
 }
 
 #[test]
