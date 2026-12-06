@@ -108,12 +108,13 @@ pub(crate) fn chord_mask(chord: Chord) -> u16 {
     mask
 }
 
-/// splitmix64 as a stream.
+/// splitmix64 as a stream: a musical random sequence for the generators, not cryptographic. The
+/// stream number keeps the sequences of different parts (motif, variation...) apart for one seed.
 pub(crate) struct Rng(u64);
 
 impl Rng {
-    pub(crate) fn new(seed: u64, salt: u64) -> Self {
-        Self(mix(seed, salt, 0x51_7C_C1_B7))
+    pub(crate) fn new(seed: u64, stream: u64) -> Self {
+        Self(mix(seed, stream, 0x51_7C_C1_B7))
     }
 
     fn next(&mut self) -> u64 {

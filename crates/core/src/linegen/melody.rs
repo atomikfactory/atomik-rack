@@ -206,14 +206,14 @@ fn next_move(rng: &mut Rng, rel: i32, last: i32) -> i32 {
 }
 
 /// A motif of `bars` bars.
-fn motif(o: &MelodyOptions, spb: u32, bars: u32, salt: u64, threshold: i64) -> Vec<MotifNote> {
-    let mut rng = Rng::new(o.seed, 0x4D0 + salt);
+fn motif(o: &MelodyOptions, spb: u32, bars: u32, stream: u64, threshold: i64) -> Vec<MotifNote> {
+    let mut rng = Rng::new(o.seed, 0x4D0 + stream);
     let mut out: Vec<MotifNote> = Vec::new();
     let (mut rel, mut last) = (0, 0);
     for bar in 0..bars {
         for s in 0..spb {
             let base = slot_level(o.feel, s, bar);
-            let at = (salt << 24) | (u64::from(bar) << 12) | u64::from(s);
+            let at = (stream << 24) | (u64::from(bar) << 12) | u64::from(s);
             if base >= 0 && base + jitter(mix(o.seed, at, 7)) >= threshold {
                 continue;
             }
