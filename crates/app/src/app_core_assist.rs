@@ -86,10 +86,15 @@ impl<S: EngineSink> AppCore<S> {
         mut refs: RefTable,
     ) -> Result<Built, String> {
         let mut after = Document::new(base.doc().clone());
+        let library = crate::assist::AssistLibrary {
+            ids: &self.assist.library,
+            registry: &self.registry,
+        };
         let env = CompileEnv {
             registry: &self.registry,
             aliases: &self.assist.aliases,
             drafts: &self.assist.drafts,
+            library: &library,
         };
         let mut all = Compiled::default();
         for item in items {

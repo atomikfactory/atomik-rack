@@ -23,7 +23,8 @@
 //! proposals, which do nothing until the user accepts them. The AI-1 tools are `song_summary`,
 //! `get_notes`, `get_device`, `find_params`, `device_types`, `selection`, `propose` and
 //! `revise_proposal`. The explain tools (`manual_search`, `manual_section`, `device_help`,
-//! `control_help`, in `explain.rs`) read the program's own manual and help.
+//! `control_help`, in `explain.rs`) read the program's own manual and help. `library_items`
+//! (`library.rs`) lists the user's library by opaque ids, never by path.
 
 mod arp;
 #[cfg(test)]
@@ -35,6 +36,9 @@ pub(crate) mod generate;
 mod generate_tests;
 mod grid;
 mod limits;
+mod library;
+#[cfg(test)]
+pub(crate) mod library_tests;
 mod lines;
 #[cfg(test)]
 mod lines_tests;
@@ -44,6 +48,7 @@ mod schema;
 mod theory;
 
 pub use grid::{find_clip, key_name, to_beats};
+pub use library::{LibraryEntry, LibraryListing, LibraryQuery};
 pub use limits::{RequestGate, RequestLimits, RequestRun, ToolKind};
 pub use schema::validate;
 
@@ -90,6 +95,11 @@ pub trait AssistHost {
     /// Keeps notes a generator made until a proposal places them; returns the draft's id
     /// (`draft:g3`), which an op's `notes` names.
     fn add_draft(&mut self, notes: Vec<NoteSpec>) -> String;
+    /// The library items that match `query`, each with its id for this conversation. The default
+    /// has no library.
+    fn library_items(&mut self, _query: &LibraryQuery) -> LibraryListing {
+        LibraryListing::default()
+    }
     /// The request that drafted proposal `id`.
     fn proposal_request(&self, id: &str) -> Option<String>;
     /// Drafts a proposal (see [`crate::app_core::AppCore::assist_propose`]).
@@ -235,6 +245,8 @@ impl ToolRegistry {
         tools.extend(explain::tools());
         // The line generators (AI-2): bassline and melody drafts.
         tools.extend(lines::tools());
+        // The library (AI-3): the user's items by id.
+        tools.extend(library::tools());
         Self { tools }
     }
 

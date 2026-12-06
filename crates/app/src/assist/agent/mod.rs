@@ -28,4 +28,6 @@ pub use worker::ProviderMaker;
 #[cfg(test)]
 mod gen_tests;
 #[cfg(test)]
+mod library_tests;
+#[cfg(test)]
 mod tests;

@@ -5028,6 +5028,9 @@ mod assist_ops;
 #[path = "app_core_assist_tools.rs"]
 mod assist_tool_ops;
 
+#[path = "app_core_assist_library.rs"]
+mod assist_library_ops;
+
 #[path = "app_core_assist_pane.rs"]
 mod assist_pane_ops;
 

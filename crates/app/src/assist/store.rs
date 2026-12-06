@@ -100,6 +100,8 @@ pub struct AssistState {
     pub(crate) entries: Vec<ProposalEntry>,
     pub(crate) drafts: BTreeMap<String, Vec<NoteSpec>>,
     pub(crate) aliases: AliasMap,
+    /// The ids `library_items` handed out in this conversation.
+    pub(crate) library: super::LibraryIds,
     pub(crate) preview: Option<Preview>,
     /// Undo step stamp -> the proposal title it was made for.
     pub(crate) titles: BTreeMap<u64, String>,
