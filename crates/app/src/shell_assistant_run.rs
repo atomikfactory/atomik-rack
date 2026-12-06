@@ -21,6 +21,58 @@ use atomik_ui::{
 /// (it can be detached).
 const MIN_ASSISTANT_WIDTH: f64 = 220.0;
 
+/// An answer of the assistant as the pane shows it: its words, and below them the sections of
+/// the manual it cites as links. A citation of a section the manual does not have stays plain
+/// text.
+fn answer_lines(text: &str) -> Vec<AssistantLine> {
+    let cited = crate::assist::teach::resolve_citations(text);
+    let mut lines = vec![AssistantLine::Assistant(cited.body)];
+    if !cited.links.is_empty() {
+        lines.push(AssistantLine::Sources(
+            cited
+                .links
+                .into_iter()
+                .map(|l| atomik_ui::assistant_panel::SourceLink {
+                    label: l.label,
+                    section: l.section,
+                })
+                .collect(),
+        ));
+    }
+    lines
+}
+
+/// What the assistant says about the pane that had the keyboard: its name for the model.
+fn pane_label(pane: Pane) -> &'static str {
+    match pane {
+        Pane::Rack => "rack",
+        Pane::Transport => "transport",
+        Pane::Arrangement => "arrangement",
+        Pane::PianoRoll => "piano roll",
+        Pane::TabEditor => "tab editor",
+        Pane::ChordSheet => "chord sheet",
+        Pane::ChordTrainer => "chord trainer",
+        Pane::Console => "console",
+        Pane::SampleEditor => "sample editor",
+        Pane::StepEditor => "step editor",
+        Pane::SliceEditor => "slice editor",
+        Pane::AudioEditor => "audio editor",
+        Pane::SeqEditor => "sequencer",
+        Pane::ContainerEditor => "container editor",
+        Pane::PluginParams => "plugin parameters",
+        Pane::FileBrowser => "file browser",
+        Pane::PianoKeys => "piano keys",
+        Pane::TrackPanel => "track panel",
+        Pane::History => "undo history",
+        Pane::Assistant => "assistant",
+        Pane::Launcher => "launcher",
+        Pane::SpectrumEq => "spectrum eq",
+        Pane::Video => "video",
+        Pane::RecordingMeter => "recording meter",
+        Pane::Fretboard => "fretboard",
+    }
+}
+
 fn notice_of(end: &EndKind) -> AssistantNotice {
     match end {
         EndKind::Done | EndKind::Stopped => AssistantNotice::Stopped,
@@ -175,30 +227,30 @@ impl<B: AudioBackend> Shell<B> {
             .chat()
             .entries
             .iter()
-            .map(|e| match e {
-                Entry::User(t) => AssistantLine::User(t.clone()),
-                Entry::Assistant(t) => AssistantLine::Assistant(t.clone()),
-                Entry::Activity(labels) => AssistantLine::Activity(
+            .flat_map(|e| match e {
+                Entry::User(t) => vec![AssistantLine::User(t.clone())],
+                Entry::Assistant(t) => answer_lines(t),
+                Entry::Activity(labels) => vec![AssistantLine::Activity(
                     labels
                         .iter()
                         .map(|l| atomik_ui::i18n::t(l).to_owned())
                         .collect(),
-                ),
+                )],
                 Entry::Card { proposal, title } => {
-                    AssistantLine::Card(self.core.assist_card(proposal, title))
+                    vec![AssistantLine::Card(self.core.assist_card(proposal, title))]
                 }
                 Entry::Cost {
                     input,
                     output,
                     cost,
                     local,
-                } => AssistantLine::Cost {
+                } => vec![AssistantLine::Cost {
                     input: *input,
                     output: *output,
                     cost: *cost,
                     local: *local,
-                },
-                Entry::End(k) => AssistantLine::End(notice_of(k)),
+                }],
+                Entry::End(k) => vec![AssistantLine::End(notice_of(k))],
             })
             .collect();
         let session = self.assistant.totals().session();
@@ -227,6 +279,8 @@ impl<B: AudioBackend> Shell<B> {
             busy: self.agent.busy(),
             chips: self.assistant_chips().into_iter().map(|(_, l)| l).collect(),
             totals,
+            // No provider yet: the composer still answers from the manual.
+            manual_search: self.assistant.prefs().enabled && !self.assistant.ready(),
         }
     }
 
@@ -299,6 +353,7 @@ impl<B: AudioBackend> Shell<B> {
                 );
                 self.assistant_send(text);
             }
+            AssistantAction::OpenManual(section) => self.open_manual(Some(&section)),
             AssistantAction::Stop => self.agent.stop(&mut self.core),
             AssistantAction::Clear => self.agent.clear_history(&mut self.core),
             AssistantAction::OpenSettings => {
@@ -321,11 +376,9 @@ impl<B: AudioBackend> Shell<B> {
     /// been answered, then starts the agent loop.
     pub fn assistant_send(&mut self, text: String) {
         if !self.assistant_may_send() {
-            if self.assistant.prefs().enabled && self.assistant.prefs().active_provider().is_none()
-            {
-                self.notify(atomik_ui::i18n::t(
-                    "No provider is set up: choose one in Settings > Assistant",
-                ));
+            if self.assistant.prefs().enabled {
+                // No provider, or not agreed to yet: the manual still answers.
+                self.assistant_manual_answer(&text);
             }
             return;
         }
@@ -337,7 +390,14 @@ impl<B: AudioBackend> Shell<B> {
             }
         };
         crate::assist::tools::AssistHost::sync_aliases(&mut *self.core);
+        // What "this" can mean: the pane the user came from and, in Help Mode, the control the
+        // pointer last explained.
+        self.core
+            .set_assist_focus(Some(pane_label(self.assistant_prev_focus)));
+        let help_control = self.help_mode.control().map(str::to_owned);
+        self.core.set_assist_help_control(help_control.as_deref());
         let request = StartRequest {
+            language: atomik_ui::i18n::language().code().to_owned(),
             text,
             maker: setup.maker,
             model: setup.model,
@@ -356,6 +416,36 @@ impl<B: AudioBackend> Shell<B> {
             Err(e) => self.notify(e),
         }
         self.assistant_stamp = 0;
+    }
+
+    /// The answer without a provider: the sections of the manual that match what the user
+    /// typed, each cited as a link. Nothing is sent anywhere.
+    pub(super) fn assistant_manual_answer(&mut self, question: &str) {
+        let lang = atomik_ui::i18n::language();
+        let manual = crate::assist::teach::manual_for(lang);
+        let found = crate::assist::teach::search(&manual, question, 5);
+        let mut answer = if found.is_empty() {
+            atomik_ui::i18n::t(
+                "No provider is set up and agreed to yet, and the manual has no section about this. Try other words.",
+            )
+            .to_owned()
+        } else {
+            atomik_ui::i18n::t(
+                "No provider is set up and agreed to yet, so here are the sections of the manual that match:",
+            )
+            .to_owned()
+        };
+        for (i, f) in found.iter().enumerate() {
+            let target = if f.anchor.is_empty() {
+                &f.title
+            } else {
+                &f.anchor
+            };
+            answer.push_str(&format!("\n{}. [Manual: {target}] {}", i + 1, f.snippet));
+        }
+        self.agent.push_local(question.trim().to_owned(), answer);
+        self.assistant_stamp = 0;
+        self.repaint = true;
     }
 
     /// Switches the assistant on with a stand-in provider (a scripted model) and shows the pane:

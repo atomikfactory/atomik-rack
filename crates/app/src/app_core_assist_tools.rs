@@ -45,6 +45,18 @@ impl<S: EngineSink> AppCore<S> {
         self.assist.focus = pane.map(str::to_owned);
     }
 
+    /// Tells the tools which control Help Mode is explaining (its help id); `None` when Help
+    /// Mode is off or no control was pointed at.
+    pub fn set_assist_help_control(&mut self, id: Option<&str>) {
+        self.assist.help_control = id.map(str::to_owned);
+    }
+
+    /// Tells the manual tools the language of the interface (`en` or `fr`): what they answer in
+    /// when the model does not name one.
+    pub fn set_assist_language(&mut self, code: &str) {
+        self.assist.language = code.to_owned();
+    }
+
     /// Begins a request at `now_ms` (the caller's monotonic clock) and returns its id.
     ///
     /// # Errors
@@ -130,6 +142,15 @@ impl<S: EngineSink> AssistHost for AppCore<S> {
             tracks: self.arrangement.selected_tracks(),
             clips: self.arrangement.selected_clips(),
             devices: self.view.selected_path().into_iter().collect(),
+            help_control: self.assist.help_control.clone(),
+        }
+    }
+
+    fn language(&self) -> &str {
+        if self.assist.language.is_empty() {
+            "en"
+        } else {
+            &self.assist.language
         }
     }
 
@@ -153,6 +174,10 @@ impl<S: EngineSink> AssistHost for AppCore<S> {
 
     fn draft_notes(&self, id: &str) -> Option<usize> {
         self.assist.draft(id).map(<[_]>::len)
+    }
+
+    fn add_draft(&mut self, notes: Vec<atomik_model::assist_ops::NoteSpec>) -> String {
+        self.assist_add_draft(notes)
     }
 
     fn proposal_request(&self, id: &str) -> Option<String> {

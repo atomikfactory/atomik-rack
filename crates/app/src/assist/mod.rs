@@ -32,6 +32,7 @@ pub mod agent;
 mod proposal;
 mod store;
 mod summary;
+pub mod teach;
 mod text;
 pub mod tools;
 

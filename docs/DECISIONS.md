@@ -3146,3 +3146,153 @@ design uses and no provider is needed to measure it).
 **Status.** Chosen by the implementing agent for review. Open: the summary lists a clip by bar, so a clip that starts off a
 bar line is shown as `9.3+2`; the settings for the limits and for anonymising names have no pane yet (the app core holds
 them); the focused pane in `selection` is told to the core by the shell, which does not do it yet.
+
+## CY. The assistant's generators are the program's own engines run on a copy, and a part lands where it cannot cost the user anything
+
+**Question.** The assistant should not invent long note lists: it should use the program's own drum generator, chord
+generator and note tools. Which engines, how are they driven, and where does what they make go in the song?
+
+**Decision.** *Engines.* `gen_drums` plays the drum generator's rules offline (`atomik_devices::drum_generator::render_hits`:
+`generate_pattern` writes the rhythm from the style, density and seed, then the device's own `hit_velocity` rules play it
+bar by bar with variation, ghost notes, fills, accent and swing), so a draft is what the device would play with those
+settings and there is one drum algorithm. `gen_chords` is `progression::generate` voiced with `progression::voice` (the
+chord wheel's code), and returns the chord symbols (written the way `write_chords` reads them back, a property test over
+every mood and key) next to the voiced notes. `note_tool` compiles the same `note_tool` op a proposal would on a scratch
+copy of the document and reads the clip back; transpose in scale, which the editors have no op for, moves notes by scale
+degrees in the tool itself. `theory` answers from `atomik_core::theory`, `progression` and `key_detect`. None of them
+changes the song: each returns a **draft** held by the proposal store (`draft:gN`), and only `propose` places it, so a
+generator costs no proposal and is counted as a cheap read.
+
+*Determinism.* Every generator is a pure function of its arguments and a seed (the default seed is 1): the same call gives
+the same notes on every machine. Each call is a new draft id; the notes of a draft are quarter-note beats from the start of
+its clip, as every op reads them.
+
+*Landing* (the design's rule, with what the AI-1 compiler already does): a part for an existing track goes on a new note lane
+named `AI: <part>` (`add_note_lane` then `add_clip` with the draft); a part about an existing clip goes in as a take
+(`add_take`): the take plays over the clip and the original stays in the take group under it, one pick away; a part for a
+track that does not exist yet starts with `create_instrument` (built-in instruments only) and uses a new lane of that
+track. No compiler change was needed. The system prompt tells the model the order (intent, generator, optional note
+edits, propose) and not to hand-write long note lists when a generator fits.
+
+**Rejected.** A second drum algorithm inside the assistant (two rhythms that drift apart); running the generators through
+the audio engine to read back notes (slow, and nothing needs a real render); letting a generator write straight into the
+song (the model could change the song without a card).
+
+**Status.** Chosen by the implementing agent for review. Open for the owner: "the original keeps playing" in the design can be
+read two ways; this build plays the variation over the original, because the user asked to hear a variation, and the
+original is one comp choice away in the take group. Drum drafts are written for 4/4 bars (the generator's templates are).
+
+## CZ. Bassline and melody generators are pure seeded code in `atomik_core::linegen`, and the tools only draft
+
+**Question.** The assistant should be able to write a bassline and a melody that are musical without trusting the model to
+pick every note. Where does the music live, what makes it musical, and how is a result kept steady and reproducible?
+
+**Decision.** *Where.* `atomik_core::linegen` (next to `theory` and `progression`): `bassline` and `melody` are pure
+functions of a chord timeline, options and a seed; no clips, no UI, no clock. Positions are integer sixteenth notes, the
+random numbers are splitmix64, and nothing uses a function of floating point that differs between platforms, so the same
+inputs give the same notes everywhere. The tools `gen_bassline` and `gen_melody` (`app/src/assist/tools/lines.rs`, a
+cheap-read kind) only turn the song into that input (the chord lane, a clip's chords read with the chord detection of the
+MIDI import, chords given as symbols, the kick of a drum clip: key 35 or 36, else the clip's lowest key, the key of the
+song, the bars) and keep the result as a draft (`draft:gN`, the same store `assist_add_draft` fills); only `propose`
+places it, with an `add_clip` on a new `AI:` lane. A call writes at most 128 bars and the proposal cap of 4000 notes
+applies. The bar length for the grid is the one of the first bar of the range.
+
+*Seeds.* One seed (default 1) for the whole line. What exists at a given density is picked by a per-position hash that
+does not depend on the density, so raising the density only adds notes (a test over random seeds checks the count never
+goes down); the pitches use a stream seeded per chord (bass) or per repetition (melody).
+
+*Bass, musical by construction.* The first note of every chord is its root (its slash bass for a slash chord), for every
+pattern. A note ends at the next onset or at the end of its chord: nothing crosses a change, and a gap between chords is
+a rest. Notes are inside the range (at least an octave wide, so every root exists in it); a chord with no tone in the
+range is a rest. Walking plays chord tones by step on the beats, passing notes a semitone from the next beat at higher
+densities, and its last note of a chord is a semitone from the next chord's root. Syncopated plays offbeats and an
+anticipation just before a change that already plays the next root. Follow-kick plays on the kick and on chord changes.
+
+*Melody, musical by construction.* Pitches are indices into the scale's keys in the range, so every note is in the scale and
+in the range. A motif of one to four bars (rhythm and moves in scale degrees: mostly steps, some repeats, a few leaps)
+repeats through each four-bar phrase and through the phrases, each repetition placed by the contour and varied (a note
+dropped, the last move changed). Then: leaps are capped at a fifth and a leap of a third or more is followed by a step back
+the other way; the last note of each phrase goes to the tonic, third or fifth of the scale (a chord tone of the chord
+under it when it has one; only the tonic for the last phrase); a note on a strong beat goes to the nearest tone of the
+chord under it with the probability `chord_tone_weight` (first beat of a bar) or 60% of it (other beats).
+
+**Rejected.** Letting the model write the notes (unmusical, costly, not reproducible); a random walk with a post-filter to
+the scale (leaps and ranges break); one density threshold shared by the pulse and a random thinning (the count would
+not be monotone in the density); trigonometric contours (last-digit differences between platforms); a separate draft store
+for the generators (the store the drafts already use does the job).
+
+**Project format.** No change.
+
+**Status.** Chosen by the implementing agent for review. Open for the owner: the default ranges (bass E1-E3, melody
+C4-C6), the default density 0.5 and the phrase length of four bars; whether the generators should later get a player or
+menu entry of their own; a variable meter inside the bars uses the first bar's length.
+
+## DA. The assistant explains the program from its own text, cites the manual as links, and still answers from it without a provider
+
+**Question.** The assistant is asked how the program works as often as it is asked to change a song. Where does it get its
+answers, how does the user check them, and what happens when no model is available?
+
+**Decision.** *Grounding.* Four read tools (`app/src/assist/tools/explain.rs`, logic in `app/src/assist/teach.rs`) answer from
+the program's own text and nothing else: `manual_search` (a question in, ranked sections out, each with its heading, anchor,
+document and a line of text), `manual_section` (one section by its anchor, capped at 6000 characters, with the headings
+inside it when it is cut), `device_help` (the about line and that device's part of `docs/DEVICES.md`, which is cut into
+sections once and never sent whole: without a query the opening text and the list of sections, with one the sections that
+mention it, each capped) and `control_help` (the entry of `controls.json`, or a parameter's range and unit and its device's
+about line). The search reduces a plain question to its keywords (filler words of both languages dropped, a plural mark
+stripped) and ranks the sections that have all of them first, then the ones that have the most; the manual's own
+search needs every word in one block, which a sentence never satisfies. The tools answer in the language of the request:
+`lang`, else the interface language that every user turn carries (`INTERFACE LANGUAGE en|fr`, set into the app core for the
+tools). Manual text and help text are data like every tool result.
+
+*Citations.* An answer cites a section as `[Manual: <heading>]` (`[Manuel : <heading>]` is read too). The program splits the
+marks out of the answer and checks each against the manual of the interface language, then the other one, by heading or by
+anchor; the anchors of the French manual are the English ones, so either resolves. A section that exists becomes a link shown
+under the answer that opens the built-in manual there, and stays in its sentence as the words `Manual: <title>` (a mark alone
+on its line is dropped, the link carries it); a section that does not exist is plain text, never a link. The system prompt
+asks for this, forbids answering such questions from memory, and says to report that no section was found rather than invent
+one.
+
+*Context.* "What does this do?" needs `selection`, which now also carries the pane the user came from (the pane that had the
+keyboard before the assistant's) and, in Help Mode, the id of the control the pointer last explained (the assistant's own
+controls are left out, since the pointer is on its way to them).
+
+*No provider.* While the assistant is On but cannot send (a setup with no provider is Off, so this is a provider the user has not agreed to yet), the composer of the pane is a
+manual search: what is typed is answered from the manual's search as the same cited links, written into the conversation by
+the program, and nothing is sent. Off has no pane and so no search box.
+
+**Rejected.** Sending the manual, or the device reference (550 KB), with the request (cost, and the model would summarise
+instead of looking); a retrieval index or embeddings (a second system to ship and keep in step with a manual the program
+already searches); letting the model write links (a link is made only by the program, from a section that exists); a
+separate "Explain" entry on the Help Mode panel for the Off state (Off runs nothing by design, and the pane's not-set-up
+state is the natural place).
+
+**Status.** Chosen by the implementing agent for review. Open: the reference for devices is English only (the manual is
+translated, `DEVICES.md` is not); the link is shown under the answer, not inside the sentence, because the pane draws wrapped
+plain text.
+## DB. `gen_arp` plays the app's Arpeggiator on a scratch copy of the song instead of re-implementing it
+
+**Question.** The assistant should be able to draft an arpeggio. The arpeggiator is a device that runs on the audio thread
+(held keys or the chord lane in, a tempo-synced figure out); there is no pure function of it as there was for the drum
+generator's rules. How does a draft come from it without a second arpeggiator?
+
+**Decision.** `gen_arp` builds a scratch document in the tool (one built-in instrument, an `atomik.arpeggiator` player above
+it, the app's registry), sets the arpeggiator's own parameters from the arguments (`mode`, `rate`, `octaves`, `gate`,
+`swing`, `random.seed`, the 16 `step.N` with `pattern.on`, `chord.octave`), and renders the notes the instrument receives
+with `render_player_notes`, the Send Players to Track path. Chords (the song's chord lane over a bar range, or chord symbols)
+go to the scratch chord lane and the arpeggiator reads them with its `song chord` source and `gate.keys` off; a clip's notes
+become a clip on the scratch track and the arpeggiator arpeggiates the keys it holds. The tool's argument names are the
+device's (`order` is Mode, `rate` Rate with the device's own `1/16T` spellings, `seed` Random seed 0 to 999), and the step
+pattern is a string (`x` on, `.` rest, `-` tie, `A` accent) repeated to the device's 16 steps. The song is never touched; the
+result is a draft the existing landing places. The scratch tempo is the fastest one, because the notes are in ticks and the
+render only has to be short; the draft is cut at its last bar.
+
+**Why.** One arpeggiator: what the assistant drafts is what the device plays, including its odd rules (ties, repeats,
+the chord order), and a later change to the device moves the tool with it. The cost is an offline render of the scratch
+song, so a draft is at most 16 bars and a call takes a moment in a debug build.
+
+**Players.** The other note players that render this way are the drum generator (already `gen_drums`, through its pure
+rules), the step sequencer, the chord wheel and Key & Chord; the sequencer and the chord wheel carry pattern data the model
+has no way to name, so no `gen_player` tool was added.
+
+**Status.** Chosen by the implementing agent for review. Open for the owner: whether a clip source should also offer the
+chord lane's chord at each step (today it arpeggiates the keys the clip holds).

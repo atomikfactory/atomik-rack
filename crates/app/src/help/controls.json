@@ -2627,6 +2627,10 @@
     "title": "Continue",
     "text": "The answer reached its length limit. Asks the assistant to go on from where it stopped."
   },
+  "assistant.source": {
+    "title": "Manual link",
+    "text": "A section of the built-in manual that the answer cites. Click it to open the manual at that section."
+  },
   "assistant.card.ask_again": {
     "title": "Ask again",
     "text": "The song changed and this proposal no longer applies. Sends the reason and a fresh summary of the song so the assistant can draft it again."

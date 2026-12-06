@@ -22,13 +22,26 @@
 //! No tool changes the song. Read tools read it; `propose` and `revise_proposal` only write
 //! proposals, which do nothing until the user accepts them. The AI-1 tools are `song_summary`,
 //! `get_notes`, `get_device`, `find_params`, `device_types`, `selection`, `propose` and
-//! `revise_proposal`.
+//! `revise_proposal`. The explain tools (`manual_search`, `manual_section`, `device_help`,
+//! `control_help`, in `explain.rs`) read the program's own manual and help.
 
+mod arp;
+#[cfg(test)]
+mod arp_tests;
+mod edit;
+mod explain;
+pub(crate) mod generate;
+#[cfg(test)]
+mod generate_tests;
 mod grid;
 mod limits;
+mod lines;
+#[cfg(test)]
+mod lines_tests;
 mod propose;
 mod read;
 mod schema;
+mod theory;
 
 pub use grid::{find_clip, key_name, to_beats};
 pub use limits::{RequestGate, RequestLimits, RequestRun, ToolKind};
@@ -40,6 +53,7 @@ use super::{AssistReport, ProposalDraft, ProposalItem};
 use atomik_device_sdk::Registry;
 use atomik_model::RackDoc;
 use atomik_model::assist_alias::AliasMap;
+use atomik_model::assist_ops::NoteSpec;
 use serde_json::Value;
 use std::borrow::Cow;
 use std::cell::Cell;
@@ -64,10 +78,18 @@ pub trait AssistHost {
     fn anonymise(&self) -> bool;
     /// What the user has selected.
     fn selection(&self) -> SelectionInfo;
+    /// The language of the interface (`en` or `fr`) as the running request carries it: the
+    /// default language of the manual tools.
+    fn language(&self) -> &str {
+        "en"
+    }
     /// The song summary text (aliases synced, cached per revision).
     fn summary(&mut self, opts: &SummaryOptions) -> String;
     /// How many notes the draft `id` holds, if there is such a draft.
     fn draft_notes(&self, id: &str) -> Option<usize>;
+    /// Keeps notes a generator made until a proposal places them; returns the draft's id
+    /// (`draft:g3`), which an op's `notes` names.
+    fn add_draft(&mut self, notes: Vec<NoteSpec>) -> String;
     /// The request that drafted proposal `id`.
     fn proposal_request(&self, id: &str) -> Option<String>;
     /// Drafts a proposal (see [`crate::app_core::AppCore::assist_propose`]).
@@ -207,6 +229,12 @@ impl ToolRegistry {
     pub fn new() -> Self {
         let mut tools = read::tools();
         tools.extend(propose::tools());
+        // The generators on the app's engines (AI-2): drums, chords, arpeggios, note tools, theory.
+        tools.extend(generate::tools());
+        // The explain tools (AI-6): the manual and the help, read only.
+        tools.extend(explain::tools());
+        // The line generators (AI-2): bassline and melody drafts.
+        tools.extend(lines::tools());
         Self { tools }
     }
 
@@ -289,5 +317,7 @@ impl ToolRegistry {
     }
 }
 
+#[cfg(test)]
+mod explain_tests;
 #[cfg(test)]
 mod tests;

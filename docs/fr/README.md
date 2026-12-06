@@ -1400,6 +1400,15 @@ panneau et ses commandes ne font rien ; activé mais sans fournisseur configuré
 - **Pastilles de contexte.** Au-dessus de la zone, **Sélection : 1 clip** et **Boucle : mesures 9-16** disent ce qui
   accompagne votre message en plus du résumé du morceau : ce que vous avez sélectionné et la plage de boucle. Le **×**
   d'une pastille la laisse de côté pour le prochain message.
+- **Demander comment.** Demandez comment le programme fonctionne (« à quoi sert le mode aide ? », « où est la
+  boucle ? ») et l'assistant répond d'après ce manuel, la référence des appareils et l'aide de chaque contrôle, pas de mémoire,
+  et dit où : la réponse cite des sections sous la forme **Manuel : Le mode aide**, affichées comme des liens sous
+  elle. Cliquez-en un et le manuel intégré s'ouvre à cette section. Une section qui n'existe pas est affichée en texte
+  simple, jamais en lien. « À quoi sert ceci ? » marche d'où vous êtes : l'assistant connaît le panneau qui avait le
+  clavier, ce que vous avez sélectionné et, en mode aide, le contrôle que le pointeur a expliqué en dernier. Il répond
+  dans la langue de l'interface (français ou anglais). Tant qu'aucun fournisseur n'est configuré et accepté, la zone
+  devient une recherche dans le manuel : tapez une question et les sections qui correspondent reviennent sous forme
+  des mêmes liens, sans rien envoyer au loin.
 - **Arrêt.** **Arrêt** (le bouton Envoi pendant qu'une requête tourne) ou Échap dans la zone termine la requête
   immédiatement ; ce que l'assistant n'avait pas fini n'est pas gardé. Quand une requête se termine autrement, le
   panneau le dit en clair : clé refusée (vérifiez-la dans Réglages > Assistant), trop de requêtes (avec le délai
@@ -1420,6 +1429,36 @@ panneau et ses commandes ne font rien ; activé mais sans fournisseur configuré
   changements à jour ; si elle ne s'applique plus, la carte dit pourquoi et **Redemander** envoie l'échec et un résumé
   à jour à l'assistant. Pré-écoute et Accepter sont désactivés pendant l'enregistrement (la carte dit pourquoi) et
   fonctionnent pendant la lecture. Rien de ce que dit l'assistant ne modifie le morceau avant que vous acceptiez.
+- **Lignes de basse et mélodies.** Demandez « une basse walking sous les accords » ou « une mélodie ascendante sur les
+  mesures 9-16 » : l'assistant la fabrique avec les générateurs du programme et rédige une proposition qui la place sur
+  une nouvelle piste de notes nommée **AI: ...**. La ligne de basse suit la piste d'accords du morceau, les accords lus
+  dans un clip ou des accords que vous nommez, selon un motif (fondamentale, fondamentale et quinte, octave, walking,
+  syncopé, ou sur la grosse caisse d'un clip de batterie), dans une tessiture et avec une densité. Les fondamentales
+  tombent sur les changements d'accord, aucune note ne les franchit, et une ligne walking amène l'accord suivant par un
+  demi-ton. La mélodie reste dans la gamme (la tonalité du morceau, ou une que vous nommez), suit un contour
+  (ascendant, descendant, arche, vague, statique), répète un motif d'une à quatre mesures avec des variations,
+  préfère les degrés conjoints aux sauts et répond à un saut par un retour conjoint, place le premier temps d'une
+  mesure sur une note de l'accord aussi souvent que vous le demandez, et termine chaque phrase de quatre mesures sur un
+  degré stable, la dernière sur la tonique. La même graine donne toujours les mêmes notes : « une autre prise » est
+  une nouvelle graine, et une densité plus élevée ne fait qu'ajouter des notes. Rien n'atteint le morceau avant que
+  vous acceptiez la carte.
+- **Ce qu'il sait générer.** Pour une partie, l'assistant se sert de générateurs plutôt que d'écrire de longues listes
+  de notes. Il sait écrire une **batterie** avec les règles du générateur de batterie (quatre temps au sol, beat
+  cassé, demi-temps ou droit, avec densité, variation, breaks tous les quelques temps, accent et swing, sur les
+  touches du kit que vous indiquez), une **progression d'accords** dans une tonalité et une ambiance avec
+  conduite des voix (les douze ambiances de la roue d'accords, positions serrées, ouvertes ou larges, septièmes ou
+  neuvièmes), et il donne aussi les symboles d'accords pour pouvoir les écrire dans la piste d'accords. Il sait écrire un
+  **arpège** en faisant jouer l'Arpégiateur, hors ligne, sur votre piste d'accords, des symboles d'accords ou les
+  notes d'un clip, avec le mode, la vitesse, les octaves, la durée, le swing, la graine aléatoire et le motif de pas
+  (silences, liaisons, accents) de l'appareil. Il peut passer
+  un **outil de notes** (quantification, humanisation, courbes de vélocité, transposition dans la gamme, legato,
+  altération aléatoire) sur une copie d'un clip, et consulter la **théorie** (les notes d'une gamme ou d'un accord,
+  les chiffrages romains, les accords qui peuvent suivre un accord, la tonalité d'un clip). Un générateur ne fait que
+  rédiger des notes, la même graine donne toujours les mêmes notes, et le morceau ne change pas avant que vous
+  acceptiez une proposition. Les notes générées arrivent sur une nouvelle voie de notes de la piste, nommée **AI:
+  la partie**, sans toucher à vos propres clips ; une variation d'un clip existant arrive comme prise au-dessus de ce
+  clip, votre original restant dans le groupe de prises en dessous ; une partie pour une piste qui n'existe pas encore
+  vient avec un nouvel instrument intégré.
 - **Historique.** La conversation d'un projet est gardée dans le dossier de données du programme, au nom du fichier du
   projet (un morceau jamais enregistré la garde pour cette session), ou pas du tout avec **Ne rien garder** ;
   **Effacer** dans l'en-tête du panneau et **Effacer l'historique** dans les réglages la suppriment. Elle n'est jamais

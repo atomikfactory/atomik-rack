@@ -40,8 +40,10 @@
 mod algo;
 mod generate;
 mod hits;
+mod render;
 
 pub use generate::{DrumStyle, generate_pattern};
+pub use render::{DrumHit, DrumSpec, MAX_RENDER_BARS, render_hits};
 
 use atomik_core::{
     BATCH, MAX_EVENTS_PER_BATCH, NoteEvent, NoteKind, ParamDescriptor, ParamId, Taper, Unit,

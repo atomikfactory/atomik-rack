@@ -1235,6 +1235,14 @@ agreed to, the pane says so and **Open Settings** goes to the page.
 - **Context chips.** Above the box, **Selection: 1 clip** and **Loop: bars 9-16** say what goes with your message
   besides the song summary: what you have selected and the loop range. The **x** of a chip leaves it out of the next
   message.
+- **Asking how.** Ask how the program works ("what does Help Mode do?", "where is the loop?") and the assistant
+  answers from this manual, the device reference and the help of each control, not from memory, and says where: the
+  answer cites sections as **Manual: Help Mode**, shown as links under it. Click one and the built-in manual opens at
+  that section. A section that does not exist is shown as plain text, never as a link. "What does this do?" works from
+  where you are: the assistant knows the pane that had the keyboard, what you have selected and, in Help Mode, the
+  control the pointer last explained. It answers in the language of the interface (English or French). While no
+  provider is set up and agreed to yet the box becomes a manual search: type a question and the sections that match
+  come back as the same links, with nothing sent anywhere.
 - **Stop.** **Stop** (the Send button while a request runs) or Esc in the box ends the request at once; what the
   assistant had not finished is not kept. When a request ends for another reason the pane says so in plain words: the
   key was refused (check it in Settings > Assistant), too many requests (with the time to wait), no connection, the
@@ -1252,6 +1260,29 @@ agreed to, the pane says so and **Open Settings** goes to the page.
   and it still applies, the card says so and shows the fresh changes; if it no longer applies the card says why and
   **Ask again** sends the failure and a fresh summary to the assistant. Preview and Accept are off while recording
   (the card says why) and work while the song plays. Nothing the assistant says changes the song until you accept.
+- **Basslines and melodies.** Ask for "a walking bass under the chords" or "a rising melody over bars 9-16" and the
+  assistant makes it with the program's own generators and drafts a proposal that puts it on a new note lane named
+  **AI: ...**. The bassline follows the song's chord lane, the chords read from a clip, or chords you name, in a pattern
+  (root, root and fifth, octave, walking, syncopated, or following the kick of a drum clip), inside a range, at a density.
+  Roots fall on the chord changes, no note crosses a change, and a walking line leads into the next chord by a semitone.
+  The melody stays in the scale (the song's key, or one you name), follows a contour (rising, falling, arch, wave,
+  static), repeats a motif of one to four bars with variation, prefers steps to leaps and answers a leap with a step
+  back, puts the first beat of a bar on a chord tone as often as you ask, and ends each four-bar phrase on a stable
+  degree, the last one on the tonic. The same seed always gives the same notes, so "another take" is a new seed, and a
+  higher density only adds notes. Nothing reaches the song until you accept the card.
+- **What it can generate.** For a part, the assistant uses generators instead of writing long lists of notes. It can
+  write **drums** with the drum generator's own rules (four on the floor, broken beat, half time or straight, with
+  density, variation, fills every few bars, accent and swing, on the kit keys you name), a **chord progression** in a
+  key and mood with voice leading (the chord wheel's twelve moods, close, open or wide voicings, sevenths or ninths),
+  and it gives the chord symbols too so it can also write them to the chord lane. It can write an **arpeggio** by
+  playing the Arpeggiator over your chord lane, chord symbols or a clip's notes, offline, with the device's own order,
+  rate, octaves, gate, swing, random seed and step pattern (rests, ties, accents). It can run a **note tool** (quantize,
+  humanize, velocity shapes, transpose in scale, legato, random alteration) on a copy of a clip, and look up **theory**
+  (the notes of a scale or a chord, roman numerals, chords that can follow a chord, the key of a clip). A generator
+  only drafts notes, the same seed always gives the same notes, and the song does not change until you accept a
+  proposal. Generated notes land on a new note lane of the track named **AI: the part**, so your own clips are not
+  touched; a variation of a clip you have lands as a take over that clip, with your original in the take group under it;
+  a part for a track that does not exist yet comes with a new built-in instrument.
 - **History.** The conversation of a project is kept in the program's data folder, keyed by the project file (a song
   that was never saved keeps it for this run), or not at all with **Keep none**; **Clear** in the pane header and
   **Clear History** in the settings delete it. It is never in the project file.

@@ -611,6 +611,9 @@ fn imports_stream_above_the_threshold_and_load_into_ram_below_it() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// The audible samples both playbacks are compared over.
+const AUDIBLE_NEEDED: usize = 20_000;
+
 #[test]
 fn a_streamed_project_opens_streamed_and_plays_like_the_in_memory_one() {
     let dir = tmp("play");
@@ -629,12 +632,30 @@ fn a_streamed_project_opens_streamed_and_plays_like_the_in_memory_one() {
         core.sink_mut().render(64 * 8);
         core.frame();
         core.transport_action(TransportAction::Play);
+        // Play until enough audible samples are captured, not for a fixed time: a loaded runner
+        // is slow to start (the read-ahead) and would capture too little in 40 blocks. The loop
+        // is bounded, far above what an idle machine needs (about 25 blocks).
         let mut captured = Vec::new();
-        for _ in 0..40 {
-            captured.push(core.sink_mut().render(960));
+        let mut started = false;
+        let mut audible_samples = 0usize;
+        for _ in 0..4_000 {
+            let block = core.sink_mut().render(960);
+            started |= block[0].iter().any(|s| s.to_bits() != 0);
+            if started {
+                audible_samples += block[0].len();
+            }
+            captured.push(block);
             core.frame();
+            // One block of margin: the first audible block may start with silence.
+            if audible_samples >= AUDIBLE_NEEDED + 960 {
+                break;
+            }
             std::thread::sleep(std::time::Duration::from_millis(2));
         }
+        assert!(
+            audible_samples >= AUDIBLE_NEEDED,
+            "captured {audible_samples} audible samples (threshold {threshold:?})"
+        );
         assert_eq!(
             core.sink().stream_underruns(),
             0,
@@ -654,8 +675,8 @@ fn a_streamed_project_opens_streamed_and_plays_like_the_in_memory_one() {
         v[at..].to_vec()
     };
     let (mem, stream) = (audible(flat(&outputs[0])), audible(flat(&outputs[1])));
-    let n = mem.len().min(stream.len()).min(20_000);
-    assert!(n > 10_000);
+    let n = mem.len().min(stream.len()).min(AUDIBLE_NEEDED);
+    assert_eq!(n, AUDIBLE_NEEDED);
     assert_eq!(
         mem[..n],
         stream[..n],

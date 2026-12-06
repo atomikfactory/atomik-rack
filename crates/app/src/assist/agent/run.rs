@@ -15,7 +15,7 @@
 use super::chat::{Chat, ChatStore, Entry};
 use super::clock::AssistClock;
 use super::ends::EndKind;
-use super::prompt::{SYSTEM_PROMPT, activity_label, tool_defs, user_turn};
+use super::prompt::{activity_label, system_prompt, tool_defs, user_turn};
 use super::worker::{FromWorker, Job, ProviderMaker, ToWorker, Worker};
 use crate::app_core::AppCore;
 use crate::assist::summary::selection_line;
@@ -50,6 +50,9 @@ pub struct StartRequest {
     pub time_range: Option<(u32, u32)>,
     /// The time, as the proposals write it (`2026-12-05T10:00:00Z`).
     pub created: String,
+    /// The language of the interface (`en` or `fr`): the language of the answer, and what the
+    /// manual tools search in when the model does not say.
+    pub language: String,
 }
 
 struct Call {
@@ -189,6 +192,14 @@ impl AssistAgent {
         }
     }
 
+    /// Adds a question and an answer the program wrote itself to the conversation (the manual's
+    /// hits while no provider is set up). Nothing is sent anywhere and the model never sees it.
+    pub fn push_local(&mut self, question: String, answer: String) {
+        self.chat.push(Entry::User(question));
+        self.chat.push(Entry::Assistant(answer));
+        self.save();
+    }
+
     /// Clears the conversation (and its saved copy).
     pub fn clear_history<S: EngineSink>(&mut self, core: &mut AppCore<S>) {
         self.stop(core);
@@ -236,6 +247,11 @@ impl AssistAgent {
         let summary = AssistHost::summary(core, &opts);
         let revision = AssistHost::base(core).1;
         let mut context: Vec<String> = Vec::new();
+        core.set_assist_language(&req.language);
+        context.push(format!(
+            "INTERFACE LANGUAGE {}",
+            if req.language == "fr" { "fr" } else { "en" }
+        ));
         if req.include_selection {
             context.push(selection_line(
                 AssistHost::aliases(core),
@@ -253,7 +269,7 @@ impl AssistAgent {
         let job = Job {
             request: request.clone(),
             maker: req.maker,
-            system: SYSTEM_PROMPT.to_owned(),
+            system: system_prompt(),
             tools: tool_defs(&self.registry),
             model: req.model,
             effort: req.effort,

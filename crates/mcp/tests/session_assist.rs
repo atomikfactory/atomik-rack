@@ -143,3 +143,214 @@ fn a_failed_request_reads_as_its_reason() {
     );
     assert!(r.is_error);
 }
+
+/// The ops that put a draft on a new `AI:` lane of a new instrument track.
+fn place_draft(draft: &str, bars: u32, name: &str) -> Value {
+    json!([
+        {"op": "create_instrument", "type_id": "atomik.poly-synth", "name": format!("AI: {name}"), "ref": "$T"},
+        {"op": "add_note_lane", "track": "$T", "name": format!("AI: {name}"), "ref": "$L"},
+        {"op": "add_clip", "lane": "$L", "start_bar": 1, "bars": bars, "notes": draft,
+         "name": format!("AI: {name}")}
+    ])
+}
+
+fn accept_and_undo_once(s: &mut Server, title: &str) {
+    let r = ok(
+        s,
+        "session_assist",
+        json!({"action": "accept", "proposal": "p1"}),
+    );
+    assert_eq!(r["cards"][0]["status"], "Accepted");
+    assert_eq!(r["undo_label"], format!("Assistant: {title}"));
+    ok(s, "session_command", json!({"id": "edit.undo"}));
+    let status = ok(s, "session_status", json!({}));
+    assert_eq!(status["can_undo"], false, "one undo step took it all back");
+}
+
+#[test]
+fn a_walking_bass_under_the_chords_is_drafted_proposed_accepted_and_undone_in_one_step() {
+    let mut s = server();
+    let script = json!([
+        {"tool_calls": [{"name": "gen_bassline", "args": {
+            "chords": [
+                {"bar": 1, "symbol": "Am", "beats": 8}, {"bar": 3, "symbol": "F", "beats": 8},
+                {"bar": 5, "symbol": "C", "beats": 8}, {"bar": 7, "symbol": "G", "beats": 8}],
+            "pattern": "walking", "seed": 2}}]},
+        {"tool_calls": [{"name": "propose", "args": {
+            "title": "Walking bass",
+            "summary": "A walking bass under the four chords.",
+            "items": [{"title": "Bass line", "ops": place_draft("draft:g1", 8, "Bass")}]}}]},
+        {"text": "Preview it, then accept."}
+    ]);
+    let r = ok(
+        &mut s,
+        "session_assist",
+        json!({"message": "a walking bass under the chords", "script": script}),
+    );
+    assert_eq!(
+        r["conversation"][1]["activity"],
+        json!(["Generated a bassline", "Drafted a proposal"])
+    );
+    assert_eq!(r["unmet"], json!([]));
+    let cards = r["cards"].as_array().unwrap();
+    assert_eq!(cards.len(), 1);
+    assert_eq!(cards[0]["title"], "Walking bass");
+    let diff = cards[0]["diff"].to_string();
+    assert!(diff.contains("AI: Bass"), "{diff}");
+    // Drafting changed nothing.
+    let status = ok(&mut s, "session_status", json!({}));
+    assert_eq!(status["can_undo"], false);
+    accept_and_undo_once(&mut s, "Walking bass");
+}
+
+#[test]
+fn a_rising_melody_over_bars_nine_to_sixteen_is_drafted_and_accepted_in_one_step() {
+    let mut s = server();
+    let script = json!([
+        {"tool_calls": [{"name": "gen_melody", "args": {
+            "scale": {"root": "A", "type": "natural_minor"},
+            "contour": "rising", "from_bar": 9, "to_bar": 16, "seed": 5}}]},
+        {"tool_calls": [{"name": "propose", "args": {
+            "title": "Rising melody",
+            "items": [{"title": "Melody", "ops": place_draft("draft:g1", 8, "Melody")}]}}]},
+        {"text": "Here is a rising melody."}
+    ]);
+    let r = ok(
+        &mut s,
+        "session_assist",
+        json!({"message": "a rising melody over bars 9-16", "script": script}),
+    );
+    assert_eq!(
+        r["conversation"][1]["activity"],
+        json!(["Generated a melody", "Drafted a proposal"])
+    );
+    assert_eq!(r["unmet"], json!([]));
+    assert_eq!(r["cards"][0]["title"], "Rising melody");
+    accept_and_undo_once(&mut s, "Rising melody");
+}
+
+#[test]
+fn a_generator_that_is_given_nothing_to_follow_says_so_to_the_model() {
+    let mut s = server();
+    let script = json!([
+        {"tool_calls": [{"name": "gen_bassline", "args": {}}]},
+        {"text": "There are no chords yet."}
+    ]);
+    let r = ok(
+        &mut s,
+        "session_assist",
+        json!({"message": "a bass", "script": script}),
+    );
+    assert_eq!(r["cards"], json!([]));
+    assert_eq!(r["unmet"], json!([]));
+}
+
+#[test]
+fn a_scripted_question_uses_the_explain_tools_and_the_pane_shows_the_citation_as_a_link() {
+    let mut s = server();
+    let r = ok(
+        &mut s,
+        "session_assist",
+        json!({
+            "message": "what does help mode do?",
+            "script": [
+                {"tool_calls": [
+                    {"name": "manual_search", "args": {"query": "help mode", "lang": "en"}},
+                    {"name": "manual_section", "args": {"anchor": "help-mode"}},
+                    {"name": "device_help", "args": {"type_id": "atomik.drum-machine", "query": "pads"}},
+                    {"name": "control_help", "args": {"id": "transport.play"}}
+                ]},
+                {"text": "It explains the control under the pointer. [Manual: Help Mode]"}
+            ]
+        }),
+    );
+    let conversation = r["conversation"].as_array().unwrap();
+    assert_eq!(
+        conversation[1]["activity"],
+        json!([
+            "Searched the manual",
+            "Read the manual",
+            "Read the device help",
+            "Read the control help"
+        ])
+    );
+    assert_eq!(r["unused_turns"], 0);
+    assert_eq!(r["unmet"], json!([]));
+    // The pane draws the answer with its citation as a link under it.
+    let texts = all_texts(&mut s);
+    assert!(texts.iter().any(|t| t == "Manual: Help Mode"), "{texts:?}");
+}
+
+#[test]
+fn a_generator_script_drafts_a_beat_on_a_new_track_and_it_is_accepted_as_one_undo_step() {
+    let mut s = server();
+    let r = ok(
+        &mut s,
+        "session_assist",
+        json!({"message": "make a four-bar house beat", "script": [
+            {"tool_calls": [{"name": "gen_drums", "args": {"style": "four_on_the_floor", "bars": 4, "fill_every": 4, "seed": 3}}]},
+            {"tool_calls": [{"name": "propose", "args": {
+                "title": "House beat",
+                "summary": "Four bars of four-on-the-floor drums on a new track.",
+                "items": [{"title": "A drum track and its notes", "ops": [
+                    {"op": "create_instrument", "type_id": "atomik.drum-machine", "name": "AI drums", "ref": "$T"},
+                    {"op": "add_note_lane", "track": "$T", "name": "house beat", "ref": "$L"},
+                    {"op": "add_clip", "lane": "$L", "start_bar": 1, "bars": 4, "notes": "draft:g1"}]}]
+            }}]},
+            {"text": "Preview it, then accept."}
+        ]}),
+    );
+    assert_eq!(
+        r["conversation"][1]["activity"],
+        json!(["Generated drums", "Drafted a proposal"])
+    );
+    assert_eq!(r["unused_turns"], 0);
+    assert_eq!(r["cards"][0]["title"], "House beat");
+    let r = ok(
+        &mut s,
+        "session_assist",
+        json!({"action": "accept", "proposal": "p1"}),
+    );
+    assert_eq!(r["cards"][0]["status"], "Accepted");
+    assert_eq!(r["undo_label"], "Assistant: House beat");
+}
+
+#[test]
+fn a_theory_and_chords_script_runs_through_the_same_tools() {
+    let mut s = server();
+    let r = ok(
+        &mut s,
+        "session_assist",
+        json!({"message": "chords in A minor", "script": [
+            {"tool_calls": [
+                {"name": "theory", "args": {"op": "scale_notes", "root": "A", "scale": "natural_minor"}},
+                {"name": "gen_chords", "args": {"key": "A minor", "mood": "melancholy", "seed": 2}}]},
+            {"text": "Here is a progression in A minor."}
+        ]}),
+    );
+    assert_eq!(
+        r["conversation"][1]["activity"],
+        json!(["Looked up theory", "Generated chords"])
+    );
+    assert_eq!(r["unused_turns"], 0);
+}
+
+#[test]
+fn an_arp_script_runs_through_the_same_tools() {
+    let mut s = server();
+    let r = ok(
+        &mut s,
+        "session_assist",
+        json!({"message": "arpeggiate Am F C G", "script": [
+            {"tool_calls": [
+                {"name": "gen_arp", "args": {"source": "chords", "chords": ["Am", "F", "C", "G"],
+                    "rate": "1/16", "octaves": 2}}]},
+            {"text": "Here is an arpeggio over Am F C G."}
+        ]}),
+    );
+    assert_eq!(
+        r["conversation"][1]["activity"],
+        json!(["Generated an arpeggio"])
+    );
+    assert_eq!(r["unused_turns"], 0);
+}
