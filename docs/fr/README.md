@@ -1459,6 +1459,20 @@ panneau et ses commandes ne font rien ; activé mais sans fournisseur configuré
   la partie**, sans toucher à vos propres clips ; une variation d'un clip existant arrive comme prise au-dessus de ce
   clip, votre original restant dans le groupe de prises en dessous ; une partie pour une piste qui n'existe pas encore
   vient avec un nouvel instrument intégré.
+- **Votre bibliothèque.** Demandez « un preset de nappe chaude sur une nouvelle piste » ou « ajoute mon motif Kick 01 à
+  la voie de batterie à la mesure 1 » : l'assistant cherche dans votre dossier de bibliothèque et dans le contenu
+  d'usine, comme les sections Bibliothèque du navigateur les listent : patchs d'appareil, conteneurs, clips de notes et
+  boucles audio, avec leurs noms, étiquettes, favoris et auteurs. Il trouve un élément par des mots, une `#étiquette`
+  ou `fav`, et le désigne par un identifiant reçu pour cette conversation, jamais par un chemin de fichier (aucun
+  chemin n'est envoyé). Il peut mettre un **patch d'un appareil intégré** sur un nouvel instrument (avec sa propre piste)
+  ou un nouvel effet (sur les inserts d'une piste, après un autre effet ou sur le master), ou remplacer le son d'un
+  appareil déjà dans le morceau (cette partie de la proposition est marquée comme retirant quelque chose, et
+  **Annuler** rend l'ancien son), et il peut poser un **clip de notes** sur une voie de notes à une mesure. Il fait ce
+  que fait un double-clic ou un glisser depuis le navigateur, donc un seul pas d'annulation couvre le tout. Un patch de
+  plugin, un conteneur, un patch de plusieurs appareils et une boucle audio sont listés mais l'assistant ne les place
+  pas : il vous le dit, et vous les chargez vous-même depuis la bibliothèque. Si un élément a été déplacé ou supprimé
+  entre la question et la réponse, l'assistant en est informé et relit la bibliothèque ; une carte dont l'élément a
+  disparu avant que vous acceptiez devient périmée.
 - **Historique.** La conversation d'un projet est gardée dans le dossier de données du programme, au nom du fichier du
   projet (un morceau jamais enregistré la garde pour cette session), ou pas du tout avec **Ne rien garder** ;
   **Effacer** dans l'en-tête du panneau et **Effacer l'historique** dans les réglages la suppriment. Elle n'est jamais

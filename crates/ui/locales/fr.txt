@@ -7150,6 +7150,7 @@ Generated chords => A généré des accords
 Generated an arpeggio => A généré un arpège
 Tried a note tool => A essayé un outil de notes
 Looked up theory => A consulté la théorie
+Looked in the library => A consulté la bibliothèque
 Used a tool => A utilisé un outil
 A proposal needs a fix => Une proposition demande une correction
 Detach Assistant => Détacher l'assistant

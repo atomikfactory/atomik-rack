@@ -14,11 +14,11 @@
 //! unknown fields are errors, so a typo reaches the model as a message, never as a silent
 //! default.
 //!
-//! Five ops are **reserved**: `connect`, `disconnect`, `load_library_item`, `apply_fix` and
-//! `run_command` parse (their arguments are kept as written) and compile to the error "not
-//! available yet".
+//! Four ops are **reserved**: `connect`, `disconnect`, `apply_fix` and `run_command` parse
+//! (their arguments are kept as written) and compile to the error "not available yet".
 //!
-//! `remove_device`, `delete_clip` and `write_notes` with `mode: replace` are **destructive**
+//! `remove_device`, `delete_clip`, `write_notes` with `mode: replace` and a library patch loaded
+//! onto a device that is already in the song (its sound is replaced) are **destructive**
 //! ([`AssistOp::is_destructive`]): the proposal card lists them first and marks them.
 
 use serde::{Deserialize, Serialize};
@@ -252,6 +252,47 @@ pub enum ToolSpec {
     },
 }
 
+/// A `load_library_item` op: one item of the user's library (named by the id `library_items`
+/// gave) put into the song the way the browser puts it when the user double-clicks or drags it.
+///
+/// * A **patch** (one built-in device's sound): with `device` it replaces that device's sound; on
+///   its own it makes a new device of the patch's type, loaded with the sound: an instrument
+///   with its track, or, for an effect, on the insert chain `track`, `after` or `master` say
+///   (the same places as `add_device`).
+/// * A **note clip**: `lane` and `start_bar` say where it goes.
+///
+/// Fields that do not go with the kind of item are refused with a message.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LibraryLoad {
+    /// The item's id (`lib3`), from `library_items`.
+    pub item: String,
+    /// Patch: the device whose sound it replaces (an alias, or a `$ref` of this proposal).
+    #[serde(default)]
+    pub device: Option<String>,
+    /// Patch of a new effect: the track whose insert chain it joins (at the end).
+    #[serde(default)]
+    pub track: Option<String>,
+    /// Patch of a new effect: the device it follows in its chain.
+    #[serde(default)]
+    pub after: Option<String>,
+    /// Patch of a new effect: put it on the master's insert chain.
+    #[serde(default)]
+    pub master: bool,
+    /// Clip: the note lane it goes on (`t3.l1`, or a `$ref` of an `add_note_lane`).
+    #[serde(default)]
+    pub lane: Option<String>,
+    /// Clip: the bar it starts at (1-based).
+    #[serde(default)]
+    pub start_bar: Option<u32>,
+    /// A new device's or a clip's name (the item's own name when missing).
+    #[serde(default)]
+    pub name: Option<String>,
+    /// Names the new device or clip for later ops.
+    #[serde(default, rename = "ref")]
+    pub reference: Option<String>,
+}
+
 /// One edit of the song, in the assistant's vocabulary (see the module documentation).
 ///
 /// Fields named `reference` are written `ref` on the wire: the name an earlier op gives to what
@@ -449,8 +490,9 @@ pub enum AssistOp {
     Connect(serde_json::Value),
     /// Reserved: remove a cable. Not available yet.
     Disconnect(serde_json::Value),
-    /// Reserved: load an item of the user's library. Not available yet.
-    LoadLibraryItem(serde_json::Value),
+    /// Load an item of the user's library: a patch onto a device or as a new device, a note clip
+    /// onto a lane.
+    LoadLibraryItem(LibraryLoad),
     /// Reserved: apply a finding's fix. Not available yet.
     ApplyFix(serde_json::Value),
     /// Reserved: run an undoable document command. Not available yet.
@@ -521,18 +563,24 @@ impl AssistOp {
         }
     }
 
-    /// Whether the op takes something of the user's away (a device, a clip, a clip's notes):
-    /// the card and the item are marked destructive.
+    /// Whether the op takes something of the user's away (a device, a clip, a clip's notes, a
+    /// device's sound): the card and the item are marked destructive. A library patch loaded
+    /// onto a `$ref` device is not: the device is this proposal's own.
     pub fn is_destructive(&self) -> bool {
-        matches!(
-            self,
-            AssistOp::RemoveDevice { .. }
-                | AssistOp::DeleteClip { .. }
-                | AssistOp::WriteNotes {
-                    mode: WriteMode::Replace,
-                    ..
-                }
-        )
+        match self {
+            AssistOp::LoadLibraryItem(l) => {
+                l.device.as_deref().is_some_and(|d| !d.starts_with('$'))
+            }
+            _ => matches!(
+                self,
+                AssistOp::RemoveDevice { .. }
+                    | AssistOp::DeleteClip { .. }
+                    | AssistOp::WriteNotes {
+                        mode: WriteMode::Replace,
+                        ..
+                    }
+            ),
+        }
     }
 
     /// Whether the op is one of the reserved ones that compile to "not available yet".
@@ -541,7 +589,6 @@ impl AssistOp {
             self,
             AssistOp::Connect(_)
                 | AssistOp::Disconnect(_)
-                | AssistOp::LoadLibraryItem(_)
                 | AssistOp::ApplyFix(_)
                 | AssistOp::RunCommand(_)
         )
@@ -556,6 +603,7 @@ impl AssistOp {
             | AssistOp::AddClip { reference, .. }
             | AssistOp::DuplicateClip { reference, .. }
             | AssistOp::AddTake { reference, .. } => reference.as_deref(),
+            AssistOp::LoadLibraryItem(l) => l.reference.as_deref(),
             _ => None,
         }
     }
@@ -654,17 +702,43 @@ mod tests {
 
     #[test]
     fn reserved_ops_parse_and_say_so() {
-        for name in [
-            "connect",
-            "disconnect",
-            "load_library_item",
-            "apply_fix",
-            "run_command",
-        ] {
+        for name in ["connect", "disconnect", "apply_fix", "run_command"] {
             let o = op(json!({"op": name, "anything": [1, 2]})).unwrap();
             assert!(o.is_reserved());
             assert_eq!(o.name(), name);
         }
+    }
+
+    #[test]
+    fn a_library_load_has_typed_fields_and_closes_the_door_on_typos() {
+        let o = op(json!({
+            "op": "load_library_item", "item": "lib3", "device": "$I", "ref": "$P"
+        }))
+        .unwrap();
+        assert_eq!(o.name(), "load_library_item");
+        assert!(!o.is_reserved());
+        assert_eq!(o.reference(), Some("$P"));
+        let text = serde_json::to_value(&o).unwrap();
+        assert_eq!(text["v"], 1);
+        assert_eq!(text["item"], "lib3");
+        assert_eq!(op(text).unwrap(), o);
+        assert!(op(json!({"op": "load_library_item"})).is_err());
+        let e = op(json!({"op": "load_library_item", "item": "lib1", "file": "x"})).unwrap_err();
+        assert!(e.contains("file"), "{e}");
+    }
+
+    #[test]
+    fn a_patch_replacing_a_song_device_is_destructive_one_for_a_ref_is_not() {
+        let d = |v| op(v).unwrap().is_destructive();
+        assert!(d(
+            json!({"op": "load_library_item", "item": "lib1", "device": "d3"})
+        ));
+        assert!(!d(
+            json!({"op": "load_library_item", "item": "lib1", "device": "$new"})
+        ));
+        assert!(!d(
+            json!({"op": "load_library_item", "item": "lib1", "lane": "t1.l1", "start_bar": 1})
+        ));
     }
 
     #[test]

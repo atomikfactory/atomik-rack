@@ -11,22 +11,25 @@
 //! Things are named by alias ([`AliasMap`]) or by a `$ref` an earlier op made; the `$refs` of a
 //! compile live in a [`RefTable`] the caller keeps between the items of a proposal.
 //!
-//! Notes come inline or from a draft the proposal store holds ([`DraftNotes`]).
+//! Notes come inline or from a draft the proposal store holds ([`DraftNotes`]). A library item
+//! (`load_library_item`) is read, parsed and checked by the caller ([`LibraryItems`]): the
+//! compiler never opens a file.
 //!
 //! Compiling never touches the network, a file or a clock, and is deterministic: the same ops
 //! on the same song give the same commands.
 
 use crate::assist_alias::AliasMap;
 use crate::assist_ops::{
-    AssistOp, ChordSpec, KeySpec, NoteSpec, NotesSource, SendSpec, ToolSpec, WriteMode,
+    AssistOp, ChordSpec, KeySpec, LibraryLoad, NoteSpec, NotesSource, SendSpec, ToolSpec, WriteMode,
 };
 use crate::chord_symbol::parse_chord;
 use crate::harmony::{ChordEvent, Key};
 use crate::song::{MAX_CLIP_NAME_CHARS, MAX_LANE_NAME_CHARS, MAX_MARKER_NAME, clip_name_ok};
 use crate::theory::ScaleKind;
 use crate::{
-    Clip, ClipContent, ClipId, Command, ConsoleCommand, CreateOptions, CreateSource, DeviceKey,
-    Document, InsertEffect, Marker, ModelError, Note, NoteList, NoteTool, RackDoc, RangeMarker,
+    CONTAINER_TYPE, Clip, ClipContent, ClipEntry, ClipId, ClipSnapshot, Command, ConsoleCommand,
+    CreateOptions, CreateSource, DeviceKey, DeviceSnapshot, Document, InsertEffect, LaneKind,
+    MAX_PATCH_NAME_CHARS, Marker, ModelError, Note, NoteList, NoteTool, RackDoc, RangeMarker,
     SongCommand, WorkflowCommand, console, console_insert, rules,
 };
 use atomik_core::PPQ;
@@ -78,6 +81,47 @@ impl DraftNotes for BTreeMap<String, Vec<NoteSpec>> {
     }
 }
 
+/// What a library item holds, read and checked by whoever owns the library.
+#[derive(Debug, Clone)]
+pub enum LibraryContent {
+    /// A device patch: the snapshot holds exactly one device.
+    Patch {
+        /// The item's name (the file name without its extension).
+        name: String,
+        /// The device and its sound.
+        snapshot: Box<DeviceSnapshot>,
+    },
+    /// A note clip, with its start at 0.
+    Clip {
+        /// The item's name.
+        name: String,
+        /// The clip.
+        clip: Box<Clip>,
+    },
+}
+
+/// The library items a compile may use, by the id `library_items` gave (`lib3`).
+pub trait LibraryItems {
+    /// What item `id` holds now.
+    ///
+    /// # Errors
+    /// A sentence for the model: the id is not one of this conversation's, the item moved or
+    /// was deleted, cannot be read, or is something the assistant does not place.
+    fn content(&self, id: &str) -> Result<LibraryContent, String>;
+}
+
+/// No library: every item id is unknown.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct NoLibrary;
+
+impl LibraryItems for NoLibrary {
+    fn content(&self, id: &str) -> Result<LibraryContent, String> {
+        Err(format!(
+            "`{id}` is not a library item (there is no library)"
+        ))
+    }
+}
+
 /// What a compile reads besides the ops and the scratch document.
 pub struct CompileEnv<'a> {
     /// The devices the ops may use.
@@ -86,6 +130,8 @@ pub struct CompileEnv<'a> {
     pub aliases: &'a AliasMap,
     /// The drafts `draft:` ids name.
     pub drafts: &'a dyn DraftNotes,
+    /// The library items `load_library_item` names.
+    pub library: &'a dyn LibraryItems,
 }
 
 /// What a compile touched, for the views to mark: keys and clip ids of the song (things the ops
@@ -203,6 +249,18 @@ fn valid_ref(name: &str) -> bool {
             && rest.len() <= 16
             && rest.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
     })
+}
+
+/// A library item's name as the name of a patch's sound: trimmed, without control characters, at
+/// most [`MAX_PATCH_NAME_CHARS`] characters.
+fn patch_label(item: &str) -> Option<String> {
+    let cleaned: String = item
+        .chars()
+        .filter(|c| !c.is_control())
+        .take(MAX_PATCH_NAME_CHARS)
+        .collect();
+    let trimmed = cleaned.trim();
+    (!trimmed.is_empty()).then(|| trimmed.to_owned())
 }
 
 impl Cx<'_, '_> {
@@ -468,7 +526,9 @@ impl Cx<'_, '_> {
                 type_id,
                 name,
                 reference,
-            } => self.create_instrument(type_id, name.as_deref(), reference.as_deref()),
+            } => self
+                .create_instrument(type_id, name.as_deref(), reference.as_deref())
+                .map(drop),
             AssistOp::AddDevice {
                 type_id,
                 track,
@@ -476,14 +536,16 @@ impl Cx<'_, '_> {
                 master,
                 name,
                 reference,
-            } => self.add_device(
-                type_id,
-                track.as_deref(),
-                after.as_deref(),
-                *master,
-                name.as_deref(),
-                reference.as_deref(),
-            ),
+            } => self
+                .add_device(
+                    type_id,
+                    track.as_deref(),
+                    after.as_deref(),
+                    *master,
+                    name.as_deref(),
+                    reference.as_deref(),
+                )
+                .map(drop),
             AssistOp::RemoveDevice { device } => self.remove_device(device),
             AssistOp::SetParam {
                 device,
@@ -545,6 +607,7 @@ impl Cx<'_, '_> {
                 solo,
                 send,
             } => self.set_mix(track, *fader_db, *pan, *mute, *solo, send.as_ref()),
+            AssistOp::LoadLibraryItem(load) => self.load_library_item(load),
             reserved => Err(format!(
                 "`{}` is not available yet; propose the other ops and tell the user what is left to do by hand",
                 reserved.name()
@@ -574,7 +637,7 @@ impl Cx<'_, '_> {
         type_id: &str,
         name: Option<&str>,
         reference: Option<&str>,
-    ) -> R<()> {
+    ) -> R<DeviceKey> {
         self.built_in(type_id, &[DeviceKind::Instrument], "a built-in instrument")?;
         let name = name
             .map(|n| clean_name("device", n, MAX_DEVICE_NAME))
@@ -623,7 +686,7 @@ impl Cx<'_, '_> {
         if self.rack().song.track(&key).is_some() {
             self.touch_track(&key);
         }
-        Ok(())
+        Ok(key)
     }
 
     fn add_device(
@@ -634,7 +697,7 @@ impl Cx<'_, '_> {
         master: bool,
         name: Option<&str>,
         reference: Option<&str>,
-    ) -> R<()> {
+    ) -> R<DeviceKey> {
         self.built_in(
             type_id,
             &[DeviceKind::Effect, DeviceKind::Utility],
@@ -710,9 +773,9 @@ impl Cx<'_, '_> {
         }
         self.out.commands.extend(commands);
         self.define(reference, RefTarget::Device(key.clone()))?;
-        self.out.touches.devices.insert(key);
+        self.out.touches.devices.insert(key.clone());
         self.out.touches.devices.insert(strip);
-        Ok(())
+        Ok(key)
     }
 
     fn remove_device(&mut self, device: &str) -> R<()> {
@@ -1007,6 +1070,172 @@ impl Cx<'_, '_> {
         self.define(reference, RefTarget::Clip(id))?;
         self.touch_clip(id);
         self.touch_track(&key);
+        Ok(())
+    }
+
+    // ---------------------------------------------------------------- the library
+
+    /// `load_library_item`: what the browser does with the item when the user double-clicks it
+    /// or drops it where the op says (see [`LibraryLoad`]).
+    fn load_library_item(&mut self, a: &LibraryLoad) -> R<()> {
+        let content = self.env.library.content(a.item.trim())?;
+        match content {
+            LibraryContent::Patch { name, snapshot } => self.load_patch(a, &name, *snapshot),
+            LibraryContent::Clip { name, clip } => self.load_clip_item(a, &name, *clip),
+        }
+    }
+
+    fn load_patch(&mut self, a: &LibraryLoad, item: &str, mut snapshot: DeviceSnapshot) -> R<()> {
+        if a.lane.is_some() || a.start_bar.is_some() {
+            return Err(
+                "`lane` and `start_bar` are for clips: a patch goes onto a `device`, or makes a new device"
+                    .to_owned(),
+            );
+        }
+        let type_id = match snapshot.single_device() {
+            Some(d) => d.type_id.clone(),
+            None => {
+                return Err(
+                    "this item holds several devices: the assistant loads patches of one device; tell the user to load it from the library"
+                        .to_owned(),
+                );
+            }
+        };
+        if type_id == CONTAINER_TYPE {
+            return Err(
+                "this item is a container: the assistant does not load containers; tell the user to load it from the library"
+                    .to_owned(),
+            );
+        }
+        if self.registry().is_plugin(&type_id) || self.registry().descriptor(&type_id).is_none() {
+            return Err(format!(
+                "this patch is for a plugin or a device this app does not have ({type_id}): the assistant loads patches of built-in devices only"
+            ));
+        }
+        if let Some(h) = snapshot
+            .required_assets()
+            .into_iter()
+            .find(|h| !self.rack().assets.contains_key(h))
+        {
+            return Err(format!(
+                "this patch uses audio files that are not in the song (asset {h}): the assistant cannot place audio; tell the user to load it from the library"
+            ));
+        }
+        if snapshot.devices[0].patch_name.is_empty()
+            && let Some(label) = patch_label(item)
+        {
+            snapshot.devices[0].patch_name = label;
+        }
+        let key = if let Some(text) = a.device.as_deref() {
+            if a.track.is_some()
+                || a.after.is_some()
+                || a.master
+                || a.name.is_some()
+                || a.reference.is_some()
+            {
+                return Err(
+                    "`device` replaces the sound of a device in place: `track`, `after`, `master`, `name` and `ref` are for a new device"
+                        .to_owned(),
+                );
+            }
+            self.device(text)?
+        } else {
+            let kind = self
+                .registry()
+                .descriptor(&type_id)
+                .map(|d| d.kind)
+                .ok_or_else(|| format!("`{type_id}` is not a device type"))?;
+            if kind == DeviceKind::Instrument {
+                if a.track.is_some() || a.after.is_some() || a.master {
+                    return Err(
+                        "an instrument patch makes its own track: leave out `track`, `after` and `master`"
+                            .to_owned(),
+                    );
+                }
+                self.create_instrument(&type_id, a.name.as_deref(), a.reference.as_deref())?
+            } else {
+                self.add_device(
+                    &type_id,
+                    a.track.as_deref(),
+                    a.after.as_deref(),
+                    a.master,
+                    a.name.as_deref(),
+                    a.reference.as_deref(),
+                )?
+            }
+        };
+        self.apply(Command::Workflow(WorkflowCommand::ApplyPatch {
+            device: key.clone(),
+            snapshot,
+        }))?;
+        self.out.touches.devices.insert(key.clone());
+        if self.rack().song.track(&key).is_some() {
+            self.touch_track(&key);
+        }
+        Ok(())
+    }
+
+    fn load_clip_item(&mut self, a: &LibraryLoad, item: &str, mut clip: Clip) -> R<()> {
+        if a.device.is_some() || a.track.is_some() || a.after.is_some() || a.master {
+            return Err(
+                "a clip goes on a note `lane` at a `start_bar`: `device`, `track`, `after` and `master` are for patches"
+                    .to_owned(),
+            );
+        }
+        let (Some(lane), Some(bar)) = (a.lane.as_deref(), a.start_bar) else {
+            return Err("a clip needs `lane` (a note lane) and `start_bar`".to_owned());
+        };
+        let (key, index) = self.note_lane(lane)?;
+        self.check_ref(a.reference.as_deref())?;
+        let at = self.bar_start(bar)?;
+        let ClipContent::Notes(list) = &clip.content else {
+            return Err("this item is not a note clip".to_owned());
+        };
+        let count = list.len();
+        let name = match a.name.as_deref() {
+            Some(n) => {
+                let n = clean_name("clip", n, MAX_CLIP_NAME_CHARS)?;
+                if !clip_name_ok(&n) {
+                    return Err("the clip name is not allowed".to_owned());
+                }
+                Some(n)
+            }
+            None => clip
+                .name
+                .clone()
+                .or_else(|| Some(item.chars().take(MAX_CLIP_NAME_CHARS).collect::<String>()))
+                .filter(|n| clip_name_ok(n)),
+        };
+        clip.name = name;
+        clip.id = ClipId(0);
+        clip.start = 0;
+        let length = clip.length;
+        let clips = ClipSnapshot {
+            entries: vec![ClipEntry {
+                plain: Default::default(),
+                device: key.clone(),
+                lane: LaneKind::Notes,
+                note_lane: index,
+                clip,
+            }],
+            origin: 0,
+            span: length,
+            assets: BTreeMap::new(),
+        };
+        self.apply(Command::Workflow(WorkflowCommand::PasteClips {
+            track: Some(key.clone()),
+            lane: Some(index),
+            at_tick: at,
+            clips,
+        }))?;
+        let id = self
+            .doc
+            .last_clip_id()
+            .ok_or_else(|| "the clip was not added".to_owned())?;
+        self.define(a.reference.as_deref(), RefTarget::Clip(id))?;
+        self.touch_clip(id);
+        self.touch_track(&key);
+        self.out.notes += count;
         Ok(())
     }
 

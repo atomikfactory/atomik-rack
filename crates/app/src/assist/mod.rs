@@ -29,6 +29,7 @@
 //! quoted, escaped and capped ([`text`]).
 
 pub mod agent;
+mod library;
 mod proposal;
 mod store;
 mod summary;
@@ -36,6 +37,8 @@ pub mod teach;
 mod text;
 pub mod tools;
 
+pub(crate) use library::AssistLibrary;
+pub use library::LibraryIds;
 pub use proposal::{
     MAX_ITEMS, MAX_NOTES, MAX_OPS, MAX_PER_REQUEST, Proposal, ProposalDraft, ProposalItem, Touches,
     check_items, closure, uncheck,

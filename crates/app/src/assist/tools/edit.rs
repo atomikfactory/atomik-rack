@@ -13,7 +13,7 @@ use super::grid;
 use super::{AssistHost, Call, Tool, ToolKind};
 use atomik_core::theory::{Scale, ScaleKind};
 use atomik_model::assist_alias::AliasMap;
-use atomik_model::assist_compile::{CompileEnv, NoDrafts, RefTable, compile_ops};
+use atomik_model::assist_compile::{CompileEnv, NoDrafts, NoLibrary, RefTable, compile_ops};
 use atomik_model::assist_ops::{AssistOp, KeySpec, NoteSpec, ToolSpec};
 use atomik_model::{ClipContent, Document, RackDoc};
 use serde::Deserialize;
@@ -331,6 +331,7 @@ fn note_tool(host: &mut dyn AssistHost, call: &Call<'_>, args: &Value) -> Result
             registry: host.registry(),
             aliases,
             drafts: &NoDrafts,
+            library: &NoLibrary,
         };
         compile_ops(
             &mut scratch,

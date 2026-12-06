@@ -62,6 +62,16 @@ fn run_with(
     drafts: &dyn DraftNotes,
     ops: Value,
 ) -> Result<Out, CompileError> {
+    run_full(base, aliases, drafts, &NoLibrary, ops)
+}
+
+pub(crate) fn run_full(
+    base: &Document,
+    aliases: &AliasMap,
+    drafts: &dyn DraftNotes,
+    library: &dyn LibraryItems,
+    ops: Value,
+) -> Result<Out, CompileError> {
     let reg = default_registry();
     let ops = parse_ops(&ops).expect("the ops parse");
     let mut scratch = Document::new(base.doc().clone());
@@ -70,6 +80,7 @@ fn run_with(
         registry: &reg,
         aliases,
         drafts,
+        library,
     };
     let out = compile_ops(&mut scratch, &env, &ops, &mut refs)?;
     // The commands, applied one by one to the starting song, give the song the compile ended in.
@@ -568,13 +579,7 @@ fn set_mix_sets_the_channel_in_the_units_a_person_says() {
 
 #[test]
 fn reserved_ops_are_not_available_yet() {
-    for name in [
-        "connect",
-        "disconnect",
-        "load_library_item",
-        "apply_fix",
-        "run_command",
-    ] {
+    for name in ["connect", "disconnect", "apply_fix", "run_command"] {
         let e = fails(json!([{"op": name, "x": 1}]));
         assert!(e.contains("not available yet"), "{e}");
     }
@@ -627,3 +632,6 @@ fn the_same_ops_on_the_same_song_compile_to_the_same_commands() {
     assert_eq!(one, two);
     let _ = key("unused");
 }
+
+#[path = "assist_library_tests.rs"]
+mod library;

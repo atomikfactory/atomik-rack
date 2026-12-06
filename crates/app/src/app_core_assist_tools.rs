@@ -184,6 +184,10 @@ impl<S: EngineSink> AssistHost for AppCore<S> {
         self.assist.proposal(id).map(|e| e.proposal.request.clone())
     }
 
+    fn library_items(&mut self, query: &crate::assist::tools::LibraryQuery) -> crate::assist::tools::LibraryListing {
+        self.assist_library_list(query)
+    }
+
     fn propose(&mut self, draft: ProposalDraft) -> Result<AssistReport, String> {
         self.assist_propose(draft)
     }
