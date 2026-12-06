@@ -71,14 +71,24 @@ create_bus (with the tracks that play into it) or route_to_bus.
 exactly as get_device lists them.
 - A disconnect removes a cable the user made: it is destructive, so put it in its own item.";
 
+/// The rules of the arrangement ops (AI-3): copying, moving, inserting and deleting bars.
+const ARRANGE_RULES: &str = "Arrangement:
+- Read the summary's SECTIONS line (and song_summary) for the bars a section covers; name a range by its bars or a section by its alias (duplicate_section). Bars count from 1 and to_bar is included.
+- copy_range copies what the chosen tracks play in a range to another bar and leaves the originals; move_range moves it. Both copy clips only (automation clips too): they do not carry chords, markers, sections or tempo changes, so write those with write_chords, add_marker, add_section and set_tempo.
+- To make room, insert_bars first (everything after the bar moves later, on every track, markers and sections too), then copy into the gap. Later ops see the song as the earlier ones left it, so give bars as they are after the insert.
+- delete_bars cuts bars out of the whole arrangement and closes the gap: it is destructive, put it in its own item.
+- A copy onto bars that already hold clips stacks on top of them; insert_bars or move the old clips first if the user wants them to make way.";
+
 /// The system prompt of every request: the fixed instructions, then the rules of each part of
-/// the assistant (explaining the program, routing).
+/// the assistant (explaining the program, routing, the arrangement).
 pub fn system_prompt() -> String {
     let mut text = SYSTEM_PROMPT.to_owned();
     text.push_str("\n\n");
     text.push_str(TEACH_RULES);
     text.push_str("\n\n");
     text.push_str(ROUTING_RULES);
+    text.push_str("\n\n");
+    text.push_str(ARRANGE_RULES);
     text
 }
 

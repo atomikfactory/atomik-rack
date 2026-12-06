@@ -30,6 +30,11 @@ set_mix{track,fader_db?,pan?,mute?,solo?,send?:{slot|to,level_db}} (to: the alia
 add_return{type_id,name?,ref?} (a built-in effect on a free send return, for sends); create_bus{name,tracks?,ref?}; route_to_bus{strip,bus} (bus: an alias, a $ref or master); \
 sidechain{effect,source,pre_fader?} (feeds the effect's sidechain input from a track and switches it on); \
 connect{from:{device,port},to:{device,port}}; disconnect{to:{device,port},from?} (destructive unless it removes a cable made earlier in the same proposal). \
+Arrangement, in bars (1-based, to_bar included; tracks? = aliases, missing means every track): copy_range{from_bar,to_bar,at_bar,tracks?} (copies the clips of the range, cut to it, to at_bar; the originals stay); \
+move_range{from_bar,to_bar,at_bar,tracks?} (cuts the range out and puts it at at_bar; the rest does not move); \
+insert_bars{at_bar,count} (opens empty bars, everything after moves later, on every track); \
+delete_bars{from_bar,to_bar} (destructive: cuts the bars out, everything after moves earlier); \
+duplicate_section{section,at_bar?,name?,tracks?} (copies a section's clips after it or to at_bar and marks the copy as a section; chords, markers and tempo changes are not copied). \
 Notes are [{start,len,key,vel?}] with start and len in quarter-note beats from the start of the clip (0 is the clip's first beat) and key a MIDI number or a name with middle C = C4 (key 60). \
 Bars count from 1.";
 

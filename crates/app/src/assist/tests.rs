@@ -662,6 +662,16 @@ fn op_strategy() -> impl Strategy<Value = Value> {
         Just(json!([
             {"op": "add_device", "type_id": "atomik.compressor", "track": "t2", "ref": "$K"},
             {"op": "sidechain", "effect": "$K", "source": "t1"}])),
+        // Arrangement: ranges, inserted and deleted bars.
+        (1u32..12, 0u32..6, 1u32..30).prop_map(|(a, n, at)| json!({
+            "op": "copy_range", "from_bar": a, "to_bar": a + n, "at_bar": at})),
+        (1u32..12, 0u32..6, 1u32..30).prop_map(|(a, n, at)| json!({
+            "op": "move_range", "from_bar": a, "to_bar": a + n, "at_bar": at})),
+        (1u32..20, 1u32..9).prop_map(|(at, n)| json!({"op": "insert_bars", "at_bar": at, "count": n})),
+        (1u32..12, 0u32..4).prop_map(|(a, n)| json!({
+            "op": "delete_bars", "from_bar": a, "to_bar": a + n})),
+        (1u32..4, 1u32..4).prop_map(|(a, n)| json!([
+            {"op": "add_section", "name": "x", "from_bar": a, "to_bar": a + n}])),
         Just(json!({"op": "create_bus", "name": "Solo"})),
         Just(json!({"op": "disconnect", "to": {"device": "interface", "port": "out_1"}})),
     ]

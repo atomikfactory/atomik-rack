@@ -31,3 +31,6 @@ mod gen_tests;
 mod tests;
 #[cfg(test)]
 mod routing_tests;
+
+#[cfg(test)]
+mod arrange_tests;
