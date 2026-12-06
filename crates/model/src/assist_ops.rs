@@ -14,12 +14,17 @@
 //! unknown fields are errors, so a typo reaches the model as a message, never as a silent
 //! default.
 //!
-//! Five ops are **reserved**: `connect`, `disconnect`, `load_library_item`, `apply_fix` and
-//! `run_command` parse (their arguments are kept as written) and compile to the error "not
-//! available yet".
+//! Three ops are **reserved**: `load_library_item`, `apply_fix` and `run_command` parse (their
+//! arguments are kept as written) and compile to the error "not available yet".
 //!
-//! `remove_device`, `delete_clip` and `write_notes` with `mode: replace` are **destructive**
-//! ([`AssistOp::is_destructive`]): the proposal card lists them first and marks them.
+//! **Routing.** `connect` and `disconnect` cable two sockets by device alias and socket key (the
+//! ports `get_device` lists); `create_bus`, `route_to_bus`, `add_return` and the `to` of a
+//! `set_mix` send build the mixer's buses and sends; `sidechain` keys an effect from a track.
+//!
+//! `remove_device`, `delete_clip`, `write_notes` with `mode: replace` and `disconnect` are
+//! **destructive** ([`AssistOp::is_destructive`]): the proposal card lists them first and marks
+//! them. A `disconnect` is destructive unless the cable it removes was made by an earlier op of
+//! the same proposal ([`any_destructive`] and the compiler decide that).
 
 use serde::{Deserialize, Serialize};
 
@@ -149,14 +154,30 @@ fn half() -> u8 {
     50
 }
 
-/// A send of a channel: which return slot, and how loud.
+/// A send of a channel: which return, and how loud.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct SendSpec {
-    /// The send slot, `1..=8`.
-    pub slot: u8,
+    /// The send slot, `1..=8` (the `r<n>` of the summary's `RETURNS` line). Give this or `to`.
+    #[serde(default)]
+    pub slot: Option<u8>,
+    /// The effect on the return the send goes to: its alias, or the `$ref` of an `add_return`.
+    /// Give this or `slot`.
+    #[serde(default)]
+    pub to: Option<String>,
     /// The level in dB, `-60` (off) to `+6`.
     pub level_db: f64,
+}
+
+/// One socket of one device: the device by alias (or `$ref`, or `interface` for the audio
+/// interface) and the socket's key as `get_device` lists it (`out_l`, `sc_in_l`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PortRef {
+    /// The device: `d12`, a track alias (its instrument), a `$ref`, or `interface`.
+    pub device: String,
+    /// The socket's key.
+    pub port: String,
 }
 
 /// A note tool of the clip editors, by name.
@@ -445,10 +466,66 @@ pub enum AssistOp {
         #[serde(default)]
         send: Option<SendSpec>,
     },
-    /// Reserved: cable two sockets. Not available yet.
-    Connect(serde_json::Value),
-    /// Reserved: remove a cable. Not available yet.
-    Disconnect(serde_json::Value),
+    /// Cable an output socket to an input socket, with the checks of patching by hand (the
+    /// kinds must match, an input takes one cable, no loops).
+    Connect {
+        /// The output end.
+        from: PortRef,
+        /// The input end.
+        to: PortRef,
+    },
+    /// Remove the cable plugged into an input socket. Destructive, unless an earlier op of the
+    /// proposal made that cable.
+    Disconnect {
+        /// The input end.
+        to: PortRef,
+        /// The output end the cable is expected to come from (an error when it comes from
+        /// elsewhere).
+        #[serde(default)]
+        from: Option<PortRef>,
+    },
+    /// A new output bus on the mixer, playing into the master; `tracks` (and buses) are routed
+    /// to it.
+    CreateBus {
+        /// The bus name (at most 32 characters, unique).
+        name: String,
+        /// The tracks, or mixer strips, that play into it.
+        #[serde(default)]
+        tracks: Vec<String>,
+        /// Names the new bus for later ops.
+        #[serde(default, rename = "ref")]
+        reference: Option<String>,
+    },
+    /// Play a track's channel (or a bus) into a bus, or back into the master.
+    RouteToBus {
+        /// The track, or the mixer strip (a channel or a bus).
+        strip: String,
+        /// The bus (its alias or `$ref`), or `master`.
+        bus: String,
+    },
+    /// A new built-in effect on the first free send return (the effects a send feeds, like a
+    /// reverb or a delay), for `set_mix` sends to use.
+    AddReturn {
+        /// The built-in effect's type id (`atomik.space-reverb`).
+        type_id: String,
+        /// Its name (the type's name when missing).
+        #[serde(default)]
+        name: Option<String>,
+        /// Names the new effect for later ops.
+        #[serde(default, rename = "ref")]
+        reference: Option<String>,
+    },
+    /// Feed an effect's sidechain input from a track (its channel's output, or the tap before
+    /// its fader), and switch the effect's sidechain on.
+    Sidechain {
+        /// The effect that has the sidechain input (a compressor, a gate, a ducker, ...).
+        effect: String,
+        /// The track (or a bus) whose signal is the key.
+        source: String,
+        /// Take the key before the source's fader and pan.
+        #[serde(default)]
+        pre_fader: bool,
+    },
     /// Reserved: load an item of the user's library. Not available yet.
     LoadLibraryItem(serde_json::Value),
     /// Reserved: apply a finding's fix. Not available yet.
@@ -513,21 +590,28 @@ impl AssistOp {
             AssistOp::DeleteClip { .. } => "delete_clip",
             AssistOp::AddTake { .. } => "add_take",
             AssistOp::SetMix { .. } => "set_mix",
-            AssistOp::Connect(_) => "connect",
-            AssistOp::Disconnect(_) => "disconnect",
+            AssistOp::Connect { .. } => "connect",
+            AssistOp::Disconnect { .. } => "disconnect",
+            AssistOp::CreateBus { .. } => "create_bus",
+            AssistOp::RouteToBus { .. } => "route_to_bus",
+            AssistOp::AddReturn { .. } => "add_return",
+            AssistOp::Sidechain { .. } => "sidechain",
             AssistOp::LoadLibraryItem(_) => "load_library_item",
             AssistOp::ApplyFix(_) => "apply_fix",
             AssistOp::RunCommand(_) => "run_command",
         }
     }
 
-    /// Whether the op takes something of the user's away (a device, a clip, a clip's notes):
-    /// the card and the item are marked destructive.
+    /// Whether the op can take something of the user's away (a device, a clip, a clip's notes,
+    /// a cable): the card and the item are marked destructive. A `disconnect` only can: it is
+    /// destructive unless it removes a cable an earlier op of the proposal made (see
+    /// [`any_destructive`]).
     pub fn is_destructive(&self) -> bool {
         matches!(
             self,
             AssistOp::RemoveDevice { .. }
                 | AssistOp::DeleteClip { .. }
+                | AssistOp::Disconnect { .. }
                 | AssistOp::WriteNotes {
                     mode: WriteMode::Replace,
                     ..
@@ -539,11 +623,7 @@ impl AssistOp {
     pub fn is_reserved(&self) -> bool {
         matches!(
             self,
-            AssistOp::Connect(_)
-                | AssistOp::Disconnect(_)
-                | AssistOp::LoadLibraryItem(_)
-                | AssistOp::ApplyFix(_)
-                | AssistOp::RunCommand(_)
+            AssistOp::LoadLibraryItem(_) | AssistOp::ApplyFix(_) | AssistOp::RunCommand(_)
         )
     }
 
@@ -553,6 +633,8 @@ impl AssistOp {
             AssistOp::CreateInstrument { reference, .. }
             | AssistOp::AddDevice { reference, .. }
             | AssistOp::AddNoteLane { reference, .. }
+            | AssistOp::CreateBus { reference, .. }
+            | AssistOp::AddReturn { reference, .. }
             | AssistOp::AddClip { reference, .. }
             | AssistOp::DuplicateClip { reference, .. }
             | AssistOp::AddTake { reference, .. } => reference.as_deref(),
@@ -597,6 +679,36 @@ impl AssistOp {
             _ => None,
         }
     }
+}
+
+/// Whether any op of `ops` (in order: one proposal item, or a whole proposal) can take something
+/// of the user's away: the static [`AssistOp::is_destructive`], except that a `disconnect` of an
+/// input an earlier `connect` or `sidechain` of the same list cabled is the proposal undoing its
+/// own work, not the user's.
+pub fn any_destructive(ops: &[AssistOp]) -> bool {
+    let mut made: Vec<(&str, &str)> = Vec::new();
+    for op in ops {
+        match op {
+            AssistOp::Connect { to, .. } => made.push((&to.device, &to.port)),
+            AssistOp::Sidechain { effect, .. } => {
+                made.push((effect, "sc_in_l"));
+                made.push((effect, "sc_in_r"));
+            }
+            AssistOp::Disconnect { to, .. } => {
+                if let Some(i) = made
+                    .iter()
+                    .position(|(d, p)| *d == to.device && *p == to.port)
+                {
+                    made.remove(i);
+                } else {
+                    return true;
+                }
+            }
+            other if other.is_destructive() => return true,
+            _ => {}
+        }
+    }
+    false
 }
 
 /// Reads a list of ops from JSON (an array of op objects).
@@ -654,13 +766,7 @@ mod tests {
 
     #[test]
     fn reserved_ops_parse_and_say_so() {
-        for name in [
-            "connect",
-            "disconnect",
-            "load_library_item",
-            "apply_fix",
-            "run_command",
-        ] {
+        for name in ["load_library_item", "apply_fix", "run_command"] {
             let o = op(json!({"op": name, "anything": [1, 2]})).unwrap();
             assert!(o.is_reserved());
             assert_eq!(o.name(), name);
@@ -668,9 +774,12 @@ mod tests {
     }
 
     #[test]
-    fn destructive_ops_are_the_three_that_take_things_away() {
+    fn destructive_ops_are_the_ones_that_take_things_away() {
         let destructive = |v| op(v).unwrap().is_destructive();
         assert!(destructive(json!({"op": "remove_device", "device": "d1"})));
+        assert!(destructive(
+            json!({"op": "disconnect", "to": {"device": "d1", "port": "in_l"}})
+        ));
         assert!(destructive(json!({"op": "delete_clip", "clip": "c1"})));
         assert!(destructive(
             json!({"op": "write_notes", "clip": "c1", "notes": [], "mode": "replace"})
@@ -710,6 +819,55 @@ mod tests {
         assert!(key("A").is_err());
         assert_eq!(KeySpec::Midi(127).key(), Ok(127));
         assert!(KeySpec::Midi(128).key().is_err());
+    }
+
+    #[test]
+    fn routing_ops_parse_with_typed_fields_and_refuse_strays() {
+        let c = op(json!({
+            "op": "connect",
+            "from": {"device": "d1", "port": "out_l"},
+            "to": {"device": "interface", "port": "out_3"}
+        }))
+        .unwrap();
+        assert_eq!(c.name(), "connect");
+        assert!(!c.is_reserved() && !c.is_destructive());
+        let missing_port = json!({"op": "connect", "from": {"device": "d1"},
+            "to": {"device": "d2", "port": "in_l"}});
+        assert!(op(missing_port).is_err());
+        let stray = json!({"op": "connect", "from": {"device": "d1", "port": "out_l", "x": 1},
+            "to": {"device": "d2", "port": "in_l"}});
+        assert!(op(stray).is_err());
+        let bus = op(json!({"op": "create_bus", "name": "Drums", "tracks": ["t1"], "ref": "$B"}))
+            .unwrap();
+        assert_eq!(bus.reference(), Some("$B"));
+        assert!(op(json!({"op": "route_to_bus", "strip": "t1", "bus": "master"})).is_ok());
+        let ret = op(json!({"op": "add_return", "type_id": "atomik.space-reverb", "ref": "$R"}));
+        assert_eq!(ret.unwrap().reference(), Some("$R"));
+        let key = json!({"op": "sidechain", "effect": "d4", "source": "t1", "pre_fader": true});
+        assert!(op(key).is_ok());
+        let by_ref = json!({"op": "set_mix", "track": "t1", "send": {"to": "$R", "level_db": -12}});
+        assert!(op(by_ref).is_ok());
+        // The older form with a slot still reads.
+        let by_slot = json!({"op": "set_mix", "track": "t1", "send": {"slot": 1, "level_db": -12}});
+        assert!(op(by_slot).is_ok());
+    }
+
+    #[test]
+    fn a_disconnect_of_the_proposals_own_cable_is_not_destructive() {
+        let ops = |v: serde_json::Value| parse_ops(&v).unwrap();
+        let connect = json!({"op": "connect", "from": {"device": "d1", "port": "out_l"},
+            "to": {"device": "d2", "port": "in_l"}});
+        let cut = json!({"op": "disconnect", "to": {"device": "d2", "port": "in_l"}});
+        assert!(any_destructive(&ops(json!([cut.clone()]))));
+        assert!(!any_destructive(&ops(json!([
+            connect.clone(),
+            cut.clone()
+        ]))));
+        // Cut twice: the second cut is the user's again.
+        assert!(any_destructive(&ops(json!([connect, cut.clone(), cut]))));
+        assert!(!any_destructive(&ops(
+            json!([{"op": "set_tempo", "bpm": 90}])
+        )));
     }
 
     #[test]

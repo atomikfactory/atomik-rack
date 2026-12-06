@@ -25,9 +25,9 @@ use crate::harmony::{ChordEvent, Key};
 use crate::song::{MAX_CLIP_NAME_CHARS, MAX_LANE_NAME_CHARS, MAX_MARKER_NAME, clip_name_ok};
 use crate::theory::ScaleKind;
 use crate::{
-    Clip, ClipContent, ClipId, Command, ConsoleCommand, CreateOptions, CreateSource, DeviceKey,
-    Document, InsertEffect, Marker, ModelError, Note, NoteList, NoteTool, RackDoc, RangeMarker,
-    SongCommand, WorkflowCommand, console, console_insert, rules,
+    Cable, Clip, ClipContent, ClipId, Command, ConsoleCommand, CreateOptions, CreateSource,
+    DeviceKey, Document, InsertEffect, Marker, ModelError, Note, NoteList, NoteTool, RackDoc,
+    RangeMarker, SongCommand, WorkflowCommand, console, console_insert, rules,
 };
 use atomik_core::PPQ;
 use atomik_device_sdk::{DeviceKind, Registry};
@@ -150,6 +150,7 @@ pub fn compile_ops(
         env,
         refs,
         out: Compiled::default(),
+        made: BTreeSet::new(),
     };
     for (index, op) in ops.iter().enumerate() {
         cx.op(op).map_err(|message| CompileError {
@@ -157,7 +158,10 @@ pub fn compile_ops(
             op: op.name(),
             message,
         })?;
-        cx.out.destructive |= op.is_destructive();
+        // A disconnect says for itself whether it cut a cable the song had.
+        if !matches!(op, AssistOp::Disconnect { .. }) {
+            cx.out.destructive |= op.is_destructive();
+        }
     }
     Ok(cx.out)
 }
@@ -167,6 +171,8 @@ struct Cx<'a, 'e> {
     env: &'a CompileEnv<'e>,
     refs: &'a mut RefTable,
     out: Compiled,
+    /// The cables the ops of this compile made (a `disconnect` of one is not destructive).
+    made: BTreeSet<Cable>,
 }
 
 type R<T> = Result<T, String>;
@@ -545,6 +551,24 @@ impl Cx<'_, '_> {
                 solo,
                 send,
             } => self.set_mix(track, *fader_db, *pan, *mute, *solo, send.as_ref()),
+            AssistOp::Connect { from, to } => self.connect(from, to),
+            AssistOp::Disconnect { to, from } => self.disconnect(to, from.as_ref()),
+            AssistOp::CreateBus {
+                name,
+                tracks,
+                reference,
+            } => self.create_bus(name, tracks, reference.as_deref()),
+            AssistOp::RouteToBus { strip, bus } => self.route_to_bus(strip, bus),
+            AssistOp::AddReturn {
+                type_id,
+                name,
+                reference,
+            } => self.add_return(type_id, name.as_deref(), reference.as_deref()),
+            AssistOp::Sidechain {
+                effect,
+                source,
+                pre_fader,
+            } => self.sidechain(effect, source, *pre_fader),
             reserved => Err(format!(
                 "`{}` is not available yet; propose the other ops and tell the user what is left to do by hand",
                 reserved.name()
@@ -1286,23 +1310,32 @@ impl Cx<'_, '_> {
         if let Some(s) = solo {
             commands.push(param("solo", f64::from(u8::from(s))));
         }
+        let mut returned = None;
         if let Some(s) = send {
-            if !(1..=8).contains(&s.slot) {
-                return Err("a send slot is 1..=8".to_owned());
-            }
+            let slot = self.send_slot(s)?;
             let level = finite("level_db", s.level_db)?;
             if !(-60.0..=6.0).contains(&level) {
                 return Err("a send level is -60 (off) to +6 dB".to_owned());
             }
-            commands.push(param(&format!("send{}.level", s.slot), level));
+            commands.push(param(&format!("send{slot}.level"), level));
             commands.push(param(
-                &format!("send{}.on", s.slot),
+                &format!("send{slot}.on"),
                 f64::from(u8::from(level > -60.0)),
             ));
+            returned = self
+                .rack()
+                .console
+                .returns
+                .get(usize::from(slot) - 1)
+                .cloned()
+                .flatten();
         }
         self.apply_all(commands)?;
         self.touch_track(&key);
         self.out.touches.devices.insert(channel);
+        if let Some(r) = returned {
+            self.out.touches.devices.insert(r);
+        }
         Ok(())
     }
 }
@@ -1312,6 +1345,9 @@ fn pitch_class(text: &str) -> Option<u8> {
     let key = KeySpec::Name(format!("{}4", text.trim())).key().ok()?;
     Some(key % 12)
 }
+
+#[path = "assist_compile_routing.rs"]
+mod routing;
 
 #[cfg(test)]
 #[path = "assist_compile_tests.rs"]
