@@ -302,6 +302,24 @@ Say in "How it was tested" which of these you ran and what they showed (for exam
 
 A live check against a real provider is a hand check (`docs/TESTING.md`): the QA server never reaches a network.
 
+### Recipe: build a beat from a sentence
+
+1. `session_open` with no path, then `session_assist` with `message: "a 92 bpm boom-bap beat in A minor: drums, bass,
+   chords, a reverb bus"` and a `script` that plays the model: `song_summary`; `gen_drums` (`style: broken_beat`,
+   `bars: 4`); `gen_chords` (`key: "A minor"`, `locked: ["Am", "F", "C", "G"]`); `gen_bassline` with `chords` listing
+   the four chords; then one `propose` with an item for each part. Order the items so that a track comes before its
+   clips and a bus or return before its sends, and give `depends_on` for each item that uses what another creates
+   (`create_instrument` with a `ref`, then `add_note_lane` and `add_clip` with `notes: "draft:g1"` on that ref;
+   `add_return` with a `ref`, then `set_mix` with `send: {to: ref, level_db}`). The result has one card with every item
+   checked and `unmet` empty; `session_status` shows no new track yet: nothing applies without an accept.
+2. `session_texts` lists the card the way the pane draws it (title, **What changes**, **Preview**, **Accept**).
+   `session_assist` with `action: accept`, `proposal: p1` and `items: ["i7"]` (the sends) accepts only them and what
+   they depend on: the drums, the pad and the reverb are in the song, the bass is not. `edit.undo` through
+   `session_command` takes it back in one step. Then accept the whole card (no `items`) and undo again: the song is as
+   it was.
+3. A larger wish ("a 16-bar house loop with an intro and a drop") uses `insert_bars`, `copy_range`, `add_section`,
+   `sidechain` and `run_command` items the same way; a request is limited to 5 proposals, 200 ops and 4000 notes.
+
 ### Recipe: export as an audio file
 
 1. `session_open` the project and `session_bounce` into `target/mcp/reference.wav`.
