@@ -3328,3 +3328,32 @@ console lists the song already stores.
 **Status.** Chosen by the implementing agent for review. Open for the owner: whether `connect` may also touch the Audio I/O
 pairs (it can now, through `interface`, as patching by hand can), and whether a cut in a later item should count as the
 proposal's own.
+
+## DF. The assistant edits bars with the app's own time edits and range copy; copies carry clips only
+
+**Question.** What arrangement vocabulary does the assistant get, which of the app's edits does each op use, and what does a
+copy of a range carry?
+
+**Decision.** Five ops over bars (1-based, `to_bar` included): `insert_bars {at_bar, count}` and `delete_bars {from_bar,
+to_bar}` are `InsertTime` and `RemoveTime`, the Insert Bars and Remove Bars at Locators of the Edit menu, so the whole
+arrangement moves (clips, takes, markers, sections, tempo and meter changes, loop, song end), a clip that straddles the point
+is split there, a frozen track refuses, and the "nothing after the point" refusal reaches the model as it is. `copy_range
+{from_bar, to_bar, at_bar, tracks?}` is the app's copy of a time selection (`ClipSnapshot::capture_ranges` over every lane of
+the chosen tracks, all tracks when none is named) and `PasteClips` at the bar: a clip that crosses an edge gives the part
+inside, the originals stay, and a copy onto occupied bars stacks, as a paste does. `move_range` is the same capture, then
+`CutOut` (the razor cut: a clip that crosses an edge is split and the outside parts stay), then the paste. `duplicate_section
+{section, at_bar?, name?, tracks?}` is `copy_range` of the section's span (to its end when no bar is given) and a new section.
+
+**What a copy carries.** The app's range copy carries clips, automation clips included; it does not carry the chord lane,
+markers, sections or tempo and meter changes, so `copy_range`, `move_range` and `duplicate_section` do not either (the
+assistant is told to write chords, markers, sections and tempo with the ops for them). The one thing added is the section
+marker of a duplicated section (named like the original followed by ` 2`, or by `name`), since a duplicated section that is
+not a section would not be one. Insert and delete bars are always for the whole arrangement, as in the app; only the range
+ops take `tracks`.
+
+**Destructive.** `delete_bars` only: it removes what played in the bars. A move loses nothing, and a copy never removes what
+is under it.
+
+**Status.** Chosen by the implementing agent for review. Open for the owner: whether a duplicated section should also copy
+the chord lane of its span (the app's own copy does not), and whether a copy onto occupied bars should make room or replace
+instead of stacking.

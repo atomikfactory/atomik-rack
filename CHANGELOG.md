@@ -10,6 +10,14 @@ may break APIs and the patch and project formats.
 
 ### Added
 
+- **The assistant can edit the arrangement by bars.** "Make an 8-bar intro by copying the first 8 bars of the verse to
+  the start and insert 8 bars before it" becomes one proposal: eight empty bars open at the start (everything after
+  moves later, markers, sections and tempo changes with it) and the verse's clips are copied into them. It can also copy
+  or move a range of bars to another bar, for every track or the tracks you name, duplicate a section after itself or
+  to a bar (the copy is marked as a section of its own) and delete bars, closing the gap. They use the same edits as
+  Insert Bars, Remove Bars and copying a time selection, so a clip that crosses an edge is cut the way those cut it;
+  copies carry clips (automation clips too) but not chords, markers or tempo changes. Deleting bars is marked
+  destructive on the card. Accepting is one undo step.
 - **The assistant can route.** Asked to "send the drums and the bass to a new reverb at -12 dB and sidechain the bass
   compressor from the kick", it drafts one proposal: a built-in effect on a free send return, the two sends at the
   level you said, and the compressor's sidechain input cabled from the kick track's channel with the sidechain switched

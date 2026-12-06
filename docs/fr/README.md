@@ -1471,6 +1471,20 @@ panneau et ses commandes ne font rien ; activé mais sans fournisseur configuré
   la même proposition a fait ne l'est pas. Il lit le routage dans le résumé du morceau (la voie de chaque piste, où
   elle joue, les bus, les retours et les sidechains) et les prises d'un appareil dans sa description. Le tout forme
   une seule étape d'annulation.
+- **L'arrangement.** L'assistant sait modifier l'arrangement par mesures. Demandez « une intro de 8 mesures faite des 8
+  premières mesures du couplet, avec 8 mesures insérées avant » : il ouvre les mesures, puis y copie les clips. Il peut
+  copier ou déplacer les clips d'une plage de mesures vers une autre mesure (pour toutes les pistes, ou celles que vous
+  nommez), dupliquer une section après elle-même ou à une mesure, ouvrir des mesures vides (tout ce qui suit se décale
+  vers la fin, sur toutes les pistes, ainsi que les marqueurs, les sections et les changements de tempo et de mesure) et
+  supprimer des mesures (le trou se referme). Ce sont les modifications que vous avez à la main : **Insérer des
+  mesures aux repères** et **Supprimer les mesures aux repères**, et la copie d'une sélection de temps ; un clip qui franchit le
+  début d'une plage est donc coupé à cet endroit, une copie prend la partie d'un clip située dans la plage et laisse
+  l'original, et une piste figée refuse l'insertion et la suppression. Une copie emporte les clips, y compris les clips
+  d'automation, mais pas la piste d'accords, les marqueurs, les sections ni les changements de tempo et de mesure ; une
+  section dupliquée reçoit en revanche son propre marqueur de section, nommé comme l'original suivi de 2. Une copie
+  posée sur des mesures qui contiennent déjà des clips se superpose à eux. Supprimer des mesures est marqué
+  **destructif** sur la carte et listé en premier. L'assistant lit les mesures de chaque section sur la ligne SECTIONS
+  du résumé du morceau. Le tout forme une seule étape d'annulation.
 - **Historique.** La conversation d'un projet est gardée dans le dossier de données du programme, au nom du fichier du
   projet (un morceau jamais enregistré la garde pour cette session), ou pas du tout avec **Ne rien garder** ;
   **Effacer** dans l'en-tête du panneau et **Effacer l'historique** dans les réglages la suppriment. Elle n'est jamais

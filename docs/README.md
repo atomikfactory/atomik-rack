@@ -1293,6 +1293,18 @@ agreed to, the pane says so and **Open Settings** goes to the page.
   already had is marked **destructive** on the card and listed first; cutting a cable that the same proposal made is
   not. It reads the routing from the song summary (each track's channel, where it plays, the buses, the returns and the
   sidechains) and the ports of a device from its description. Everything lands as one undo step.
+- **The arrangement.** The assistant can change the arrangement by bars. Ask for "an 8-bar intro made of the first 8
+  bars of the verse, with 8 bars inserted before it" and it opens the bars, then copies the clips into them. It can copy
+  or move the clips of a range of bars to another bar (for every track, or the tracks you name), duplicate a section
+  after itself or to a bar, open empty bars (everything after them moves later, on every track, and so do markers,
+  sections and tempo and meter changes) and delete bars (the gap closes). These are the edits you have by hand:
+  **Insert Bars at Locators** and **Remove Bars at Locators** and copying a time selection, so a clip that crosses the start
+  of a range is split there, a copy takes the part of a clip inside the range and leaves the original, and a frozen
+  track refuses inserting and removing. A copy carries clips, automation clips included, but not the chord lane,
+  markers, sections or tempo and meter changes; a duplicated section does get its own section marker, named like the
+  original followed by 2. A copy onto bars that already hold clips stacks on top of them. Deleting bars is marked
+  **destructive** on the card and listed first. It reads the bars of each section from the SECTIONS line of the song
+  summary. Everything lands as one undo step.
 - **History.** The conversation of a project is kept in the program's data folder, keyed by the project file (a song
   that was never saved keeps it for this run), or not at all with **Keep none**; **Clear** in the pane header and
   **Clear History** in the settings delete it. It is never in the project file.
