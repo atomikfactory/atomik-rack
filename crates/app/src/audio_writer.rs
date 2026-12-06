@@ -52,7 +52,7 @@ use std::fs::File;
 use std::io::BufWriter;
 use std::path::PathBuf;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc::{Receiver, Sender, TryRecvError, channel};
 use std::time::Duration;
 
@@ -151,6 +151,9 @@ pub(crate) struct Faults {
     pub lap_limit_samples: Option<u64>,
     /// Writing fails with a full disk once this many frames of the take are written.
     pub fail_after_frames: Option<u64>,
+    /// The thread stores here, after every batch it took from the tap, the engine frame it
+    /// expects next, so a test can wait for the writer instead of sleeping and hoping.
+    pub progress: Option<&'static AtomicU64>,
 }
 
 /// Starts the writer thread for `tap`; the result arrives as [`Msg::Recorded`]. Returns the
@@ -455,6 +458,9 @@ fn run(
                 drop(writers);
                 failed.store(true, Ordering::Release);
                 return Some(Err(write_failure(config, &e)));
+            }
+            if let Some(progress) = faults.progress {
+                progress.store(next, Ordering::Release);
             }
         } else if finish.is_some() {
             quiet_polls += 1;
