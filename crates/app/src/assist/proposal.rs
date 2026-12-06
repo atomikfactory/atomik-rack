@@ -37,7 +37,7 @@ pub struct ProposalItem {
 impl ProposalItem {
     /// Whether an op of the item takes something of the user's away.
     pub fn is_destructive(&self) -> bool {
-        self.ops.iter().any(AssistOp::is_destructive)
+        atomik_model::assist_ops::any_destructive(&self.ops)
     }
 }
 

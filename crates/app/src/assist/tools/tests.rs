@@ -1128,3 +1128,40 @@ fn a_hijacked_model_can_only_draft_proposals_and_runs_into_the_limits() {
     assert_eq!(wiping.len(), 1);
     assert_eq!(wiping[0].status, crate::assist::Status::Open);
 }
+
+#[test]
+fn get_device_lists_ports_with_the_cable_on_each() {
+    let (mut c, t) = started();
+    let r = call(&mut c, &t, "song_summary", json!({}));
+    let s = ok(&r).to_owned();
+    let eq = s.lines().find(|l| l.contains("atomik.eq")).unwrap();
+    let alias = eq
+        .split("fx=[")
+        .nth(1)
+        .unwrap()
+        .split(' ')
+        .next()
+        .unwrap()
+        .to_owned();
+    let r = call(&mut c, &t, "get_device", json!({"device": alias}));
+    let text = ok(&r).to_owned();
+    assert!(text.contains("\nports: "), "{text}");
+    let row = |key: &str| {
+        text.lines()
+            .find(|l| l.starts_with(&format!("port key={key} ")))
+            .unwrap_or_else(|| panic!("no port {key}: {text}"))
+            .to_owned()
+    };
+    // An effect on an insert chain is fed by, and feeds, other devices, named by alias.
+    let input = row("in_l");
+    assert!(input.contains("kind=audio dir=in <- d"), "{input}");
+    let output = row("out_l");
+    assert!(output.contains("kind=audio dir=out -> d"), "{output}");
+    // No device key reaches the model.
+    assert!(
+        !text.contains("channel-") && !text.contains("atomik.eq-"),
+        "{text}"
+    );
+    // The mixer line names the strip the model can read the same way.
+    assert!(s.contains(" ch=d"), "{s}");
+}

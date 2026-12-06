@@ -12,8 +12,15 @@
 //! CHORDS 1 Am | 3 F | 5 C | 7 G
 //! TRACKS
 //! t1 name="Drums" inst=d3 atomik.drum-machine lanes=1 clips: c11 1+8 notes=96, c12 9+16 notes=210
-//! MIXER t1 fader=-3 pan=0 | t2 fader=-6 pan=0 sends:[r1 -12] | master chain=[d20 atomik.eq]
+//! RETURNS r1=d22 atomik.space-reverb
+//! BUSES d21 name="Drums" in=[t1] out=master
+//! SIDECHAINS d8<-t1
+//! MIXER t1 ch=d4 fader=-3 pan=0 out=bus d21 | t2 ch=d7 fader=-6 pan=0 sends:[r1 -12] | master chain=[d20 atomik.eq]
 //! ```
+//!
+//! `ch=` is the alias of a track's mixer channel strip (what a bus lists, what `get_device`
+//! reads); `out=` appears only when a strip does not play into the master; `SIDECHAINS` lists the
+//! effects whose key input is fed from a strip (`pre` for the tap before the fader).
 //!
 //! A clip reads `c11 1+8`: it starts at bar 1 (`9.3` for bar 9 beat 3) and covers 8 bars.
 //!
@@ -30,7 +37,7 @@ use super::text::{quote, quote_long, role_word};
 use atomik_core::PPQ;
 use atomik_device_sdk::{DeviceKind, Registry};
 use atomik_model::assist_alias::AliasMap;
-use atomik_model::console::FX_SLOTS;
+use atomik_model::console::{FX_SLOTS, OutputDest, output_dest};
 use atomik_model::{
     Clip, ClipContent, ClipId, DeviceKey, LaneKind, RackDevice, RackDoc, Track, insert_chain,
 };
@@ -429,6 +436,9 @@ fn mixer_entry(rack: &RackDoc, registry: &Registry, aliases: &AliasMap, track: &
         s.push_str(" no channel");
         return s;
     };
+    if let Some(ch) = aliases.device_alias(&channel) {
+        let _ = write!(s, " ch={ch}");
+    }
     let p = |name: &str| param_value(rack, registry, &channel, name);
     match p("fader").map(fader_db) {
         Some(Some(db)) => {
@@ -456,7 +466,93 @@ fn mixer_entry(rack: &RackDoc, registry: &Registry, aliases: &AliasMap, track: &
     if !sends.is_empty() {
         let _ = write!(s, " sends:[{}]", sends.join(", "));
     }
+    // The master is where every strip plays unless it says otherwise.
+    if let Some(out) = output_text(rack, aliases, &channel) {
+        let _ = write!(s, " out={out}");
+    }
     s
+}
+
+/// Where a strip plays when that is not the master: `bus d21`, `io 2` (an Audio I/O pair) or
+/// `custom` (cabled by hand).
+fn output_text(rack: &RackDoc, aliases: &AliasMap, strip: &DeviceKey) -> Option<String> {
+    match output_dest(rack, strip) {
+        OutputDest::Master => None,
+        OutputDest::Bus(b) => Some(format!("bus {}", aliases.device_alias(&b)?)),
+        OutputDest::AudioIo(n) => Some(format!("io {n}")),
+        OutputDest::Direct(_) | OutputDest::Mixed => Some("custom".to_owned()),
+        OutputDest::None => Some("none".to_owned()),
+    }
+}
+
+/// The output buses: `d21 name="Drums" in=[t1, t2] out=master`. `in` lists the strips that play
+/// into the bus (a track by its alias, a bus or an unsourced channel by its device alias).
+fn buses_line(rack: &RackDoc, registry: &Registry, namer: &Namer<'_>) -> Option<String> {
+    let console = &rack.console;
+    let strip_name = |strip: &DeviceKey| -> Option<String> {
+        let source = console
+            .channel_index(strip)
+            .and_then(|i| console.channels[i].source.as_ref());
+        match source.and_then(|s| namer.aliases.track_alias(s)) {
+            Some(t) => Some(t),
+            None => namer.aliases.device_alias(strip),
+        }
+    };
+    let rows: Vec<String> = console
+        .buses
+        .iter()
+        .take(LIST_CAP)
+        .filter_map(|b| {
+            let alias = namer.aliases.device_alias(&b.bus)?;
+            let feeders: Vec<String> = console
+                .channels
+                .iter()
+                .map(|c| &c.channel)
+                .chain(console.buses.iter().map(|x| &x.bus))
+                .filter(|k| matches!(output_dest(rack, k), OutputDest::Bus(t) if t == b.bus))
+                .filter_map(strip_name)
+                .collect();
+            let mut row = format!("{alias} name={}", namer.device(rack, registry, &b.bus));
+            if !feeders.is_empty() {
+                let _ = write!(row, " in=[{}]", feeders.join(", "));
+            }
+            let _ = write!(
+                row,
+                " out={}",
+                output_text(rack, namer.aliases, &b.bus).unwrap_or_else(|| "master".to_owned())
+            );
+            Some(row)
+        })
+        .collect();
+    (!rows.is_empty()).then(|| format!("BUSES {}", rows.join(" | ")))
+}
+
+/// The effects keyed from another strip: `d8<-t1` (`d8<-t1 pre` for the tap before the fader).
+fn sidechains_line(rack: &RackDoc, namer: &Namer<'_>) -> Option<String> {
+    let console = &rack.console;
+    let mut rows: Vec<String> = Vec::new();
+    for cable in rack.cables.iter().filter(|c| c.to.socket == "sc_in_l") {
+        let strip = &cable.from.device;
+        let Some(effect) = namer.aliases.device_alias(&cable.to.device) else {
+            continue;
+        };
+        let name = console
+            .channel_index(strip)
+            .and_then(|i| console.channels[i].source.as_ref())
+            .and_then(|s| namer.aliases.track_alias(s))
+            .or_else(|| namer.aliases.device_alias(strip));
+        let Some(name) = name else { continue };
+        let pre = if cable.from.socket.starts_with("parallel_out") {
+            " pre"
+        } else {
+            ""
+        };
+        rows.push(format!("{effect}<-{name}{pre}"));
+        if rows.len() >= LIST_CAP {
+            break;
+        }
+    }
+    (!rows.is_empty()).then(|| format!("SIDECHAINS {}", rows.join(" | ")))
 }
 
 fn master_entry(rack: &RackDoc, registry: &Registry, namer: &Namer<'_>) -> Option<String> {
@@ -617,6 +713,8 @@ pub fn build(
         if let Some(r) = returns_line(rack, registry, &namer) {
             out.push(r);
         }
+        out.extend(buses_line(rack, registry, &namer));
+        out.extend(sidechains_line(rack, &namer));
         let mut mixer: Vec<String> = shown
             .iter()
             .map(|t| mixer_entry(rack, registry, aliases, t))

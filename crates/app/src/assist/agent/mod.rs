@@ -29,3 +29,5 @@ pub use worker::ProviderMaker;
 mod gen_tests;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod routing_tests;

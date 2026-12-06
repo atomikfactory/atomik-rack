@@ -26,7 +26,10 @@ add_marker{bar,name}; add_section{name,from_bar,to_bar}; add_note_lane{track,nam
 add_clip{lane,start_bar,bars,notes,name?,ref?}; write_notes{clip,notes,mode:replace|merge} (replace is destructive); \
 note_tool{clip,tool:{tool:set_velocity|scale_velocity|ramp_velocity|randomize_velocity|alter_notes|randomize_pitch|set_pitch|transpose|legato|quantize_length|quantize,...}}; \
 move_clip{clip,start_bar}; duplicate_clip{clip,start_bar,ref?}; delete_clip{clip} (destructive); add_take{clip,notes,name?,ref?}; \
-set_mix{track,fader_db?,pan?,mute?,solo?,send?:{slot,level_db}}. \
+set_mix{track,fader_db?,pan?,mute?,solo?,send?:{slot|to,level_db}} (to: the alias or $ref of the effect on a send return); \
+add_return{type_id,name?,ref?} (a built-in effect on a free send return, for sends); create_bus{name,tracks?,ref?}; route_to_bus{strip,bus} (bus: an alias, a $ref or master); \
+sidechain{effect,source,pre_fader?} (feeds the effect's sidechain input from a track and switches it on); \
+connect{from:{device,port},to:{device,port}}; disconnect{to:{device,port},from?} (destructive unless it removes a cable made earlier in the same proposal). \
 Notes are [{start,len,key,vel?}] with start and len in quarter-note beats from the start of the clip (0 is the clip's first beat) and key a MIDI number or a name with middle C = C4 (key 60). \
 Bars count from 1.";
 
