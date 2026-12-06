@@ -1283,6 +1283,16 @@ agreed to, the pane says so and **Open Settings** goes to the page.
   proposal. Generated notes land on a new note lane of the track named **AI: the part**, so your own clips are not
   touched; a variation of a clip you have lands as a take over that clip, with your original in the take group under it;
   a part for a track that does not exist yet comes with a new built-in instrument.
+- **Routing and the mixer.** The assistant can route as well as write. Ask for "send the drums and the bass to a new
+  reverb at -12 dB" and it puts a built-in effect on a free send return, sets the sends of the tracks to it, and can
+  "sidechain the bass compressor from the kick" by cabling the kick track's channel to the compressor's sidechain input
+  and switching the sidechain on (a Compressor, Gate, Dynamic EQ, Sidechain Tool or Space Reverb has one). It can make a group bus and play
+  tracks into it, move a track to a bus or back to the master, and cable two sockets (or cut a cable) by device and
+  socket name, with the checks of patching by hand: the kinds must match, an input takes one cable and a loop is
+  refused, and a refusal comes back to it as a plain sentence so it can fix the proposal. Cutting a cable the song
+  already had is marked **destructive** on the card and listed first; cutting a cable that the same proposal made is
+  not. It reads the routing from the song summary (each track's channel, where it plays, the buses, the returns and the
+  sidechains) and the ports of a device from its description. Everything lands as one undo step.
 - **History.** The conversation of a project is kept in the program's data folder, keyed by the project file (a song
   that was never saved keeps it for this run), or not at all with **Keep none**; **Clear** in the pane header and
   **Clear History** in the settings delete it. It is never in the project file.

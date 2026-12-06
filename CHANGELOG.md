@@ -10,6 +10,15 @@ may break APIs and the patch and project formats.
 
 ### Added
 
+- **The assistant can route.** Asked to "send the drums and the bass to a new reverb at -12 dB and sidechain the bass
+  compressor from the kick", it drafts one proposal: a built-in effect on a free send return, the two sends at the
+  level you said, and the compressor's sidechain input cabled from the kick track's channel with the sidechain switched
+  on. It can also create a group bus and play tracks into it, move a track to a bus or back to the master, and cable
+  two sockets or cut a cable by device and socket name, with the same checks as patching by hand (the kinds must match,
+  an input takes one cable, no loops); a refusal reaches it as a plain sentence so it can fix the proposal. Cutting a
+  cable the song already had is marked destructive on the card; cutting one the same proposal made is not. The song
+  summary now shows each track's channel strip and where it plays, the buses, the returns and the sidechains, and a
+  device's description lists its ports and the cable on each. Accepting is one undo step.
 - **Ask the assistant how the program works.** It now answers questions about Atomik Rack from the program's own text:
   the manual (English or French), the long help of every control, the about line of each device and its part of the
   device reference, which it reads one section at a time instead of all at once. Each answer cites what it used as

@@ -1459,6 +1459,18 @@ panneau et ses commandes ne font rien ; activé mais sans fournisseur configuré
   la partie**, sans toucher à vos propres clips ; une variation d'un clip existant arrive comme prise au-dessus de ce
   clip, votre original restant dans le groupe de prises en dessous ; une partie pour une piste qui n'existe pas encore
   vient avec un nouvel instrument intégré.
+- **Routage et console.** L'assistant sait router autant qu'écrire. Demandez « envoie la batterie et la basse vers une
+  nouvelle réverbération à -12 dB » : il met un effet intégré sur un retour d'envoi libre, règle les envois des pistes
+  vers lui, et peut « mettre le compresseur de la basse en sidechain depuis la grosse caisse » en câblant la voie de la
+  piste de grosse caisse à l'entrée sidechain du compresseur et en activant le sidechain (un Compresseur, une Porte, un EQ dynamique,
+  un Outil sidechain ou la Space Reverb en ont une). Il sait créer un bus de groupe et y envoyer des pistes, passer une piste
+  sur un bus ou la renvoyer au master, et câbler deux prises (ou couper un câble) en nommant l'appareil et la prise,
+  avec les vérifications d'un câblage à la main : les types doivent correspondre, une entrée n'accepte qu'un câble et
+  une boucle est refusée ; un refus lui revient en une phrase claire pour qu'il corrige sa proposition. Couper un câble
+  qui existait déjà dans le morceau est marqué **destructif** sur la carte et listé en premier ; couper un câble que
+  la même proposition a fait ne l'est pas. Il lit le routage dans le résumé du morceau (la voie de chaque piste, où
+  elle joue, les bus, les retours et les sidechains) et les prises d'un appareil dans sa description. Le tout forme
+  une seule étape d'annulation.
 - **Historique.** La conversation d'un projet est gardée dans le dossier de données du programme, au nom du fichier du
   projet (un morceau jamais enregistré la garde pour cette session), ou pas du tout avec **Ne rien garder** ;
   **Effacer** dans l'en-tête du panneau et **Effacer l'historique** dans les réglages la suppriment. Elle n'est jamais
