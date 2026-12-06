@@ -3297,6 +3297,38 @@ has no way to name, so no `gen_player` tool was added.
 **Status.** Chosen by the implementing agent for review. Open for the owner: whether a clip source should also offer the
 chord lane's chord at each step (today it arpeggiates the keys the clip holds).
 
+## DC. The assistant routes with six small ops over the app's own commands; a disconnect is destructive when the cable was the song's
+
+**Question.** The `connect` and `disconnect` ops were reserved. What routing vocabulary does the assistant get, how does it
+name sockets without device keys, and when is a cut destructive?
+
+**Decision.** Six ops, each compiled to the commands a user's own patching and mixing run, so the validation is theirs:
+`connect {from, to}` and `disconnect {to, from?}` (`Command::Connect` and `Disconnect`; a socket is `{device, port}`, the
+device an alias, a `$ref` or `interface`, the port the key `get_device` lists, which now has a `ports:` block with the cable
+on each); `create_bus {name, tracks?, ref?}` (`CreateBus` or `RouteToNewBus`); `route_to_bus {strip, bus}` (`SetOutput`, `bus`
+an alias, a `$ref` or `master`); `add_return {type_id, name?, ref?}` (`CreateEffect` aimed at the master, which takes the first
+free send return); and `sidechain {effect, source, pre_fader?}`. Sends stay in `set_mix`: the send names its return either by
+`slot` (as before) or by `to`, the alias or `$ref` of the effect on it, so "a new reverb bus" is `add_return` then `set_mix`
+with `to`. `sidechain` cables the source strip's `out_l/r` (or `parallel_out_l/r` before the fader) to the effect's
+`sc_in_l/r` and turns its `sc_enable` on when it has one; it works on any effect with those sockets, so "the bass compressor"
+is the user's own compressor, not a new "Duck from" device (the quick sidechain command still makes that one). A refusal is
+rewritten so the device keys the model never sees do not leak: sockets read `d12.main_l`.
+
+**Destructive.** `disconnect` cuts what the song had, so it is destructive, except that a cable an earlier `connect` or
+`sidechain` of the same compile made is the proposal's own. The compiler tracks the cables it made; the card items use the
+same rule over the ops of one item (`any_destructive`), which is the conservative choice across items (a cut in a later item
+of a cable an earlier item made is marked). A summing input (a bus input) fed by several cables is refused rather than
+emptied: `route_to_bus` is the way to move a strip. Nothing about a bus, a return or a send removes anything.
+
+**Why.** Aliases only: the compiler is the one place that turns them into keys, and a sentence with a key in it teaches the
+model a name it cannot use. The smallest vocabulary that covers the brief: buses, sends and sidechains are the three things a
+producer asks for in words, and generic cables cover the rest. No new project format: everything is cables, params and the
+console lists the song already stores.
+
+**Status.** Chosen by the implementing agent for review. Open for the owner: whether `connect` may also touch the Audio I/O
+pairs (it can now, through `interface`, as patching by hand can), and whether a cut in a later item should count as the
+proposal's own.
+
 ## DD. The assistant reads the library by ids and places built-in one-device patches and note clips, nothing else yet
 
 **Question.** The user's library (and the factory content) holds patches, containers, note clips and audio loops. What
@@ -3354,3 +3386,34 @@ itself. Naming the things in the op keeps a proposal checkable on a copy and val
 **Status.** Chosen by the implementing agent for review. Open for the owner: whether to add `sequencer.chop_clips`
 (needs the bar length at each clip, which the compiler has), the audio-gain and fade commands (pure edits of a clip's
 settings), and a `ref` for more commands that make clips.
+## DF. The assistant edits bars with the app's own time edits and range copy; copies carry clips only
+
+**Question.** What arrangement vocabulary does the assistant get, which of the app's edits does each op use, and what does a
+copy of a range carry?
+
+**Decision.** Five ops over bars (1-based, `to_bar` included): `insert_bars {at_bar, count}` and `delete_bars {from_bar,
+to_bar}` are `InsertTime` and `RemoveTime`, the Insert Bars and Remove Bars at Locators of the Edit menu, so the whole
+arrangement moves (clips, takes, markers, sections, tempo and meter changes, loop, song end), a clip that straddles the point
+is split there, a frozen track refuses, and the "nothing after the point" refusal reaches the model as it is. `copy_range
+{from_bar, to_bar, at_bar, tracks?}` is the app's copy of a time selection (`ClipSnapshot::capture_ranges` over every lane of
+the chosen tracks, all tracks when none is named) and `PasteClips` at the bar: a clip that crosses an edge gives the part
+inside, the originals stay, and a copy onto occupied bars stacks, as a paste does. `move_range` is the same capture, then
+`CutOut` (the razor cut: a clip that crosses an edge is split and the outside parts stay), then the paste. `duplicate_section
+{section, at_bar?, name?, tracks?}` is `copy_range` of the section's span (to its end when no bar is given) and a new section.
+
+**What a copy carries.** The app's range copy carries clips, automation clips included; it does not carry the chord lane,
+markers, sections or tempo and meter changes, so `copy_range`, `move_range` and `duplicate_section` do not either (the
+assistant is told to write chords, markers, sections and tempo with the ops for them). Two things are added to `duplicate_section` alone (owner answer 1, below): the chords of the section's span, and the section
+marker of the copy (named like the original followed by ` 2`, or by `name`), since a duplicated section that is
+not a section would not be one. Insert and delete bars are always for the whole arrangement, as in the app; only the range
+ops take `tracks`.
+
+**Destructive.** `delete_bars` only: it removes what played in the bars. A move loses nothing, and a copy never removes what
+is under it.
+
+**Status.** Owner answers (2026-12-06): (1) `duplicate_section` also copies the chords of the section's span to the copy:
+chords overlapping the span are cut to it, shifted to the new place and written into the gaps of the chord lane (the
+`merge` rule of `write_chords`, so chords already there stay); markers are not copied and tempo and meter changes are not.
+It stays on `duplicate_section` only: `copy_range` and `move_range` copy an arbitrary slice of selected tracks, and the
+chord lane belongs to the song, not to a track, so they stay clips only. (2) A copy onto occupied bars keeps the app's
+rule: it stacks, no change.

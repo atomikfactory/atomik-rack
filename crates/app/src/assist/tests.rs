@@ -652,11 +652,40 @@ fn op_strategy() -> impl Strategy<Value = Value> {
         Just(json!({"op": "duplicate_clip", "clip": "c1", "start_bar": 9})),
         Just(json!({"op": "add_take", "clip": "c1",
             "notes": [{"start": 0, "len": 1, "key": 50}]})),
+        // Routing: a list is a few ops that go together (flattened by `chain`).
+        (0u32..3).prop_map(|n| json!([
+            {"op": "add_return", "type_id": "atomik.space-reverb", "ref": format!("$R{n}")},
+            {"op": "set_mix", "track": "t1", "send": {"to": format!("$R{n}"), "level_db": -12}}])),
+        (0u32..3).prop_map(|n| json!([
+            {"op": "create_bus", "name": format!("Bus {n}"), "tracks": ["t1"], "ref": format!("$B{n}")},
+            {"op": "route_to_bus", "strip": "t2", "bus": format!("$B{n}")}])),
+        Just(json!([
+            {"op": "add_device", "type_id": "atomik.compressor", "track": "t2", "ref": "$K"},
+            {"op": "sidechain", "effect": "$K", "source": "t1"}])),
+        // Arrangement: ranges, inserted and deleted bars.
+        (1u32..12, 0u32..6, 1u32..30).prop_map(|(a, n, at)| json!({
+            "op": "copy_range", "from_bar": a, "to_bar": a + n, "at_bar": at})),
+        (1u32..12, 0u32..6, 1u32..30).prop_map(|(a, n, at)| json!({
+            "op": "move_range", "from_bar": a, "to_bar": a + n, "at_bar": at})),
+        (1u32..20, 1u32..9).prop_map(|(at, n)| json!({"op": "insert_bars", "at_bar": at, "count": n})),
+        (1u32..12, 0u32..4).prop_map(|(a, n)| json!({
+            "op": "delete_bars", "from_bar": a, "to_bar": a + n})),
+        (1u32..4, 1u32..4).prop_map(|(a, n)| json!([
+            {"op": "add_section", "name": "x", "from_bar": a, "to_bar": a + n}])),
+        Just(json!({"op": "create_bus", "name": "Solo"})),
+        Just(json!({"op": "disconnect", "to": {"device": "interface", "port": "out_1"}})),
     ]
 }
 
-/// Ops in items that each depend on the one before.
+/// Ops in items that each depend on the one before; a list among the ops is flattened.
 fn chain(ops: Vec<Value>, per_item: usize) -> Value {
+    let ops: Vec<Value> = ops
+        .into_iter()
+        .flat_map(|v| match v {
+            Value::Array(list) => list,
+            one => vec![one],
+        })
+        .collect();
     let mut out: Vec<Value> = Vec::new();
     for (n, group) in ops.chunks(per_item.max(1)).enumerate() {
         let deps: Vec<String> = if n == 0 {

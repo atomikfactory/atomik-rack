@@ -579,7 +579,7 @@ fn set_mix_sets_the_channel_in_the_units_a_person_says() {
 
 #[test]
 fn reserved_ops_are_not_available_yet() {
-    for name in ["connect", "disconnect", "apply_fix"] {
+    for name in ["apply_fix"] {
         let e = fails(json!([{"op": name, "x": 1}]));
         assert!(e.contains("not available yet"), "{e}");
     }
@@ -991,3 +991,9 @@ fn track_tools_do_what_the_arguments_say() {
         }
     }
 }
+
+#[path = "assist_compile_routing_tests.rs"]
+mod routing;
+
+#[path = "assist_compile_arrange_tests.rs"]
+mod arrange;
