@@ -282,6 +282,16 @@ fn set_tempo_and_set_key_and_the_chord_lane() {
 }
 
 #[test]
+fn set_song_end_makes_the_song_that_many_bars_long() {
+    let (d, _, _) = ok(json!([{"op": "set_song_end", "bar": 16}]));
+    assert_eq!(d.doc().song.end_tick(), 16 * BAR);
+    let (d, _, _) = ok(json!([{"op": "set_song_end", "bar": 4}]));
+    assert_eq!(d.doc().song.end_tick(), 4 * BAR);
+    assert!(fails(json!([{"op": "set_song_end", "bar": 0}])).len() > 5);
+    assert!(fails(json!([{"op": "set_song_end", "bar": 99999}])).contains("outside"));
+}
+
+#[test]
 fn chords_merge_into_gaps_and_replace_a_span_and_refuse_bad_input() {
     let base = json!({"op": "write_chords", "mode": "replace", "chords": [
         {"bar": 1, "symbol": "C"}, {"bar": 3, "symbol": "G"}]});

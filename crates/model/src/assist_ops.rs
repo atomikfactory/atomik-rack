@@ -390,6 +390,11 @@ pub enum AssistOp {
         /// Beats per minute.
         bpm: f64,
     },
+    /// Set the song end to the end of bar `bar` (the song is `bar` bars long).
+    SetSongEnd {
+        /// The last bar of the song, counted from 1.
+        bar: u32,
+    },
     /// Set the song key.
     SetKey {
         /// The root note (`A`, `F#`, `Bb`).
@@ -705,6 +710,7 @@ impl AssistOp {
             AssistOp::RemoveDevice { .. } => "remove_device",
             AssistOp::SetParam { .. } => "set_param",
             AssistOp::SetTempo { .. } => "set_tempo",
+            AssistOp::SetSongEnd { .. } => "set_song_end",
             AssistOp::SetKey { .. } => "set_key",
             AssistOp::WriteChords { .. } => "write_chords",
             AssistOp::AddMarker { .. } => "add_marker",

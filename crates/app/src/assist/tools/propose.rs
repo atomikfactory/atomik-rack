@@ -21,7 +21,7 @@ const MAX_DIFF_LINES: usize = 80;
 /// The ops, as one line each, for the schema's description.
 const OPS: &str = "Ops (each {\"op\": name, ...}; things by alias t3 d12 c41 s2 t3.l2, or a $ref an earlier op of the same proposal made with \"ref\"): \
 create_instrument{type_id,name?,ref?}; add_device{type_id,track|after|master,name?,ref?}; remove_device{device} (destructive); \
-set_param{device,param,value}; set_tempo{bpm}; set_key{root,scale}; write_chords{chords:[{bar,beat?,beats?,symbol}],mode:replace|merge}; \
+set_param{device,param,value}; set_tempo{bpm}; set_song_end{bar} (the song ends with bar `bar`, so it is that many bars long); set_key{root,scale}; write_chords{chords:[{bar,beat?,beats?,symbol}],mode:replace|merge}; \
 add_marker{bar,name}; add_section{name,from_bar,to_bar}; add_note_lane{track,name,ref?}; \
 add_clip{lane,start_bar,bars,notes,name?,ref?}; write_notes{clip,notes,mode:replace|merge} (replace is destructive); \
 note_tool{clip,tool:{tool:set_velocity|scale_velocity|ramp_velocity|randomize_velocity|alter_notes|randomize_pitch|set_pitch|transpose|legato|quantize_length|quantize,...}}; \

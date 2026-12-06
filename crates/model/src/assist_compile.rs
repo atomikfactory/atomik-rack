@@ -563,6 +563,10 @@ impl Cx<'_, '_> {
                 let bpm = finite("bpm", *bpm)?;
                 self.apply(Command::SetTempo(bpm))
             }
+            AssistOp::SetSongEnd { bar } => {
+                let end = self.bar_start(bar.saturating_add(1))?;
+                self.apply(Command::Song(SongCommand::SetSongEnd(end)))
+            }
             AssistOp::SetKey { root, scale } => self.set_key(root, scale),
             AssistOp::WriteChords { chords, mode } => self.write_chords(chords, *mode),
             AssistOp::AddMarker { bar, name } => self.add_marker(*bar, name),
