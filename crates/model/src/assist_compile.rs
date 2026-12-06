@@ -17,6 +17,7 @@
 //! on the same song give the same commands.
 
 use crate::assist_alias::AliasMap;
+use crate::assist_commands::{self, CommandArgs};
 use crate::assist_ops::{
     AssistOp, ChordSpec, KeySpec, NoteSpec, NotesSource, SendSpec, ToolSpec, WriteMode,
 };
@@ -26,8 +27,8 @@ use crate::song::{MAX_CLIP_NAME_CHARS, MAX_LANE_NAME_CHARS, MAX_MARKER_NAME, cli
 use crate::theory::ScaleKind;
 use crate::{
     Clip, ClipContent, ClipId, Command, ConsoleCommand, CreateOptions, CreateSource, DeviceKey,
-    Document, InsertEffect, Marker, ModelError, Note, NoteList, NoteTool, RackDoc, RangeMarker,
-    SongCommand, WorkflowCommand, console, console_insert, rules,
+    Document, InsertEffect, LaneKind, Marker, MetaChange, ModelError, Note, NoteList, NoteTool,
+    RackDoc, RangeMarker, SongCommand, WorkflowCommand, console, console_insert, rules,
 };
 use atomik_core::PPQ;
 use atomik_device_sdk::{DeviceKind, Registry};
@@ -545,6 +546,11 @@ impl Cx<'_, '_> {
                 solo,
                 send,
             } => self.set_mix(track, *fader_db, *pan, *mute, *solo, send.as_ref()),
+            AssistOp::RunCommand {
+                id,
+                args,
+                reference,
+            } => self.run_command(id, args, reference.as_deref()),
             reserved => Err(format!(
                 "`{}` is not available yet; propose the other ops and tell the user what is left to do by hand",
                 reserved.name()
@@ -1305,6 +1311,294 @@ impl Cx<'_, '_> {
         self.out.touches.devices.insert(channel);
         Ok(())
     }
+}
+
+/// The most clips (or tracks) one `run_command` names.
+const MAX_COMMAND_THINGS: usize = 200;
+
+impl Cx<'_, '_> {
+    /// The clips a command's `clips` argument names, once each (at least one).
+    fn clip_args(&self, args: &CommandArgs) -> R<Vec<ClipId>> {
+        if args.clips.len() > MAX_COMMAND_THINGS {
+            return Err(format!("at most {MAX_COMMAND_THINGS} clips in one command"));
+        }
+        let mut ids = Vec::new();
+        for text in &args.clips {
+            let id = self.clip(text)?;
+            if !ids.contains(&id) {
+                ids.push(id);
+            }
+        }
+        if ids.is_empty() {
+            return Err("name at least one clip".to_owned());
+        }
+        Ok(ids)
+    }
+
+    /// The tracks a command's `tracks` argument names, once each (at least one).
+    fn track_args(&self, args: &CommandArgs) -> R<Vec<DeviceKey>> {
+        if args.tracks.len() > MAX_COMMAND_THINGS {
+            return Err(format!(
+                "at most {MAX_COMMAND_THINGS} tracks in one command"
+            ));
+        }
+        let mut keys = Vec::new();
+        for text in &args.tracks {
+            let key = self.track(text)?;
+            if !keys.contains(&key) {
+                keys.push(key);
+            }
+        }
+        if keys.is_empty() {
+            return Err("name at least one track".to_owned());
+        }
+        Ok(keys)
+    }
+
+    /// The tracks that hold these clips, once each.
+    fn tracks_of(&self, ids: &[ClipId]) -> Vec<DeviceKey> {
+        let mut keys = Vec::new();
+        for id in ids {
+            if let Some((track, _)) = self.rack().song.clip_or_take(*id)
+                && !keys.contains(&track.device)
+            {
+                keys.push(track.device.clone());
+            }
+        }
+        keys
+    }
+
+    /// Applies a command on clips and marks the tracks they were on and the clips that are
+    /// still in the song.
+    fn on_clips(&mut self, ids: &[ClipId], command: Command) -> R<()> {
+        let tracks = self.tracks_of(ids);
+        self.apply(command)?;
+        for t in &tracks {
+            self.touch_track(t);
+        }
+        for id in ids {
+            if self.rack().song.clip_or_take(*id).is_some() {
+                self.touch_clip(*id);
+            }
+        }
+        Ok(())
+    }
+
+    /// The colour of a palette argument: `special` (`track` or `none`) is no colour.
+    fn palette_arg(color: &str, special: &str) -> R<Option<[u8; 3]>> {
+        if color == special {
+            return Ok(None);
+        }
+        assist_commands::palette(color).map(Some).ok_or_else(|| {
+            let names: Vec<&str> = assist_commands::PALETTE.iter().map(|(n, _)| *n).collect();
+            format!(
+                "`{color}` is not a colour here (use {} or {special})",
+                names.join(", ")
+            )
+        })
+    }
+
+    /// `run_command`: one command of the allow-list on the things its arguments name.
+    fn run_command(&mut self, id: &str, args: &CommandArgs, reference: Option<&str>) -> R<()> {
+        let Some(command) = assist_commands::find(id) else {
+            return Err(assist_commands::refusal(id));
+        };
+        args.check(command)?;
+        self.check_ref(reference)?;
+        if reference.is_some() && (id != "sequencer.split_at_playhead" || args.clips.len() != 1) {
+            return Err(
+                "`ref` names the right half of one clip: only `sequencer.split_at_playhead` on a single clip makes a clip"
+                    .to_owned(),
+            );
+        }
+        match id {
+            "sequencer.reverse_clips" => {
+                let ids = self.clip_args(args)?;
+                let graphical = match args.mode.as_deref() {
+                    Some("bars") => true,
+                    Some("starts") => false,
+                    other => {
+                        return Err(format!(
+                            "mode is `bars` or `starts`, not `{}`",
+                            other.unwrap_or("")
+                        ));
+                    }
+                };
+                let command = Command::Workflow(WorkflowCommand::ReverseClips {
+                    ids: ids.clone(),
+                    graphical,
+                });
+                self.on_clips(&ids, command)
+            }
+            "sequencer.join" => {
+                let ids = self.clip_args(args)?;
+                if ids.len() < 2 {
+                    return Err("join needs two or more clips".to_owned());
+                }
+                let command = Command::Workflow(WorkflowCommand::JoinClips { ids: ids.clone() });
+                self.on_clips(&ids, command)
+            }
+            "sequencer.toggle_mute" => {
+                let ids = self.clip_args(args)?;
+                let muted = args.muted.unwrap_or_default();
+                let command = Command::Workflow(WorkflowCommand::SetClipsMuted {
+                    ids: ids.clone(),
+                    muted,
+                });
+                self.on_clips(&ids, command)
+            }
+            "sequencer.split_at_playhead" => {
+                let ids = self.clip_args(args)?;
+                let at = self.bar_start(args.bar.unwrap_or_default())?;
+                let command = Command::Workflow(WorkflowCommand::SplitClips {
+                    ids: ids.clone(),
+                    at,
+                });
+                self.on_clips(&ids, command)?;
+                if reference.is_some() {
+                    let right = self
+                        .doc
+                        .last_clip_id()
+                        .ok_or_else(|| "the clip was not split".to_owned())?;
+                    self.define(reference, RefTarget::Clip(right))?;
+                    self.touch_clip(right);
+                }
+                Ok(())
+            }
+            "sequencer.extend_to_next_clip" | "sequencer.extend_to_previous_clip" => {
+                let ids = self.clip_args(args)?;
+                let command = Command::Workflow(WorkflowCommand::ExtendClips {
+                    ids: ids.clone(),
+                    next: id.ends_with("next_clip"),
+                });
+                self.on_clips(&ids, command)
+            }
+            "sequencer.clip_color" => {
+                let ids = self.clip_args(args)?;
+                let color = match Self::palette_arg(args.color.as_deref().unwrap_or(""), "track")? {
+                    Some(rgb) => MetaChange::Set(rgb),
+                    None => MetaChange::Clear,
+                };
+                let command = Command::Song(SongCommand::SetClipMeta {
+                    ids: ids.clone(),
+                    name: MetaChange::Keep,
+                    color,
+                });
+                self.on_clips(&ids, command)
+            }
+            "sequencer.track_color" => {
+                let keys = self.track_args(args)?;
+                let color = Self::palette_arg(args.color.as_deref().unwrap_or(""), "none")?;
+                for key in keys {
+                    self.apply(Command::Song(SongCommand::SetTrackColor {
+                        device: key.clone(),
+                        color,
+                    }))?;
+                    self.touch_track(&key);
+                }
+                Ok(())
+            }
+            "sequencer.lane_color" => {
+                let text = args.lane.as_deref().unwrap_or("");
+                let (device, lane) = self.note_lane(text)?;
+                let color = Self::palette_arg(args.color.as_deref().unwrap_or(""), "track")?;
+                self.apply(Command::Song(SongCommand::SetLaneColor {
+                    device: device.clone(),
+                    lane,
+                    color,
+                }))?;
+                self.touch_track(&device);
+                Ok(())
+            }
+            "sequencer.toggle_lane_mute" => {
+                let text = args.lane.as_deref().unwrap_or("");
+                let (device, lane) = self.note_lane(text)?;
+                self.apply(Command::Song(SongCommand::SetLaneMuted {
+                    device: device.clone(),
+                    lane,
+                    muted: args.muted.unwrap_or_default(),
+                }))?;
+                self.touch_track(&device);
+                Ok(())
+            }
+            "sequencer.track_tool" => self.track_tool(args),
+            other => Err(format!(
+                "`{other}` is on the allow-list but has no compiler (this is a bug in the app)"
+            )),
+        }
+    }
+
+    /// `sequencer.track_tool`: a note tool over every note clip of the tracks.
+    fn track_tool(&mut self, args: &CommandArgs) -> R<()> {
+        let keys = self.track_args(args)?;
+        let tool = args.tool.as_deref().unwrap_or("");
+        let mut ids = Vec::new();
+        for key in &keys {
+            if let Some(track) = self.rack().song.track(key) {
+                for lane in track.lanes.iter().filter(|l| l.kind == LaneKind::Notes) {
+                    ids.extend(
+                        lane.clips
+                            .iter()
+                            .filter(|c| matches!(c.content, ClipContent::Notes(_)))
+                            .map(|c| c.id),
+                    );
+                }
+            }
+        }
+        if ids.is_empty() {
+            return Err("those tracks have no note clips".to_owned());
+        }
+        let command = if tool == "quantize" {
+            let grid = args
+                .grid_beats
+                .ok_or_else(|| "quantize needs `grid_beats` (0.25 is a sixteenth)".to_owned())?;
+            let params = crate::groove::QuantizeParams {
+                grid: (finite("grid_beats", grid)? * PPQ as f64).round() as i64,
+                ..Default::default()
+            };
+            params.validate()?;
+            SongCommand::ApplyQuantize {
+                clips: ids.clone(),
+                quantize: params,
+            }
+        } else {
+            if args.grid_beats.is_some() {
+                return Err("`grid_beats` goes with the tool `quantize` only".to_owned());
+            }
+            SongCommand::ApplyNoteTool {
+                clips: ids.clone(),
+                selection: None,
+                tool: track_tool_of(tool)?,
+            }
+        };
+        self.on_clips(&ids, Command::Song(command))
+    }
+}
+
+/// The note tool of a `sequencer.track_tool` argument (the arguments of
+/// [`assist_commands::TRACK_TOOLS`]).
+fn track_tool_of(text: &str) -> R<NoteTool> {
+    if !assist_commands::TRACK_TOOLS.contains(&text) {
+        return Err(format!(
+            "`{text}` is not a track tool (use quantize or one of {})",
+            assist_commands::TRACK_TOOLS.join(", ")
+        ));
+    }
+    let (kind, value) = text.split_once(':').unwrap_or((text, ""));
+    let number = value.parse::<i32>().unwrap_or(0);
+    let sixteenth = PPQ / 4;
+    Ok(match kind {
+        "transpose" => NoteTool::Transpose(i8::try_from(number).unwrap_or(0)),
+        "legato" => NoteTool::Legato {
+            overlap: match value {
+                "overlap" => sixteenth / 4,
+                "gap" => -sixteenth / 4,
+                _ => 0,
+            },
+        },
+        "velocity_set" => NoteTool::SetVelocity((number as f32 / 127.0).max(1.0 / 127.0)),
+        _ => NoteTool::ScaleVelocity(number as f32 / 100.0),
+    })
 }
 
 /// The pitch class of a note name without an octave (`A`, `F#`, `Bb`).

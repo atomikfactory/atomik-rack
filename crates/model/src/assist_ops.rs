@@ -14,13 +14,16 @@
 //! unknown fields are errors, so a typo reaches the model as a message, never as a silent
 //! default.
 //!
-//! Five ops are **reserved**: `connect`, `disconnect`, `load_library_item`, `apply_fix` and
-//! `run_command` parse (their arguments are kept as written) and compile to the error "not
-//! available yet".
+//! Four ops are **reserved**: `connect`, `disconnect`, `load_library_item` and `apply_fix`
+//! parse (their arguments are kept as written) and compile to the error "not available yet".
+//!
+//! `run_command` runs one command of the application's command registry on the things the op
+//! names, but only one on the allow-list of [`crate::assist_commands`].
 //!
 //! `remove_device`, `delete_clip` and `write_notes` with `mode: replace` are **destructive**
 //! ([`AssistOp::is_destructive`]): the proposal card lists them first and marks them.
 
+use crate::assist_commands::CommandArgs;
 use serde::{Deserialize, Serialize};
 
 /// The version of the op vocabulary this build writes and reads.
@@ -453,8 +456,20 @@ pub enum AssistOp {
     LoadLibraryItem(serde_json::Value),
     /// Reserved: apply a finding's fix. Not available yet.
     ApplyFix(serde_json::Value),
-    /// Reserved: run an undoable document command. Not available yet.
-    RunCommand(serde_json::Value),
+    /// Run a command of the command registry (`sequencer.reverse_clips`) on the things named in
+    /// `args`. Only the commands of [`crate::assist_commands::ALLOWED`] compile; each is an
+    /// undoable edit of the song.
+    RunCommand {
+        /// The registry id.
+        id: String,
+        /// What it acts on and how.
+        #[serde(default)]
+        args: CommandArgs,
+        /// Names the clip the command makes, for later ops: only `sequencer.split_at_playhead`
+        /// on one clip makes one (the right half).
+        #[serde(default, rename = "ref")]
+        reference: Option<String>,
+    },
 }
 
 impl Serialize for AssistOp {
@@ -517,7 +532,7 @@ impl AssistOp {
             AssistOp::Disconnect(_) => "disconnect",
             AssistOp::LoadLibraryItem(_) => "load_library_item",
             AssistOp::ApplyFix(_) => "apply_fix",
-            AssistOp::RunCommand(_) => "run_command",
+            AssistOp::RunCommand { .. } => "run_command",
         }
     }
 
@@ -543,7 +558,6 @@ impl AssistOp {
                 | AssistOp::Disconnect(_)
                 | AssistOp::LoadLibraryItem(_)
                 | AssistOp::ApplyFix(_)
-                | AssistOp::RunCommand(_)
         )
     }
 
@@ -555,6 +569,7 @@ impl AssistOp {
             | AssistOp::AddNoteLane { reference, .. }
             | AssistOp::AddClip { reference, .. }
             | AssistOp::DuplicateClip { reference, .. }
+            | AssistOp::RunCommand { reference, .. }
             | AssistOp::AddTake { reference, .. } => reference.as_deref(),
             _ => None,
         }
@@ -654,17 +669,29 @@ mod tests {
 
     #[test]
     fn reserved_ops_parse_and_say_so() {
-        for name in [
-            "connect",
-            "disconnect",
-            "load_library_item",
-            "apply_fix",
-            "run_command",
-        ] {
+        for name in ["connect", "disconnect", "load_library_item", "apply_fix"] {
             let o = op(json!({"op": name, "anything": [1, 2]})).unwrap();
             assert!(o.is_reserved());
             assert_eq!(o.name(), name);
         }
+    }
+
+    #[test]
+    fn run_command_has_an_id_and_typed_arguments() {
+        let o = op(
+            json!({"op": "run_command", "id": "sequencer.join", "args": {"clips": ["c1", "c2"]}}),
+        )
+        .unwrap();
+        assert!(!o.is_reserved() && !o.is_destructive());
+        assert_eq!(o.name(), "run_command");
+        let text = serde_json::to_value(&o).unwrap();
+        assert_eq!(text["args"], json!({"clips": ["c1", "c2"]}));
+        assert_eq!(op(text).unwrap(), o);
+        // The arguments are optional on the wire; unknown ones and a missing id are errors.
+        assert!(op(json!({"op": "run_command", "id": "sequencer.join"})).is_ok());
+        assert!(op(json!({"op": "run_command", "id": "x", "args": {"path": "a.wav"}})).is_err());
+        assert!(op(json!({"op": "run_command", "args": {}})).is_err());
+        assert!(op(json!({"op": "run_command", "name": "save"})).is_err());
     }
 
     #[test]
