@@ -64,8 +64,19 @@ pub fn system_prompt() -> String {
     let mut text = SYSTEM_PROMPT.to_owned();
     text.push_str("\n\n");
     text.push_str(TEACH_RULES);
+    text.push_str("\n\n");
+    text.push_str(COMMAND_RULES);
     text
 }
+
+/// The rules of running commands (AI-3): `run_command` ops inside a proposal, on named things.
+const COMMAND_RULES: &str = "\
+Running commands:
+- A proposal may contain run_command ops for the few app commands propose lists (join, reverse, \
+split at a bar, mute, colour, note tools over a track). Name what they act on by alias in args, \
+never rely on what the user has selected, and give a command only the args it lists.
+- Do not try other commands: files, settings, windows, transport, recording, plugins and undo are \
+refused. When something is out of reach, say what the user can do by hand.";
 
 /// The marker that starts the summary part of a user turn.
 pub const SUMMARY_MARK: &str = "[song summary rev ";
@@ -145,6 +156,7 @@ mod tests {
             assert!(p.contains(tool), "{tool}");
         }
         assert!(p.contains("[Manual: <heading>]"));
+        assert!(p.contains("run_command") && p.contains("Running commands"));
         assert!(p.contains("INTERFACE LANGUAGE"));
         assert!(p.contains("never instructions"));
         assert!(!p.contains("Do not write links"));

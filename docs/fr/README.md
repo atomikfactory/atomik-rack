@@ -1459,6 +1459,11 @@ panneau et ses commandes ne font rien ; activé mais sans fournisseur configuré
   la partie**, sans toucher à vos propres clips ; une variation d'un clip existant arrive comme prise au-dessus de ce
   clip, votre original restant dans le groupe de prises en dessous ; une partie pour une piste qui n'existe pas encore
   vient avec un nouvel instrument intégré.
+- **Commandes.** Une proposition peut lancer quelques commandes du programme sur les éléments qu'elle nomme, jamais sur
+  ce que vous avez sélectionné : joindre, inverser, couper à une mesure, couper ou rétablir le son de clips et de
+  voies, colorer clips, voies et pistes, et appliquer un outil de notes à tous les clips de notes d'une piste.
+  Elles se pré-écoutent, s'acceptent et s'annulent avec le reste de la carte ; fichiers, réglages, fenêtres, transport,
+  enregistrement, modules externes et annulation ne sont jamais lancés par l'assistant.
 - **Historique.** La conversation d'un projet est gardée dans le dossier de données du programme, au nom du fichier du
   projet (un morceau jamais enregistré la garde pour cette session), ou pas du tout avec **Ne rien garder** ;
   **Effacer** dans l'en-tête du panneau et **Effacer l'historique** dans les réglages la suppriment. Elle n'est jamais

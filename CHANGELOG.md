@@ -10,6 +10,14 @@ may break APIs and the patch and project formats.
 
 ### Added
 
+- **The assistant can run a few of the program's commands.** A proposal may now contain `run_command` steps for an
+  explicit list of undoable commands: join clips, reverse clips, split at a bar (and name the right half for later
+  steps), extend to the next or previous clip, mute or unmute clips and note lanes, colour clips, lanes and tracks, and
+  run a note tool (transpose, legato, velocity, quantize) over every note clip of a track. They act on the clips,
+  lanes and tracks the step names, never on your selection, show in the card's changes, preview and accept with the
+  rest, and undo in the same single step. Anything else, such as saving, opening, exporting, settings, windows,
+  transport, recording, plug-in scanning, undo and redo, is refused with a sentence and left to you. The list the
+  assistant is told about is written from the same list the program checks.
 - **Ask the assistant how the program works.** It now answers questions about Atomik Rack from the program's own text:
   the manual (English or French), the long help of every control, the about line of each device and its part of the
   device reference, which it reads one section at a time instead of all at once. Each answer cites what it used as

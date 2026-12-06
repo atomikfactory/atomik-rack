@@ -101,6 +101,8 @@ pub struct AssistReport {
 }
 
 #[cfg(test)]
+mod command_tests;
+#[cfg(test)]
 mod summary_tests;
 #[cfg(test)]
 mod test_support;

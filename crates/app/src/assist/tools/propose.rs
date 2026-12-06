@@ -26,9 +26,18 @@ add_marker{bar,name}; add_section{name,from_bar,to_bar}; add_note_lane{track,nam
 add_clip{lane,start_bar,bars,notes,name?,ref?}; write_notes{clip,notes,mode:replace|merge} (replace is destructive); \
 note_tool{clip,tool:{tool:set_velocity|scale_velocity|ramp_velocity|randomize_velocity|alter_notes|randomize_pitch|set_pitch|transpose|legato|quantize_length|quantize,...}}; \
 move_clip{clip,start_bar}; duplicate_clip{clip,start_bar,ref?}; delete_clip{clip} (destructive); add_take{clip,notes,name?,ref?}; \
-set_mix{track,fader_db?,pan?,mute?,solo?,send?:{slot,level_db}}. \
+set_mix{track,fader_db?,pan?,mute?,solo?,send?:{slot,level_db}}; run_command{id,args} (see below). \
 Notes are [{start,len,key,vel?}] with start and len in quarter-note beats from the start of the clip (0 is the clip's first beat) and key a MIDI number or a name with middle C = C4 (key 60). \
 Bars count from 1.";
+
+/// What `run_command` may run, one line per command, written from the allow-list the compiler
+/// uses (`atomik_model::assist_commands::ALLOWED`) so the two cannot disagree.
+fn run_command_help() -> String {
+    format!(
+        "run_command{{\"id\": command id, \"args\": {{...}}}} runs one of these commands of the app on the things its args name (by alias or $ref; never on what the user has selected). Any other id is refused: {}",
+        atomik_model::assist_commands::describe()
+    )
+}
 
 /// The name of the tool that drafts proposals.
 pub const PROPOSE: &str = "propose";
@@ -66,7 +75,8 @@ pub fn tools() -> Vec<Tool> {
     static DESCRIPTION: OnceLock<String> = OnceLock::new();
     let propose_description = DESCRIPTION.get_or_init(|| {
         format!(
-            "Draft a proposal: a titled list of items, each a few ops. Nothing changes in the song: the ops are checked on a copy, and you get the diff, or the first error to fix. The user previews and accepts a proposal (as one undo step) or rejects it. Make small proposals with a clear title. {OPS}"
+            "Draft a proposal: a titled list of items, each a few ops. Nothing changes in the song: the ops are checked on a copy, and you get the diff, or the first error to fix. The user previews and accepts a proposal (as one undo step) or rejects it. Make small proposals with a clear title. {OPS} {}",
+            run_command_help()
         )
     });
     vec![
