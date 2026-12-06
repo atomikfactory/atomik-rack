@@ -1926,8 +1926,8 @@ impl App {
                 }
                 ShellRequest::PickImportProject => {
                     let mut dialog = rfd::FileDialog::new()
-                        .set_title("Import Reason song")
-                        .add_filter("Reason songs", &crate::project_import::PROJECT_EXTENSIONS);
+                        .set_title("Import a song from another DAW")
+                        .add_filter("Songs", &crate::project_import::PROJECT_EXTENSIONS);
                     if let Some(w) = self.parent_window() {
                         dialog = dialog.set_parent(w);
                     }

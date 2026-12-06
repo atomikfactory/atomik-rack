@@ -257,7 +257,7 @@ pub enum ShellRequest {
         /// Import as a song: new tracks from the start, with the tempo, meter and markers.
         as_song: bool,
     },
-    /// Show an open dialog for a song file of another DAW (File > Import Reason Song), then
+    /// Show an open dialog for a song file of another DAW (File > Import Song from Another DAW), then
     /// call [`Shell::import_project`] with the picked path.
     PickImportProject,
     /// Show an open dialog for a tab or score file (File > Import Tab or Score File), then call
@@ -9524,7 +9524,7 @@ impl<B: AudioBackend> Shell<B> {
                 self.core.set_take_import(None);
                 vec![ShellRequest::PickImportMidi { as_song: true }]
             }
-            AppCommand::ImportReasonSong => vec![ShellRequest::PickImportProject],
+            AppCommand::ImportDawSong => vec![ShellRequest::PickImportProject],
             AppCommand::ExportMidiClip => self.export_midi_request(MidiExport::Clip),
             AppCommand::ExportMidiTrack => self.export_midi_request(MidiExport::Track),
             AppCommand::ImportTab => vec![ShellRequest::PickImportTab { as_song: false }],
@@ -11432,7 +11432,7 @@ impl<B: AudioBackend> Shell<B> {
         self.repaint = true;
     }
 
-    /// Imports the song file of another DAW at `path` (File > Import Reason Song).
+    /// Imports the song file of another DAW at `path` (File > Import Song from Another DAW).
     pub fn import_project(&mut self, path: &Path) {
         self.core.import_project(path.to_path_buf());
         self.repaint = true;

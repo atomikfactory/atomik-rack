@@ -1447,17 +1447,17 @@ const COMMANDS: &[CommandDef] = &[
     )
     .menu(),
     cmd("file.import_audio", "Import Audio", G::Global, C::Global).menu(),
-    cmd("file.import_midi", "Import MIDI", G::Global, C::Global).menu(),
     cmd(
-        "file.import_midi_song",
-        "Import MIDI as Song",
+        "file.import_daw_song",
+        "Import Song from Another DAW",
         G::Global,
         C::Global,
     )
     .menu(),
+    cmd("file.import_midi", "Import MIDI", G::Global, C::Global).menu(),
     cmd(
-        "file.import_reason_song",
-        "Import Reason Song",
+        "file.import_midi_song",
+        "Import MIDI as Song",
         G::Global,
         C::Global,
     )

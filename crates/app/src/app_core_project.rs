@@ -1,4 +1,4 @@
-//! Song files of other DAWs in the app core (File > Import Reason Song).
+//! Song files of other DAWs in the app core (File > Import Song from Another DAW).
 //!
 //! [`AppCore::import_project`] starts a worker ([`crate::project_import`]) that reads the file,
 //! stores the recordings its clips play in the project's bundle and maps the arrangement; the UI

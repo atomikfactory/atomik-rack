@@ -372,7 +372,7 @@
 {"stroke":{"rrect":[477.20,2304.00,612.48,2328.00,5.00]},"width":1.00,"cap":"round","join":"round","brush":"#ffffff1c"},
 {"text":"Non défini","at":[544.84,2320.50],"size":12.50,"weight":400,"align":"center","color":"#8f96a0ff"},
 {"text":"global","at":[769.12,2320.50],"size":11.50,"weight":400,"align":"start","color":"#8f96a0ff"},
-{"text":"Importer un morceau Reason","at":[228.00,2346.50],"size":13.00,"weight":400,"align":"start","color":"#ece8e1ff"},
+{"text":"Importer un morceau d'un autre DAW","at":[228.00,2346.50],"size":13.00,"weight":400,"align":"start","color":"#ece8e1ff"},
 {"stroke":{"rrect":[477.20,2330.00,612.48,2354.00,5.00]},"width":1.00,"cap":"round","join":"round","brush":"#ffffff1c"},
 {"text":"Non défini","at":[544.84,2346.50],"size":12.50,"weight":400,"align":"center","color":"#8f96a0ff"},
 {"text":"global","at":[769.12,2346.50],"size":11.50,"weight":400,"align":"start","color":"#8f96a0ff"},

@@ -1,4 +1,4 @@
-//! File > Import Reason Song in the app core: the worker reads the song, stores its recordings,
+//! File > Import Song from Another DAW in the app core: the worker reads the song, stores its recordings,
 //! and one undo step adds the tracks, clips, tempo, meter and loop.
 //!
 //! The test songs are not in the repository (they are made in Reason). Set
