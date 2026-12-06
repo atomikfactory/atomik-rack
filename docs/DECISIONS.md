@@ -3296,3 +3296,61 @@ has no way to name, so no `gen_player` tool was added.
 
 **Status.** Chosen by the implementing agent for review. Open for the owner: whether a clip source should also offer the
 chord lane's chord at each step (today it arpeggiates the keys the clip holds).
+
+## DD. The assistant reads the library by ids and places built-in one-device patches and note clips, nothing else yet
+
+**Question.** The user's library (and the factory content) holds patches, containers, note clips and audio loops. What
+may the assistant see of it, and what may a proposal place?
+
+**Decision.** `library_items` lists the user's library folder and the factory folder by section (patches, containers,
+clips), query, tag, favourite and category, with ids `lib1`, `lib2`, ... that stay the same for one path through the
+conversation; no path is ever in a tool result and no tool takes one. `load_library_item` places only (1) a patch of
+one built-in device, onto a device of the song (it replaces that device's sound) or as a new instrument or effect, and
+(2) a note clip on a note lane at a bar, both compiled to the same commands as a drop from the browser. Containers,
+patches of several devices, plug-in presets and audio loops are listed with the reason they cannot be placed, and
+refused with a sentence. The item file is read again when the proposal compiles, so an item that moved or changed is a
+sentence or a stale card, never a silent change. Loading a patch onto a device that was in the song before the proposal
+is **destructive** (red on the card, listed first); onto a device the same proposal creates it is not.
+
+**Why.** A patch or a clip compiles on a copy of the song like any edit, so it can be previewed and undone in one step.
+Importing audio runs on a worker (bundle, engine load) and cannot be prepared on a copy, so placing an audio loop needs
+its own pre-import step before the proposal is drafted; until then the assistant tells the user to drag it in.
+Replacing a sound the user set up is the kind of change the card should make impossible to miss.
+
+**Status.** The owner chose (2026-12-06): keep audio loops out for now and add them later as their own item; mark a
+patch replacing a song device as destructive. Open: containers and patches of several devices.
+
+## DE. `run_command` runs only a short, reviewed list of undoable edits, on things the op names
+
+**Question.** A proposal could drive the program the way a person does: the command registry has hundreds of ids (the
+palette and the keymap). Which of them may the assistant run, and on what?
+
+**Decision.** The op is `{"op": "run_command", "id": <registry id>, "args": {...}}` and only the ids of one reviewed
+constant, `atomik_model::assist_commands::ALLOWED`, compile; every other id, in the registry or not, is refused with a
+sentence that lists the allowed ones. A command is on the list only if it (1) is an edit of the song that one undo step
+takes back, (2) needs no file, no dialog, no network, no window, no audio analysis and no live state, and (3) acts on
+what `args` names (clips, tracks or a lane by alias or `$ref`, a bar, a colour), never on the user's selection or the
+playhead. Today that is `sequencer.join`, `reverse_clips`, `split_at_playhead`, `extend_to_next_clip`,
+`extend_to_previous_clip`, `toggle_mute` (with an explicit `muted`), `toggle_lane_mute`, `clip_color`, `lane_color`,
+`track_color` and `track_tool` (the menu's transpose, legato and velocity tools, and quantize with an explicit grid).
+Each entry says which alias kind it takes and which arguments, a command refuses arguments it does not list, and each
+compiles to the same commands the pane sends. The list sits in the model crate, next to the compiler that needs it; the
+app's tests hold it to the registry (every id exists, its choices are the command's own, the colours are the menus'),
+to undo (every entry is one undo step that restores the song) and to the rest (every other registry id is refused).
+The `propose` description lists the ids with their arguments, written from the same constant.
+
+**Left out, and why.** Files (open, save, export, import, collect), settings, windows and views, transport, recording
+and the metronome, plug-in scanning and the plug-in manager, undo and redo, and anything that opens a dialog: they are
+the user's, not edits of the song. Normalise, strip silence, warp and the audio-gain commands: they read audio, so
+their result is not a pure function of the document. Consolidate, bounce and freeze: they render and write audio.
+Chop and nudge: they use the live meter and snap, not named values. Delete outside events, insert and remove bars:
+they take material away across the song; the destructive ops (`delete_clip`, `write_notes` replace) already say so on
+the card. The piano roll's note commands (join notes, strum): they act on a note selection the op cannot name.
+
+**Why.** The registry is the program's whole surface, and most of it is not an edit. A small list the owner can read in
+one sitting is a boundary a hijacked model cannot talk its way past, and one place to extend when a command proves
+itself. Naming the things in the op keeps a proposal checkable on a copy and valid later, when the selection has moved.
+
+**Status.** Chosen by the implementing agent for review. Open for the owner: whether to add `sequencer.chop_clips`
+(needs the bar length at each clip, which the compiler has), the audio-gain and fade commands (pure edits of a clip's
+settings), and a `ref` for more commands that make clips.

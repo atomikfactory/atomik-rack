@@ -8690,8 +8690,12 @@ the app, and it runs headless in the core (decision CV in `docs/DECISIONS.md`).
   and serde, one JSON object per op with a `v` field (unknown ops and fields are errors). It creates built-in
   instruments and effects, sets parameters (built-ins, and plugins already in the song, by key or name), tempo, key
   and chords, markers and sections, note lanes, clips, notes, note tools, takes and mixer settings. `connect`,
-  `disconnect`, `load_library_item`, `apply_fix` and `run_command` parse and compile to "not available yet".
+  `disconnect`, `load_library_item` and `apply_fix` parse and compile to "not available yet".
   `remove_device`, `delete_clip` and `write_notes` with `replace` are destructive.
+- **Commands** ([`model/src/assist_commands.rs`](../crates/model/src/assist_commands.rs)): `run_command` names a command
+  of the registry (`{id, args}`) and the clips, tracks or lane it acts on. Only the ids of `ALLOWED` compile (decision DE);
+  the compiler turns each into the commands the pane sends, and `describe()` writes the list for the `propose` tool's
+  description. The app's `assist/command_tests.rs` holds the list to the registry and to undo.
 - **Aliases** ([`model/src/assist_alias.rs`](../crates/model/src/assist_alias.rs)): `AliasMap` gives the things of a
   song short names per conversation (`t3` track, `d12` device, `c41` clip, `s2` section, `m1` marker, `t3.l2` lane).
   Ops name things only by alias or by a `$ref` an earlier op made. An alias is never reused: when its thing goes away

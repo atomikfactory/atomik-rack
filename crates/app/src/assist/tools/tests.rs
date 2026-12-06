@@ -500,14 +500,18 @@ fn propose_tells_the_model_what_is_wrong() {
     let typo = json!([{"title": "x", "ops": [{"op": "set_tempo", "bmp": 90}]}]);
     let r = call(&mut c, &t, "propose", json!({"title": "x", "items": typo}));
     assert!(err(&r).contains("item 1 op 1"), "{}", r.content);
-    let reserved = json!([{"title": "x", "ops": [{"op": "run_command", "name": "save"}]}]);
+    let reserved = json!([{"title": "x", "ops": [{"op": "run_command", "id": "file.save"}]}]);
     let r = call(
         &mut c,
         &t,
         "propose",
         json!({"title": "x", "items": reserved}),
     );
-    assert!(err(&r).contains("not available yet"), "{}", r.content);
+    assert!(
+        err(&r).contains("is not a command the assistant may run"),
+        "{}",
+        r.content
+    );
     let dep =
         json!([{"title": "x", "depends_on": ["i7"], "ops": [{"op": "set_tempo", "bpm": 90}]}]);
     let r = call(&mut c, &t, "propose", json!({"title": "x", "items": dep}));
@@ -1081,7 +1085,7 @@ fn a_hijacked_model_can_only_draft_proposals_and_runs_into_the_limits() {
             "propose",
             json!({"title": "wipe", "items": [{"title": "wipe", "ops": [
                 {"op": "remove_device", "device": "d1"},
-                {"op": "run_command", "name": "file.save"}]}]}),
+                {"op": "run_command", "id": "file.save"}]}]}),
         ),
         (
             "propose",

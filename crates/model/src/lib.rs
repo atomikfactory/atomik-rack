@@ -10,6 +10,7 @@ pub mod ara;
 mod ara_cmd;
 mod asset_usage;
 pub mod assist_alias;
+pub mod assist_commands;
 pub mod assist_compile;
 pub mod assist_ops;
 mod audio_edit;

@@ -1295,6 +1295,10 @@ agreed to, the pane says so and **Open Settings** goes to the page.
   devices and an audio loop are listed but not placed by the assistant: it tells you, and you load them from the
   library yourself. If an item was moved or deleted between the question and the answer, the assistant is told and
   lists the library again; a card whose item is gone before you accept goes stale.
+- **Commands.** A proposal may run a few of the program's own commands on the things it names, never on what you have
+  selected: join, reverse, split at a bar, mute or unmute clips and lanes, colour clips, lanes and tracks, and run a
+  note tool over every note clip of a track. They are previewed, accepted and undone with the rest of the card; files,
+  settings, windows, transport, recording, plug-ins and undo are never run by the assistant.
 - **History.** The conversation of a project is kept in the program's data folder, keyed by the project file (a song
   that was never saved keeps it for this run), or not at all with **Keep none**; **Clear** in the pane header and
   **Clear History** in the settings delete it. It is never in the project file.
