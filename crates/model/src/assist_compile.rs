@@ -569,6 +569,26 @@ impl Cx<'_, '_> {
                 source,
                 pre_fader,
             } => self.sidechain(effect, source, *pre_fader),
+            AssistOp::CopyRange {
+                from_bar,
+                to_bar,
+                at_bar,
+                tracks,
+            } => self.copy_range(*from_bar, *to_bar, *at_bar, tracks),
+            AssistOp::MoveRange {
+                from_bar,
+                to_bar,
+                at_bar,
+                tracks,
+            } => self.move_range(*from_bar, *to_bar, *at_bar, tracks),
+            AssistOp::InsertBars { at_bar, count } => self.insert_bars(*at_bar, *count),
+            AssistOp::DeleteBars { from_bar, to_bar } => self.delete_bars(*from_bar, *to_bar),
+            AssistOp::DuplicateSection {
+                section,
+                at_bar,
+                name,
+                tracks,
+            } => self.duplicate_section(section, *at_bar, name.as_deref(), tracks),
             reserved => Err(format!(
                 "`{}` is not available yet; propose the other ops and tell the user what is left to do by hand",
                 reserved.name()
@@ -1348,6 +1368,9 @@ fn pitch_class(text: &str) -> Option<u8> {
 
 #[path = "assist_compile_routing.rs"]
 mod routing;
+
+#[path = "assist_compile_arrange.rs"]
+mod arrange;
 
 #[cfg(test)]
 #[path = "assist_compile_tests.rs"]

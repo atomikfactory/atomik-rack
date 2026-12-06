@@ -624,3 +624,6 @@ fn the_same_ops_on_the_same_song_compile_to_the_same_commands() {
 
 #[path = "assist_compile_routing_tests.rs"]
 mod routing;
+
+#[path = "assist_compile_arrange_tests.rs"]
+mod arrange;

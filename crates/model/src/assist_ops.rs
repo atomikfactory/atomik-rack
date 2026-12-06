@@ -21,7 +21,11 @@
 //! ports `get_device` lists); `create_bus`, `route_to_bus`, `add_return` and the `to` of a
 //! `set_mix` send build the mixer's buses and sends; `sidechain` keys an effect from a track.
 //!
-//! `remove_device`, `delete_clip`, `write_notes` with `mode: replace` and `disconnect` are
+//! **Arrangement.** `copy_range`, `move_range`, `duplicate_section`, `insert_bars` and
+//! `delete_bars` edit whole bars of the arrangement with the app's own time edits and range
+//! copy; `delete_bars` is destructive.
+//!
+//! `remove_device`, `delete_clip`, `delete_bars`, `write_notes` with `mode: replace` and `disconnect` are
 //! **destructive** ([`AssistOp::is_destructive`]): the proposal card lists them first and marks
 //! them. A `disconnect` is destructive unless the cable it removes was made by an earlier op of
 //! the same proposal ([`any_destructive`] and the compiler decide that).
@@ -526,6 +530,67 @@ pub enum AssistOp {
         #[serde(default)]
         pre_fader: bool,
     },
+    /// Copy what plays in bars `from_bar..=to_bar` (the clips of the chosen tracks, cut to the
+    /// range) to the bar `at_bar`, as copying a time selection and pasting it does. What is
+    /// already there stays under the copy.
+    CopyRange {
+        /// The first bar of the range (1-based).
+        from_bar: u32,
+        /// The last bar of the range, included.
+        to_bar: u32,
+        /// The bar the copy starts at.
+        at_bar: u32,
+        /// The tracks to copy; missing or empty means every track.
+        #[serde(default)]
+        tracks: Vec<String>,
+    },
+    /// Move what plays in bars `from_bar..=to_bar` to the bar `at_bar`: the range is cut out of
+    /// the clips of the chosen tracks (a clip that straddles an edge is split there) and the
+    /// parts are put at the new place. The rest of the song does not move.
+    MoveRange {
+        /// The first bar of the range (1-based).
+        from_bar: u32,
+        /// The last bar of the range, included.
+        to_bar: u32,
+        /// The bar the range starts at afterwards.
+        at_bar: u32,
+        /// The tracks to move; missing or empty means every track.
+        #[serde(default)]
+        tracks: Vec<String>,
+    },
+    /// Open `count` empty bars at the start of bar `at_bar`: everything from there on (clips,
+    /// markers, sections, tempo and meter changes, the loop and the song end) moves later, and
+    /// a clip that straddles the point is split there. Always the whole arrangement.
+    InsertBars {
+        /// The bar the new bars open at (1-based).
+        at_bar: u32,
+        /// How many bars.
+        count: u32,
+    },
+    /// Cut bars `from_bar..=to_bar` out of the whole arrangement and close the gap: what played
+    /// in them is gone and everything after moves earlier. Destructive.
+    DeleteBars {
+        /// The first bar to cut (1-based).
+        from_bar: u32,
+        /// The last bar to cut, included.
+        to_bar: u32,
+    },
+    /// Copy a section's clips after it (or to a bar) and mark the copy as a section of its own.
+    /// Chords, markers and tempo or meter changes inside the section are not copied (a range
+    /// copy carries clips, automation clips included, only): write them with the other ops.
+    DuplicateSection {
+        /// The section (`s2`).
+        section: String,
+        /// The bar the copy starts at; missing puts it right after the section.
+        #[serde(default)]
+        at_bar: Option<u32>,
+        /// The copy's section name (the section's own name followed by ` 2` when missing).
+        #[serde(default)]
+        name: Option<String>,
+        /// The tracks to copy; missing or empty means every track.
+        #[serde(default)]
+        tracks: Vec<String>,
+    },
     /// Reserved: load an item of the user's library. Not available yet.
     LoadLibraryItem(serde_json::Value),
     /// Reserved: apply a finding's fix. Not available yet.
@@ -596,6 +661,11 @@ impl AssistOp {
             AssistOp::RouteToBus { .. } => "route_to_bus",
             AssistOp::AddReturn { .. } => "add_return",
             AssistOp::Sidechain { .. } => "sidechain",
+            AssistOp::CopyRange { .. } => "copy_range",
+            AssistOp::MoveRange { .. } => "move_range",
+            AssistOp::InsertBars { .. } => "insert_bars",
+            AssistOp::DeleteBars { .. } => "delete_bars",
+            AssistOp::DuplicateSection { .. } => "duplicate_section",
             AssistOp::LoadLibraryItem(_) => "load_library_item",
             AssistOp::ApplyFix(_) => "apply_fix",
             AssistOp::RunCommand(_) => "run_command",
@@ -612,6 +682,7 @@ impl AssistOp {
             AssistOp::RemoveDevice { .. }
                 | AssistOp::DeleteClip { .. }
                 | AssistOp::Disconnect { .. }
+                | AssistOp::DeleteBars { .. }
                 | AssistOp::WriteNotes {
                     mode: WriteMode::Replace,
                     ..
@@ -868,6 +939,25 @@ mod tests {
         assert!(!any_destructive(&ops(
             json!([{"op": "set_tempo", "bpm": 90}])
         )));
+    }
+
+    #[test]
+    fn arrangement_ops_parse_with_typed_fields_and_only_delete_bars_is_destructive() {
+        let copy = op(json!({"op": "copy_range", "from_bar": 5, "to_bar": 12, "at_bar": 1}));
+        let copy = copy.unwrap();
+        assert_eq!(copy.name(), "copy_range");
+        assert!(!copy.is_destructive() && !copy.is_reserved());
+        let with_tracks = json!({"op": "move_range", "from_bar": 1, "to_bar": 4, "at_bar": 9,
+            "tracks": ["t1", "t2"]});
+        assert!(!op(with_tracks).unwrap().is_destructive());
+        let insert = op(json!({"op": "insert_bars", "at_bar": 1, "count": 8})).unwrap();
+        assert!(!insert.is_destructive());
+        let delete = op(json!({"op": "delete_bars", "from_bar": 3, "to_bar": 4})).unwrap();
+        assert!(delete.is_destructive());
+        assert!(any_destructive(&[delete]));
+        assert!(op(json!({"op": "duplicate_section", "section": "s1"})).is_ok());
+        assert!(op(json!({"op": "copy_range", "from_bar": 1, "to_bar": 2})).is_err());
+        assert!(op(json!({"op": "insert_bars", "at_bar": 1, "count": 2, "x": 1})).is_err());
     }
 
     #[test]
