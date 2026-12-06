@@ -710,3 +710,237 @@ fn the_warm_pad_preset_is_loaded_as_the_library_item_says() {
     assert!((cutoff - 900.0).abs() < 1.0, "the preset's sound: {cutoff}");
     agent.shutdown(&mut c);
 }
+
+// ------------------------------------------------------------------ undo and redo of a partial accept
+
+fn applied_of(c: &Core, id: &str) -> Vec<String> {
+    let mut v = c.assist().proposal(id).unwrap().applied.clone();
+    v.sort();
+    v
+}
+
+fn card_applied(c: &Core, id: &str) -> Vec<String> {
+    let mut v: Vec<String> = c
+        .assist_card(id, "x")
+        .items
+        .iter()
+        .filter(|i| i.applied)
+        .map(|i| i.id.clone())
+        .collect();
+    v.sort();
+    v
+}
+
+#[test]
+fn undoing_a_partial_accept_marks_its_items_not_applied_and_the_card_can_be_accepted_whole() {
+    let mut c = core();
+    let before = c.doc().clone();
+    let mut agent = run(&mut c, SENTENCE_A, script_a());
+    c.assist_accept("p1", Some(&["i8".to_owned()])).unwrap();
+    assert_eq!(applied_of(&c, "p1"), ["i3", "i4", "i7", "i8"]);
+    assert!(c.undo());
+    assert_eq!(c.doc(), &before);
+    assert!(
+        card_applied(&c, "p1").is_empty(),
+        "nothing is applied any more"
+    );
+    assert_eq!(c.assist_card("p1", "x").items.len(), 9);
+    // Accept the whole card: one undo step, and one undo puts the song back.
+    let depth = c.document().undo_depth();
+    c.assist_accept("p1", None).unwrap();
+    assert_eq!(c.document().undo_depth(), depth + 1);
+    assert_eq!(c.doc().song.tracks.len(), 3);
+    assert!(c.assist().proposal("p1").unwrap().remaining().is_empty());
+    assert!(c.undo());
+    assert_eq!(c.doc(), &before);
+    assert!(card_applied(&c, "p1").is_empty());
+    agent.shutdown(&mut c);
+}
+
+#[test]
+fn an_item_that_needs_a_ref_of_an_undone_item_applies_again_with_it() {
+    let mut c = core();
+    let before = c.doc().clone();
+    let mut agent = run(&mut c, SENTENCE_A, script_a());
+    c.assist_accept("p1", Some(&["i3".to_owned()])).unwrap();
+    let drums = c.doc().clone();
+    // The drum bus names $D, which the first step made.
+    c.assist_accept("p1", Some(&["i6".to_owned()])).unwrap();
+    assert!(c.undo(), "the bus step");
+    assert_eq!(c.doc(), &drums);
+    assert_eq!(
+        applied_of(&c, "p1"),
+        ["i3"],
+        "the drums stay, the bus is open again"
+    );
+    c.assist_accept("p1", Some(&["i6".to_owned()])).unwrap();
+    assert_eq!(applied_of(&c, "p1"), ["i3", "i6"]);
+    // Both steps undone, then the bus alone brings the drums with it.
+    assert!(c.undo());
+    assert!(c.undo());
+    assert_eq!(c.doc(), &before);
+    c.assist_accept("p1", Some(&["i6".to_owned()])).unwrap();
+    assert_eq!(applied_of(&c, "p1"), ["i3", "i6"]);
+    agent.shutdown(&mut c);
+}
+
+#[test]
+fn redo_marks_the_items_applied_again_and_a_new_edit_drops_them_for_good() {
+    let mut c = core();
+    let mut agent = run(&mut c, SENTENCE_A, script_a());
+    c.assist_accept("p1", Some(&["i8".to_owned()])).unwrap();
+    let partial = card_applied(&c, "p1");
+    assert_eq!(partial, ["i3", "i4", "i7", "i8"]);
+    assert!(c.undo());
+    assert!(card_applied(&c, "p1").is_empty());
+    assert!(c.redo());
+    assert_eq!(
+        card_applied(&c, "p1"),
+        partial,
+        "the card shows the partial state"
+    );
+    assert!(matches!(
+        c.assist().proposal("p1").unwrap().status,
+        crate::assist::Status::Open
+    ));
+    // Undo, then a different edit: the redo side is gone and so are the marks.
+    assert!(c.undo());
+    c.apply_command(atomik_model::Command::SetTempo(100.0))
+        .unwrap();
+    assert!(!c.redo());
+    assert!(card_applied(&c, "p1").is_empty());
+    agent.shutdown(&mut c);
+}
+
+mod undo_properties {
+    use super::*;
+    use crate::assist::{ProposalDraft, ProposalItem};
+    use proptest::prelude::*;
+
+    #[derive(Debug, Clone)]
+    enum Act {
+        Accept(u8),
+        Undo,
+        Redo,
+    }
+
+    fn items() -> Vec<ProposalItem> {
+        let item = |id: &str, deps: &[&str], ops: Value| ProposalItem {
+            id: id.to_owned(),
+            title: id.to_owned(),
+            depends_on: deps.iter().map(|d| (*d).to_owned()).collect(),
+            ops: serde_json::from_value(ops).unwrap(),
+        };
+        vec![
+            item("i1", &[], json!([{"op": "set_tempo", "bpm": 100}])),
+            item(
+                "i2",
+                &[],
+                json!([{"op": "create_instrument", "type_id": "atomik.poly-synth", "name": "A", "ref": "$A"}]),
+            ),
+            item(
+                "i3",
+                &["i2"],
+                json!([{"op": "create_bus", "name": "Bus", "tracks": ["$A"], "ref": "$B"}]),
+            ),
+            item(
+                "i4",
+                &["i2"],
+                json!([{"op": "add_return", "type_id": "atomik.space-reverb", "ref": "$R"}]),
+            ),
+            item(
+                "i5",
+                &["i2", "i4"],
+                json!([{"op": "set_mix", "track": "$A", "send": {"to": "$R", "level_db": -12}}]),
+            ),
+            item(
+                "i6",
+                &[],
+                json!([{"op": "add_section", "name": "s", "from_bar": 1, "to_bar": 2}]),
+            ),
+        ]
+    }
+
+    fn act() -> impl Strategy<Value = Act> {
+        prop_oneof![
+            (1u8..64).prop_map(Act::Accept),
+            Just(Act::Undo),
+            Just(Act::Redo),
+        ]
+    }
+
+    proptest! {
+        #![proptest_config(ProptestConfig::with_cases(32))]
+
+        /// Random partial accepts, undos and redos: the card always says what the undo
+        /// history says, and in the end the whole card still accepts as one step.
+        #[test]
+        fn the_card_follows_undo_and_redo(acts in proptest::collection::vec(act(), 1..12)) {
+            let mut c = core();
+            let before = c.doc().clone();
+            let draft = ProposalDraft {
+                request: "r1".to_owned(),
+                created: "2026-12-06T10:00:00Z".to_owned(),
+                title: "Parts".to_owned(),
+                summary: String::new(),
+                items: items(),
+            };
+            let id = c.assist_propose(draft).unwrap().id;
+            let all = items();
+            // The model: the steps applied (newest last) and the ones redo would redo.
+            let mut done: Vec<Vec<String>> = Vec::new();
+            let mut redo: Vec<Vec<String>> = Vec::new();
+            for a in acts {
+                match a {
+                    Act::Accept(mask) => {
+                        let chosen: Vec<String> = all
+                            .iter()
+                            .enumerate()
+                            .filter(|(n, _)| mask & (1 << n) != 0)
+                            .map(|(_, i)| i.id.clone())
+                            .collect();
+                        let want = crate::assist::proposal::closure(&all, &chosen).unwrap();
+                        let have: Vec<String> = done.iter().flatten().cloned().collect();
+                        let todo: Vec<String> =
+                            want.into_iter().filter(|i| !have.contains(i)).collect();
+                        let r = c.assist_accept(&id, Some(&chosen));
+                        if todo.is_empty() {
+                            prop_assert!(r.is_err());
+                        } else {
+                            prop_assert!(r.is_ok(), "{:?}", r.err());
+                            done.push(todo);
+                            redo.clear();
+                        }
+                    }
+                    Act::Undo => {
+                        let did = c.undo();
+                        prop_assert_eq!(did, !done.is_empty());
+                        if let Some(s) = done.pop() {
+                            redo.push(s);
+                        }
+                    }
+                    Act::Redo => {
+                        let did = c.redo();
+                        prop_assert_eq!(did, !redo.is_empty());
+                        if let Some(s) = redo.pop() {
+                            done.push(s);
+                        }
+                    }
+                }
+                let mut want: Vec<String> = done.iter().flatten().cloned().collect();
+                want.sort();
+                prop_assert_eq!(applied_of(&c, &id), want.clone());
+                prop_assert_eq!(card_applied(&c, &id), want);
+            }
+            // However it went: undo everything, and the whole card is one step again.
+            while c.undo() {}
+            prop_assert_eq!(c.doc(), &before);
+            prop_assert!(applied_of(&c, &id).is_empty());
+            let depth = c.document().undo_depth();
+            prop_assert!(c.assist_accept(&id, None).is_ok());
+            prop_assert_eq!(c.document().undo_depth(), depth + 1);
+            prop_assert!(c.undo());
+            prop_assert_eq!(c.doc(), &before);
+        }
+    }
+}

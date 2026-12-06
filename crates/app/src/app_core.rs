@@ -1793,6 +1793,7 @@ impl<S: EngineSink> AppCore<S> {
     ) -> bool {
         match done {
             Ok(Ok(Some(ops))) => {
+                self.assist_reconcile_applied();
                 self.sync_ops(&ops);
                 self.refresh_missing();
                 self.ara_sync();

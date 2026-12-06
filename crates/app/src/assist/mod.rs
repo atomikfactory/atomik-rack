@@ -43,7 +43,7 @@ pub use proposal::{
     MAX_ITEMS, MAX_NOTES, MAX_OPS, MAX_PER_REQUEST, Proposal, ProposalDraft, ProposalItem, Touches,
     check_items, closure, uncheck,
 };
-pub(crate) use store::Preview;
+pub(crate) use store::{AppliedStep, Preview};
 pub use store::{AssistState, Note, ProposalEntry, Status};
 pub use summary::{
     Detail, SelectionInfo, SummaryCache, SummaryOptions, TOKEN_BUDGET, estimate_tokens,

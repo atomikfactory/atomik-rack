@@ -221,6 +221,7 @@ impl<S: EngineSink> AppCore<S> {
             },
             status: Status::Open,
             applied: Vec::new(),
+            steps: Vec::new(),
             diff,
             note: None,
             refs: RefTable::new(),
@@ -290,6 +291,7 @@ impl<S: EngineSink> AppCore<S> {
             e.proposal.base_revision = revision;
             e.status = Status::Open;
             e.applied.clear();
+            e.steps.clear();
             e.diff = diff;
             e.note = None;
             e.refs = RefTable::new();
@@ -507,6 +509,7 @@ impl<S: EngineSink> AppCore<S> {
             .proposal(id)
             .map(|e| e.proposal.title.clone())
             .unwrap_or_default();
+        let mut stamp = None;
         if self.document.undo_depth() > depth
             && let Some(step) = self
                 .document
@@ -514,8 +517,14 @@ impl<S: EngineSink> AppCore<S> {
                 .nth(self.document.history_position().saturating_sub(1))
         {
             self.assist.titles.insert(step.stamp, title);
+            stamp = Some(step.stamp);
         }
         if let Some(entry) = self.assist.proposal_mut(id) {
+            entry.steps.push(crate::assist::AppliedStep {
+                stamp,
+                items: preview.items.clone(),
+                refs: preview.refs.clone(),
+            });
             entry.applied.extend(preview.items.iter().cloned());
             entry.refs = preview.refs;
             entry.status = if entry.remaining().is_empty() {
@@ -575,6 +584,45 @@ impl<S: EngineSink> AppCore<S> {
             .titles
             .get(&stamp)
             .map(|t| format!("{ASSISTANT_LABEL}: {t}"))
+    }
+
+    /// Makes the proposals say what the song says after an undo or a redo: an item is applied
+    /// when the undo step that applied it is applied now, and the `$refs` are those of the
+    /// newest such step. A step that left the history (a new edit dropped the redo side) has
+    /// applied nothing any more. Keyed on the step stamps, never on the documents.
+    pub(crate) fn assist_reconcile_applied(&mut self) {
+        let position = self.document.history_position();
+        let live: Vec<u64> = self.document.history().map(|s| s.stamp).collect();
+        let active: Vec<u64> = self
+            .document
+            .history()
+            .take(position)
+            .map(|s| s.stamp)
+            .collect();
+        for entry in &mut self.assist.entries {
+            if entry.steps.is_empty() {
+                continue;
+            }
+            entry
+                .steps
+                .retain(|s| s.stamp.is_none_or(|st| live.contains(&st)));
+            let mut applied = Vec::new();
+            let mut refs = RefTable::new();
+            for s in &entry.steps {
+                if s.stamp.is_none_or(|st| active.contains(&st)) {
+                    applied.extend(s.items.iter().cloned());
+                    refs = s.refs.clone();
+                }
+            }
+            entry.applied = applied;
+            entry.refs = refs;
+            let done = entry.remaining().is_empty();
+            match entry.status {
+                Status::Accepted if !done => entry.status = Status::Open,
+                Status::Open if done => entry.status = Status::Accepted,
+                _ => {}
+            }
+        }
     }
 
     /// The name of the step Undo would undo when an accepted proposal made it
