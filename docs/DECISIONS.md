@@ -3440,7 +3440,13 @@ listed a dozen names such as `channel-2` and `#7` that selected nothing.
 the song as it is, not as the proposal will make it, so the prompt tells the model to pass the chords it generated to the
 bassline, melody and arpeggio generators instead of leaving them to follow a chord lane that is still empty.
 
-**Status.** Chosen by the implementing agent for review. Open for the owner: (1) an op that sets the song end, since
-`insert_bars` moves the end by the bars it opens and a "16-bar loop" can end a few bars late (the golden script moves the
-loop with `move_range` instead); (2) whether the generators should follow the chords of the draft instead of being given
-them; (3) whether "What changes" should leave out the cable count, which is large and says little for a new song.
+**Status.** Owner answers (2026-12-06), all three accepted. (1) A `set_song_end {bar}` op: the song ends with bar `bar`
+(`SetSongEnd` at the start of the next bar), one undo step with the rest of the proposal, shown as the `Length` line of
+"What changes"; the prompt says a requested length ends with it. (2) `gen_bassline`, `gen_melody` and `gen_arp` follow the
+chord lane the newest open proposal of the same request would leave (its `write_chords` items that are not accepted yet,
+compiled on a copy of the song, and the key it sets for the melody's default scale) when that proposal changes the chords,
+else the song's chord lane; `chords` given explicitly still win, and each result says which chords it used (`the chords
+drafted in p1`, `the song's chord lane`, `the chords you wrote`). The model drafts the chords first and adds the parts
+with `revise_proposal`, so the card stays one. The notes of a `gen_chords` draft are not read as chords: they have no bar
+until a proposal places them. (3) The card's "What changes" leaves out the raw cable count
+(`DocDiff::without_cable_counts`, used for the assistant's proposals only); comparing two versions of a song keeps it.

@@ -100,6 +100,11 @@ pub trait AssistHost {
     fn library_items(&mut self, _query: &LibraryQuery) -> LibraryListing {
         LibraryListing::default()
     }
+    /// The chord lane the newest open proposal of `request` would leave (its id and the
+    /// harmony), when it writes chords that are not in the song yet. The default has none.
+    fn drafted_harmony(&self, _request: &str) -> Option<(String, atomik_model::Harmony)> {
+        None
+    }
     /// The request that drafted proposal `id`.
     fn proposal_request(&self, id: &str) -> Option<String>;
     /// Drafts a proposal (see [`crate::app_core::AppCore::assist_propose`]).

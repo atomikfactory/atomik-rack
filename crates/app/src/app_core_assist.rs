@@ -78,6 +78,41 @@ impl<S: EngineSink> AppCore<S> {
         }
     }
 
+    /// The chord lane the newest open proposal of `request` leaves, when it writes chords that
+    /// are not in the song yet: the proposal's id and the song's harmony after its items that are
+    /// not applied. `None` when no open proposal of the request changes the chord lane (or one
+    /// no longer compiles). The generators that follow the chords use it.
+    pub(crate) fn assist_drafted_harmony(
+        &self,
+        request: &str,
+    ) -> Option<(String, atomik_model::Harmony)> {
+        let (base, revision) = self.assist_base();
+        for entry in self.assist.entries.iter().rev() {
+            if entry.proposal.request != request || entry.status != Status::Open {
+                continue;
+            }
+            let list: Vec<&ProposalItem> = entry
+                .proposal
+                .items
+                .iter()
+                .filter(|i| !entry.applied.contains(&i.id))
+                .collect();
+            let refs = if entry.proposal.base_revision == revision {
+                entry.refs.clone()
+            } else {
+                RefTable::new()
+            };
+            let Ok(built) = self.assist_compile(&base, &list, refs) else {
+                continue;
+            };
+            let harmony = &built.after.doc().song.harmony;
+            if harmony.chords != base.doc().song.harmony.chords {
+                return Some((entry.proposal.id.clone(), harmony.clone()));
+            }
+        }
+        None
+    }
+
     /// Compiles `items` in order on a copy of `base`, with `refs` from items already applied.
     fn assist_compile(
         &self,

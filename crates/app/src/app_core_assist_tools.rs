@@ -180,11 +180,18 @@ impl<S: EngineSink> AssistHost for AppCore<S> {
         self.assist_add_draft(notes)
     }
 
+    fn drafted_harmony(&self, request: &str) -> Option<(String, atomik_model::Harmony)> {
+        self.assist_drafted_harmony(request)
+    }
+
     fn proposal_request(&self, id: &str) -> Option<String> {
         self.assist.proposal(id).map(|e| e.proposal.request.clone())
     }
 
-    fn library_items(&mut self, query: &crate::assist::tools::LibraryQuery) -> crate::assist::tools::LibraryListing {
+    fn library_items(
+        &mut self,
+        query: &crate::assist::tools::LibraryQuery,
+    ) -> crate::assist::tools::LibraryListing {
         self.assist_library_list(query)
     }
 

@@ -18,9 +18,12 @@ may break APIs and the patch and project formats.
   track comes before its clips and a bus before its sends, and each says what it needs, so unchecking a track on the
   card unchecks its clips, sends and the parts that follow it, and accepting part of the card still applies cleanly.
   Preview plays it, accepting is one undo step and one undo puts the song back exactly. A request stays inside its
-  limits (5 proposals, 200 steps, 4000 notes) and the assistant says what it left out when the wish is bigger. On the card,
+  limits (5 proposals, 200 steps, 4000 notes) and the assistant says what it left out when the wish is bigger. On the
+  card,
   "What changes" now also lists the song key and the chord lane (so does comparing two versions of a song), and the
   chips under a card name only what is already in the song instead of the names of the new tracks and clips.
+  A bassline, melody or arpeggio asked in the same request follows the chords the card is about to write, the assistant
+  can set the end of the song ("a 16-bar loop"), and the card no longer lists the raw cable count.
 - **The assistant uses your library.** Asked for a preset, a pad, a pattern or one of your saved items, the assistant
   looks in your library folder and in the factory content (device patches, containers, note clips and audio loops, with
   their tags, favourites and authors) and puts what it finds in a proposal: a patch of a built-in device on a new

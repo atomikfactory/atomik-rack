@@ -45,7 +45,7 @@ pub(super) fn tool() -> Tool {
         "gen_arp",
         concat!(
             "Generate an arpeggio by playing the app's Arpeggiator over chords, offline: what you get is what the device would play. Returns a draft of notes and a short description. The arguments are the arpeggiator's own parameters: order = Mode (up, down, up-down, random, as-played, chord), rate = Rate (1/4 ... 1/32T), octaves = Octaves (1-4), gate = Gate in percent of a step (5-100, 100 is legato), swing = Swing (0-75), seed = Random seed (0-999, only the random order uses it), steps = the 16-step Pattern (see below). ",
-            "source says what is arpeggiated: chord_lane (the song's chord lane from from_bar for bars bars: every chord of the lane there, so write the chords with write_chords in an earlier proposal or use chords), chords (the chord symbols in chords, each beats_per_chord beats, 4 when missing, played in turn from the start of the draft), or clip (the notes of the clip named in clip: the keys it holds at each step are arpeggiated). Chords play from register (0 low ... 3 high, 1 when missing; C2, C3, C4, C5 as the device's Chord octave). ",
+            "source says what is arpeggiated: chord_lane (the chord lane from from_bar for bars bars: every chord of the lane there; if a proposal of this request writes chords with write_chords and has not had them accepted yet, those are used and the result says \"the chords drafted in p1\", else the song's own chord lane; or use chords), chords (the chord symbols in chords, each beats_per_chord beats, 4 when missing, played in turn from the start of the draft), or clip (the notes of the clip named in clip: the keys it holds at each step are arpeggiated). Chords play from register (0 low ... 3 high, 1 when missing; C2, C3, C4, C5 as the device's Chord octave). ",
             "steps is a string of up to 16 characters, repeated to 16 steps: x a step, . a rest, - a tie (lengthens the note before it), A an accent (full velocity); with steps missing every step plays. Written for 4/4 bars. ",
             "The draft is as long as bars; its notes are quarter-note beats from the start of the clip. It changes nothing: place it with add_clip { lane, start_bar, bars, notes: \"draft:g1\" } on a NEW note lane (add_note_lane named like \"AI: arp\"), or as a take with add_take { clip, notes } over a clip. ",
             "With the chord orders every note is a tone of the chord that plays at its time."
@@ -396,14 +396,14 @@ fn gen_arp(host: &mut dyn AssistHost, call: &Call<'_>, args: &Value) -> Result<S
         "chord_lane" => {
             let bars = want_bars("lane")?.unwrap_or(4);
             let from_bar = a.from_bar.unwrap_or(1).max(1);
+            let drafted = host.drafted_harmony(call.request);
             let (rack, _) = host.base();
             let map = rack.song.meter_table();
             let map = map.map();
             let from = map.bar_start(from_bar);
             let to = map.bar_start(from_bar + bars);
-            let found: Vec<ChordEvent> = rack
-                .song
-                .harmony
+            let lane = drafted.as_ref().map_or(&rack.song.harmony, |(_, h)| h);
+            let found: Vec<ChordEvent> = lane
                 .chords
                 .iter()
                 .filter(|c| c.end() > from && c.tick < to)
@@ -422,7 +422,13 @@ fn gen_arp(host: &mut dyn AssistHost, call: &Call<'_>, args: &Value) -> Result<S
                     from_bar + bars - 1
                 ));
             }
-            let what = format!("chord lane, bars {from_bar} to {}", from_bar + bars - 1);
+            let what = match &drafted {
+                Some((id, _)) => format!(
+                    "the chords drafted in {id}, bars {from_bar} to {}",
+                    from_bar + bars - 1
+                ),
+                None => format!("chord lane, bars {from_bar} to {}", from_bar + bars - 1),
+            };
             (ArpSource::Chords(found), bars, what)
         }
         "chords" => {

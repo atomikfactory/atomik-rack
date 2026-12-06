@@ -1513,7 +1513,7 @@ panneau et ses commandes ne font rien ; activé mais sans fournisseur configuré
   liste les parties dans l'ordre où elles se construisent, chacune avec une case. **Prévisualiser** joue les parties
   cochées pour de vrai, **Accepter** les met dans le morceau en une seule étape d'annulation, et vous pouvez d'abord
   décocher ce que vous ne voulez pas : décocher une piste décoche aussi ce qui en dépend (ses clips, ses envois, le bus
-  dans lequel elle joue), et recocher une partie ramène ce dont elle a besoin. Une demande est limitée à 5 propositions,
+  dans lequel elle joue), et recocher une partie ramène ce dont elle a besoin. Une basse, une mélodie ou un arpège qui suit les accords utilise ceux que la carte s'apprête à écrire, si bien que les parties s'accordent avant que vous acceptiez ; une durée demandée (« une boucle de 16 mesures ») règle la fin du morceau. Une demande est limitée à 5 propositions,
   200 étapes et 4000 notes : pour un souhait très vaste, l'assistant construit l'essentiel et vous dit ce qu'il a laissé
   de côté ; redemandez le reste.
 - **Historique.** La conversation d'un projet est gardée dans le dossier de données du programme, au nom du fichier du

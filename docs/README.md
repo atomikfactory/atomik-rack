@@ -1329,7 +1329,7 @@ agreed to, the pane says so and **Open Settings** goes to the page.
   works; the card lists the parts in the order they are built, with a checkbox for each one. **Preview** plays the
   checked parts for real, **Accept** puts them in the song as one undo step, and you can uncheck what you do not want
   first: unchecking a track also unchecks what needs it (its clips, its sends, the bus it plays into), and checking a
-  part again brings back what it needs. A request is limited to 5 proposals, 200 steps and 4000 notes, so for a very
+  part again brings back what it needs. A bassline, melody or arpeggio that follows the chords uses the chords the card is about to write, so the parts agree before you accept; a requested length ("a 16-bar loop") sets the end of the song. A request is limited to 5 proposals, 200 steps and 4000 notes, so for a very
   big wish the assistant builds the core and tells you what it left out; ask again for the rest.
 - **History.** The conversation of a project is kept in the program's data folder, keyed by the project file (a song
   that was never saved keeps it for this run), or not at all with **Keep none**; **Clear** in the pane header and

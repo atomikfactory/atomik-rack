@@ -14,7 +14,6 @@
     "",
     "DEVICES",
     "  + Added Duck on AI bass",
-    "  ~ Cables: 0 -> 68",
     "",
     "MIXER",
     "  + Added strip Console Channel",
@@ -409,6 +408,18 @@
           }
         ],
         "title": "Colour the tracks"
+      },
+      {
+        "depends_on": [],
+        "id": "i12",
+        "ops": [
+          {
+            "bar": 16,
+            "op": "set_song_end",
+            "v": 1
+          }
+        ],
+        "title": "The song ends with bar 16"
       }
     ],
     "request": "r1",

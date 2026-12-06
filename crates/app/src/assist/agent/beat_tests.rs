@@ -424,11 +424,14 @@ fn script_b() -> FakeProvider {
                     {"title": "Colour the tracks", "depends_on": ["i2", "i3", "i5"], "ops": [
                         {"op": "run_command", "id": "sequencer.track_color", "args": {"tracks": ["$D"], "color": "red"}},
                         {"op": "run_command", "id": "sequencer.track_color", "args": {"tracks": ["$B"], "color": "blue"}},
-                        {"op": "run_command", "id": "sequencer.track_color", "args": {"tracks": ["$A"], "color": "green"}}]}
+                        {"op": "run_command", "id": "sequencer.track_color", "args": {"tracks": ["$A"], "color": "green"}}],
+                    },
+                    {"title": "The song ends with bar 16", "ops": [
+                        {"op": "set_song_end", "bar": 16}]}
                 ]
             }),
         ))
-        .then(Reply::text("Eleven parts in one card: preview, then accept."))
+        .then(Reply::text("Twelve parts in one card: preview, then accept."))
 }
 
 fn clips_of(c: &Core, track: usize) -> Vec<i64> {
@@ -455,7 +458,7 @@ fn a_sixteen_bar_house_loop_is_one_card_and_a_duplicated_drop_brings_its_chords(
     assert!(handle.unmet().is_empty(), "{:?}", handle.unmet());
     assert_eq!(c.doc(), &before, "nothing changes before the user accepts");
     assert_eq!(c.assist().proposals().len(), 1);
-    assert_eq!(c.assist_card("p1", "x").items.len(), 11);
+    assert_eq!(c.assist_card("p1", "x").items.len(), 12);
     golden("beat_house_loop_proposal.json", &proposal_text(&c, "p1"));
     let depth = c.document().undo_depth();
     c.assist_accept("p1", None).unwrap();
@@ -555,7 +558,7 @@ fn unchecking_the_bass_track_takes_its_sidechain_and_the_arrangement_that_needs_
     for gone in ["i3", "i4", "i6", "i7", "i8", "i9", "i10", "i11"] {
         assert!(!left.contains(&gone.to_owned()), "{gone}: {left:?}");
     }
-    assert_eq!(left, ["i1", "i2", "i5"]);
+    assert_eq!(left, ["i1", "i2", "i5", "i12"]);
     // What is left applies by itself: tempo, drums and arp, no bass.
     let tracks = c.doc().song.tracks.len();
     c.assist_accept("p1", Some(&left)).unwrap();
@@ -943,4 +946,146 @@ mod undo_properties {
             prop_assert_eq!(c.doc(), &before);
         }
     }
+}
+
+// ------------------------------------------------------------------ generators follow the drafted chords
+
+#[test]
+fn a_bass_a_melody_and_an_arp_follow_the_chords_the_request_drafted_without_being_given_them() {
+    let mut c = core();
+    let before = c.doc().clone();
+    let chords = json!([
+        {"bar": 1, "symbol": "Am", "beats": 4}, {"bar": 2, "symbol": "F", "beats": 4},
+        {"bar": 3, "symbol": "C", "beats": 4}, {"bar": 4, "symbol": "G", "beats": 4}
+    ]);
+    let chords_item = json!({"title": "Chords on the chord lane", "ops": [
+        {"op": "set_key", "root": "A", "scale": "natural_minor"},
+        {"op": "write_chords", "chords": chords, "mode": "merge"}]});
+    let script = FakeProvider::new()
+        .then(Reply::tool_call(
+            "propose",
+            json!({"title": "Chords first", "items": [chords_item.clone()]}),
+        ))
+        .then(Reply::tool_call(
+            "gen_bassline",
+            json!({"pattern": "root", "from_bar": 1, "to_bar": 4, "seed": 1}),
+        ))
+        .then(Reply::tool_call(
+            "gen_melody",
+            json!({"follow": "chords", "from_bar": 1, "to_bar": 4, "seed": 2}),
+        ))
+        .then(Reply::tool_call(
+            "gen_arp",
+            json!({"source": "chord_lane", "from_bar": 1, "bars": 4}),
+        ))
+        // Chords you give always win over the drafted ones.
+        .then(Reply::tool_call(
+            "gen_bassline",
+            json!({"chords": [{"bar": 1, "symbol": "F", "beats": 16}], "from_bar": 1, "to_bar": 4}),
+        ))
+        .then(Reply::tool_call(
+            "revise_proposal",
+            json!({"id": "p1", "title": "Chords and a bass", "items": [
+                chords_item,
+                {"title": "Bass under the chords", "depends_on": ["i1"], "ops": [
+                    {"op": "create_instrument", "type_id": "atomik.mono-bass", "name": "AI bass", "ref": "$B"},
+                    {"op": "add_note_lane", "track": "$B", "name": "bass", "ref": "$BL"},
+                    {"op": "add_clip", "lane": "$BL", "start_bar": 1, "bars": 4, "notes": "draft:g1"}]}
+            ]}),
+        ))
+        .then(Reply::text("Chords and a bass: preview it, then accept."));
+    let handle = script.handle();
+    let mut agent = AssistAgent::new(None);
+    agent
+        .start(
+            &mut c,
+            request("chords in A minor and a bass under them", script),
+        )
+        .unwrap();
+    pump(&mut agent, &mut c);
+    assert!(handle.unmet().is_empty(), "{:?}", handle.unmet());
+    assert_eq!(c.doc(), &before, "nothing changes before the user accepts");
+    let seen = handle.requests();
+    let told = format!("{:?}", seen.last().unwrap().messages);
+    assert_eq!(
+        told.matches("the chords drafted in p1").count(),
+        3,
+        "the bass, the melody and the arp say which chords they followed: {told}"
+    );
+    assert!(told.contains("the chords you wrote"), "{told}");
+    // The bass follows A, F, C, G: its first note of each bar is the root of that bar's chord.
+    let bass = c.assist().draft("draft:g1").expect("the bass draft");
+    let roots: Vec<u8> = bass
+        .iter()
+        .filter(|n| n.start % 4.0 == 0.0)
+        .map(|n| match &n.key {
+            atomik_model::assist_ops::KeySpec::Midi(k) => k % 12,
+            other => panic!("{other:?}"),
+        })
+        .collect();
+    assert_eq!(roots, [9, 5, 0, 7]);
+    // The revised card is one proposal holding chords and bass, accepted as one undo step.
+    assert_eq!(c.assist().proposals().len(), 1);
+    let depth = c.document().undo_depth();
+    c.assist_accept("p1", None).unwrap();
+    assert_eq!(c.document().undo_depth(), depth + 1);
+    assert_eq!(c.doc().song.harmony.chords.len(), 4);
+    assert!(c.undo());
+    assert_eq!(c.doc(), &before);
+    agent.shutdown(&mut c);
+}
+
+#[test]
+fn without_drafted_chords_a_generator_still_reads_the_song_and_says_so() {
+    let mut c = core();
+    setup(
+        &mut c,
+        json!([{"op": "write_chords", "mode": "replace", "chords": [
+            {"bar": 1, "symbol": "Dm", "beats": 16}]}]),
+    );
+    let script = FakeProvider::new()
+        .then(Reply::tool_call(
+            "gen_bassline",
+            json!({"from_bar": 1, "to_bar": 4}),
+        ))
+        .then(Reply::text("Drafted a bass."));
+    let handle = script.handle();
+    let mut agent = AssistAgent::new(None);
+    agent.start(&mut c, request("a bass", script)).unwrap();
+    pump(&mut agent, &mut c);
+    let told = format!("{:?}", handle.requests().last().unwrap().messages);
+    assert!(told.contains("the song's chord lane"), "{told}");
+    assert!(!told.contains("drafted in"), "{told}");
+    agent.shutdown(&mut c);
+}
+
+// ------------------------------------------------------------------ the song end
+
+#[test]
+fn a_requested_length_ends_the_song_in_one_undo_step() {
+    let mut c = core();
+    let before = c.doc().clone();
+    let script = FakeProvider::new()
+        .then(Reply::tool_call(
+            "propose",
+            json!({"title": "An eight-bar song", "items": [
+                {"title": "The song ends with bar 8", "ops": [{"op": "set_song_end", "bar": 8}]}]}),
+        ))
+        .then(Reply::text("Eight bars."));
+    let mut agent = run(&mut c, "make the song 8 bars long", script);
+    assert_eq!(c.doc(), &before);
+    let diff = c.assist().proposal("p1").unwrap().diff.join("|");
+    assert!(diff.contains("~ Length: 16 bars"), "{diff}");
+    assert!(diff.contains("-> 8 bars"), "{diff}");
+    assert!(!diff.contains("Cables"), "{diff}");
+    let depth = c.document().undo_depth();
+    c.assist_accept("p1", None).unwrap();
+    assert_eq!(c.document().undo_depth(), depth + 1);
+    assert_eq!(
+        c.doc().song.end_tick(),
+        8 * crate::assist::test_support::BAR
+    );
+    assert!(c.undo());
+    assert_eq!(c.doc(), &before);
+    agent.shutdown(&mut c);
 }
