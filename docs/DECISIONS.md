@@ -3417,3 +3417,30 @@ chords overlapping the span are cut to it, shifted to the new place and written 
 It stays on `duplicate_section` only: `copy_range` and `move_range` copy an arbitrary slice of selected tracks, and the
 chord lane belongs to the song, not to a track, so they stay clips only. (2) A copy onto occupied bars keeps the app's
 rule: it stacks, no change.
+## DG. A beat from one sentence is one proposal the prompt asks for, made of items that each stand on their own
+
+**Question.** How does the assistant build a whole beat or section from one sentence, without a new tool or op, and how
+does a card of ten or more parts stay readable and safe to accept in part?
+
+**Decision.** Nothing new is added to the tools or the ops: a fixed block of the system prompt (`BUILD_RULES`, next to
+the rules for the library, routing and the arrangement) tells the model to read the song first, plan the parts (tempo and
+key, tracks with a built-in instrument or a library patch, generated parts, a bus or a return with the sends, a
+sidechain, sections and a basic arrangement), generate every part before it proposes, and make ONE proposal with one item
+per part. The proposal check already compiles every item with only the items it names in `depends_on`, so the rule that
+makes a card safe to take apart is the model's to keep: an item that uses a `$ref` another item makes, or that needs a
+track to exist (a send return, a bus, `insert_bars`, `copy_range`), lists the items that provide it. A request keeps the
+limits it had (5 proposals, 200 ops, 4000 notes); when a wish is bigger the model builds the core and says what it left
+out. Two things changed because a beat made them visible. (1) The "What changes" lines now include the song key and the
+chord lane (`~ Key: none -> A minor`, `~ Chords: 0 -> 4`): a beat sets both, and the card showed neither. (2) The chips
+under a card (what it touches) are only for things already in the song: a proposal of new tracks, clips and channels
+listed a dozen names such as `channel-2` and `#7` that selected nothing.
+
+**Why.** The ordering and the dependencies are judgment, which is what the prompt is for, and the check on the proposal
+(every item with its closure, then all together) turns a wrong plan into a sentence the model can fix. A generator reads
+the song as it is, not as the proposal will make it, so the prompt tells the model to pass the chords it generated to the
+bassline, melody and arpeggio generators instead of leaving them to follow a chord lane that is still empty.
+
+**Status.** Chosen by the implementing agent for review. Open for the owner: (1) an op that sets the song end, since
+`insert_bars` moves the end by the bars it opens and a "16-bar loop" can end a few bars late (the golden script moves the
+loop with `move_range` instead); (2) whether the generators should follow the chords of the draft instead of being given
+them; (3) whether "What changes" should leave out the cable count, which is large and says little for a new song.

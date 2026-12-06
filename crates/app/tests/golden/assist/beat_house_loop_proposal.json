@@ -1,0 +1,448 @@
+{
+  "diff": [
+    "SONG",
+    "  ~ Tempo: 120 BPM -> 124 BPM",
+    "  ~ Key: none -> F minor",
+    "  ~ Chords: 0 -> 16",
+    "  ~ Sections: 0 -> 2",
+    "",
+    "TRACKS",
+    "  + Added AI drums (4 clips)",
+    "  + Added AI bass (3 clips)",
+    "  + Added AI arp (3 clips)",
+    "  ~ Tracks: 0 -> 3",
+    "",
+    "DEVICES",
+    "  + Added Duck on AI bass",
+    "  ~ Cables: 0 -> 68",
+    "",
+    "MIXER",
+    "  + Added strip Console Channel",
+    "  + Added strip Console Channel 2",
+    "  + Added strip Console Channel 3"
+  ],
+  "proposal": {
+    "base_revision": null,
+    "created": null,
+    "destructive": false,
+    "id": "p1",
+    "items": [
+      {
+        "depends_on": [],
+        "id": "i1",
+        "ops": [
+          {
+            "bpm": 124.0,
+            "op": "set_tempo",
+            "v": 1
+          },
+          {
+            "op": "set_key",
+            "root": "F",
+            "scale": "natural_minor",
+            "v": 1
+          }
+        ],
+        "title": "124 bpm in F minor"
+      },
+      {
+        "depends_on": [],
+        "id": "i2",
+        "ops": [
+          {
+            "name": "AI drums",
+            "op": "create_instrument",
+            "ref": "$D",
+            "type_id": "atomik.drum-machine",
+            "v": 1
+          },
+          {
+            "name": "house drums",
+            "op": "add_note_lane",
+            "ref": "$DL",
+            "track": "$D",
+            "v": 1
+          },
+          {
+            "bars": 4,
+            "lane": "$DL",
+            "name": "House drums",
+            "notes": "draft:g1",
+            "op": "add_clip",
+            "ref": null,
+            "start_bar": 1,
+            "v": 1
+          }
+        ],
+        "title": "Drums: four on the floor"
+      },
+      {
+        "depends_on": [],
+        "id": "i3",
+        "ops": [
+          {
+            "name": "AI bass",
+            "op": "create_instrument",
+            "ref": "$B",
+            "type_id": "atomik.mono-bass",
+            "v": 1
+          },
+          {
+            "name": "bass",
+            "op": "add_note_lane",
+            "ref": "$BL",
+            "track": "$B",
+            "v": 1
+          },
+          {
+            "bars": 4,
+            "lane": "$BL",
+            "name": "Bass",
+            "notes": "draft:g2",
+            "op": "add_clip",
+            "ref": null,
+            "start_bar": 1,
+            "v": 1
+          }
+        ],
+        "title": "Bass: syncopated under the chords"
+      },
+      {
+        "depends_on": [
+          "i2",
+          "i3"
+        ],
+        "id": "i4",
+        "ops": [
+          {
+            "after": null,
+            "master": false,
+            "name": "Duck",
+            "op": "add_device",
+            "ref": "$K",
+            "track": "$B",
+            "type_id": "atomik.compressor",
+            "v": 1
+          },
+          {
+            "effect": "$K",
+            "op": "sidechain",
+            "pre_fader": false,
+            "source": "$D",
+            "v": 1
+          }
+        ],
+        "title": "A compressor on the bass keyed from the drums"
+      },
+      {
+        "depends_on": [],
+        "id": "i5",
+        "ops": [
+          {
+            "name": "AI arp",
+            "op": "create_instrument",
+            "ref": "$A",
+            "type_id": "atomik.poly-synth",
+            "v": 1
+          },
+          {
+            "name": "arp",
+            "op": "add_note_lane",
+            "ref": "$AL",
+            "track": "$A",
+            "v": 1
+          },
+          {
+            "bars": 4,
+            "lane": "$AL",
+            "name": "Arp",
+            "notes": "draft:g3",
+            "op": "add_clip",
+            "ref": null,
+            "start_bar": 1,
+            "v": 1
+          }
+        ],
+        "title": "Arp: sixteenths over two octaves"
+      },
+      {
+        "depends_on": [
+          "i2",
+          "i3",
+          "i5"
+        ],
+        "id": "i6",
+        "ops": [
+          {
+            "at_bar": 5,
+            "from_bar": 1,
+            "op": "move_range",
+            "to_bar": 4,
+            "tracks": [],
+            "v": 1
+          }
+        ],
+        "title": "Move the loop to bar 5 to leave four bars for the intro"
+      },
+      {
+        "depends_on": [
+          "i6"
+        ],
+        "id": "i7",
+        "ops": [
+          {
+            "at_bar": 9,
+            "from_bar": 5,
+            "op": "copy_range",
+            "to_bar": 8,
+            "tracks": [],
+            "v": 1
+          },
+          {
+            "at_bar": 13,
+            "from_bar": 5,
+            "op": "copy_range",
+            "to_bar": 8,
+            "tracks": [],
+            "v": 1
+          }
+        ],
+        "title": "The loop across the drop, bars 5-16"
+      },
+      {
+        "depends_on": [
+          "i6"
+        ],
+        "id": "i8",
+        "ops": [
+          {
+            "at_bar": 1,
+            "from_bar": 5,
+            "op": "copy_range",
+            "to_bar": 8,
+            "tracks": [
+              "$D"
+            ],
+            "v": 1
+          }
+        ],
+        "title": "The drums alone in the intro"
+      },
+      {
+        "depends_on": [
+          "i6"
+        ],
+        "id": "i9",
+        "ops": [
+          {
+            "chords": [
+              {
+                "bar": 1,
+                "beat": 1,
+                "beats": 4.0,
+                "symbol": "Fm"
+              },
+              {
+                "bar": 2,
+                "beat": 1,
+                "beats": 4.0,
+                "symbol": "Bbm"
+              },
+              {
+                "bar": 3,
+                "beat": 1,
+                "beats": 4.0,
+                "symbol": "C"
+              },
+              {
+                "bar": 4,
+                "beat": 1,
+                "beats": 4.0,
+                "symbol": "Ab"
+              },
+              {
+                "bar": 5,
+                "beat": 1,
+                "beats": 4.0,
+                "symbol": "Fm"
+              },
+              {
+                "bar": 6,
+                "beat": 1,
+                "beats": 4.0,
+                "symbol": "Bbm"
+              },
+              {
+                "bar": 7,
+                "beat": 1,
+                "beats": 4.0,
+                "symbol": "C"
+              },
+              {
+                "bar": 8,
+                "beat": 1,
+                "beats": 4.0,
+                "symbol": "Ab"
+              },
+              {
+                "bar": 9,
+                "beat": 1,
+                "beats": 4.0,
+                "symbol": "Fm"
+              },
+              {
+                "bar": 10,
+                "beat": 1,
+                "beats": 4.0,
+                "symbol": "Bbm"
+              },
+              {
+                "bar": 11,
+                "beat": 1,
+                "beats": 4.0,
+                "symbol": "C"
+              },
+              {
+                "bar": 12,
+                "beat": 1,
+                "beats": 4.0,
+                "symbol": "Ab"
+              },
+              {
+                "bar": 13,
+                "beat": 1,
+                "beats": 4.0,
+                "symbol": "Fm"
+              },
+              {
+                "bar": 14,
+                "beat": 1,
+                "beats": 4.0,
+                "symbol": "Bbm"
+              },
+              {
+                "bar": 15,
+                "beat": 1,
+                "beats": 4.0,
+                "symbol": "C"
+              },
+              {
+                "bar": 16,
+                "beat": 1,
+                "beats": 4.0,
+                "symbol": "Ab"
+              }
+            ],
+            "mode": "merge",
+            "op": "write_chords",
+            "v": 1
+          }
+        ],
+        "title": "The chords for 16 bars"
+      },
+      {
+        "depends_on": [
+          "i6"
+        ],
+        "id": "i10",
+        "ops": [
+          {
+            "from_bar": 1,
+            "name": "intro",
+            "op": "add_section",
+            "to_bar": 4,
+            "v": 1
+          },
+          {
+            "from_bar": 5,
+            "name": "drop",
+            "op": "add_section",
+            "to_bar": 16,
+            "v": 1
+          }
+        ],
+        "title": "Mark the intro and the drop"
+      },
+      {
+        "depends_on": [
+          "i2",
+          "i3",
+          "i5"
+        ],
+        "id": "i11",
+        "ops": [
+          {
+            "args": {
+              "color": "red",
+              "tracks": [
+                "$D"
+              ]
+            },
+            "id": "sequencer.track_color",
+            "op": "run_command",
+            "ref": null,
+            "v": 1
+          },
+          {
+            "args": {
+              "color": "blue",
+              "tracks": [
+                "$B"
+              ]
+            },
+            "id": "sequencer.track_color",
+            "op": "run_command",
+            "ref": null,
+            "v": 1
+          },
+          {
+            "args": {
+              "color": "green",
+              "tracks": [
+                "$A"
+              ]
+            },
+            "id": "sequencer.track_color",
+            "op": "run_command",
+            "ref": null,
+            "v": 1
+          }
+        ],
+        "title": "Colour the tracks"
+      }
+    ],
+    "request": "r1",
+    "summary": "124 bpm in F minor: a four-bar loop of drums, a sidechained bass and an arp, moved to bar 5 to leave four bars for an intro, copied across bars 5-16, with the drums alone in the intro.",
+    "title": "16-bar house loop",
+    "touches": {
+      "clips": [
+        "#1",
+        "#2",
+        "#3",
+        "#4",
+        "#5",
+        "#6",
+        "#7",
+        "#8",
+        "#9",
+        "#10",
+        "#11",
+        "#12",
+        "#13"
+      ],
+      "devices": [
+        "channel",
+        "channel-2",
+        "$K",
+        "$D",
+        "$B",
+        "$A"
+      ],
+      "tracks": [
+        "$D",
+        "$B",
+        "$A"
+      ]
+    }
+  }
+}

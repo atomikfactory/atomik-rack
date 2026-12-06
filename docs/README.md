@@ -1321,6 +1321,16 @@ agreed to, the pane says so and **Open Settings** goes to the page.
   the chord lane) and gets its own section marker, named like the original followed by 2. A copy onto bars that already hold clips stacks on top of them. Deleting bars is marked
   **destructive** on the card and listed first. It reads the bars of each section from the SECTIONS line of the song
   summary. Everything lands as one undo step.
+- **Build a beat from a sentence.** Describe the whole thing and the assistant plans it: it reads the song, then
+  drafts **one card** with a part for each piece (tempo and key, a track for each instrument, the generated drums,
+  chords, bass, arpeggio or melody, a bus or a reverb return with the sends to it, a sidechain, sections and a basic
+  arrangement). Try "a 92 bpm boom-bap beat in A minor: drums, bass, chords and a reverb bus", or "a 16-bar house
+  loop with an intro and a drop, a sidechained bass and an arp". What to expect: nothing changes in the song while it
+  works; the card lists the parts in the order they are built, with a checkbox for each one. **Preview** plays the
+  checked parts for real, **Accept** puts them in the song as one undo step, and you can uncheck what you do not want
+  first: unchecking a track also unchecks what needs it (its clips, its sends, the bus it plays into), and checking a
+  part again brings back what it needs. A request is limited to 5 proposals, 200 steps and 4000 notes, so for a very
+  big wish the assistant builds the core and tells you what it left out; ask again for the rest.
 - **History.** The conversation of a project is kept in the program's data folder, keyed by the project file (a song
   that was never saved keeps it for this run), or not at all with **Keep none**; **Clear** in the pane header and
   **Clear History** in the settings delete it. It is never in the project file.

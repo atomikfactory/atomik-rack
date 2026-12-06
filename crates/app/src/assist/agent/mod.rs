@@ -38,3 +38,5 @@ mod routing_tests;
 
 #[cfg(test)]
 mod arrange_tests;
+#[cfg(test)]
+mod beat_tests;

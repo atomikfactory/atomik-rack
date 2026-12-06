@@ -1,0 +1,117 @@
+{
+  "diff": [
+    "TRACKS",
+    "  + Added Warm pad (1 clip)",
+    "  + Added AI lead (1 clip)",
+    "  ~ Tracks: 0 -> 2",
+    "",
+    "DEVICES",
+    "  ~ Cables: 0 -> 42",
+    "",
+    "MIXER",
+    "  + Added strip Console Channel",
+    "  + Added strip Console Channel 2"
+  ],
+  "proposal": {
+    "base_revision": null,
+    "created": null,
+    "destructive": false,
+    "id": "p2",
+    "items": [
+      {
+        "depends_on": [],
+        "id": "i1",
+        "ops": [
+          {
+            "after": null,
+            "device": null,
+            "item": "lib1",
+            "lane": null,
+            "master": false,
+            "name": "Warm pad",
+            "op": "load_library_item",
+            "ref": "$P",
+            "start_bar": null,
+            "track": null,
+            "v": 1
+          }
+        ],
+        "title": "Your Warm Pad preset on a new track"
+      },
+      {
+        "depends_on": [
+          "i1"
+        ],
+        "id": "i2",
+        "ops": [
+          {
+            "name": "pad chords",
+            "op": "add_note_lane",
+            "ref": "$PL",
+            "track": "$P",
+            "v": 1
+          },
+          {
+            "bars": 4,
+            "lane": "$PL",
+            "name": "Pad chords",
+            "notes": "draft:g1",
+            "op": "add_clip",
+            "ref": null,
+            "start_bar": 5,
+            "v": 1
+          }
+        ],
+        "title": "The pad plays the chorus chords, bars 5-8"
+      },
+      {
+        "depends_on": [],
+        "id": "i3",
+        "ops": [
+          {
+            "name": "AI lead",
+            "op": "create_instrument",
+            "ref": "$M",
+            "type_id": "atomik.poly-synth",
+            "v": 1
+          },
+          {
+            "name": "melody",
+            "op": "add_note_lane",
+            "ref": "$ML",
+            "track": "$M",
+            "v": 1
+          },
+          {
+            "bars": 4,
+            "lane": "$ML",
+            "name": "Melody",
+            "notes": "draft:g2",
+            "op": "add_clip",
+            "ref": null,
+            "start_bar": 5,
+            "v": 1
+          }
+        ],
+        "title": "A lead track with a melody over the chorus"
+      }
+    ],
+    "request": "r1",
+    "summary": "Your Warm Pad preset on a new track playing the chorus chords, and an arching A minor melody on a new lead track.",
+    "title": "Warm pad and a melody for the chorus",
+    "touches": {
+      "clips": [
+        "#1",
+        "#2"
+      ],
+      "devices": [
+        "$P",
+        "$M"
+      ],
+      "tracks": [
+        "$P",
+        "$M"
+      ]
+    }
+  }
+}

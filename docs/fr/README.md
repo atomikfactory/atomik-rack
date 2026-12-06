@@ -1504,6 +1504,18 @@ panneau et ses commandes ne font rien ; activé mais sans fournisseur configuré
   posée sur des mesures qui contiennent déjà des clips se superpose à eux. Supprimer des mesures est marqué
   **destructif** sur la carte et listé en premier. L'assistant lit les mesures de chaque section sur la ligne SECTIONS
   du résumé du morceau. Le tout forme une seule étape d'annulation.
+- **Construire un beat à partir d'une phrase.** Décrivez l'ensemble et l'assistant le planifie : il lit le morceau, puis
+  prépare **une seule carte** avec une partie pour chaque élément (tempo et tonalité, une piste par instrument, les
+  batteries, accords, basse, arpège ou mélodie générés, un bus ou un retour de réverbération avec les envois vers lui,
+  un sidechain, des sections et un arrangement de base). Essayez « un beat boom-bap à 92 bpm en la mineur : batterie,
+  basse, accords et un bus de réverbération », ou « une boucle house de 16 mesures avec une intro et un drop, une basse
+  en sidechain et un arpège ». À quoi s'attendre : rien ne change dans le morceau pendant qu'il travaille ; la carte
+  liste les parties dans l'ordre où elles se construisent, chacune avec une case. **Prévisualiser** joue les parties
+  cochées pour de vrai, **Accepter** les met dans le morceau en une seule étape d'annulation, et vous pouvez d'abord
+  décocher ce que vous ne voulez pas : décocher une piste décoche aussi ce qui en dépend (ses clips, ses envois, le bus
+  dans lequel elle joue), et recocher une partie ramène ce dont elle a besoin. Une demande est limitée à 5 propositions,
+  200 étapes et 4000 notes : pour un souhait très vaste, l'assistant construit l'essentiel et vous dit ce qu'il a laissé
+  de côté ; redemandez le reste.
 - **Historique.** La conversation d'un projet est gardée dans le dossier de données du programme, au nom du fichier du
   projet (un morceau jamais enregistré la garde pour cette session), ou pas du tout avec **Ne rien garder** ;
   **Effacer** dans l'en-tête du panneau et **Effacer l'historique** dans les réglages la suppriment. Elle n'est jamais

@@ -10,6 +10,17 @@ may break APIs and the patch and project formats.
 
 ### Added
 
+- **The assistant builds a beat from one sentence.** Asked for "a 92 bpm boom-bap beat in A minor: drums, bass, chords,
+  a reverb bus" or "a 16-bar house loop with an intro and a drop, a sidechained bass and an arp", it reads the song,
+  plans the parts and drafts one proposal with an item for each: tempo and key, a track with a built-in instrument or a
+  library patch for each part, the generated drums, chords, bass, arpeggio or melody, a bus or a reverb return with
+  the sends to it, a sidechain, sections and the copies that make the arrangement. The items are ordered so that a
+  track comes before its clips and a bus before its sends, and each says what it needs, so unchecking a track on the
+  card unchecks its clips, sends and the parts that follow it, and accepting part of the card still applies cleanly.
+  Preview plays it, accepting is one undo step and one undo puts the song back exactly. A request stays inside its
+  limits (5 proposals, 200 steps, 4000 notes) and the assistant says what it left out when the wish is bigger. On the card,
+  "What changes" now also lists the song key and the chord lane (so does comparing two versions of a song), and the
+  chips under a card name only what is already in the song instead of the names of the new tracks and clips.
 - **The assistant uses your library.** Asked for a preset, a pad, a pattern or one of your saved items, the assistant
   looks in your library folder and in the factory content (device patches, containers, note clips and audio loops, with
   their tags, favourites and authors) and puts what it finds in a proposal: a patch of a built-in device on a new

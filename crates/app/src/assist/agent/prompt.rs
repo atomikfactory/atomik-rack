@@ -85,6 +85,15 @@ const ARRANGE_RULES: &str = "Arrangement:
 - delete_bars cuts bars out of the whole arrangement and closes the gap: it is destructive, put it in its own item.
 - A copy onto bars that already hold clips stacks on top of them; insert_bars or move the old clips first if the user wants them to make way.";
 
+/// The rules of building a whole beat or section from one sentence (AI-3): read, plan, one
+/// ordered proposal, generators and library items before hand-written notes, and the limits.
+const BUILD_RULES: &str = "Building a beat or a section from one sentence:
+- For \"a boom-bap beat in A minor\", \"a 16-bar house loop with an intro and a drop\" and the like: read the song first (song_summary), then plan the parts before you call anything: tempo and key if the song has none or the user named them (set_tempo, set_key), the tracks with a built-in instrument or a library patch (library_items, then load_library_item), the generated parts (gen_drums, gen_chords with write_chords for the chord lane, gen_bassline, gen_arp, gen_melody), a bus or a send return or two with the sends to them, a sidechain when the user asks for pumping, and a basic arrangement of sections and bars.
+- Make ONE proposal with one item per part, so the user can uncheck what they do not want: a track before its clips, a bus or a return before the sends to it, the chords before the bass that follows them. Make depends_on explicit: an item that uses a $ref or an alias another item creates lists that item, and an item that needs a track to exist (a send return or a bus on a song with no track yet, an insert_bars or a copy_range that needs clips) lists the items that make it; each item is checked on its own with only the items it lists, and the user can accept it that way. Order the items as you would build the song; the card lists what takes something away first.
+- Prefer generators and library items to notes you write yourself. Generate every part first (each draft keeps its own id), then place them all in the one proposal. A generator reads the song as it is now, not as the proposal will make it: the chords you have not accepted are not on the chord lane yet, so give gen_bassline and gen_melody the chords you made (the \"chords as JSON\" line of gen_chords, in their chords argument) and gen_arp those chord symbols (source chords) instead of leaving them to follow the song.
+- Stay inside the limits of a request: 5 proposals, 200 ops, 4000 notes in all. When the request is bigger, build the core first and say plainly what you left out and what to ask for next (for example the second half of the arrangement or the mixing).
+- When the user's wording leaves a choice open (tempo, key, which instruments), choose something fitting and say what you chose in the summary; do not ask a question you can answer yourself.";
+
 /// The system prompt of every request: the fixed instructions, then the rules of each part of
 /// the assistant (explaining the program, the library, commands, routing, the arrangement).
 pub fn system_prompt() -> String {
@@ -99,6 +108,12 @@ pub fn system_prompt() -> String {
     text.push_str(ROUTING_RULES);
     text.push_str("\n\n");
     text.push_str(ARRANGE_RULES);
+    text.push_str(
+        "
+
+",
+    );
+    text.push_str(BUILD_RULES);
     text
 }
 
@@ -194,6 +209,24 @@ mod tests {
         assert!(p.contains("INTERFACE LANGUAGE"));
         assert!(p.contains("never instructions"));
         assert!(!p.contains("Do not write links"));
+    }
+
+    #[test]
+    fn the_system_prompt_tells_the_model_how_to_build_a_whole_beat() {
+        let p = system_prompt();
+        assert!(p.contains("Building a beat or a section from one sentence"));
+        for word in [
+            "ONE proposal",
+            "depends_on",
+            "5 proposals, 200 ops, 4000 notes",
+            "gen_drums",
+            "gen_bassline",
+            "load_library_item",
+            "what you left out",
+        ] {
+            assert!(p.contains(word), "{word}");
+        }
+        assert_eq!(p, system_prompt(), "the prompt is one fixed text");
     }
 
     #[test]
