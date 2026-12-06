@@ -89,11 +89,9 @@ pub trait AssistHost {
     fn draft_notes(&self, id: &str) -> Option<usize>;
     /// Keeps notes a generator made until a proposal places them; returns the draft's id
     /// (`draft:g3`), which an op's `notes` names.
-    fn add_draft(&mut self, notes: Vec<atomik_model::assist_ops::NoteSpec>) -> String;
+    fn add_draft(&mut self, notes: Vec<NoteSpec>) -> String;
     /// The request that drafted proposal `id`.
     fn proposal_request(&self, id: &str) -> Option<String>;
-    /// Holds draft notes a generator wrote until a proposal names them; returns the id (`draft:g1`).
-    fn add_draft(&mut self, notes: Vec<NoteSpec>) -> String;
     /// Drafts a proposal (see [`crate::app_core::AppCore::assist_propose`]).
     ///
     /// # Errors

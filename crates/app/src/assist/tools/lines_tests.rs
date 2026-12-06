@@ -60,7 +60,11 @@ fn the_generators_are_registered_last_with_closed_schemas_and_listed_enums() {
     let t = ToolRegistry::new();
     let names: Vec<&str> = t.tools().iter().map(|x| x.name).collect();
     for name in ["gen_bassline", "gen_melody"] {
-        assert_eq!(names.iter().filter(|n| **n == name).count(), 1, "{name} is registered once");
+        assert_eq!(
+            names.iter().filter(|n| **n == name).count(),
+            1,
+            "{name} is registered once"
+        );
     }
     for name in ["gen_bassline", "gen_melody"] {
         let tool = t.get(name).unwrap();

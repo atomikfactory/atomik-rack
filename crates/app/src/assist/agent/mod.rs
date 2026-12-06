@@ -26,6 +26,6 @@ pub use run::{AssistAgent, FRAME_BUDGET_US, StartRequest};
 pub use worker::ProviderMaker;
 
 #[cfg(test)]
-mod tests;
-#[cfg(test)]
 mod gen_tests;
+#[cfg(test)]
+mod tests;
