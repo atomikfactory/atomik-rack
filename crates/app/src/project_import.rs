@@ -13,10 +13,11 @@ use crate::audio_import::{DoneGuard, Loaded, Msg, load_asset_for};
 use crate::stream_source::StreamRule;
 use atomik_audio_file::{AudioData, Bundle};
 use atomik_core::{BEAT_UNITS, MAX_BEATS_PER_BAR, MeterEvent};
+use atomik_device_sdk::{PluginLayout, PluginRef, PluginStateBlob};
 use atomik_interchange::reason::{self, Limits, ReasonFile, TempoChange};
 use atomik_model::song::TempoEvent;
 use atomik_model::{
-    Clip, ClipContent, ClipId, Note, ProjectAudioClip, ProjectImport, ProjectTrack,
+    Clip, ClipContent, ClipId, CreateSource, Note, ProjectAudioClip, ProjectImport, ProjectTrack,
     ProjectTrackContent, TEMPO_MAX, TEMPO_MIN,
 };
 use std::collections::BTreeMap;
@@ -47,6 +48,28 @@ pub const INSTRUMENT_CHOICES: [&str; 13] = [
     "atomik.drum-machine",
 ];
 
+/// An installed plugin that matches the one a track of the song plays.
+#[derive(Debug, Clone, PartialEq)]
+pub struct PlanPlugin {
+    /// The plugin.
+    pub plugin: PluginRef,
+    /// Its name.
+    pub name: String,
+    /// Its scanned layout.
+    pub layout: PluginLayout,
+    /// Where it was found.
+    pub path_hint: Option<String>,
+    /// The state the song saved for it (only for the same VST3 plugin).
+    pub state: Option<PluginStateBlob>,
+}
+
+impl PlanPlugin {
+    /// The registry type id the plan's instrument names it by.
+    pub fn type_id(&self) -> String {
+        self.plugin.type_id()
+    }
+}
+
 /// One track of the song, as the import dialog offers it.
 #[derive(Debug, Clone, PartialEq)]
 pub struct PlanTrack {
@@ -62,8 +85,11 @@ pub struct PlanTrack {
     pub clips: usize,
     /// It is brought in.
     pub include: bool,
-    /// The Atomik instrument it gets (a type id; empty for an audio track).
+    /// The Atomik instrument it gets: a built-in type id, or the type id of [`Self::plugin`]
+    /// (empty for an audio track).
     pub instrument: String,
+    /// The installed plugin that matches the song's, when there is one.
+    pub plugin: Option<PlanPlugin>,
 }
 
 /// A song read, before anything is stored: what the import dialog shows.
@@ -170,6 +196,7 @@ pub(crate) fn read_plan(path: &Path) -> Result<ProjectPlan, String> {
                 clips: t.audio_clips.len(),
                 include: true,
                 instrument: String::new(),
+                plugin: None,
             });
         } else if !t.note_clips.is_empty() {
             let instrument = device
@@ -183,6 +210,7 @@ pub(crate) fn read_plan(path: &Path) -> Result<ProjectPlan, String> {
                 clips: t.note_clips.len(),
                 include: true,
                 instrument: instrument.to_owned(),
+                plugin: None,
             });
         }
     }
@@ -194,19 +222,6 @@ pub(crate) fn read_plan(path: &Path) -> Result<ProjectPlan, String> {
     }
     if blocks > 0 {
         left_out.push(format!("{blocks} block clip(s)"));
-    }
-    let plugins: Vec<String> = song
-        .devices
-        .iter()
-        .filter(|d| d.is_plugin())
-        .map(|d| d.display_type().to_owned())
-        .collect();
-    if !plugins.is_empty() {
-        left_out.push(format!(
-            "{} plugin(s): {}",
-            plugins.len(),
-            plugins.join(", ")
-        ));
     }
     left_out.push("device sounds, mixer settings and effects".into());
     Ok(ProjectPlan {
@@ -302,10 +317,23 @@ pub(crate) fn read_project(
                 });
             }
         } else {
+            let plugin = pt.plugin.as_ref().filter(|p| p.type_id() == pt.instrument);
+            let (source, state) = match plugin {
+                Some(p) => (
+                    CreateSource::Plugin {
+                        plugin: p.plugin.clone(),
+                        layout: p.layout.clone(),
+                        path_hint: p.path_hint.clone(),
+                    },
+                    p.state.clone(),
+                ),
+                None => (CreateSource::Type(pt.instrument.clone()), None),
+            };
             tracks.push(ProjectTrack {
                 name: pt.name.clone(),
                 content: ProjectTrackContent::Notes {
-                    instrument: pt.instrument.clone(),
+                    source,
+                    state,
                     clips: t.note_clips.iter().map(note_clip).collect(),
                 },
             });
@@ -444,6 +472,17 @@ fn note_clip(c: &reason::NoteClip) -> Clip {
         })
         .collect();
     notes.sort_by_key(|n| (n.tick, n.key));
+    // Two notes of one key on one tick (the song can hold them) become one: the longer, the
+    // louder.
+    notes.dedup_by(|later, kept| {
+        if later.tick == kept.tick && later.key == kept.key {
+            kept.length = kept.length.max(later.length);
+            kept.velocity = kept.velocity.max(later.velocity);
+            true
+        } else {
+            false
+        }
+    });
     Clip {
         id: ClipId(0),
         start: c.start.max(0),
@@ -534,5 +573,32 @@ mod tests {
         };
         let v: Vec<(i64, u8, i64)> = n.iter().map(|n| (n.tick, n.key, n.length)).collect();
         assert_eq!(v, [(10, 60, 5), (10, 64, 1)]);
+        // A note twice on one tick (the song can hold it) becomes one, the longer and louder.
+        let twice = reason::NoteClip {
+            start: 0,
+            length: BAR,
+            notes: vec![
+                reason::Note {
+                    tick: 0,
+                    length: 10,
+                    key: 60,
+                    velocity: 20,
+                },
+                reason::Note {
+                    tick: 0,
+                    length: 30,
+                    key: 60,
+                    velocity: 100,
+                },
+            ],
+        };
+        let ClipContent::Notes(n) = &note_clip(&twice).content else {
+            panic!("notes")
+        };
+        let v: Vec<(i64, i64, u8)> = n
+            .iter()
+            .map(|n| (n.tick, n.length, (n.velocity * 127.0).round() as u8))
+            .collect();
+        assert_eq!(v, [(0, 30, 100)]);
     }
 }

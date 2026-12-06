@@ -77,13 +77,14 @@ pub struct MidiImport {
     pub key: Option<Key>,
 }
 
-/// Adds to `p` a new instrument of type `instrument` with its console channel and an unarmed
-/// song track, as `CreateInstrument` makes it but without arming; with `patch` the device takes
-/// it, and a `name` that is not blank renames it. Returns the new device's key.
+/// Adds to `p` a new instrument from `source` (a built-in type or a plugin) with its console
+/// channel and an unarmed song track, as `CreateInstrument` makes it but without arming; with
+/// `patch` the device takes it, and a `name` that is not blank renames it. Returns the new
+/// device's key.
 pub(crate) fn push_instrument_track(
     p: &mut Planner<'_>,
     registry: &Registry,
-    instrument: &str,
+    source: &CreateSource,
     patch: Option<&DeviceSnapshot>,
     name: &str,
 ) -> Result<DeviceKey, ModelError> {
@@ -92,8 +93,14 @@ pub(crate) fn push_instrument_track(
         skip_track: true,
         disarm: Vec::new(),
     };
-    let source = CreateSource::Type(instrument.to_owned());
-    let key: DeviceKey = rules::generate_key(p.doc(), instrument);
+    let key: DeviceKey = match source {
+        CreateSource::Type(instrument) => rules::generate_key(p.doc(), instrument),
+        CreateSource::Plugin { layout, .. } => rules::generate_key_with_base_in(
+            &p.doc().devices,
+            &crate::plugin::key_base_of_name(&layout.name),
+        ),
+    };
+    let source = source.clone();
     let index = p.doc().devices.len();
     let add = create_instrument(
         p.doc(),
@@ -158,8 +165,13 @@ pub(crate) fn plan(
         } else {
             sound.instrument
         };
-        let key =
-            push_instrument_track(&mut p, registry, &instrument, sound.patch.as_ref(), &t.name)?;
+        let key = push_instrument_track(
+            &mut p,
+            registry,
+            &CreateSource::Type(instrument),
+            sound.patch.as_ref(),
+            &t.name,
+        )?;
         if let Some(clip) = t.clip {
             let add_clip = Command::Song(SongCommand::AddClip {
                 device: key.clone(),

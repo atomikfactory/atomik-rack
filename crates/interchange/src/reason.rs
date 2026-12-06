@@ -61,12 +61,23 @@ pub struct Device {
     /// Its type: a Reason device name (`SubTractor Analog Synth`), a Rack Extension id
     /// (`se.propellerheads.Europa`) or a plugin (`vst3.<class id>.<name>`, `vst.<id>.<name>`).
     pub type_name: String,
+    /// A VST3 plugin's saved state: the `.vstpreset` its patch holds (`None` for other devices,
+    /// or when the patch holds none).
+    pub vst3_preset: Option<Vec<u8>>,
 }
 
 impl Device {
     /// True for a VST2 or VST3 plugin.
     pub fn is_plugin(&self) -> bool {
         self.type_name.starts_with("vst3.") || self.type_name.starts_with("vst.")
+    }
+
+    /// The VST3 class id of a VST3 plugin device: 32 lowercase hex digits.
+    pub fn vst3_class(&self) -> Option<String> {
+        let rest = self.type_name.strip_prefix("vst3.")?;
+        let id = rest.split('.').next()?;
+        (id.len() == 32 && id.bytes().all(|b| b.is_ascii_hexdigit()))
+            .then(|| id.to_ascii_lowercase())
     }
 
     /// The plugin name of a VST device (after the second dot), else the type.
@@ -410,11 +421,27 @@ fn read_device(data: &[u8], d: &Chunk) -> Result<Device> {
     let name = r.pstr()?;
     r.skip(9)?;
     let type_name = r.pstr()?;
+    // A VST3 device's patch body holds the plugin's state as a .vstpreset after 5 bytes.
+    let mut vst3_preset = None;
+    if type_name.starts_with("vst3.") {
+        for c in &k {
+            if !c.is(b"PTCH") {
+                continue;
+            }
+            for b in kids(data, c)? {
+                let p = b.payload(data);
+                if &b.tag == b"BODY" && p.len() > 5 + 48 && &p[5..9] == b"VST3" {
+                    vst3_preset = Some(p[5..].to_vec());
+                }
+            }
+        }
+    }
     Ok(Device {
         id,
         parent,
         name,
         type_name,
+        vst3_preset,
     })
 }
 
@@ -973,6 +1000,7 @@ mod tests {
             parent: 0xFF,
             name: String::new(),
             type_name: t.into(),
+            vst3_preset: None,
         };
         assert_eq!(
             closest_instrument(&d("SubTractor Analog Synth")),

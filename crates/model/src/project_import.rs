@@ -17,8 +17,8 @@ use crate::history::Edit;
 use crate::midi_import::push_instrument_track;
 use crate::song::{AUDIO_TRACK_TYPE, Clip, FadeCurve, MeterEvent, SongCommand, TempoEvent};
 use crate::song_cmd::{check_meter_map, check_tempo_map};
-use crate::{Command, Document, ModelError, RackDoc, rules};
-use atomik_device_sdk::Registry;
+use crate::{Command, CreateSource, Document, ModelError, PluginCommand, RackDoc, rules};
+use atomik_device_sdk::{PluginStateBlob, Registry};
 
 /// An audio clip of an imported audio track.
 #[derive(Debug, Clone, PartialEq)]
@@ -38,11 +38,14 @@ pub struct ProjectAudioClip {
 /// What one imported track holds.
 #[derive(Debug, Clone, PartialEq)]
 pub enum ProjectTrackContent {
-    /// A new instrument of type `instrument` with note clips on its first note lane (each
-    /// clip's id is ignored and allocated).
+    /// A new instrument with note clips on its first note lane (each clip's id is ignored and
+    /// allocated).
     Notes {
-        /// Instrument type (a device with a Notes input).
-        instrument: String,
+        /// The instrument: a built-in type with a Notes input, or a plugin instrument.
+        source: CreateSource,
+        /// A plugin instrument's saved state, set in the same undo step (`None` keeps the
+        /// plugin's own default).
+        state: Option<PluginStateBlob>,
         /// Note clips.
         clips: Vec<Clip>,
     },
@@ -108,8 +111,20 @@ pub(crate) fn plan(
     }
     for t in import.tracks {
         match t.content {
-            ProjectTrackContent::Notes { instrument, clips } => {
-                let key = push_instrument_track(&mut p, registry, &instrument, None, &t.name)?;
+            ProjectTrackContent::Notes {
+                source,
+                state,
+                clips,
+            } => {
+                let key = push_instrument_track(&mut p, registry, &source, None, &t.name)?;
+                if let Some(state) = state {
+                    let set = Command::Plugin(PluginCommand::SetState {
+                        device: key.clone(),
+                        state,
+                        merge: None,
+                    });
+                    p.push(Document::plan(p.doc(), set, registry)?.0);
+                }
                 for clip in clips {
                     let add = Command::Song(SongCommand::AddClip {
                         device: key.clone(),

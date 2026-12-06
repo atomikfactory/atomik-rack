@@ -12,12 +12,31 @@
 use super::AppCore;
 use crate::audio_import::display_name;
 use crate::project_import::{
-    INSTRUMENT_CHOICES, ImportedProject, ProjectPlan, spawn_plan, spawn_project,
+    INSTRUMENT_CHOICES, ImportedProject, PlanPlugin, ProjectPlan, spawn_plan, spawn_project,
 };
 use crate::sink::EngineSink;
+use atomik_device_sdk::{PluginFormat, PluginKindHint};
+use atomik_interchange::reason;
 use atomik_model::{AssetMeta, Command, ProjectTrackContent, WorkflowCommand};
+use atomik_plugin_host::PluginStatus;
 use atomik_ui::{ProjectDialogChoice, ProjectDialogState, ProjectDialogTrack};
 use std::path::{Path, PathBuf};
+
+/// The state blob the VST3 host keeps for a plugin device: `AVS1`, then the component state and
+/// the controller state, each as a little-endian `u32` length and its bytes (the layout of
+/// `atomik-plugin-vst3`'s state packing, which the tests check this against).
+pub(crate) fn vst3_state(
+    component: &[u8],
+    controller: &[u8],
+) -> atomik_device_sdk::PluginStateBlob {
+    let mut out = Vec::with_capacity(12 + component.len() + controller.len());
+    out.extend_from_slice(b"AVS1");
+    for section in [component, controller] {
+        out.extend_from_slice(&(section.len() as u32).to_le_bytes());
+        out.extend_from_slice(section);
+    }
+    atomik_device_sdk::PluginStateBlob(out)
+}
 
 impl<S: EngineSink> AppCore<S> {
     /// Starts reading the song file at `path`; the import dialog opens when it is read.
@@ -38,9 +57,94 @@ impl<S: EngineSink> AppCore<S> {
                 "{}: the song has no clips to import",
                 display_name(path)
             )),
-            Ok(plan) => self.project_plan = Some(plan),
+            Ok(mut plan) => {
+                self.match_plugins(&mut plan);
+                self.project_plan = Some(plan);
+            }
             Err(e) => self.reject(format!("{}: {e}", display_name(path))),
         }
+    }
+
+    /// Gives each track whose device is a plugin the same plugin when it is installed (the
+    /// VST3 by its class id, with the state the song saved; another plugin by its name), and
+    /// notes the ones that are not.
+    fn match_plugins(&self, plan: &mut ProjectPlan) {
+        let mut missing = Vec::new();
+        for i in 0..plan.tracks.len() {
+            let t = &plan.tracks[i];
+            if t.audio {
+                continue;
+            }
+            let Some(device) = plan
+                .song
+                .tracks
+                .get(t.index)
+                .and_then(|st| plan.song.device(st.device))
+                .filter(|d| d.is_plugin())
+                .cloned()
+            else {
+                continue;
+            };
+            match self.installed_plugin(&device) {
+                Some(p) => {
+                    let t = &mut plan.tracks[i];
+                    t.instrument = p.type_id();
+                    t.plugin = Some(p);
+                }
+                None => missing.push(device.display_type().to_owned()),
+            }
+        }
+        if !missing.is_empty() {
+            missing.sort();
+            missing.dedup();
+            plan.left_out.insert(
+                0,
+                format!(
+                    "plugin(s) that are not installed, played by a built-in instrument: {}",
+                    missing.join(", ")
+                ),
+            );
+        }
+    }
+
+    /// The installed instrument plugin that is `device`'s plugin.
+    fn installed_plugin(&self, device: &reason::Device) -> Option<PlanPlugin> {
+        let usable = |e: &&atomik_plugin_host::PluginEntry| {
+            e.status == PluginStatus::Ok && e.kind == PluginKindHint::Instrument
+        };
+        let entries = self.plugin_catalog().entries();
+        let class = device.vst3_class();
+        let by_class = class.as_ref().and_then(|c| {
+            entries.iter().filter(usable).find(|e| {
+                e.plugin.format == PluginFormat::Vst3 && e.plugin.id.eq_ignore_ascii_case(c)
+            })
+        });
+        let entry = by_class.or_else(|| {
+            let name = device.display_type();
+            entries
+                .iter()
+                .filter(usable)
+                .find(|e| e.name.trim().eq_ignore_ascii_case(name.trim()))
+        })?;
+        // The saved state carries over only to the very same VST3 plugin.
+        let state = match (&class, &device.vst3_preset) {
+            (Some(c), Some(bytes))
+                if entry.plugin.format == PluginFormat::Vst3
+                    && entry.plugin.id.eq_ignore_ascii_case(c) =>
+            {
+                atomik_interchange::vstpreset::sections(bytes, c)
+                    .ok()
+                    .map(|(component, controller)| vst3_state(&component, &controller))
+            }
+            _ => None,
+        };
+        Some(PlanPlugin {
+            plugin: entry.plugin.clone(),
+            name: entry.name.clone(),
+            layout: (*entry.layout).clone(),
+            path_hint: Some(entry.path.display().to_string()),
+            state,
+        })
     }
 
     /// The instruments the dialog offers, those the registry holds.
@@ -74,6 +178,10 @@ impl<S: EngineSink> AppCore<S> {
                     include: t.include,
                     instrument: if t.audio {
                         String::new()
+                    } else if let Some(p) =
+                        t.plugin.as_ref().filter(|p| p.type_id() == t.instrument)
+                    {
+                        p.name.clone()
                     } else {
                         self.instrument_name(&t.instrument)
                     },
@@ -100,6 +208,12 @@ impl<S: EngineSink> AppCore<S> {
                 if let Some(t) = plan.tracks.get_mut(i).filter(|t| !t.audio)
                     && !choices.is_empty()
                 {
+                    // The matched plugin first, then the built-in instruments.
+                    let mut choices: Vec<String> =
+                        choices.iter().map(|c| (*c).to_owned()).collect();
+                    if let Some(p) = &t.plugin {
+                        choices.insert(0, p.type_id());
+                    }
                     let at = choices.iter().position(|c| *c == t.instrument);
                     let n = choices.len();
                     let next = match (choice, at) {
@@ -107,7 +221,7 @@ impl<S: EngineSink> AppCore<S> {
                         (_, Some(a)) => (a + n - 1) % n,
                         (_, None) => 0,
                     };
-                    t.instrument = choices[next].to_owned();
+                    t.instrument = choices[next].clone();
                     // Stepping a track brings it in.
                     t.include = true;
                 }

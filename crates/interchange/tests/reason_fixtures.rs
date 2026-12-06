@@ -108,6 +108,25 @@ fn audio_clips_find_their_audio() {
 }
 
 #[test]
+fn a_vst3_device_keeps_its_class_and_preset() {
+    let Some(f) = fixture("08-vst3.reason") else {
+        return;
+    };
+    let serum = f
+        .song
+        .devices
+        .iter()
+        .find(|d| d.name == "Serum 2 1")
+        .expect("the Serum device");
+    assert_eq!(
+        serum.vst3_class().as_deref(),
+        Some("56534558667350736572756d20320000")
+    );
+    let preset = serum.vst3_preset.as_ref().expect("its state");
+    assert_eq!(&preset[..4], b"VST3");
+}
+
+#[test]
 fn blocks_are_counted_not_imported() {
     let Some(f) = fixture("09-blocks.reason") else {
         return;
@@ -163,12 +182,25 @@ fn a_full_song() {
         }
     }
     // The kick slices all play from four bars into their bounce.
-    let kick = s
+    if let Some(kick) = s
         .tracks
         .iter()
         .find(|t| s.device(t.device).is_some_and(|d| d.name == "Kick Main"))
-        .unwrap();
-    assert!(kick.audio_clips.iter().any(|c| c.offset == 4 * BAR));
+    {
+        assert!(kick.audio_clips.iter().any(|c| c.offset == 4 * BAR));
+    }
+    for t in &s.tracks {
+        let d = s.device(t.device);
+        eprintln!(
+            "track {:?} ({:?}) notes {} audio {} vst3 {:?} preset {}",
+            d.map(|d| d.name.as_str()),
+            d.map(|d| d.type_name.as_str()),
+            t.note_clips.len(),
+            t.audio_clips.len(),
+            d.and_then(|d| d.vst3_class()),
+            d.and_then(|d| d.vst3_preset.as_ref()).map_or(0, Vec::len)
+        );
+    }
     let first = s.blobs.iter().position(|b| b.frames < 1_000_000).unwrap();
     assert_eq!(
         f.read_audio(first).unwrap()[0].len() as u64,

@@ -10,6 +10,7 @@
 
 pub mod iff;
 pub mod reason;
+pub mod vstpreset;
 pub mod x15;
 
 /// Ticks per quarter note of every time value these readers return (the same as Atomik's).

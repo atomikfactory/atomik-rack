@@ -5,9 +5,10 @@
 mod common;
 
 use atomik_core::{MeterEvent, PPQ};
+use atomik_device_sdk::PluginStateBlob;
 use atomik_model::song::TempoEvent;
 use atomik_model::{
-    ClipContent, Command, Document, ProjectAudioClip, ProjectImport, ProjectTrack,
+    ClipContent, Command, CreateSource, Document, ProjectAudioClip, ProjectImport, ProjectTrack,
     ProjectTrackContent, WorkflowCommand,
 };
 use common::audio::*;
@@ -20,7 +21,8 @@ fn notes_track(name: &str, clips: Vec<atomik_model::Clip>) -> ProjectTrack {
     ProjectTrack {
         name: name.to_owned(),
         content: ProjectTrackContent::Notes {
-            instrument: SYNTH.to_owned(),
+            source: CreateSource::Type(SYNTH.to_owned()),
+            state: None,
             clips,
         },
     }
@@ -125,6 +127,43 @@ fn a_whole_arrangement_comes_in_one_undo_step() {
     assert_eq!(d.doc(), &before, "one undo removes everything");
     d.redo().unwrap();
     assert_eq!(d.doc().song.tracks.len(), before.song.tracks.len() + 2);
+}
+
+#[test]
+fn a_track_can_play_a_plugin_with_its_saved_state() {
+    let mut reg = audio_registry();
+    common::plugin::register_plugins(&mut reg);
+    let mut d = with_assets(&reg);
+    let before = d.doc().clone();
+    let import = ProjectImport {
+        tracks: vec![ProjectTrack {
+            name: "Bass".into(),
+            content: ProjectTrackContent::Notes {
+                source: CreateSource::Plugin {
+                    plugin: common::plugin::synth_ref(),
+                    layout: common::plugin::synth_layout(),
+                    path_hint: None,
+                },
+                state: Some(PluginStateBlob(b"saved by the other song".to_vec())),
+                clips: vec![notes_clip(0, BAR, vec![note(0, PPQ, 36, 0.8)])],
+            },
+        }],
+        ..ProjectImport::default()
+    };
+    run(&mut d, &reg, import).unwrap();
+    let doc = d.doc();
+    let t = doc.song.tracks.last().unwrap();
+    let dev = doc.device(&t.device).unwrap();
+    assert_eq!(dev.name, "Bass");
+    let plugin = dev.plugin.as_ref().expect("a plugin device");
+    assert_eq!(plugin.plugin_ref(), common::plugin::synth_ref());
+    assert_eq!(
+        plugin.state.as_deref().map(|s| s.0.as_slice()),
+        Some(&b"saved by the other song"[..])
+    );
+    assert_eq!(t.lanes[0].clips.len(), 1);
+    d.undo().unwrap();
+    assert_eq!(d.doc(), &before);
 }
 
 #[test]

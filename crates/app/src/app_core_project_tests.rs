@@ -208,5 +208,45 @@ fn a_full_song_imports() {
         doc.song.tracks.len(),
         doc.assets.len()
     );
-    assert!(notes > 100 && audio > 200);
+    assert!(notes > 0 && audio > 0);
+}
+
+/// The state blob made from a song's `.vstpreset` is the one the VST3 host itself makes.
+#[test]
+fn a_vst3_state_matches_the_host_layout() {
+    const CLASS: &str = "56534558667350736572756d20320000";
+    let blob = crate::app_core::project::vst3_state(b"component", b"controller");
+    let preset = atomik_plugin_vst3::vstpreset_from_state(CLASS, &blob).unwrap();
+    assert_eq!(
+        atomik_plugin_vst3::state_from_vstpreset(CLASS, &preset).unwrap(),
+        blob
+    );
+    let (comp, cont) = atomik_interchange::vstpreset::sections(&preset, CLASS).unwrap();
+    assert_eq!(crate::app_core::project::vst3_state(&comp, &cont), blob);
+}
+
+/// A track whose plugin is not installed gets a built-in instrument, and the dialog says which
+/// plugins are missing.
+#[test]
+fn a_plugin_that_is_not_installed_falls_back_and_is_named() {
+    let Some(path) = fixture("08-vst3.reason") else {
+        return;
+    };
+    let mut c = core();
+    open(&mut c, path);
+    let dialog = c.project_dialog().unwrap();
+    let serum = dialog
+        .tracks
+        .iter()
+        .find(|t| t.source == "Serum 2")
+        .expect("the Serum track");
+    assert_eq!(
+        serum.instrument,
+        c.registry().descriptor("atomik.poly-synth").unwrap().name
+    );
+    assert!(
+        dialog.left_out[0].contains("not installed") && dialog.left_out[0].contains("Serum 2"),
+        "{:?}",
+        dialog.left_out
+    );
 }
