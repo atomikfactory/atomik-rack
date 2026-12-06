@@ -1442,6 +1442,23 @@ panneau et ses commandes ne font rien ; activé mais sans fournisseur configuré
   degré stable, la dernière sur la tonique. La même graine donne toujours les mêmes notes : « une autre prise » est
   une nouvelle graine, et une densité plus élevée ne fait qu'ajouter des notes. Rien n'atteint le morceau avant que
   vous acceptiez la carte.
+- **Ce qu'il sait générer.** Pour une partie, l'assistant se sert de générateurs plutôt que d'écrire de longues listes
+  de notes. Il sait écrire une **batterie** avec les règles du générateur de batterie (quatre temps au sol, beat
+  cassé, demi-temps ou droit, avec densité, variation, breaks tous les quelques temps, accent et swing, sur les
+  touches du kit que vous indiquez), une **progression d'accords** dans une tonalité et une ambiance avec
+  conduite des voix (les douze ambiances de la roue d'accords, positions serrées, ouvertes ou larges, septièmes ou
+  neuvièmes), et il donne aussi les symboles d'accords pour pouvoir les écrire dans la piste d'accords. Il sait écrire un
+  **arpège** en faisant jouer l'Arpégiateur, hors ligne, sur votre piste d'accords, des symboles d'accords ou les
+  notes d'un clip, avec le mode, la vitesse, les octaves, la durée, le swing, la graine aléatoire et le motif de pas
+  (silences, liaisons, accents) de l'appareil. Il peut passer
+  un **outil de notes** (quantification, humanisation, courbes de vélocité, transposition dans la gamme, legato,
+  altération aléatoire) sur une copie d'un clip, et consulter la **théorie** (les notes d'une gamme ou d'un accord,
+  les chiffrages romains, les accords qui peuvent suivre un accord, la tonalité d'un clip). Un générateur ne fait que
+  rédiger des notes, la même graine donne toujours les mêmes notes, et le morceau ne change pas avant que vous
+  acceptiez une proposition. Les notes générées arrivent sur une nouvelle voie de notes de la piste, nommée **AI:
+  la partie**, sans toucher à vos propres clips ; une variation d'un clip existant arrive comme prise au-dessus de ce
+  clip, votre original restant dans le groupe de prises en dessous ; une partie pour une piste qui n'existe pas encore
+  vient avec un nouvel instrument intégré.
 - **Historique.** La conversation d'un projet est gardée dans le dossier de données du programme, au nom du fichier du
   projet (un morceau jamais enregistré la garde pour cette session), ou pas du tout avec **Ne rien garder** ;
   **Effacer** dans l'en-tête du panneau et **Effacer l'historique** dans les réglages la suppriment. Elle n'est jamais

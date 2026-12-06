@@ -1270,6 +1270,19 @@ agreed to, the pane says so and **Open Settings** goes to the page.
   back, puts the first beat of a bar on a chord tone as often as you ask, and ends each four-bar phrase on a stable
   degree, the last one on the tonic. The same seed always gives the same notes, so "another take" is a new seed, and a
   higher density only adds notes. Nothing reaches the song until you accept the card.
+- **What it can generate.** For a part, the assistant uses generators instead of writing long lists of notes. It can
+  write **drums** with the drum generator's own rules (four on the floor, broken beat, half time or straight, with
+  density, variation, fills every few bars, accent and swing, on the kit keys you name), a **chord progression** in a
+  key and mood with voice leading (the chord wheel's twelve moods, close, open or wide voicings, sevenths or ninths),
+  and it gives the chord symbols too so it can also write them to the chord lane. It can write an **arpeggio** by
+  playing the Arpeggiator over your chord lane, chord symbols or a clip's notes, offline, with the device's own order,
+  rate, octaves, gate, swing, random seed and step pattern (rests, ties, accents). It can run a **note tool** (quantize,
+  humanize, velocity shapes, transpose in scale, legato, random alteration) on a copy of a clip, and look up **theory**
+  (the notes of a scale or a chord, roman numerals, chords that can follow a chord, the key of a clip). A generator
+  only drafts notes, the same seed always gives the same notes, and the song does not change until you accept a
+  proposal. Generated notes land on a new note lane of the track named **AI: the part**, so your own clips are not
+  touched; a variation of a clip you have lands as a take over that clip, with your original in the take group under it;
+  a part for a track that does not exist yet comes with a new built-in instrument.
 - **History.** The conversation of a project is kept in the program's data folder, keyed by the project file (a song
   that was never saved keeps it for this run), or not at all with **Keep none**; **Clear** in the pane header and
   **Clear History** in the settings delete it. It is never in the project file.

@@ -25,7 +25,14 @@
 //! `revise_proposal`. The explain tools (`manual_search`, `manual_section`, `device_help`,
 //! `control_help`, in `explain.rs`) read the program's own manual and help.
 
+mod arp;
+#[cfg(test)]
+mod arp_tests;
+mod edit;
 mod explain;
+pub(crate) mod generate;
+#[cfg(test)]
+mod generate_tests;
 mod grid;
 mod limits;
 mod lines;
@@ -34,6 +41,7 @@ mod lines_tests;
 mod propose;
 mod read;
 mod schema;
+mod theory;
 
 pub use grid::{find_clip, key_name, to_beats};
 pub use limits::{RequestGate, RequestLimits, RequestRun, ToolKind};
@@ -45,6 +53,7 @@ use super::{AssistReport, ProposalDraft, ProposalItem};
 use atomik_device_sdk::Registry;
 use atomik_model::RackDoc;
 use atomik_model::assist_alias::AliasMap;
+use atomik_model::assist_ops::NoteSpec;
 use serde_json::Value;
 use std::borrow::Cow;
 use std::cell::Cell;
@@ -83,6 +92,8 @@ pub trait AssistHost {
     fn add_draft(&mut self, notes: Vec<atomik_model::assist_ops::NoteSpec>) -> String;
     /// The request that drafted proposal `id`.
     fn proposal_request(&self, id: &str) -> Option<String>;
+    /// Holds draft notes a generator wrote until a proposal names them; returns the id (`draft:g1`).
+    fn add_draft(&mut self, notes: Vec<NoteSpec>) -> String;
     /// Drafts a proposal (see [`crate::app_core::AppCore::assist_propose`]).
     ///
     /// # Errors
@@ -220,6 +231,8 @@ impl ToolRegistry {
     pub fn new() -> Self {
         let mut tools = read::tools();
         tools.extend(propose::tools());
+        // The generators on the app's engines (AI-2): drums, chords, arpeggios, note tools, theory.
+        tools.extend(generate::tools());
         // The explain tools (AI-6): the manual and the help, read only.
         tools.extend(explain::tools());
         // The line generators (AI-2): bassline and melody drafts.

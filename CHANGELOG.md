@@ -19,6 +19,20 @@ may break APIs and the patch and project formats.
   explained. The answer follows the language of the interface. While no provider is set up and agreed to yet, the box
   at the bottom of the pane searches the manual for what you type and shows the matching sections as the same links,
   and sends nothing anywhere.
+- **The assistant writes arpeggios with the Arpeggiator.** Asked for an arpeggio over the verse chords, chord symbols
+  or a clip, the assistant plays the program's own Arpeggiator offline (the same path as Send Players to Track, on a
+  copy of the song) with its order (up, down, up-down, random, as played, chord), rate, octaves, gate, swing, random
+  seed and step pattern (rests, ties, accents). The notes follow the chords, the same seed gives the same notes and
+  nothing changes until you accept.
+- **The assistant makes parts with the program's own generators.** Asked for a beat, a chord progression or a change to
+  a clip, the assistant now calls generators instead of writing long lists of notes: drums with the drum generator's
+  rules (four styles, density, variation, fills, accent, swing, the kit keys you name), chords in a key and mood with
+  voice leading (and the chord symbols, so it can fill the chord lane too), the clip editors' note tools (quantize,
+  humanize, velocity shapes, transpose in scale, legato, random alteration) computed on a copy, and theory lookups
+  (scale and chord notes, roman numerals, next chords, the key of a clip). The same seed always gives the same notes and
+  nothing changes until you accept. Generated parts land on a new note lane named "AI: ...", a variation of a clip
+  lands as a take over it with your original in the take group, and a part for a track that does not exist yet brings
+  a new built-in instrument. The drum generator can now also be played offline (`render_hits`), which feeds this.
 - **The assistant.** With the assistant on and a provider set up and agreed to, View > Panels > Assistant
   (`Ctrl+Shift+A`) opens its pane on the right of the window, or in a window of its own (Detach Assistant). Type a
   message and it reads your song, answers, and drafts **proposals**: cards with a title, a summary, parts you can
