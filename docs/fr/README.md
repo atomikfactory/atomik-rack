@@ -1425,7 +1425,10 @@ panneau et ses commandes ne font rien ; activé mais sans fournisseur configuré
   cassé, demi-temps ou droit, avec densité, variation, breaks tous les quelques temps, accent et swing, sur les
   touches du kit que vous indiquez), une **progression d'accords** dans une tonalité et une ambiance avec
   conduite des voix (les douze ambiances de la roue d'accords, positions serrées, ouvertes ou larges, septièmes ou
-  neuvièmes), et il donne aussi les symboles d'accords pour pouvoir les écrire dans la piste d'accords. Il peut passer
+  neuvièmes), et il donne aussi les symboles d'accords pour pouvoir les écrire dans la piste d'accords. Il sait écrire un
+  **arpège** en faisant jouer l'Arpégiateur, hors ligne, sur votre piste d'accords, des symboles d'accords ou les
+  notes d'un clip, avec le mode, la vitesse, les octaves, la durée, le swing, la graine aléatoire et le motif de pas
+  (silences, liaisons, accents) de l'appareil. Il peut passer
   un **outil de notes** (quantification, humanisation, courbes de vélocité, transposition dans la gamme, legato,
   altération aléatoire) sur une copie d'un clip, et consulter la **théorie** (les notes d'une gamme ou d'un accord,
   les chiffrages romains, les accords qui peuvent suivre un accord, la tonalité d'un clip). Un générateur ne fait que

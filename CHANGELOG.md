@@ -10,6 +10,11 @@ may break APIs and the patch and project formats.
 
 ### Added
 
+- **The assistant writes arpeggios with the Arpeggiator.** Asked for an arpeggio over the verse chords, chord symbols
+  or a clip, the assistant plays the program's own Arpeggiator offline (the same path as Send Players to Track, on a
+  copy of the song) with its order (up, down, up-down, random, as played, chord), rate, octaves, gate, swing, random
+  seed and step pattern (rests, ties, accents). The notes follow the chords, the same seed gives the same notes and
+  nothing changes until you accept.
 - **The assistant makes parts with the program's own generators.** Asked for a beat, a chord progression or a change to
   a clip, the assistant now calls generators instead of writing long lists of notes: drums with the drum generator's
   rules (four styles, density, variation, fills, accent, swing, the kit keys you name), chords in a key and mood with

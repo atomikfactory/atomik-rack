@@ -8721,10 +8721,13 @@ the app, and it runs headless in the core (decision CV in `docs/DECISIONS.md`).
   minute per project), parses the arguments, refuses paths and addresses, validates against the schema and runs the
   handler through the `AssistHost` trait, which `AppCore` implements (`app_core_assist_tools.rs`). The read tools answer
   from the song as it is (never a preview); `propose` and `revise_proposal` only write proposals. There is no cost limit.
-  The generator tools (`gen_drums`, `gen_chords`, `note_tool`, `theory`; `tools/generate.rs`, `edit.rs`, `theory.rs`) run
+  The generator tools (`gen_drums`, `gen_chords`, `gen_arp`, `note_tool`, `theory`; `tools/generate.rs`, `arp.rs`, `edit.rs`, `theory.rs`) run
   the app's own engines on a copy and return a **draft** that the proposal store holds (`draft:gN`,
   `AssistHost::add_draft`); only `propose` places it (decision CY). `gen_drums` is
-  `atomik_devices::drum_generator::render_hits`, the drum generator's rules played offline.
+  `atomik_devices::drum_generator::render_hits`, the drum generator's rules played offline. `gen_arp` builds a scratch
+  document (a built-in instrument with an Arpeggiator above it), sets the arpeggiator's own params, writes the chords
+  to its chord lane (or a clip's notes to its track) and renders `atomik_render::players::render_player_notes` (decision
+  DB); nothing on the audio path changes.
 - **Format**: none. Proposals, drafts and aliases are app data; the project file is as it was.
 
 ### The conversation, the pane and the cards
