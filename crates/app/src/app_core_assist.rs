@@ -195,7 +195,9 @@ impl<S: EngineSink> AppCore<S> {
             ));
         }
         let built = self.assist_check_draft(&base, &draft.items)?;
-        let diff = compare_docs(base.doc(), built.after.doc(), &self.registry).lines();
+        let diff = compare_docs(base.doc(), built.after.doc(), &self.registry)
+            .without_cable_counts()
+            .lines();
         let touches = self.assist_touches(&built.compiled.touches, &built.refs);
         let id = self.assist.next_proposal_id();
         let items: Vec<String> = draft.items.iter().map(|i| i.id.clone()).collect();
@@ -272,7 +274,9 @@ impl<S: EngineSink> AppCore<S> {
             .unwrap_or_else(|| entry.proposal.summary.clone());
         let items = change.items.unwrap_or_else(|| entry.proposal.items.clone());
         let built = self.assist_check_draft(&base, &items)?;
-        let diff = compare_docs(base.doc(), built.after.doc(), &self.registry).lines();
+        let diff = compare_docs(base.doc(), built.after.doc(), &self.registry)
+            .without_cable_counts()
+            .lines();
         let touches = self.assist_touches(&built.compiled.touches, &built.refs);
         let report = AssistReport {
             id: id.to_owned(),
@@ -345,7 +349,9 @@ impl<S: EngineSink> AppCore<S> {
                 return Err(AssistError::Stale(reason));
             }
         };
-        let diff = compare_docs(base.doc(), built.after.doc(), &self.registry).lines();
+        let diff = compare_docs(base.doc(), built.after.doc(), &self.registry)
+            .without_cable_counts()
+            .lines();
         let note = rebased.then_some(Note::Rebased);
         let touches = self.assist_touches(&built.compiled.touches, &built.refs);
         if let Some(e) = self.assist.proposal_mut(id) {

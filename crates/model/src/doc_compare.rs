@@ -53,6 +53,16 @@ impl DocDiff {
         self.sections.is_empty()
     }
 
+    /// The same diff without the raw cable-count line (`~ Cables: 0 -> 84`), which says little
+    /// about a new song; a section left empty goes. The versions compare keeps the line.
+    pub fn without_cable_counts(mut self) -> DocDiff {
+        for s in &mut self.sections {
+            s.items.retain(|i| !i.starts_with("~ Cables:"));
+        }
+        self.sections.retain(|s| !s.items.is_empty());
+        self
+    }
+
     /// The summary as text lines: each section's title in capitals, then its items indented by
     /// two spaces. An empty diff reads as one line.
     pub fn lines(&self) -> Vec<String> {

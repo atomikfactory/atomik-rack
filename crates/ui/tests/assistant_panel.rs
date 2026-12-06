@@ -761,7 +761,6 @@ fn beat_card(state: CardState, french: bool) -> Card {
             "",
             "DEVICES",
             "  + Added Duck on AI bass",
-            "  ~ Cables: 0 -> 68",
             "",
             "MIXER",
             "  + Added strip Console Channel",

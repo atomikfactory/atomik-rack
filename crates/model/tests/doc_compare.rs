@@ -358,3 +358,26 @@ fn the_key_and_the_chord_lane_are_song_lines() {
     d.apply(sc(SongCommand::SetHarmony(harmony)), &r).unwrap();
     assert!(has(&diff(&chorded, d.doc(), &r), "~ Chords changed"));
 }
+
+#[test]
+fn the_cable_count_line_can_be_left_out_and_an_emptied_section_goes() {
+    let (mut d, r) = project();
+    let before = d.doc().clone();
+    d.apply(add(2, SYNTH, Some("c")), &r).unwrap();
+    d.apply(add_track("c"), &r).unwrap();
+    let full = compare_docs(&before, d.doc(), &r);
+    assert!(
+        full.lines()
+            .iter()
+            .any(|l| l.trim().starts_with("~ Cables:")),
+        "{:?}",
+        full.lines()
+    );
+    let lean = full.clone().without_cable_counts();
+    assert!(!lean.lines().iter().any(|l| l.contains("Cables")));
+    assert!(lean.lines().len() < full.lines().len());
+    assert_eq!(
+        lean.sections.iter().filter(|s| s.items.is_empty()).count(),
+        0
+    );
+}
