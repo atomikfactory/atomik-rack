@@ -677,3 +677,214 @@ fn the_search_box_matches_golden_in_french_and_every_fixed_text_has_an_entry() {
     check("fr", "assistant_panel_search_1x.json", &json);
     assert!(json.contains("Rechercher dans le manuel..."));
 }
+
+// ---------------------------------------------------------------------- a whole beat on one card
+
+/// The card of a beat: eleven parts, one that takes something away, and the lines of "What
+/// changes" a whole song makes.
+fn beat_card(state: CardState, french: bool) -> Card {
+    let titles: [(&str, &str, bool); 11] = if french {
+        [
+            ("i1", "124 bpm en fa mineur", false),
+            ("i2", "Batterie : quatre temps au sol", false),
+            ("i3", "Basse : syncopée sous les accords", false),
+            (
+                "i4",
+                "Un compresseur sur la basse piloté par la batterie",
+                false,
+            ),
+            ("i5", "Arpège : doubles croches sur deux octaves", false),
+            (
+                "i6",
+                "Déplacer la boucle à la mesure 5 pour laisser quatre mesures à l'intro",
+                false,
+            ),
+            ("i7", "La boucle sur tout le drop, mesures 5 à 16", false),
+            ("i8", "La batterie seule dans l'intro", false),
+            ("i9", "Les accords sur 16 mesures", false),
+            ("i10", "Marquer l'intro et le drop", false),
+            ("i11", "Supprimer les mesures 17 à 20", true),
+        ]
+    } else {
+        [
+            ("i1", "124 bpm in F minor", false),
+            ("i2", "Drums: four on the floor", false),
+            ("i3", "Bass: syncopated under the chords", false),
+            ("i4", "A compressor on the bass keyed from the drums", false),
+            ("i5", "Arp: sixteenths over two octaves", false),
+            (
+                "i6",
+                "Move the loop to bar 5 to leave four bars for the intro",
+                false,
+            ),
+            ("i7", "The loop across the drop, bars 5-16", false),
+            ("i8", "The drums alone in the intro", false),
+            ("i9", "The chords for 16 bars", false),
+            ("i10", "Mark the intro and the drop", false),
+            ("i11", "Delete bars 17-20", true),
+        ]
+    };
+    let mut items: Vec<CardItem> = titles
+        .iter()
+        .enumerate()
+        .map(|(n, (id, title, destructive))| CardItem {
+            id: (*id).into(),
+            title: (*title).into(),
+            destructive: *destructive,
+            checked: n != 3,
+            applied: false,
+        })
+        .collect();
+    items.sort_by_key(|i| !i.destructive);
+    Card {
+        id: "p1".into(),
+        title: if french { "Boucle house de 16 mesures" } else { "16-bar house loop" }.into(),
+        summary: if french {
+            "124 bpm en fa mineur : une boucle de quatre mesures avec batterie, basse en sidechain et arpège, déplacée à la mesure 5, copiée jusqu'à la mesure 16, la batterie seule dans l'intro."
+        } else {
+            "124 bpm in F minor: a four-bar loop of drums, a sidechained bass and an arp, moved to bar 5, copied across bars 5-16, with the drums alone in the intro."
+        }
+        .into(),
+        items,
+        diff: [
+            "SONG",
+            "  ~ Tempo: 120 BPM -> 124 BPM",
+            "  ~ Key: none -> F minor",
+            "  ~ Chords: 0 -> 16",
+            "  ~ Sections: 0 -> 2",
+            "",
+            "TRACKS",
+            "  + Added AI drums (4 clips)",
+            "  + Added AI bass (3 clips)",
+            "  + Added AI arp (3 clips)",
+            "  ~ Tracks: 0 -> 3",
+            "",
+            "DEVICES",
+            "  + Added Duck on AI bass",
+            "  ~ Cables: 0 -> 68",
+            "",
+            "MIXER",
+            "  + Added strip Console Channel",
+            "  + Added strip Console Channel 2",
+            "  + Added strip Console Channel 3",
+        ]
+        .iter()
+        .map(|l| (*l).to_owned())
+        .collect(),
+        touches: Vec::new(),
+        rebased: false,
+        state,
+        blocked: None,
+    }
+}
+
+fn beat_model(french: bool) -> AssistantModel {
+    AssistantModel {
+        lines: vec![
+            AssistantLine::User(
+                if french {
+                    "une boucle house de 16 mesures avec une intro et un drop"
+                } else {
+                    "a 16-bar house loop with an intro and a drop"
+                }
+                .into(),
+            ),
+            AssistantLine::Card(beat_card(CardState::Open, french)),
+        ],
+        ..model()
+    }
+}
+
+#[test]
+fn a_card_of_a_whole_beat_lists_every_part_with_the_destructive_one_first_and_ends_with_its_buttons()
+ {
+    let mut v = view_with(beat_model(false));
+    let dl = paint(&v);
+    let texts = dl.texts();
+    for t in [
+        "Delete bars 17-20",
+        "124 bpm in F minor",
+        "Drums: four on the floor",
+        "What changes",
+        "Preview",
+        "Accept",
+        "Reject",
+    ] {
+        assert!(texts.contains(&t), "{t}: {texts:?}");
+    }
+    // The part that takes something away is the first row and its box is in the warning tone.
+    let first = texts
+        .iter()
+        .position(|t| *t == "Delete bars 17-20")
+        .expect("listed");
+    let second = texts
+        .iter()
+        .position(|t| *t == "124 bpm in F minor")
+        .expect("listed");
+    assert!(first < second, "destructive first: {texts:?}");
+    // The long titles wrap inside the card instead of running past it.
+    for l in texts.iter().filter(|t| t.contains("intro")) {
+        assert!(l.chars().count() < 60, "{l}");
+    }
+    // The buttons are the last thing on the card and are in view (the pane follows the end), a
+    // checkbox row is clickable, and clicking it asks for the toggle of exactly that part.
+    for pick in [
+        AssistantAction::Preview("p1".into()),
+        AssistantAction::Accept("p1".into()),
+        AssistantAction::Reject("p1".into()),
+    ] {
+        let r = find(&v, |a| *a == pick);
+        assert!(r.y1 <= 700.0 && r.y0 >= 0.0, "{pick:?} is in view: {r:?}");
+    }
+    let r = find(
+        &v,
+        |a| matches!(a, AssistantAction::ToggleItem { item, .. } if item == "i4"),
+    );
+    assert_eq!(
+        v.handle(&down(centre(r))),
+        vec![UiAction::Assistant(AssistantAction::ToggleItem {
+            proposal: "p1".into(),
+            item: "i4".into()
+        })]
+    );
+    // Scrolled to the top the card starts with its title, the diff is whole (it is short) and no
+    // "and N more" line is needed.
+    v.handle(&UiEvent::Wheel {
+        delta: atomik_ui::kurbo::Vec2::new(0.0, 2000.0),
+        pos: Point::new(100.0, 200.0),
+        modifiers: Modifiers::default(),
+    });
+    let texts = paint(&v).texts().join("|");
+    assert!(texts.contains("16-bar house loop"), "{texts}");
+    assert!(!texts.contains("more"), "{texts}");
+}
+
+#[test]
+fn a_very_long_diff_is_cut_with_the_count_of_what_is_left() {
+    let mut c = beat_card(CardState::Open, false);
+    c.diff = (0..90).map(|i| format!("  + Added strip {i}")).collect();
+    let v = view_with(AssistantModel {
+        lines: vec![AssistantLine::Card(c)],
+        ..model()
+    });
+    let texts = paint(&v).texts().join("|");
+    assert!(texts.contains("and 50 more"), "{texts}");
+    assert!(texts.contains("Accept"), "the buttons are still reachable");
+}
+
+#[test]
+fn the_beat_card_matches_golden_in_english() {
+    let v = view_with(beat_model(false));
+    check("", "assistant_panel_beat_1x.json", &paint(&v).to_json());
+}
+
+#[test]
+fn the_beat_card_matches_golden_in_french_and_every_fixed_text_has_an_entry() {
+    let v = view_with(beat_model(true));
+    let (json, missing) = atomik_ui::i18n::with_misses(|| {
+        atomik_ui::i18n::with_language(Lang::French, || paint(&v).to_json())
+    });
+    assert!(missing.is_empty(), "no French entry for: {missing:?}");
+    check("fr", "assistant_panel_beat_1x.json", &json);
+    assert!(json.contains("Accepter") && json.contains("Ce qui change"));
+}
