@@ -57,7 +57,7 @@ fn the_registry_has_the_ai1_and_generator_tools_with_closed_schemas() {
     let t = tools();
     let names: Vec<&str> = t.tools().iter().map(|x| x.name).collect();
     assert_eq!(
-        names[..8],
+        names[..13],
         [
             "song_summary",
             "get_notes",
