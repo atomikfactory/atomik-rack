@@ -296,6 +296,7 @@ dependencies = [
  "atomik-download",
  "atomik-dsp",
  "atomik-engine",
+ "atomik-interchange",
  "atomik-library",
  "atomik-midi-io",
  "atomik-model",

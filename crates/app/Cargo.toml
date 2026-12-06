@@ -64,6 +64,7 @@ atomik-plugin-ara.workspace = true
 atomik-ui.workspace = true
 atomik-audio-io.workspace = true
 atomik-midi-io.workspace = true
+atomik-interchange.workspace = true
 midir.workspace = true
 vello.workspace = true
 winit.workspace = true

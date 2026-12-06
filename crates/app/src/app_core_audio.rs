@@ -671,6 +671,11 @@ impl<S: EngineSink> AppCore<S> {
                     path,
                     result,
                 } if generation == current => self.apply_instrument(device, &path, *result),
+                Msg::Project {
+                    generation,
+                    path,
+                    result,
+                } if generation == current => self.apply_project(&path, *result),
                 Msg::Edited {
                     generation,
                     job,
@@ -816,6 +821,7 @@ impl<S: EngineSink> AppCore<S> {
                 | Msg::Loaded { .. }
                 | Msg::Sampled { .. }
                 | Msg::Instrument { .. }
+                | Msg::Project { .. }
                 | Msg::Sliced { .. }
                 | Msg::Warped { .. }
                 | Msg::Frozen { .. }

@@ -1456,6 +1456,13 @@ const COMMANDS: &[CommandDef] = &[
     )
     .menu(),
     cmd(
+        "file.import_reason_song",
+        "Import Reason Song",
+        G::Global,
+        C::Global,
+    )
+    .menu(),
+    cmd(
         "file.import_sheet",
         "Import Chord Sheet",
         G::Global,

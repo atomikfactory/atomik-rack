@@ -1924,6 +1924,17 @@ impl App {
                         self.shell.import_midi(&path, as_song);
                     }
                 }
+                ShellRequest::PickImportProject => {
+                    let mut dialog = rfd::FileDialog::new()
+                        .set_title("Import Reason song")
+                        .add_filter("Reason songs", &crate::project_import::PROJECT_EXTENSIONS);
+                    if let Some(w) = self.parent_window() {
+                        dialog = dialog.set_parent(w);
+                    }
+                    if let Some(path) = dialog.pick_file() {
+                        self.shell.import_project(&path);
+                    }
+                }
                 ShellRequest::PickImportTab { as_song } => {
                     let mut dialog = rfd::FileDialog::new()
                         .set_title(if as_song {
