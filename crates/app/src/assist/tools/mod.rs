@@ -220,9 +220,10 @@ impl ToolRegistry {
     pub fn new() -> Self {
         let mut tools = read::tools();
         tools.extend(propose::tools());
+        // The explain tools (AI-6): the manual and the help, read only.
+        tools.extend(explain::tools());
         // The line generators (AI-2): bassline and melody drafts.
         tools.extend(lines::tools());
-        tools.extend(explain::tools());
         Self { tools }
     }
 

@@ -243,6 +243,8 @@ fn a_generator_that_is_given_nothing_to_follow_says_so_to_the_model() {
     );
     assert_eq!(r["cards"], json!([]));
     assert_eq!(r["unmet"], json!([]));
+}
+
 #[test]
 fn a_scripted_question_uses_the_explain_tools_and_the_pane_shows_the_citation_as_a_link() {
     let mut s = server();
