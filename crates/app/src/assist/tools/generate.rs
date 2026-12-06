@@ -1,4 +1,4 @@
-//! The generator tools: `gen_drums` and `gen_chords`, and what they share with `note_tool` and
+//! The generator tools: `gen_drums`, `gen_chords` and `gen_arp` (see [`super::arp`]), and what they share with `note_tool` and
 //! `theory` (see [`super::edit`] and [`super::theory`]).
 //!
 //! A generator returns a **draft**: notes the proposal store holds under an id (`draft:g3`) until
@@ -130,6 +130,7 @@ fn seed_schema() -> Value {
 /// The generator tools: `gen_drums`, `gen_chords`, `note_tool` and `theory`.
 pub fn tools() -> Vec<Tool> {
     let mut v = vec![drums_tool(), chords_tool()];
+    v.push(super::arp::tool());
     v.push(super::edit::tool());
     v.push(super::theory::tool());
     v

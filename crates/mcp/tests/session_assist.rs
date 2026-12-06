@@ -197,3 +197,23 @@ fn a_theory_and_chords_script_runs_through_the_same_tools() {
     );
     assert_eq!(r["unused_turns"], 0);
 }
+
+#[test]
+fn an_arp_script_runs_through_the_same_tools() {
+    let mut s = server();
+    let r = ok(
+        &mut s,
+        "session_assist",
+        json!({"message": "arpeggiate Am F C G", "script": [
+            {"tool_calls": [
+                {"name": "gen_arp", "args": {"source": "chords", "chords": ["Am", "F", "C", "G"],
+                    "rate": "1/16", "octaves": 2}}]},
+            {"text": "Here is an arpeggio over Am F C G."}
+        ]}),
+    );
+    assert_eq!(
+        r["conversation"][1]["activity"],
+        json!(["Generated an arpeggio"])
+    );
+    assert_eq!(r["unused_turns"], 0);
+}

@@ -24,6 +24,9 @@
 //! `get_notes`, `get_device`, `find_params`, `device_types`, `selection`, `propose` and
 //! `revise_proposal`.
 
+mod arp;
+#[cfg(test)]
+mod arp_tests;
 mod edit;
 pub(crate) mod generate;
 #[cfg(test)]

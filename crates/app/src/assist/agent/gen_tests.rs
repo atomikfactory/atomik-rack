@@ -295,3 +295,64 @@ fn a_part_for_a_track_that_does_not_exist_creates_the_instrument_first() {
     assert_eq!(c.doc(), &before);
     agent.shutdown(&mut c);
 }
+
+#[test]
+fn an_arp_from_the_verse_chords_lands_on_a_new_lane_in_one_undo_step() {
+    let mut c = song();
+    crate::assist::test_support::run(
+        &mut c,
+        json!([{"op": "write_chords", "mode": "replace", "chords": [
+            {"bar": 5, "symbol": "Am", "beats": 8}, {"bar": 7, "symbol": "F", "beats": 8}]}]),
+    );
+    let before = c.doc().clone();
+    let depth = c.document().undo_depth();
+    let script = FakeProvider::new()
+        .then(Reply::tool_call(
+            "gen_arp",
+            json!({"source": "chord_lane", "from_bar": 5, "bars": 4, "order": "up",
+                   "rate": "1/16", "octaves": 2, "gate": 80}),
+        ))
+        .then(Reply::tool_call(
+            "propose",
+            json!({
+                "title": "Verse arp",
+                "summary": "A sixteenth-note arpeggio over the verse chords on a new lane.",
+                "items": [
+                    {"title": "New lane", "ops": [{"op": "add_note_lane", "track": "t1", "name": "verse arp", "ref": "$L"}]},
+                    {"title": "Four bars of arpeggio", "depends_on": ["i1"],
+                     "ops": [{"op": "add_clip", "lane": "$L", "start_bar": 5, "bars": 4, "notes": "draft:g1", "name": "Verse arp"}]}
+                ]
+            }),
+        ))
+        .then(Reply::text("Preview it, then accept."));
+    let handle = script.handle();
+    let mut agent = run(
+        &mut c,
+        "an arp from the verse chords, sixteenths, two octaves",
+        script,
+    );
+    assert!(handle.unmet().is_empty());
+    assert_eq!(
+        c.doc(),
+        &before,
+        "nothing is applied before the user accepts"
+    );
+    let seen = handle.requests();
+    assert!(seen[0].tools.iter().any(|t| t.name == "gen_arp"));
+    assert!(seen[0].system.contains("gen_arp"));
+    let drafted = c.assist().draft("draft:g1").unwrap().len();
+    assert_eq!(drafted, 64);
+    let report = c.assist_accept("p2", None).unwrap();
+    assert!(!report.destructive);
+    assert_eq!(report.notes, drafted);
+    assert_eq!(
+        lane_names(&c, 0),
+        [None, Some("AI: verse arp".to_owned())],
+        "a new AI: lane, the user's own lane untouched"
+    );
+    assert_eq!(lane_notes(&c, 0, 1), drafted);
+    assert_eq!(c.document().undo_depth(), depth + 1);
+    assert!(c.undo());
+    assert_eq!(c.doc(), &before);
+    agent.shutdown(&mut c);
+}
