@@ -87,7 +87,6 @@ pub mod menubar;
 pub mod midi;
 pub mod midi_control;
 pub mod midi_file;
-pub mod project_import;
 pub mod mixcheck_worker;
 #[cfg(test)]
 pub(crate) mod offline_sink;
@@ -100,6 +99,7 @@ pub(crate) mod plugin_test_support;
 pub mod plugins_user;
 pub mod practice;
 pub mod preview_notes;
+pub mod project_import;
 pub mod recent;
 pub mod record;
 pub mod record_over;

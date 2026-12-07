@@ -132,7 +132,10 @@ const SECTIONS: [(&str, &str); 20] = [
     ("Keep formants", docs!("README.md#keep-formants")),
     ("Reference tracks", docs!("README.md#reference-tracks")),
     ("Controllers", docs!("README.md#controllers")),
-    ("Songs from another DAW", docs!("README.md#songs-from-another-daw")),
+    (
+        "Songs from another DAW",
+        docs!("README.md#songs-from-another-daw"),
+    ),
     ("Share a project", docs!("README.md#share-a-project")),
     ("Backup copies", docs!("README.md#backup-copies")),
     ("Plugins", docs!("README.md#plugins")),
