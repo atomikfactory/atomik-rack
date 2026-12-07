@@ -1,0 +1,93 @@
+{
+  "diff": [
+    "TRACKS",
+    "  ~ Bass",
+    "    + Effect Dynamic EQ",
+    "  ~ Pad",
+    "    + Effect Mud cut",
+    "",
+    "DEVICES",
+    "  + Added Dynamic EQ on Bass",
+    "  + Added Mud cut on Pad"
+  ],
+  "proposal": {
+    "base_revision": null,
+    "created": null,
+    "destructive": false,
+    "id": "p1",
+    "items": [
+      {
+        "depends_on": [],
+        "id": "i1",
+        "ops": [
+          {
+            "finding": "f1",
+            "op": "apply_fix",
+            "v": 1
+          }
+        ],
+        "title": "A dynamic cut for the bass and pad pair"
+      },
+      {
+        "depends_on": [],
+        "id": "i2",
+        "ops": [
+          {
+            "after": null,
+            "master": false,
+            "name": "Mud cut",
+            "op": "add_device",
+            "ref": "$E",
+            "track": "t3",
+            "type_id": "atomik.eq",
+            "v": 1
+          },
+          {
+            "device": "$E",
+            "op": "set_param",
+            "param": "band3.on",
+            "v": 1,
+            "value": 1.0
+          },
+          {
+            "device": "$E",
+            "op": "set_param",
+            "param": "band3.freq",
+            "v": 1,
+            "value": 200.0
+          },
+          {
+            "device": "$E",
+            "op": "set_param",
+            "param": "band3.gain",
+            "v": 1,
+            "value": -12.0
+          },
+          {
+            "device": "$E",
+            "op": "set_param",
+            "param": "band3.q",
+            "v": 1,
+            "value": 0.5
+          }
+        ],
+        "title": "Low-mid cut on the pad"
+      }
+    ],
+    "request": "r1",
+    "summary": "The pad covers the bass between 160 Hz and 2.6 kHz and piles up in the low mids: a dynamic cut for that pair, and a bell of low mids off the pad.",
+    "title": "Clear the mud",
+    "touches": {
+      "clips": [],
+      "devices": [
+        "d5",
+        "d8",
+        "dynamic-eq",
+        "$E"
+      ],
+      "tracks": [
+        "t3"
+      ]
+    }
+  }
+}

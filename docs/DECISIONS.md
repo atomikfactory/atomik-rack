@@ -3598,3 +3598,28 @@ to those that involve one of them.
 numbers; a model asked "why is my low end muddy?" needs who is heavy in which band and who sits on whom, in one result.
 
 **Status.** Chosen by the implementing agent, for the owner's review; the 27 against the 31 bands is the owner's to change.
+
+## DM. A mix question has one fixed order, and the reply may only quote what was measured
+
+**Question.** How does the assistant answer "my mix is muddy" or "make the drop louder without clipping" end to end, without a
+new tool, a second prompt or a claim the numbers do not back?
+
+**Decision.** No new code path: the analysis, fix and measure rule blocks of the one fixed system prompt (DH, DI, DJ) gain
+the order of a mix question. Analyse with the fewest tools that answer it (within the 8 a request), explain in plain words
+with the numbers, propose moves on built-in devices only, one item for each (`apply_fix` for a finding that has a fix; else
+`add_device` and `set_param` on `atomik.eq` bands, a compressor, the Stereo Tool, Saturation, the Gain Tool, the master's
+Gain Tool and Clipper for loudness; `set_mix` for faders, pans and sends), then `measure_proposal` over the bars asked about,
+and report the measured before and after. A reply never claims an improvement that was not measured; a measurement that
+shows no change or something worse is said and the proposal revised. Three golden scripts (muddy, louder without
+clipping, kick and bass) run the whole thing on the headless core. Each checks that the model was given the numbers the
+card shows, that the reply quotes them, that nothing changes before Accept, that Accept is one undo step and undo restores
+the document exactly. Choices: (1) the measured lines are compared with a tolerance (0.5 on levels, 0.05 on scores and
+widths) like the render goldens, because renders move a little between platforms; (2) "the master chain's loudness target"
+is met with a Gain Tool and the Clipper fix on the master: the Loudness Meter's target only reads, it does not change the
+sound; (3) in the louder script the peaks finding with its Clipper fix is seeded (`assist_set_finding_fix`), because the
+test song's peaks are low until the gain is added.
+
+**Why.** One prompt text keeps the cache and the other lanes' merges plain; making the reply quote the measurement is
+what lets the user trust a number on the card.
+
+**Status.** Chosen by the implementing agent, for the owner's review.
