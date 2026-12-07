@@ -10,6 +10,14 @@ may break APIs and the patch and project formats.
 
 ### Added
 
+- **Audio for one message.** In the Assistant pane, **Include audio** (off for every new message and back off after each
+  send, never a setting) sends the sound of a range with that one message: the master, or the strips selected in the
+  mixer, for the loop, the selected time or the song from the playhead, at most 30 seconds. Pressing Send renders it
+  on a background thread and shows what will go (`Audio: master, bars 25-40, 3.1 MB`); nothing is sent until you press
+  Send again, and Cancel puts the message back in the box. A provider that hears audio gets a 16 kHz mono clip, Claude
+  gets a spectrogram picture of the same render (a small image: time across, frequency up on a log scale), and a
+  provider that takes neither leaves the box disabled with the reason. The audio is not kept in the conversation, the
+  send log records only its kind, range and size, and the request size limit rises (to 20 MB) for these requests alone.
 - **The assistant builds a beat from one sentence.** Asked for "a 92 bpm boom-bap beat in A minor: drums, bass, chords,
   a reverb bus" or "a 16-bar house loop with an intro and a drop, a sidechained bass and an arp", it reads the song,
   plans the parts and drafts one proposal with an item for each: tempo and key, a track with a built-in instrument or a

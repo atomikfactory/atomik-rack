@@ -30,7 +30,7 @@ use std::sync::{Arc, Mutex};
 const SYNTH: &str = "atomik.poly-synth";
 const BAR: i64 = 4 * PPQ;
 
-fn maker(p: FakeProvider) -> crate::assist::agent::ProviderMaker {
+pub(super) fn maker(p: FakeProvider) -> crate::assist::agent::ProviderMaker {
     let slot = Mutex::new(Some(p));
     Arc::new(move || {
         slot.lock()
@@ -42,7 +42,7 @@ fn maker(p: FakeProvider) -> crate::assist::agent::ProviderMaker {
 }
 
 /// A synth track called `name` with a clip of eight notes in bars 1 and 2.
-fn song(s: &mut Shell<NullBackend>, name: &str) {
+pub(super) fn song(s: &mut Shell<NullBackend>, name: &str) {
     let core = s.core_mut();
     core.apply_command(Command::Workflow(WorkflowCommand::CreateInstrument {
         index: usize::MAX,
@@ -87,7 +87,7 @@ fn song(s: &mut Shell<NullBackend>, name: &str) {
 }
 
 /// Sends `text` and runs the frame until the request ends.
-fn ask(s: &mut Shell<NullBackend>, text: &str) {
+pub(super) fn ask(s: &mut Shell<NullBackend>, text: &str) {
     s.assistant_send(text.to_owned());
     for _ in 0..5_000 {
         s.frame();
@@ -352,7 +352,7 @@ fn the_limits_stop_a_runaway_loop_and_the_pane_says_so() {
     ));
 }
 
-fn anthropic_answer(text: &str) -> FakeReply {
+pub(super) fn anthropic_answer(text: &str) -> FakeReply {
     let chunk = |event: &str, data: Value| format!("event: {event}\ndata: {data}\n\n");
     let parts = [
         chunk(

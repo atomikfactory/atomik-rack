@@ -1235,6 +1235,17 @@ agreed to, the pane says so and **Open Settings** goes to the page.
 - **Context chips.** Above the box, **Selection: 1 clip** and **Loop: bars 9-16** say what goes with your message
   besides the song summary: what you have selected and the loop range. The **x** of a chip leaves it out of the next
   message.
+- **Include audio.** Left of Send, a check box that is off for every new message and never stays on: it goes back off
+  after each send. Switched on, **Send** first renders the range on a background thread and shows, above the box, what
+  will go (`Audio: master, bars 25-40, 3.1 MB`); nothing is sent until you press **Send** again, and **Cancel** (or
+  Esc) puts your message back in the box. The range is the loop while the loop chip is on, else the time selected on
+  the arrangement, else the song from the bar under the playhead, and never more than 30 seconds. It is the master, or
+  the strips selected in the mixer while the selection chip is on. A provider that hears audio gets a 16 kHz mono WAV
+  of that range; one that reads pictures only (Claude) gets a spectrogram picture of the same render (time left to
+  right, frequency up on a logarithmic scale from 40 Hz to 16 kHz, brightness is level, about 30 KB). A provider that
+  takes neither leaves the box disabled, and hovering it says why. A plug-in that is not installed plays as its
+  stand-in. The audio goes with that one request only: it is not kept in the conversation, and the send log shows the
+  kind, the range and the size (`audio 3.1 MB bars 25-40`), never the sound. No other message ever carries audio.
 - **Asking how.** Ask how the program works ("what does Help Mode do?", "where is the loop?") and the assistant
   answers from this manual, the device reference and the help of each control, not from memory, and says where: the
   answer cites sections as **Manual: Help Mode**, shown as links under it. Click one and the built-in manual opens at

@@ -1400,6 +1400,19 @@ panneau et ses commandes ne font rien ; activé mais sans fournisseur configuré
 - **Pastilles de contexte.** Au-dessus de la zone, **Sélection : 1 clip** et **Boucle : mesures 9-16** disent ce qui
   accompagne votre message en plus du résumé du morceau : ce que vous avez sélectionné et la plage de boucle. Le **×**
   d'une pastille la laisse de côté pour le prochain message.
+- **Inclure l'audio.** À gauche d'Envoi, une case désactivée à chaque nouveau message et qui ne reste jamais cochée :
+  elle se décoche après chaque envoi. Cochée, **Envoi** commence par rendre la plage sur un fil d'arrière-plan et
+  montre au-dessus de la zone ce qui va partir (`Audio : master, mesures 25-40, 3,1 Mo`) ; rien n'est envoyé tant que
+  vous n'appuyez pas de nouveau sur **Envoi**, et **Annuler** (ou Échap) remet votre message dans la zone. La plage est
+  la boucle tant que la pastille de boucle est active, sinon le temps sélectionné dans l'arrangement, sinon le morceau
+  depuis la mesure sous la tête de lecture, et jamais plus de 30 secondes. C'est le master, ou les canaux sélectionnés
+  dans la table de mixage tant que la pastille de sélection est active. Un fournisseur qui entend l'audio reçoit un
+  clip WAV mono 16 kHz de cette plage ; un fournisseur qui ne lit que les images (Claude) reçoit un spectrogramme du
+  même rendu (le temps de gauche à droite, la fréquence vers le haut sur une échelle logarithmique de 40 Hz à 16 kHz,
+  la luminosité est le niveau, environ 30 Ko). Un fournisseur qui ne prend ni l'un ni l'autre laisse la case
+  désactivée, et le survol dit pourquoi. Un plugin non installé joue sous la forme de sa doublure. L'audio part avec
+  cette seule demande : il n'est pas gardé dans la conversation, et le journal des envois montre le genre, la plage et la
+  taille (`audio 3.1 MB bars 25-40`), jamais le son. Aucun autre message ne porte jamais d'audio.
 - **Demander comment.** Demandez comment le programme fonctionne (« à quoi sert le mode aide ? », « où est la
   boucle ? ») et l'assistant répond d'après ce manuel, la référence des appareils et l'aide de chaque contrôle, pas de mémoire,
   et dit où : la réponse cite des sections sous la forme **Manuel : Le mode aide**, affichées comme des liens sous

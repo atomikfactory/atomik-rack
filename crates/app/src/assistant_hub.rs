@@ -120,6 +120,8 @@ pub struct AssistantHub {
     test: Option<TestJob>,
     /// A provider that stands in for the real one (tests and the QA session): nothing leaves.
     stand_in: Option<ProviderMaker>,
+    /// What the stand-in provider takes.
+    stand_in_caps: atomik_ai::Capabilities,
 }
 
 /// What a request needs to know about the provider in use.
@@ -132,6 +134,8 @@ pub struct ProviderSetup {
     pub effort: atomik_ai::Effort,
     /// The prices to show the cost with.
     pub prices: atomik_ai::PriceTable,
+    /// What the provider takes (pictures, audio): decides what "Include audio" can send.
+    pub capabilities: atomik_ai::Capabilities,
 }
 
 impl std::fmt::Debug for AssistantHub {
@@ -174,6 +178,7 @@ impl AssistantHub {
             totals,
             test: None,
             stand_in: None,
+            stand_in_caps: atomik_ai::Capabilities::default(),
         };
         hub.sync_allowed();
         hub
@@ -245,6 +250,12 @@ impl AssistantHub {
         self.stand_in = maker;
     }
 
+    /// Sets what the stand-in provider takes (tests and the QA session): by default nothing but
+    /// text.
+    pub fn set_stand_in_capabilities(&mut self, caps: atomik_ai::Capabilities) {
+        self.stand_in_caps = caps;
+    }
+
     /// Whether a stand-in provider is installed.
     pub fn has_stand_in(&self) -> bool {
         self.stand_in.is_some()
@@ -267,6 +278,7 @@ impl AssistantHub {
                 model: "fake-model".to_owned(),
                 effort: atomik_ai::DEFAULT_EFFORT,
                 prices: atomik_ai::PriceTable::builtin(),
+                capabilities: self.stand_in_caps,
             });
         }
         let entry = self
@@ -290,6 +302,7 @@ impl AssistantHub {
         });
         Ok(ProviderSetup {
             maker,
+            capabilities: atomik_ai::default_capabilities(entry.kind, &entry.model),
             model: entry.model.clone(),
             effort: atomik_ai::DEFAULT_EFFORT,
             prices,

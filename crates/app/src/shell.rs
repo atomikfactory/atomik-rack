@@ -676,6 +676,11 @@ pub struct Shell<B: AudioBackend> {
     assistant_stamp: u64,
     /// The context chips the user removed for the next request.
     chips_off: [bool; 2],
+    /// "Include audio" is on for the next message. It is never sticky: every send, cancel and
+    /// failure puts it back off.
+    assist_audio_on: bool,
+    /// The audio of a message that waits for the user's Send (see `shell_assistant_run`).
+    assist_audio: Option<assistant_run_impl::PendingAudio>,
     /// The pane that had the keyboard before the assistant's (what "this" can mean).
     assistant_prev_focus: Pane,
     /// The question asked before the assistant sends to a provider, while it shows.
@@ -1153,6 +1158,8 @@ impl<B: AudioBackend> Shell<B> {
             ),
             assistant_stamp: 0,
             chips_off: [false; 2],
+            assist_audio_on: false,
+            assist_audio: None,
             assistant_prev_focus: Pane::Rack,
             assistant,
             consent: None,
@@ -13483,6 +13490,10 @@ mod assistant_e2e_tests;
 #[cfg(test)]
 #[path = "shell_assistant_teach_tests.rs"]
 mod assistant_teach_tests;
+
+#[cfg(test)]
+#[path = "shell_assistant_audio_tests.rs"]
+mod assistant_audio_tests;
 
 #[cfg(test)]
 #[path = "shell_save_tests.rs"]

@@ -224,6 +224,9 @@ impl<S: EngineSink> AppCore<S> {
             | AssistantAction::RemoveChip(_)
             | AssistantAction::AskAgain(_)
             | AssistantAction::OpenManual(_)
+            | AssistantAction::ToggleAudio
+            | AssistantAction::ConfirmAudio
+            | AssistantAction::CancelAudio
             | AssistantAction::Continue) => self.assist_requests.push(other),
         }
     }
