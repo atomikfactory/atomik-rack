@@ -56,6 +56,13 @@ may break APIs and the patch and project formats.
   cable the song already had is marked destructive on the card; cutting one the same proposal made is not. The song
   summary now shows each track's channel strip and where it plays, the buses, the returns and the sidechains, and a
   device's description lists its ports and the cable on each. Accepting is one undo step.
+- **Songs from another DAW.** File > Import > Import Song from Another DAW reads a song saved by Reason 12, 13 or 14
+  and adds its arrangement in one undo step. A dialog lists the tracks first: bring each in or leave it out, and
+  pick what a note track plays (the same plugin when it is installed, a VST3 with the sound the song saved, else the
+  closest built-in instrument). Audio tracks play the song's own recordings, which are stored in the project; note
+  clips, the tempo map with its ramps, time signatures and the loop come along. What does not (device sounds, mixer
+  settings, effects, other automation, blocks, missing plugins) is listed before and after. A new `atomik-interchange`
+  crate reads the file; a fuzz target covers it.
 - **Ask the assistant how the program works.** It now answers questions about Atomik Rack from the program's own text:
   the manual (English or French), the long help of every control, the about line of each device and its part of the
   device reference, which it reads one section at a time instead of all at once. Each answer cites what it used as

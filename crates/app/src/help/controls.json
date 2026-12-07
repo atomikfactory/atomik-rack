@@ -1526,23 +1526,28 @@
   },
   "modal.project.import": {
     "title": "Import the song",
-    "text": "Adds the checked tracks to this song with their clips and recordings, in one undo step."
+    "text": "Adds the checked tracks to this song with their clips and recordings, in one undo step.",
+    "more": "Songs from another DAW"
   },
   "modal.project.cancel": {
     "title": "Cancel the import",
-    "text": "Closes the dialog and imports nothing."
+    "text": "Closes the dialog and imports nothing.",
+    "more": "Songs from another DAW"
   },
   "modal.project.track": {
     "title": "Bring the track in",
-    "text": "Checked tracks are imported; unchecked ones are left out."
+    "text": "Checked tracks are imported; unchecked ones are left out.",
+    "more": "Songs from another DAW"
   },
   "modal.project.instrument": {
     "title": "Instrument of the track",
-    "text": "The Atomik instrument that plays this track's notes. The closest one is proposed; the arrows step through the others."
+    "text": "The Atomik instrument that plays this track's notes. The closest one is proposed; the arrows step through the others.",
+    "more": "Songs from another DAW"
   },
   "modal.project.song": {
     "title": "The song's tempo, meter and loop",
-    "text": "When checked, this song's tempo map, time signatures and loop become the imported song's."
+    "text": "When checked, this song's tempo map, time signatures and loop become the imported song's.",
+    "more": "Songs from another DAW"
   },
   "modal.camera.download": {
     "title": "Download",
