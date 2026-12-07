@@ -7170,6 +7170,8 @@ Sends your message. The assistant reads the song, then answers or drafts a propo
 Stop the request => Arrêter la requête
 Stops the request at once. Whatever the assistant has not finished is not kept. => Arrête la requête tout de suite. Ce que l'assistant n'a pas fini n'est pas gardé.
 Clear the conversation => Effacer la conversation
+Include audio with this message => Inclure l'audio avec ce message
+Sends the audio of the range with your next message only. You see what goes before anything is sent: the master, or the strips selected in the mixer, as a 16 kHz mono clip, or as a spectrogram picture for a model that reads pictures only. => N'envoie l'audio de la plage qu'avec votre prochain message. Vous voyez ce qui part avant tout envoi : le master, ou les canaux sélectionnés dans la table de mixage, en clip mono 16 kHz, ou en spectrogramme pour un modèle qui ne lit que les images.
 Clears this conversation, here and in the saved history of this project. => Efface cette conversation, ici et dans l'historique enregistré de ce projet.
 Part of a proposal => Partie d'une proposition
 Reopen a proposal => Rouvrir une proposition
@@ -7181,6 +7183,15 @@ Ends the preview and puts the song back as it was. The proposal stays open. => T
 
 # Tooltips: assistant pane
 Clears this conversation => Efface cette conversation
+Sends the audio of the range with your next message only => N'envoie l'audio de la plage qu'avec votre prochain message
+This provider takes neither audio nor pictures => Ce fournisseur ne prend ni l'audio ni les images
+master => master
+Preparing the audio... => Préparation de l'audio...
+Audio: {what}, bars {bars}, {size} => Audio : {what}, mesures {bars}, {size}
+Spectrogram: {what}, bars {bars}, {size} => Spectrogramme : {what}, mesures {bars}, {size}
+{a}, {b} and {n} more => {a}, {b} et {n} de plus
+Could not render the audio: {why} => Impossible de rendre l'audio : {why}
+There is nothing to render in that range => Il n'y a rien à rendre dans cette plage
 Stops the request now => Arrête la requête tout de suite
 Sends your message to the assistant => Envoie votre message à l'assistant
 Opens Settings > Assistant => Ouvre Réglages > Assistant

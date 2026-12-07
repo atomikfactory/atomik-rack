@@ -8,8 +8,8 @@ mod support;
 use atomik_ui::kurbo::{Point, Rect, Size};
 use atomik_ui::{
     AssistantAction, AssistantLine, AssistantModel, AssistantNotice, AssistantStatus,
-    AssistantView, Card, CardItem, CardState, DisplayList, Key, Lang, Modifiers, SourceLink, Theme,
-    TouchChip, TouchKind, UiAction, UiEvent,
+    AssistantView, AudioConfirm, AudioControl, Card, CardItem, CardState, DisplayList, Key, Lang,
+    Modifiers, SourceLink, Theme, TouchChip, TouchKind, UiAction, UiEvent,
 };
 use std::path::PathBuf;
 use support::*;
@@ -106,6 +106,7 @@ fn model() -> AssistantModel {
         chips: vec!["Selection: 1 clip".into()],
         totals: "Session $0.017 \u{b7} Month $0.4".into(),
         manual_search: false,
+        audio: AudioControl::default(),
     }
 }
 
@@ -478,6 +479,7 @@ fn cited_model(question: &str, answer: &str, label_a: &str, label_b: &str) -> As
         chips: Vec::new(),
         totals: String::new(),
         manual_search: false,
+        audio: AudioControl::default(),
     }
 }
 
@@ -594,6 +596,7 @@ fn searching() -> AssistantModel {
         ],
         status: AssistantStatus::NotSetUp,
         manual_search: true,
+        audio: AudioControl::default(),
         ..AssistantModel::default()
     }
 }
@@ -644,6 +647,7 @@ fn open_settings_still_works_above_the_hits() {
 fn the_notice_alone_has_no_composer_when_the_app_does_not_offer_the_search() {
     let mut v = view_with(AssistantModel {
         manual_search: false,
+        audio: AudioControl::default(),
         ..searching()
     });
     v.set_focused(true);
@@ -886,4 +890,143 @@ fn the_beat_card_matches_golden_in_french_and_every_fixed_text_has_an_entry() {
     assert!(missing.is_empty(), "no French entry for: {missing:?}");
     check("fr", "assistant_panel_beat_1x.json", &json);
     assert!(json.contains("Accepter") && json.contains("Ce qui change"));
+}
+
+// ---------------------------------------------------------------------- audio per request
+
+fn audio_model(audio: AudioControl) -> AssistantModel {
+    AssistantModel {
+        lines: vec![AssistantLine::User("How does the low end sit?".into())],
+        chips: vec![],
+        audio,
+        ..model()
+    }
+}
+
+fn confirming(french: bool, ready: bool) -> AssistantModel {
+    let line = match (french, ready) {
+        (false, true) => "Audio of the master, bars 25-40, 3.1 MB",
+        (true, true) => "Audio du master, mesures 25-40, 3,1 Mo",
+        (false, false) => "Preparing the audio...",
+        (true, false) => "Préparation de l'audio...",
+    };
+    audio_model(AudioControl {
+        on: true,
+        disabled: None,
+        confirm: Some(AudioConfirm {
+            line: line.into(),
+            ready,
+        }),
+    })
+}
+
+#[test]
+fn the_audio_toggle_is_off_in_a_new_model_and_a_click_asks_to_switch_it() {
+    assert!(!AssistantModel::default().audio.on);
+    let mut v = view_with(audio_model(AudioControl::default()));
+    assert!(paint(&v).texts().contains(&"Include audio"));
+    // The toggle sits left of Send, on the same row.
+    let send = v.send_button();
+    let out = v.handle(&down(Point::new(send.x0 - 30.0, send.center().y)));
+    assert_eq!(out, vec![UiAction::Assistant(AssistantAction::ToggleAudio)]);
+    // Switched on, the box is drawn filled: the display list differs.
+    let off = paint(&v).to_json();
+    v.set_model(audio_model(AudioControl {
+        on: true,
+        ..AudioControl::default()
+    }));
+    assert_ne!(paint(&v).to_json(), off);
+}
+
+#[test]
+fn a_provider_without_audio_or_pictures_disables_the_toggle_and_the_hover_says_why() {
+    let why = "This provider takes neither audio nor pictures";
+    let v = view_with(audio_model(AudioControl {
+        on: false,
+        disabled: Some(why.into()),
+        confirm: None,
+    }));
+    let send = v.send_button();
+    let h = v
+        .help_at(Point::new(send.x0 - 30.0, send.center().y))
+        .expect("the toggle has help");
+    assert_eq!(h.text, why);
+    assert_eq!(h.id.as_deref(), Some("assistant.audio"));
+}
+
+#[test]
+fn the_toggle_has_help_when_usable() {
+    let v = view_with(audio_model(AudioControl::default()));
+    let send = v.send_button();
+    let h = v
+        .help_at(Point::new(send.x0 - 30.0, send.center().y))
+        .expect("the toggle has help");
+    assert_eq!(
+        h.text,
+        "Sends the audio of the range with your next message only"
+    );
+}
+
+#[test]
+fn send_waits_for_the_audio_and_then_confirms_it_and_cancel_and_escape_drop_it() {
+    // Preparing: Send does nothing.
+    let mut v = view_with(confirming(false, false));
+    let send = v.send_button();
+    assert!(v.handle(&down(centre(send))).is_empty());
+    assert!(v.handle(&key_event(Key::Enter, false)).is_empty());
+    // Ready: Send (button or Enter) confirms.
+    let mut v = view_with(confirming(false, true));
+    let send = v.send_button();
+    assert_eq!(
+        v.handle(&down(centre(send))),
+        vec![UiAction::Assistant(AssistantAction::ConfirmAudio)]
+    );
+    assert_eq!(
+        v.handle(&key_event(Key::Enter, false)),
+        vec![UiAction::Assistant(AssistantAction::ConfirmAudio)]
+    );
+    // Cancel and Escape drop it.
+    assert_eq!(
+        v.handle(&key_event(Key::Escape, false)),
+        vec![UiAction::Assistant(AssistantAction::CancelAudio)]
+    );
+    let line = v.bounds().x1 - 8.0 - 20.0;
+    let y = (0..700)
+        .map(f64::from)
+        .find(|y| {
+            let mut probe = view_with(confirming(false, true));
+            probe.handle(&down(Point::new(line, *y)))
+                == vec![UiAction::Assistant(AssistantAction::CancelAudio)]
+        })
+        .expect("Cancel is on the confirm line");
+    assert!(y > 400.0, "the line is above the composer, in the footer");
+}
+
+#[test]
+fn a_message_with_audio_waiting_is_not_sent_by_typing() {
+    let mut v = view_with(confirming(false, true));
+    type_text(&mut v, "more");
+    assert_eq!(v.composer_text(), "more", "the composer still takes text");
+    assert_eq!(
+        v.handle(&key_event(Key::Enter, false)),
+        vec![UiAction::Assistant(AssistantAction::ConfirmAudio)],
+        "Enter confirms the audio instead of sending a second message"
+    );
+}
+
+#[test]
+fn the_composer_with_the_audio_line_matches_golden_in_english() {
+    let v = view_with(confirming(false, true));
+    check("", "assistant_panel_audio_1x.json", &paint(&v).to_json());
+}
+
+#[test]
+fn the_composer_with_the_audio_line_matches_golden_in_french_and_every_fixed_text_has_an_entry() {
+    let v = view_with(confirming(true, true));
+    let (json, missing) = atomik_ui::i18n::with_misses(|| {
+        atomik_ui::i18n::with_language(Lang::French, || paint(&v).to_json())
+    });
+    assert!(missing.is_empty(), "no French entry for: {missing:?}");
+    check("fr", "assistant_panel_audio_1x.json", &json);
+    assert!(json.contains("Inclure l'audio"));
 }

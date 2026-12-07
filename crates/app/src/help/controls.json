@@ -2595,6 +2595,10 @@
     "title": "Stop the request",
     "text": "Stops the request at once. Whatever the assistant has not finished is not kept."
   },
+  "assistant.audio": {
+    "title": "Include audio with this message",
+    "text": "Sends the audio of the range with your next message only. You see what goes before anything is sent: the master, or the strips selected in the mixer, as a 16 kHz mono clip, or as a spectrogram picture for a model that reads pictures only."
+  },
   "assistant.clear": {
     "title": "Clear the conversation",
     "text": "Clears this conversation, here and in the saved history of this project."
