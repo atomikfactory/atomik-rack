@@ -10,6 +10,17 @@ may break APIs and the patch and project formats.
 
 ### Added
 
+- **The assistant reads the mix.** It can run Check Mix, the Masking Map, the kick and bass check, the energy map, the
+  resonance finder, the chord reading of an audio clip and the numbers of a bounce (loudness, range, true peak, phase,
+  width, the 31 bands and the tonal balance of the master or of what feeds a device), on a copy of your song and in the
+  background, and answers from the measurements. Each problem it finds gets a short id (f1, f2, ...) that it names in
+  its answer and that stays the same for the conversation. A request runs at most 8 analyses of at most 64 bars each,
+  nothing is written to disk, the song is not changed, and a song with third-party plug-ins is analysed with their
+  stand-ins, which the assistant says.
+- **The assistant reads each track's numbers.** A new `strip_stats` analysis gives, for a range of bars and from the same
+  render Check Mix does, each track's level, crest factor, stereo width and correlation, how much of its low end a mono
+  playback loses and its third-octave bands against the master's, plus the master's loudness and a masking matrix of the
+  worst pairs with their bands and bars, so it can answer "why is my low end muddy?" from measurements.
 - **Audio for one message.** In the Assistant pane, **Include audio** (off for every new message and back off after each
   send, never a setting) sends the sound of a range with that one message: the master, or the strips selected in the
   mixer, for the loop, the selected time or the song from the playhead, at most 30 seconds. Pressing Send renders it

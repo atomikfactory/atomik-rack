@@ -4862,7 +4862,7 @@ mod blind;
 #[path = "app_core_duck_learn.rs"]
 mod duck_learner;
 #[path = "app_core_resonance.rs"]
-mod resonance_finder;
+pub(crate) mod resonance_finder;
 
 #[path = "app_core_tuner.rs"]
 mod tuner;
@@ -5028,6 +5028,9 @@ mod assist_ops;
 
 #[path = "app_core_assist_tools.rs"]
 mod assist_tool_ops;
+
+#[path = "app_core_assist_analysis.rs"]
+mod assist_analysis_ops;
 
 #[path = "app_core_assist_library.rs"]
 mod assist_library_ops;

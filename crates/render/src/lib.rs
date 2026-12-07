@@ -61,6 +61,7 @@ pub(crate) mod recall;
 pub mod samples;
 pub mod sound_analyst;
 pub mod stems;
+pub mod strip_stats;
 pub mod translation;
 pub mod warp;
 pub mod wav;

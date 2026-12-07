@@ -29,10 +29,13 @@
 //! quoted, escaped and capped ([`text`]).
 
 pub mod agent;
+pub mod analysis;
 pub mod audio;
+pub mod findings;
 mod fixes;
 mod library;
 pub mod measure;
+pub(crate) mod meters;
 mod proposal;
 mod store;
 mod summary;
@@ -40,6 +43,8 @@ pub mod teach;
 mod text;
 pub mod tools;
 
+pub use analysis::{AnalysisRuns, Output as AnalysisOutput, Spec as AnalysisSpec};
+pub use findings::{FindingKind, Findings, StoredFinding};
 pub(crate) use fixes::AssistFindings;
 pub use fixes::FindingFixes;
 pub(crate) use library::AssistLibrary;
@@ -49,7 +54,7 @@ pub use proposal::{
     MAX_ITEMS, MAX_NOTES, MAX_OPS, MAX_PER_REQUEST, Proposal, ProposalDraft, ProposalItem, Touches,
     check_items, closure, uncheck,
 };
-pub(crate) use store::{AppliedStep, Preview, RunningMeasure};
+pub(crate) use store::{AppliedStep, Preview};
 pub use store::{AssistState, Note, ProposalEntry, Status};
 pub use summary::{
     Detail, SelectionInfo, SummaryCache, SummaryOptions, TOKEN_BUDGET, estimate_tokens,

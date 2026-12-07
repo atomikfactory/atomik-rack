@@ -34,6 +34,7 @@
 
 use crate::RenderError;
 use crate::export::ExportSpan;
+use crate::loudness::LoudnessReport;
 use crate::plugin_pass::RenderControl;
 use crate::project::{PluginBounce, ProjectOptions};
 use crate::stems::{Stem, StemRequest, StemStrip, render_stems};
@@ -80,6 +81,16 @@ pub struct Plan {
     /// The device feeds.
     pub probes: Vec<Probe>,
     probe_sources: Vec<StemSource>,
+}
+
+impl Plan {
+    /// The same plan without the device feeds: what the per-strip stats read (the strips alone).
+    #[must_use]
+    pub fn without_probes(mut self) -> Self {
+        self.probes.clear();
+        self.probe_sources.clear();
+        self
+    }
 }
 
 /// One strip, measured.
@@ -201,11 +212,33 @@ pub fn plan(doc: &RackDoc, registry: &Registry) -> Result<Plan, RenderError> {
 pub fn render_check(
     doc: &RackDoc,
     registry: &Registry,
+    root: (&ProjectOptions, Option<&Path>),
+    plugins: &mut PluginBounce<'_>,
+    target: (&Plan, ExportSpan),
+    control: RenderControl<'_>,
+) -> Result<Option<Rendered>, RenderError> {
+    Ok(render_check_with(doc, registry, root, plugins, target, control, false)?.map(|(r, _)| r))
+}
+
+/// What [`render_check_with`] returns: the measurements and, when asked for, the loudness of the
+/// master.
+pub(crate) type CheckRender = (Rendered, Option<LoudnessReport>);
+
+/// [`render_check`] that also measures the loudness of the master's stem when `loudness` is set
+/// (the per-strip stats of the assistant read it from the same pass; a plain check does not pay
+/// for it).
+///
+/// # Errors
+/// As [`render_check`].
+pub(crate) fn render_check_with(
+    doc: &RackDoc,
+    registry: &Registry,
     (options, bundle_root): (&ProjectOptions, Option<&Path>),
     plugins: &mut PluginBounce<'_>,
     (plan, span): (&Plan, ExportSpan),
     control: RenderControl<'_>,
-) -> Result<Option<Rendered>, RenderError> {
+    loudness: bool,
+) -> Result<Option<CheckRender>, RenderError> {
     let signals = plan.sources.len();
     let stems = StemRequest {
         span,
@@ -220,12 +253,16 @@ pub fn render_check(
     };
     let mut measured: Vec<(usize, Measured)> = Vec::new();
     let mut fed: Vec<(usize, SignalStats)> = Vec::new();
+    let mut master_loudness: Option<LoudnessReport> = None;
     let mut take = |stem: Stem| {
         let planes = &stem.audio.channels;
         let right = planes.get(1).map_or(&[][..], Vec::as_slice);
         let rate = stem.audio.sample_rate;
         let stats = measure(&planes[0], right, rate);
         if stem.index < signals {
+            if loudness && stem.source.kind == StemKind::Master {
+                master_loudness = Some(crate::loudness::measure(&stem.audio));
+            }
             let map = analyse(&planes[0], right, rate);
             measured.push((
                 stem.index,
@@ -253,14 +290,17 @@ pub fn render_check(
     }
     measured.sort_by_key(|(i, _)| *i);
     fed.sort_by_key(|(i, _)| *i);
-    Ok(Some(Rendered {
-        rate: doc.sample_rate,
-        signals: measured.into_iter().map(|(_, m)| m).collect(),
-        feeds: fed
-            .into_iter()
-            .filter_map(|(i, s)| Some((plan.probes.get(i)?.clone(), s)))
-            .collect(),
-    }))
+    Ok(Some((
+        Rendered {
+            rate: doc.sample_rate,
+            signals: measured.into_iter().map(|(_, m)| m).collect(),
+            feeds: fed
+                .into_iter()
+                .filter_map(|(i, s)| Some((plan.probes.get(i)?.clone(), s)))
+                .collect(),
+        },
+        master_loudness,
+    )))
 }
 
 /// What a finding is about.

@@ -63,7 +63,7 @@ impl<S: EngineSink> AppCore<S> {
     /// Remembers what finding `id` (the id an analysis tool lists it under) fixes, so that an
     /// `apply_fix` op can name it. A finding listed again under the same id replaces the old one.
     pub fn assist_set_finding_fix(&mut self, id: &str, fix: crate::fix_batch::FindingFix) {
-        self.assist.findings.set(id, fix);
+        self.assist.findings.set_fix(id, fix);
     }
 
     /// The song as the proposals see it: the document itself, or, while a proposal is previewed,
@@ -132,7 +132,7 @@ impl<S: EngineSink> AppCore<S> {
             registry: &self.registry,
         };
         let findings = crate::assist::AssistFindings {
-            fixes: &self.assist.findings,
+            fixes: self.assist.findings.fixes(),
         };
         let env = CompileEnv {
             registry: &self.registry,

@@ -104,15 +104,36 @@ fn the_registry_has_the_ai1_and_generator_tools_with_closed_schemas() {
     assert_eq!(kinds[..6], [ToolKind::Read; 6]);
     assert_eq!(kinds[6..8], [ToolKind::Proposal; 2]);
     assert!(
-        t.tools()[8..]
-            .iter()
-            .filter(|x| x.name != "measure_proposal")
-            .all(|x| x.kind == ToolKind::Read),
-        "every tool after the two proposal tools only reads, but the one analysis"
+        kinds[8..].iter().all(|k| *k != ToolKind::Proposal),
+        "every tool after the two proposal tools only reads or analyses"
     );
-    assert_eq!(
-        t.get("measure_proposal").map(|x| x.kind),
-        Some(ToolKind::Analysis)
+    // The analyses come last, in the order they are registered: the eight of the program's own
+    // analyses, the strip stats, then the measurement of a proposal. Each is an analysis.
+    let analyses = [
+        "check_mix",
+        "masking",
+        "meters",
+        "kick_bass",
+        "energy_map",
+        "resonances",
+        "chords_from_audio",
+        "bounce_report",
+        "strip_stats",
+        "measure_proposal",
+    ];
+    assert_eq!(names[names.len() - analyses.len()..], analyses);
+    for name in analyses {
+        assert_eq!(
+            t.get(name).map(|x| x.kind),
+            Some(ToolKind::Analysis),
+            "{name}"
+        );
+    }
+    assert!(
+        kinds[..names.len() - analyses.len()]
+            .iter()
+            .all(|k| *k != ToolKind::Analysis),
+        "no tool before them is an analysis"
     );
     // The grid conventions are stated in the tools that read and write notes.
     let notes = t.get("get_notes").unwrap().description;

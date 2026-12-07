@@ -3,25 +3,23 @@
 //!
 //! [`AppCore::assist_start_measure`] compiles the proposal's items on a copy of the song (the
 //! song as the proposals see it, never the live document), picks the strips the items touch and
-//! starts the worker ([`crate::measure_worker`]) on the two copies. The interface thread never
-//! renders. When the worker is done [`AppCore::poll_background`] applies the result: the numbers
-//! go on the proposal ([`crate::assist::ProposalEntry::measured`], which the card shows) and the
-//! text for the model waits under the ticket the start returned
-//! ([`AppCore::assist_measure_result`]). Nothing here changes the document.
+//! starts the worker ([`crate::measure_worker`]) on the two copies, as one of the assistant's
+//! analysis runs ([`crate::assist::AnalysisRuns`]): the agent polls it once a frame like every
+//! other analysis, and ending the request stops it. The interface thread never renders. The
+//! answer goes through [`AppCore::assist_measured`]: the numbers go on the proposal
+//! ([`crate::assist::ProposalEntry::measured`], which the card shows) and the text goes to the
+//! model. Nothing here changes the document.
 
 use super::*;
+use crate::assist::analysis::{MAX_MEASURING, Measured};
 use crate::assist::measure::{
     Deltas, MAX_SECONDS, MAX_STRIPS, MeasureQuery, StripId, Subject, deltas,
 };
 use crate::assist::{ProposalItem, clean, closure};
-use crate::measure_worker::{self, Outcome, Work};
+use crate::measure_worker::{self, Work};
 use atomik_model::{RackDoc, StemKind, StemSource, insert_owner, stem_sources};
 use atomik_render::export::ExportSpan;
 use std::collections::{BTreeMap, BTreeSet};
-use std::sync::atomic::AtomicBool;
-
-/// The measurements that may run at once (each renders two copies of the song).
-const MAX_RUNNING: usize = 2;
 
 /// The strips of `doc` the compiled `touches` reach: the channel of a touched track, a touched
 /// device that is a strip, and the strip a touched device sits on.
@@ -49,9 +47,9 @@ fn touched_strips(
 
 impl<S: EngineSink> AppCore<S> {
     /// Starts the offline before and after of proposal `query.proposal` over its range of bars on
-    /// a worker, and returns the ticket the answer will be under
-    /// ([`AppCore::assist_measure_result`]). The items are applied on a copy: the song, the
-    /// proposal's state and the undo history do not change.
+    /// a worker, and returns the id of the analysis run the answer comes under (the agent polls
+    /// it with the other analyses; [`AppCore::assist_measured`] takes the answer). The items are
+    /// applied on a copy: the song, the proposal's state and the undo history do not change.
     ///
     /// # Errors
     /// A sentence for the model: no such proposal, it is in the song already, it no longer
@@ -82,7 +80,7 @@ impl<S: EngineSink> AppCore<S> {
                 "every chosen item of `{id}` is in the song already"
             ));
         }
-        if self.assist.measure.running.len() >= MAX_RUNNING {
+        if self.assist.analyses.measuring() >= MAX_MEASURING {
             return Err(
                 "two measurements are still running: wait for their results before asking for another"
                     .to_owned(),
@@ -190,23 +188,11 @@ impl<S: EngineSink> AppCore<S> {
             bundle_root: self.bundle_root().map(Path::to_path_buf),
             strips: strips.iter().map(|s| s.key.clone()).collect(),
             masking,
+            subject,
         };
-        let cancel = Arc::new(AtomicBool::new(false));
-        let job = self.assist.measure.next;
-        self.assist.measure.next += 1;
-        measure_worker::spawn(
-            self.audio.tx.clone(),
-            (self.audio.generation, job),
-            work,
-            Arc::clone(&cancel),
-        )
-        .map_err(|e| format!("cannot start the measurement: {e}"))?;
-        self.audio.pending += 1;
-        self.assist
-            .measure
-            .running
-            .insert(job, crate::assist::RunningMeasure { cancel, subject });
-        Ok(job)
+        let (answers, cancel) = measure_worker::spawn(work)
+            .map_err(|e| format!("cannot start the measurement: {e}"))?;
+        Ok(self.assist.analyses.add_measure(answers, cancel))
     }
 
     /// The name the model knows strip `s` of `doc` by: the alias of its track, else of its
@@ -228,45 +214,25 @@ impl<S: EngineSink> AppCore<S> {
         alias.unwrap_or_else(|| clean(&s.name, 24))
     }
 
-    /// The answer of measurement `ticket`, once, when it is ready: the text for the model, or the
-    /// sentence of the error. `None` while the worker is still at it (or the ticket is unknown or
-    /// was taken).
-    pub fn assist_measure_result(&mut self, ticket: u64) -> Option<Result<String, String>> {
-        self.assist.measure.done.remove(&ticket)
-    }
-
     /// Whether a measurement runs on a worker.
     pub fn assist_measuring(&self) -> bool {
-        !self.assist.measure.running.is_empty()
+        self.assist.analyses.measuring() > 0
     }
 
-    /// Stops the measurements that run and forgets the answers that were not picked up (the
-    /// request that asked for them is over).
-    pub fn assist_cancel_measures(&mut self) {
-        for (_, r) in std::mem::take(&mut self.assist.measure.running) {
-            r.cancel.store(true, std::sync::atomic::Ordering::Relaxed);
-        }
-        self.assist.measure.done.clear();
-    }
-
-    /// A measurement finished (or failed, or was stopped).
-    pub(super) fn apply_measured(&mut self, job: u64, result: Result<Option<Outcome>, String>) {
-        let Some(running) = self.assist.measure.running.remove(&job) else {
-            // Stopped: its request is over.
-            return;
-        };
-        let answer = match result {
-            Err(e) => Err(format!("the measurement failed: {e}")),
-            Ok(None) => Err("the measurement was stopped".to_owned()),
-            Ok(Some(found)) => {
-                let numbers: Deltas = deltas(&found.before, &found.after, &running.subject);
-                let text = numbers.text();
-                if let Some(e) = self.assist.proposal_mut(&running.subject.proposal) {
-                    e.measured = Some(numbers);
-                }
-                Ok(text)
-            }
-        };
-        self.assist.measure.done.insert(job, answer);
+    /// Takes the answer of a measurement: the numbers go on the proposal (its card shows them)
+    /// and the text for the model comes back.
+    ///
+    /// # Errors
+    /// The proposal is gone (another project was opened meanwhile).
+    pub fn assist_measured(&mut self, found: Measured) -> Result<String, String> {
+        let numbers: Deltas = deltas(&found.before, &found.after, &found.subject);
+        let text = numbers.text();
+        let id = &found.subject.proposal;
+        let entry = self
+            .assist
+            .proposal_mut(id)
+            .ok_or_else(|| format!("there is no proposal `{id}` any more"))?;
+        entry.measured = Some(numbers);
+        Ok(text)
     }
 }

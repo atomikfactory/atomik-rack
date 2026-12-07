@@ -2,8 +2,8 @@
 //! the card. The songs make real sound (built-in synths) and the renders are real.
 
 use super::test_support::*;
-use super::tools::{MeasureQuery, ToolRegistry};
-use super::{ProposalDraft, ProposalItem};
+use super::tools::{Begun, MeasureQuery, ToolRegistry};
+use super::{AnalysisOutput, ProposalDraft, ProposalItem};
 use crate::app_core::AppCore;
 use crate::sink::RecordingSink;
 use serde_json::{Value, json};
@@ -61,12 +61,31 @@ fn query(id: &str, from: u32, to: u32) -> MeasureQuery {
     }
 }
 
+/// What the run `id` answered, as the tool's report takes it: the numbers go on the proposal
+/// and the text comes back.
+fn report(c: &mut Core, answer: super::analysis::Answer) -> Result<String, String> {
+    match answer? {
+        AnalysisOutput::Measured(found) => c.assist_measured(*found),
+        other => Err(format!("not a measurement: {other:?}")),
+    }
+}
+
+/// The answer of run `id` if its worker is done (as the agent polls it once a frame).
+fn poll(c: &mut Core, id: u64) -> Option<Result<String, String>> {
+    let answer = c.assist_analysis_poll(id)?;
+    Some(report(c, answer))
+}
+
+/// Waits for run `id` and takes its answer.
+fn wait(c: &mut Core, id: u64) -> Result<String, String> {
+    let answer = c.assist_analysis_wait(id);
+    report(c, answer)
+}
+
 /// Starts a measurement, waits for the worker and takes the answer.
 fn measure(c: &mut Core, q: MeasureQuery) -> Result<String, String> {
-    let ticket = c.assist_start_measure(q)?;
-    c.wait_background();
-    c.assist_measure_result(ticket)
-        .expect("the worker answered")
+    let id = c.assist_start_measure(q)?;
+    wait(c, id)
 }
 
 #[test]
@@ -154,17 +173,14 @@ fn measuring_changes_nothing_and_the_render_is_on_a_worker() {
     );
     let status = c.assist().proposal(&id).unwrap().status.clone();
     let ticket = c.assist_start_measure(query(&id, 1, 2)).unwrap();
-    // Back at once, with the render still to come: the answer can only arrive through the
-    // background poll that applies what a worker finished.
+    // Back at once, with the render still to come: the answer arrives on the run's channel,
+    // which the agent polls once a frame like every other analysis.
     assert!(c.assist_measuring());
-    assert!(c.assist_measure_result(ticket).is_none());
-    c.wait_background();
+    assert_eq!(c.assist_analyses_running(), 1);
+    assert!(poll(&mut c, ticket).is_none());
+    assert!(wait(&mut c, ticket).is_ok());
     assert!(!c.assist_measuring());
-    assert!(c.assist_measure_result(ticket).unwrap().is_ok());
-    assert!(
-        c.assist_measure_result(ticket).is_none(),
-        "an answer is taken once"
-    );
+    assert!(poll(&mut c, ticket).is_none(), "an answer is taken once");
     assert_eq!(c.doc(), &doc);
     assert_eq!(c.document().revision(), revision);
     assert_eq!(c.document().undo_depth(), depth);
@@ -299,9 +315,11 @@ fn what_cannot_be_measured_comes_back_as_a_sentence() {
     let b = c.assist_start_measure(query(&id, 1, 2)).unwrap();
     let e = c.assist_start_measure(query(&id, 1, 2)).unwrap_err();
     assert!(e.contains("two measurements"), "{e}");
-    c.wait_background();
-    assert!(c.assist_measure_result(a).unwrap().is_ok());
-    assert!(c.assist_measure_result(b).unwrap().is_ok());
+    assert!(wait(&mut c, a).is_ok());
+    assert!(wait(&mut c, b).is_ok());
+    // Once they are answered another may start.
+    let again = c.assist_start_measure(query(&id, 1, 2)).unwrap();
+    assert!(wait(&mut c, again).is_ok());
     // A proposal the user accepted is in the song: nothing is left to compare.
     c.assist_accept(&id, None).unwrap();
     let e = c.assist_start_measure(query(&id, 1, 2)).unwrap_err();
@@ -319,11 +337,8 @@ fn a_request_that_ends_stops_its_measurements() {
     let ticket = c.assist_start_measure(query(&id, 1, 2)).unwrap();
     c.assist_end_request();
     assert!(!c.assist_measuring());
-    c.wait_background();
-    assert!(
-        c.assist_measure_result(ticket).is_none(),
-        "nobody is waiting for it"
-    );
+    assert_eq!(c.assist_analyses_running(), 0);
+    assert!(poll(&mut c, ticket).is_none(), "nobody is waiting for it");
     assert!(c.assist().proposal(&id).unwrap().measured.is_none());
 }
 
@@ -356,13 +371,36 @@ fn the_tool_is_an_analysis_with_a_closed_schema_and_counts_as_one() {
         "measure_proposal",
         json!({"id": id, "range": {"from_bar": 1, "to_bar": 2}}),
     );
+    // The blocking call (tests, QA tools) waits for the worker and gives the text.
     assert!(!r.is_error, "{}", r.content);
     assert_eq!(c.assist_run().unwrap().analyses(), 1);
-    let ticket = r.pending.expect("the answer comes from the worker");
-    assert!(r.content.is_empty());
-    c.wait_background();
-    let text = c.assist_measure_result(ticket).unwrap().unwrap();
-    assert!(text.contains("STRIP t1"), "{text}");
+    assert!(r.content.contains("STRIP t1"), "{}", r.content);
+    // The app starts it like every analysis: pending, then polled.
+    let begun = c.assist_tool_begin(
+        &t,
+        "measure_proposal",
+        &json!({"id": id, "range": {"from_bar": 1, "to_bar": 2}}).to_string(),
+        0,
+    );
+    let Begun::Pending(pending) = begun else {
+        panic!("the answer comes from the worker: {begun:?}");
+    };
+    assert_eq!(c.assist_run().unwrap().analyses(), 2);
+    let mut answer = None;
+    for _ in 0..10_000 {
+        answer = c.assist_tool_poll(&t, &pending);
+        if answer.is_some() {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(2));
+    }
+    let answer = answer.expect("the worker answered");
+    assert!(!answer.is_error, "{}", answer.content);
+    assert!(
+        answer.content.starts_with(&format!("MEASURED {id}")),
+        "{}",
+        answer.content
+    );
 }
 
 #[test]
@@ -378,7 +416,6 @@ fn the_tool_refuses_bad_arguments_without_starting_anything() {
     let mut bad = |name: &str, args: Value, want: &str| {
         let r = c.assist_tool_call(&t, name, &args.to_string(), 0);
         assert!(r.is_error, "{args}: {}", r.content);
-        assert!(r.pending.is_none());
         assert!(r.content.contains(want), "{args}: {}", r.content);
     };
     bad("measure_proposal", json!({"id": id}), "range");

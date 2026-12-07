@@ -140,3 +140,111 @@ fn a_finding_the_song_moved_past_comes_back_to_the_model_as_a_sentence() {
     assert_eq!(c.doc(), &before);
     agent.shutdown(&mut c);
 }
+
+// ------------------------------------------------------------------------ from a real analysis
+
+/// Polls until the request ends: an analysis renders, so a minute, not ten seconds.
+fn pump_slow(agent: &mut AssistAgent, c: &mut Core) {
+    for _ in 0..30_000 {
+        agent.poll(c);
+        if !agent.busy() {
+            return;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(2));
+    }
+    panic!("the request did not end");
+}
+
+/// The id of the first finding with a fix that `tool` lists on the analysis test song. The same
+/// song gives the same ids on every run, so a script can name it before the request.
+fn first_fixable(tool: &str) -> String {
+    use crate::assist::test_support::{begin, call};
+    let mut c = crate::assist::tools::analysis_tests::song();
+    begin(&mut c);
+    let r = call(
+        &mut c,
+        &crate::assist::tools::ToolRegistry::new(),
+        tool,
+        json!({}),
+    );
+    assert!(!r.is_error, "{}", r.content);
+    let findings = c.assist().findings();
+    findings
+        .all()
+        .iter()
+        .find(|f| findings.fixes().get(&f.id).is_some())
+        .map(|f| f.id.clone())
+        .unwrap_or_else(|| panic!("{tool} lists no finding with a fix: {}", r.content))
+}
+
+/// A scripted model runs `tool`, proposes the fix of finding `id` with `apply_fix`, the user
+/// accepts: one undo step, and one undo puts the song back.
+fn analyse_then_fix(tool: &str, id: &str) {
+    let mut c = crate::assist::tools::analysis_tests::song();
+    let before = c.doc().clone();
+    let depth = c.document().undo_depth();
+    let script = FakeProvider::new()
+        .then(Reply::tool_call(tool, json!({})))
+        .then(Reply::tool_call(
+            "propose",
+            json!({
+                "title": "Fix what the analysis found",
+                "summary": "The fix button of the finding, as one item.",
+                "items": [{"title": "Fix", "ops": [{"op": "apply_fix", "finding": id}]}]
+            }),
+        ))
+        .then(Reply::text("Preview it, then accept."));
+    let handle = script.handle();
+    let mut agent = AssistAgent::new(None);
+    agent
+        .start(&mut c, request("fix what is wrong with my mix", script))
+        .unwrap();
+    pump_slow(&mut agent, &mut c);
+    assert!(handle.unmet().is_empty());
+    let seen = handle.requests();
+    let analysed = format!("{:?}", seen[1].messages);
+    assert!(analysed.contains(id), "the analysis lists {id}: {analysed}");
+    assert!(
+        c.assist().finding(id).is_some() && c.assist().findings().fixes().get(id).is_some(),
+        "the analysis registered {id} with its fix"
+    );
+    let card = c.assist().proposal("p1").unwrap_or_else(|| {
+        panic!(
+            "the proposal was refused: {:?}",
+            seen.get(2).map(|r| &r.messages)
+        )
+    });
+    assert_eq!(card.proposal.items.len(), 1);
+    assert_eq!(
+        c.doc(),
+        &before,
+        "nothing is applied before the user accepts"
+    );
+    let report = c.assist_accept("p1", None).unwrap();
+    assert!(!report.destructive, "a fix never removes anything");
+    assert_ne!(c.doc(), &before, "the fix changed the song");
+    assert_eq!(c.document().undo_depth(), depth + 1, "one undo step");
+    assert!(c.undo());
+    assert_eq!(c.doc(), &before, "one undo puts the song back");
+    agent.shutdown(&mut c);
+}
+
+#[test]
+fn a_check_mix_finding_is_fixed_with_apply_fix_and_one_undo_puts_the_song_back() {
+    let id = first_fixable("check_mix");
+    assert_eq!(
+        id, "f2",
+        "f1 is the bass root, which has no fix; f2 is the first with one"
+    );
+    analyse_then_fix("check_mix", &id);
+}
+
+#[test]
+fn a_masking_pair_is_fixed_with_apply_fix_and_one_undo_puts_the_song_back() {
+    let id = first_fixable("masking");
+    assert_eq!(
+        id, "f1",
+        "every masking pair has a fix: the first one listed is f1"
+    );
+    analyse_then_fix("masking", &id);
+}

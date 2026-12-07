@@ -21,7 +21,7 @@ use super::worker::{FromWorker, Job, ProviderMaker, ToWorker, Worker};
 use crate::app_core::AppCore;
 use crate::assist::audio::Attachment;
 use crate::assist::summary::selection_line;
-use crate::assist::tools::{AssistHost, ToolRegistry};
+use crate::assist::tools::{AssistHost, Begun, PendingCall, ToolRegistry, ToolResult};
 use crate::assist::{Detail, SummaryOptions};
 use crate::sink::EngineSink;
 use atomik_ai::{Effort, Part, PriceTable};
@@ -66,18 +66,19 @@ struct Call {
     args: String,
 }
 
-/// A tool call whose answer a worker is still making (an analysis).
+/// An analysis a worker is running for a call.
 struct Waiting {
-    id: String,
-    name: String,
-    ticket: u64,
+    call: Call,
+    pending: PendingCall,
+    /// The proposals there were when it began.
+    before: usize,
 }
 
 struct Active {
     request: String,
     cancel: Arc<AtomicBool>,
     calls: VecDeque<Call>,
-    /// The calls of analyses that run on a worker: their results are sent when they are ready.
+    /// The analyses that run on workers; each is polled once a frame.
     waiting: Vec<Waiting>,
     streaming: bool,
     /// The conversation as it was when the request began, user turn included.
@@ -377,7 +378,6 @@ impl AssistAgent {
             changed |= self.on_event(core, event);
         }
         changed |= self.run_calls(core, budget_us);
-        changed |= self.run_waiting(core);
         changed
     }
 
@@ -463,46 +463,27 @@ impl AssistAgent {
 
     fn run_calls<S: EngineSink>(&mut self, core: &mut AppCore<S>, budget_us: u64) -> bool {
         let started = self.clock.now_us();
-        let mut changed = false;
+        let mut changed = self.poll_analyses(core);
         while let Some(active) = self.active.as_mut() {
             let Some(call) = active.calls.pop_front() else {
                 break;
             };
             let request = active.request.clone();
             let before = core.assist().proposals().len();
-            let result =
-                core.assist_tool_call(&self.registry, &call.name, &call.args, self.clock.now_ms());
-            if let (Some(ticket), Some(active)) = (result.pending, self.active.as_mut()) {
-                // An analysis on a worker: its result is sent when it is ready.
-                active.waiting.push(Waiting {
-                    id: call.id,
-                    name: call.name,
-                    ticket,
-                });
-                changed = true;
-                continue;
-            }
-            if result.is_error {
-                if matches!(call.name.as_str(), "propose" | "revise_proposal") {
-                    self.chat.push_activity("A proposal needs a fix");
+            let begun =
+                core.assist_tool_begin(&self.registry, &call.name, &call.args, self.clock.now_ms());
+            match begun {
+                Begun::Done(result) => self.deliver(core, &request, &call, before, result),
+                Begun::Pending(pending) => {
+                    // A worker runs it: the answer is collected in a later frame.
+                    if let Some(active) = self.active.as_mut() {
+                        active.waiting.push(Waiting {
+                            call,
+                            pending,
+                            before,
+                        });
+                    }
                 }
-            } else {
-                self.chat.push_activity(activity_label(&call.name));
-            }
-            let proposals = core.assist().proposals();
-            for entry in proposals.iter().skip(before) {
-                self.chat.push(Entry::Card {
-                    proposal: entry.proposal.id.clone(),
-                    title: entry.proposal.title.clone(),
-                });
-            }
-            if let Some(w) = &self.worker {
-                let _ = w.send(ToWorker::ToolResult {
-                    request,
-                    id: call.id,
-                    content: result.content,
-                    is_error: result.is_error,
-                });
             }
             changed = true;
             if self.clock.now_us().saturating_sub(started) >= budget_us {
@@ -511,48 +492,60 @@ impl AssistAgent {
         }
         changed
     }
-}
 
-impl AssistAgent {
-    /// Hands the model the results of the analyses that are ready.
-    fn run_waiting<S: EngineSink>(&mut self, core: &mut AppCore<S>) -> bool {
+    /// Collects the answers of the analyses that finished (the interface thread only formats
+    /// them) and hands them to the worker.
+    fn poll_analyses<S: EngineSink>(&mut self, core: &mut AppCore<S>) -> bool {
         let Some(active) = self.active.as_mut() else {
             return false;
         };
-        if active.waiting.is_empty() {
-            return false;
-        }
-        // The worker's answer is applied by the core's background poll (once a frame in the app).
-        core.poll_background();
         let request = active.request.clone();
-        let mut changed = false;
-        let mut still = Vec::new();
-        for w in std::mem::take(&mut active.waiting) {
-            let Some(answer) = core.assist_measure_result(w.ticket) else {
-                still.push(w);
-                continue;
-            };
-            let (content, is_error) = match answer {
-                Ok(text) => (text, false),
-                Err(e) => (e, true),
-            };
-            if !is_error {
-                self.chat.push_activity(activity_label(&w.name));
+        let mut finished = Vec::new();
+        let mut index = 0;
+        while index < active.waiting.len() {
+            match core.assist_tool_poll(&self.registry, &active.waiting[index].pending) {
+                Some(result) => finished.push((active.waiting.remove(index), result)),
+                None => index += 1,
             }
-            if let Some(wk) = &self.worker {
-                let _ = wk.send(ToWorker::ToolResult {
-                    request: request.clone(),
-                    id: w.id,
-                    content,
-                    is_error,
-                });
-            }
-            changed = true;
         }
-        if let Some(active) = self.active.as_mut() {
-            active.waiting = still;
+        let changed = !finished.is_empty();
+        for (w, result) in finished {
+            self.deliver(core, &request, &w.call, w.before, result);
         }
         changed
+    }
+
+    /// Writes what a call did in the conversation and gives its result to the worker.
+    fn deliver<S: EngineSink>(
+        &mut self,
+        core: &mut AppCore<S>,
+        request: &str,
+        call: &Call,
+        before: usize,
+        result: ToolResult,
+    ) {
+        if result.is_error {
+            if matches!(call.name.as_str(), "propose" | "revise_proposal") {
+                self.chat.push_activity("A proposal needs a fix");
+            }
+        } else {
+            self.chat.push_activity(activity_label(&call.name));
+        }
+        let proposals = core.assist().proposals();
+        for entry in proposals.iter().skip(before) {
+            self.chat.push(Entry::Card {
+                proposal: entry.proposal.id.clone(),
+                title: entry.proposal.title.clone(),
+            });
+        }
+        if let Some(w) = &self.worker {
+            let _ = w.send(ToWorker::ToolResult {
+                request: request.to_owned(),
+                id: call.id.clone(),
+                content: result.content,
+                is_error: result.is_error,
+            });
+        }
     }
 }
 

@@ -72,8 +72,9 @@ impl<S: EngineSink> AppCore<S> {
 
     /// Ends the running request (answered, stopped or failed): the next may begin.
     pub fn assist_end_request(&mut self) {
-        // A measurement the request asked for and did not wait for has no one to answer.
-        self.assist_cancel_measures();
+        // An analysis (a measurement too) the request asked for and did not wait for has no one
+        // to answer.
+        self.assist.analyses.cancel_all();
         self.assist.run = None;
         self.assist.gate.end();
     }
@@ -96,7 +97,6 @@ impl<S: EngineSink> AppCore<S> {
             return ToolResult {
                 is_error: true,
                 content: "no request is running".to_owned(),
-                pending: None,
             };
         };
         let result = tools.call(self, &mut run, name, args, now_ms);
@@ -187,6 +187,22 @@ impl<S: EngineSink> AssistHost for AppCore<S> {
         self.assist_drafted_harmony(request)
     }
 
+    fn findings(&mut self) -> &mut crate::assist::Findings {
+        &mut self.assist.findings
+    }
+
+    fn analysis_start(&mut self, spec: &crate::assist::AnalysisSpec) -> Result<u64, String> {
+        self.assist_analysis_start(spec)
+    }
+
+    fn analysis_poll(&mut self, id: u64) -> Option<crate::assist::analysis::Answer> {
+        self.assist_analysis_poll(id)
+    }
+
+    fn analysis_wait(&mut self, id: u64) -> crate::assist::analysis::Answer {
+        self.assist_analysis_wait(id)
+    }
+
     fn proposal_request(&self, id: &str) -> Option<String> {
         self.assist.proposal(id).map(|e| e.proposal.request.clone())
     }
@@ -198,8 +214,8 @@ impl<S: EngineSink> AssistHost for AppCore<S> {
         self.assist_library_list(query)
     }
 
-    fn start_measure(&mut self, query: crate::assist::MeasureQuery) -> Result<u64, String> {
-        self.assist_start_measure(query)
+    fn measured(&mut self, found: crate::assist::analysis::Measured) -> Result<String, String> {
+        self.assist_measured(found)
     }
 
     fn propose(&mut self, draft: ProposalDraft) -> Result<AssistReport, String> {

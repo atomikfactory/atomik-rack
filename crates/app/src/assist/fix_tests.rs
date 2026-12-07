@@ -125,7 +125,7 @@ fn the_assistant_makes_the_song_the_buttons_make() {
     // accepted proposal leaves.
     for finding in ["f1", "f2", "f3", "f4"] {
         let mut c = song();
-        let fix = c.assist().findings.get(finding).cloned().unwrap();
+        let fix = c.assist().findings.fixes().get(finding).cloned().unwrap();
         let built = crate::fix_batch::fix_batch(c.doc(), c.registry(), &fix, None).unwrap();
         let by_button = replay(c.doc(), c.registry(), &built.commands);
         let id = c

@@ -192,13 +192,6 @@ pub(crate) enum Msg {
         job: u64,
         result: Box<Result<Option<crate::masking_worker::MaskAnalysis>, String>>,
     },
-    /// The assistant's before-and-after measurement finished (`Ok(None)`: it was cancelled), or
-    /// failed: see [`crate::measure_worker`].
-    Measured {
-        generation: u64,
-        job: u64,
-        result: Box<Result<Option<crate::measure_worker::Outcome>, String>>,
-    },
     /// The energy measurement finished (`Ok(None)`: it was cancelled), or failed: see
     /// [`crate::energy_worker`].
     Energy {

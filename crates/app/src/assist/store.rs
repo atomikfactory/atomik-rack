@@ -117,11 +117,7 @@ pub struct AssistState {
     pub(crate) aliases: AliasMap,
     /// The ids `library_items` handed out in this conversation.
     pub(crate) library: super::LibraryIds,
-    /// What the findings the analysis tools listed fix (`apply_fix` reads it).
-    pub(crate) findings: super::FindingFixes,
     pub(crate) preview: Option<Preview>,
-    /// The measurements that run and the ones that are done (`measure_proposal`).
-    pub(crate) measure: MeasureJobs,
     /// Undo step stamp -> the proposal title it was made for.
     pub(crate) titles: BTreeMap<u64, String>,
     /// The limits every request runs under (a setting; a new project keeps them).
@@ -134,6 +130,11 @@ pub struct AssistState {
     pub(crate) run: Option<RequestRun>,
     /// The song summary of the last revision.
     pub(crate) summary: SummaryCache,
+    /// The findings of the analyses, with their ids (`f1`) and what each one's fix needs
+    /// (`apply_fix` reads it).
+    pub(crate) findings: super::Findings,
+    /// The analyses a request started and has not had answered (`measure_proposal` included).
+    pub(crate) analyses: super::AnalysisRuns,
     /// The pane that has the keyboard, as the shell last said.
     pub(crate) focus: Option<String>,
     /// The control under the pointer in Help Mode, as the shell last said (its help id).
@@ -144,27 +145,10 @@ pub struct AssistState {
     next_draft: u32,
 }
 
-/// What `measure_proposal` is doing: the renders that run (each on its own worker) and the
-/// answers that are ready for the agent to pick up.
-#[derive(Debug, Default)]
-pub(crate) struct MeasureJobs {
-    pub(crate) next: u64,
-    pub(crate) running: BTreeMap<u64, RunningMeasure>,
-    pub(crate) done: BTreeMap<u64, Result<String, String>>,
-}
-
-/// One measurement on a worker.
-#[derive(Debug)]
-pub(crate) struct RunningMeasure {
-    /// Stops the worker.
-    pub(crate) cancel: std::sync::Arc<std::sync::atomic::AtomicBool>,
-    /// What it is about.
-    pub(crate) subject: super::measure::Subject,
-}
-
 impl AssistState {
     /// Forgets everything (a new or opened project).
     pub(crate) fn reset(&mut self) {
+        self.analyses.cancel_all();
         let limits = self.limits.clone();
         let anonymise = self.anonymise;
         *self = Self::default();
@@ -184,6 +168,16 @@ impl AssistState {
 
     pub(crate) fn proposal_mut(&mut self, id: &str) -> Option<&mut ProposalEntry> {
         self.entries.iter_mut().find(|e| e.proposal.id == id)
+    }
+
+    /// The findings of the analyses, with their ids.
+    pub fn findings(&self) -> &super::Findings {
+        &self.findings
+    }
+
+    /// The finding `id` (`f3`) the conversation's analyses reported, with what its fix needs.
+    pub fn finding(&self, id: &str) -> Option<&super::StoredFinding> {
+        self.findings.finding(id)
     }
 
     /// The aliases of the conversation.

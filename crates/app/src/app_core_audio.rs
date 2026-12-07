@@ -714,11 +714,6 @@ impl<S: EngineSink> AppCore<S> {
                     job,
                     result,
                 } if generation == current => self.apply_masked(job, *result),
-                Msg::Measured {
-                    generation,
-                    job,
-                    result,
-                } if generation == current => self.apply_measured(job, *result),
                 Msg::Checked {
                     generation,
                     job,
@@ -827,7 +822,6 @@ impl<S: EngineSink> AppCore<S> {
                 | Msg::Bounced { .. }
                 | Msg::Exported { .. }
                 | Msg::Masked { .. }
-                | Msg::Measured { .. }
                 | Msg::Checked { .. }
                 | Msg::Energy { .. }
                 | Msg::Stems { .. }

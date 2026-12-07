@@ -1,8 +1,9 @@
 //! The fixes the findings of the analyses offer, as `apply_fix` reaches them.
 //!
 //! An analysis tool lists its findings under ids (`f3`). For every finding that has a fix, the
-//! app core keeps what the fix needs ([`FindingFix`]) under that id, in a [`FindingFixes`] table
-//! that lives and dies with the conversation. The op compiler reads the table through
+//! findings store ([`super::Findings`], the one id space) keeps what the fix needs
+//! ([`FindingFix`]) under that id, in a [`FindingFixes`] table that lives and dies with the
+//! conversation. The op compiler reads the table through
 //! [`FindingSource`]: it asks for the fix of an id on the song as the earlier ops left it, and
 //! [`crate::fix_batch::fix_batch`] builds it, with the code the finding's button runs.
 
@@ -23,6 +24,11 @@ impl FindingFixes {
     /// Remembers what finding `id` fixes (a finding listed again under the same id replaces it).
     pub fn set(&mut self, id: impl Into<String>, fix: FindingFix) {
         self.by_id.insert(id.into(), fix);
+    }
+
+    /// Forgets the fix of finding `id` (it was found again with none).
+    pub fn remove(&mut self, id: &str) {
+        self.by_id.remove(id);
     }
 
     /// What finding `id` fixes.
