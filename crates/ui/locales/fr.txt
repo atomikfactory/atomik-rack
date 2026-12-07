@@ -7159,6 +7159,7 @@ Measured the energy => A mesuré l'énergie
 Looked for resonances => A cherché les résonances
 Listened for chords => A écouté les accords
 Measured a bounce => A mesuré un bounce
+Read the strip stats => A lu les statistiques des pistes
 Used a tool => A utilisé un outil
 A proposal needs a fix => Une proposition demande une correction
 Detach Assistant => Détacher l'assistant

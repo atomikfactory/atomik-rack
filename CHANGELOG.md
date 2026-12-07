@@ -17,6 +17,10 @@ may break APIs and the patch and project formats.
   its answer and that stays the same for the conversation. A request runs at most 8 analyses of at most 64 bars each,
   nothing is written to disk, the song is not changed, and a song with third-party plug-ins is analysed with their
   stand-ins, which the assistant says.
+- **The assistant reads each track's numbers.** A new `strip_stats` analysis gives, for a range of bars and from the same
+  render Check Mix does, each track's level, crest factor, stereo width and correlation, how much of its low end a mono
+  playback loses and its third-octave bands against the master's, plus the master's loudness and a masking matrix of the
+  worst pairs with their bands and bars, so it can answer "why is my low end muddy?" from measurements.
 - **The assistant builds a beat from one sentence.** Asked for "a 92 bpm boom-bap beat in A minor: drums, bass, chords,
   a reverb bus" or "a 16-bar house loop with an intro and a drop, a sidechained bass and an arp", it reads the song,
   plans the parts and drafts one proposal with an item for each: tempo and key, a track with a built-in instrument or a

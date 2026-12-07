@@ -3477,3 +3477,30 @@ undo history or the audio thread. Numbers instead of audio keep the request smal
 model name a finding and a later proposal apply its fix.
 
 **Status.** Chosen by the implementing agent, for the owner's review.
+
+## DL. Per-strip stats and the masking matrix come out of the stem render Check Mix already does
+
+**Question.** How does the assistant get each strip's spectrum, crest factor, stereo width and correlation and low end lost
+in mono, and a summary of which tracks cover each other, without a new pipeline and within the size of a song summary?
+
+**Decision.** `dsp::mixcheck::measure` reads two more things from the same pass (the mean squares and mean product of the
+two channels, `Stereo`, from which the correlation and the width are the phase meter's definitions over the whole range,
+and the crest factor, peak over the level of the blocks that are not silent). The render crate's mix check render is split
+once (`render_check_with`) so the per-strip stats can ask for the master stem's loudness in the same pass; Check Mix itself
+is unchanged and does not pay for it. `strip_stats` (`range`, `tracks`, `top`) is an analysis tool in its own file: a
+`MIX` line for the master, one `STRIP` line per track and FX return, `MASK` lines from the worst pairs of
+`rank_pairs` over the channels' band maps (the Masking Map's own ranking), in the numbers and format of the design.
+Choices: (1) the bands are the 27 third-octave bands the Masking Map reads (40 Hz to 16 kHz), which the same pass already
+has, not the 31 of the spectrum meter (which would need a second analysis of every stem); the `meters` tool keeps the 31
+for the master; bands are dB against the master's mean in the same band, and a band the strip has no content in is left
+out. (2) `lowmono` is signed like the design's example: the dB a mono playback does to the low end, negative when it
+loses. (3) The result is capped at the summary's budget (3000 tokens, bytes / 4): with many strips the bands thin to
+octaves, then the quietest strips are left out and a NOTE says how many; the cap is named in the tool's description. (4)
+Names never appear, only aliases (a return carries the alias of its effect and the word `return`). (5) MASK lines carry no
+finding id; the model calls `masking` for a pair it wants to fix. `tracks` limits the strips to those tracks and the pairs
+to those that involve one of them.
+
+**Why.** One render of the stems gives all of it and keeps Check Mix, the Masking Map and the assistant on the same
+numbers; a model asked "why is my low end muddy?" needs who is heavy in which band and who sits on whom, in one result.
+
+**Status.** Chosen by the implementing agent, for the owner's review; the 27 against the 31 bands is the owner's to change.

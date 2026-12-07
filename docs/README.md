@@ -1344,6 +1344,7 @@ agreed to, the pane says so and **Open Settings** goes to the page.
   most 64 bars (a longer range is cut and the result says so); the analyses run in the background, so the program stays
   responsive, and Stop ends them. A song with third-party plug-ins is analysed with their stand-ins (silent for an
   instrument, the dry sound for an effect), and the assistant says so.
+- **Per-track numbers for the mix.** For questions like "why is my low end muddy?" the assistant reads each track's level, crest factor, stereo width, correlation, what a mono playback does to its low end and its bands against the master's, with the worst masking pairs and the bars where they happen, from the same render Check Mix does (at most about 3000 tokens of numbers; with many tracks the bands thin out first, then the quietest tracks are left out and it says so).
 - **History.** The conversation of a project is kept in the program's data folder, keyed by the project file (a song
   that was never saved keeps it for this run), or not at all with **Keep none**; **Clear** in the pane header and
   **Clear History** in the settings delete it. It is never in the project file.

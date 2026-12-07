@@ -1530,6 +1530,7 @@ panneau et ses commandes ne font rien ; activé mais sans fournisseur configuré
   couvre au plus 64 mesures (une plage plus longue est coupée et le résultat le dit) ; les analyses tournent en arrière-
   plan, le programme reste donc réactif, et Stop les arrête. Un morceau qui contient des plug-ins tiers est analysé
   avec leurs doublures (silencieuses pour un instrument, le son direct pour un effet), et l'assistant le signale.
+- **Les chiffres de chaque piste.** Pour une question comme « pourquoi mon grave est-il boueux ? », l'assistant lit pour chaque piste son niveau, son facteur de crête, sa largeur stéréo, sa corrélation, ce que la lecture mono fait de son grave et ses bandes par rapport au master, avec les pires paires de masquage et les mesures où elles se produisent, à partir du même rendu que Vérifier le mix (environ 3000 jetons de chiffres au plus : avec beaucoup de pistes les bandes sont d'abord regroupées, puis les pistes les plus faibles sont omises et il le dit).
 - **Historique.** La conversation d'un projet est gardée dans le dossier de données du programme, au nom du fichier du
   projet (un morceau jamais enregistré la garde pour cette session), ou pas du tout avec **Ne rien garder** ;
   **Effacer** dans l'en-tête du panneau et **Effacer l'historique** dans les réglages la suppriment. Elle n'est jamais
