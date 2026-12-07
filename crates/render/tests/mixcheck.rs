@@ -279,6 +279,7 @@ fn stats(peak: f32, rms_db: f32, peaks: Vec<f32>, lows: Lows) -> SignalStats {
         rms_db,
         peaks,
         lows,
+        ..SignalStats::default()
     }
 }
 
