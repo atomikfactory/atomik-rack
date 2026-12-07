@@ -72,6 +72,15 @@ pub(crate) fn run_full(
     library: &dyn LibraryItems,
     ops: Value,
 ) -> Result<Out, CompileError> {
+    run_env(base, aliases, (drafts, library, &NoFindings), ops)
+}
+
+fn run_env(
+    base: &Document,
+    aliases: &AliasMap,
+    (drafts, library, findings): (&dyn DraftNotes, &dyn LibraryItems, &dyn FindingSource),
+    ops: Value,
+) -> Result<Out, CompileError> {
     let reg = default_registry();
     let ops = parse_ops(&ops).expect("the ops parse");
     let mut scratch = Document::new(base.doc().clone());
@@ -81,6 +90,7 @@ pub(crate) fn run_full(
         aliases,
         drafts,
         library,
+        findings,
     };
     let out = compile_ops(&mut scratch, &env, &ops, &mut refs)?;
     // The commands, applied one by one to the starting song, give the song the compile ended in.
@@ -587,10 +597,205 @@ fn set_mix_sets_the_channel_in_the_units_a_person_says() {
     );
 }
 
+/// One small use of every op there is: no op name is left reserved, each one compiles or says
+/// why it cannot (never "not available").
 #[test]
-fn reserved_ops_are_not_available_yet() {
-    let e = fails(json!([{"op": "apply_fix", "x": 1}]));
-    assert!(e.contains("not available yet"), "{e}");
+fn every_op_name_compiles_to_something() {
+    let uses = [
+        json!({"op": "create_instrument", "type_id": SYNTH}),
+        json!({"op": "add_device", "type_id": "atomik.stereo-delay", "track": "t1"}),
+        json!({"op": "remove_device", "device": "d1"}),
+        json!({"op": "set_param", "device": "d1", "param": "volume", "value": 0.5}),
+        json!({"op": "set_tempo", "bpm": 100}),
+        json!({"op": "set_song_end", "bar": 8}),
+        json!({"op": "set_key", "root": "C", "scale": "major"}),
+        json!({"op": "write_chords", "chords": [{"bar": 1, "symbol": "C"}], "mode": "merge"}),
+        json!({"op": "add_marker", "bar": 1, "name": "a"}),
+        json!({"op": "add_section", "name": "a", "from_bar": 1, "to_bar": 2}),
+        json!({"op": "add_note_lane", "track": "t1", "name": "a"}),
+        json!({"op": "add_clip", "lane": "t1.l1", "start_bar": 9, "bars": 1, "notes": []}),
+        json!({"op": "write_notes", "clip": "c1", "notes": [], "mode": "merge"}),
+        json!({"op": "note_tool", "clip": "c1", "tool": {"tool": "legato"}}),
+        json!({"op": "move_clip", "clip": "c1", "start_bar": 3}),
+        json!({"op": "duplicate_clip", "clip": "c1", "start_bar": 5}),
+        json!({"op": "delete_clip", "clip": "c1"}),
+        json!({"op": "add_take", "clip": "c1", "notes": []}),
+        json!({"op": "set_mix", "track": "t1", "fader_db": -3}),
+        json!({"op": "connect", "from": {"device": "d1", "port": "out"}, "to": {"device": "d2", "port": "in"}}),
+        json!({"op": "disconnect", "to": {"device": "d1", "port": "in"}}),
+        json!({"op": "create_bus", "name": "a"}),
+        json!({"op": "route_to_bus", "strip": "t1", "bus": "master"}),
+        json!({"op": "add_return", "type_id": "atomik.stereo-delay"}),
+        json!({"op": "sidechain", "effect": "d1", "source": "t1"}),
+        json!({"op": "copy_range", "from_bar": 1, "to_bar": 2, "at_bar": 5}),
+        json!({"op": "move_range", "from_bar": 1, "to_bar": 2, "at_bar": 5}),
+        json!({"op": "insert_bars", "at_bar": 1, "count": 1}),
+        json!({"op": "delete_bars", "from_bar": 1, "to_bar": 1}),
+        json!({"op": "duplicate_section", "section": "s1"}),
+        json!({"op": "load_library_item", "item": "lib1"}),
+        json!({"op": "apply_fix", "finding": "f1"}),
+        json!({"op": "run_command", "id": "file.save"}),
+    ];
+    let mut names = BTreeSet::new();
+    for u in uses {
+        let op = parse_ops(&json!([u.clone()]))
+            .expect("the op parses")
+            .remove(0);
+        names.insert(op.name());
+        if let Err(e) = run(json!([u])) {
+            assert!(
+                !e.message.contains("not available yet"),
+                "{} is still reserved: {e}",
+                op.name()
+            );
+        }
+    }
+    assert_eq!(names.len(), 33, "one use per op name");
+}
+
+/// A fake findings store: the fixes by id.
+struct Fixes(BTreeMap<String, Result<FixPlan, String>>);
+
+impl FindingSource for Fixes {
+    fn fix(
+        &self,
+        id: &str,
+        _doc: &RackDoc,
+        _registry: &Registry,
+        options: FixOptions,
+    ) -> Result<FixPlan, String> {
+        match self.0.get(id) {
+            None => Err(format!("`{id}` is not a finding")),
+            Some(Ok(plan)) => {
+                let mut plan = plan.clone();
+                if let Some(band) = options.band {
+                    plan.message = format!("{} (band {band})", plan.message);
+                }
+                Ok(plan)
+            }
+            Some(Err(e)) => Err(e.clone()),
+        }
+    }
+}
+
+fn run_findings(findings: &dyn FindingSource, ops: Value) -> Result<Out, CompileError> {
+    let (d, a) = fixture();
+    run_env(&d, &a, (&NoDrafts, &NoLibrary, findings), ops)
+}
+
+/// A fix as the buttons build one: a device is added to a strip's chain, then a parameter of it
+/// is set (the device's key is known once the model has added it).
+fn delay_fix(d: &Document) -> (FixPlan, DeviceKey) {
+    let reg = default_registry();
+    let channel = d.doc().console.channels[0].channel.clone();
+    let mut scratch = Document::new(d.doc().clone());
+    let before: Vec<DeviceKey> = scratch
+        .doc()
+        .devices
+        .iter()
+        .map(|x| x.key.clone())
+        .collect();
+    let add = Command::Console(ConsoleCommand::SetInsert {
+        channel,
+        slot: 0,
+        effect: Some(InsertEffect::New {
+            type_id: "atomik.stereo-delay".to_owned(),
+        }),
+    });
+    scratch.apply(add.clone(), &reg).unwrap();
+    let new = scratch
+        .doc()
+        .devices
+        .iter()
+        .find(|x| !before.contains(&x.key))
+        .unwrap()
+        .key
+        .clone();
+    let set = Command::SetParam {
+        key: new.clone(),
+        param: "feedback".to_owned(),
+        value: 0.25,
+        merge: None,
+    };
+    (
+        FixPlan {
+            commands: vec![add, set],
+            message: "added a delay".to_owned(),
+            destructive: false,
+        },
+        new,
+    )
+}
+
+#[test]
+fn apply_fix_compiles_the_fixes_commands_and_replays() {
+    let (d, _) = fixture();
+    let (plan, new) = delay_fix(&d);
+    let source = Fixes(BTreeMap::from([("f3".to_owned(), Ok(plan.clone()))]));
+    let (after, c, _) = run_findings(&source, json!([{"op": "apply_fix", "finding": "f3"}]))
+        .unwrap_or_else(|e| panic!("{e}"));
+    // The compile hands back exactly the commands the fix was built with.
+    assert_eq!(c.commands, plan.commands);
+    assert_eq!(after.doc().device(&new).unwrap().params["feedback"], 0.25);
+    assert!(!c.destructive);
+    assert!(c.touches.devices.contains(&new));
+    let e = run_findings(&source, json!([{"op": "apply_fix", "finding": "f9"}]))
+        .unwrap_err()
+        .to_string();
+    assert!(e.contains("op 1 (apply_fix)") && e.contains("f9"), "{e}");
+}
+
+#[test]
+fn apply_fix_with_no_findings_says_so_and_options_reach_the_fix() {
+    let e = fails(json!([{"op": "apply_fix", "finding": "f1"}]));
+    assert!(e.contains("not a finding"), "{e}");
+    let (d, _) = fixture();
+    let (plan, _) = delay_fix(&d);
+    let source = Fixes(BTreeMap::from([("f3".to_owned(), Ok(plan))]));
+    run_findings(
+        &source,
+        json!([{"op": "apply_fix", "finding": "f3", "options": {"band": 2}}]),
+    )
+    .unwrap();
+}
+
+#[test]
+fn a_stale_fix_is_a_sentence_for_the_model() {
+    let (d, _) = fixture();
+    let (plan, _) = delay_fix(&d);
+    // The fix names a device the song does not have (the song changed since the analysis).
+    let mut stale = plan.clone();
+    stale.commands = vec![Command::SetParam {
+        key: key("gone"),
+        param: "feedback".to_owned(),
+        value: 0.1,
+        merge: None,
+    }];
+    let source = Fixes(BTreeMap::from([
+        ("f1".to_owned(), Ok(stale)),
+        (
+            "f2".to_owned(),
+            Err("the device is no longer on the chain of Bass: run the check again".to_owned()),
+        ),
+    ]));
+    let e = run_findings(&source, json!([{"op": "apply_fix", "finding": "f1"}]))
+        .unwrap_err()
+        .to_string();
+    assert!(e.contains("no longer applies") && e.contains("f1"), "{e}");
+    let e = run_findings(&source, json!([{"op": "apply_fix", "finding": "f2"}]))
+        .unwrap_err()
+        .to_string();
+    assert!(e.contains("run the check again"), "{e}");
+}
+
+#[test]
+fn a_destructive_fix_marks_the_compile_destructive() {
+    let (d, _) = fixture();
+    let (mut plan, _) = delay_fix(&d);
+    plan.destructive = true;
+    let source = Fixes(BTreeMap::from([("f3".to_owned(), Ok(plan))]));
+    let (_, c, _) = run_findings(&source, json!([{"op": "apply_fix", "finding": "f3"}])).unwrap();
+    assert!(c.destructive);
 }
 
 #[test]
