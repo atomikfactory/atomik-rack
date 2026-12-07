@@ -29,6 +29,7 @@
 //! quoted, escaped and capped ([`text`]).
 
 pub mod agent;
+pub mod audio;
 mod fixes;
 mod library;
 pub mod measure;

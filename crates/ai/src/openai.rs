@@ -1,6 +1,7 @@
 //! The OpenAI-compatible adapter: `/chat/completions` of OpenAI itself and of the local servers
 //! (Ollama, LM Studio, llama.cpp) and any other address that speaks the same API.
 
+use crate::attach::model_takes_audio;
 use crate::common::{
     Emitter, RetryPolicy, Step, args_text, check_cancel, fetch_json, kinds_for, parse_args,
     pump_sse, read_status_error, with_retry,
@@ -75,13 +76,14 @@ impl OpenAiProvider {
         let base_url = base_url.into();
         let parsed = check_url(&base_url)?;
         let is_local = is_local_host(&parsed.host);
+        let model: String = model.into();
         Ok(Self {
             info: ProviderInfo {
                 kind,
                 display_name: preset.display_name.to_owned(),
                 host: parsed.host,
                 is_local,
-                model: model.into(),
+                model: model.clone(),
             },
             preset,
             transport,
@@ -93,7 +95,7 @@ impl OpenAiProvider {
                 tools: true,
                 streaming_tools: true,
                 image_in: kind == ProviderKind::OpenAi,
-                audio_in: false,
+                audio_in: model_takes_audio(&model),
                 prompt_cache: false,
                 usage_in_stream: true,
             },
@@ -180,7 +182,7 @@ impl OpenAiProvider {
             tools: false,
             streaming_tools: false,
             image_in: self.caps.image_in,
-            audio_in: false,
+            audio_in: model_takes_audio(model),
             prompt_cache: false,
             usage_in_stream: false,
         };
@@ -330,6 +332,13 @@ fn messages_json(system: &str, messages: &[Message]) -> Vec<Value> {
                     match p {
                         Part::Text(t) if !t.is_empty() => {
                             content.push(json!({"type": "text", "text": t}));
+                        }
+                        Part::Audio(a) => {
+                            has_image = true;
+                            content.push(json!({
+                                "type": "input_audio",
+                                "input_audio": {"data": a.data_base64, "format": a.format},
+                            }));
                         }
                         Part::Image(i) => {
                             has_image = true;
@@ -650,7 +659,8 @@ impl ChatProvider for OpenAiProvider {
         let cancel = req.cancel.as_ref();
         with_retry(&self.retry, cancel, |delivered| {
             check_cancel(cancel)?;
-            let request = HttpRequest::post(url.clone(), headers.clone(), body.clone());
+            let request = HttpRequest::post(url.clone(), headers.clone(), body.clone())
+                .with_attachment_cap(req.has_attachment());
             let mut state = StreamState::default();
             let mut em = Emitter::new(&mut *on);
             let (request_id, result) = if stream {

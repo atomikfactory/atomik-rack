@@ -16,13 +16,15 @@ use super::chat::{Chat, ChatStore, Entry};
 use super::clock::AssistClock;
 use super::ends::EndKind;
 use super::prompt::{activity_label, system_prompt, tool_defs, user_turn};
+use super::trim::strip_attachments;
 use super::worker::{FromWorker, Job, ProviderMaker, ToWorker, Worker};
 use crate::app_core::AppCore;
+use crate::assist::audio::Attachment;
 use crate::assist::summary::selection_line;
 use crate::assist::tools::{AssistHost, ToolRegistry};
 use crate::assist::{Detail, SummaryOptions};
 use crate::sink::EngineSink;
-use atomik_ai::{Effort, PriceTable};
+use atomik_ai::{Effort, Part, PriceTable};
 use std::collections::VecDeque;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -53,6 +55,9 @@ pub struct StartRequest {
     /// The language of the interface (`en` or `fr`): the language of the answer, and what the
     /// manual tools search in when the model does not say.
     pub language: String,
+    /// The audio (or its spectrogram) the user switched on for this one request. It rides in this
+    /// request's messages only and is never kept in the conversation.
+    pub attachment: Option<Attachment>,
 }
 
 struct Call {
@@ -272,7 +277,14 @@ impl AssistAgent {
         }
         let selection = (!context.is_empty()).then(|| context.join("\n"));
         let mut messages = self.chat.messages.clone();
-        messages.push(user_turn(&summary, revision, selection.as_deref(), &text));
+        let mut turn = user_turn(&summary, revision, selection.as_deref(), &text);
+        let mut kinds = vec![format!("song summary rev {revision}")];
+        if let Some(a) = &req.attachment {
+            turn.parts.push(Part::Text(a.description()));
+            turn.parts.push(a.part());
+            kinds.push(a.log_kind());
+        }
+        messages.push(turn);
         let limits = core.assist_limits().clone();
         let cancel = Arc::new(AtomicBool::new(false));
         let job = Job {
@@ -283,10 +295,10 @@ impl AssistAgent {
             model: req.model,
             effort: req.effort,
             messages: messages.clone(),
-            content_kinds: vec![
-                format!("song summary rev {revision}"),
-                format!("messages: {}", messages.len()),
-            ],
+            content_kinds: {
+                kinds.push(format!("messages: {}", messages.len()));
+                kinds
+            },
             prices: req.prices,
             cancel: Arc::clone(&cancel),
             tool_calls: limits.tool_calls,
@@ -294,7 +306,10 @@ impl AssistAgent {
             clock: self.clock,
         };
         self.chat.push(Entry::User(text));
-        self.chat.messages = messages.clone();
+        // What is kept never holds the audio: it went with this request only.
+        let mut kept = messages.clone();
+        strip_attachments(&mut kept);
+        self.chat.messages = kept.clone();
         let sent = self
             .worker
             .as_ref()
@@ -312,7 +327,7 @@ impl AssistAgent {
             calls: VecDeque::new(),
             waiting: Vec::new(),
             streaming: false,
-            base: messages,
+            base: kept,
             input: 0,
             output: 0,
             cost: Some(0.0),
@@ -428,6 +443,8 @@ impl AssistAgent {
         end: EndKind,
         messages: Vec<atomik_ai::Message>,
     ) {
+        let mut messages = messages;
+        strip_attachments(&mut messages);
         self.chat.messages = messages;
         if a.any_usage {
             self.chat.push(Entry::Cost {

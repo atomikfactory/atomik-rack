@@ -16,6 +16,7 @@ pub mod ara_sched;
 pub mod ara_worker;
 pub mod archive_worker;
 pub mod assist;
+pub mod assist_audio_worker;
 pub mod assistant_hub;
 pub mod assistant_prefs;
 pub mod assistant_tab;

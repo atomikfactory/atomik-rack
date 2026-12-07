@@ -12,10 +12,59 @@
 
 use super::*;
 use crate::assist::agent::{EndKind, Entry, StartRequest};
+use crate::assist::audio::{AttachKind, Attachment, AudioPlan};
+use crate::assist_audio_worker::AudioJob;
 use atomik_ui::{
     ASSISTANT_PANEL_WIDTH, AssistantAction, AssistantLine, AssistantModel, AssistantNotice,
-    AssistantStatus,
+    AssistantStatus, AudioConfirm, AudioControl,
 };
+
+/// Where the audio of a message stands.
+enum AudioState {
+    /// The worker renders it.
+    Rendering(AudioJob),
+    /// Ready: the next Send sends it with the message.
+    Ready(Attachment),
+}
+
+/// A message whose audio is being prepared or waits for the user's Send. Nothing has been sent.
+pub(super) struct PendingAudio {
+    /// What the user wrote.
+    text: String,
+    /// What is rendered.
+    plan: AudioPlan,
+    state: AudioState,
+    /// The project it was asked in: another project drops it.
+    project: Option<PathBuf>,
+}
+
+/// What a provider that takes this much gets: the clip when it hears audio, else the picture when
+/// it reads pictures, else nothing.
+fn attach_kind(caps: &atomik_ai::Capabilities) -> Option<AttachKind> {
+    if caps.audio_in {
+        Some(AttachKind::Audio)
+    } else if caps.image_in {
+        Some(AttachKind::Spectrogram)
+    } else {
+        None
+    }
+}
+
+/// The strips of a plan in the words of the pane's language.
+fn strips_words(plan: &AudioPlan) -> String {
+    match plan.strip_names.len() {
+        0 => atomik_ui::i18n::t("master").to_owned(),
+        1..=3 => plan.strip_names.join(", "),
+        n => atomik_ui::i18n::tf(
+            "{a}, {b} and {n} more",
+            &[
+                ("a", &plan.strip_names[0]),
+                ("b", &plan.strip_names[1]),
+                ("n", &(n - 2).to_string()),
+            ],
+        ),
+    }
+}
 
 /// The narrowest the docked pane is made when the window is small; below it the pane is hidden
 /// (it can be detached).
@@ -281,6 +330,52 @@ impl<B: AudioBackend> Shell<B> {
             totals,
             // No provider yet: the composer still answers from the manual.
             manual_search: self.assistant.prefs().enabled && !self.assistant.ready(),
+            audio: self.assistant_audio_control(),
+        }
+    }
+
+    /// Why "Include audio" cannot be switched on with the provider in use: it takes neither audio
+    /// nor pictures.
+    fn assist_audio_disabled(&self) -> Option<String> {
+        let setup = self.assistant.provider_setup().ok()?;
+        attach_kind(&setup.capabilities).is_none().then(|| {
+            atomik_ui::i18n::t("This provider takes neither audio nor pictures").to_owned()
+        })
+    }
+
+    /// The "Include audio" control as the pane shows it.
+    fn assistant_audio_control(&self) -> AudioControl {
+        AudioControl {
+            on: self.assist_audio_on,
+            disabled: self.assist_audio_disabled(),
+            confirm: self.assist_audio.as_ref().map(|p| match &p.state {
+                AudioState::Rendering(_) => AudioConfirm {
+                    line: atomik_ui::i18n::t("Preparing the audio...").to_owned(),
+                    ready: false,
+                },
+                AudioState::Ready(a) => {
+                    let french = atomik_ui::i18n::language().code() == "fr";
+                    let args = [
+                        ("what", strips_words(&p.plan)),
+                        ("bars", p.plan.bars()),
+                        ("size", crate::assist::audio::size_in(a.bytes.len(), french)),
+                    ];
+                    let refs: Vec<(&str, &str)> =
+                        args.iter().map(|(k, v)| (*k, v.as_str())).collect();
+                    AudioConfirm {
+                        line: atomik_ui::i18n::tf(
+                            match a.kind {
+                                AttachKind::Audio => "Audio: {what}, bars {bars}, {size}",
+                                AttachKind::Spectrogram => {
+                                    "Spectrogram: {what}, bars {bars}, {size}"
+                                }
+                            },
+                            &refs,
+                        ),
+                        ready: true,
+                    }
+                }
+            }),
         }
     }
 
@@ -298,6 +393,12 @@ impl<B: AudioBackend> Shell<B> {
         mix(self.assistant.totals().session().requests);
         mix(self.assistant.totals().month().requests);
         mix(u64::from(self.chips_off[0]) + 2 * u64::from(self.chips_off[1]));
+        mix(u64::from(self.assist_audio_on));
+        mix(match self.assist_audio.as_ref().map(|p| &p.state) {
+            None => 0,
+            Some(AudioState::Rendering(_)) => 1,
+            Some(AudioState::Ready(_)) => 2,
+        });
         // The selection and the loop change the chips.
         let sel = crate::assist::tools::AssistHost::selection(&*self.core);
         mix(((sel.clips.len() as u64) << 20)
@@ -316,6 +417,8 @@ impl<B: AudioBackend> Shell<B> {
             if self.agent.worker_running() || self.agent.busy() {
                 self.agent.shutdown(&mut self.core);
             }
+            self.assist_audio = None;
+            self.assist_audio_on = false;
             return;
         }
         let keep =
@@ -324,6 +427,7 @@ impl<B: AudioBackend> Shell<B> {
         let project = self.core.file().map(Path::to_path_buf);
         self.agent.set_project(&mut self.core, project);
         self.agent.poll(&mut self.core);
+        self.poll_assist_audio();
         for action in self.core.take_assistant_requests() {
             self.assistant_request(action);
         }
@@ -355,7 +459,13 @@ impl<B: AudioBackend> Shell<B> {
             }
             AssistantAction::OpenManual(section) => self.open_manual(Some(&section)),
             AssistantAction::Stop => self.agent.stop(&mut self.core),
-            AssistantAction::Clear => self.agent.clear_history(&mut self.core),
+            AssistantAction::Clear => {
+                self.drop_assist_audio(false);
+                self.agent.clear_history(&mut self.core);
+            }
+            AssistantAction::ToggleAudio => self.assistant_toggle_audio(),
+            AssistantAction::ConfirmAudio => self.assistant_confirm_audio(),
+            AssistantAction::CancelAudio => self.drop_assist_audio(true),
             AssistantAction::OpenSettings => {
                 self.open_settings(Some(crate::settings_dialog::Tab::Assistant));
             }
@@ -375,18 +485,198 @@ impl<B: AudioBackend> Shell<B> {
     /// Sends a message of the user as a request: asks the consent question first when it has not
     /// been answered, then starts the agent loop.
     pub fn assistant_send(&mut self, text: String) {
-        if !self.assistant_may_send() {
-            if self.assistant.prefs().enabled {
-                // No provider, or not agreed to yet: the manual still answers.
-                self.assistant_manual_answer(&text);
-            }
+        if self.assist_audio_on && self.assist_audio.is_none() && self.assistant.ready() {
+            // Audio was switched on for this message: render it first and wait for the user's
+            // Send; nothing is sent yet.
+            self.assistant_begin_audio(text);
             return;
         }
+        self.assistant_send_with(text, None);
+    }
+
+    /// Switches "Include audio" on or off for the next message. A provider that takes neither
+    /// audio nor pictures says why instead.
+    fn assistant_toggle_audio(&mut self) {
+        if self.assist_audio.is_some() {
+            self.drop_assist_audio(true);
+            return;
+        }
+        if let Some(reason) = self.assist_audio_disabled() {
+            self.assist_audio_on = false;
+            self.notify(reason);
+            return;
+        }
+        self.assist_audio_on = !self.assist_audio_on;
+    }
+
+    /// Drops the audio of a waiting message and puts the message back in the composer (when
+    /// `restore`). The toggle goes back off.
+    fn drop_assist_audio(&mut self, restore: bool) {
+        self.assist_audio_on = false;
+        if let Some(p) = self.assist_audio.take()
+            && restore
+        {
+            self.core.assistant_view_mut().set_composer_text(&p.text);
+        }
+    }
+
+    /// Starts rendering the audio of `text`'s request on a worker.
+    fn assistant_begin_audio(&mut self, text: String) {
         let setup = match self.assistant.provider_setup() {
             Ok(s) => s,
             Err(e) => {
                 self.notify(e);
                 return;
+            }
+        };
+        let Some(kind) = attach_kind(&setup.capabilities) else {
+            self.drop_assist_audio(false);
+            self.core.assistant_view_mut().set_composer_text(&text);
+            self.notify(atomik_ui::i18n::t(
+                "This provider takes neither audio nor pictures",
+            ));
+            return;
+        };
+        let started = self
+            .core
+            .assist_audio_plan(kind, !self.chips_off[1], !self.chips_off[0])
+            .and_then(|plan| {
+                let job = self.core.assist_audio_start(plan.clone())?;
+                Ok((plan, job))
+            });
+        match started {
+            Ok((plan, job)) => {
+                self.assist_audio = Some(PendingAudio {
+                    text,
+                    plan,
+                    state: AudioState::Rendering(job),
+                    project: self.core.file().map(Path::to_path_buf),
+                });
+            }
+            Err(e) => {
+                self.assist_audio_on = false;
+                self.core.assistant_view_mut().set_composer_text(&text);
+                self.notify(atomik_ui::i18n::t(&e).to_owned());
+            }
+        }
+        self.assistant_stamp = 0;
+    }
+
+    /// Per frame: takes the finished render, or drops one whose project went away.
+    fn poll_assist_audio(&mut self) {
+        let Some(mut p) = self.assist_audio.take() else {
+            return;
+        };
+        if p.project.as_deref() != self.core.file() {
+            self.assist_audio_on = false;
+            return;
+        }
+        let AudioState::Rendering(job) = &p.state else {
+            self.assist_audio = Some(p);
+            return;
+        };
+        match job.try_result() {
+            None => self.assist_audio = Some(p),
+            Some(Ok(Some(attachment))) => {
+                p.state = AudioState::Ready(attachment);
+                self.assist_audio = Some(p);
+                self.assistant_stamp = 0;
+            }
+            Some(Ok(None)) => self.assist_audio_gone(&p.text, None),
+            Some(Err(why)) => self.assist_audio_gone(&p.text, Some(why)),
+        }
+    }
+
+    /// The audio could not be made (or was stopped): the message goes back to the composer.
+    fn assist_audio_gone(&mut self, text: &str, why: Option<String>) {
+        self.assist_audio_on = false;
+        self.core.assistant_view_mut().set_composer_text(text);
+        if let Some(why) = why {
+            self.notify(atomik_ui::i18n::tf(
+                "Could not render the audio: {why}",
+                &[("why", &why)],
+            ));
+        }
+        self.assistant_stamp = 0;
+    }
+
+    /// The user's Send with the audio shown: the request goes out with it.
+    fn assistant_confirm_audio(&mut self) {
+        let Some(p) = self.assist_audio.take() else {
+            return;
+        };
+        let PendingAudio {
+            text,
+            plan,
+            state,
+            project,
+        } = p;
+        match state {
+            AudioState::Ready(attachment) => {
+                self.assist_audio_on = false;
+                if !self.assistant_send_with(text.clone(), Some(attachment)) {
+                    self.core.assistant_view_mut().set_composer_text(&text);
+                }
+            }
+            state => {
+                self.assist_audio = Some(PendingAudio {
+                    text,
+                    plan,
+                    state,
+                    project,
+                });
+            }
+        }
+    }
+
+    /// Waits for the audio render to finish (tests: the wait is on the worker, not on a clock).
+    pub fn assistant_audio_wait(&mut self) {
+        if let Some(p) = self.assist_audio.as_mut()
+            && let AudioState::Rendering(job) = &p.state
+        {
+            let result = job.wait();
+            match result {
+                Ok(Some(attachment)) => p.state = AudioState::Ready(attachment),
+                Ok(None) => {
+                    let text = p.text.clone();
+                    self.assist_audio = None;
+                    self.assist_audio_gone(&text, None);
+                }
+                Err(why) => {
+                    let text = p.text.clone();
+                    self.assist_audio = None;
+                    self.assist_audio_gone(&text, Some(why));
+                }
+            }
+        }
+        self.assistant_stamp = 0;
+    }
+
+    /// Whether "Include audio" is on for the next message (tests).
+    pub fn assistant_audio_on(&self) -> bool {
+        self.assist_audio_on
+    }
+
+    /// Whether a message waits for its audio to be confirmed (tests).
+    pub fn assistant_audio_waiting(&self) -> bool {
+        self.assist_audio.is_some()
+    }
+
+    /// Sends a message of the user as a request, with the audio of this one request when given.
+    /// Returns whether the request started.
+    fn assistant_send_with(&mut self, text: String, attachment: Option<Attachment>) -> bool {
+        if !self.assistant_may_send() {
+            if self.assistant.prefs().enabled {
+                // No provider, or not agreed to yet: the manual still answers.
+                self.assistant_manual_answer(&text);
+            }
+            return false;
+        }
+        let setup = match self.assistant.provider_setup() {
+            Ok(s) => s,
+            Err(e) => {
+                self.notify(e);
+                return false;
             }
         };
         crate::assist::tools::AssistHost::sync_aliases(&mut *self.core);
@@ -410,12 +700,22 @@ impl<B: AudioBackend> Shell<B> {
                 self.loop_bars()
             },
             created: crate::logging::utc_stamp(crate::logging::unix_seconds()),
+            attachment,
         };
-        match self.agent.start(&mut self.core, request) {
-            Ok(()) => self.chips_off = [false; 2],
-            Err(e) => self.notify(e),
-        }
+        let started = match self.agent.start(&mut self.core, request) {
+            Ok(()) => {
+                self.chips_off = [false; 2];
+                // Audio is for one request only: the toggle is off again.
+                self.assist_audio_on = false;
+                true
+            }
+            Err(e) => {
+                self.notify(e);
+                false
+            }
+        };
         self.assistant_stamp = 0;
+        started
     }
 
     /// The answer without a provider: the sections of the manual that match what the user

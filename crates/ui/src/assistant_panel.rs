@@ -45,6 +45,8 @@ const COMPOSER_LINES: f64 = 3.0;
 const LINE_H: f64 = 15.0;
 const BUTTON_H: f64 = 22.0;
 const SCROLL_STEP: f64 = 36.0;
+/// The height of the line above the composer that says what the audio will be.
+const CONFIRM_H: f64 = 22.0;
 const TEXT_SIZE: f32 = 11.0;
 const SMALL: f32 = 9.5;
 /// The average advance of a character, as a fraction of the font size, for wrapping.
@@ -94,6 +96,12 @@ pub enum AssistantAction {
     /// Open the built-in manual at this section (a citation of an answer; the anchor of the
     /// heading).
     OpenManual(String),
+    /// Switch "Include audio" on or off for the next message.
+    ToggleAudio,
+    /// Send the message with the audio the line above the composer describes.
+    ConfirmAudio,
+    /// Drop the prepared audio: the message goes back to the composer.
+    CancelAudio,
 }
 
 /// What a touches chip stands for.
@@ -245,6 +253,29 @@ pub enum PaneStatus {
     NotSetUp,
 }
 
+/// The line that says what the audio of a message will be, and whether Send may go ahead.
+#[derive(Debug, Clone, PartialEq)]
+pub struct AudioConfirm {
+    /// What will go (already in the language): "Audio of the master, bars 25-40, 3.1 MB", or
+    /// that it is being prepared, or why it failed.
+    pub line: String,
+    /// The audio is ready: Send sends the message with it.
+    pub ready: bool,
+}
+
+/// The "Include audio" control of the composer. It is off for every new message and the app puts it
+/// back off after each send: it is never sticky.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct AudioControl {
+    /// Switched on for the next message.
+    pub on: bool,
+    /// Why it cannot be switched on (the provider takes neither audio nor pictures), already in
+    /// the language; `None` when it can.
+    pub disabled: Option<String>,
+    /// While the audio is prepared or waits for the user's Send.
+    pub confirm: Option<AudioConfirm>,
+}
+
 /// Everything the pane shows.
 #[derive(Debug, Clone, PartialEq)]
 pub struct AssistantModel {
@@ -261,6 +292,8 @@ pub struct AssistantModel {
     /// While no provider is set up: the composer searches the manual instead of asking the
     /// assistant, and the hits are shown below the notice.
     pub manual_search: bool,
+    /// The "Include audio" control.
+    pub audio: AudioControl,
 }
 
 impl Default for AssistantModel {
@@ -272,6 +305,7 @@ impl Default for AssistantModel {
             chips: Vec::new(),
             totals: String::new(),
             manual_search: false,
+            audio: AudioControl::default(),
         }
     }
 }
@@ -1116,7 +1150,12 @@ impl AssistantView {
         } else {
             22.0
         };
-        chips + COMPOSER_LINES * LINE_H + 12.0 + BUTTON_H + 8.0
+        let confirm = if self.model.audio.confirm.is_some() {
+            CONFIRM_H
+        } else {
+            0.0
+        };
+        confirm + chips + COMPOSER_LINES * LINE_H + 12.0 + BUTTON_H + 8.0
     }
 
     /// The conversation's area.
@@ -1149,6 +1188,32 @@ impl AssistantView {
             b.x1 - PAD,
             b.y1 - 6.0,
         )
+    }
+
+    /// The "Include audio" toggle, left of Send.
+    fn audio_rect(&self) -> Rect {
+        let send = self.send_rect();
+        let label = t("Include audio");
+        let w = label.chars().count() as f64 * f64::from(SMALL) * ADVANCE + 22.0;
+        Rect::new(send.x0 - 6.0 - w, send.y0, send.x0 - 6.0, send.y1)
+    }
+
+    /// The line above the composer: what the audio will be.
+    fn confirm_rect(&self) -> Rect {
+        let c = self.composer_rect();
+        let chips = if self.model.chips.is_empty() {
+            0.0
+        } else {
+            22.0
+        };
+        let y1 = c.y0 - 3.0 - chips;
+        Rect::new(c.x0, y1 - 18.0, c.x1, y1)
+    }
+
+    /// Cancel, at the right end of the confirm line.
+    fn cancel_audio_rect(&self) -> Rect {
+        let r = self.confirm_rect();
+        Rect::new(r.x1 - 54.0, r.y0, r.x1, r.y1)
     }
 
     fn chip_rects(&self) -> Vec<Rect> {
@@ -1253,6 +1318,13 @@ impl AssistantView {
                 Help::new(self.clear_button(), "Clears this conversation").id("assistant.clear"),
             );
         }
+        if self.model.status == PaneStatus::Ready && self.audio_rect().contains(pos) {
+            let text = match &self.model.audio.disabled {
+                Some(reason) => reason.clone(),
+                None => "Sends the audio of the range with your next message only".to_owned(),
+            };
+            return Some(Help::new(self.audio_rect(), text).id("assistant.audio"));
+        }
         if self.has_composer() && self.send_rect().contains(pos) {
             return Some(if self.model.busy {
                 Help::new(self.send_rect(), "Stops the request now").id("assistant.stop")
@@ -1272,6 +1344,13 @@ impl AssistantView {
     }
 
     fn send(&mut self, out: &mut Vec<UiAction>) {
+        if let Some(confirm) = &self.model.audio.confirm {
+            // The message is waiting for its audio: Send goes ahead once it is ready.
+            if confirm.ready {
+                out.push(UiAction::Assistant(AssistantAction::ConfirmAudio));
+            }
+            return;
+        }
         let text = self.composer.text().trim().to_owned();
         if text.is_empty() || self.model.busy {
             return;
@@ -1321,6 +1400,16 @@ impl AssistantView {
                     } else {
                         self.send(&mut out);
                     }
+                } else if self.model.status == PaneStatus::Ready
+                    && self.model.audio.confirm.is_some()
+                    && self.cancel_audio_rect().contains(*pos)
+                {
+                    out.push(UiAction::Assistant(AssistantAction::CancelAudio));
+                } else if self.model.status == PaneStatus::Ready
+                    && !self.model.busy
+                    && self.audio_rect().contains(*pos)
+                {
+                    out.push(UiAction::Assistant(AssistantAction::ToggleAudio));
                 } else if ready
                     && let Some(i) = self.chip_rects().iter().position(|r| r.contains(*pos))
                 {
@@ -1356,6 +1445,8 @@ impl AssistantView {
             } if ready => {
                 if *key == Key::Escape && self.model.busy {
                     out.push(UiAction::Assistant(AssistantAction::Stop));
+                } else if *key == Key::Escape && self.model.audio.confirm.is_some() {
+                    out.push(UiAction::Assistant(AssistantAction::CancelAudio));
                 } else if *key == Key::Enter && !modifiers.shift {
                     self.send(&mut out);
                 } else if self.composer.handle_key(key, *modifiers).handled() {
@@ -1591,9 +1682,48 @@ impl AssistantView {
             self.composer
                 .paint(c, comp, TEXT_SIZE, LINE_H, colors, self.focused);
         }
+        if let Some(confirm) = &self.model.audio.confirm {
+            let r = self.confirm_rect();
+            c.fill_with(RoundedRect::from_rect(r, 3.0), self.fill(Fill::Chip));
+            let room = ((self.cancel_audio_rect().x0 - r.x0 - 10.0) / (f64::from(SMALL) * ADVANCE))
+                .max(4.0) as usize;
+            c.text(&TextRun::verbatim(
+                clip_chars(&confirm.line, room),
+                pt(r.x0 + 6.0, r.y0 + 12.5),
+                SMALL,
+                if confirm.ready { t.text } else { t.text_muted },
+            ));
+            c.text(
+                &TextRun::new("Cancel", pt(r.x1 - 6.0, r.y0 + 12.5), SMALL, t.text_muted)
+                    .align(Align::End),
+            );
+        }
+        if self.model.status == PaneStatus::Ready {
+            let r = self.audio_rect();
+            let usable = self.model.audio.disabled.is_none() && !self.model.busy;
+            let tone = if usable { t.text } else { t.text_muted };
+            let boxr = Rect::new(
+                r.x0 + 2.0,
+                r.center().y - 5.0,
+                r.x0 + 12.0,
+                r.center().y + 5.0,
+            );
+            c.stroke_with(RoundedRect::from_rect(boxr, 2.0), 1.0, tone);
+            if self.model.audio.on && usable {
+                c.fill_with(RoundedRect::from_rect(boxr.inset(2.5), 1.0), tone);
+            }
+            c.text(&TextRun::new(
+                "Include audio",
+                pt(r.x0 + 18.0, r.center().y + 3.5),
+                SMALL,
+                tone,
+            ));
+        }
         let send = self.send_rect();
         let (label, enabled) = if self.model.busy {
             ("Stop", true)
+        } else if let Some(confirm) = &self.model.audio.confirm {
+            ("Send", confirm.ready)
         } else {
             (
                 if self.model.status == PaneStatus::Ready {
@@ -1630,6 +1760,16 @@ impl AssistantView {
             ));
         }
     }
+}
+
+/// `text` cut to `room` characters, with an ellipsis when it was longer.
+fn clip_chars(text: &str, room: usize) -> String {
+    if text.chars().count() <= room {
+        return text.to_owned();
+    }
+    let mut out: String = text.chars().take(room.saturating_sub(1)).collect();
+    out.push('\u{2026}');
+    out
 }
 
 fn shift(r: Rect, dx: f64, dy: f64) -> Rect {

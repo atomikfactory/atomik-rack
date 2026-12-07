@@ -3515,3 +3515,26 @@ on numbers that no longer hold.
 loudness-matched before and after through it would need the rendered audio kept, added to the pool, matched in loudness
 and a card toggle with its own action, help and golden. That is more than a few lines, so the card shows the numbers and
 the existing trial preview (Preview, End preview) is the A/B by ear.
+
+## DK. Audio goes to the assistant only when the user switches it on for one request, and the user sees what goes first
+
+**Question.** How does the assistant hear the song without audio ever leaving by default or by habit?
+
+**Decision.** "Include audio" in the composer is off for every new message and goes back off after a send, a cancel, a
+failure and a project change; there is no setting that keeps it on. With it on, Send renders the range on a worker and
+shows what will go (`Audio: master, bars 25-40, 3.1 MB`); nothing is sent until the user presses Send again, and Cancel
+puts the message back in the box. A provider with audio input gets a 16 kHz mono 16-bit WAV (audio is assumed only for
+model ids containing "audio" or "omni", because the connection probe cannot detect it); a provider with picture input
+only (Claude) gets a 512x256 log-frequency spectrogram PNG of the same render; a provider with both gets audio; one with
+neither leaves the box disabled with the reason. The range is at most 30 s: the loop while the loop chip is on, else the
+time selected on the arrangement, else the song from the playhead bar. It is the strips selected in the mixer, else the
+master. Plug-ins that are not installed render as their stand-ins. The request cap is 20 MiB only for a request that
+carries an attachment, 4 MiB otherwise. The attachment rides every model turn of that one request and is stripped from
+the stored conversation afterwards, so the next request carries none. The send log records the kind, size and bars
+(`audio 3.1 MB bars 25-40`) and its viewer never shows the bytes.
+
+**Why.** Audio is the most sensitive thing the assistant can send, so the user decides per request and sees the range, the
+strips and the size before it goes. Keeping it out of the stored conversation stops it riding along later.
+
+**Status.** The owner chose "audio per request only, never sticky" (2026-12-03); the rest was chosen by the implementing
+agent for review.
