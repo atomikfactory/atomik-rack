@@ -118,6 +118,26 @@ may break APIs and the patch and project formats.
   rising, falling, arch, wave, static; a motif that repeats with variation; strong beats on chord tones) with the
   program's own seeded generators, and drafts a proposal that places it on a new "AI:" note lane. Roots land on chord
   changes, every note is in range (and, for a melody, in the scale), and the same seed gives the same notes.
+- **The assistant applies the same fixes as the buttons.** When an analysis (Check Mix, the Masking Map, the kick and
+  bass check) has a fix for a finding, the assistant can put that fix in a proposal: the same Gain Tool trim, low-mid
+  cut, mono, Clipper on the master, dynamic cut or phase fix the finding's button makes, on built-in devices only. A
+  fix never removes anything, a masking fix can name the band, and a fix the song no longer takes (a device it
+  names is gone) comes back to the assistant as a sentence, or as a stale card that waited.
+- **The assistant backs its claims with numbers.** After it drafts a proposal that changes the sound (a fader, an EQ
+  cut, a fix of a finding), it can measure it: your song is rendered offline twice over the bars it picks, as it is and
+  with the proposal applied on a copy, on a background worker, so nothing plays, nothing changes in the song and the
+  program stays responsive. It gets the master's integrated loudness, true peak, loudness range, correlation, width and
+  the 31 third-octave bands, the level, peak and bands of the tracks the proposal touches, and the masking score of the
+  pairs of tracks it touches, and reports them as measured. The card shows the main ones under "Measured"
+  ("master -9.8 -> -10.1 LUFS", "masking t2<-t1 0.71 -> 0.38"), in English and French.
+  Third-party plugins are replaced by stand-ins in both renders and the assistant says so.
+
+### Changed
+
+- **One code path for fixes.** The one-click fixes of Check Mix, the Masking Map's dynamic cut and the kick and bass
+  check now build their steps first and then apply them, the same steps the assistant's proposals use. What the
+  buttons do, their status lines and their undo steps are unchanged; a fix that is refused half way now puts the
+  song back as it was.
 
 ## [0.5.0-rc.8] - 2026-12-04
 

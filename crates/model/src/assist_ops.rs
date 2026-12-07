@@ -14,8 +14,8 @@
 //! unknown fields are errors, so a typo reaches the model as a message, never as a silent
 //! default.
 //!
-//! One op is **reserved**: `apply_fix` parses (its arguments are kept as written) and compiles
-//! to the error "not available yet".
+//! `apply_fix` applies the fix of a finding an analysis tool listed (`f3`), with the same steps the
+//! fix button of that finding takes.
 //!
 //! `run_command` runs one command of the application's command registry on the things the op
 //! names, but only one on the allow-list of [`crate::assist_commands`].
@@ -51,6 +51,28 @@ pub enum WriteMode {
     Replace,
     /// What is there stays; the new ones are added (chords fill only the gaps).
     Merge,
+}
+
+/// `apply_fix`: the fix of one finding of an analysis (Check Mix, the Masking Map, the kick and
+/// bass check), by the id the analysis tools gave it (`f3`).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ApplyFix {
+    /// The finding (`f3`).
+    pub finding: String,
+    /// What the fix may be told besides the finding.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub options: Option<FixOptions>,
+}
+
+/// The options of an `apply_fix`.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct FixOptions {
+    /// A masking finding: the band to cut, as the number the masking tools list it under (the
+    /// pair's worst band when missing). Other findings take no options.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub band: Option<u32>,
 }
 
 /// A MIDI key written as a number (`45`) or a note name (`"A1"`, `"C#3"`, `"Bb2"`; middle C is
@@ -649,8 +671,8 @@ pub enum AssistOp {
     /// Load an item of the user's library: a patch onto a device or as a new device, a note clip
     /// onto a lane.
     LoadLibraryItem(LibraryLoad),
-    /// Reserved: apply a finding's fix. Not available yet.
-    ApplyFix(serde_json::Value),
+    /// Apply the fix of a finding an analysis listed, the way its button does.
+    ApplyFix(ApplyFix),
     /// Run a command of the command registry (`sequencer.reverse_clips`) on the things named in
     /// `args`. Only the commands of [`crate::assist_commands::ALLOWED`] compile; each is an
     /// undoable edit of the song.
@@ -763,11 +785,6 @@ impl AssistOp {
                     }
             ),
         }
-    }
-
-    /// Whether the op is one of the reserved ones that compile to "not available yet".
-    pub fn is_reserved(&self) -> bool {
-        matches!(self, AssistOp::ApplyFix(_))
     }
 
     /// The name this op gives to what it makes, if it makes something nameable.
@@ -910,12 +927,25 @@ mod tests {
     }
 
     #[test]
-    fn reserved_ops_parse_and_say_so() {
-        let o = op(json!({"op": "apply_fix", "anything": [1, 2]})).unwrap();
-        assert!(o.is_reserved());
+    fn apply_fix_is_typed_and_closes_the_door_on_typos() {
+        let o = op(json!({"op": "apply_fix", "finding": "f3"})).unwrap();
         assert_eq!(o.name(), "apply_fix");
+        assert!(!o.is_destructive());
+        let with = op(json!({"op": "apply_fix", "finding": "f5", "options": {"band": 4}})).unwrap();
+        assert_eq!(
+            with,
+            AssistOp::ApplyFix(ApplyFix {
+                finding: "f5".to_owned(),
+                options: Some(FixOptions { band: Some(4) }),
+            })
+        );
+        let text = serde_json::to_value(&with).unwrap();
+        assert_eq!(text["v"], 1);
+        assert_eq!(op(text).unwrap(), with);
+        assert!(op(json!({"op": "apply_fix"})).is_err());
+        assert!(op(json!({"op": "apply_fix", "finding": "f3", "x": 1})).is_err());
+        assert!(op(json!({"op": "apply_fix", "finding": "f3", "options": {"hz": 1}})).is_err());
     }
-
     #[test]
     fn a_library_load_has_typed_fields_and_closes_the_door_on_typos() {
         let o = op(json!({
@@ -923,7 +953,6 @@ mod tests {
         }))
         .unwrap();
         assert_eq!(o.name(), "load_library_item");
-        assert!(!o.is_reserved());
         assert_eq!(o.reference(), Some("$P"));
         let text = serde_json::to_value(&o).unwrap();
         assert_eq!(text["v"], 1);
@@ -954,7 +983,7 @@ mod tests {
             json!({"op": "run_command", "id": "sequencer.join", "args": {"clips": ["c1", "c2"]}}),
         )
         .unwrap();
-        assert!(!o.is_reserved() && !o.is_destructive());
+        assert!(!o.is_destructive());
         assert_eq!(o.name(), "run_command");
         let text = serde_json::to_value(&o).unwrap();
         assert_eq!(text["args"], json!({"clips": ["c1", "c2"]}));
@@ -1023,7 +1052,7 @@ mod tests {
         }))
         .unwrap();
         assert_eq!(c.name(), "connect");
-        assert!(!c.is_reserved() && !c.is_destructive());
+        assert!(!c.is_destructive());
         let missing_port = json!({"op": "connect", "from": {"device": "d1"},
             "to": {"device": "d2", "port": "in_l"}});
         assert!(op(missing_port).is_err());
@@ -1068,7 +1097,7 @@ mod tests {
         let copy = op(json!({"op": "copy_range", "from_bar": 5, "to_bar": 12, "at_bar": 1}));
         let copy = copy.unwrap();
         assert_eq!(copy.name(), "copy_range");
-        assert!(!copy.is_destructive() && !copy.is_reserved());
+        assert!(!copy.is_destructive());
         let with_tracks = json!({"op": "move_range", "from_bar": 1, "to_bar": 4, "at_bar": 9,
             "tracks": ["t1", "t2"]});
         assert!(!op(with_tracks).unwrap().is_destructive());

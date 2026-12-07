@@ -3450,3 +3450,68 @@ drafted in p1`, `the song's chord lane`, `the chords you wrote`). The model draf
 with `revise_proposal`, so the card stays one. The notes of a `gen_chords` draft are not read as chords: they have no bar
 until a proposal places them. (3) The card's "What changes" leaves out the raw cable count
 (`DocDiff::without_cable_counts`, used for the assistant's proposals only); comparing two versions of a song keeps it.
+
+## DI. A fix is built before it is applied, and the assistant's `apply_fix` compiles the same commands the button applies
+
+**Question.** How does the assistant apply the fix of an analysis finding without a second implementation that could drift
+from the fix button, and what is the op's shape?
+
+**Decision.** The one-click fixes of Check Mix (trim, low-mid cut, mono, the Clipper of the peaks finding), the Masking Map's
+dynamic cut and the kick and bass check each have a pure builder (`fix_batch::mixcheck_fix_batch`, `clipper_fix_batch`,
+`demask_fix_batch`, `kick_bass::fix_batch`) that reads a song and a finding and returns a `FixBatch`: the commands in order and
+the status-line sentence. A builder works on a scratch copy of the song (`Recorder`), applying each command there as it
+makes it, because a new device's key exists only after the model has added it. The buttons apply the commands as one undo
+step (the first starts it, the others join it: what they always did), so their behaviour, labels and sentences are unchanged;
+a fix refused half way now puts the song back as it was. The commands are not one `Command::Batch`, because a batch cannot
+hold the insert commands the fixes need. `apply_fix {finding: "f3", options?: {band?}}` replaces the last reserved op: the
+compiler asks a `FindingSource` for the fix of the id on the song as the earlier ops left it, applies the commands to the
+proposal's copy like any others, and so a fix the song no longer takes (a device it names is gone, a chain is full) is a
+sentence for the model, and a card that waited goes stale through the existing re-compile. `options.band` is for a masking
+finding only (the pair's worst band when missing). No op is reserved any more: `is_reserved` and its "not available yet"
+arm are gone, and a test uses one op of every name.
+
+**Destructive.** None of the fixes: each adds a built-in device or sets parameters of one, or sets a channel's latency
+adjust. `FixPlan::destructive` exists for a fix that ever removes something; no current fix sets it.
+
+**Plumbing for the analysis tools.** The app core keeps what each finding fixes under its id (`FindingFixes`, filled with
+`AppCore::assist_set_finding_fix(id, FindingFix)`); `FindingFix` is `MixCheck(Fix)`, `MasterClipper {peak_db}`, `Masking
+{covered, covering, pair}` or `KickBass {setup, fix}`. A tool that lists a finding with a fix registers it under the id it
+prints.
+
+## DJ. `measure_proposal` renders the song twice on a worker and the answer comes later; the card keeps the numbers
+
+**Question.** How does the model back a claim about a proposal ("the bass is quieter, it masks the kick less") with
+numbers, without the interface thread rendering, without changing the song, and without a second measuring pipeline?
+
+**Decision.** `measure_proposal {id, range: {from_bar, to_bar}, items?}` is a `ToolKind::Analysis`. The handler only
+starts the work: `AppCore::assist_start_measure` compiles the chosen items (every one not yet in the song when `items` is
+missing, their dependencies with them) on a copy of the song as the proposals see it, picks the strips they touch (the
+channel of a touched track, a touched strip, the strip a touched device sits on; at most 8) and hands the two copies to
+`measure_worker` on a thread of its own. The render is `atomik_render::measure::measure_song`: the stem pass of the
+exports, so a strip is read as it sounds in the mix, and a few numbers are kept per stem while the audio is dropped.
+Whether the song, the proposal or the undo history changed is a test, not a hope: the worker owns copies and the
+proposal is only read. The range is cut at 180 seconds of song (two renders).
+
+**What is measured.** Master: integrated loudness, true peak and loudness range of an export (`loudness.rs`), the
+correlation and the width of the whole range, the 31 third-octave bands (the power mean of half-overlapping 16384-point
+windows, summed over left and right). Touched strips: level (gated RMS), peak and the 31 bands. Masking: the score of
+`atomik_dsp::masking::rank_pairs` of the two band maps of a pair, for every pair that has a touched channel in it, as 0
+to 1 (the existing percentage over 100). The pair is labelled `masked<-masker` (the card and the manual say so). Third-party
+plugins are replaced by the stand-ins of the project's saved layouts in both renders, so the numbers do not depend on
+what is installed or on the sandbox, and the answer says how many there were. The delta computation
+(`assist::measure::deltas`) is a pure function of two `Measurement`s, so a per-strip analysis of the whole song (the
+`strip_stats` of the analysis tools) can feed it later; until that lands the masking scores are the existing per-pair ones.
+
+**The answer comes later.** A tool result can now be pending: `ToolResult::pending` carries a ticket and the handler sets
+`Call::deferred`. The agent keeps the call, polls the app core's background work once a frame (`poll_background`, which
+applies the worker's message) and sends the model its result when it is ready, so a request still moves frame by frame and
+Stop takes the render with it (`assist_cancel_measures`; so does the end of a request). At most two measurements run at
+once. The numbers also go on the proposal (`ProposalEntry::measured`, app data): the card shows "bars 25-40", the
+master's loudness, peak and width when they moved, the level of the touched strips and the masking pairs, as short lines in
+the language of the interface. A revision of the proposal, or a rebase onto a song that changed, drops them: nothing is shown
+on numbers that no longer hold.
+
+**Not done: the A/B audition.** The audition player plays a span of an asset already in the engine's pool. Playing a
+loudness-matched before and after through it would need the rendered audio kept, added to the pool, matched in loudness
+and a card toggle with its own action, help and golden. That is more than a few lines, so the card shows the numbers and
+the existing trial preview (Preview, End preview) is the A/B by ear.

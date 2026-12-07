@@ -58,6 +58,7 @@ impl<S: EngineSink> AppCore<S> {
                 summary: String::new(),
                 items: Vec::new(),
                 diff: Vec::new(),
+                measured: Vec::new(),
                 touches: Vec::new(),
                 rebased: false,
                 state: CardState::Gone,
@@ -92,6 +93,11 @@ impl<S: EngineSink> AppCore<S> {
             summary: entry.proposal.summary.clone(),
             items,
             diff: entry.diff.clone(),
+            measured: entry
+                .measured
+                .as_ref()
+                .map(crate::assist::Deltas::card_lines)
+                .unwrap_or_default(),
             touches: self.assist_touch_chips(entry),
             rebased: entry.note.is_some(),
             state,
@@ -171,6 +177,10 @@ impl<S: EngineSink> AppCore<S> {
             mix(e.applied.len() as u64);
             mix(e.diff.len() as u64);
             mix(u64::from(e.note.is_some()));
+            mix(e
+                .measured
+                .as_ref()
+                .map_or(0, |m| 1 + m.masking.len() as u64));
             mix(u64::from(
                 self.assist.previewing() == Some(e.proposal.id.as_str()),
             ));

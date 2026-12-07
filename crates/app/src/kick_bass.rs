@@ -30,6 +30,7 @@
 //! came from ([`atomik_dsp::kick_bass::Check::score`]). Applying a fix runs the same steps on
 //! the song as one undo step ([`apply_fix`]). The check itself never changes the song.
 
+use crate::fix_batch::{FixBatch, Recorder};
 use atomik_core::PPQ;
 use atomik_device_sdk::Registry;
 use atomik_dsp::RotationFix;
@@ -471,6 +472,24 @@ pub fn apply_fix(
         }
     }
     Ok(format!("Kick and Bass: {}", fix.label(sample_rate)))
+}
+
+/// Builds `fix` on `doc` without applying it: the commands, in order (the first starts the undo
+/// step, the others join it), and the status line's sentence. The button applies exactly these
+/// commands, and the assistant's `apply_fix` compiles the same ones.
+///
+/// # Errors
+/// The fix does not fit the song (a device the fix needs is gone) or the model refuses a step.
+pub fn fix_batch(
+    doc: &RackDoc,
+    registry: &Registry,
+    setup: &Setup,
+    fix: &Fix,
+    sample_rate: u32,
+) -> Result<FixBatch, String> {
+    let mut rec = Recorder::new(doc, registry);
+    let message = apply_fix(&mut rec, setup, fix, sample_rate)?;
+    Ok(rec.finish(message))
 }
 
 /// The pad of the kick drum machine that plays most of the kick track's notes (1 to 16).

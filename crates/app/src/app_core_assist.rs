@@ -33,12 +33,12 @@ use atomik_model::assist_compile::{
 use atomik_model::{ASSISTANT_LABEL, compare_docs};
 
 /// What compiling some items made.
-struct Built {
+pub(super) struct Built {
     /// The copy of the song the commands were applied to: the song after them.
-    after: Document,
-    compiled: Compiled,
+    pub(super) after: Document,
+    pub(super) compiled: Compiled,
     /// The `$refs` of the items before this one and of this one.
-    refs: RefTable,
+    pub(super) refs: RefTable,
 }
 
 /// A proposal ready to apply: the items to go in and what they do.
@@ -58,6 +58,12 @@ impl<S: EngineSink> AppCore<S> {
     /// what an op's `notes` names.
     pub fn assist_add_draft(&mut self, notes: Vec<atomik_model::assist_ops::NoteSpec>) -> String {
         self.assist.add_draft(notes)
+    }
+
+    /// Remembers what finding `id` (the id an analysis tool lists it under) fixes, so that an
+    /// `apply_fix` op can name it. A finding listed again under the same id replaces the old one.
+    pub fn assist_set_finding_fix(&mut self, id: &str, fix: crate::fix_batch::FindingFix) {
+        self.assist.findings.set(id, fix);
     }
 
     /// The song as the proposals see it: the document itself, or, while a proposal is previewed,
@@ -114,7 +120,7 @@ impl<S: EngineSink> AppCore<S> {
     }
 
     /// Compiles `items` in order on a copy of `base`, with `refs` from items already applied.
-    fn assist_compile(
+    pub(super) fn assist_compile(
         &self,
         base: &Document,
         items: &[&ProposalItem],
@@ -125,11 +131,15 @@ impl<S: EngineSink> AppCore<S> {
             ids: &self.assist.library,
             registry: &self.registry,
         };
+        let findings = crate::assist::AssistFindings {
+            fixes: &self.assist.findings,
+        };
         let env = CompileEnv {
             registry: &self.registry,
             aliases: &self.assist.aliases,
             drafts: &self.assist.drafts,
             library: &library,
+            findings: &findings,
         };
         let mut all = Compiled::default();
         for item in items {
@@ -261,6 +271,7 @@ impl<S: EngineSink> AppCore<S> {
             steps: Vec::new(),
             diff,
             note: None,
+            measured: None,
             refs: RefTable::new(),
         });
         Ok(report)
@@ -333,6 +344,7 @@ impl<S: EngineSink> AppCore<S> {
             e.steps.clear();
             e.diff = diff;
             e.note = None;
+            e.measured = None;
             e.refs = RefTable::new();
         }
         Ok(report)
@@ -396,6 +408,8 @@ impl<S: EngineSink> AppCore<S> {
             e.note = note;
             if rebased {
                 e.proposal.touches = touches;
+                // The numbers were of the song before it changed.
+                e.measured = None;
             }
         }
         let report = AssistReport {

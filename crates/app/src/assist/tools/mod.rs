@@ -24,7 +24,9 @@
 //! `get_notes`, `get_device`, `find_params`, `device_types`, `selection`, `propose` and
 //! `revise_proposal`. The explain tools (`manual_search`, `manual_section`, `device_help`,
 //! `control_help`, in `explain.rs`) read the program's own manual and help. `library_items`
-//! (`library.rs`) lists the user's library by opaque ids, never by path.
+//! (`library.rs`) lists the user's library by opaque ids, never by path. `measure_proposal`
+//! (`measure.rs`) is an analysis: it renders the song before and after a proposal on a worker
+//! and its answer comes later ([`ToolResult::pending`]).
 
 mod arp;
 #[cfg(test)]
@@ -42,11 +44,13 @@ mod limits;
 mod lines;
 #[cfg(test)]
 mod lines_tests;
+mod measure;
 mod propose;
 mod read;
 mod schema;
 mod theory;
 
+pub use super::measure::MeasureQuery;
 pub use grid::{find_clip, key_name, to_beats};
 pub use library::{LibraryEntry, LibraryListing, LibraryQuery};
 pub use limits::{RequestGate, RequestLimits, RequestRun, ToolKind};
@@ -107,6 +111,14 @@ pub trait AssistHost {
     }
     /// The request that drafted proposal `id`.
     fn proposal_request(&self, id: &str) -> Option<String>;
+    /// Starts the offline measurement of a proposal on a worker and returns its ticket (see
+    /// [`crate::app_core::AppCore::assist_start_measure`]). The default cannot measure.
+    ///
+    /// # Errors
+    /// A sentence for the model.
+    fn start_measure(&mut self, _query: MeasureQuery) -> Result<u64, String> {
+        Err("measuring is not available here".to_owned())
+    }
     /// Drafts a proposal (see [`crate::app_core::AppCore::assist_propose`]).
     ///
     /// # Errors
@@ -143,6 +155,9 @@ pub struct Call<'a> {
     pub proposals: u32,
     /// Set by a handler that drafted a proposal (it counts against the request's proposals).
     pub drafted: &'a Cell<bool>,
+    /// Set by a handler whose answer comes later, from a worker: the ticket the app core gives
+    /// the result under ([`ToolResult::pending`]).
+    pub deferred: &'a Cell<Option<u64>>,
 }
 
 /// A tool's handler: the arguments are already validated against its schema.
@@ -195,8 +210,11 @@ impl std::fmt::Debug for Tool {
 pub struct ToolResult {
     /// The call failed: `content` says why, in a sentence the model can act on.
     pub is_error: bool,
-    /// The text of the result.
+    /// The text of the result (empty while [`Self::pending`]).
     pub content: String,
+    /// The answer is not ready: a worker is making it. The ticket is what
+    /// [`crate::app_core::AppCore::assist_measure_result`] gives it back under.
+    pub pending: Option<u64>,
 }
 
 impl ToolResult {
@@ -204,6 +222,7 @@ impl ToolResult {
         Self {
             is_error: false,
             content: cut(content),
+            pending: None,
         }
     }
 
@@ -211,6 +230,15 @@ impl ToolResult {
         Self {
             is_error: true,
             content: cut(content.into()),
+            pending: None,
+        }
+    }
+
+    fn waiting(ticket: u64) -> Self {
+        Self {
+            is_error: false,
+            content: String::new(),
+            pending: Some(ticket),
         }
     }
 }
@@ -252,6 +280,8 @@ impl ToolRegistry {
         tools.extend(lines::tools());
         // The library (AI-3): the user's items by id.
         tools.extend(library::tools());
+        // The numbers of a proposal before and after (AI-4).
+        tools.extend(measure::tools());
         Self { tools }
     }
 
@@ -314,6 +344,7 @@ impl ToolRegistry {
             return ToolResult::err(format!("invalid arguments for `{name}`: {e}"));
         }
         let drafted = Cell::new(false);
+        let deferred = Cell::new(None);
         let result = {
             let call = Call {
                 request: &run.id,
@@ -321,15 +352,17 @@ impl ToolRegistry {
                 limits: &run.limits,
                 proposals: run.proposals(),
                 drafted: &drafted,
+                deferred: &deferred,
             };
             (tool.handler)(host, &call, &value)
         };
         if drafted.get() {
             run.proposal_drafted();
         }
-        match result {
-            Ok(content) => ToolResult::ok(content),
-            Err(e) => ToolResult::err(e),
+        match (result, deferred.get()) {
+            (Ok(_), Some(ticket)) => ToolResult::waiting(ticket),
+            (Ok(content), None) => ToolResult::ok(content),
+            (Err(e), _) => ToolResult::err(e),
         }
     }
 }

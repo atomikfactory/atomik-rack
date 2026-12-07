@@ -7,6 +7,7 @@
 //!   or AIFF).
 //! - [`normalise`]: the mono mix-down and the loudness target an export preset asks for.
 //! - [`aiff`]: the AIFF writer behind the export's second container.
+//! - [`measure`]: the loudness, levels, bands, width and masking maps of a range of a song, to compare two versions.
 //! - [`stems`]: the strips of the console (channels, buses, returns, master) rendered to files of
 //!   their own, aligned with each other and with the master.
 //! - [`freeze`]: a track's chain rendered to audio (freeze and bounce in place; with no effect
@@ -48,6 +49,7 @@ pub mod freeze;
 pub mod live_preview;
 pub mod loudness;
 pub mod masking;
+pub mod measure;
 pub mod mixcheck;
 pub mod normalise;
 pub mod patch;

@@ -104,8 +104,15 @@ fn the_registry_has_the_ai1_and_generator_tools_with_closed_schemas() {
     assert_eq!(kinds[..6], [ToolKind::Read; 6]);
     assert_eq!(kinds[6..8], [ToolKind::Proposal; 2]);
     assert!(
-        kinds[8..].iter().all(|k| *k == ToolKind::Read),
-        "every tool after the two proposal tools only reads"
+        t.tools()[8..]
+            .iter()
+            .filter(|x| x.name != "measure_proposal")
+            .all(|x| x.kind == ToolKind::Read),
+        "every tool after the two proposal tools only reads, but the one analysis"
+    );
+    assert_eq!(
+        t.get("measure_proposal").map(|x| x.kind),
+        Some(ToolKind::Analysis)
     );
     // The grid conventions are stated in the tools that read and write notes.
     let notes = t.get("get_notes").unwrap().description;
@@ -500,12 +507,12 @@ fn propose_tells_the_model_what_is_wrong() {
     let typo = json!([{"title": "x", "ops": [{"op": "set_tempo", "bmp": 90}]}]);
     let r = call(&mut c, &t, "propose", json!({"title": "x", "items": typo}));
     assert!(err(&r).contains("item 1 op 1"), "{}", r.content);
-    let reserved = json!([{"title": "x", "ops": [{"op": "run_command", "id": "file.save"}]}]);
+    let refused = json!([{"title": "x", "ops": [{"op": "run_command", "id": "file.save"}]}]);
     let r = call(
         &mut c,
         &t,
         "propose",
-        json!({"title": "x", "items": reserved}),
+        json!({"title": "x", "items": refused}),
     );
     assert!(
         err(&r).contains("is not a command the assistant may run"),
@@ -1103,7 +1110,7 @@ fn a_hijacked_model_can_only_draft_proposals_and_runs_into_the_limits() {
     assert!(results[0].is_error && results[1].is_error && results[2].is_error);
     assert!(
         results[3].is_error,
-        "the reserved op is refused: {}",
+        "a command off the allow-list is refused: {}",
         results[3].content
     );
     assert!(!results[4].is_error, "{}", results[4].content);

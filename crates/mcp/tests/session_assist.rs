@@ -639,3 +639,83 @@ mod library {
         assert_eq!(tracks(&mut s), before, "one undo step");
     }
 }
+
+#[test]
+fn a_measured_proposal_shows_its_numbers_on_the_card_and_the_song_is_not_changed() {
+    let mut s = server();
+    ok(
+        &mut s,
+        "session_assist",
+        json!({"message": "a bass", "script": [
+            {"tool_calls": [{"name": "propose", "args": {
+                "title": "A bass",
+                "summary": "One held note.",
+                "items": [{"title": "Bass track", "ops": [
+                    {"op": "create_instrument", "type_id": "atomik.poly-synth", "name": "Bass", "ref": "$T"},
+                    {"op": "add_note_lane", "track": "$T", "name": "AI: bass", "ref": "$L"},
+                    {"op": "add_clip", "lane": "$L", "start_bar": 1, "bars": 2,
+                     "notes": [{"start": 0, "len": 8, "key": "A2", "vel": 100}]}]}]
+            }}]},
+            {"text": "Accept it."}
+        ]}),
+    );
+    ok(
+        &mut s,
+        "session_assist",
+        json!({"action": "accept", "proposal": "p1"}),
+    );
+    let tracks_before = track_count(&mut s);
+    let status_before = ok(&mut s, "session_status", json!({}));
+    let r = ok(
+        &mut s,
+        "session_assist",
+        json!({"message": "make the bass quieter and show me the difference", "script": [
+            {"tool_calls": [{"name": "propose", "args": {
+                "title": "Bass down 6 dB",
+                "summary": "The fader to -6 dB.",
+                "items": [{"title": "Fader", "ops": [{"op": "set_mix", "track": "t1", "fader_db": -6}]}]
+            }}]},
+            {"tool_calls": [{"name": "measure_proposal", "args": {"id": "p2", "range": {"from_bar": 1, "to_bar": 2}}}]},
+            {"text": "About 6 dB quieter, as measured."}
+        ]}),
+    );
+    assert_eq!(r["unused_turns"], 0);
+    let activity: Vec<&str> = r["conversation"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|e| e["activity"].as_array())
+        .flatten()
+        .filter_map(Value::as_str)
+        .collect();
+    assert!(
+        activity.ends_with(&["Drafted a proposal", "Measured a proposal"]),
+        "{activity:?}"
+    );
+    let card = &r["cards"][1];
+    assert_eq!(card["id"], "p2");
+    let lines: Vec<&str> = card["measured"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(Value::as_str)
+        .collect();
+    assert_eq!(lines[0], "bars 1-2");
+    assert!(
+        lines
+            .iter()
+            .any(|l| l.starts_with("master ") && l.ends_with(" LUFS")),
+        "{lines:?}"
+    );
+    assert!(
+        lines.iter().any(|l| l.starts_with("level t1 ")),
+        "{lines:?}"
+    );
+    // The pane draws them under the card.
+    let texts = all_texts(&mut s);
+    assert!(texts.iter().any(|x| x == "Measured"), "{texts:?}");
+    // Measuring rendered copies: the song is as it was.
+    assert_eq!(track_count(&mut s), tracks_before);
+    let status_after = ok(&mut s, "session_status", json!({}));
+    assert_eq!(status_before["can_undo"], status_after["can_undo"]);
+}

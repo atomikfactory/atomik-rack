@@ -333,3 +333,49 @@ fn a_key_from_another_track_is_not_taken_over() {
     assert_ne!(report.device, existing);
     assert_eq!(dynamic_eqs(&c).len(), 2);
 }
+
+/// The button's result is what `demask_fix_batch` builds, applied as one undo step with the same
+/// label and sentence, both for a new device and for the next band of the same one.
+#[test]
+fn the_de_mask_button_gives_exactly_what_its_fix_batch_builds() {
+    use crate::fix_batch::{MaskSide, demask_fix_batch, replay};
+    let mut c = core();
+    let analysis = found(&c);
+    let pair = analysis.pairs[0].clone();
+    let side = |t: &MaskTrack| MaskSide {
+        channel: t.channel.clone(),
+        name: t.name.clone(),
+    };
+    let (covering, covered) = (side(&analysis.tracks[0]), side(&analysis.tracks[1]));
+    c.set_masking_for_test(analysis);
+    for band in [band_of(250.0), band_of(400.0)] {
+        let (built, report) =
+            demask_fix_batch(c.doc(), c.registry(), (&covered, &covering), &pair, band)
+                .expect("builds");
+        let expected = replay(c.doc(), c.registry(), &built.commands);
+        let depth = c.document().undo_depth();
+        let did = c.demask(0, band).expect("the button de-masks");
+        assert_eq!(did, report);
+        assert_eq!(c.doc(), expected.doc());
+        assert_eq!(c.document().undo_depth(), depth + 1);
+        assert_eq!(c.document().undo_label(), expected.undo_label());
+        assert_eq!(c.last_rejection(), Some(built.message.as_str()));
+    }
+    // A band that does not exist and a channel that is gone are sentences, not changes.
+    let before = c.doc().clone();
+    assert!(
+        demask_fix_batch(c.doc(), c.registry(), (&covered, &covering), &pair, BANDS)
+            .unwrap_err()
+            .contains("no such band")
+    );
+    let gone = MaskSide {
+        channel: key("nowhere"),
+        name: "Gone".into(),
+    };
+    assert!(
+        demask_fix_batch(c.doc(), c.registry(), (&gone, &covering), &pair, 3)
+            .unwrap_err()
+            .contains("no longer a channel")
+    );
+    assert_eq!(*c.doc(), before);
+}
