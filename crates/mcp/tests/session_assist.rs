@@ -719,3 +719,113 @@ fn a_measured_proposal_shows_its_numbers_on_the_card_and_the_song_is_not_changed
     let status_after = ok(&mut s, "session_status", json!({}));
     assert_eq!(status_before["can_undo"], status_after["can_undo"]);
 }
+
+/// A kick, a bass and a pad, each one held note over two bars, so the mix has tracks that cover
+/// each other.
+fn muddy_setup() -> Value {
+    let track = |name: &str, r: &str, key: &str| {
+        let mut ops = vec![
+            json!({"op": "create_instrument", "type_id": "atomik.poly-synth", "name": name, "ref": r}),
+            json!({"op": "set_param", "device": r, "param": "osc1.wave", "value": 0}),
+            json!({"op": "set_param", "device": r, "param": "env.amp.attack", "value": 5}),
+            json!({"op": "set_param", "device": r, "param": "env.amp.sustain", "value": 1}),
+            json!({"op": "add_note_lane", "track": r, "name": "notes", "ref": format!("{r}L")}),
+        ];
+        ops.push(
+            json!({"op": "add_clip", "lane": format!("{r}L"), "start_bar": 1, "bars": 2,
+            "notes": [{"start": 0, "len": 8, "key": key, "vel": 100}]}),
+        );
+        ops
+    };
+    let mut ops = track("Kick", "$K", "C2");
+    ops.extend(track("Bass", "$B", "D1"));
+    ops.extend(track("Pad", "$P", "E3"));
+    json!([{"tool_calls": [{"name": "propose", "args": {
+        "title": "Three held notes", "summary": "A kick, a bass and a pad.",
+        "items": [{"title": "Tracks", "ops": ops}]}}]},
+        {"text": "Accept it."}])
+}
+
+#[test]
+fn a_muddy_mix_gets_analysed_cut_and_measured_and_the_card_shows_the_masking_numbers() {
+    let mut s = server();
+    ok(
+        &mut s,
+        "session_assist",
+        json!({"message": "three tracks", "script": muddy_setup()}),
+    );
+    ok(
+        &mut s,
+        "session_assist",
+        json!({"action": "accept", "proposal": "p1"}),
+    );
+    let status_before = ok(&mut s, "session_status", json!({}));
+    let r = ok(
+        &mut s,
+        "session_assist",
+        json!({"message": "my mix is muddy", "script": [
+            {"tool_calls": [{"name": "strip_stats", "args": {"range": {"from_bar": 1, "to_bar": 2}}}]},
+            {"tool_calls": [{"name": "masking", "args": {"range": {"from_bar": 1, "to_bar": 2}}}]},
+            {"tool_calls": [{"name": "propose", "args": {
+                "title": "Clear the mud",
+                "summary": "A dynamic cut for the bass and pad pair and a low-mid bell off the pad.",
+                "items": [
+                    {"title": "A dynamic cut for the bass and pad pair", "ops": [{"op": "apply_fix", "finding": "f1"}]},
+                    {"title": "Low-mid cut on the pad", "ops": [
+                        {"op": "add_device", "type_id": "atomik.eq", "track": "t3", "ref": "$E"},
+                        {"op": "set_param", "device": "$E", "param": "band3.on", "value": 1},
+                        {"op": "set_param", "device": "$E", "param": "band3.freq", "value": 250},
+                        {"op": "set_param", "device": "$E", "param": "band3.gain", "value": -4}]}
+                ]
+            }}]},
+            {"tool_calls": [{"name": "measure_proposal", "args": {"id": "p2", "range": {"from_bar": 1, "to_bar": 2}}}]},
+            {"text": "Measured: see the card. Preview it, then accept."}
+        ]}),
+    );
+    assert_eq!(r["unused_turns"], 0);
+    assert_eq!(r["unmet"].as_array().map_or(0, Vec::len), 0, "{r}");
+    let activity: Vec<&str> = r["conversation"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|e| e["activity"].as_array())
+        .flatten()
+        .filter_map(Value::as_str)
+        .collect();
+    assert!(
+        activity.ends_with(&[
+            "Read the strip stats",
+            "Looked for masking",
+            "Drafted a proposal",
+            "Measured a proposal"
+        ]),
+        "{activity:?}"
+    );
+    let card = &r["cards"][1];
+    let lines: Vec<&str> = card["measured"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(Value::as_str)
+        .collect();
+    assert_eq!(lines[0], "bars 1-2");
+    assert!(
+        lines
+            .iter()
+            .any(|l| l.starts_with("masking ") && l.contains(" -> ")),
+        "{lines:?}"
+    );
+    // Nothing changed until the user accepts; accepting is one undo step.
+    let status_after = ok(&mut s, "session_status", json!({}));
+    assert_eq!(status_before["can_undo"], status_after["can_undo"]);
+    assert_eq!(track_count(&mut s), 3);
+    ok(
+        &mut s,
+        "session_assist",
+        json!({"action": "accept", "proposal": "p2"}),
+    );
+    let undone = ok(&mut s, "session_command", json!({"id": "edit.undo"}));
+    let _ = undone;
+    let status_undone = ok(&mut s, "session_status", json!({}));
+    assert_eq!(status_undone["document"], status_before["document"]);
+}

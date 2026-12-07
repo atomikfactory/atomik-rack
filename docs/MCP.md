@@ -346,6 +346,21 @@ with inline `notes`), then send a second message whose `script` has a `propose` 
 the result has `measured`: the lines the pane shows ("bars 1-2", "master -9.8 -> -15.8 LUFS", "level t1 ...").
 `session_status` shows no change: the measurement only renders copies. Each call counts as an analysis (8 a request).
 
+### Recipe: mix feedback
+
+The assistant answers a mix question in four steps: it analyses, explains with the numbers, proposes moves on built-in
+devices and measures its own proposal. In `session_assist` open a project with a few instruments and clips (`session_open`,
+then accept a proposal that makes tracks and clips as in the recipe above), then send `message: "my mix is muddy"` with a
+`script` that plays the model: `strip_stats` and `masking` (`range: {from_bar: 1, to_bar: 2}`; the masking result lists
+`MASK f1 t2<-t3 ...` pairs), a `propose` with one item holding `{"op": "apply_fix", "finding": "f1"}` and one that adds an
+`atomik.eq` (`add_device` with a `ref`, then `set_param` for `band3.on`, `band3.freq`, `band3.gain`), a `measure_proposal`
+call for `p1` and a closing `text`. The card in the result has `measured`: `bars 1-2`, `masking t2<-t3 0.97 -> 0.61` and
+the lines that moved; the model was given the same numbers, so a reply that quotes them agrees with the card. Nothing is
+changed until `action: accept`, `proposal: p1`; `undo_label` then names the assistant step, `edit.undo` through
+`session_command` puts the song back in one step. The same shape serves "make the drop louder without clipping"
+(`meters`, a Gain Tool and a Clipper on the master, measured: loudness up, true peak at or under -1 dBTP) and "the kick
+and bass fight" (`kick_bass` and its fix).
+
 ### Recipe: export as an audio file
 
 1. `session_open` the project and `session_bounce` into `target/mcp/reference.wav`.

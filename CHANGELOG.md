@@ -10,6 +10,12 @@ may break APIs and the patch and project formats.
 
 ### Added
 
+- **Ask the assistant about your mix.** "My mix is muddy", "make the drop louder without clipping" or "the kick and bass
+  fight" now get a whole answer: the assistant analyses the song, explains what the numbers say, drafts a card of
+  moves on the program's own devices (a cut where one track covers another, an EQ band, a gain and a Clipper on the
+  master, the kick and bass fix) and measures its own card, so the card shows the masking score, loudness or true
+  peak before and after and its reply quotes the same numbers. It does not claim an improvement it did not measure.
+
 - **The assistant reads the mix.** It can run Check Mix, the Masking Map, the kick and bass check, the energy map, the
   resonance finder, the chord reading of an audio clip and the numbers of a bounce (loudness, range, true peak, phase,
   width, the 31 bands and the tonal balance of the master or of what feeds a device), on a copy of your song and in the
