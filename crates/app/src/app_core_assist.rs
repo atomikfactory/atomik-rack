@@ -33,12 +33,12 @@ use atomik_model::assist_compile::{
 use atomik_model::{ASSISTANT_LABEL, compare_docs};
 
 /// What compiling some items made.
-struct Built {
+pub(super) struct Built {
     /// The copy of the song the commands were applied to: the song after them.
-    after: Document,
-    compiled: Compiled,
+    pub(super) after: Document,
+    pub(super) compiled: Compiled,
     /// The `$refs` of the items before this one and of this one.
-    refs: RefTable,
+    pub(super) refs: RefTable,
 }
 
 /// A proposal ready to apply: the items to go in and what they do.
@@ -120,7 +120,7 @@ impl<S: EngineSink> AppCore<S> {
     }
 
     /// Compiles `items` in order on a copy of `base`, with `refs` from items already applied.
-    fn assist_compile(
+    pub(super) fn assist_compile(
         &self,
         base: &Document,
         items: &[&ProposalItem],
@@ -271,6 +271,7 @@ impl<S: EngineSink> AppCore<S> {
             steps: Vec::new(),
             diff,
             note: None,
+            measured: None,
             refs: RefTable::new(),
         });
         Ok(report)
@@ -343,6 +344,7 @@ impl<S: EngineSink> AppCore<S> {
             e.steps.clear();
             e.diff = diff;
             e.note = None;
+            e.measured = None;
             e.refs = RefTable::new();
         }
         Ok(report)
@@ -406,6 +408,8 @@ impl<S: EngineSink> AppCore<S> {
             e.note = note;
             if rebased {
                 e.proposal.touches = touches;
+                // The numbers were of the song before it changed.
+                e.measured = None;
             }
         }
         let report = AssistReport {

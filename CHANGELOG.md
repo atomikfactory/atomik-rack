@@ -123,6 +123,14 @@ may break APIs and the patch and project formats.
   cut, mono, Clipper on the master, dynamic cut or phase fix the finding's button makes, on built-in devices only. A
   fix never removes anything, a masking fix can name the band, and a fix the song no longer takes (a device it
   names is gone) comes back to the assistant as a sentence, or as a stale card that waited.
+- **The assistant backs its claims with numbers.** After it drafts a proposal that changes the sound (a fader, an EQ
+  cut, a fix of a finding), it can measure it: your song is rendered offline twice over the bars it picks, as it is and
+  with the proposal applied on a copy, on a background worker, so nothing plays, nothing changes in the song and the
+  program stays responsive. It gets the master's integrated loudness, true peak, loudness range, correlation, width and
+  the 31 third-octave bands, the level, peak and bands of the tracks the proposal touches, and the masking score of the
+  pairs of tracks it touches, and reports them as measured. The card shows the main ones under "Measured"
+  ("master -9.8 -> -10.1 LUFS", "masking t2<-t1 0.71 -> 0.38"), in English and French.
+  Third-party plugins are replaced by stand-ins in both renders and the assistant says so.
 
 ### Changed
 

@@ -101,6 +101,12 @@ const FIX_RULES: &str = "Fixing what the analyses found:
 - Put each fix in its own item, so the user can accept the ones they want. A masking finding takes options {band} (the band to cut; the worst band of the pair when missing).
 - A fix is built for the song the analysis saw. If apply_fix is refused as stale (a device it names is gone, a chain is full), run the analysis again and use its new ids; do not retry the same id.";
 
+/// The rules of measuring a proposal (AI-4): numbers before and after, backing a claim.
+const MEASURE_RULES: &str = "Backing a claim with numbers:
+- After you draft a proposal that changes how the song sounds (a fader or pan, an EQ band, a compressor, a stereo or gain tool, a fix of a finding), you may call measure_proposal{id, range, items?}: it renders the song offline before and after the proposal on a copy and gives you the master's loudness, true peak, width and band changes, the level and band changes of the strips the proposal touches and the masking score of the pairs it touches. Use a range that covers the part the user asked about (a section, 4 to 16 bars), not the whole song.
+- Report the numbers as measured, with their sign, in one or two lines (\"the bass is 1.2 dB quieter and masks the kick less: 0.71 -> 0.38\"). Never round a change into a claim the numbers do not make: a change of 0.3 dB or less is not an audible difference, and no change at all is an answer too. If the result says plugins were replaced by stand-ins, say the numbers leave their sound out. Measuring changes nothing in the song and the user hears nothing: the card of the proposal shows the main numbers, and the user still decides by ear.
+- Measuring counts as an analysis (8 a request) and takes a few seconds: measure once per proposal, after you are done revising it; a revision makes the numbers old.";
+
 /// The system prompt of every request: the fixed instructions, then the rules of each part of
 /// the assistant (explaining the program, the library, commands, routing, the arrangement).
 pub fn system_prompt() -> String {
@@ -127,6 +133,12 @@ pub fn system_prompt() -> String {
 ",
     );
     text.push_str(FIX_RULES);
+    text.push_str(
+        "
+
+",
+    );
+    text.push_str(MEASURE_RULES);
     text
 }
 
@@ -185,6 +197,7 @@ pub fn activity_label(tool: &str) -> &'static str {
         "library_items" => "Looked in the library",
         "propose" => "Drafted a proposal",
         "revise_proposal" => "Revised a proposal",
+        "measure_proposal" => "Measured a proposal",
         "gen_bassline" => "Generated a bassline",
         "gen_melody" => "Generated a melody",
         "gen_drums" => "Generated drums",

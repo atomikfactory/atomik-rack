@@ -72,6 +72,8 @@ impl<S: EngineSink> AppCore<S> {
 
     /// Ends the running request (answered, stopped or failed): the next may begin.
     pub fn assist_end_request(&mut self) {
+        // A measurement the request asked for and did not wait for has no one to answer.
+        self.assist_cancel_measures();
         self.assist.run = None;
         self.assist.gate.end();
     }
@@ -94,6 +96,7 @@ impl<S: EngineSink> AppCore<S> {
             return ToolResult {
                 is_error: true,
                 content: "no request is running".to_owned(),
+                pending: None,
             };
         };
         let result = tools.call(self, &mut run, name, args, now_ms);
@@ -193,6 +196,10 @@ impl<S: EngineSink> AssistHost for AppCore<S> {
         query: &crate::assist::tools::LibraryQuery,
     ) -> crate::assist::tools::LibraryListing {
         self.assist_library_list(query)
+    }
+
+    fn start_measure(&mut self, query: crate::assist::MeasureQuery) -> Result<u64, String> {
+        self.assist_start_measure(query)
     }
 
     fn propose(&mut self, draft: ProposalDraft) -> Result<AssistReport, String> {

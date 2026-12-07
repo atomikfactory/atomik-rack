@@ -61,10 +61,19 @@ struct Call {
     args: String,
 }
 
+/// A tool call whose answer a worker is still making (an analysis).
+struct Waiting {
+    id: String,
+    name: String,
+    ticket: u64,
+}
+
 struct Active {
     request: String,
     cancel: Arc<AtomicBool>,
     calls: VecDeque<Call>,
+    /// The calls of analyses that run on a worker: their results are sent when they are ready.
+    waiting: Vec<Waiting>,
     streaming: bool,
     /// The conversation as it was when the request began, user turn included.
     base: Vec<atomik_ai::Message>,
@@ -301,6 +310,7 @@ impl AssistAgent {
             request,
             cancel,
             calls: VecDeque::new(),
+            waiting: Vec::new(),
             streaming: false,
             base: messages,
             input: 0,
@@ -352,6 +362,7 @@ impl AssistAgent {
             changed |= self.on_event(core, event);
         }
         changed |= self.run_calls(core, budget_us);
+        changed |= self.run_waiting(core);
         changed
     }
 
@@ -444,6 +455,16 @@ impl AssistAgent {
             let before = core.assist().proposals().len();
             let result =
                 core.assist_tool_call(&self.registry, &call.name, &call.args, self.clock.now_ms());
+            if let (Some(ticket), Some(active)) = (result.pending, self.active.as_mut()) {
+                // An analysis on a worker: its result is sent when it is ready.
+                active.waiting.push(Waiting {
+                    id: call.id,
+                    name: call.name,
+                    ticket,
+                });
+                changed = true;
+                continue;
+            }
             if result.is_error {
                 if matches!(call.name.as_str(), "propose" | "revise_proposal") {
                     self.chat.push_activity("A proposal needs a fix");
@@ -470,6 +491,49 @@ impl AssistAgent {
             if self.clock.now_us().saturating_sub(started) >= budget_us {
                 break;
             }
+        }
+        changed
+    }
+}
+
+impl AssistAgent {
+    /// Hands the model the results of the analyses that are ready.
+    fn run_waiting<S: EngineSink>(&mut self, core: &mut AppCore<S>) -> bool {
+        let Some(active) = self.active.as_mut() else {
+            return false;
+        };
+        if active.waiting.is_empty() {
+            return false;
+        }
+        // The worker's answer is applied by the core's background poll (once a frame in the app).
+        core.poll_background();
+        let request = active.request.clone();
+        let mut changed = false;
+        let mut still = Vec::new();
+        for w in std::mem::take(&mut active.waiting) {
+            let Some(answer) = core.assist_measure_result(w.ticket) else {
+                still.push(w);
+                continue;
+            };
+            let (content, is_error) = match answer {
+                Ok(text) => (text, false),
+                Err(e) => (e, true),
+            };
+            if !is_error {
+                self.chat.push_activity(activity_label(&w.name));
+            }
+            if let Some(wk) = &self.worker {
+                let _ = wk.send(ToWorker::ToolResult {
+                    request: request.clone(),
+                    id: w.id,
+                    content,
+                    is_error,
+                });
+            }
+            changed = true;
+        }
+        if let Some(active) = self.active.as_mut() {
+            active.waiting = still;
         }
         changed
     }

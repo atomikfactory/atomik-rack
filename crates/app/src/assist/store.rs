@@ -57,6 +57,9 @@ pub struct ProposalEntry {
     pub diff: Vec<String>,
     /// A remark from the last compile.
     pub note: Option<Note>,
+    /// The numbers before and after, when the model measured the proposal
+    /// (`measure_proposal`); the card shows them.
+    pub measured: Option<super::measure::Deltas>,
     /// The `$refs` of the items applied so far: what later items may name.
     pub(crate) refs: RefTable,
     /// The undo steps that applied items of it, oldest first: undo and redo mark the items
@@ -117,6 +120,8 @@ pub struct AssistState {
     /// What the findings the analysis tools listed fix (`apply_fix` reads it).
     pub(crate) findings: super::FindingFixes,
     pub(crate) preview: Option<Preview>,
+    /// The measurements that run and the ones that are done (`measure_proposal`).
+    pub(crate) measure: MeasureJobs,
     /// Undo step stamp -> the proposal title it was made for.
     pub(crate) titles: BTreeMap<u64, String>,
     /// The limits every request runs under (a setting; a new project keeps them).
@@ -137,6 +142,24 @@ pub struct AssistState {
     pub(crate) language: String,
     next_proposal: u32,
     next_draft: u32,
+}
+
+/// What `measure_proposal` is doing: the renders that run (each on its own worker) and the
+/// answers that are ready for the agent to pick up.
+#[derive(Debug, Default)]
+pub(crate) struct MeasureJobs {
+    pub(crate) next: u64,
+    pub(crate) running: BTreeMap<u64, RunningMeasure>,
+    pub(crate) done: BTreeMap<u64, Result<String, String>>,
+}
+
+/// One measurement on a worker.
+#[derive(Debug)]
+pub(crate) struct RunningMeasure {
+    /// Stops the worker.
+    pub(crate) cancel: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    /// What it is about.
+    pub(crate) subject: super::measure::Subject,
 }
 
 impl AssistState {

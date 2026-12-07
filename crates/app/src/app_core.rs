@@ -5035,6 +5035,9 @@ mod assist_library_ops;
 #[path = "app_core_assist_pane.rs"]
 mod assist_pane_ops;
 
+#[path = "app_core_assist_measure.rs"]
+mod assist_measure_ops;
+
 #[path = "app_core_create.rs"]
 mod create_ops;
 

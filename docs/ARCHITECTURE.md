@@ -8732,6 +8732,13 @@ the app, and it runs headless in the core (decision CV in `docs/DECISIONS.md`).
   document (a built-in instrument with an Arpeggiator above it), sets the arpeggiator's own params, writes the chords
   to its chord lane (or a clip's notes to its track) and renders `atomik_render::players::render_player_notes` (decision
   DB); nothing on the audio path changes.
+- **Measuring** (`tools/measure.rs`, `assist/measure.rs`, `app_core_assist_measure.rs`, `measure_worker.rs`,
+  `atomik_render::measure`): `measure_proposal` is an analysis whose answer comes later. The handler starts
+  `measure_worker` on a thread of its own with two copies of the song (as it is, and with the proposal's items applied),
+  which renders both over the range with the stem pass and reads loudness, peaks, width, the 31 bands, the touched
+  strips and the masking maps; `ToolResult::pending` carries a ticket and the agent sends the result when
+  `AppCore::poll_background` has applied the worker's message. Third-party plugins use their stand-ins. The numbers are
+  kept on the proposal entry for its card (decision DJ).
 - **Format**: none. Proposals, drafts and aliases are app data; the project file is as it was.
 
 ### The conversation, the pane and the cards
