@@ -68,6 +68,12 @@ fn card(state: CardState) -> Card {
             "~ Bass fader -6.0 -> -8.0".into(),
             "- clip c4 (Bass)".into(),
         ],
+        measured: vec![
+            "bars 25-40".into(),
+            "master -9.8 -> -10.1 LUFS".into(),
+            "level t2 -15.0 -> -17.0 dB".into(),
+            "masking t2<-t1 0.71 -> 0.38".into(),
+        ],
         touches: vec![
             TouchChip {
                 kind: TouchKind::Track,
@@ -770,6 +776,7 @@ fn beat_card(state: CardState, french: bool) -> Card {
         .iter()
         .map(|l| (*l).to_owned())
         .collect(),
+        measured: Vec::new(),
         touches: Vec::new(),
         rebased: false,
         state,

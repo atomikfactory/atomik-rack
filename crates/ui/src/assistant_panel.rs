@@ -163,6 +163,9 @@ pub struct Card {
     pub items: Vec<CardItem>,
     /// What changes, as `doc_compare` lines.
     pub diff: Vec<String>,
+    /// The numbers the assistant measured before and after (the first line says the bars), already
+    /// in the language of the interface; empty when it did not measure.
+    pub measured: Vec<String>,
     /// What it touches.
     pub touches: Vec<TouchChip>,
     /// "The song changed since this was proposed; it still applies."
@@ -796,6 +799,35 @@ fn card_layout(b: &mut Builder, c: &Card) {
                 Tone::Muted,
                 true,
             );
+        }
+    }
+    if !c.measured.is_empty() {
+        b.y += 2.0;
+        b.ops.push(Op::Text {
+            x: inner,
+            y: b.y + LINE_H - 4.0,
+            size: SMALL,
+            bold: true,
+            tone: Tone::Muted,
+            text: t_owned("Measured"),
+            verbatim: true,
+            align: Align::Start,
+        });
+        b.y += LINE_H;
+        for line in c.measured.iter().take(12) {
+            for (i, l) in wrap(line, room, SMALL).into_iter().enumerate() {
+                b.ops.push(Op::Text {
+                    x: inner + if i == 0 { 0.0 } else { 8.0 },
+                    y: b.y + LINE_H - 4.0,
+                    size: SMALL,
+                    bold: false,
+                    tone: Tone::Muted,
+                    text: l,
+                    verbatim: true,
+                    align: Align::Start,
+                });
+                b.y += LINE_H - 2.0;
+            }
         }
     }
     if !c.touches.is_empty() {
