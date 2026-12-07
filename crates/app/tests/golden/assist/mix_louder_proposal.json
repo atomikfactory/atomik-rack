@@ -55,8 +55,6 @@
     "touches": {
       "clips": [],
       "devices": [
-        "clipper",
-        "$G",
         "d1"
       ],
       "tracks": []

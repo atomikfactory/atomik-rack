@@ -81,9 +81,7 @@
       "clips": [],
       "devices": [
         "d5",
-        "d8",
-        "dynamic-eq",
-        "$E"
+        "d8"
       ],
       "tracks": [
         "t3"
