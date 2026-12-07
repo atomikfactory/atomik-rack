@@ -3508,6 +3508,10 @@ peaks helper), so `check_mix`, `masking` and `kick_bass` register the finding an
 they print, and `apply_fix` reads the same table. `AppCore::assist_set_finding_fix(id, FindingFix)` seeds a fix with no
 analysis behind it (tests, QA), and keeps the next id past it.
 
+**Status.** Chosen by the implementing agent. Owner answer (2026-12-07): the master Clipper fix is true-peak safe. The Clipper
+limits sample peaks and the measured true peak of its output came out about 0.05 dB above the ceiling, so the ceiling is now
+1.5 dB under the loudest peak found (it was 1 dB), in the one builder both the Check Mix button and `apply_fix` use.
+
 ## DJ. `measure_proposal` renders the song twice on a worker and the answer comes later; the card keeps the numbers
 
 **Question.** How does the model back a claim about a proposal ("the bass is quieter, it masks the kick less") with

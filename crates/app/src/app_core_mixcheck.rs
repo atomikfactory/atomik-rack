@@ -299,7 +299,7 @@ impl<S: EngineSink> AppCore<S> {
     }
 
     /// Adds a Clipper to the end of the master's inserts for the peaks finding `n`, in one undo
-    /// step, and says what it did in the status line. The ceiling is set a decibel under the
+    /// step, and says what it did in the status line. The ceiling is set 1.5 dB under the
     /// loudest peak the check found (hard curve, 4x oversampling), so it takes the tallest spots
     /// off. A master that has a Clipper already is left as it is and the status line says so.
     ///

@@ -416,13 +416,13 @@ fn the_peaks_tool_adds_a_clipper_to_the_master_in_one_undo_step() {
     let clippers = devices_of(&c, "atomik.clipper");
     assert_eq!(clippers.len(), 1);
     assert_eq!(chain(&c, &master).last(), Some(&clippers[0]));
-    // A decibel under the loudest peak, a hard curve, 4x.
-    assert!((value(&c, &clippers[0], "ceiling") + 4.0).abs() < 1e-6);
+    // 1.5 dB under the loudest peak (the margin that keeps the true peak under -1 dBTP), a hard curve, 4x.
+    assert!((value(&c, &clippers[0], "ceiling") + 4.5).abs() < 1e-6);
     assert_eq!(value(&c, &clippers[0], "curve"), 0.0);
     assert_eq!(value(&c, &clippers[0], "oversample"), 2.0);
     assert!(
         c.last_rejection()
-            .is_some_and(|m| m.contains("Clipper") && m.contains("-4.0 dB")),
+            .is_some_and(|m| m.contains("Clipper") && m.contains("-4.5 dB")),
         "{:?}",
         c.last_rejection()
     );

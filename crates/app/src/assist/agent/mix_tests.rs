@@ -179,6 +179,16 @@ fn flow(s: &Scenario) -> (Core, AssistAgent, FakeHandle) {
     }
     assert_eq!(c.doc(), &before, "nothing changes before the user accepts");
     assert_eq!(c.document().undo_depth(), depth);
+    // What it touches is only things in the song, by alias: no `$ref`, no type id.
+    let t = &c.assist().proposal("p1").unwrap().proposal.touches;
+    for (list, prefix) in [(&t.tracks, 't'), (&t.devices, 'd'), (&t.clips, 'c')] {
+        for a in list {
+            assert!(
+                a.starts_with(prefix) && a[1..].chars().all(|ch| ch.is_ascii_digit()),
+                "`{a}` is not an alias of {prefix}#: {t:?}"
+            );
+        }
+    }
     // The goldens: the proposal with its diff, the measured lines.
     golden(
         &format!("{}_proposal.json", s.name),
@@ -254,7 +264,7 @@ fn a_muddy_mix_is_analysed_cut_measured_and_the_reply_cites_the_masking_score() 
 fn loud_song() -> Core {
     let mut c = song();
     // The peaks finding a check of the loud drop would have listed, with its Clipper fix.
-    c.assist_set_finding_fix("f1", FindingFix::MasterClipper { peak_db: -0.5 });
+    c.assist_set_finding_fix("f1", FindingFix::MasterClipper { peak_db: 0.0 });
     c
 }
 

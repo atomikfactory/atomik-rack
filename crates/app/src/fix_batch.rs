@@ -30,8 +30,8 @@ use atomik_render::mixcheck::Fix as MixFix;
 
 /// The Clipper's type id.
 const CLIPPER: &str = "atomik.clipper";
-/// How far under the loudest master peak the Clipper's ceiling is set (dB).
-const CLIPPER_TRIM_DB: f32 = 1.0;
+/// How far under the loudest master peak the Clipper's ceiling is set (dB): the Clipper limits sample peaks, so this margin keeps the true peak of the result at or under -1 dBTP.
+const CLIPPER_TRIM_DB: f32 = 1.5;
 /// The lowest ceiling the Clipper offers (dB).
 const CLIPPER_MIN_CEILING: f32 = -24.0;
 /// The highest ceiling the Clipper is set to (dB), so it always takes something off.
@@ -301,7 +301,7 @@ fn fix_mono(rec: &mut Recorder<'_>, channel: &DeviceKey) -> Result<String, Strin
 }
 
 /// Builds the Clipper the peaks finding offers: one on the end of the master's inserts, its
-/// ceiling a decibel under the loudest peak the check found (`peak_db`; hard curve, 4x
+/// ceiling 1.5 dB under the loudest peak the check found (`peak_db`; hard curve, 4x
 /// oversampling). A master that has a Clipper already gets no command (the sentence says so).
 ///
 /// # Errors
