@@ -104,8 +104,8 @@ fn the_registry_has_the_ai1_and_generator_tools_with_closed_schemas() {
     assert_eq!(kinds[..6], [ToolKind::Read; 6]);
     assert_eq!(kinds[6..8], [ToolKind::Proposal; 2]);
     assert!(
-        kinds[8..].iter().all(|k| *k == ToolKind::Read),
-        "every tool after the two proposal tools only reads"
+        kinds[8..].iter().all(|k| *k != ToolKind::Proposal),
+        "every tool after the two proposal tools only reads or analyses"
     );
     // The grid conventions are stated in the tools that read and write notes.
     let notes = t.get("get_notes").unwrap().description;

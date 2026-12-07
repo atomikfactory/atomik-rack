@@ -29,7 +29,10 @@
 //! quoted, escaped and capped ([`text`]).
 
 pub mod agent;
+pub mod analysis;
+pub mod findings;
 mod library;
+pub(crate) mod measure;
 mod proposal;
 mod store;
 mod summary;
@@ -37,6 +40,8 @@ pub mod teach;
 mod text;
 pub mod tools;
 
+pub use analysis::{AnalysisRuns, Output as AnalysisOutput, Spec as AnalysisSpec};
+pub use findings::{FindingKind, Findings, StoredFinding};
 pub(crate) use library::AssistLibrary;
 pub use library::LibraryIds;
 pub use proposal::{

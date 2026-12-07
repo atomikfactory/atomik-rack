@@ -22,10 +22,14 @@
 //! No tool changes the song. Read tools read it; `propose` and `revise_proposal` only write
 //! proposals, which do nothing until the user accepts them. The AI-1 tools are `song_summary`,
 //! `get_notes`, `get_device`, `find_params`, `device_types`, `selection`, `propose` and
-//! `revise_proposal`. The explain tools (`manual_search`, `manual_section`, `device_help`,
+//! `revise_proposal`. The analysis tools (`analysis.rs`: `check_mix`, `masking`, `meters`, `kick_bass`,
+//! `energy_map`, `resonances`, `chords_from_audio`, `bounce_report`) run the program's own analyses on a
+//! worker over a copy of the song and answer in numbers; [`ToolRegistry::begin`] starts them and
+//! [`ToolRegistry::poll`] collects the answer, so the interface thread never waits. The explain tools (`manual_search`, `manual_section`, `device_help`,
 //! `control_help`, in `explain.rs`) read the program's own manual and help. `library_items`
 //! (`library.rs`) lists the user's library by opaque ids, never by path.
 
+mod analysis;
 mod arp;
 #[cfg(test)]
 mod arp_tests;
@@ -52,6 +56,8 @@ pub use library::{LibraryEntry, LibraryListing, LibraryQuery};
 pub use limits::{RequestGate, RequestLimits, RequestRun, ToolKind};
 pub use schema::validate;
 
+use super::analysis::{Answer, Output, Spec};
+use super::findings::Findings;
 use super::summary::{SelectionInfo, SummaryOptions};
 use super::text::looks_like_path;
 use super::{AssistReport, ProposalDraft, ProposalItem};
@@ -105,6 +111,25 @@ pub trait AssistHost {
     fn drafted_harmony(&self, _request: &str) -> Option<(String, atomik_model::Harmony)> {
         None
     }
+    /// The findings of the conversation's analyses, with their ids (`f1`), for the `apply_fix`
+    /// op to name.
+    fn findings(&mut self) -> &mut Findings;
+    /// Starts an analysis on a worker, over a copy of the song as [`Self::base`] reads it, and
+    /// returns its run id. The default has no workers.
+    ///
+    /// # Errors
+    /// A sentence for the model.
+    fn analysis_start(&mut self, _spec: &Spec) -> Result<u64, String> {
+        Err("analyses are not available here".to_owned())
+    }
+    /// The answer of run `id` if it is there; `None` while it runs.
+    fn analysis_poll(&mut self, _id: u64) -> Option<Answer> {
+        Some(Err("analyses are not available here".to_owned()))
+    }
+    /// Waits for the answer of run `id` (tests and the QA tools; the app polls).
+    fn analysis_wait(&mut self, _id: u64) -> Answer {
+        Err("analyses are not available here".to_owned())
+    }
     /// The request that drafted proposal `id`.
     fn proposal_request(&self, id: &str) -> Option<String>;
     /// Drafts a proposal (see [`crate::app_core::AppCore::assist_propose`]).
@@ -148,6 +173,22 @@ pub struct Call<'a> {
 /// A tool's handler: the arguments are already validated against its schema.
 pub type Handler = fn(&mut dyn AssistHost, &Call<'_>, &Value) -> Result<String, String>;
 
+/// What an analysis tool asked of the workers: the resolved [`Spec`] and the arguments it came
+/// from (the report reads what it needs of them, such as `top`).
+#[derive(Debug, Clone)]
+pub struct Plan {
+    /// What to run.
+    pub spec: Spec,
+    /// The validated arguments.
+    pub args: Value,
+}
+
+/// The first half of an analysis tool: checks the arguments against the song and resolves them.
+pub type Planner = fn(&mut dyn AssistHost, &Call<'_>, &Value) -> Result<Plan, String>;
+
+/// The second half: turns the worker's answer into the result text (and stores the findings).
+pub type Reporter = fn(&mut dyn AssistHost, &Plan, Output) -> Result<String, String>;
+
 /// One tool.
 #[derive(Clone)]
 pub struct Tool {
@@ -160,6 +201,12 @@ pub struct Tool {
     /// The JSON Schema of its arguments.
     pub schema: Value,
     handler: Handler,
+    /// An analysis tool's two halves; its `handler` is never called.
+    analysis: Option<(Planner, Reporter)>,
+}
+
+fn not_a_plain_tool(_: &mut dyn AssistHost, _: &Call<'_>, _: &Value) -> Result<String, String> {
+    Err("this tool runs on a worker".to_owned())
 }
 
 impl Tool {
@@ -177,8 +224,46 @@ impl Tool {
             kind,
             schema,
             handler,
+            analysis: None,
         }
     }
+
+    /// An analysis tool: `plan` resolves the arguments on the interface thread, a worker runs
+    /// the analysis on a copy of the song, `report` writes the result. It counts against the
+    /// request's analyses.
+    pub fn analysis(
+        name: &'static str,
+        description: &'static str,
+        schema: Value,
+        plan: Planner,
+        report: Reporter,
+    ) -> Self {
+        Self {
+            name,
+            description,
+            kind: ToolKind::Analysis,
+            schema,
+            handler: not_a_plain_tool,
+            analysis: Some((plan, report)),
+        }
+    }
+}
+
+/// An analysis that was started and is not answered yet.
+#[derive(Debug, Clone)]
+pub struct PendingCall {
+    id: u64,
+    tool: &'static str,
+    plan: Plan,
+}
+
+/// What starting a tool call gives: the result, or an analysis to wait for.
+#[derive(Debug)]
+pub enum Begun {
+    /// The result is ready.
+    Done(ToolResult),
+    /// A worker runs it: poll [`ToolRegistry::poll`] until it answers.
+    Pending(PendingCall),
 }
 
 impl std::fmt::Debug for Tool {
@@ -252,6 +337,8 @@ impl ToolRegistry {
         tools.extend(lines::tools());
         // The library (AI-3): the user's items by id.
         tools.extend(library::tools());
+        // The analyses (AI-4): the program's own measurements as numbers, run on workers.
+        tools.extend(analysis::tools());
         Self { tools }
     }
 
@@ -270,8 +357,128 @@ impl ToolRegistry {
         self.tools.iter().find(|t| t.name == name)
     }
 
+    /// The checks every call goes through, in order (the module documentation lists them): the
+    /// limits, the tool, the arguments. The tool and its parsed arguments, or the error result.
+    fn prepare(
+        &self,
+        run: &mut RequestRun,
+        name: &str,
+        args: &str,
+        now_ms: u64,
+    ) -> Result<(&Tool, Value), ToolResult> {
+        let kind = self.get(name).map_or(ToolKind::Read, |t| t.kind);
+        if let Err(e) = run.begin_call(kind, now_ms) {
+            return Err(ToolResult::err(e));
+        }
+        let Some(tool) = self.get(name) else {
+            let names: Vec<&str> = self.tools.iter().map(|t| t.name).collect();
+            return Err(ToolResult::err(format!(
+                "there is no tool `{name}`; the tools are: {}",
+                names.join(", ")
+            )));
+        };
+        let text = if args.trim().is_empty() { "{}" } else { args };
+        let value: Value = match serde_json::from_str(text) {
+            Ok(v) => v,
+            Err(e) => {
+                return Err(ToolResult::err(format!(
+                    "the arguments of `{name}` are not valid JSON ({e}); send one complete JSON object"
+                )));
+            }
+        };
+        if !value.is_object() {
+            return Err(ToolResult::err(format!(
+                "the arguments of `{name}` must be a JSON object"
+            )));
+        }
+        let mut strings = Vec::new();
+        schema::strings(&value, &mut strings);
+        if strings.iter().any(|s| looks_like_path(s)) {
+            return Err(ToolResult::err(
+                "paths and addresses are not accepted: name things by their alias (t3, d12, c41)",
+            ));
+        }
+        if let Err(e) = validate(&tool.schema, &value, "") {
+            return Err(ToolResult::err(format!(
+                "invalid arguments for `{name}`: {e}"
+            )));
+        }
+        Ok((tool, value))
+    }
+
+    /// Starts the tool `name`: a plain tool runs now and gives its result; an analysis tool
+    /// resolves its arguments, starts a worker on a copy of the song and gives a
+    /// [`PendingCall`] to poll ([`Self::poll`]), so the interface thread never waits for it.
+    /// The checks and the limits are those of [`Self::call`].
+    pub fn begin(
+        &self,
+        host: &mut dyn AssistHost,
+        run: &mut RequestRun,
+        name: &str,
+        args: &str,
+        now_ms: u64,
+    ) -> Begun {
+        let (tool, value) = match self.prepare(run, name, args, now_ms) {
+            Ok(found) => found,
+            Err(result) => return Begun::Done(result),
+        };
+        let drafted = Cell::new(false);
+        let call = Call {
+            request: &run.id,
+            created: &run.created,
+            limits: &run.limits,
+            proposals: run.proposals(),
+            drafted: &drafted,
+        };
+        if let Some((plan, _)) = tool.analysis {
+            let started = plan(host, &call, &value).and_then(|plan| {
+                let id = host.analysis_start(&plan.spec)?;
+                Ok(PendingCall {
+                    id,
+                    tool: tool.name,
+                    plan,
+                })
+            });
+            return match started {
+                Ok(pending) => Begun::Pending(pending),
+                Err(e) => Begun::Done(ToolResult::err(e)),
+            };
+        }
+        let result = (tool.handler)(host, &call, &value);
+        if drafted.get() {
+            run.proposal_drafted();
+        }
+        Begun::Done(match result {
+            Ok(content) => ToolResult::ok(content),
+            Err(e) => ToolResult::err(e),
+        })
+    }
+
+    /// The result of a started analysis, once its worker has answered; `None` while it runs.
+    pub fn poll(&self, host: &mut dyn AssistHost, pending: &PendingCall) -> Option<ToolResult> {
+        let answer = host.analysis_poll(pending.id)?;
+        Some(self.finish(host, pending, answer))
+    }
+
+    fn finish(
+        &self,
+        host: &mut dyn AssistHost,
+        pending: &PendingCall,
+        answer: Answer,
+    ) -> ToolResult {
+        let Some((_, report)) = self.get(pending.tool).and_then(|t| t.analysis) else {
+            return ToolResult::err("this tool does not run on a worker");
+        };
+        match answer.and_then(|output| report(host, &pending.plan, output)) {
+            Ok(content) => ToolResult::ok(content),
+            Err(e) => ToolResult::err(format!("the analysis did not finish: {e}")),
+        }
+    }
+
     /// Runs the tool `name` with `args` (the JSON text the model wrote) for the request `run`, at
-    /// `now_ms` on the caller's monotonic clock. Never panics on bad arguments.
+    /// `now_ms` on the caller's monotonic clock, and waits for an analysis to finish: for tests
+    /// and the QA tools. The app starts tools with [`Self::begin`] and polls. Never panics on bad
+    /// arguments.
     pub fn call(
         &self,
         host: &mut dyn AssistHost,
@@ -280,60 +487,18 @@ impl ToolRegistry {
         args: &str,
         now_ms: u64,
     ) -> ToolResult {
-        let kind = self.get(name).map_or(ToolKind::Read, |t| t.kind);
-        if let Err(e) = run.begin_call(kind, now_ms) {
-            return ToolResult::err(e);
-        }
-        let Some(tool) = self.get(name) else {
-            let names: Vec<&str> = self.tools.iter().map(|t| t.name).collect();
-            return ToolResult::err(format!(
-                "there is no tool `{name}`; the tools are: {}",
-                names.join(", ")
-            ));
-        };
-        let text = if args.trim().is_empty() { "{}" } else { args };
-        let value: Value = match serde_json::from_str(text) {
-            Ok(v) => v,
-            Err(e) => {
-                return ToolResult::err(format!(
-                    "the arguments of `{name}` are not valid JSON ({e}); send one complete JSON object"
-                ));
+        match self.begin(host, run, name, args, now_ms) {
+            Begun::Done(result) => result,
+            Begun::Pending(pending) => {
+                let answer = host.analysis_wait(pending.id);
+                self.finish(host, &pending, answer)
             }
-        };
-        if !value.is_object() {
-            return ToolResult::err(format!("the arguments of `{name}` must be a JSON object"));
-        }
-        let mut strings = Vec::new();
-        schema::strings(&value, &mut strings);
-        if strings.iter().any(|s| looks_like_path(s)) {
-            return ToolResult::err(
-                "paths and addresses are not accepted: name things by their alias (t3, d12, c41)",
-            );
-        }
-        if let Err(e) = validate(&tool.schema, &value, "") {
-            return ToolResult::err(format!("invalid arguments for `{name}`: {e}"));
-        }
-        let drafted = Cell::new(false);
-        let result = {
-            let call = Call {
-                request: &run.id,
-                created: &run.created,
-                limits: &run.limits,
-                proposals: run.proposals(),
-                drafted: &drafted,
-            };
-            (tool.handler)(host, &call, &value)
-        };
-        if drafted.get() {
-            run.proposal_drafted();
-        }
-        match result {
-            Ok(content) => ToolResult::ok(content),
-            Err(e) => ToolResult::err(e),
         }
     }
 }
 
+#[cfg(test)]
+pub(crate) mod analysis_tests;
 #[cfg(test)]
 mod explain_tests;
 #[cfg(test)]
