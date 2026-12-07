@@ -1331,6 +1331,19 @@ agreed to, the pane says so and **Open Settings** goes to the page.
   first: unchecking a track also unchecks what needs it (its clips, its sends, the bus it plays into), and checking a
   part again brings back what it needs. A bassline, melody or arpeggio that follows the chords uses the chords the card is about to write, so the parts agree before you accept; a requested length ("a 16-bar loop") sets the end of the song. A request is limited to 5 proposals, 200 steps and 4000 notes, so for a very
   big wish the assistant builds the core and tells you what it left out; ask again for the rest.
+- **The assistant reads the mix.** Ask "how does my mix sound?", "is the bass fighting the kick?" or "what is wrong with
+  the low end?" and the assistant measures the song with the program's own analyses, on a copy of it, and answers from
+  the numbers: Check Mix (the level a compressor or amp is fed, the loudest peaks of the master and which tracks drive
+  them, low end lost in mono, the low mids, a bass root or fundamental that is too weak), the Masking Map (which tracks
+  cover each other, in which band and in which bars), the meters of the master (loudness, range, true peak, phase
+  correlation, width, balance, the 31 third-octave bands and the tonal balance against the Balanced target), the kick
+  and bass check, the energy of each section, the resonances in a track's sound, the chords and key of an audio clip,
+  and the numbers of a bounce (nothing is written to disk). It never hears the song and changes nothing: what it says
+  comes from these measurements, and it quotes them. Each problem it finds has a short id (**f1**, **f2**, ...) that it
+  names in its answer, so you can follow what it means. A request runs at most 8 analyses and an analysis covers at
+  most 64 bars (a longer range is cut and the result says so); the analyses run in the background, so the program stays
+  responsive, and Stop ends them. A song with third-party plug-ins is analysed with their stand-ins (silent for an
+  instrument, the dry sound for an effect), and the assistant says so.
 - **History.** The conversation of a project is kept in the program's data folder, keyed by the project file (a song
   that was never saved keeps it for this run), or not at all with **Keep none**; **Clear** in the pane header and
   **Clear History** in the settings delete it. It is never in the project file.

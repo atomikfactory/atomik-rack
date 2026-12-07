@@ -10,6 +10,13 @@ may break APIs and the patch and project formats.
 
 ### Added
 
+- **The assistant reads the mix.** It can run Check Mix, the Masking Map, the kick and bass check, the energy map, the
+  resonance finder, the chord reading of an audio clip and the numbers of a bounce (loudness, range, true peak, phase,
+  width, the 31 bands and the tonal balance of the master or of what feeds a device), on a copy of your song and in the
+  background, and answers from the measurements. Each problem it finds gets a short id (f1, f2, ...) that it names in
+  its answer and that stays the same for the conversation. A request runs at most 8 analyses of at most 64 bars each,
+  nothing is written to disk, the song is not changed, and a song with third-party plug-ins is analysed with their
+  stand-ins, which the assistant says.
 - **The assistant builds a beat from one sentence.** Asked for "a 92 bpm boom-bap beat in A minor: drums, bass, chords,
   a reverb bus" or "a 16-bar house loop with an intro and a drop, a sidechained bass and an arp", it reads the song,
   plans the parts and drafts one proposal with an item for each: tempo and key, a track with a built-in instrument or a

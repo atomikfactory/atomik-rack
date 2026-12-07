@@ -1516,6 +1516,20 @@ panneau et ses commandes ne font rien ; activé mais sans fournisseur configuré
   dans lequel elle joue), et recocher une partie ramène ce dont elle a besoin. Une basse, une mélodie ou un arpège qui suit les accords utilise ceux que la carte s'apprête à écrire, si bien que les parties s'accordent avant que vous acceptiez ; une durée demandée (« une boucle de 16 mesures ») règle la fin du morceau. Une demande est limitée à 5 propositions,
   200 étapes et 4000 notes : pour un souhait très vaste, l'assistant construit l'essentiel et vous dit ce qu'il a laissé
   de côté ; redemandez le reste.
+- **L'assistant lit le mix.** Demandez « comment sonne mon mix ? », « la basse se bat-elle avec le kick ? » ou « qu'est-ce
+  qui ne va pas dans le grave ? » : l'assistant mesure le morceau avec les analyses du programme, sur une copie, et
+  répond à partir des chiffres : Vérifier le mix (le niveau reçu par un compresseur ou un ampli, les pics les plus forts
+  du master et les pistes qui les provoquent, le grave perdu en mono, les bas-médiums, une fondamentale ou une racine de
+  basse trop faible), la carte de masquage (quelles pistes se couvrent, dans quelle bande et à quelles mesures), les
+  indicateurs du master (sonie, plage, crête réelle, corrélation de phase, largeur, balance, les 31 bandes de tiers
+  d'octave et l'équilibre tonal par rapport à la cible Équilibrée), le contrôle kick et basse, l'énergie de chaque
+  section, les résonances du son d'une piste, les accords et la tonalité d'un clip audio, et les chiffres d'un bounce
+  (rien n'est écrit sur le disque). Il n'entend jamais le morceau et ne change rien : ce qu'il dit vient de ces
+  mesures, et il les cite. Chaque problème trouvé reçoit un court identifiant (**f1**, **f2**, ...) que l'assistant
+  nomme dans sa réponse, pour que vous suiviez de quoi il parle. Une requête lance au plus 8 analyses et une analyse
+  couvre au plus 64 mesures (une plage plus longue est coupée et le résultat le dit) ; les analyses tournent en arrière-
+  plan, le programme reste donc réactif, et Stop les arrête. Un morceau qui contient des plug-ins tiers est analysé
+  avec leurs doublures (silencieuses pour un instrument, le son direct pour un effet), et l'assistant le signale.
 - **Historique.** La conversation d'un projet est gardée dans le dossier de données du programme, au nom du fichier du
   projet (un morceau jamais enregistré la garde pour cette session), ou pas du tout avec **Ne rien garder** ;
   **Effacer** dans l'en-tête du panneau et **Effacer l'historique** dans les réglages la suppriment. Elle n'est jamais
