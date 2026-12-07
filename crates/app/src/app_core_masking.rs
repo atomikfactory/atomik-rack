@@ -29,25 +29,13 @@
 //! no free band, or a cable the model refuses is reported and leaves the song as it was.
 
 use super::*;
+use crate::fix_batch::{MaskSide, demask_fix_batch};
 use crate::freeze_worker::PluginEnv;
 use crate::masking_worker::{self, MaskAnalysis, Work};
-use atomik_dsp::masking::{BANDS, BandMap, PairScore, band_centre, band_label};
-use atomik_model::{Cable, ConsoleCommand, InsertEffect, SocketRef, insert_chain};
+use atomik_dsp::masking::{BandMap, PairScore, band_label};
 use atomik_render::export::{ExportSpan, span_frames};
 use atomik_ui::{MaskingData, MaskingPair};
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
-
-/// The Dynamic EQ's type id.
-pub(super) const DYNAMIC_EQ: &str = "atomik.dynamic-eq";
-/// The first and last band of the Dynamic EQ a de-mask may use (the bells).
-pub(super) const BELLS: std::ops::RangeInclusive<usize> = 2..=4;
-/// The width of the band, as a Q (a third of an octave is about 4.3; a little wider is gentler).
-const CUT_Q: f32 = 3.0;
-/// The shallowest and the deepest cut a de-mask asks for, dB.
-const MIN_CUT_DB: f32 = 2.0;
-const MAX_CUT_DB: f32 = 6.0;
-/// How far under the covering track's average level in the band the cut starts, dB.
-const THRESHOLD_BELOW_DB: f32 = 6.0;
 
 /// The analysis that runs.
 struct Running {
@@ -74,22 +62,7 @@ impl MaskingState {
     }
 }
 
-/// What a de-mask did.
-#[derive(Debug, Clone, PartialEq)]
-pub struct DemaskReport {
-    /// The Dynamic EQ that got the band.
-    pub device: DeviceKey,
-    /// Its band (2 to 4).
-    pub band: usize,
-    /// Whether the device was added (it was already on the chain otherwise).
-    pub added: bool,
-    /// The centre of the band, Hz.
-    pub freq: f32,
-    /// The cut, dB (negative).
-    pub range_db: f32,
-    /// Where the cut starts, dB.
-    pub threshold_db: f32,
-}
+pub use crate::fix_batch::DemaskReport;
 
 impl<S: EngineSink> AppCore<S> {
     /// The range the analysis covers: the time selection when there is one, else the song.
@@ -267,34 +240,9 @@ impl<S: EngineSink> AppCore<S> {
 
     // ------------------------------------------------------------------ de-masking
 
-    /// The Dynamic EQ on the insert chain of `channel` that can take a band keyed from `masker`:
-    /// the free bell band (2 to 4) it has, with the device.
-    fn demask_target(&self, channel: &DeviceKey, masker: &DeviceKey) -> Option<(DeviceKey, usize)> {
-        let doc = self.doc();
-        let chain = insert_chain(doc, &self.registry, channel);
-        chain
-            .into_iter()
-            .filter(|k| doc.device(k).is_some_and(|d| d.type_id == DYNAMIC_EQ))
-            .filter(|k| {
-                // The key is free or already the masker's.
-                let keyed = |socket: &str| {
-                    doc.cables
-                        .iter()
-                        .find(|c| c.to.device == *k && c.to.socket == socket)
-                };
-                keyed("sc_in_l").is_none_or(|c| c.from.device == *masker)
-            })
-            .find_map(|k| {
-                let band = BELLS.clone().find(|n| {
-                    doc.param_value(&k, &format!("band{n}.on"), &self.registry)
-                        .is_some_and(|v| v < 0.5)
-                })?;
-                Some((k, band))
-            })
-    }
-
     /// Makes the covered track of pair `pair` of the analysis yield to the covering one in
-    /// `band`, in one undo step (see the module docs).
+    /// `band`, in one undo step (see the module docs). The commands are built by
+    /// [`crate::fix_batch::demask_fix_batch`], the same ones the assistant's `apply_fix` makes.
     ///
     /// # Errors
     /// There is no such pair or band, a track of the pair is no longer a channel, the insert chain is
@@ -319,137 +267,17 @@ impl<S: EngineSink> AppCore<S> {
             .get(pair)
             .ok_or("There is no such pair")?
             .clone();
-        if band >= BANDS {
-            return Err("There is no such band".to_owned());
-        }
-        let covered = found.tracks[p.masked].clone();
-        let covering = found.tracks[p.masker].clone();
-        for t in [&covered, &covering] {
-            if self.doc().console.channel_index(&t.channel).is_none() {
-                return Err(format!(
-                    "{} is no longer a channel: run the analysis again",
-                    t.name
-                ));
-            }
-        }
-        let freq = band_centre(band).clamp(20.0, 20_000.0);
-        let lead = p.masker_db[band] - p.masked_db[band];
-        let range_db = -(lead * 0.5).clamp(MIN_CUT_DB, MAX_CUT_DB);
-        let threshold_db = (p.masker_db[band] - THRESHOLD_BELOW_DB).clamp(-60.0, -6.0);
-        // The device: one on the chain with a free bell and a free (or this) key, else a new one.
-        let (device, eq_band, added) = match self.demask_target(&covered.channel, &covering.channel)
-        {
-            Some((device, eq_band)) => (device, eq_band, false),
-            None => {
-                let chain = insert_chain(self.doc(), &self.registry, &covered.channel);
-                if chain.len() >= atomik_model::INSERT_SLOTS {
-                    return Err(format!(
-                        "The insert chain of {} is full: free a slot first",
-                        covered.name
-                    ));
-                }
-                let before: Vec<DeviceKey> =
-                    self.doc().devices.iter().map(|d| d.key.clone()).collect();
-                self.apply_command(Command::Console(ConsoleCommand::SetInsert {
-                    channel: covered.channel.clone(),
-                    slot: chain.len(),
-                    effect: Some(InsertEffect::New {
-                        type_id: DYNAMIC_EQ.to_owned(),
-                    }),
-                }))
-                .map_err(|e| format!("Cannot add a Dynamic EQ to {}: {e}", covered.name))?;
-                let device = self
-                    .doc()
-                    .devices
-                    .iter()
-                    .find(|d| d.type_id == DYNAMIC_EQ && !before.contains(&d.key))
-                    .map(|d| d.key.clone())
-                    .ok_or("The Dynamic EQ was not added")?;
-                (device, *BELLS.start(), true)
-            }
+        let side = |t: &crate::masking_worker::MaskTrack| MaskSide {
+            channel: t.channel.clone(),
+            name: t.name.clone(),
         };
-        let command = self.demask_batch(
-            &device,
-            &covering.channel,
-            eq_band,
-            [freq, range_db, threshold_db],
-        );
-        self.join_next = added;
-        let applied = self.apply_command(command);
-        self.join_next = false;
-        if let Err(e) = applied {
-            if added {
-                self.undo();
-            }
-            return Err(format!(
-                "Cannot key {} from {}: {e}",
-                covered.name, covering.name
-            ));
-        }
-        let report = DemaskReport {
-            device,
-            band: eq_band,
-            added,
-            freq,
-            range_db,
-            threshold_db,
-        };
-        self.reject(format!(
-            "De-masked {} under {}: Dynamic EQ band {} cuts {:.0} dB at {} when {} is above {:.0} dB{}",
-            covered.name,
-            covering.name,
-            report.band,
-            -report.range_db,
-            band_label(band),
-            covering.name,
-            report.threshold_db,
-            if added { " (new device)" } else { "" },
-        ));
+        let covered = side(&found.tracks[p.masked]);
+        let covering = side(&found.tracks[p.masker]);
+        let (built, report) =
+            demask_fix_batch(self.doc(), &self.registry, (&covered, &covering), &p, band)?;
+        self.apply_fix_commands(built.commands)
+            .map_err(|e| format!("Cannot key {} from {}: {e}", covered.name, covering.name))?;
+        self.reject(built.message);
         Ok(report)
-    }
-
-    /// The batch that cables the key and sets the band.
-    fn demask_batch(
-        &self,
-        device: &DeviceKey,
-        masker: &DeviceKey,
-        band: usize,
-        [freq, range_db, threshold_db]: [f32; 3],
-    ) -> Command {
-        let doc = self.doc();
-        let mut batch = Vec::new();
-        for (side, to) in [("l", "sc_in_l"), ("r", "sc_in_r")] {
-            let want = Cable {
-                from: SocketRef {
-                    device: masker.clone(),
-                    socket: format!("insert_send_{side}"),
-                },
-                to: SocketRef {
-                    device: device.clone(),
-                    socket: to.to_owned(),
-                },
-            };
-            if !doc.cables.contains(&want) {
-                batch.push(Command::Connect(want));
-            }
-        }
-        let set = |param: String, value: f32| Command::SetParam {
-            key: device.clone(),
-            param,
-            value,
-            merge: None,
-        };
-        let p = |name: &str| format!("band{band}.{name}");
-        batch.extend([
-            set(p("freq"), freq),
-            set(p("q"), CUT_Q),
-            set(p("gain"), 0.0),
-            set(p("threshold"), threshold_db),
-            set(p("range"), range_db),
-            set(p("source"), 1.0),
-            set(p("channel"), 0.0),
-            set(p("on"), 1.0),
-        ]);
-        Command::Batch(batch)
     }
 }

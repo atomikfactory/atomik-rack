@@ -114,6 +114,8 @@ pub struct AssistState {
     pub(crate) aliases: AliasMap,
     /// The ids `library_items` handed out in this conversation.
     pub(crate) library: super::LibraryIds,
+    /// What the findings the analysis tools listed fix (`apply_fix` reads it).
+    pub(crate) findings: super::FindingFixes,
     pub(crate) preview: Option<Preview>,
     /// Undo step stamp -> the proposal title it was made for.
     pub(crate) titles: BTreeMap<u64, String>,

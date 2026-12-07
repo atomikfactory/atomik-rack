@@ -118,6 +118,18 @@ may break APIs and the patch and project formats.
   rising, falling, arch, wave, static; a motif that repeats with variation; strong beats on chord tones) with the
   program's own seeded generators, and drafts a proposal that places it on a new "AI:" note lane. Roots land on chord
   changes, every note is in range (and, for a melody, in the scale), and the same seed gives the same notes.
+- **The assistant applies the same fixes as the buttons.** When an analysis (Check Mix, the Masking Map, the kick and
+  bass check) has a fix for a finding, the assistant can put that fix in a proposal: the same Gain Tool trim, low-mid
+  cut, mono, Clipper on the master, dynamic cut or phase fix the finding's button makes, on built-in devices only. A
+  fix never removes anything, a masking fix can name the band, and a fix the song no longer takes (a device it
+  names is gone) comes back to the assistant as a sentence, or as a stale card that waited.
+
+### Changed
+
+- **One code path for fixes.** The one-click fixes of Check Mix, the Masking Map's dynamic cut and the kick and bass
+  check now build their steps first and then apply them, the same steps the assistant's proposals use. What the
+  buttons do, their status lines and their undo steps are unchanged; a fix that is refused half way now puts the
+  song back as it was.
 
 ## [0.5.0-rc.8] - 2026-12-04
 

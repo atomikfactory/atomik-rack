@@ -60,6 +60,12 @@ impl<S: EngineSink> AppCore<S> {
         self.assist.add_draft(notes)
     }
 
+    /// Remembers what finding `id` (the id an analysis tool lists it under) fixes, so that an
+    /// `apply_fix` op can name it. A finding listed again under the same id replaces the old one.
+    pub fn assist_set_finding_fix(&mut self, id: &str, fix: crate::fix_batch::FindingFix) {
+        self.assist.findings.set(id, fix);
+    }
+
     /// The song as the proposals see it: the document itself, or, while a proposal is previewed,
     /// the document as it was before the preview. With the revision it had then.
     pub(super) fn assist_base(&self) -> (Document, u64) {
@@ -125,11 +131,15 @@ impl<S: EngineSink> AppCore<S> {
             ids: &self.assist.library,
             registry: &self.registry,
         };
+        let findings = crate::assist::AssistFindings {
+            fixes: &self.assist.findings,
+        };
         let env = CompileEnv {
             registry: &self.registry,
             aliases: &self.assist.aliases,
             drafts: &self.assist.drafts,
             library: &library,
+            findings: &findings,
         };
         let mut all = Compiled::default();
         for item in items {

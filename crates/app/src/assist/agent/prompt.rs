@@ -94,6 +94,13 @@ const BUILD_RULES: &str = "Building a beat or a section from one sentence:
 - Stay inside the limits of a request: 5 proposals, 200 ops, 4000 notes in all. When the request is bigger, build the core first and say plainly what you left out and what to ask for next (for example the second half of the arrangement or the mixing).
 - When the user's wording leaves a choice open (tempo, key, which instruments), choose something fitting and say what you chose in the summary; do not ask a question you can answer yourself.";
 
+/// The rules of fixing the findings of the mix analyses (AI-4): one op, the same steps as the
+/// fix buttons.
+const FIX_RULES: &str = "Fixing what the analyses found:
+- When an analysis (the mix check, the masking map, the kick and bass check) lists a finding with a fix, apply_fix{finding: \"f3\"} inside a proposal does exactly what the fix button of that finding does: it adds a built-in device (a Gain Tool, a Dynamic EQ band, a Stereo Tool) or changes a parameter, and never removes anything. Name the finding by the id the analysis gave; findings with no fix, and fixes of a plugin, are not available: say what the user can do by hand.
+- Put each fix in its own item, so the user can accept the ones they want. A masking finding takes options {band} (the band to cut; the worst band of the pair when missing).
+- A fix is built for the song the analysis saw. If apply_fix is refused as stale (a device it names is gone, a chain is full), run the analysis again and use its new ids; do not retry the same id.";
+
 /// The system prompt of every request: the fixed instructions, then the rules of each part of
 /// the assistant (explaining the program, the library, commands, routing, the arrangement).
 pub fn system_prompt() -> String {
@@ -114,6 +121,12 @@ pub fn system_prompt() -> String {
 ",
     );
     text.push_str(BUILD_RULES);
+    text.push_str(
+        "
+
+",
+    );
+    text.push_str(FIX_RULES);
     text
 }
 

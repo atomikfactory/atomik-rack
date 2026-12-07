@@ -62,6 +62,7 @@ pub mod export_worker;
 pub mod factory;
 pub mod factory_knobs;
 pub(crate) mod fault_restart;
+pub mod fix_batch;
 pub mod focus_follows;
 pub mod freeze_worker;
 pub mod guide;

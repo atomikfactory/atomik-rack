@@ -29,6 +29,7 @@
 //! quoted, escaped and capped ([`text`]).
 
 pub mod agent;
+mod fixes;
 mod library;
 mod proposal;
 mod store;
@@ -37,6 +38,8 @@ pub mod teach;
 mod text;
 pub mod tools;
 
+pub(crate) use fixes::AssistFindings;
+pub use fixes::FindingFixes;
 pub(crate) use library::AssistLibrary;
 pub use library::LibraryIds;
 pub use proposal::{
@@ -105,6 +108,10 @@ pub struct AssistReport {
 
 #[cfg(test)]
 mod command_tests;
+
+#[cfg(test)]
+mod fix_tests;
+
 #[cfg(test)]
 mod summary_tests;
 #[cfg(test)]

@@ -3450,3 +3450,30 @@ drafted in p1`, `the song's chord lane`, `the chords you wrote`). The model draf
 with `revise_proposal`, so the card stays one. The notes of a `gen_chords` draft are not read as chords: they have no bar
 until a proposal places them. (3) The card's "What changes" leaves out the raw cable count
 (`DocDiff::without_cable_counts`, used for the assistant's proposals only); comparing two versions of a song keeps it.
+
+## DI. A fix is built before it is applied, and the assistant's `apply_fix` compiles the same commands the button applies
+
+**Question.** How does the assistant apply the fix of an analysis finding without a second implementation that could drift
+from the fix button, and what is the op's shape?
+
+**Decision.** The one-click fixes of Check Mix (trim, low-mid cut, mono, the Clipper of the peaks finding), the Masking Map's
+dynamic cut and the kick and bass check each have a pure builder (`fix_batch::mixcheck_fix_batch`, `clipper_fix_batch`,
+`demask_fix_batch`, `kick_bass::fix_batch`) that reads a song and a finding and returns a `FixBatch`: the commands in order and
+the status-line sentence. A builder works on a scratch copy of the song (`Recorder`), applying each command there as it
+makes it, because a new device's key exists only after the model has added it. The buttons apply the commands as one undo
+step (the first starts it, the others join it: what they always did), so their behaviour, labels and sentences are unchanged;
+a fix refused half way now puts the song back as it was. The commands are not one `Command::Batch`, because a batch cannot
+hold the insert commands the fixes need. `apply_fix {finding: "f3", options?: {band?}}` replaces the last reserved op: the
+compiler asks a `FindingSource` for the fix of the id on the song as the earlier ops left it, applies the commands to the
+proposal's copy like any others, and so a fix the song no longer takes (a device it names is gone, a chain is full) is a
+sentence for the model, and a card that waited goes stale through the existing re-compile. `options.band` is for a masking
+finding only (the pair's worst band when missing). No op is reserved any more: `is_reserved` and its "not available yet"
+arm are gone, and a test uses one op of every name.
+
+**Destructive.** None of the fixes: each adds a built-in device or sets parameters of one, or sets a channel's latency
+adjust. `FixPlan::destructive` exists for a fix that ever removes something; no current fix sets it.
+
+**Plumbing for the analysis tools.** The app core keeps what each finding fixes under its id (`FindingFixes`, filled with
+`AppCore::assist_set_finding_fix(id, FindingFix)`); `FindingFix` is `MixCheck(Fix)`, `MasterClipper {peak_db}`, `Masking
+{covered, covering, pair}` or `KickBass {setup, fix}`. A tool that lists a finding with a fix registers it under the id it
+prints.

@@ -500,12 +500,12 @@ fn propose_tells_the_model_what_is_wrong() {
     let typo = json!([{"title": "x", "ops": [{"op": "set_tempo", "bmp": 90}]}]);
     let r = call(&mut c, &t, "propose", json!({"title": "x", "items": typo}));
     assert!(err(&r).contains("item 1 op 1"), "{}", r.content);
-    let reserved = json!([{"title": "x", "ops": [{"op": "run_command", "id": "file.save"}]}]);
+    let refused = json!([{"title": "x", "ops": [{"op": "run_command", "id": "file.save"}]}]);
     let r = call(
         &mut c,
         &t,
         "propose",
-        json!({"title": "x", "items": reserved}),
+        json!({"title": "x", "items": refused}),
     );
     assert!(
         err(&r).contains("is not a command the assistant may run"),
@@ -1103,7 +1103,7 @@ fn a_hijacked_model_can_only_draft_proposals_and_runs_into_the_limits() {
     assert!(results[0].is_error && results[1].is_error && results[2].is_error);
     assert!(
         results[3].is_error,
-        "the reserved op is refused: {}",
+        "a command off the allow-list is refused: {}",
         results[3].content
     );
     assert!(!results[4].is_error, "{}", results[4].content);

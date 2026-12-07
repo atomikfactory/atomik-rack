@@ -1331,6 +1331,7 @@ agreed to, the pane says so and **Open Settings** goes to the page.
   first: unchecking a track also unchecks what needs it (its clips, its sends, the bus it plays into), and checking a
   part again brings back what it needs. A bassline, melody or arpeggio that follows the chords uses the chords the card is about to write, so the parts agree before you accept; a requested length ("a 16-bar loop") sets the end of the song. A request is limited to 5 proposals, 200 steps and 4000 notes, so for a very
   big wish the assistant builds the core and tells you what it left out; ask again for the rest.
+- **Fixing what the analyses found.** When Check Mix, the Masking Map or the kick and bass check lists a finding with a fix, the assistant can apply that fix in a proposal: the same steps as the fix button of the finding (a Gain Tool trim, a low-mid cut, mono, a Clipper on the master, a dynamic cut, a phase fix), on built-in devices only, and never removing anything. Each is one item, so you can accept the ones you want; if the song moved on since the analysis, the assistant is told and runs it again.
 - **History.** The conversation of a project is kept in the program's data folder, keyed by the project file (a song
   that was never saved keeps it for this run), or not at all with **Keep none**; **Clear** in the pane header and
   **Clear History** in the settings delete it. It is never in the project file.
