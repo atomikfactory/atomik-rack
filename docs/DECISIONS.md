@@ -3450,3 +3450,30 @@ drafted in p1`, `the song's chord lane`, `the chords you wrote`). The model draf
 with `revise_proposal`, so the card stays one. The notes of a `gen_chords` draft are not read as chords: they have no bar
 until a proposal places them. (3) The card's "What changes" leaves out the raw cable count
 (`DocDiff::without_cable_counts`, used for the assistant's proposals only); comparing two versions of a song keeps it.
+
+## DH. The assistant's analyses run the program's own analyses on a worker over a copy of the song
+
+**Question.** How does the assistant measure a song (Check Mix, masking, meters, the kick and bass check, the energy map,
+resonances, chords from audio, a bounce) without blocking the interface, without a second pipeline, and with numbers a
+model can quote and a conversation can refer back to?
+
+**Decision.** An analysis tool is two halves: a planner that checks its arguments against the song and turns them into a
+spec (aliases resolved, the range in ticks and bars), and a reporter that turns the worker's answer into compact lines
+(`KEY name=value`, aliases only). The app core starts the worker (`assist_analysis_worker.rs`) on a copy of the song as
+the proposals see it, with the plugin machinery built as for a freeze, through `ToolRegistry::begin`; the agent loop polls
+it once a frame (`ToolRegistry::poll`), so the interface thread never waits, and ending or stopping the request cancels
+what is still running. The workers run the code the Check Mix, Masking Map, kick and bass check, energy map, resonance
+finder and chord detection already run, and the offline renderer of a bounce for the meters; nothing is parallel to them.
+Findings get ids (`f1`, `f2`, ...) that are stable for the conversation and carry the song revision they were found on.
+Details that are decisions: a range is at most 64 bars and a longer one is cut with the cap named in the result's first
+line; `meters at_bar N` reads the four bars that end with bar N; `meters device` reads the audio that feeds that device;
+`resonances` takes a device or a track and listens to at most 30 s; the masking score is shown from 0 to 1; chords from
+audio are one per bar; PLR is true peak minus integrated loudness, PSR is the true peak of the last 3 s minus the
+short-term loudness, DR is sample peak minus RMS; the tonal balance is against the Balanced target; a song with
+third-party plugins is analysed with their stand-ins and a NOTE line says so.
+
+**Why.** One code path means the assistant and the buttons agree, and a measurement of a copy cannot disturb the song, the
+undo history or the audio thread. Numbers instead of audio keep the request small and private, and the stable ids let the
+model name a finding and a later proposal apply its fix.
+
+**Status.** Chosen by the implementing agent, for the owner's review.
