@@ -15,6 +15,7 @@ use atomik_dsp::resonance::Resonance;
 use atomik_model::energy_map::EnergyMap;
 use atomik_model::harmony::ChordEvent;
 use atomik_model::{ClipId, DeviceKey, KeyGuess, RackDoc};
+use atomik_render::strip_stats::StripReport;
 use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -162,6 +163,26 @@ pub enum Spec {
     },
     /// The numbers of a bounce of a range, with no file.
     Bounce(Span),
+    /// The per-strip stats and the masking matrix over a range.
+    StripStats {
+        /// The range.
+        span: Span,
+        /// The channel strips of the tracks to report (all of them when empty).
+        tracks: Vec<DeviceKey>,
+        /// The most pairs of the matrix to list.
+        top: usize,
+    },
+}
+
+/// The per-strip stats of a range.
+#[derive(Debug, Clone, PartialEq)]
+pub struct StripAnalysis {
+    /// The first frame of the range, as a song frame.
+    pub from_frame: u64,
+    /// The sample rate of the project.
+    pub rate: u32,
+    /// The strips, the master and the masking matrix.
+    pub report: StripReport,
 }
 
 /// The chords read from audio.
@@ -203,6 +224,8 @@ pub enum Output {
     Chords(ChordsReading),
     /// The numbers of a bounce.
     Bounce(BounceReading),
+    /// The per-strip stats and the masking matrix.
+    Strips(StripAnalysis),
 }
 
 /// The answer of a worker.

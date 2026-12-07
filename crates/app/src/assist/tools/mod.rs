@@ -23,7 +23,7 @@
 //! proposals, which do nothing until the user accepts them. The AI-1 tools are `song_summary`,
 //! `get_notes`, `get_device`, `find_params`, `device_types`, `selection`, `propose` and
 //! `revise_proposal`. The analysis tools (`analysis.rs`: `check_mix`, `masking`, `meters`, `kick_bass`,
-//! `energy_map`, `resonances`, `chords_from_audio`, `bounce_report`) run the program's own analyses on a
+//! `energy_map`, `resonances`, `chords_from_audio`, `bounce_report`, and `strip_stats` in `strip_stats.rs`) run the program's own analyses on a
 //! worker over a copy of the song and answer in numbers; [`ToolRegistry::begin`] starts them and
 //! [`ToolRegistry::poll`] collects the answer, so the interface thread never waits. The explain tools (`manual_search`, `manual_section`, `device_help`,
 //! `control_help`, in `explain.rs`) read the program's own manual and help. `library_items`
@@ -49,6 +49,9 @@ mod lines_tests;
 mod propose;
 mod read;
 mod schema;
+mod strip_stats;
+#[cfg(test)]
+mod strip_stats_tests;
 mod theory;
 
 pub use grid::{find_clip, key_name, to_beats};
@@ -339,6 +342,8 @@ impl ToolRegistry {
         tools.extend(library::tools());
         // The analyses (AI-4): the program's own measurements as numbers, run on workers.
         tools.extend(analysis::tools());
+        // Per-strip stats and the masking matrix (AI-4): the same render as Check Mix.
+        tools.extend(strip_stats::tools());
         Self { tools }
     }
 

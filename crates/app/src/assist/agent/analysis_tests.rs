@@ -163,3 +163,47 @@ fn an_empty_song_is_an_error_the_model_can_read() {
     assert!(results[0].1.contains("no audio clip"), "{}", results[0].1);
     agent.shutdown(&mut c);
 }
+
+#[test]
+fn why_is_my_low_end_muddy_reads_the_strip_stats_and_the_reply_cites_them() {
+    let mut c = song();
+    let before = c.doc().clone();
+    let mut agent = AssistAgent::new(None);
+    let provider = FakeProvider::new()
+        .then(Reply::tool_call("strip_stats", json!({"top": 3})))
+        .then(Reply::text(
+            "The kick and the bass share the lows: the kick covers the bass there (see its MASK line).",
+        ));
+    let handle = provider.handle();
+    agent
+        .start(
+            &mut c,
+            super::tests::request("why is my low end muddy?", provider),
+        )
+        .unwrap();
+    pump_slow(&mut agent, &mut c);
+    assert!(handle.unmet().is_empty());
+    let seen = handle.requests();
+    assert!(
+        seen[0].tools.iter().any(|t| t.name == "strip_stats"),
+        "the tool is offered"
+    );
+    assert!(
+        seen[0].system.contains("strip_stats is the one for"),
+        "the prompt says when to use it"
+    );
+    let results = tool_results(&seen[1].messages);
+    assert_eq!(results.len(), 1);
+    let (is_error, text) = &results[0];
+    assert!(!is_error, "{text}");
+    assert!(text.starts_with("MIX range=bars 1-2 master: I="), "{text}");
+    assert!(text.contains("\nSTRIP t"), "{text}");
+    assert!(text.contains("bands(dB rel master): "), "{text}");
+    assert!(
+        agent.chat().entries.iter().any(
+            |e| matches!(e, Entry::Activity(l) if l.iter().any(|x| x == "Read the strip stats"))
+        )
+    );
+    assert_eq!(c.doc(), &before, "an analysis never changes the song");
+    agent.shutdown(&mut c);
+}

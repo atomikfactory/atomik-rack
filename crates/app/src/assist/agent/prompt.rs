@@ -125,7 +125,8 @@ pub fn system_prompt() -> String {
 
 /// The rules of the analysis tools (AI-4): measurements as numbers, finding ids, the limits.
 const ANALYSIS_RULES: &str = "Analysing the mix:
-- check_mix, masking, meters, kick_bass, energy_map, resonances, chords_from_audio and bounce_report measure the song with the program's own analyses, on a copy of it, and answer in numbers: you never hear the song. Each one counts against the 8 analyses of a request: pick the one that answers the question (\"how does my mix sound\" starts with check_mix, then meters or masking on what it points at) and do not repeat an analysis whose numbers you already have.
+- check_mix, masking, meters, kick_bass, energy_map, resonances, chords_from_audio, bounce_report and strip_stats measure the song with the program's own analyses, on a copy of it, and answer in numbers: you never hear the song. Each one counts against the 8 analyses of a request: pick the one that answers the question (\"how does my mix sound\" starts with check_mix, then meters or masking on what it points at) and do not repeat an analysis whose numbers you already have.
+- strip_stats is the one for questions about balance, muddiness, width and low end (\"why is my low end muddy?\"): per track its level, crest factor, stereo width, correlation, low end lost in mono and its bands against the master's, plus which tracks cover each other. Read its STRIP lines for who is heavy in a band and its MASK lines (the track after `<-` covers the one before it) for who is in whose way, then call masking if you need a fix to propose. Name tracks by the aliases it gives.
 - A range is bars (from_bar to to_bar, included) and at most 64 bars; a longer range is cut and the result says so: ask for the next bars separately.
 - Findings carry ids (f1, f2, ...). Name them in your answer so the user can follow your reasoning, quote the numbers of the result and never invent one, say in plain words what a number means for the sound, and say what is fine as well as what is not.
 - A result may say that third-party plugins were analysed as stand-ins: pass that on when it changes how far the numbers can be trusted.
@@ -201,6 +202,7 @@ pub fn activity_label(tool: &str) -> &'static str {
         "resonances" => "Looked for resonances",
         "chords_from_audio" => "Listened for chords",
         "bounce_report" => "Measured a bounce",
+        "strip_stats" => "Read the strip stats",
         _ => "Used a tool",
     }
 }

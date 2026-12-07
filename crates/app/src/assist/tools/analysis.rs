@@ -53,7 +53,7 @@ const MAX_RESONANCES: usize = 12;
 /// The most plugin names the stand-in note lists.
 const NOTE_PLUGINS: usize = 4;
 
-fn range_schema() -> Value {
+pub(super) fn range_schema() -> Value {
     json!({
         "type": "object",
         "properties": {
@@ -66,7 +66,7 @@ fn range_schema() -> Value {
     })
 }
 
-fn alias_schema(prefix: &str, what: &str) -> Value {
+pub(super) fn alias_schema(prefix: &str, what: &str) -> Value {
     json!({
         "type": "string",
         "pattern": format!("^{prefix}[1-9][0-9]*$"),
@@ -185,9 +185,9 @@ pub fn tools() -> Vec<Tool> {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct RangeArg {
-    from_bar: u32,
-    to_bar: u32,
+pub(super) struct RangeArg {
+    pub(super) from_bar: u32,
+    pub(super) to_bar: u32,
 }
 
 #[derive(Deserialize)]
@@ -197,16 +197,16 @@ struct RangeOnly {
     range: Option<RangeArg>,
 }
 
-fn parse<T: for<'de> Deserialize<'de>>(args: &Value) -> Result<T, String> {
+pub(super) fn parse<T: for<'de> Deserialize<'de>>(args: &Value) -> Result<T, String> {
     serde_json::from_value(args.clone()).map_err(|e| format!("invalid arguments: {e}"))
 }
 
-fn span_of(host: &mut dyn AssistHost, range: Option<RangeArg>) -> Result<Span, String> {
+pub(super) fn span_of(host: &mut dyn AssistHost, range: Option<RangeArg>) -> Result<Span, String> {
     let (rack, _) = host.base();
     resolve_span(&rack, range.map(|r| (r.from_bar, r.to_bar)))
 }
 
-fn plan(spec: Spec, args: &Value) -> Result<Plan, String> {
+pub(super) fn plan(spec: Spec, args: &Value) -> Result<Plan, String> {
     Ok(Plan {
         spec,
         args: args.clone(),
@@ -305,12 +305,7 @@ fn plan_kick_bass(host: &mut dyn AssistHost, _: &Call<'_>, args: &Value) -> Resu
     let named = |alias: &Option<String>| -> Result<Option<DeviceKey>, String> {
         alias
             .as_deref()
-            .map(|al| {
-                host.aliases()
-                    .track(al)
-                    .cloned()
-                    .map_err(|e| e.to_string())
-            })
+            .map(|al| host.aliases().track(al).cloned().map_err(|e| e.to_string()))
             .transpose()
     };
     let (kick, bass) = (named(&a.kick)?, named(&a.bass)?);
@@ -419,13 +414,13 @@ fn plan_bounce(host: &mut dyn AssistHost, _: &Call<'_>, args: &Value) -> Result<
 
 /// What the reports read of the song and the conversation, as copies (so findings can be stored
 /// while the text is built).
-struct View {
-    rack: RackDoc,
-    aliases: AliasMap,
-    anonymise: bool,
+pub(super) struct View {
+    pub(super) rack: RackDoc,
+    pub(super) aliases: AliasMap,
+    pub(super) anonymise: bool,
 }
 
-fn view(host: &mut dyn AssistHost) -> View {
+pub(super) fn view(host: &mut dyn AssistHost) -> View {
     host.sync_aliases();
     let (rack, _) = host.base();
     let rack = rack.into_owned();
@@ -438,7 +433,7 @@ fn view(host: &mut dyn AssistHost) -> View {
 
 impl View {
     /// How the model names a strip: the track's alias for a channel, `master`, else the device's.
-    fn strip(&self, key: &DeviceKey) -> String {
+    pub(super) fn strip(&self, key: &DeviceKey) -> String {
         let console = &self.rack.console;
         if console.master.as_ref() == Some(key) {
             return "master".to_owned();
@@ -466,17 +461,17 @@ impl View {
     }
 
     /// The bar that holds the absolute `frame` of the song.
-    fn bar_at_frame(&self, frame: u64) -> u32 {
+    pub(super) fn bar_at_frame(&self, frame: u64) -> u32 {
         let clock = self.rack.song.frame_clock(self.rack.sample_rate);
         bar_of(&self.rack, clock.tick_at(frame).max(0))
     }
 
-    fn bar(&self, tick: i64) -> u32 {
+    pub(super) fn bar(&self, tick: i64) -> u32 {
         bar_of(&self.rack, tick)
     }
 
     /// `bars a-b` for ticks `[start, end)`.
-    fn bars(&self, start: i64, end: i64) -> String {
+    pub(super) fn bars(&self, start: i64, end: i64) -> String {
         let (a, b) = (self.bar(start), self.bar((end - 1).max(start)));
         if a == b {
             format!("bar {a}")
@@ -486,7 +481,7 @@ impl View {
     }
 
     /// The line that says third-party plugins were stand-ins, if the song has any.
-    fn stand_in_note(&self) -> Option<String> {
+    pub(super) fn stand_in_note(&self) -> Option<String> {
         let plugins = self.rack.plugin_devices();
         let names: Vec<String> = plugins.iter().map(|(_, d)| quote(&d.name)).collect();
         stand_in_text(&names)
@@ -517,11 +512,11 @@ fn finish(mut text: String, v: &View) -> Result<String, String> {
     Ok(text)
 }
 
-fn wrong(tool: &str) -> String {
+pub(super) fn wrong(tool: &str) -> String {
     format!("the analysis of `{tool}` gave an answer of another kind")
 }
 
-fn opt(x: Option<f32>, digits: usize) -> String {
+pub(super) fn opt(x: Option<f32>, digits: usize) -> String {
     x.map_or_else(|| "-".to_owned(), |v| format!("{v:.digits$}"))
 }
 

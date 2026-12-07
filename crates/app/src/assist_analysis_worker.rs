@@ -14,7 +14,7 @@
 //! same answer on every run.
 
 use crate::assist::analysis::{
-    Answer, ChordsReading, MAX_LISTEN_S, Output, ResonanceReading, Span, Spec,
+    Answer, ChordsReading, MAX_LISTEN_S, Output, ResonanceReading, Span, Spec, StripAnalysis,
 };
 use crate::assist::measure::{bounce_reading, meter_reading};
 use crate::freeze_worker::{PluginEnv, plugin_host};
@@ -202,6 +202,30 @@ fn run(work: Work, cancel: &AtomicBool) -> Result<Option<Output>, String> {
                 &audio.channels,
                 audio.sample_rate,
             ))))
+        }),
+        Spec::StripStats { span, .. } => with_rig(&doc, plugins, |registry, options, bounce| {
+            let plan = atomik_render::mixcheck::plan(&doc, registry)
+                .map_err(|e| e.to_string())?
+                .without_probes();
+            let (from_frame, _) = atomik_render::export::span_frames(&doc, range(&span))
+                .map_err(|e| e.to_string())?;
+            let Some(report) = atomik_render::strip_stats::render_strips(
+                &doc,
+                registry,
+                (options, bundle_root.as_deref()),
+                bounce,
+                (&plan, range(&span)),
+                control,
+            )
+            .map_err(|e| e.to_string())?
+            else {
+                return Ok(None);
+            };
+            Ok(Some(Output::Strips(StripAnalysis {
+                from_frame,
+                rate: doc.sample_rate,
+                report,
+            })))
         }),
         Spec::Resonances { device, span } => {
             let rate = doc.sample_rate;
