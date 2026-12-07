@@ -206,6 +206,15 @@ proptest! {
         let (mut c, t) = bare();
         let args = json!({"style": styles[style], "bars": bars, "seed": seed, "density": density, "kit": kit, "fill_every": 4});
         let r = call(&mut c, &t, "gen_drums", args.clone());
+        if r.is_error {
+            // A sparse kit without a kick at a low density may write no hits at all: that is
+            // an answer to the model (a sentence), and nothing is drafted.
+            prop_assert!(r.content.contains("wrote no hits"), "{}", r.content);
+            prop_assert!(c.assist().draft("draft:g1").is_none(), "nothing was drafted");
+            let again = call(&mut c, &t, "gen_drums", args);
+            prop_assert!(again.is_error && again.content == r.content, "the same answer again");
+            return Ok(());
+        }
         let notes = draft(&c, ok(&r));
         prop_assert!(!notes.is_empty());
         for n in &notes {

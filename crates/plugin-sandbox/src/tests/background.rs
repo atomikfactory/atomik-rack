@@ -5,7 +5,7 @@
 use super::*;
 use crate::fake::{Action, FakeOptions, start_with, test_timeouts};
 use atomik_device_sdk::PluginStateBlob;
-use atomik_plugin_host::{PluginInstance, StallOutcome};
+use atomik_plugin_host::{PluginInstance, SoftAnswer, StallOutcome};
 use atomik_plugin_ipc::{FromChild, ToChild};
 
 /// A fake whose main thread takes `delay` to answer a capture (busy, not hung).
@@ -135,16 +135,73 @@ fn a_call_that_needs_the_state_now_waits_for_the_request_that_is_out() {
 fn a_background_capture_does_not_disturb_the_calls_around_it() {
     let mut r = rig(FakeOptions::default());
     r.instance.request_capture().unwrap();
-    // The soft call has a short per-frame wait and may give up on a slow runner: ask again until
-    // it is answered; what matters is the answer it finally gets while the capture is out.
-    let mut text = None;
-    eventually("the parameter text", || {
-        text = r.instance.param_text(1, 0.25);
-        text.is_some()
-    });
-    assert_eq!(text.as_deref(), Some("0.25 units"));
+    // The soft call has a short per-frame wait. On a slow runner it gives up, and the text then
+    // comes with the soft answers of a later frame, which is how the app collects it (asking
+    // again would only be told that the question is out already). Both ways end in the same
+    // text; the test follows whichever one the machine takes.
+    let text = match r.instance.param_text(1, 0.25) {
+        Some(text) => text,
+        None => {
+            let mut answers = Vec::new();
+            eventually("the parameter text", || {
+                r.instance.poll();
+                answers.extend(r.instance.take_soft_answers());
+                !answers.is_empty()
+            });
+            match answers.remove(0) {
+                SoftAnswer::ParamText { param, plain, text } => {
+                    assert_eq!((param, plain), (1, 0.25));
+                    text
+                }
+                other => panic!("another answer: {other:?}"),
+            }
+        }
+    };
+    assert_eq!(text, "0.25 units");
     let mut got = None;
     eventually("the answer", || {
+        got = r.instance.poll_capture();
+        got.is_some()
+    });
+    assert_eq!(
+        got.unwrap().unwrap(),
+        PluginStateBlob(b"fake state".to_vec())
+    );
+}
+
+#[test]
+fn a_text_the_plugin_holds_back_arrives_with_the_soft_answers_while_a_capture_is_out() {
+    // The slow path of the test above, made certain: the plugin holds the text until released.
+    let mut r = rig(FakeOptions::default().script(|req, _| match req {
+        ToChild::ParamText { id, plain, .. } => Some(Action::Blocked(vec![(
+            FromChild::Text {
+                id: *id,
+                text: Some(format!("{plain:.2} units")),
+            },
+            None,
+        )])),
+        _ => None,
+    }));
+    r.instance.request_capture().unwrap();
+    assert_eq!(r.instance.param_text(1, 0.25), None, "held back");
+    assert_eq!(r.instance.param_text(1, 0.25), None, "asked already");
+    r.fake.ctl.release();
+    let mut answers = Vec::new();
+    eventually("the parameter text", || {
+        r.instance.poll();
+        answers.extend(r.instance.take_soft_answers());
+        !answers.is_empty()
+    });
+    assert_eq!(
+        answers,
+        vec![SoftAnswer::ParamText {
+            param: 1,
+            plain: 0.25,
+            text: "0.25 units".to_string()
+        }]
+    );
+    let mut got = None;
+    eventually("the capture", || {
         got = r.instance.poll_capture();
         got.is_some()
     });

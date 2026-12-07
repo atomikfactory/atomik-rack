@@ -1,0 +1,295 @@
+{
+  "diff": [
+    "SONG",
+    "  ~ Tempo: 120 BPM -> 92 BPM",
+    "  ~ Key: none -> A minor",
+    "  ~ Chords: 0 -> 4",
+    "  ~ Sections: 0 -> 1",
+    "",
+    "TRACKS",
+    "  + Added AI drums (1 clip)",
+    "  + Added AI chords (1 clip)",
+    "  + Added AI bass (1 clip)",
+    "  ~ Tracks: 0 -> 3",
+    "",
+    "DEVICES",
+    "  + Added Room",
+    "",
+    "MIXER",
+    "  + Added strip Console Channel",
+    "  + Added strip Console Channel 2",
+    "  + Added strip Console Channel 3",
+    "  + Added bus Drum bus",
+    "  ~ FX return 1: empty -> Room"
+  ],
+  "proposal": {
+    "base_revision": null,
+    "created": null,
+    "destructive": false,
+    "id": "p1",
+    "items": [
+      {
+        "depends_on": [],
+        "id": "i1",
+        "ops": [
+          {
+            "bpm": 92.0,
+            "op": "set_tempo",
+            "v": 1
+          },
+          {
+            "op": "set_key",
+            "root": "A",
+            "scale": "natural_minor",
+            "v": 1
+          }
+        ],
+        "title": "92 bpm in A minor"
+      },
+      {
+        "depends_on": [],
+        "id": "i2",
+        "ops": [
+          {
+            "chords": [
+              {
+                "bar": 1,
+                "beat": 1,
+                "beats": 4.0,
+                "symbol": "F"
+              },
+              {
+                "bar": 2,
+                "beat": 1,
+                "beats": 4.0,
+                "symbol": "C"
+              },
+              {
+                "bar": 3,
+                "beat": 1,
+                "beats": 4.0,
+                "symbol": "E"
+              },
+              {
+                "bar": 4,
+                "beat": 1,
+                "beats": 4.0,
+                "symbol": "G"
+              }
+            ],
+            "mode": "merge",
+            "op": "write_chords",
+            "v": 1
+          }
+        ],
+        "title": "Chords on the chord lane, bars 1-4"
+      },
+      {
+        "depends_on": [],
+        "id": "i3",
+        "ops": [
+          {
+            "name": "AI drums",
+            "op": "create_instrument",
+            "ref": "$D",
+            "type_id": "atomik.drum-machine",
+            "v": 1
+          },
+          {
+            "name": "boom-bap",
+            "op": "add_note_lane",
+            "ref": "$DL",
+            "track": "$D",
+            "v": 1
+          },
+          {
+            "bars": 4,
+            "lane": "$DL",
+            "name": "Boom-bap",
+            "notes": "draft:g1",
+            "op": "add_clip",
+            "ref": null,
+            "start_bar": 1,
+            "v": 1
+          }
+        ],
+        "title": "Drums: a boom-bap groove"
+      },
+      {
+        "depends_on": [],
+        "id": "i4",
+        "ops": [
+          {
+            "name": "AI chords",
+            "op": "create_instrument",
+            "ref": "$C",
+            "type_id": "atomik.poly-synth",
+            "v": 1
+          },
+          {
+            "name": "chords",
+            "op": "add_note_lane",
+            "ref": "$CL",
+            "track": "$C",
+            "v": 1
+          },
+          {
+            "bars": 4,
+            "lane": "$CL",
+            "name": "Chords",
+            "notes": "draft:g2",
+            "op": "add_clip",
+            "ref": null,
+            "start_bar": 1,
+            "v": 1
+          }
+        ],
+        "title": "Chord pad: the chords voiced"
+      },
+      {
+        "depends_on": [
+          "i2"
+        ],
+        "id": "i5",
+        "ops": [
+          {
+            "name": "AI bass",
+            "op": "create_instrument",
+            "ref": "$B",
+            "type_id": "atomik.mono-bass",
+            "v": 1
+          },
+          {
+            "name": "bass",
+            "op": "add_note_lane",
+            "ref": "$BL",
+            "track": "$B",
+            "v": 1
+          },
+          {
+            "bars": 4,
+            "lane": "$BL",
+            "name": "Bass",
+            "notes": "draft:g3",
+            "op": "add_clip",
+            "ref": null,
+            "start_bar": 1,
+            "v": 1
+          }
+        ],
+        "title": "Bass: root and fifth under the chords"
+      },
+      {
+        "depends_on": [
+          "i3"
+        ],
+        "id": "i6",
+        "ops": [
+          {
+            "name": "Drum bus",
+            "op": "create_bus",
+            "ref": "$DB",
+            "tracks": [
+              "$D"
+            ],
+            "v": 1
+          }
+        ],
+        "title": "A drum bus"
+      },
+      {
+        "depends_on": [
+          "i3"
+        ],
+        "id": "i7",
+        "ops": [
+          {
+            "name": "Room",
+            "op": "add_return",
+            "ref": "$R",
+            "type_id": "atomik.space-reverb",
+            "v": 1
+          }
+        ],
+        "title": "A reverb on a send return"
+      },
+      {
+        "depends_on": [
+          "i3",
+          "i4",
+          "i7"
+        ],
+        "id": "i8",
+        "ops": [
+          {
+            "fader_db": null,
+            "mute": null,
+            "op": "set_mix",
+            "pan": null,
+            "send": {
+              "level_db": -10.0,
+              "slot": null,
+              "to": "$R"
+            },
+            "solo": null,
+            "track": "$C",
+            "v": 1
+          },
+          {
+            "fader_db": null,
+            "mute": null,
+            "op": "set_mix",
+            "pan": null,
+            "send": {
+              "level_db": -18.0,
+              "slot": null,
+              "to": "$R"
+            },
+            "solo": null,
+            "track": "$D",
+            "v": 1
+          }
+        ],
+        "title": "The pad and the drums send to the reverb"
+      },
+      {
+        "depends_on": [],
+        "id": "i9",
+        "ops": [
+          {
+            "from_bar": 1,
+            "name": "groove",
+            "op": "add_section",
+            "to_bar": 4,
+            "v": 1
+          }
+        ],
+        "title": "Mark bars 1-4 as the groove"
+      }
+    ],
+    "request": "r1",
+    "summary": "92 bpm in A minor: drums, a chord pad and a bass on new tracks, the chords on the chord lane, a drum bus and a reverb the pad and drums send to.",
+    "title": "Boom-bap beat in A minor",
+    "touches": {
+      "clips": [
+        "#1",
+        "#2",
+        "#3"
+      ],
+      "devices": [
+        "$DB",
+        "channel",
+        "channel-2",
+        "$D",
+        "$B",
+        "$C",
+        "$R"
+      ],
+      "tracks": [
+        "$D",
+        "$B",
+        "$C"
+      ]
+    }
+  }
+}

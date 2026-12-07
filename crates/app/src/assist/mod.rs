@@ -29,6 +29,7 @@
 //! quoted, escaped and capped ([`text`]).
 
 pub mod agent;
+mod library;
 mod proposal;
 mod store;
 mod summary;
@@ -36,11 +37,13 @@ pub mod teach;
 mod text;
 pub mod tools;
 
+pub(crate) use library::AssistLibrary;
+pub use library::LibraryIds;
 pub use proposal::{
     MAX_ITEMS, MAX_NOTES, MAX_OPS, MAX_PER_REQUEST, Proposal, ProposalDraft, ProposalItem, Touches,
     check_items, closure, uncheck,
 };
-pub(crate) use store::Preview;
+pub(crate) use store::{AppliedStep, Preview};
 pub use store::{AssistState, Note, ProposalEntry, Status};
 pub use summary::{
     Detail, SelectionInfo, SummaryCache, SummaryOptions, TOKEN_BUDGET, estimate_tokens,
@@ -100,6 +103,8 @@ pub struct AssistReport {
     pub notes: usize,
 }
 
+#[cfg(test)]
+mod command_tests;
 #[cfg(test)]
 mod summary_tests;
 #[cfg(test)]

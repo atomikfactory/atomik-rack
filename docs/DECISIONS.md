@@ -3296,3 +3296,157 @@ has no way to name, so no `gen_player` tool was added.
 
 **Status.** Chosen by the implementing agent for review. Open for the owner: whether a clip source should also offer the
 chord lane's chord at each step (today it arpeggiates the keys the clip holds).
+
+## DC. The assistant routes with six small ops over the app's own commands; a disconnect is destructive when the cable was the song's
+
+**Question.** The `connect` and `disconnect` ops were reserved. What routing vocabulary does the assistant get, how does it
+name sockets without device keys, and when is a cut destructive?
+
+**Decision.** Six ops, each compiled to the commands a user's own patching and mixing run, so the validation is theirs:
+`connect {from, to}` and `disconnect {to, from?}` (`Command::Connect` and `Disconnect`; a socket is `{device, port}`, the
+device an alias, a `$ref` or `interface`, the port the key `get_device` lists, which now has a `ports:` block with the cable
+on each); `create_bus {name, tracks?, ref?}` (`CreateBus` or `RouteToNewBus`); `route_to_bus {strip, bus}` (`SetOutput`, `bus`
+an alias, a `$ref` or `master`); `add_return {type_id, name?, ref?}` (`CreateEffect` aimed at the master, which takes the first
+free send return); and `sidechain {effect, source, pre_fader?}`. Sends stay in `set_mix`: the send names its return either by
+`slot` (as before) or by `to`, the alias or `$ref` of the effect on it, so "a new reverb bus" is `add_return` then `set_mix`
+with `to`. `sidechain` cables the source strip's `out_l/r` (or `parallel_out_l/r` before the fader) to the effect's
+`sc_in_l/r` and turns its `sc_enable` on when it has one; it works on any effect with those sockets, so "the bass compressor"
+is the user's own compressor, not a new "Duck from" device (the quick sidechain command still makes that one). A refusal is
+rewritten so the device keys the model never sees do not leak: sockets read `d12.main_l`.
+
+**Destructive.** `disconnect` cuts what the song had, so it is destructive, except that a cable an earlier `connect` or
+`sidechain` of the same compile made is the proposal's own. The compiler tracks the cables it made; the card items use the
+same rule over the ops of one item (`any_destructive`), which is the conservative choice across items (a cut in a later item
+of a cable an earlier item made is marked). A summing input (a bus input) fed by several cables is refused rather than
+emptied: `route_to_bus` is the way to move a strip. Nothing about a bus, a return or a send removes anything.
+
+**Why.** Aliases only: the compiler is the one place that turns them into keys, and a sentence with a key in it teaches the
+model a name it cannot use. The smallest vocabulary that covers the brief: buses, sends and sidechains are the three things a
+producer asks for in words, and generic cables cover the rest. No new project format: everything is cables, params and the
+console lists the song already stores.
+
+**Status.** Chosen by the implementing agent for review. Open for the owner: whether `connect` may also touch the Audio I/O
+pairs (it can now, through `interface`, as patching by hand can), and whether a cut in a later item should count as the
+proposal's own.
+
+## DD. The assistant reads the library by ids and places built-in one-device patches and note clips, nothing else yet
+
+**Question.** The user's library (and the factory content) holds patches, containers, note clips and audio loops. What
+may the assistant see of it, and what may a proposal place?
+
+**Decision.** `library_items` lists the user's library folder and the factory folder by section (patches, containers,
+clips), query, tag, favourite and category, with ids `lib1`, `lib2`, ... that stay the same for one path through the
+conversation; no path is ever in a tool result and no tool takes one. `load_library_item` places only (1) a patch of
+one built-in device, onto a device of the song (it replaces that device's sound) or as a new instrument or effect, and
+(2) a note clip on a note lane at a bar, both compiled to the same commands as a drop from the browser. Containers,
+patches of several devices, plug-in presets and audio loops are listed with the reason they cannot be placed, and
+refused with a sentence. The item file is read again when the proposal compiles, so an item that moved or changed is a
+sentence or a stale card, never a silent change. Loading a patch onto a device that was in the song before the proposal
+is **destructive** (red on the card, listed first); onto a device the same proposal creates it is not.
+
+**Why.** A patch or a clip compiles on a copy of the song like any edit, so it can be previewed and undone in one step.
+Importing audio runs on a worker (bundle, engine load) and cannot be prepared on a copy, so placing an audio loop needs
+its own pre-import step before the proposal is drafted; until then the assistant tells the user to drag it in.
+Replacing a sound the user set up is the kind of change the card should make impossible to miss.
+
+**Status.** The owner chose (2026-12-06): keep audio loops out for now and add them later as their own item; mark a
+patch replacing a song device as destructive. Open: containers and patches of several devices.
+
+## DE. `run_command` runs only a short, reviewed list of undoable edits, on things the op names
+
+**Question.** A proposal could drive the program the way a person does: the command registry has hundreds of ids (the
+palette and the keymap). Which of them may the assistant run, and on what?
+
+**Decision.** The op is `{"op": "run_command", "id": <registry id>, "args": {...}}` and only the ids of one reviewed
+constant, `atomik_model::assist_commands::ALLOWED`, compile; every other id, in the registry or not, is refused with a
+sentence that lists the allowed ones. A command is on the list only if it (1) is an edit of the song that one undo step
+takes back, (2) needs no file, no dialog, no network, no window, no audio analysis and no live state, and (3) acts on
+what `args` names (clips, tracks or a lane by alias or `$ref`, a bar, a colour), never on the user's selection or the
+playhead. Today that is `sequencer.join`, `reverse_clips`, `split_at_playhead`, `extend_to_next_clip`,
+`extend_to_previous_clip`, `toggle_mute` (with an explicit `muted`), `toggle_lane_mute`, `clip_color`, `lane_color`,
+`track_color` and `track_tool` (the menu's transpose, legato and velocity tools, and quantize with an explicit grid).
+Each entry says which alias kind it takes and which arguments, a command refuses arguments it does not list, and each
+compiles to the same commands the pane sends. The list sits in the model crate, next to the compiler that needs it; the
+app's tests hold it to the registry (every id exists, its choices are the command's own, the colours are the menus'),
+to undo (every entry is one undo step that restores the song) and to the rest (every other registry id is refused).
+The `propose` description lists the ids with their arguments, written from the same constant.
+
+**Left out, and why.** Files (open, save, export, import, collect), settings, windows and views, transport, recording
+and the metronome, plug-in scanning and the plug-in manager, undo and redo, and anything that opens a dialog: they are
+the user's, not edits of the song. Normalise, strip silence, warp and the audio-gain commands: they read audio, so
+their result is not a pure function of the document. Consolidate, bounce and freeze: they render and write audio.
+Chop and nudge: they use the live meter and snap, not named values. Delete outside events, insert and remove bars:
+they take material away across the song; the destructive ops (`delete_clip`, `write_notes` replace) already say so on
+the card. The piano roll's note commands (join notes, strum): they act on a note selection the op cannot name.
+
+**Why.** The registry is the program's whole surface, and most of it is not an edit. A small list the owner can read in
+one sitting is a boundary a hijacked model cannot talk its way past, and one place to extend when a command proves
+itself. Naming the things in the op keeps a proposal checkable on a copy and valid later, when the selection has moved.
+
+**Status.** Chosen by the implementing agent for review. Open for the owner: whether to add `sequencer.chop_clips`
+(needs the bar length at each clip, which the compiler has), the audio-gain and fade commands (pure edits of a clip's
+settings), and a `ref` for more commands that make clips.
+## DF. The assistant edits bars with the app's own time edits and range copy; copies carry clips only
+
+**Question.** What arrangement vocabulary does the assistant get, which of the app's edits does each op use, and what does a
+copy of a range carry?
+
+**Decision.** Five ops over bars (1-based, `to_bar` included): `insert_bars {at_bar, count}` and `delete_bars {from_bar,
+to_bar}` are `InsertTime` and `RemoveTime`, the Insert Bars and Remove Bars at Locators of the Edit menu, so the whole
+arrangement moves (clips, takes, markers, sections, tempo and meter changes, loop, song end), a clip that straddles the point
+is split there, a frozen track refuses, and the "nothing after the point" refusal reaches the model as it is. `copy_range
+{from_bar, to_bar, at_bar, tracks?}` is the app's copy of a time selection (`ClipSnapshot::capture_ranges` over every lane of
+the chosen tracks, all tracks when none is named) and `PasteClips` at the bar: a clip that crosses an edge gives the part
+inside, the originals stay, and a copy onto occupied bars stacks, as a paste does. `move_range` is the same capture, then
+`CutOut` (the razor cut: a clip that crosses an edge is split and the outside parts stay), then the paste. `duplicate_section
+{section, at_bar?, name?, tracks?}` is `copy_range` of the section's span (to its end when no bar is given) and a new section.
+
+**What a copy carries.** The app's range copy carries clips, automation clips included; it does not carry the chord lane,
+markers, sections or tempo and meter changes, so `copy_range`, `move_range` and `duplicate_section` do not either (the
+assistant is told to write chords, markers, sections and tempo with the ops for them). Two things are added to `duplicate_section` alone (owner answer 1, below): the chords of the section's span, and the section
+marker of the copy (named like the original followed by ` 2`, or by `name`), since a duplicated section that is
+not a section would not be one. Insert and delete bars are always for the whole arrangement, as in the app; only the range
+ops take `tracks`.
+
+**Destructive.** `delete_bars` only: it removes what played in the bars. A move loses nothing, and a copy never removes what
+is under it.
+
+**Status.** Owner answers (2026-12-06): (1) `duplicate_section` also copies the chords of the section's span to the copy:
+chords overlapping the span are cut to it, shifted to the new place and written into the gaps of the chord lane (the
+`merge` rule of `write_chords`, so chords already there stay); markers are not copied and tempo and meter changes are not.
+It stays on `duplicate_section` only: `copy_range` and `move_range` copy an arbitrary slice of selected tracks, and the
+chord lane belongs to the song, not to a track, so they stay clips only. (2) A copy onto occupied bars keeps the app's
+rule: it stacks, no change.
+## DG. A beat from one sentence is one proposal the prompt asks for, made of items that each stand on their own
+
+**Question.** How does the assistant build a whole beat or section from one sentence, without a new tool or op, and how
+does a card of ten or more parts stay readable and safe to accept in part?
+
+**Decision.** Nothing new is added to the tools or the ops: a fixed block of the system prompt (`BUILD_RULES`, next to
+the rules for the library, routing and the arrangement) tells the model to read the song first, plan the parts (tempo and
+key, tracks with a built-in instrument or a library patch, generated parts, a bus or a return with the sends, a
+sidechain, sections and a basic arrangement), generate every part before it proposes, and make ONE proposal with one item
+per part. The proposal check already compiles every item with only the items it names in `depends_on`, so the rule that
+makes a card safe to take apart is the model's to keep: an item that uses a `$ref` another item makes, or that needs a
+track to exist (a send return, a bus, `insert_bars`, `copy_range`), lists the items that provide it. A request keeps the
+limits it had (5 proposals, 200 ops, 4000 notes); when a wish is bigger the model builds the core and says what it left
+out. Two things changed because a beat made them visible. (1) The "What changes" lines now include the song key and the
+chord lane (`~ Key: none -> A minor`, `~ Chords: 0 -> 4`): a beat sets both, and the card showed neither. (2) The chips
+under a card (what it touches) are only for things already in the song: a proposal of new tracks, clips and channels
+listed a dozen names such as `channel-2` and `#7` that selected nothing.
+
+**Why.** The ordering and the dependencies are judgment, which is what the prompt is for, and the check on the proposal
+(every item with its closure, then all together) turns a wrong plan into a sentence the model can fix. A generator reads
+the song as it is, not as the proposal will make it, so the prompt tells the model to pass the chords it generated to the
+bassline, melody and arpeggio generators instead of leaving them to follow a chord lane that is still empty.
+
+**Status.** Owner answers (2026-12-06), all three accepted. (1) A `set_song_end {bar}` op: the song ends with bar `bar`
+(`SetSongEnd` at the start of the next bar), one undo step with the rest of the proposal, shown as the `Length` line of
+"What changes"; the prompt says a requested length ends with it. (2) `gen_bassline`, `gen_melody` and `gen_arp` follow the
+chord lane the newest open proposal of the same request would leave (its `write_chords` items that are not accepted yet,
+compiled on a copy of the song, and the key it sets for the melody's default scale) when that proposal changes the chords,
+else the song's chord lane; `chords` given explicitly still win, and each result says which chords it used (`the chords
+drafted in p1`, `the song's chord lane`, `the chords you wrote`). The model drafts the chords first and adds the parts
+with `revise_proposal`, so the card stays one. The notes of a `gen_chords` draft are not read as chords: they have no bar
+until a proposal places them. (3) The card's "What changes" leaves out the raw cable count
+(`DocDiff::without_cable_counts`, used for the assistant's proposals only); comparing two versions of a song keeps it.

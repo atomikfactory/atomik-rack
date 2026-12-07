@@ -66,7 +66,7 @@ pub fn tools() -> Vec<Tool> {
         ),
         Tool::new(
             "get_device",
-            "One device of the rack: its type, its name, where it sits, and its parameters with key, name, current value, unit, range and default. Values are the plain values set_param takes. Use params to ask for only some (by key or name).",
+            "One device of the rack: its type, its name, where it sits, its ports (sockets, with the cable each one has) and its parameters with key, name, current value, unit, range and default. Ports are the names connect, disconnect and sidechain use. Values are the plain values set_param takes. Use params to ask for only some (by key or name).",
             ToolKind::Read,
             json!({
                 "type": "object",
@@ -336,6 +336,61 @@ fn param_row(p: &ParamDescriptor, value: f32) -> String {
     s
 }
 
+/// The most ports a `get_device` result lists.
+const MAX_PORTS: usize = 64;
+
+/// How the other end of a cable reads: `d3.out_l`, `interface.out_1`.
+fn cable_end(host: &dyn AssistHost, at: &atomik_model::SocketRef) -> String {
+    let who = if at.device.0 == atomik_model::INTERFACE_KEY {
+        "interface".to_owned()
+    } else {
+        host.aliases()
+            .device_alias(&at.device)
+            .unwrap_or_else(|| "?".to_owned())
+    };
+    format!("{who}.{}", at.socket)
+}
+
+/// The `ports:` block of `get_device`: one row per socket with its kind, its direction and the
+/// cables on it (`<- d3.out_l` for what feeds an input, `-> d9.in_l` for what an output feeds).
+fn ports_text(
+    host: &dyn AssistHost,
+    rack: &RackDoc,
+    key: &DeviceKey,
+    desc: &atomik_device_sdk::DeviceDescriptor,
+    out: &mut String,
+) {
+    use atomik_device_sdk::{Direction, SocketKind};
+    if desc.sockets.is_empty() {
+        return;
+    }
+    let _ = writeln!(out, "ports: {}", desc.sockets.len());
+    for s in desc.sockets.iter().take(MAX_PORTS) {
+        let kind = match s.kind {
+            SocketKind::Audio => "audio",
+            SocketKind::Cv => "cv",
+            SocketKind::Notes => "notes",
+        };
+        let dir = match s.direction {
+            Direction::Input => "in",
+            Direction::Output => "out",
+            Direction::SummingInput => "sum-in",
+        };
+        let _ = write!(out, "port key={} kind={kind} dir={dir}", s.key);
+        for c in &rack.cables {
+            if c.to.device == *key && c.to.socket == s.key {
+                let _ = write!(out, " <- {}", cable_end(host, &c.from));
+            } else if c.from.device == *key && c.from.socket == s.key {
+                let _ = write!(out, " -> {}", cable_end(host, &c.to));
+            }
+        }
+        out.push('\n');
+    }
+    if desc.sockets.len() > MAX_PORTS {
+        let _ = writeln!(out, "+{} more ports", desc.sockets.len() - MAX_PORTS);
+    }
+}
+
 fn get_device(host: &mut dyn AssistHost, _: &Call<'_>, args: &Value) -> Result<String, String> {
     let a: DeviceArgs = parse(args)?;
     host.sync_aliases();
@@ -374,6 +429,7 @@ fn get_device(host: &mut dyn AssistHost, _: &Call<'_>, args: &Value) -> Result<S
         out.push_str("(the device type is not available: no parameters)\n");
         return Ok(out);
     };
+    ports_text(host, &rack, &key, desc, &mut out);
     let all: Vec<&ParamDescriptor> = desc
         .params
         .iter()

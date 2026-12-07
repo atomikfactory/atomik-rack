@@ -1744,6 +1744,26 @@ impl<S: EngineSink> AppCore<S> {
         self.browser.preview.as_ref().map(|a| a.path.as_path())
     }
 
+    /// What the library database and the factory manifest say about the item `path`: the
+    /// favourite flag, tags, categories and author (the user's own marks first, then the
+    /// factory's for an item of the factory folder).
+    pub(crate) fn item_marks(&self, path: &Path) -> (bool, Vec<String>, Vec<String>, String) {
+        let mark = self.browser.db.mark(path);
+        let mut tags: Vec<String> = mark.tags.iter().map(|t| t.as_str().to_owned()).collect();
+        let mut categories: Vec<String> = mark
+            .categories
+            .iter()
+            .map(|t| t.as_str().to_owned())
+            .collect();
+        let mut author = mark.author;
+        if let Some(factory) = &self.browser.factory
+            && factory.contains(path)
+        {
+            factory.merge(path, &mut tags, &mut categories, &mut author);
+        }
+        (mark.favorite, tags, categories, author)
+    }
+
     /// Library files the saver thread has written.
     #[cfg(test)]
     pub(crate) fn library_writes(&self) -> u64 {

@@ -14,13 +14,30 @@
 //! unknown fields are errors, so a typo reaches the model as a message, never as a silent
 //! default.
 //!
-//! Five ops are **reserved**: `connect`, `disconnect`, `load_library_item`, `apply_fix` and
-//! `run_command` parse (their arguments are kept as written) and compile to the error "not
-//! available yet".
+//! One op is **reserved**: `apply_fix` parses (its arguments are kept as written) and compiles
+//! to the error "not available yet".
 //!
-//! `remove_device`, `delete_clip` and `write_notes` with `mode: replace` are **destructive**
-//! ([`AssistOp::is_destructive`]): the proposal card lists them first and marks them.
+//! `run_command` runs one command of the application's command registry on the things the op
+//! names, but only one on the allow-list of [`crate::assist_commands`].
+//!
+//! **Routing.** `connect` and `disconnect` cable two sockets by device alias and socket key (the
+//! ports `get_device` lists); `create_bus`, `route_to_bus`, `add_return` and the `to` of a
+//! `set_mix` send build the mixer's buses and sends; `sidechain` keys an effect from a track.
+//!
+//! **Arrangement.** `copy_range`, `move_range`, `duplicate_section`, `insert_bars` and
+//! `delete_bars` edit whole bars of the arrangement with the app's own time edits and range
+//! copy.
+//!
+//! **Library.** `load_library_item` places an item of the user's library (a patch of one
+//! built-in device, or a note clip) by the id `library_items` gave.
+//!
+//! `remove_device`, `delete_clip`, `delete_bars`, `write_notes` with `mode: replace`,
+//! `disconnect` and a library patch loaded onto a device already in the song are
+//! **destructive** ([`AssistOp::is_destructive`]): the proposal card lists them first and marks
+//! them. A `disconnect` is destructive unless the cable it removes was made by an earlier op of
+//! the same proposal ([`any_destructive`] and the compiler decide that).
 
+use crate::assist_commands::CommandArgs;
 use serde::{Deserialize, Serialize};
 
 /// The version of the op vocabulary this build writes and reads.
@@ -149,14 +166,30 @@ fn half() -> u8 {
     50
 }
 
-/// A send of a channel: which return slot, and how loud.
+/// A send of a channel: which return, and how loud.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct SendSpec {
-    /// The send slot, `1..=8`.
-    pub slot: u8,
+    /// The send slot, `1..=8` (the `r<n>` of the summary's `RETURNS` line). Give this or `to`.
+    #[serde(default)]
+    pub slot: Option<u8>,
+    /// The effect on the return the send goes to: its alias, or the `$ref` of an `add_return`.
+    /// Give this or `slot`.
+    #[serde(default)]
+    pub to: Option<String>,
     /// The level in dB, `-60` (off) to `+6`.
     pub level_db: f64,
+}
+
+/// One socket of one device: the device by alias (or `$ref`, or `interface` for the audio
+/// interface) and the socket's key as `get_device` lists it (`out_l`, `sc_in_l`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PortRef {
+    /// The device: `d12`, a track alias (its instrument), a `$ref`, or `interface`.
+    pub device: String,
+    /// The socket's key.
+    pub port: String,
 }
 
 /// A note tool of the clip editors, by name.
@@ -252,6 +285,47 @@ pub enum ToolSpec {
     },
 }
 
+/// A `load_library_item` op: one item of the user's library (named by the id `library_items`
+/// gave) put into the song the way the browser puts it when the user double-clicks or drags it.
+///
+/// * A **patch** (one built-in device's sound): with `device` it replaces that device's sound; on
+///   its own it makes a new device of the patch's type, loaded with the sound: an instrument
+///   with its track, or, for an effect, on the insert chain `track`, `after` or `master` say
+///   (the same places as `add_device`).
+/// * A **note clip**: `lane` and `start_bar` say where it goes.
+///
+/// Fields that do not go with the kind of item are refused with a message.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LibraryLoad {
+    /// The item's id (`lib3`), from `library_items`.
+    pub item: String,
+    /// Patch: the device whose sound it replaces (an alias, or a `$ref` of this proposal).
+    #[serde(default)]
+    pub device: Option<String>,
+    /// Patch of a new effect: the track whose insert chain it joins (at the end).
+    #[serde(default)]
+    pub track: Option<String>,
+    /// Patch of a new effect: the device it follows in its chain.
+    #[serde(default)]
+    pub after: Option<String>,
+    /// Patch of a new effect: put it on the master's insert chain.
+    #[serde(default)]
+    pub master: bool,
+    /// Clip: the note lane it goes on (`t3.l1`, or a `$ref` of an `add_note_lane`).
+    #[serde(default)]
+    pub lane: Option<String>,
+    /// Clip: the bar it starts at (1-based).
+    #[serde(default)]
+    pub start_bar: Option<u32>,
+    /// A new device's or a clip's name (the item's own name when missing).
+    #[serde(default)]
+    pub name: Option<String>,
+    /// Names the new device or clip for later ops.
+    #[serde(default, rename = "ref")]
+    pub reference: Option<String>,
+}
+
 /// One edit of the song, in the assistant's vocabulary (see the module documentation).
 ///
 /// Fields named `reference` are written `ref` on the wire: the name an earlier op gives to what
@@ -315,6 +389,11 @@ pub enum AssistOp {
     SetTempo {
         /// Beats per minute.
         bpm: f64,
+    },
+    /// Set the song end to the end of bar `bar` (the song is `bar` bars long).
+    SetSongEnd {
+        /// The last bar of the song, counted from 1.
+        bar: u32,
     },
     /// Set the song key.
     SetKey {
@@ -445,16 +524,147 @@ pub enum AssistOp {
         #[serde(default)]
         send: Option<SendSpec>,
     },
-    /// Reserved: cable two sockets. Not available yet.
-    Connect(serde_json::Value),
-    /// Reserved: remove a cable. Not available yet.
-    Disconnect(serde_json::Value),
-    /// Reserved: load an item of the user's library. Not available yet.
-    LoadLibraryItem(serde_json::Value),
+    /// Cable an output socket to an input socket, with the checks of patching by hand (the
+    /// kinds must match, an input takes one cable, no loops).
+    Connect {
+        /// The output end.
+        from: PortRef,
+        /// The input end.
+        to: PortRef,
+    },
+    /// Remove the cable plugged into an input socket. Destructive, unless an earlier op of the
+    /// proposal made that cable.
+    Disconnect {
+        /// The input end.
+        to: PortRef,
+        /// The output end the cable is expected to come from (an error when it comes from
+        /// elsewhere).
+        #[serde(default)]
+        from: Option<PortRef>,
+    },
+    /// A new output bus on the mixer, playing into the master; `tracks` (and buses) are routed
+    /// to it.
+    CreateBus {
+        /// The bus name (at most 32 characters, unique).
+        name: String,
+        /// The tracks, or mixer strips, that play into it.
+        #[serde(default)]
+        tracks: Vec<String>,
+        /// Names the new bus for later ops.
+        #[serde(default, rename = "ref")]
+        reference: Option<String>,
+    },
+    /// Play a track's channel (or a bus) into a bus, or back into the master.
+    RouteToBus {
+        /// The track, or the mixer strip (a channel or a bus).
+        strip: String,
+        /// The bus (its alias or `$ref`), or `master`.
+        bus: String,
+    },
+    /// A new built-in effect on the first free send return (the effects a send feeds, like a
+    /// reverb or a delay), for `set_mix` sends to use.
+    AddReturn {
+        /// The built-in effect's type id (`atomik.space-reverb`).
+        type_id: String,
+        /// Its name (the type's name when missing).
+        #[serde(default)]
+        name: Option<String>,
+        /// Names the new effect for later ops.
+        #[serde(default, rename = "ref")]
+        reference: Option<String>,
+    },
+    /// Feed an effect's sidechain input from a track (its channel's output, or the tap before
+    /// its fader), and switch the effect's sidechain on.
+    Sidechain {
+        /// The effect that has the sidechain input (a compressor, a gate, a ducker, ...).
+        effect: String,
+        /// The track (or a bus) whose signal is the key.
+        source: String,
+        /// Take the key before the source's fader and pan.
+        #[serde(default)]
+        pre_fader: bool,
+    },
+    /// Copy what plays in bars `from_bar..=to_bar` (the clips of the chosen tracks, cut to the
+    /// range) to the bar `at_bar`, as copying a time selection and pasting it does. What is
+    /// already there stays under the copy.
+    CopyRange {
+        /// The first bar of the range (1-based).
+        from_bar: u32,
+        /// The last bar of the range, included.
+        to_bar: u32,
+        /// The bar the copy starts at.
+        at_bar: u32,
+        /// The tracks to copy; missing or empty means every track.
+        #[serde(default)]
+        tracks: Vec<String>,
+    },
+    /// Move what plays in bars `from_bar..=to_bar` to the bar `at_bar`: the range is cut out of
+    /// the clips of the chosen tracks (a clip that straddles an edge is split there) and the
+    /// parts are put at the new place. The rest of the song does not move.
+    MoveRange {
+        /// The first bar of the range (1-based).
+        from_bar: u32,
+        /// The last bar of the range, included.
+        to_bar: u32,
+        /// The bar the range starts at afterwards.
+        at_bar: u32,
+        /// The tracks to move; missing or empty means every track.
+        #[serde(default)]
+        tracks: Vec<String>,
+    },
+    /// Open `count` empty bars at the start of bar `at_bar`: everything from there on (clips,
+    /// markers, sections, tempo and meter changes, the loop and the song end) moves later, and
+    /// a clip that straddles the point is split there. Always the whole arrangement.
+    InsertBars {
+        /// The bar the new bars open at (1-based).
+        at_bar: u32,
+        /// How many bars.
+        count: u32,
+    },
+    /// Cut bars `from_bar..=to_bar` out of the whole arrangement and close the gap: what played
+    /// in them is gone and everything after moves earlier. Destructive.
+    DeleteBars {
+        /// The first bar to cut (1-based).
+        from_bar: u32,
+        /// The last bar to cut, included.
+        to_bar: u32,
+    },
+    /// Copy a section's clips and its chords after it (or to a bar) and mark the copy as a
+    /// section of its own. The chords fill the gaps of the chord lane at the new place. Markers
+    /// and tempo or meter changes inside the section are not copied (a range copy carries clips,
+    /// automation clips included, only): write them with the other ops.
+    DuplicateSection {
+        /// The section (`s2`).
+        section: String,
+        /// The bar the copy starts at; missing puts it right after the section.
+        #[serde(default)]
+        at_bar: Option<u32>,
+        /// The copy's section name (the section's own name followed by ` 2` when missing).
+        #[serde(default)]
+        name: Option<String>,
+        /// The tracks to copy; missing or empty means every track.
+        #[serde(default)]
+        tracks: Vec<String>,
+    },
+    /// Load an item of the user's library: a patch onto a device or as a new device, a note clip
+    /// onto a lane.
+    LoadLibraryItem(LibraryLoad),
     /// Reserved: apply a finding's fix. Not available yet.
     ApplyFix(serde_json::Value),
-    /// Reserved: run an undoable document command. Not available yet.
-    RunCommand(serde_json::Value),
+    /// Run a command of the command registry (`sequencer.reverse_clips`) on the things named in
+    /// `args`. Only the commands of [`crate::assist_commands::ALLOWED`] compile; each is an
+    /// undoable edit of the song.
+    RunCommand {
+        /// The registry id.
+        id: String,
+        /// What it acts on and how.
+        #[serde(default)]
+        args: CommandArgs,
+        /// Names the clip the command makes, for later ops: only `sequencer.split_at_playhead`
+        /// on one clip makes one (the right half).
+        #[serde(default, rename = "ref")]
+        reference: Option<String>,
+    },
 }
 
 impl Serialize for AssistOp {
@@ -500,6 +710,7 @@ impl AssistOp {
             AssistOp::RemoveDevice { .. } => "remove_device",
             AssistOp::SetParam { .. } => "set_param",
             AssistOp::SetTempo { .. } => "set_tempo",
+            AssistOp::SetSongEnd { .. } => "set_song_end",
             AssistOp::SetKey { .. } => "set_key",
             AssistOp::WriteChords { .. } => "write_chords",
             AssistOp::AddMarker { .. } => "add_marker",
@@ -513,38 +724,50 @@ impl AssistOp {
             AssistOp::DeleteClip { .. } => "delete_clip",
             AssistOp::AddTake { .. } => "add_take",
             AssistOp::SetMix { .. } => "set_mix",
-            AssistOp::Connect(_) => "connect",
-            AssistOp::Disconnect(_) => "disconnect",
+            AssistOp::Connect { .. } => "connect",
+            AssistOp::Disconnect { .. } => "disconnect",
+            AssistOp::CreateBus { .. } => "create_bus",
+            AssistOp::RouteToBus { .. } => "route_to_bus",
+            AssistOp::AddReturn { .. } => "add_return",
+            AssistOp::Sidechain { .. } => "sidechain",
+            AssistOp::CopyRange { .. } => "copy_range",
+            AssistOp::MoveRange { .. } => "move_range",
+            AssistOp::InsertBars { .. } => "insert_bars",
+            AssistOp::DeleteBars { .. } => "delete_bars",
+            AssistOp::DuplicateSection { .. } => "duplicate_section",
             AssistOp::LoadLibraryItem(_) => "load_library_item",
             AssistOp::ApplyFix(_) => "apply_fix",
-            AssistOp::RunCommand(_) => "run_command",
+            AssistOp::RunCommand { .. } => "run_command",
         }
     }
 
-    /// Whether the op takes something of the user's away (a device, a clip, a clip's notes):
-    /// the card and the item are marked destructive.
+    /// Whether the op can take something of the user's away (a device, a clip, a clip's notes,
+    /// whole bars, a cable, a device's sound): the card and the item are marked destructive. A
+    /// `disconnect` is destructive unless it removes a cable an earlier op of the proposal made
+    /// (see [`any_destructive`]); a library patch loaded onto a `$ref` device is not: the device
+    /// is this proposal's own.
     pub fn is_destructive(&self) -> bool {
-        matches!(
-            self,
-            AssistOp::RemoveDevice { .. }
-                | AssistOp::DeleteClip { .. }
-                | AssistOp::WriteNotes {
-                    mode: WriteMode::Replace,
-                    ..
-                }
-        )
+        match self {
+            AssistOp::LoadLibraryItem(l) => {
+                l.device.as_deref().is_some_and(|d| !d.starts_with('$'))
+            }
+            _ => matches!(
+                self,
+                AssistOp::RemoveDevice { .. }
+                    | AssistOp::DeleteClip { .. }
+                    | AssistOp::Disconnect { .. }
+                    | AssistOp::DeleteBars { .. }
+                    | AssistOp::WriteNotes {
+                        mode: WriteMode::Replace,
+                        ..
+                    }
+            ),
+        }
     }
 
     /// Whether the op is one of the reserved ones that compile to "not available yet".
     pub fn is_reserved(&self) -> bool {
-        matches!(
-            self,
-            AssistOp::Connect(_)
-                | AssistOp::Disconnect(_)
-                | AssistOp::LoadLibraryItem(_)
-                | AssistOp::ApplyFix(_)
-                | AssistOp::RunCommand(_)
-        )
+        matches!(self, AssistOp::ApplyFix(_))
     }
 
     /// The name this op gives to what it makes, if it makes something nameable.
@@ -553,9 +776,13 @@ impl AssistOp {
             AssistOp::CreateInstrument { reference, .. }
             | AssistOp::AddDevice { reference, .. }
             | AssistOp::AddNoteLane { reference, .. }
+            | AssistOp::CreateBus { reference, .. }
+            | AssistOp::AddReturn { reference, .. }
             | AssistOp::AddClip { reference, .. }
             | AssistOp::DuplicateClip { reference, .. }
+            | AssistOp::RunCommand { reference, .. }
             | AssistOp::AddTake { reference, .. } => reference.as_deref(),
+            AssistOp::LoadLibraryItem(l) => l.reference.as_deref(),
             _ => None,
         }
     }
@@ -597,6 +824,36 @@ impl AssistOp {
             _ => None,
         }
     }
+}
+
+/// Whether any op of `ops` (in order: one proposal item, or a whole proposal) can take something
+/// of the user's away: the static [`AssistOp::is_destructive`], except that a `disconnect` of an
+/// input an earlier `connect` or `sidechain` of the same list cabled is the proposal undoing its
+/// own work, not the user's.
+pub fn any_destructive(ops: &[AssistOp]) -> bool {
+    let mut made: Vec<(&str, &str)> = Vec::new();
+    for op in ops {
+        match op {
+            AssistOp::Connect { to, .. } => made.push((&to.device, &to.port)),
+            AssistOp::Sidechain { effect, .. } => {
+                made.push((effect, "sc_in_l"));
+                made.push((effect, "sc_in_r"));
+            }
+            AssistOp::Disconnect { to, .. } => {
+                if let Some(i) = made
+                    .iter()
+                    .position(|(d, p)| *d == to.device && *p == to.port)
+                {
+                    made.remove(i);
+                } else {
+                    return true;
+                }
+            }
+            other if other.is_destructive() => return true,
+            _ => {}
+        }
+    }
+    false
 }
 
 /// Reads a list of ops from JSON (an array of op objects).
@@ -654,23 +911,68 @@ mod tests {
 
     #[test]
     fn reserved_ops_parse_and_say_so() {
-        for name in [
-            "connect",
-            "disconnect",
-            "load_library_item",
-            "apply_fix",
-            "run_command",
-        ] {
-            let o = op(json!({"op": name, "anything": [1, 2]})).unwrap();
-            assert!(o.is_reserved());
-            assert_eq!(o.name(), name);
-        }
+        let o = op(json!({"op": "apply_fix", "anything": [1, 2]})).unwrap();
+        assert!(o.is_reserved());
+        assert_eq!(o.name(), "apply_fix");
     }
 
     #[test]
-    fn destructive_ops_are_the_three_that_take_things_away() {
+    fn a_library_load_has_typed_fields_and_closes_the_door_on_typos() {
+        let o = op(json!({
+            "op": "load_library_item", "item": "lib3", "device": "$I", "ref": "$P"
+        }))
+        .unwrap();
+        assert_eq!(o.name(), "load_library_item");
+        assert!(!o.is_reserved());
+        assert_eq!(o.reference(), Some("$P"));
+        let text = serde_json::to_value(&o).unwrap();
+        assert_eq!(text["v"], 1);
+        assert_eq!(text["item"], "lib3");
+        assert_eq!(op(text).unwrap(), o);
+        assert!(op(json!({"op": "load_library_item"})).is_err());
+        let e = op(json!({"op": "load_library_item", "item": "lib1", "file": "x"})).unwrap_err();
+        assert!(e.contains("file"), "{e}");
+    }
+
+    #[test]
+    fn a_patch_replacing_a_song_device_is_destructive_one_for_a_ref_is_not() {
+        let d = |v| op(v).unwrap().is_destructive();
+        assert!(d(
+            json!({"op": "load_library_item", "item": "lib1", "device": "d3"})
+        ));
+        assert!(!d(
+            json!({"op": "load_library_item", "item": "lib1", "device": "$new"})
+        ));
+        assert!(!d(
+            json!({"op": "load_library_item", "item": "lib1", "lane": "t1.l1", "start_bar": 1})
+        ));
+    }
+
+    #[test]
+    fn run_command_has_an_id_and_typed_arguments() {
+        let o = op(
+            json!({"op": "run_command", "id": "sequencer.join", "args": {"clips": ["c1", "c2"]}}),
+        )
+        .unwrap();
+        assert!(!o.is_reserved() && !o.is_destructive());
+        assert_eq!(o.name(), "run_command");
+        let text = serde_json::to_value(&o).unwrap();
+        assert_eq!(text["args"], json!({"clips": ["c1", "c2"]}));
+        assert_eq!(op(text).unwrap(), o);
+        // The arguments are optional on the wire; unknown ones and a missing id are errors.
+        assert!(op(json!({"op": "run_command", "id": "sequencer.join"})).is_ok());
+        assert!(op(json!({"op": "run_command", "id": "x", "args": {"path": "a.wav"}})).is_err());
+        assert!(op(json!({"op": "run_command", "args": {}})).is_err());
+        assert!(op(json!({"op": "run_command", "name": "save"})).is_err());
+    }
+
+    #[test]
+    fn destructive_ops_are_the_ones_that_take_things_away() {
         let destructive = |v| op(v).unwrap().is_destructive();
         assert!(destructive(json!({"op": "remove_device", "device": "d1"})));
+        assert!(destructive(
+            json!({"op": "disconnect", "to": {"device": "d1", "port": "in_l"}})
+        ));
         assert!(destructive(json!({"op": "delete_clip", "clip": "c1"})));
         assert!(destructive(
             json!({"op": "write_notes", "clip": "c1", "notes": [], "mode": "replace"})
@@ -710,6 +1012,74 @@ mod tests {
         assert!(key("A").is_err());
         assert_eq!(KeySpec::Midi(127).key(), Ok(127));
         assert!(KeySpec::Midi(128).key().is_err());
+    }
+
+    #[test]
+    fn routing_ops_parse_with_typed_fields_and_refuse_strays() {
+        let c = op(json!({
+            "op": "connect",
+            "from": {"device": "d1", "port": "out_l"},
+            "to": {"device": "interface", "port": "out_3"}
+        }))
+        .unwrap();
+        assert_eq!(c.name(), "connect");
+        assert!(!c.is_reserved() && !c.is_destructive());
+        let missing_port = json!({"op": "connect", "from": {"device": "d1"},
+            "to": {"device": "d2", "port": "in_l"}});
+        assert!(op(missing_port).is_err());
+        let stray = json!({"op": "connect", "from": {"device": "d1", "port": "out_l", "x": 1},
+            "to": {"device": "d2", "port": "in_l"}});
+        assert!(op(stray).is_err());
+        let bus = op(json!({"op": "create_bus", "name": "Drums", "tracks": ["t1"], "ref": "$B"}))
+            .unwrap();
+        assert_eq!(bus.reference(), Some("$B"));
+        assert!(op(json!({"op": "route_to_bus", "strip": "t1", "bus": "master"})).is_ok());
+        let ret = op(json!({"op": "add_return", "type_id": "atomik.space-reverb", "ref": "$R"}));
+        assert_eq!(ret.unwrap().reference(), Some("$R"));
+        let key = json!({"op": "sidechain", "effect": "d4", "source": "t1", "pre_fader": true});
+        assert!(op(key).is_ok());
+        let by_ref = json!({"op": "set_mix", "track": "t1", "send": {"to": "$R", "level_db": -12}});
+        assert!(op(by_ref).is_ok());
+        // The older form with a slot still reads.
+        let by_slot = json!({"op": "set_mix", "track": "t1", "send": {"slot": 1, "level_db": -12}});
+        assert!(op(by_slot).is_ok());
+    }
+
+    #[test]
+    fn a_disconnect_of_the_proposals_own_cable_is_not_destructive() {
+        let ops = |v: serde_json::Value| parse_ops(&v).unwrap();
+        let connect = json!({"op": "connect", "from": {"device": "d1", "port": "out_l"},
+            "to": {"device": "d2", "port": "in_l"}});
+        let cut = json!({"op": "disconnect", "to": {"device": "d2", "port": "in_l"}});
+        assert!(any_destructive(&ops(json!([cut.clone()]))));
+        assert!(!any_destructive(&ops(json!([
+            connect.clone(),
+            cut.clone()
+        ]))));
+        // Cut twice: the second cut is the user's again.
+        assert!(any_destructive(&ops(json!([connect, cut.clone(), cut]))));
+        assert!(!any_destructive(&ops(
+            json!([{"op": "set_tempo", "bpm": 90}])
+        )));
+    }
+
+    #[test]
+    fn arrangement_ops_parse_with_typed_fields_and_only_delete_bars_is_destructive() {
+        let copy = op(json!({"op": "copy_range", "from_bar": 5, "to_bar": 12, "at_bar": 1}));
+        let copy = copy.unwrap();
+        assert_eq!(copy.name(), "copy_range");
+        assert!(!copy.is_destructive() && !copy.is_reserved());
+        let with_tracks = json!({"op": "move_range", "from_bar": 1, "to_bar": 4, "at_bar": 9,
+            "tracks": ["t1", "t2"]});
+        assert!(!op(with_tracks).unwrap().is_destructive());
+        let insert = op(json!({"op": "insert_bars", "at_bar": 1, "count": 8})).unwrap();
+        assert!(!insert.is_destructive());
+        let delete = op(json!({"op": "delete_bars", "from_bar": 3, "to_bar": 4})).unwrap();
+        assert!(delete.is_destructive());
+        assert!(any_destructive(&[delete]));
+        assert!(op(json!({"op": "duplicate_section", "section": "s1"})).is_ok());
+        assert!(op(json!({"op": "copy_range", "from_bar": 1, "to_bar": 2})).is_err());
+        assert!(op(json!({"op": "insert_bars", "at_bar": 1, "count": 2, "x": 1})).is_err());
     }
 
     #[test]

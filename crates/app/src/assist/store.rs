@@ -59,6 +59,18 @@ pub struct ProposalEntry {
     pub note: Option<Note>,
     /// The `$refs` of the items applied so far: what later items may name.
     pub(crate) refs: RefTable,
+    /// The undo steps that applied items of it, oldest first: undo and redo mark the items
+    /// applied or not by these (see `AppCore::assist_reconcile_applied`).
+    pub(crate) steps: Vec<AppliedStep>,
+}
+
+/// One accept: the undo step it made, the items it applied and the `$refs` known afterwards.
+#[derive(Debug, Clone)]
+pub(crate) struct AppliedStep {
+    /// The stamp of the undo step (`None` when the document made no step of its own).
+    pub(crate) stamp: Option<u64>,
+    pub(crate) items: Vec<String>,
+    pub(crate) refs: RefTable,
 }
 
 impl ProposalEntry {
@@ -100,6 +112,8 @@ pub struct AssistState {
     pub(crate) entries: Vec<ProposalEntry>,
     pub(crate) drafts: BTreeMap<String, Vec<NoteSpec>>,
     pub(crate) aliases: AliasMap,
+    /// The ids `library_items` handed out in this conversation.
+    pub(crate) library: super::LibraryIds,
     pub(crate) preview: Option<Preview>,
     /// Undo step stamp -> the proposal title it was made for.
     pub(crate) titles: BTreeMap<u64, String>,

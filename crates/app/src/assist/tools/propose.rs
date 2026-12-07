@@ -21,14 +21,33 @@ const MAX_DIFF_LINES: usize = 80;
 /// The ops, as one line each, for the schema's description.
 const OPS: &str = "Ops (each {\"op\": name, ...}; things by alias t3 d12 c41 s2 t3.l2, or a $ref an earlier op of the same proposal made with \"ref\"): \
 create_instrument{type_id,name?,ref?}; add_device{type_id,track|after|master,name?,ref?}; remove_device{device} (destructive); \
-set_param{device,param,value}; set_tempo{bpm}; set_key{root,scale}; write_chords{chords:[{bar,beat?,beats?,symbol}],mode:replace|merge}; \
+set_param{device,param,value}; set_tempo{bpm}; set_song_end{bar} (the song ends with bar `bar`, so it is that many bars long); set_key{root,scale}; write_chords{chords:[{bar,beat?,beats?,symbol}],mode:replace|merge}; \
 add_marker{bar,name}; add_section{name,from_bar,to_bar}; add_note_lane{track,name,ref?}; \
 add_clip{lane,start_bar,bars,notes,name?,ref?}; write_notes{clip,notes,mode:replace|merge} (replace is destructive); \
 note_tool{clip,tool:{tool:set_velocity|scale_velocity|ramp_velocity|randomize_velocity|alter_notes|randomize_pitch|set_pitch|transpose|legato|quantize_length|quantize,...}}; \
 move_clip{clip,start_bar}; duplicate_clip{clip,start_bar,ref?}; delete_clip{clip} (destructive); add_take{clip,notes,name?,ref?}; \
-set_mix{track,fader_db?,pan?,mute?,solo?,send?:{slot,level_db}}. \
+set_mix{track,fader_db?,pan?,mute?,solo?,send?:{slot|to,level_db}} (to: the alias or $ref of the effect on a send return); \
+run_command{id,args} (see below); \
+load_library_item{item,device?|track?|after?|master?|lane?,start_bar?,name?,ref?} (an id from library_items: a patch with device replaces that device's sound and is destructive unless the device is a $ref of this proposal, a patch alone makes a new instrument with its track or, with track|after|master, a new effect; a note clip needs lane and start_bar). \
+add_return{type_id,name?,ref?} (a built-in effect on a free send return, for sends); create_bus{name,tracks?,ref?}; route_to_bus{strip,bus} (bus: an alias, a $ref or master); \
+sidechain{effect,source,pre_fader?} (feeds the effect's sidechain input from a track and switches it on); \
+connect{from:{device,port},to:{device,port}}; disconnect{to:{device,port},from?} (destructive unless it removes a cable made earlier in the same proposal). \
+Arrangement, in bars (1-based, to_bar included; tracks? = aliases, missing means every track): copy_range{from_bar,to_bar,at_bar,tracks?} (copies the clips of the range, cut to it, to at_bar; the originals stay); \
+move_range{from_bar,to_bar,at_bar,tracks?} (cuts the range out and puts it at at_bar; the rest does not move); \
+insert_bars{at_bar,count} (opens empty bars, everything after moves later, on every track); \
+delete_bars{from_bar,to_bar} (destructive: cuts the bars out, everything after moves earlier); \
+duplicate_section{section,at_bar?,name?,tracks?} (copies a section's clips and chords after it or to at_bar and marks the copy as a section; markers and tempo changes are not copied; copy_range and move_range carry clips only). \
 Notes are [{start,len,key,vel?}] with start and len in quarter-note beats from the start of the clip (0 is the clip's first beat) and key a MIDI number or a name with middle C = C4 (key 60). \
 Bars count from 1.";
+
+/// What `run_command` may run, one line per command, written from the allow-list the compiler
+/// uses (`atomik_model::assist_commands::ALLOWED`) so the two cannot disagree.
+fn run_command_help() -> String {
+    format!(
+        "run_command{{\"id\": command id, \"args\": {{...}}}} runs one of these commands of the app on the things its args name (by alias or $ref; never on what the user has selected). Any other id is refused: {}",
+        atomik_model::assist_commands::describe()
+    )
+}
 
 /// The name of the tool that drafts proposals.
 pub const PROPOSE: &str = "propose";
@@ -66,7 +85,8 @@ pub fn tools() -> Vec<Tool> {
     static DESCRIPTION: OnceLock<String> = OnceLock::new();
     let propose_description = DESCRIPTION.get_or_init(|| {
         format!(
-            "Draft a proposal: a titled list of items, each a few ops. Nothing changes in the song: the ops are checked on a copy, and you get the diff, or the first error to fix. The user previews and accepts a proposal (as one undo step) or rejects it. Make small proposals with a clear title. {OPS}"
+            "Draft a proposal: a titled list of items, each a few ops. Nothing changes in the song: the ops are checked on a copy, and you get the diff, or the first error to fix. The user previews and accepts a proposal (as one undo step) or rejects it. Make small proposals with a clear title. {OPS} {}",
+            run_command_help()
         )
     });
     vec![

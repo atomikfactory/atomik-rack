@@ -1793,6 +1793,7 @@ impl<S: EngineSink> AppCore<S> {
     ) -> bool {
         match done {
             Ok(Ok(Some(ops))) => {
+                self.assist_reconcile_applied();
                 self.sync_ops(&ops);
                 self.refresh_missing();
                 self.ara_sync();
@@ -5027,6 +5028,9 @@ mod assist_ops;
 
 #[path = "app_core_assist_tools.rs"]
 mod assist_tool_ops;
+
+#[path = "app_core_assist_library.rs"]
+mod assist_library_ops;
 
 #[path = "app_core_assist_pane.rs"]
 mod assist_pane_ops;

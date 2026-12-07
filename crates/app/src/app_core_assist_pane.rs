@@ -112,21 +112,35 @@ impl<S: EngineSink> AppCore<S> {
                 .map_or_else(|| alias.to_owned(), |n| format!("{n} ({alias})"))
         };
         let mut out = Vec::new();
-        for alias in t.tracks.iter().filter(|a| !a.starts_with('$')) {
+        // Only what is in the song now gets a chip: what the proposal makes has no alias yet (a
+        // beat of new tracks and clips would otherwise list a dozen names that select nothing).
+        for alias in t
+            .tracks
+            .iter()
+            .filter(|a| !a.starts_with('$') && self.assist.aliases.track(a).is_ok())
+        {
             out.push(TouchChip {
                 kind: TouchKind::Track,
                 key: alias.clone(),
                 label: named(alias, self.assist.aliases.track(alias).ok()),
             });
         }
-        for alias in t.devices.iter().filter(|a| !a.starts_with('$')) {
+        for alias in t
+            .devices
+            .iter()
+            .filter(|a| !a.starts_with('$') && self.assist.aliases.device(a).is_ok())
+        {
             out.push(TouchChip {
                 kind: TouchKind::Device,
                 key: alias.clone(),
                 label: named(alias, self.assist.aliases.device(alias).ok()),
             });
         }
-        for alias in t.clips.iter().filter(|a| !a.starts_with('$')) {
+        for alias in t
+            .clips
+            .iter()
+            .filter(|a| !a.starts_with('$') && self.assist.aliases.clip(a).is_ok())
+        {
             out.push(TouchChip {
                 kind: TouchKind::Clip,
                 key: alias.clone(),

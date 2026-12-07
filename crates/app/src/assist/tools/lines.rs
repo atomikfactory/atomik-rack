@@ -18,7 +18,7 @@ use atomik_core::progression::Chord;
 use atomik_core::theory::{Scale, ScaleKind};
 use atomik_core::{MeterMap, PPQ};
 use atomik_model::assist_ops::{ChordSpec, KeySpec, NoteSpec};
-use atomik_model::{ClipContent, MidiData, Note, RackDoc, parse_chord};
+use atomik_model::{ClipContent, MidiData, Note, parse_chord};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::fmt::Write as _;
@@ -92,7 +92,7 @@ pub fn tools() -> Vec<Tool> {
     vec![
         Tool::new(
             GEN_BASSLINE,
-            "Generate a bassline under a chord timeline and keep it as a draft (nothing changes in the song). The result names the draft (draft:g1); place it with `propose`: add_clip{lane, start_bar: from_bar, bars, notes: \"draft:g1\", name: \"AI: Bass\"} on a new note lane. The same seed gives the same notes; change the seed for another take. Roots fall on chord changes, no note crosses a chord change and every note is inside the range.",
+            "Generate a bassline under a chord timeline and keep it as a draft (nothing changes in the song). The result names the draft (draft:g1); place it with `propose`: add_clip{lane, start_bar: from_bar, bars, notes: \"draft:g1\", name: \"AI: Bass\"} on a new note lane. The same seed gives the same notes; change the seed for another take. Roots fall on chord changes, no note crosses a chord change and every note is inside the range. Following the chord lane, it uses the chords a proposal of this request writes with write_chords and has not had accepted yet (the result says \"the chords drafted in p1\"), else the song's chord lane; `chords` you give always win.",
             ToolKind::Read,
             json!({
                 "type": "object",
@@ -120,7 +120,7 @@ pub fn tools() -> Vec<Tool> {
         ),
         Tool::new(
             GEN_MELODY,
-            "Generate a melody in a scale and keep it as a draft (nothing changes in the song). The result names the draft (draft:g1); place it with `propose`: add_clip{lane, start_bar: from_bar, bars, notes: \"draft:g1\", name: \"AI: Melody\"} on a new note lane. The same seed gives the same notes; change the seed for another take. Every note is in the scale and the range, steps are preferred to leaps, a leap is followed by a step back, a motif repeats with variation, and phrases (four bars) end on the tonic, the third or the fifth of the scale (the last one on the tonic).",
+            "Generate a melody in a scale and keep it as a draft (nothing changes in the song). The result names the draft (draft:g1); place it with `propose`: add_clip{lane, start_bar: from_bar, bars, notes: \"draft:g1\", name: \"AI: Melody\"} on a new note lane. The same seed gives the same notes; change the seed for another take. Every note is in the scale and the range, steps are preferred to leaps, a leap is followed by a step back, a motif repeats with variation, and phrases (four bars) end on the tonic, the third or the fifth of the scale (the last one on the tonic). Following the chords, it uses the chords a proposal of this request writes with write_chords and has not had accepted yet (the result says \"the chords drafted in p1\"), else the song's chord lane; `chords` you give always win. A key set by that proposal is the default scale.",
             ToolKind::Read,
             json!({
                 "type": "object",
@@ -330,9 +330,8 @@ fn written_chords(map: MeterMap<'_>, specs: &[ChordSpec]) -> Result<Vec<Placed>,
 }
 
 /// The chords of the song's chord lane.
-fn lane_chords(rack: &RackDoc) -> Vec<Placed> {
-    rack.song
-        .harmony
+fn lane_chords(harmony: &atomik_model::Harmony) -> Vec<Placed> {
+    harmony
         .chords
         .iter()
         .map(|c| {
@@ -394,6 +393,8 @@ fn clip_chords(host: &dyn AssistHost, alias: &str) -> Result<Vec<Placed>, String
 /// Where the chords came from, for the result.
 enum Source {
     Lane,
+    /// The chord lane a proposal of this request would leave (its id).
+    Drafted(String),
     Clip(String),
     Written,
     None,
@@ -403,6 +404,7 @@ impl Source {
     fn says(&self) -> String {
         match self {
             Source::Lane => "the song's chord lane".to_owned(),
+            Source::Drafted(id) => format!("the chords drafted in {id}"),
             Source::Clip(a) => format!("the chords read from clip {a}"),
             Source::Written => "the chords you wrote".to_owned(),
             Source::None => "no chords".to_owned(),
@@ -418,6 +420,7 @@ fn resolve_chords(
     follow: Option<&str>,
     written: Option<&[ChordSpec]>,
     lane_by_default: bool,
+    drafted: Option<&(String, atomik_model::Harmony)>,
 ) -> Result<(Vec<Placed>, Source), String> {
     if let Some(specs) = written {
         if follow.is_some_and(|f| f != "none") {
@@ -426,23 +429,28 @@ fn resolve_chords(
         return Ok((written_chords(map, specs)?, Source::Written));
     }
     let (rack, _) = host.base();
+    // The chord lane to follow: the one the request's open proposal writes, else the song's.
+    let (lane_of, lane_source) = match drafted {
+        Some((id, h)) => (h, Source::Drafted(id.clone())),
+        None => (&rack.song.harmony, Source::Lane),
+    };
     match follow {
         Some("none") => Ok((Vec::new(), Source::None)),
         Some("chords") => {
-            let lane = lane_chords(&rack);
+            let lane = lane_chords(lane_of);
             if lane.is_empty() {
                 return Err("the song's chord lane is empty: write chords first (a proposal with write_chords), or pass `chords`".to_owned());
             }
-            Ok((lane, Source::Lane))
+            Ok((lane, lane_source))
         }
         Some(alias) => {
             drop(rack);
             Ok((clip_chords(host, alias)?, Source::Clip(alias.to_owned())))
         }
         None => {
-            let lane = lane_chords(&rack);
+            let lane = lane_chords(lane_of);
             if !lane.is_empty() {
-                Ok((lane, Source::Lane))
+                Ok((lane, lane_source))
             } else if lane_by_default {
                 Ok((Vec::new(), Source::None))
             } else {
@@ -625,7 +633,11 @@ fn kick_steps(host: &dyn AssistHost, alias: &str, frame: &Frame) -> Result<Vec<u
     Ok(steps)
 }
 
-fn gen_bassline(host: &mut dyn AssistHost, _: &Call<'_>, args: &Value) -> Result<String, String> {
+fn gen_bassline(
+    host: &mut dyn AssistHost,
+    call: &Call<'_>,
+    args: &Value,
+) -> Result<String, String> {
     let a: BassArgs = parse(args)?;
     let pattern = match a.pattern.as_deref() {
         None => BassPattern::Root,
@@ -638,12 +650,19 @@ fn gen_bassline(host: &mut dyn AssistHost, _: &Call<'_>, args: &Value) -> Result
     let density = fraction("density", a.density, 0.5)?;
     let seed = a.seed.unwrap_or(1);
     host.sync_aliases();
+    let drafted = host.drafted_harmony(call.request);
     let (chords, source, frame, kick) = {
         let (rack, _) = host.base();
         let table = rack.song.meter_table();
         let map = table.map();
-        let (chords, source) =
-            resolve_chords(host, map, a.follow.as_deref(), a.chords.as_deref(), false)?;
+        let (chords, source) = resolve_chords(
+            host,
+            map,
+            a.follow.as_deref(),
+            a.chords.as_deref(),
+            false,
+            drafted.as_ref(),
+        )?;
         let (from, to) = bars_of(map, a.from_bar, a.to_bar, &chords)?;
         let frame = Frame::new(map, from, to)?;
         let kick = match (pattern, a.kick.as_deref()) {
@@ -751,7 +770,7 @@ fn scale_of(arg: &ScaleArg) -> Result<Scale, String> {
     Ok(Scale::new(probe % 12, kind))
 }
 
-fn gen_melody(host: &mut dyn AssistHost, _: &Call<'_>, args: &Value) -> Result<String, String> {
+fn gen_melody(host: &mut dyn AssistHost, call: &Call<'_>, args: &Value) -> Result<String, String> {
     let a: MelodyArgs = parse(args)?;
     let contour = match a.contour.as_deref() {
         None => Contour::Arch,
@@ -776,6 +795,7 @@ fn gen_melody(host: &mut dyn AssistHost, _: &Call<'_>, args: &Value) -> Result<S
     }
     let seed = a.seed.unwrap_or(1);
     host.sync_aliases();
+    let drafted = host.drafted_harmony(call.request);
     let (scale, spans, source, frame, chord_text) = {
         let (rack, _) = host.base();
         let table = rack.song.meter_table();
@@ -783,19 +803,28 @@ fn gen_melody(host: &mut dyn AssistHost, _: &Call<'_>, args: &Value) -> Result<S
         let scale = match &a.scale {
             Some(s) => scale_of(s)?,
             None => {
-                let key = rack.song.harmony.key.ok_or_else(|| {
+                let key = drafted
+                    .as_ref()
+                    .map_or(rack.song.harmony.key, |(_, h)| h.key.or(rack.song.harmony.key))
+                    .ok_or_else(|| {
                     "the song has no key: pass `scale` (for example {\"root\": \"A\", \"type\": \"natural_minor\"})".to_owned()
                 })?;
                 Scale::new(key.root, key.scale)
             }
         };
-        let (chords, source) =
-            resolve_chords(host, map, a.follow.as_deref(), a.chords.as_deref(), true)?;
+        let (chords, source) = resolve_chords(
+            host,
+            map,
+            a.follow.as_deref(),
+            a.chords.as_deref(),
+            true,
+            drafted.as_ref(),
+        )?;
         let (from, to) = bars_of(map, a.from_bar, a.to_bar, &chords)?;
         let frame = Frame::new(map, from, to)?;
         let spans = frame.spans(&chords);
         // A chord lane with nothing in these bars is no chords.
-        let source = if spans.is_empty() && matches!(source, Source::Lane) {
+        let source = if spans.is_empty() && matches!(source, Source::Lane | Source::Drafted(_)) {
             Source::None
         } else {
             source

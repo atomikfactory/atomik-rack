@@ -1283,6 +1283,54 @@ agreed to, the pane says so and **Open Settings** goes to the page.
   proposal. Generated notes land on a new note lane of the track named **AI: the part**, so your own clips are not
   touched; a variation of a clip you have lands as a take over that clip, with your original in the take group under it;
   a part for a track that does not exist yet comes with a new built-in instrument.
+- **Your library.** Ask for "a warm pad preset on a new track" or "add my Kick 01 pattern to the drum lane at bar 1" and
+  the assistant looks in your library folder and in the factory content, the way the Library sections of the browser
+  list them: device patches, containers, note clips and audio loops, with their names, tags, favourites and authors. It
+  finds an item by words, a `#tag` or `fav`, and names it by an id it was given for this conversation, never by a
+  file path (no path is ever sent). It can put a **patch of one built-in device** on a new instrument (with its own
+  track) or a new effect (on a track's inserts, after another effect or on the master), or replace the sound of a
+  device that is already in the song (that part of the proposal is marked as taking something away, and **Undo** brings
+  the old sound back), and it can put a **note clip** on a note lane at a bar. It does what a double click or a drag
+  from the browser does, so the same undo step holds it all. A patch for a plugin, a container, a patch of several
+  devices and an audio loop are listed but not placed by the assistant: it tells you, and you load them from the
+  library yourself. If an item was moved or deleted between the question and the answer, the assistant is told and
+  lists the library again; a card whose item is gone before you accept goes stale.
+- **Commands.** A proposal may run a few of the program's own commands on the things it names, never on what you have
+  selected: join, reverse, split at a bar, mute or unmute clips and lanes, colour clips, lanes and tracks, and run a
+  note tool over every note clip of a track. They are previewed, accepted and undone with the rest of the card; files,
+  settings, windows, transport, recording, plug-ins and undo are never run by the assistant.
+- **Routing and the mixer.** The assistant can route as well as write. Ask for "send the drums and the bass to a new
+  reverb at -12 dB" and it puts a built-in effect on a free send return, sets the sends of the tracks to it, and can
+  "sidechain the bass compressor from the kick" by cabling the kick track's channel to the compressor's sidechain input
+  and switching the sidechain on (a Compressor, Gate, Dynamic EQ, Sidechain Tool or Space Reverb has one). It can make a group bus and play
+  tracks into it, move a track to a bus or back to the master, and cable two sockets (or cut a cable) by device and
+  socket name, with the checks of patching by hand: the kinds must match, an input takes one cable and a loop is
+  refused, and a refusal comes back to it as a plain sentence so it can fix the proposal. Cutting a cable the song
+  already had is marked **destructive** on the card and listed first; cutting a cable that the same proposal made is
+  not. It reads the routing from the song summary (each track's channel, where it plays, the buses, the returns and the
+  sidechains) and the ports of a device from its description. Everything lands as one undo step.
+- **The arrangement.** The assistant can change the arrangement by bars. Ask for "an 8-bar intro made of the first 8
+  bars of the verse, with 8 bars inserted before it" and it opens the bars, then copies the clips into them. It can copy
+  or move the clips of a range of bars to another bar (for every track, or the tracks you name), duplicate a section
+  after itself or to a bar, open empty bars (everything after them moves later, on every track, and so do markers,
+  sections and tempo and meter changes) and delete bars (the gap closes). These are the edits you have by hand:
+  **Insert Bars at Locators** and **Remove Bars at Locators** and copying a time selection, so a clip that crosses the start
+  of a range is split there, a copy takes the part of a clip inside the range and leaves the original, and a frozen
+  track refuses inserting and removing. A copy carries clips, automation clips included, but not the chord lane,
+  markers, sections or tempo and meter changes; a duplicated section also copies its chords (into the free places of
+  the chord lane) and gets its own section marker, named like the original followed by 2. A copy onto bars that already hold clips stacks on top of them. Deleting bars is marked
+  **destructive** on the card and listed first. It reads the bars of each section from the SECTIONS line of the song
+  summary. Everything lands as one undo step.
+- **Build a beat from a sentence.** Describe the whole thing and the assistant plans it: it reads the song, then
+  drafts **one card** with a part for each piece (tempo and key, a track for each instrument, the generated drums,
+  chords, bass, arpeggio or melody, a bus or a reverb return with the sends to it, a sidechain, sections and a basic
+  arrangement). Try "a 92 bpm boom-bap beat in A minor: drums, bass, chords and a reverb bus", or "a 16-bar house
+  loop with an intro and a drop, a sidechained bass and an arp". What to expect: nothing changes in the song while it
+  works; the card lists the parts in the order they are built, with a checkbox for each one. **Preview** plays the
+  checked parts for real, **Accept** puts them in the song as one undo step, and you can uncheck what you do not want
+  first: unchecking a track also unchecks what needs it (its clips, its sends, the bus it plays into), and checking a
+  part again brings back what it needs. A bassline, melody or arpeggio that follows the chords uses the chords the card is about to write, so the parts agree before you accept; a requested length ("a 16-bar loop") sets the end of the song. A request is limited to 5 proposals, 200 steps and 4000 notes, so for a very
+  big wish the assistant builds the core and tells you what it left out; ask again for the rest.
 - **History.** The conversation of a project is kept in the program's data folder, keyed by the project file (a song
   that was never saved keeps it for this run), or not at all with **Keep none**; **Clear** in the pane header and
   **Clear History** in the settings delete it. It is never in the project file.

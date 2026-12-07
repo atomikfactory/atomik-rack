@@ -1539,6 +1539,7 @@ fn a_take_too_long_to_finish_ends_with_a_notice_and_the_app_goes_on() {
     core.audio.writer_faults = crate::audio_writer::Faults {
         lap_limit_samples: Some(1_000),
         fail_after_frames: None,
+        progress: None,
     };
     let key = add_audio_track(&mut core, "Long");
     arm(&mut core, &key, true);
@@ -1580,6 +1581,7 @@ fn a_write_error_ends_the_take_at_once_with_one_notice_and_the_transport_goes_on
     core.audio.writer_faults = crate::audio_writer::Faults {
         lap_limit_samples: None,
         fail_after_frames: Some(2_000),
+        progress: None,
     };
     let key = add_audio_track(&mut core, "Full");
     arm(&mut core, &key, true);

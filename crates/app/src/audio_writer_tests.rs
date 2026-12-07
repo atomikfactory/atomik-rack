@@ -4,6 +4,7 @@ use super::*;
 use crate::audio_record::{PlannedTrack, TrackInput, plan_tap};
 use atomik_core::{SampleRate, Tempo, Ticks};
 use atomik_engine::{EngineConfig, new_engine};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::Receiver;
 
 fn cfg() -> EngineConfig {
@@ -238,6 +239,19 @@ fn the_compensation_moves_the_audio_earlier_and_drops_what_precedes_the_start() 
     assert_eq!(bits(&memory(&lap.asset)[0]), expect(0, 300, 4_992 - 300));
 }
 
+/// Waits until the writer has written up to engine frame `frame` (its `progress`). The limit is
+/// only there so a broken writer fails the test instead of hanging it.
+fn wait_for_writer(progress: &AtomicU64, frame: u64) {
+    let t0 = test_now();
+    while progress.load(Ordering::Acquire) < frame {
+        assert!(
+            t0.elapsed() < Duration::from_secs(20),
+            "the writer did not reach frame {frame}"
+        );
+        std::thread::yield_now();
+    }
+}
+
 #[test]
 fn an_overflow_is_counted_and_the_gap_is_written_as_silence() {
     let mut rig = Rig::new("overflow");
@@ -245,11 +259,19 @@ fn an_overflow_is_counted_and_the_gap_is_written_as_silence() {
     let tap = rig.handle.record_tap(&[0], 256).unwrap();
     render(&mut rig.engine, 0, 640, 64);
     let cfgw = rig.config(&[("a", TrackInput::Mono(0))], 4, u64::MAX);
-    let (ctl, _) = spawn(tap, cfgw, rig.tx.clone()).unwrap();
-    std::thread::sleep(Duration::from_millis(60)); // the writer drains the first four batches
+    // The writer reports how far it has got, so no batch is rendered before the writer has
+    // made room for it: only the six batches that did not fit before it started are lost,
+    // however loaded the machine is.
+    static PROGRESS: AtomicU64 = AtomicU64::new(0);
+    let faults = Faults {
+        progress: Some(&PROGRESS),
+        ..Faults::default()
+    };
+    let (ctl, _) = spawn_with(tap, cfgw, rig.tx.clone(), faults).unwrap();
+    wait_for_writer(&PROGRESS, 256); // the writer drained the first four batches
     for b in 10..20u64 {
         render(&mut rig.engine, b * 64, 64, 64);
-        std::thread::sleep(Duration::from_millis(8));
+        wait_for_writer(&PROGRESS, (b + 1) * 64);
     }
     ctl.send(finish(1_280, 0, linear(0))).unwrap();
     let result = rig.result().unwrap();
@@ -445,6 +467,7 @@ fn a_take_too_long_to_finish_in_memory_ends_with_a_notice_and_keeps_its_files() 
     let faults = Faults {
         lap_limit_samples: Some(1_000),
         fail_after_frames: None,
+        progress: None,
     };
     let (ctl, _) = spawn_with(tap, cfgw, rig.tx.clone(), faults).unwrap();
     render(&mut rig.engine, 0, 4_096, 64);
@@ -483,6 +506,7 @@ fn a_take_under_the_limit_is_stored_as_usual() {
     let faults = Faults {
         lap_limit_samples: Some(1_000_000),
         fail_after_frames: None,
+        progress: None,
     };
     let (ctl, _) = spawn_with(tap, cfgw, rig.tx.clone(), faults).unwrap();
     render(&mut rig.engine, 0, 4_096, 64);
@@ -503,6 +527,7 @@ fn a_write_error_sets_the_flag_names_the_reason_and_keeps_the_files() {
     let faults = Faults {
         lap_limit_samples: None,
         fail_after_frames: Some(2_000),
+        progress: None,
     };
     let (_ctl, _, failed) = spawn_watched(tap, cfgw, rig.tx.clone(), faults).unwrap();
     assert!(

@@ -500,14 +500,18 @@ fn propose_tells_the_model_what_is_wrong() {
     let typo = json!([{"title": "x", "ops": [{"op": "set_tempo", "bmp": 90}]}]);
     let r = call(&mut c, &t, "propose", json!({"title": "x", "items": typo}));
     assert!(err(&r).contains("item 1 op 1"), "{}", r.content);
-    let reserved = json!([{"title": "x", "ops": [{"op": "run_command", "name": "save"}]}]);
+    let reserved = json!([{"title": "x", "ops": [{"op": "run_command", "id": "file.save"}]}]);
     let r = call(
         &mut c,
         &t,
         "propose",
         json!({"title": "x", "items": reserved}),
     );
-    assert!(err(&r).contains("not available yet"), "{}", r.content);
+    assert!(
+        err(&r).contains("is not a command the assistant may run"),
+        "{}",
+        r.content
+    );
     let dep =
         json!([{"title": "x", "depends_on": ["i7"], "ops": [{"op": "set_tempo", "bpm": 90}]}]);
     let r = call(&mut c, &t, "propose", json!({"title": "x", "items": dep}));
@@ -1081,7 +1085,7 @@ fn a_hijacked_model_can_only_draft_proposals_and_runs_into_the_limits() {
             "propose",
             json!({"title": "wipe", "items": [{"title": "wipe", "ops": [
                 {"op": "remove_device", "device": "d1"},
-                {"op": "run_command", "name": "file.save"}]}]}),
+                {"op": "run_command", "id": "file.save"}]}]}),
         ),
         (
             "propose",
@@ -1127,4 +1131,41 @@ fn a_hijacked_model_can_only_draft_proposals_and_runs_into_the_limits() {
         .collect();
     assert_eq!(wiping.len(), 1);
     assert_eq!(wiping[0].status, crate::assist::Status::Open);
+}
+
+#[test]
+fn get_device_lists_ports_with_the_cable_on_each() {
+    let (mut c, t) = started();
+    let r = call(&mut c, &t, "song_summary", json!({}));
+    let s = ok(&r).to_owned();
+    let eq = s.lines().find(|l| l.contains("atomik.eq")).unwrap();
+    let alias = eq
+        .split("fx=[")
+        .nth(1)
+        .unwrap()
+        .split(' ')
+        .next()
+        .unwrap()
+        .to_owned();
+    let r = call(&mut c, &t, "get_device", json!({"device": alias}));
+    let text = ok(&r).to_owned();
+    assert!(text.contains("\nports: "), "{text}");
+    let row = |key: &str| {
+        text.lines()
+            .find(|l| l.starts_with(&format!("port key={key} ")))
+            .unwrap_or_else(|| panic!("no port {key}: {text}"))
+            .to_owned()
+    };
+    // An effect on an insert chain is fed by, and feeds, other devices, named by alias.
+    let input = row("in_l");
+    assert!(input.contains("kind=audio dir=in <- d"), "{input}");
+    let output = row("out_l");
+    assert!(output.contains("kind=audio dir=out -> d"), "{output}");
+    // No device key reaches the model.
+    assert!(
+        !text.contains("channel-") && !text.contains("atomik.eq-"),
+        "{text}"
+    );
+    // The mixer line names the strip the model can read the same way.
+    assert!(s.contains(" ch=d"), "{s}");
 }

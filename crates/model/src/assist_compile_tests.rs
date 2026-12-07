@@ -62,6 +62,16 @@ fn run_with(
     drafts: &dyn DraftNotes,
     ops: Value,
 ) -> Result<Out, CompileError> {
+    run_full(base, aliases, drafts, &NoLibrary, ops)
+}
+
+pub(crate) fn run_full(
+    base: &Document,
+    aliases: &AliasMap,
+    drafts: &dyn DraftNotes,
+    library: &dyn LibraryItems,
+    ops: Value,
+) -> Result<Out, CompileError> {
     let reg = default_registry();
     let ops = parse_ops(&ops).expect("the ops parse");
     let mut scratch = Document::new(base.doc().clone());
@@ -70,6 +80,7 @@ fn run_with(
         registry: &reg,
         aliases,
         drafts,
+        library,
     };
     let out = compile_ops(&mut scratch, &env, &ops, &mut refs)?;
     // The commands, applied one by one to the starting song, give the song the compile ended in.
@@ -268,6 +279,16 @@ fn set_tempo_and_set_key_and_the_chord_lane() {
     assert!(fails(json!([{"op": "set_tempo", "bpm": 5}])).contains("out of range"));
     assert!(fails(json!([{"op": "set_key", "root": "H", "scale": "major"}])).contains("note name"));
     assert!(fails(json!([{"op": "set_key", "root": "A", "scale": "minor"}])).contains("scale id"));
+}
+
+#[test]
+fn set_song_end_makes_the_song_that_many_bars_long() {
+    let (d, _, _) = ok(json!([{"op": "set_song_end", "bar": 16}]));
+    assert_eq!(d.doc().song.end_tick(), 16 * BAR);
+    let (d, _, _) = ok(json!([{"op": "set_song_end", "bar": 4}]));
+    assert_eq!(d.doc().song.end_tick(), 4 * BAR);
+    assert!(fails(json!([{"op": "set_song_end", "bar": 0}])).len() > 5);
+    assert!(fails(json!([{"op": "set_song_end", "bar": 99999}])).contains("outside"));
 }
 
 #[test]
@@ -568,16 +589,8 @@ fn set_mix_sets_the_channel_in_the_units_a_person_says() {
 
 #[test]
 fn reserved_ops_are_not_available_yet() {
-    for name in [
-        "connect",
-        "disconnect",
-        "load_library_item",
-        "apply_fix",
-        "run_command",
-    ] {
-        let e = fails(json!([{"op": name, "x": 1}]));
-        assert!(e.contains("not available yet"), "{e}");
-    }
+    let e = fails(json!([{"op": "apply_fix", "x": 1}]));
+    assert!(e.contains("not available yet"), "{e}");
 }
 
 #[test]
@@ -627,3 +640,368 @@ fn the_same_ops_on_the_same_song_compile_to_the_same_commands() {
     assert_eq!(one, two);
     let _ = key("unused");
 }
+
+#[path = "assist_library_tests.rs"]
+mod library;
+
+// ------------------------------------------------------------------ run_command
+
+/// The fixture song plus a second clip (`c2`, bar 4, one bar) on the first track, so clips can
+/// be joined and extended, and a second (empty) note lane `t1.l2`.
+fn command_fixture() -> (Document, AliasMap) {
+    let (mut d, _) = fixture();
+    let reg = default_registry();
+    let first = d.doc().song.tracks[0].device.clone();
+    d.apply(
+        Command::Song(SongCommand::AddClip {
+            device: first.clone(),
+            lane: 0,
+            clip: Cx::note_clip(3 * BAR, BAR, vec![Note::new(0, PPQ, 50, 0.7)], None),
+        }),
+        &reg,
+    )
+    .unwrap();
+    let lanes = d.doc().song.tracks[0].lanes.len();
+    d.apply(
+        Command::Song(SongCommand::AddNoteLane {
+            device: first,
+            name: None,
+        }),
+        &reg,
+    )
+    .unwrap();
+    assert_eq!(d.doc().song.tracks[0].lanes.len(), lanes + 1);
+    let aliases = AliasMap::from_doc(d.doc());
+    (d, aliases)
+}
+
+fn run_op(id: &str, args: Value) -> Value {
+    json!([{"op": "run_command", "id": id, "args": args}])
+}
+
+/// One valid use of each allowed command on the command fixture, in the order of the list.
+pub(crate) fn command_cases() -> Vec<(&'static str, Value)> {
+    vec![
+        (
+            "sequencer.clip_color",
+            run_op(
+                "sequencer.clip_color",
+                json!({"clips": ["c1", "c2"], "color": "blue"}),
+            ),
+        ),
+        (
+            "sequencer.extend_to_next_clip",
+            run_op("sequencer.extend_to_next_clip", json!({"clips": ["c1"]})),
+        ),
+        (
+            "sequencer.extend_to_previous_clip",
+            run_op(
+                "sequencer.extend_to_previous_clip",
+                json!({"clips": ["c2"]}),
+            ),
+        ),
+        (
+            "sequencer.join",
+            run_op("sequencer.join", json!({"clips": ["c1", "c2"]})),
+        ),
+        (
+            "sequencer.lane_color",
+            run_op(
+                "sequencer.lane_color",
+                json!({"lane": "t1.l1", "color": "green"}),
+            ),
+        ),
+        (
+            "sequencer.reverse_clips",
+            run_op(
+                "sequencer.reverse_clips",
+                json!({"clips": ["c1"], "mode": "bars"}),
+            ),
+        ),
+        (
+            "sequencer.split_at_playhead",
+            run_op(
+                "sequencer.split_at_playhead",
+                json!({"clips": ["c1"], "bar": 2}),
+            ),
+        ),
+        (
+            "sequencer.toggle_lane_mute",
+            run_op(
+                "sequencer.toggle_lane_mute",
+                json!({"lane": "t1.l2", "muted": true}),
+            ),
+        ),
+        (
+            "sequencer.toggle_mute",
+            run_op(
+                "sequencer.toggle_mute",
+                json!({"clips": ["c2"], "muted": true}),
+            ),
+        ),
+        (
+            "sequencer.track_color",
+            run_op(
+                "sequencer.track_color",
+                json!({"tracks": ["t1", "t2"], "color": "red"}),
+            ),
+        ),
+        (
+            "sequencer.track_tool",
+            run_op(
+                "sequencer.track_tool",
+                json!({"tracks": ["t1"], "tool": "transpose:12"}),
+            ),
+        ),
+    ]
+}
+
+#[test]
+fn every_allowed_command_has_a_case_and_the_cases_name_only_allowed_commands() {
+    let cases = command_cases();
+    let ids: Vec<&str> = cases.iter().map(|(id, _)| *id).collect();
+    let allowed: Vec<&str> = crate::assist_commands::ALLOWED
+        .iter()
+        .map(|c| c.id)
+        .collect();
+    assert_eq!(ids, allowed);
+}
+
+#[test]
+fn every_allowed_command_compiles_and_is_one_undo_step_that_undo_restores() {
+    let reg = default_registry();
+    for (id, ops) in command_cases() {
+        let (d, a) = command_fixture();
+        let (scratch, compiled, _) = run_with(&d, &a, &NoDrafts, ops).unwrap_or_else(|e| {
+            panic!("{id}: {e}");
+        });
+        assert!(!compiled.commands.is_empty(), "{id}");
+        assert!(!compiled.destructive, "{id}");
+        assert_ne!(scratch.doc(), d.doc(), "{id} changed nothing");
+        // As a trial, the way a preview and an accept apply it: one undo step.
+        let mut live = Document::new(d.doc().clone());
+        let depth = live.undo_depth();
+        for c in &compiled.commands {
+            live.apply_trial(c.clone(), &reg).unwrap();
+        }
+        live.commit_trial();
+        assert_eq!(live.undo_depth(), depth + 1, "{id}: one undo step");
+        assert_eq!(live.doc(), scratch.doc(), "{id}");
+        assert!(live.undo().is_some(), "{id}");
+        assert_eq!(live.doc(), d.doc(), "{id}: undo restores the song");
+    }
+}
+
+#[test]
+fn a_command_off_the_list_is_refused_with_a_sentence_naming_the_allowed_ones() {
+    for id in [
+        "file.save",
+        "file.open",
+        "edit.undo",
+        "transport.play",
+        "audio.plugins",
+        "view.theme",
+        "sequencer.audio_normalise",
+        "not.a.command",
+        "",
+    ] {
+        let e = fails(json!([{"op": "run_command", "id": id}]));
+        assert!(
+            e.contains("op 1 (run_command)")
+                && e.contains("is not a command the assistant may run")
+                && e.contains("sequencer.join"),
+            "{id}: {e}"
+        );
+    }
+}
+
+#[test]
+fn run_command_checks_its_arguments_and_the_things_it_names() {
+    let f = |id: &str, args: Value| fails(run_op(id, args));
+    assert!(f("sequencer.join", json!({"clips": ["c1"]})).contains("two or more"));
+    assert!(f("sequencer.join", json!({})).contains("needs `clips`"));
+    assert!(f("sequencer.join", json!({"clips": ["c1", "c9"]})).contains("c9"));
+    assert!(
+        f(
+            "sequencer.reverse_clips",
+            json!({"clips": ["c1"], "mode": "default"})
+        )
+        .contains("`bars` or `starts`")
+    );
+    assert!(
+        f(
+            "sequencer.reverse_clips",
+            json!({"clips": ["c1"], "mode": "bars", "bar": 2})
+        )
+        .contains("does not take `bar`")
+    );
+    assert!(f("sequencer.toggle_mute", json!({"clips": ["c1"]})).contains("needs `muted`"));
+    assert!(
+        f(
+            "sequencer.clip_color",
+            json!({"clips": ["c1"], "color": "pink"})
+        )
+        .contains("pink")
+    );
+    assert!(
+        f(
+            "sequencer.track_color",
+            json!({"tracks": ["t1"], "color": "custom"})
+        )
+        .contains("custom")
+    );
+    assert!(
+        f(
+            "sequencer.track_tool",
+            json!({"tracks": ["t1"], "tool": "quantize"})
+        )
+        .contains("grid_beats")
+    );
+    assert!(
+        f(
+            "sequencer.track_tool",
+            json!({"tracks": ["t1"], "tool": "delete_all"})
+        )
+        .contains("not a track tool")
+    );
+    assert!(
+        f(
+            "sequencer.track_tool",
+            json!({"tracks": ["t2"], "tool": "legato:gap"})
+        )
+        .contains("no note clips")
+    );
+    assert!(
+        f(
+            "sequencer.split_at_playhead",
+            json!({"clips": ["c1"], "bar": 0})
+        )
+        .contains("bars count from 1")
+    );
+    assert!(
+        f(
+            "sequencer.lane_color",
+            json!({"lane": "t1.l9", "color": "red"})
+        )
+        .contains("t1.l9")
+    );
+}
+
+#[test]
+fn run_command_acts_on_what_it_names_and_nothing_else() {
+    let (d, a) = command_fixture();
+    let c1 = a.clip("c1").unwrap();
+    let c2 = a.clip("c2").unwrap();
+    let one = run_op(
+        "sequencer.reverse_clips",
+        json!({"clips": ["c1"], "mode": "starts"}),
+    );
+    let (scratch, compiled, _) = run_with(&d, &a, &NoDrafts, one.clone()).unwrap();
+    assert_eq!(
+        scratch.doc().song.clip(c2).unwrap().2,
+        d.doc().song.clip(c2).unwrap().2,
+        "the other clip is untouched"
+    );
+    assert_ne!(
+        scratch.doc().song.clip(c1).unwrap().2,
+        d.doc().song.clip(c1).unwrap().2
+    );
+    assert!(compiled.touches.clips.contains(&c1) && !compiled.touches.clips.contains(&c2));
+    // Two reverses give the clip back.
+    let mut twice = one.as_array().unwrap().clone();
+    twice.extend(one.as_array().unwrap().clone());
+    let (back, _, _) = run_with(&d, &a, &NoDrafts, Value::Array(twice)).unwrap();
+    assert_eq!(
+        back.doc().song.clip(c1).unwrap().2,
+        d.doc().song.clip(c1).unwrap().2
+    );
+}
+
+#[test]
+fn run_command_uses_refs_and_a_quantize_and_a_reverse_follow_a_new_clip() {
+    let ops = json!([
+        {"op": "add_note_lane", "track": "t2", "name": "lead", "ref": "$L"},
+        {"op": "add_clip", "lane": "$L", "start_bar": 1, "bars": 2, "ref": "$C",
+         "notes": [{"start": 0.1, "len": 1, "key": 60}, {"start": 1.9, "len": 1, "key": 64}]},
+        {"op": "run_command", "id": "sequencer.track_tool",
+         "args": {"tracks": ["t2"], "tool": "quantize", "grid_beats": 0.5}},
+        {"op": "run_command", "id": "sequencer.reverse_clips",
+         "args": {"clips": ["$C"], "mode": "bars"}}
+    ]);
+    let (d, c, refs) = ok(ops);
+    let RefTarget::Clip(id) = &refs["$C"] else {
+        panic!()
+    };
+    assert_eq!(notes_of(&d, *id).len(), 2);
+    assert!(c.touches.clips.contains(id));
+}
+
+#[test]
+fn a_split_names_its_right_half_so_later_ops_can_reverse_it() {
+    let ops = json!([
+        {"op": "add_note_lane", "track": "t2", "name": "lead", "ref": "$L"},
+        {"op": "add_clip", "lane": "$L", "start_bar": 1, "bars": 2, "ref": "$C",
+         "notes": [{"start": 0, "len": 1, "key": 60}, {"start": 5, "len": 1, "key": 62},
+                   {"start": 6.5, "len": 1, "key": 64}]},
+        {"op": "run_command", "id": "sequencer.split_at_playhead",
+         "args": {"clips": ["$C"], "bar": 2}, "ref": "$R"},
+        {"op": "run_command", "id": "sequencer.reverse_clips",
+         "args": {"clips": ["$R"], "mode": "bars"}}
+    ]);
+    let (d, c, refs) = ok(ops);
+    let RefTarget::Clip(right) = &refs["$R"] else {
+        panic!()
+    };
+    let (_, _, clip) = d.doc().song.clip(*right).unwrap();
+    assert_eq!((clip.start, clip.length), (BAR, BAR));
+    assert!(c.touches.clips.contains(right));
+    // A ref is for one clip split only.
+    assert!(
+        fails(json!([{"op": "run_command", "id": "sequencer.join",
+            "args": {"clips": ["c1", "c2"]}, "ref": "$R"}]))
+        .contains("right half")
+    );
+    assert!(
+        fails(
+            json!([{"op": "run_command", "id": "sequencer.reverse_clips",
+            "args": {"clips": ["c1"], "mode": "bars"}, "ref": "$R"}])
+        )
+        .contains("right half")
+    );
+}
+
+#[test]
+fn track_tools_do_what_the_arguments_say() {
+    let (d, a) = command_fixture();
+    let c1 = a.clip("c1").unwrap();
+    let before = notes_of(&d, c1);
+    let try_tool = |tool: &str| {
+        let ops = run_op(
+            "sequencer.track_tool",
+            json!({"tracks": ["t1"], "tool": tool}),
+        );
+        run_with(&d, &a, &NoDrafts, ops)
+    };
+    let run_tool = |tool: &str| try_tool(tool).unwrap_or_else(|e| panic!("{tool}: {e}")).0;
+    assert_eq!(
+        notes_of(&run_tool("transpose:12"), c1)[0].key,
+        before[0].key + 12
+    );
+    assert_eq!(
+        notes_of(&run_tool("transpose:-1"), c1)[1].key,
+        before[1].key - 1
+    );
+    // Every argument of the command compiles on this song; one that would change nothing is
+    // refused as the pane refuses it.
+    for tool in crate::assist_commands::TRACK_TOOLS {
+        if let Err(e) = try_tool(tool) {
+            assert!(e.to_string().contains("changes no"), "{tool}: {e}");
+        }
+    }
+}
+
+#[path = "assist_compile_routing_tests.rs"]
+mod routing;
+
+#[path = "assist_compile_arrange_tests.rs"]
+mod arrange;

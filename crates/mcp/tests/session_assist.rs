@@ -354,3 +354,288 @@ fn an_arp_script_runs_through_the_same_tools() {
     );
     assert_eq!(r["unused_turns"], 0);
 }
+
+fn track_count(s: &mut Server) -> usize {
+    let status = ok(s, "session_status", json!({}));
+    status["document"]["song"]["tracks"]
+        .as_array()
+        .unwrap()
+        .len()
+}
+
+#[test]
+fn a_beat_from_one_sentence_is_one_card_with_parts_a_partial_accept_and_one_undo_step() {
+    let mut s = server();
+    let chords = json!([
+        {"bar": 1, "symbol": "Am", "beats": 4}, {"bar": 2, "symbol": "F", "beats": 4},
+        {"bar": 3, "symbol": "C", "beats": 4}, {"bar": 4, "symbol": "G", "beats": 4}
+    ]);
+    let message = "a 92 bpm boom-bap beat in A minor: drums, bass, chords, a reverb bus";
+    let script = json!([
+            {"tool_calls": [{"name": "song_summary", "args": {}}]},
+            {"tool_calls": [{"name": "gen_drums", "args": {"style": "broken_beat", "bars": 4, "swing": 30, "seed": 92}}]},
+            {"tool_calls": [{"name": "gen_chords", "args": {"key": "A minor", "slots": 4, "beats_per_chord": 4,
+                "locked": ["Am", "F", "C", "G"]}}]},
+            {"tool_calls": [{"name": "gen_bassline", "args": {"chords": chords, "pattern": "root-fifth",
+                "from_bar": 1, "to_bar": 4, "seed": 5}}]},
+            {"tool_calls": [{"name": "propose", "args": {
+                "title": "Boom-bap beat",
+                "summary": "Drums, a chord pad and a bass on new tracks, the chords on the chord lane and a reverb the pad and drums send to.",
+                "items": [
+                    {"title": "92 bpm in A minor", "ops": [
+                        {"op": "set_tempo", "bpm": 92},
+                        {"op": "set_key", "root": "A", "scale": "natural_minor"}]},
+                    {"title": "Chords on the chord lane", "ops": [
+                        {"op": "write_chords", "chords": chords, "mode": "merge"}]},
+                    {"title": "Drums", "ops": [
+                        {"op": "create_instrument", "type_id": "atomik.drum-machine", "name": "AI drums", "ref": "$D"},
+                        {"op": "add_note_lane", "track": "$D", "name": "boom-bap", "ref": "$DL"},
+                        {"op": "add_clip", "lane": "$DL", "start_bar": 1, "bars": 4, "notes": "draft:g1"}]},
+                    {"title": "Chord pad", "ops": [
+                        {"op": "create_instrument", "type_id": "atomik.poly-synth", "name": "AI chords", "ref": "$C"},
+                        {"op": "add_note_lane", "track": "$C", "name": "chords", "ref": "$CL"},
+                        {"op": "add_clip", "lane": "$CL", "start_bar": 1, "bars": 4, "notes": "draft:g2"}]},
+                    {"title": "Bass", "depends_on": ["i2"], "ops": [
+                        {"op": "create_instrument", "type_id": "atomik.mono-bass", "name": "AI bass", "ref": "$B"},
+                        {"op": "add_note_lane", "track": "$B", "name": "bass", "ref": "$BL"},
+                        {"op": "add_clip", "lane": "$BL", "start_bar": 1, "bars": 4, "notes": "draft:g3"}]},
+                    {"title": "A reverb on a send return", "depends_on": ["i3"], "ops": [
+                        {"op": "add_return", "type_id": "atomik.space-reverb", "name": "Room", "ref": "$R"}]},
+                    {"title": "The pad and the drums send to the reverb", "depends_on": ["i3", "i4", "i6"], "ops": [
+                        {"op": "set_mix", "track": "$C", "send": {"to": "$R", "level_db": -10}},
+                        {"op": "set_mix", "track": "$D", "send": {"to": "$R", "level_db": -18}}]}
+                ]
+            }}]},
+            {"text": "One card with seven parts: preview it, then accept it or uncheck what you do not want."}
+    ]);
+    let r = ok(
+        &mut s,
+        "session_assist",
+        json!({"message": message, "script": script.clone()}),
+    );
+    assert_eq!(
+        r["conversation"][1]["activity"],
+        json!([
+            "Read the song",
+            "Generated drums",
+            "Generated chords",
+            "Generated a bassline",
+            "Drafted a proposal"
+        ])
+    );
+    assert_eq!(r["unused_turns"], 0);
+    assert_eq!(r["unmet"], json!([]));
+    assert_eq!(
+        r["cards"].as_array().unwrap().len(),
+        1,
+        "one card, not one per part"
+    );
+    let items = r["cards"][0]["items"].as_array().unwrap();
+    assert_eq!(items.len(), 7);
+    assert!(
+        items
+            .iter()
+            .all(|i| i["checked"] == true && i["destructive"] == false)
+    );
+    // Nothing changed before the accept.
+    let tracks = track_count(&mut s);
+    // The pane shows the card and its parts.
+    let texts = all_texts(&mut s);
+    for t in [
+        "Boom-bap beat",
+        "Chord pad",
+        "Preview",
+        "Accept",
+        "What changes",
+    ] {
+        assert!(texts.iter().any(|x| x == t), "{t}: {texts:?}");
+    }
+    // Accepting only the sends brings what they need (drums, pad, reverb) and nothing else.
+    let r = ok(
+        &mut s,
+        "session_assist",
+        json!({"action": "accept", "proposal": "p1", "items": ["i7"]}),
+    );
+    assert_eq!(r["undo_label"], "Assistant: Boom-bap beat");
+    assert_eq!(track_count(&mut s), tracks + 2, "drums and pad, no bass");
+    ok(&mut s, "session_command", json!({"id": "edit.undo"}));
+    assert_eq!(track_count(&mut s), tracks, "one undo step");
+    // The same request again, and the whole card of it.
+    ok(
+        &mut s,
+        "session_assist",
+        json!({"message": message, "script": script}),
+    );
+    ok(
+        &mut s,
+        "session_assist",
+        json!({"action": "accept", "proposal": "p2"}),
+    );
+    assert_eq!(track_count(&mut s), tracks + 3);
+    ok(&mut s, "session_command", json!({"id": "edit.undo"}));
+    assert_eq!(
+        track_count(&mut s),
+        tracks,
+        "one undo step puts it all back"
+    );
+}
+
+mod library {
+    //! The library for the assistant on the session: a patch and a clip saved to the session's
+    //! library folder are found by `library_items`, placed by `load_library_item`, accepted as one
+    //! undo step, and no path shows in the conversation.
+
+    use super::*;
+    use atomik_model::{
+        Clip, ClipContent, ClipId, Command, DeviceKey, Document, Note, SongCommand, empty_doc,
+        save_project,
+    };
+    use atomik_render::default_registry;
+
+    const BAR: i64 = 61_440;
+
+    fn fresh(name: &str) -> PathBuf {
+        let dir = Path::new(env!("CARGO_TARGET_TMPDIR"))
+            .join("mcp-session-assist-library")
+            .join(name);
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    /// A project with a synth `lead` with a track and a one-bar clip of two notes.
+    fn project(dir: &Path) -> String {
+        let r = default_registry();
+        let mut d = Document::new(empty_doc());
+        let lead = DeviceKey("lead".to_owned());
+        d.apply(
+            Command::AddDevice {
+                index: 0,
+                type_id: "atomik.poly-synth".to_owned(),
+                key: Some(lead.clone()),
+            },
+            &r,
+        )
+        .unwrap();
+        d.apply(
+            Command::Song(SongCommand::AddTrack {
+                device: lead.clone(),
+            }),
+            &r,
+        )
+        .unwrap();
+        d.apply(
+            Command::Song(SongCommand::AddClip {
+                device: lead,
+                lane: 0,
+                clip: Clip {
+                    id: ClipId(0),
+                    start: 0,
+                    length: BAR,
+                    offset: 0,
+                    loop_length: None,
+                    muted: false,
+                    scale: None,
+                    param_lanes: Vec::new(),
+                    midi: Default::default(),
+                    groove: None,
+                    follow_song_key: true,
+                    pattern_offset: 0,
+                    controllers: Vec::new(),
+                    name: None,
+                    color: None,
+                    grid: None,
+                    content: ClipContent::Notes(
+                        vec![
+                            Note::new(0, 3_840, 36, 0.8),
+                            Note::new(2 * 15_360, 3_840, 36, 0.8),
+                        ]
+                        .into(),
+                    ),
+                },
+            }),
+            &r,
+        )
+        .unwrap();
+        let path = dir.join("Song.atomik");
+        std::fs::write(&path, save_project(d.doc())).unwrap();
+        path.to_string_lossy().into_owned()
+    }
+
+    fn tracks(s: &mut Server) -> usize {
+        let status = ok(s, "session_status", json!({}));
+        status["document"]["song"]["tracks"]
+            .as_array()
+            .unwrap()
+            .len()
+    }
+
+    #[test]
+    fn a_scripted_request_places_a_library_patch_and_clip_in_one_undo_step() {
+        let dir = fresh("place");
+        let file = project(&dir);
+        let lib = dir.join("Library");
+        let mut s = Server::new(Paths::new(
+            repo(),
+            &[PathBuf::from(env!("CARGO_TARGET_TMPDIR"))],
+        ));
+        ok(
+            &mut s,
+            "session_open",
+            json!({"path": file, "library": lib.to_string_lossy()}),
+        );
+        ok(
+            &mut s,
+            "session_library",
+            json!({"action": "save_selection", "devices": ["lead"]}),
+        );
+        ok(
+            &mut s,
+            "session_library",
+            json!({"action": "save_clip", "clip": 1}),
+        );
+        let before = tracks(&mut s);
+        // One step of the pane first, so it follows the opened project before a request starts.
+        ok(&mut s, "session_assist", json!({}));
+        let r = ok(
+            &mut s,
+            "session_assist",
+            json!({"message": "a pad on a new track and the kick pattern on it", "script": [
+                {"tool_calls": [{"name": "library_items", "args": {}}]},
+                {"tool_calls": [{"name": "propose", "args": {
+                    "title": "Pad and pattern",
+                    "summary": "The saved patch on a new track and the saved clip on a lane of it.",
+                    "items": [
+                        {"title": "Pad", "ops": [
+                            {"op": "load_library_item", "item": "lib1", "name": "Pad", "ref": "$P"}]},
+                        {"title": "Pattern", "depends_on": ["i1"], "ops": [
+                            {"op": "add_note_lane", "track": "$P", "name": "pattern", "ref": "$L"},
+                            {"op": "load_library_item", "item": "lib2", "lane": "$L", "start_bar": 3}]}
+                    ]}}]},
+                {"text": "Preview it, then accept."}
+            ]}),
+        );
+        assert_eq!(
+            r["conversation"][1]["activity"],
+            json!(["Looked in the library", "Drafted a proposal"])
+        );
+        assert_eq!(r["unused_turns"], 0);
+        assert_eq!(r["cards"][0]["destructive"], false);
+        // No path anywhere in what the session reports.
+        let shown = r.to_string();
+        let lib_text = lib.to_string_lossy().replace('\\', "/");
+        assert!(!shown.replace("\\\\", "/").contains(&lib_text), "{shown}");
+        assert!(!shown.contains(".atomikpatch") && !shown.contains(".atomikclip"));
+        assert_eq!(tracks(&mut s), before, "nothing before the accept");
+        let r = ok(
+            &mut s,
+            "session_assist",
+            json!({"action": "accept", "proposal": "p1"}),
+        );
+        assert_eq!(r["cards"][0]["status"], "Accepted");
+        assert_eq!(r["undo_label"], "Assistant: Pad and pattern");
+        assert_eq!(tracks(&mut s), before + 1);
+        ok(&mut s, "session_command", json!({"id": "edit.undo"}));
+        assert_eq!(tracks(&mut s), before, "one undo step");
+    }
+}

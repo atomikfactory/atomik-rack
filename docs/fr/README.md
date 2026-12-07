@@ -1459,6 +1459,63 @@ panneau et ses commandes ne font rien ; activé mais sans fournisseur configuré
   la partie**, sans toucher à vos propres clips ; une variation d'un clip existant arrive comme prise au-dessus de ce
   clip, votre original restant dans le groupe de prises en dessous ; une partie pour une piste qui n'existe pas encore
   vient avec un nouvel instrument intégré.
+- **Votre bibliothèque.** Demandez « un preset de nappe chaude sur une nouvelle piste » ou « ajoute mon motif Kick 01 à
+  la voie de batterie à la mesure 1 » : l'assistant cherche dans votre dossier de bibliothèque et dans le contenu
+  d'usine, comme les sections Bibliothèque du navigateur les listent : patchs d'appareil, conteneurs, clips de notes et
+  boucles audio, avec leurs noms, étiquettes, favoris et auteurs. Il trouve un élément par des mots, une `#étiquette`
+  ou `fav`, et le désigne par un identifiant reçu pour cette conversation, jamais par un chemin de fichier (aucun
+  chemin n'est envoyé). Il peut mettre un **patch d'un appareil intégré** sur un nouvel instrument (avec sa propre piste)
+  ou un nouvel effet (sur les inserts d'une piste, après un autre effet ou sur le master), ou remplacer le son d'un
+  appareil déjà dans le morceau (cette partie de la proposition est marquée comme retirant quelque chose, et
+  **Annuler** rend l'ancien son), et il peut poser un **clip de notes** sur une voie de notes à une mesure. Il fait ce
+  que fait un double-clic ou un glisser depuis le navigateur, donc un seul pas d'annulation couvre le tout. Un patch de
+  plugin, un conteneur, un patch de plusieurs appareils et une boucle audio sont listés mais l'assistant ne les place
+  pas : il vous le dit, et vous les chargez vous-même depuis la bibliothèque. Si un élément a été déplacé ou supprimé
+  entre la question et la réponse, l'assistant en est informé et relit la bibliothèque ; une carte dont l'élément a
+  disparu avant que vous acceptiez devient périmée.
+- **Commandes.** Une proposition peut lancer quelques commandes du programme sur les éléments qu'elle nomme, jamais sur
+  ce que vous avez sélectionné : joindre, inverser, couper à une mesure, couper ou rétablir le son de clips et de
+  voies, colorer clips, voies et pistes, et appliquer un outil de notes à tous les clips de notes d'une piste.
+  Elles se pré-écoutent, s'acceptent et s'annulent avec le reste de la carte ; fichiers, réglages, fenêtres, transport,
+  enregistrement, modules externes et annulation ne sont jamais lancés par l'assistant.
+- **Routage et console.** L'assistant sait router autant qu'écrire. Demandez « envoie la batterie et la basse vers une
+  nouvelle réverbération à -12 dB » : il met un effet intégré sur un retour d'envoi libre, règle les envois des pistes
+  vers lui, et peut « mettre le compresseur de la basse en sidechain depuis la grosse caisse » en câblant la voie de la
+  piste de grosse caisse à l'entrée sidechain du compresseur et en activant le sidechain (un Compresseur, une Porte, un EQ dynamique,
+  un Outil sidechain ou la Space Reverb en ont une). Il sait créer un bus de groupe et y envoyer des pistes, passer une piste
+  sur un bus ou la renvoyer au master, et câbler deux prises (ou couper un câble) en nommant l'appareil et la prise,
+  avec les vérifications d'un câblage à la main : les types doivent correspondre, une entrée n'accepte qu'un câble et
+  une boucle est refusée ; un refus lui revient en une phrase claire pour qu'il corrige sa proposition. Couper un câble
+  qui existait déjà dans le morceau est marqué **destructif** sur la carte et listé en premier ; couper un câble que
+  la même proposition a fait ne l'est pas. Il lit le routage dans le résumé du morceau (la voie de chaque piste, où
+  elle joue, les bus, les retours et les sidechains) et les prises d'un appareil dans sa description. Le tout forme
+  une seule étape d'annulation.
+- **L'arrangement.** L'assistant sait modifier l'arrangement par mesures. Demandez « une intro de 8 mesures faite des 8
+  premières mesures du couplet, avec 8 mesures insérées avant » : il ouvre les mesures, puis y copie les clips. Il peut
+  copier ou déplacer les clips d'une plage de mesures vers une autre mesure (pour toutes les pistes, ou celles que vous
+  nommez), dupliquer une section après elle-même ou à une mesure, ouvrir des mesures vides (tout ce qui suit se décale
+  vers la fin, sur toutes les pistes, ainsi que les marqueurs, les sections et les changements de tempo et de mesure) et
+  supprimer des mesures (le trou se referme). Ce sont les modifications que vous avez à la main : **Insérer des
+  mesures aux repères** et **Supprimer les mesures aux repères**, et la copie d'une sélection de temps ; un clip qui franchit le
+  début d'une plage est donc coupé à cet endroit, une copie prend la partie d'un clip située dans la plage et laisse
+  l'original, et une piste figée refuse l'insertion et la suppression. Une copie emporte les clips, y compris les clips
+  d'automation, mais pas la piste d'accords, les marqueurs, les sections ni les changements de tempo et de mesure ; une
+  section dupliquée copie en revanche aussi ses accords (dans les places libres de la piste d'accords) et reçoit son propre marqueur de section, nommé comme l'original suivi de 2. Une copie
+  posée sur des mesures qui contiennent déjà des clips se superpose à eux. Supprimer des mesures est marqué
+  **destructif** sur la carte et listé en premier. L'assistant lit les mesures de chaque section sur la ligne SECTIONS
+  du résumé du morceau. Le tout forme une seule étape d'annulation.
+- **Construire un beat à partir d'une phrase.** Décrivez l'ensemble et l'assistant le planifie : il lit le morceau, puis
+  prépare **une seule carte** avec une partie pour chaque élément (tempo et tonalité, une piste par instrument, les
+  batteries, accords, basse, arpège ou mélodie générés, un bus ou un retour de réverbération avec les envois vers lui,
+  un sidechain, des sections et un arrangement de base). Essayez « un beat boom-bap à 92 bpm en la mineur : batterie,
+  basse, accords et un bus de réverbération », ou « une boucle house de 16 mesures avec une intro et un drop, une basse
+  en sidechain et un arpège ». À quoi s'attendre : rien ne change dans le morceau pendant qu'il travaille ; la carte
+  liste les parties dans l'ordre où elles se construisent, chacune avec une case. **Prévisualiser** joue les parties
+  cochées pour de vrai, **Accepter** les met dans le morceau en une seule étape d'annulation, et vous pouvez d'abord
+  décocher ce que vous ne voulez pas : décocher une piste décoche aussi ce qui en dépend (ses clips, ses envois, le bus
+  dans lequel elle joue), et recocher une partie ramène ce dont elle a besoin. Une basse, une mélodie ou un arpège qui suit les accords utilise ceux que la carte s'apprête à écrire, si bien que les parties s'accordent avant que vous acceptiez ; une durée demandée (« une boucle de 16 mesures ») règle la fin du morceau. Une demande est limitée à 5 propositions,
+  200 étapes et 4000 notes : pour un souhait très vaste, l'assistant construit l'essentiel et vous dit ce qu'il a laissé
+  de côté ; redemandez le reste.
 - **Historique.** La conversation d'un projet est gardée dans le dossier de données du programme, au nom du fichier du
   projet (un morceau jamais enregistré la garde pour cette session), ou pas du tout avec **Ne rien garder** ;
   **Effacer** dans l'en-tête du panneau et **Effacer l'historique** dans les réglages la suppriment. Elle n'est jamais

@@ -53,6 +53,16 @@ impl DocDiff {
         self.sections.is_empty()
     }
 
+    /// The same diff without the raw cable-count line (`~ Cables: 0 -> 84`), which says little
+    /// about a new song; a section left empty goes. The versions compare keeps the line.
+    pub fn without_cable_counts(mut self) -> DocDiff {
+        for s in &mut self.sections {
+            s.items.retain(|i| !i.starts_with("~ Cables:"));
+        }
+        self.sections.retain(|s| !s.items.is_empty());
+        self
+    }
+
     /// The summary as text lines: each section's title in capitals, then its items indented by
     /// two spaces. An empty diff reads as one line.
     pub fn lines(&self) -> Vec<String> {
@@ -196,6 +206,21 @@ impl Cx<'_> {
         }
         if (&ia.url, &ia.email) != (&ib.url, &ib.email) {
             out.push("~ Song contact details changed".to_owned());
+        }
+        if a.harmony.key != b.harmony.key {
+            out.push(format!(
+                "~ Key: {} -> {}",
+                key_text(a.harmony.key),
+                key_text(b.harmony.key)
+            ));
+        }
+        if a.harmony.chords != b.harmony.chords {
+            let (x, y) = (a.harmony.chords.len(), b.harmony.chords.len());
+            out.push(if x == y {
+                "~ Chords changed".to_owned()
+            } else {
+                format!("~ Chords: {x} -> {y}")
+            });
         }
         if a.markers.len() != b.markers.len() {
             out.push(format!(
@@ -611,6 +636,11 @@ impl TrackSize {
 fn track_size(t: &Track) -> String {
     let s = TrackSize::of(t);
     plural(s.clips, "clip", "clips")
+}
+
+/// A song key as text: `A minor`, or `none`.
+fn key_text(key: Option<crate::harmony::Key>) -> String {
+    key.map_or_else(|| "none".to_owned(), |k| k.name())
 }
 
 /// A tempo map as text: `120 BPM`, or the first tempo and how many changes follow it.

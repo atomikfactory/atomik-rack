@@ -10,6 +10,52 @@ may break APIs and the patch and project formats.
 
 ### Added
 
+- **The assistant builds a beat from one sentence.** Asked for "a 92 bpm boom-bap beat in A minor: drums, bass, chords,
+  a reverb bus" or "a 16-bar house loop with an intro and a drop, a sidechained bass and an arp", it reads the song,
+  plans the parts and drafts one proposal with an item for each: tempo and key, a track with a built-in instrument or a
+  library patch for each part, the generated drums, chords, bass, arpeggio or melody, a bus or a reverb return with
+  the sends to it, a sidechain, sections and the copies that make the arrangement. The items are ordered so that a
+  track comes before its clips and a bus before its sends, and each says what it needs, so unchecking a track on the
+  card unchecks its clips, sends and the parts that follow it, and accepting part of the card still applies cleanly.
+  Preview plays it, accepting is one undo step and one undo puts the song back exactly. A request stays inside its
+  limits (5 proposals, 200 steps, 4000 notes) and the assistant says what it left out when the wish is bigger. On the
+  card,
+  "What changes" now also lists the song key and the chord lane (so does comparing two versions of a song), and the
+  chips under a card name only what is already in the song instead of the names of the new tracks and clips.
+  A bassline, melody or arpeggio asked in the same request follows the chords the card is about to write, the assistant
+  can set the end of the song ("a 16-bar loop"), and the card no longer lists the raw cable count.
+- **The assistant uses your library.** Asked for a preset, a pad, a pattern or one of your saved items, the assistant
+  looks in your library folder and in the factory content (device patches, containers, note clips and audio loops, with
+  their tags, favourites and authors) and puts what it finds in a proposal: a patch of a built-in device on a new
+  instrument or effect or onto a device already in the song (marked as replacing a sound, and one undo brings it back),
+  or a note clip on a lane at a bar, exactly as a double click or a drag from the browser would. Items are named by ids
+  the assistant is given for the conversation, never by file paths. Audio loops, containers, patches of several
+  devices and plugin presets are listed but left to you.
+- **The assistant can run a few of the program's commands.** A proposal may now contain `run_command` steps for an
+  explicit list of undoable commands: join clips, reverse clips, split at a bar (and name the right half for later
+  steps), extend to the next or previous clip, mute or unmute clips and note lanes, colour clips, lanes and tracks, and
+  run a note tool (transpose, legato, velocity, quantize) over every note clip of a track. They act on the clips,
+  lanes and tracks the step names, never on your selection, show in the card's changes, preview and accept with the
+  rest, and undo in the same single step. Anything else, such as saving, opening, exporting, settings, windows,
+  transport, recording, plug-in scanning, undo and redo, is refused with a sentence and left to you. The list the
+  assistant is told about is written from the same list the program checks.
+- **The assistant can edit the arrangement by bars.** "Make an 8-bar intro by copying the first 8 bars of the verse to
+  the start and insert 8 bars before it" becomes one proposal: eight empty bars open at the start (everything after
+  moves later, markers, sections and tempo changes with it) and the verse's clips are copied into them. It can also copy
+  or move a range of bars to another bar, for every track or the tracks you name, duplicate a section after itself or
+  to a bar (the copy is marked as a section of its own) and delete bars, closing the gap. They use the same edits as
+  Insert Bars, Remove Bars and copying a time selection, so a clip that crosses an edge is cut the way those cut it;
+  copies carry clips (automation clips too) but not chords, markers or tempo changes. Deleting bars is marked
+  destructive on the card. Accepting is one undo step.
+- **The assistant can route.** Asked to "send the drums and the bass to a new reverb at -12 dB and sidechain the bass
+  compressor from the kick", it drafts one proposal: a built-in effect on a free send return, the two sends at the
+  level you said, and the compressor's sidechain input cabled from the kick track's channel with the sidechain switched
+  on. It can also create a group bus and play tracks into it, move a track to a bus or back to the master, and cable
+  two sockets or cut a cable by device and socket name, with the same checks as patching by hand (the kinds must match,
+  an input takes one cable, no loops); a refusal reaches it as a plain sentence so it can fix the proposal. Cutting a
+  cable the song already had is marked destructive on the card; cutting one the same proposal made is not. The song
+  summary now shows each track's channel strip and where it plays, the buses, the returns and the sidechains, and a
+  device's description lists its ports and the cable on each. Accepting is one undo step.
 - **Ask the assistant how the program works.** It now answers questions about Atomik Rack from the program's own text:
   the manual (English or French), the long help of every control, the about line of each device and its part of the
   device reference, which it reads one section at a time instead of all at once. Each answer cites what it used as
