@@ -16,13 +16,15 @@ use super::chat::{Chat, ChatStore, Entry};
 use super::clock::AssistClock;
 use super::ends::EndKind;
 use super::prompt::{activity_label, system_prompt, tool_defs, user_turn};
+use super::trim::strip_attachments;
 use super::worker::{FromWorker, Job, ProviderMaker, ToWorker, Worker};
 use crate::app_core::AppCore;
+use crate::assist::audio::Attachment;
 use crate::assist::summary::selection_line;
-use crate::assist::tools::{AssistHost, ToolRegistry};
+use crate::assist::tools::{AssistHost, Begun, PendingCall, ToolRegistry, ToolResult};
 use crate::assist::{Detail, SummaryOptions};
 use crate::sink::EngineSink;
-use atomik_ai::{Effort, PriceTable};
+use atomik_ai::{Effort, Part, PriceTable};
 use std::collections::VecDeque;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -53,6 +55,9 @@ pub struct StartRequest {
     /// The language of the interface (`en` or `fr`): the language of the answer, and what the
     /// manual tools search in when the model does not say.
     pub language: String,
+    /// The audio (or its spectrogram) the user switched on for this one request. It rides in this
+    /// request's messages only and is never kept in the conversation.
+    pub attachment: Option<Attachment>,
 }
 
 struct Call {
@@ -61,10 +66,20 @@ struct Call {
     args: String,
 }
 
+/// An analysis a worker is running for a call.
+struct Waiting {
+    call: Call,
+    pending: PendingCall,
+    /// The proposals there were when it began.
+    before: usize,
+}
+
 struct Active {
     request: String,
     cancel: Arc<AtomicBool>,
     calls: VecDeque<Call>,
+    /// The analyses that run on workers; each is polled once a frame.
+    waiting: Vec<Waiting>,
     streaming: bool,
     /// The conversation as it was when the request began, user turn included.
     base: Vec<atomik_ai::Message>,
@@ -263,7 +278,14 @@ impl AssistAgent {
         }
         let selection = (!context.is_empty()).then(|| context.join("\n"));
         let mut messages = self.chat.messages.clone();
-        messages.push(user_turn(&summary, revision, selection.as_deref(), &text));
+        let mut turn = user_turn(&summary, revision, selection.as_deref(), &text);
+        let mut kinds = vec![format!("song summary rev {revision}")];
+        if let Some(a) = &req.attachment {
+            turn.parts.push(Part::Text(a.description()));
+            turn.parts.push(a.part());
+            kinds.push(a.log_kind());
+        }
+        messages.push(turn);
         let limits = core.assist_limits().clone();
         let cancel = Arc::new(AtomicBool::new(false));
         let job = Job {
@@ -274,10 +296,10 @@ impl AssistAgent {
             model: req.model,
             effort: req.effort,
             messages: messages.clone(),
-            content_kinds: vec![
-                format!("song summary rev {revision}"),
-                format!("messages: {}", messages.len()),
-            ],
+            content_kinds: {
+                kinds.push(format!("messages: {}", messages.len()));
+                kinds
+            },
             prices: req.prices,
             cancel: Arc::clone(&cancel),
             tool_calls: limits.tool_calls,
@@ -285,7 +307,10 @@ impl AssistAgent {
             clock: self.clock,
         };
         self.chat.push(Entry::User(text));
-        self.chat.messages = messages.clone();
+        // What is kept never holds the audio: it went with this request only.
+        let mut kept = messages.clone();
+        strip_attachments(&mut kept);
+        self.chat.messages = kept.clone();
         let sent = self
             .worker
             .as_ref()
@@ -301,8 +326,9 @@ impl AssistAgent {
             request,
             cancel,
             calls: VecDeque::new(),
+            waiting: Vec::new(),
             streaming: false,
-            base: messages,
+            base: kept,
             input: 0,
             output: 0,
             cost: Some(0.0),
@@ -417,6 +443,8 @@ impl AssistAgent {
         end: EndKind,
         messages: Vec<atomik_ai::Message>,
     ) {
+        let mut messages = messages;
+        strip_attachments(&mut messages);
         self.chat.messages = messages;
         if a.any_usage {
             self.chat.push(Entry::Cost {
@@ -435,36 +463,27 @@ impl AssistAgent {
 
     fn run_calls<S: EngineSink>(&mut self, core: &mut AppCore<S>, budget_us: u64) -> bool {
         let started = self.clock.now_us();
-        let mut changed = false;
+        let mut changed = self.poll_analyses(core);
         while let Some(active) = self.active.as_mut() {
             let Some(call) = active.calls.pop_front() else {
                 break;
             };
             let request = active.request.clone();
             let before = core.assist().proposals().len();
-            let result =
-                core.assist_tool_call(&self.registry, &call.name, &call.args, self.clock.now_ms());
-            if result.is_error {
-                if matches!(call.name.as_str(), "propose" | "revise_proposal") {
-                    self.chat.push_activity("A proposal needs a fix");
+            let begun =
+                core.assist_tool_begin(&self.registry, &call.name, &call.args, self.clock.now_ms());
+            match begun {
+                Begun::Done(result) => self.deliver(core, &request, &call, before, result),
+                Begun::Pending(pending) => {
+                    // A worker runs it: the answer is collected in a later frame.
+                    if let Some(active) = self.active.as_mut() {
+                        active.waiting.push(Waiting {
+                            call,
+                            pending,
+                            before,
+                        });
+                    }
                 }
-            } else {
-                self.chat.push_activity(activity_label(&call.name));
-            }
-            let proposals = core.assist().proposals();
-            for entry in proposals.iter().skip(before) {
-                self.chat.push(Entry::Card {
-                    proposal: entry.proposal.id.clone(),
-                    title: entry.proposal.title.clone(),
-                });
-            }
-            if let Some(w) = &self.worker {
-                let _ = w.send(ToWorker::ToolResult {
-                    request,
-                    id: call.id,
-                    content: result.content,
-                    is_error: result.is_error,
-                });
             }
             changed = true;
             if self.clock.now_us().saturating_sub(started) >= budget_us {
@@ -472,6 +491,61 @@ impl AssistAgent {
             }
         }
         changed
+    }
+
+    /// Collects the answers of the analyses that finished (the interface thread only formats
+    /// them) and hands them to the worker.
+    fn poll_analyses<S: EngineSink>(&mut self, core: &mut AppCore<S>) -> bool {
+        let Some(active) = self.active.as_mut() else {
+            return false;
+        };
+        let request = active.request.clone();
+        let mut finished = Vec::new();
+        let mut index = 0;
+        while index < active.waiting.len() {
+            match core.assist_tool_poll(&self.registry, &active.waiting[index].pending) {
+                Some(result) => finished.push((active.waiting.remove(index), result)),
+                None => index += 1,
+            }
+        }
+        let changed = !finished.is_empty();
+        for (w, result) in finished {
+            self.deliver(core, &request, &w.call, w.before, result);
+        }
+        changed
+    }
+
+    /// Writes what a call did in the conversation and gives its result to the worker.
+    fn deliver<S: EngineSink>(
+        &mut self,
+        core: &mut AppCore<S>,
+        request: &str,
+        call: &Call,
+        before: usize,
+        result: ToolResult,
+    ) {
+        if result.is_error {
+            if matches!(call.name.as_str(), "propose" | "revise_proposal") {
+                self.chat.push_activity("A proposal needs a fix");
+            }
+        } else {
+            self.chat.push_activity(activity_label(&call.name));
+        }
+        let proposals = core.assist().proposals();
+        for entry in proposals.iter().skip(before) {
+            self.chat.push(Entry::Card {
+                proposal: entry.proposal.id.clone(),
+                title: entry.proposal.title.clone(),
+            });
+        }
+        if let Some(w) = &self.worker {
+            let _ = w.send(ToWorker::ToolResult {
+                request: request.to_owned(),
+                id: call.id.clone(),
+                content: result.content,
+                is_error: result.is_error,
+            });
+        }
     }
 }
 

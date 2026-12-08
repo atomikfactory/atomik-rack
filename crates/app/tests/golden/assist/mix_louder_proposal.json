@@ -1,0 +1,63 @@
+{
+  "diff": [
+    "DEVICES",
+    "  + Added Louder",
+    "  + Added Clipper"
+  ],
+  "proposal": {
+    "base_revision": null,
+    "created": null,
+    "destructive": false,
+    "id": "p1",
+    "items": [
+      {
+        "depends_on": [],
+        "id": "i1",
+        "ops": [
+          {
+            "after": null,
+            "master": true,
+            "name": "Louder",
+            "op": "add_device",
+            "ref": "$G",
+            "track": null,
+            "type_id": "atomik.gain-tool",
+            "v": 1
+          },
+          {
+            "device": "$G",
+            "op": "set_param",
+            "param": "gain",
+            "v": 1,
+            "value": 9.0
+          }
+        ],
+        "title": "9 dB more on the master"
+      },
+      {
+        "depends_on": [
+          "i1"
+        ],
+        "id": "i2",
+        "ops": [
+          {
+            "finding": "f1",
+            "op": "apply_fix",
+            "v": 1
+          }
+        ],
+        "title": "A Clipper on the master"
+      }
+    ],
+    "request": "r1",
+    "summary": "The master is at -15 LUFS with 6 dB of headroom: 9 dB more gain, then a Clipper at the end of the master to keep the peaks under the ceiling.",
+    "title": "Louder, without clipping",
+    "touches": {
+      "clips": [],
+      "devices": [
+        "d1"
+      ],
+      "tracks": []
+    }
+  }
+}

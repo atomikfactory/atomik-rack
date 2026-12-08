@@ -23,6 +23,7 @@
 
 use super::audio_edit_ops::for_each_chunk;
 use super::*;
+use crate::assist::analysis::ChordsReading;
 use crate::audio_import::{ChordsHeard, spawn_chords};
 use atomik_dsp::harmony::{
     Analysis, AnalysisParams, BeatChroma, ChordOptions, Frame, analyse_in_segments, key_profile,
@@ -31,7 +32,7 @@ use atomik_dsp::harmony::{
 use atomik_engine::SongAsset;
 use atomik_model::harmony::{ChordEvent, Key};
 use atomik_model::{
-    AudioClipContent, ClipContent, KeyGuess, SongCommand, WarpMode, detect_key_from_profile,
+    AudioClipContent, Clip, ClipContent, KeyGuess, SongCommand, WarpMode, detect_key_from_profile,
     tick_at_source,
 };
 use atomik_ui::{ChordChanges, ChordsPreview, ChordsValues, NotesProgress, PreviewChord};
@@ -143,7 +144,11 @@ fn read_mono(asset: &SongAsset, from: u64, n: u64, reverse: bool) -> Vec<f32> {
 }
 
 /// The analysis of every source (what the worker runs). `None` when told to stop.
-fn listen(sources: &[Source], rate: u32, shared: &Shared) -> Option<ChordsHeard> {
+fn listen(
+    sources: &[Source],
+    rate: u32,
+    (cancel, done): (&AtomicBool, &AtomicU64),
+) -> Option<ChordsHeard> {
     let params = AnalysisParams::chords(rate);
     let mut out = Vec::with_capacity(sources.len());
     let mut base = 0u64;
@@ -158,9 +163,9 @@ fn listen(sources: &[Source], rate: u32, shared: &Shared) -> Option<ChordsHeard>
                 read_mono(&s.asset, from + at, len, false)
             }
         };
-        let mut progress = |done: u64| {
-            shared.done.store(base + done, Ordering::Relaxed);
-            !shared.cancel.load(Ordering::Relaxed)
+        let mut progress = |done_here: u64| {
+            done.store(base + done_here, Ordering::Relaxed);
+            !cancel.load(Ordering::Relaxed)
         };
         out.push(analyse_in_segments(
             n,
@@ -210,6 +215,56 @@ fn unit_bounds(song: &atomik_model::Song, (lo, hi): (i64, i64), changes: ChordCh
     out.push(hi);
     out.dedup();
     out
+}
+
+/// The frames of every analysed clip where `song` plays them, sorted by tick.
+fn place_frames(
+    song: &atomik_model::Song,
+    rate: u32,
+    sources: &[Source],
+    heard: &[Analysis],
+) -> Vec<(i64, Frame)> {
+    let mut out = Vec::new();
+    for (s, a) in sources.iter().zip(heard) {
+        for (k, f) in a.frames.iter().enumerate() {
+            let src = s.content.source_offset as f64 + a.centre(k) as f64;
+            let tick = tick_at_source(song, rate, s.start, &s.content, src).round() as i64;
+            if tick >= s.start && tick < s.start + s.length {
+                out.push((tick, f.clone()));
+            }
+        }
+    }
+    out.sort_by_key(|(t, _)| *t);
+    out
+}
+
+/// The chords of `frames` over `range`, one unit per beat, half bar or bar of the meter, with the
+/// confidence of each.
+fn score_frames(
+    song: &atomik_model::Song,
+    range: (i64, i64),
+    frames: &[(i64, Frame)],
+    changes: ChordChanges,
+    opts: &ChordOptions,
+) -> Scored {
+    let bounds = unit_bounds(song, range, changes);
+    let mut units = vec![BeatChroma::default(); bounds.len().saturating_sub(1)];
+    for (tick, f) in frames {
+        let i = bounds.partition_point(|b| b <= tick);
+        if i == 0 || i > units.len() {
+            continue;
+        }
+        units[i - 1].add(f);
+    }
+    recognise_chords(&units, opts)
+        .into_iter()
+        .map(|c| {
+            let tick = bounds[c.first];
+            let mut e = ChordEvent::new(tick, bounds[c.end] - tick, c.root, c.quality);
+            e.bass = c.bass;
+            (e, c.confidence)
+        })
+        .collect()
 }
 
 /// How sure a key guess is, in words for the status line.
@@ -265,12 +320,141 @@ impl<S: EngineSink> AppCore<S> {
             .unwrap_or_default()
     }
 
+    /// What of `clip` a chord or key reading plays: `Ok(None)` for a clip with nothing to read.
+    ///
+    /// # Errors
+    /// The clip is warped in Repitch mode or its audio file is missing.
+    fn audio_source(&self, clip: &Clip, a: &AudioClipContent) -> Result<Option<Source>, String> {
+        let song = &self.doc().song;
+        let rate = self.doc().sample_rate;
+        if a.warp.enabled && a.warp.mode == WarpMode::Repitch {
+            return Err(
+                "Chords cannot be read from a clip warped in Repitch mode: use Beats or \
+                 Tonal, or turn warp off"
+                    .to_owned(),
+            );
+        }
+        let Some(asset) = self.sound_of(clip, a).map(|(asset, _)| asset) else {
+            return Err("The audio file is missing".to_owned());
+        };
+        let from = a.source_offset;
+        let end = if a.warp.enabled {
+            from + a
+                .warp
+                .source_frames_at(rate, clip.length as f64)
+                .round()
+                .max(0.0) as u64
+        } else {
+            from + song
+                .frame_at(clip.end(), rate)
+                .saturating_sub(song.frame_at(clip.start, rate))
+        }
+        .min(asset.frames());
+        if end <= from {
+            return Ok(None);
+        }
+        Ok(Some(Source {
+            start: clip.start,
+            length: clip.length,
+            content: a.clone(),
+            asset,
+            span: (from, end - from),
+        }))
+    }
+
+    /// The reading of the assistant's `chords_from_audio`: one audio clip, or every audio clip that
+    /// plays in `(from, to)` (ticks), listened to on the analysis worker. The song is read as it
+    /// is; the chords come back one per bar of the range, with the key the audio points to. The
+    /// job runs on a thread of its own and never touches the song.
+    ///
+    /// # Errors
+    /// There is no such audio clip, no audio in the range, or the audio cannot be read (a Repitch
+    /// warp, a missing file).
+    pub(crate) fn assist_chords_job(
+        &self,
+        clip: Option<ClipId>,
+        (from, to): (i64, i64),
+    ) -> Result<crate::assist_analysis_worker::ChordsJob, String> {
+        let song = &self.doc().song;
+        let ids: Vec<ClipId> = match clip {
+            Some(id) => vec![id],
+            None => song
+                .tracks
+                .iter()
+                .flat_map(|t| t.lanes.iter().flat_map(|l| l.clips.iter()))
+                .filter(|c| {
+                    !c.muted
+                        && matches!(c.content, ClipContent::Audio(_))
+                        && c.start < to
+                        && c.end() > from
+                })
+                .map(|c| c.id)
+                .collect(),
+        };
+        let mut sources = Vec::new();
+        let mut why = None;
+        for id in ids {
+            let Some((_, _, c)) = song.clip(id) else {
+                return Err("that clip is not in the song".to_owned());
+            };
+            let ClipContent::Audio(a) = &c.content else {
+                return Err(
+                    "that clip is not an audio clip: chords_from_audio reads audio".to_owned(),
+                );
+            };
+            match self.audio_source(c, a) {
+                Ok(Some(s)) => sources.push(s),
+                Ok(None) => {}
+                Err(e) => why = Some(e),
+            }
+        }
+        if sources.is_empty() {
+            return Err(why.unwrap_or_else(|| "there is no audio clip in that range".to_owned()));
+        }
+        sources.sort_by_key(|s| s.start);
+        let (song, rate) = (song.clone(), self.doc().sample_rate);
+        let range = clip.map_or((from, to), |_| {
+            (
+                sources.iter().map(|s| s.start).min().unwrap_or(from),
+                sources
+                    .iter()
+                    .map(|s| s.start + s.length)
+                    .max()
+                    .unwrap_or(to),
+            )
+        });
+        Ok(Box::new(move |cancel: &AtomicBool| {
+            let done = AtomicU64::new(0);
+            let Some(heard) = listen(&sources, rate, (cancel, &done)) else {
+                return Ok(None);
+            };
+            let mut profile = [0.0f64; 12];
+            for a in &heard {
+                for (p, v) in profile.iter_mut().zip(key_profile(a)) {
+                    *p += v;
+                }
+            }
+            let frames = place_frames(&song, rate, &sources, &heard);
+            let chords = score_frames(
+                &song,
+                range,
+                &frames,
+                ChordChanges::Bar,
+                &ChordOptions::default(),
+            );
+            Ok(Some(ChordsReading {
+                chords,
+                key: detect_key_from_profile(&profile),
+                clips: sources.len(),
+            }))
+        }))
+    }
+
     /// The audio clips a request reads, with the span the chords go over: the selected audio
     /// clips, else the audio clips of the loop (cut to it). `all` takes every audio clip of the
     /// song when none is selected and the loop is off.
     fn chord_sources(&self, all: bool) -> Result<Sources, String> {
         let song = &self.doc().song;
-        let rate = self.doc().sample_rate;
         let selected: Vec<ClipId> = self.selected_audio().into_iter().map(|s| s.id).collect();
         let mut range: Option<(i64, i64)> = None;
         let ids: Vec<ClipId> = if !selected.is_empty() {
@@ -309,42 +493,14 @@ impl<S: EngineSink> AppCore<S> {
             let ClipContent::Audio(a) = &clip.content else {
                 continue;
             };
-            if a.warp.enabled && a.warp.mode == WarpMode::Repitch {
-                why = Some(
-                    "Chords cannot be read from a clip warped in Repitch mode: use Beats or \
-                     Tonal, or turn warp off"
-                        .to_owned(),
-                );
-                continue;
+            match self.audio_source(clip, a) {
+                Ok(Some(source)) => {
+                    names.push(self.asset_name(&a.asset));
+                    sources.push(source);
+                }
+                Ok(None) => {}
+                Err(e) => why = Some(e),
             }
-            let Some(asset) = self.sound_of(clip, a).map(|(asset, _)| asset) else {
-                why = Some("The audio file is missing".to_owned());
-                continue;
-            };
-            let from = a.source_offset;
-            let end = if a.warp.enabled {
-                from + a
-                    .warp
-                    .source_frames_at(rate, clip.length as f64)
-                    .round()
-                    .max(0.0) as u64
-            } else {
-                from + song
-                    .frame_at(clip.end(), rate)
-                    .saturating_sub(song.frame_at(clip.start, rate))
-            }
-            .min(asset.frames());
-            if end <= from {
-                continue;
-            }
-            names.push(self.asset_name(&a.asset));
-            sources.push(Source {
-                start: clip.start,
-                length: clip.length,
-                content: a.clone(),
-                asset,
-                span: (from, end - from),
-            });
         }
         if sources.is_empty() {
             return Err(why.unwrap_or_else(|| "There is no audio to listen to".to_owned()));
@@ -415,7 +571,13 @@ impl<S: EngineSink> AppCore<S> {
         let shared = Arc::new(Shared::default());
         let (work_sources, work_shared) = (sources.clone(), Arc::clone(&shared));
         let work: Box<dyn FnOnce() -> Result<Option<ChordsHeard>, String> + Send> =
-            Box::new(move || Ok(listen(&work_sources, rate, &work_shared)));
+            Box::new(move || {
+                Ok(listen(
+                    &work_sources,
+                    rate,
+                    (&work_shared.cancel, &work_shared.done),
+                ))
+            });
         match spawn_chords(self.audio.tx.clone(), self.audio.generation, id, work) {
             Ok(()) => {
                 self.audio.pending += 1;
@@ -495,20 +657,12 @@ impl<S: EngineSink> AppCore<S> {
 
     /// The frames of every analysed clip where the song plays them, sorted by tick.
     fn frames_on_ticks(&self, run: &Running, heard: &[Analysis]) -> Vec<(i64, Frame)> {
-        let song = &self.doc().song;
-        let rate = self.doc().sample_rate;
-        let mut out = Vec::new();
-        for (s, a) in run.sources.iter().zip(heard) {
-            for (k, f) in a.frames.iter().enumerate() {
-                let src = s.content.source_offset as f64 + a.centre(k) as f64;
-                let tick = tick_at_source(song, rate, s.start, &s.content, src).round() as i64;
-                if tick >= s.start && tick < s.start + s.length {
-                    out.push((tick, f.clone()));
-                }
-            }
-        }
-        out.sort_by_key(|(t, _)| *t);
-        out
+        place_frames(
+            &self.doc().song,
+            self.doc().sample_rate,
+            &run.sources,
+            heard,
+        )
     }
 
     /// Sets the song key from an audio key guess (one undo step), with a message.
@@ -543,28 +697,17 @@ impl<S: EngineSink> AppCore<S> {
         {
             return Some(chords.clone());
         }
-        let bounds = unit_bounds(&self.doc().song, heard.range, values.changes);
-        let mut units = vec![BeatChroma::default(); bounds.len().saturating_sub(1)];
-        for (tick, f) in &heard.frames {
-            let i = bounds.partition_point(|b| b <= tick);
-            if i == 0 || i > units.len() {
-                continue;
-            }
-            units[i - 1].add(f);
-        }
         let opts = ChordOptions {
             full: values.full,
             slash: values.slash,
         };
-        let chords: Scored = recognise_chords(&units, &opts)
-            .into_iter()
-            .map(|c| {
-                let tick = bounds[c.first];
-                let mut e = ChordEvent::new(tick, bounds[c.end] - tick, c.root, c.quality);
-                e.bass = c.bass;
-                (e, c.confidence)
-            })
-            .collect();
+        let chords: Scored = score_frames(
+            &self.doc().song,
+            heard.range,
+            &heard.frames,
+            values.changes,
+            &opts,
+        );
         let serial = heard.serial;
         self.audio.chords.scored = Some((serial, *values, chords.clone()));
         Some(chords)

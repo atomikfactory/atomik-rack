@@ -1258,6 +1258,17 @@ agreed to, the pane says so and **Open Settings** goes to the page.
 - **Context chips.** Above the box, **Selection: 1 clip** and **Loop: bars 9-16** say what goes with your message
   besides the song summary: what you have selected and the loop range. The **x** of a chip leaves it out of the next
   message.
+- **Include audio.** Left of Send, a check box that is off for every new message and never stays on: it goes back off
+  after each send. Switched on, **Send** first renders the range on a background thread and shows, above the box, what
+  will go (`Audio: master, bars 25-40, 3.1 MB`); nothing is sent until you press **Send** again, and **Cancel** (or
+  Esc) puts your message back in the box. The range is the loop while the loop chip is on, else the time selected on
+  the arrangement, else the song from the bar under the playhead, and never more than 30 seconds. It is the master, or
+  the strips selected in the mixer while the selection chip is on. A provider that hears audio gets a 16 kHz mono WAV
+  of that range; one that reads pictures only (Claude) gets a spectrogram picture of the same render (time left to
+  right, frequency up on a logarithmic scale from 40 Hz to 16 kHz, brightness is level, about 30 KB). A provider that
+  takes neither leaves the box disabled, and hovering it says why. A plug-in that is not installed plays as its
+  stand-in. The audio goes with that one request only: it is not kept in the conversation, and the send log shows the
+  kind, the range and the size (`audio 3.1 MB bars 25-40`), never the sound. No other message ever carries audio.
 - **Asking how.** Ask how the program works ("what does Help Mode do?", "where is the loop?") and the assistant
   answers from this manual, the device reference and the help of each control, not from memory, and says where: the
   answer cites sections as **Manual: Help Mode**, shown as links under it. Click one and the built-in manual opens at
@@ -1354,6 +1365,31 @@ agreed to, the pane says so and **Open Settings** goes to the page.
   first: unchecking a track also unchecks what needs it (its clips, its sends, the bus it plays into), and checking a
   part again brings back what it needs. A bassline, melody or arpeggio that follows the chords uses the chords the card is about to write, so the parts agree before you accept; a requested length ("a 16-bar loop") sets the end of the song. A request is limited to 5 proposals, 200 steps and 4000 notes, so for a very
   big wish the assistant builds the core and tells you what it left out; ask again for the rest.
+- **The assistant reads the mix.** Ask "how does my mix sound?", "is the bass fighting the kick?" or "what is wrong with
+  the low end?" and the assistant measures the song with the program's own analyses, on a copy of it, and answers from
+  the numbers: Check Mix (the level a compressor or amp is fed, the loudest peaks of the master and which tracks drive
+  them, low end lost in mono, the low mids, a bass root or fundamental that is too weak), the Masking Map (which tracks
+  cover each other, in which band and in which bars), the meters of the master (loudness, range, true peak, phase
+  correlation, width, balance, the 31 third-octave bands and the tonal balance against the Balanced target), the kick
+  and bass check, the energy of each section, the resonances in a track's sound, the chords and key of an audio clip,
+  and the numbers of a bounce (nothing is written to disk). It never hears the song and changes nothing: what it says
+  comes from these measurements, and it quotes them. Each problem it finds has a short id (**f1**, **f2**, ...) that it
+  names in its answer, so you can follow what it means. A request runs at most 8 analyses and an analysis covers at
+  most 64 bars (a longer range is cut and the result says so); the analyses run in the background, so the program stays
+  responsive, and Stop ends them. A song with third-party plug-ins is analysed with their stand-ins (silent for an
+  instrument, the dry sound for an effect), and the assistant says so.
+- **Per-track numbers for the mix.** For questions like "why is my low end muddy?" the assistant reads each track's level, crest factor, stereo width, correlation, what a mono playback does to its low end and its bands against the master's, with the worst masking pairs and the bars where they happen, from the same render Check Mix does (at most about 3000 tokens of numbers; with many tracks the bands thin out first, then the quietest tracks are left out and it says so).
+- **Fixing what the analyses found.** When Check Mix, the Masking Map or the kick and bass check lists a finding with a fix, the assistant can apply that fix in a proposal: the same steps as the fix button of the finding (a Gain Tool trim, a low-mid cut, mono, a Clipper on the master, a dynamic cut, a phase fix), on built-in devices only, and never removing anything. Each is one item, so you can accept the ones you want; if the song moved on since the analysis, the assistant is told and runs it again.
+- **Numbers before and after.** After it drafts a proposal that changes how the song sounds, the assistant can measure it: it renders your song offline twice, over the bars it picks (up to three minutes of song), once as it is and once with the proposal applied on a copy, on a background worker, so nothing plays, the song is not touched and the program keeps responding. It reads the master's integrated loudness, true peak, loudness range, correlation, width and the 31 third-octave bands, the level, peak and bands of the tracks the proposal touches, and the masking score (0 to 1, as in the Masking Map) of the pairs of tracks it touches. The card then shows the main numbers under **Measured** (`master -9.8 -> -10.1 LUFS`, `level t2 -15.0 -> -21.0 dB`, `masking t2<-t1 0.71 -> 0.38`, where `t2<-t1` means track 1 covers track 2), and the assistant tells you what they say. The numbers go away when the proposal is revised or the song changes under it. Plugins that are not built in are replaced by stand-ins in both renders, so their sound is not in the numbers, and the assistant says so. A measurement counts as one of the request's analyses.
+- **Ask about your mix.** Describe the problem in your own words: "my mix is muddy" or "make the drop louder without
+  clipping". The assistant analyses the song with the fewest measurements that answer it, tells you in plain words what
+  the numbers say, and drafts a card of moves on the program's own devices (a cut on the track that covers another, an EQ
+  band, a compressor, the Stereo Tool, a Gain Tool and a Clipper on the master, a fader, a pan or a send), one item for
+  each so you can uncheck what you do not want. It then measures its own card and reports the result: **Measured** on the
+  card shows the masking score, the loudness or the true peak before and after, and its reply quotes the same numbers. It
+  never says something got better that it did not measure. What to expect: nothing changes while it works; **Preview**
+  lets you hear the card, **Accept** puts it in the song as one undo step, and the numbers are a guide, not a verdict:
+  you decide by ear.
 - **History.** The conversation of a project is kept in the program's data folder, keyed by the project file (a song
   that was never saved keeps it for this run), or not at all with **Keep none**; **Clear** in the pane header and
   **Clear History** in the settings delete it. It is never in the project file.

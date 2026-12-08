@@ -271,25 +271,9 @@
     "summary": "92 bpm in A minor: drums, a chord pad and a bass on new tracks, the chords on the chord lane, a drum bus and a reverb the pad and drums send to.",
     "title": "Boom-bap beat in A minor",
     "touches": {
-      "clips": [
-        "#1",
-        "#2",
-        "#3"
-      ],
-      "devices": [
-        "$DB",
-        "channel",
-        "channel-2",
-        "$D",
-        "$B",
-        "$C",
-        "$R"
-      ],
-      "tracks": [
-        "$D",
-        "$B",
-        "$C"
-      ]
+      "clips": [],
+      "devices": [],
+      "tracks": []
     }
   }
 }

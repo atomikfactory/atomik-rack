@@ -262,12 +262,13 @@ pub(crate) fn kinds_for(req: &ChatRequest) -> Vec<String> {
     if !req.tools.is_empty() {
         kinds.push(format!("tool definitions: {}", req.tools.len()));
     }
-    let (mut results, mut images) = (0usize, 0usize);
+    let (mut results, mut images, mut clips) = (0usize, 0usize, 0usize);
     for m in &req.messages {
         for p in &m.parts {
             match p {
                 Part::ToolResult { .. } => results += 1,
                 Part::Image(_) => images += 1,
+                Part::Audio(_) => clips += 1,
                 _ => {}
             }
         }
@@ -277,6 +278,9 @@ pub(crate) fn kinds_for(req: &ChatRequest) -> Vec<String> {
     }
     if images > 0 {
         kinds.push(format!("images: {images}"));
+    }
+    if clips > 0 {
+        kinds.push(format!("audio clips: {clips}"));
     }
     kinds
 }

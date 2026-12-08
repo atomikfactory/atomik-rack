@@ -24,6 +24,8 @@
 {"fill":{"rect":[1.00,613.00,340.00,614.00]},"brush":"#0000008c"},
 {"fill":{"rrect":[8.00,615.00,332.00,666.00,3.00]},"brush":"#0f1214ff"},
 {"text":"Ask the assistant...","at":[16.00,629.00],"size":11.00,"weight":400,"align":"start","color":"#8f96a0ff"},
+{"stroke":{"rrect":[174.84,678.00,184.84,688.00,2.00]},"width":1.00,"cap":"round","join":"round","brush":"#ece8e1ff"},
+{"text":"Include audio","at":[190.84,686.50],"size":9.50,"weight":400,"align":"start","color":"#ece8e1ff"},
 {"fill":{"rrect":[270.00,672.00,332.00,694.00,3.00]},"brush":"#3b404766"},
 {"text":"Send","at":[301.00,687.00],"size":10.00,"weight":400,"align":"center","color":"#8f96a0ff"},
 {"pop_transform":true}

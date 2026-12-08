@@ -21,7 +21,8 @@
 use crate::assist_alias::AliasMap;
 use crate::assist_commands::{self, CommandArgs};
 use crate::assist_ops::{
-    AssistOp, ChordSpec, KeySpec, LibraryLoad, NoteSpec, NotesSource, SendSpec, ToolSpec, WriteMode,
+    ApplyFix, AssistOp, ChordSpec, FixOptions, KeySpec, LibraryLoad, NoteSpec, NotesSource,
+    SendSpec, ToolSpec, WriteMode,
 };
 use crate::chord_symbol::parse_chord;
 use crate::harmony::{ChordEvent, Key};
@@ -123,6 +124,56 @@ impl LibraryItems for NoLibrary {
     }
 }
 
+/// A fix an analysis finding offers, built by the same code its button uses.
+#[derive(Debug, Clone, PartialEq)]
+pub struct FixPlan {
+    /// The commands, in order: the first starts the undo step and the others join it. Applied to
+    /// the song the fix was built on, they give what the button gives.
+    pub commands: Vec<Command>,
+    /// What the fix does, in a sentence (the button's status line).
+    pub message: String,
+    /// Whether the fix removes something of the user's (none of the current fixes does: they add
+    /// a device or change a parameter).
+    pub destructive: bool,
+}
+
+/// The findings of the analyses of a conversation (Check Mix, the Masking Map, the kick and bass
+/// check), by the id the analysis tools gave them (`f3`). The proposal store of the app
+/// implements it; the compiler never runs an analysis.
+pub trait FindingSource {
+    /// Builds the fix of finding `id` on `doc`, the song the ops see now (the proposal's copy).
+    ///
+    /// # Errors
+    /// A sentence for the model: the id is not a finding of this conversation, the finding has
+    /// no fix, or the song changed so the fix no longer applies (a device it names is gone, a
+    /// chain is full).
+    fn fix(
+        &self,
+        id: &str,
+        doc: &RackDoc,
+        registry: &Registry,
+        options: FixOptions,
+    ) -> Result<FixPlan, String>;
+}
+
+/// No findings: every id is unknown.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct NoFindings;
+
+impl FindingSource for NoFindings {
+    fn fix(
+        &self,
+        id: &str,
+        _doc: &RackDoc,
+        _registry: &Registry,
+        _options: FixOptions,
+    ) -> Result<FixPlan, String> {
+        Err(format!(
+            "`{id}` is not a finding (no analysis has run in this conversation)"
+        ))
+    }
+}
+
 /// What a compile reads besides the ops and the scratch document.
 pub struct CompileEnv<'a> {
     /// The devices the ops may use.
@@ -133,6 +184,8 @@ pub struct CompileEnv<'a> {
     pub drafts: &'a dyn DraftNotes,
     /// The library items `load_library_item` names.
     pub library: &'a dyn LibraryItems,
+    /// The findings `apply_fix` names.
+    pub findings: &'a dyn FindingSource,
 }
 
 /// What a compile touched, for the views to mark: keys and clip ids of the song (things the ops
@@ -662,10 +715,7 @@ impl Cx<'_, '_> {
                 name,
                 tracks,
             } => self.duplicate_section(section, *at_bar, name.as_deref(), tracks),
-            reserved => Err(format!(
-                "`{}` is not available yet; propose the other ops and tell the user what is left to do by hand",
-                reserved.name()
-            )),
+            AssistOp::ApplyFix(fix) => self.apply_fix(fix),
         }
     }
 
@@ -1128,6 +1178,33 @@ impl Cx<'_, '_> {
     }
 
     // ---------------------------------------------------------------- the library
+
+    /// `apply_fix`: the fix of a finding, built by the same code as its button on the song as the
+    /// earlier ops left it, and applied like any other commands (so a fix the song no longer
+    /// takes is a sentence for the model, and the card of a proposal that waited is stale).
+    fn apply_fix(&mut self, fix: &ApplyFix) -> R<()> {
+        let options = fix.options.unwrap_or_default();
+        let plan =
+            self.env
+                .findings
+                .fix(&fix.finding, self.doc.doc(), self.env.registry, options)?;
+        if plan.commands.is_empty() {
+            return Err(format!("nothing to apply: {}", plan.message));
+        }
+        for command in plan.commands {
+            let mut devices = BTreeSet::new();
+            command_devices(&command, &mut devices);
+            self.apply(command).map_err(|e| {
+                format!(
+                    "the fix of `{}` no longer applies to the song ({e}): run the analysis again",
+                    fix.finding
+                )
+            })?;
+            self.out.touches.devices.extend(devices);
+        }
+        self.out.destructive |= plan.destructive;
+        Ok(())
+    }
 
     /// `load_library_item`: what the browser does with the item when the user double-clicks it
     /// or drops it where the op says (see [`LibraryLoad`]).
@@ -1898,6 +1975,30 @@ mod routing;
 
 #[path = "assist_compile_arrange.rs"]
 mod arrange;
+
+/// The devices a fix's command changes, for the card's marks: a parameter's device, an insert
+/// chain's strip, a cable's two ends.
+fn command_devices(command: &Command, into: &mut BTreeSet<DeviceKey>) {
+    match command {
+        Command::SetParam { key, .. } => {
+            into.insert(key.clone());
+        }
+        Command::Console(
+            ConsoleCommand::SetInsert { channel, .. } | ConsoleCommand::MoveInsert { channel, .. },
+        ) => {
+            into.insert(channel.clone());
+        }
+        Command::Connect(cable) => {
+            into.insert(cable.from.device.clone());
+            into.insert(cable.to.device.clone());
+        }
+        Command::Disconnect { to } => {
+            into.insert(to.device.clone());
+        }
+        Command::Batch(inner) => inner.iter().for_each(|c| command_devices(c, into)),
+        _ => {}
+    }
+}
 
 #[cfg(test)]
 #[path = "assist_compile_tests.rs"]

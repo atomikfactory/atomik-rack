@@ -33,28 +33,13 @@
 use super::*;
 use crate::freeze_worker::PluginEnv;
 use crate::mixcheck_worker::{self, CheckAnalysis, Work};
-use atomik_dsp::mixcheck::{LOW_MID_CUT_DB, LOW_MID_CUT_Q};
-use atomik_model::{ConsoleCommand, INSERT_SLOTS, InsertEffect, insert_chain};
 use atomik_render::export::{ExportSpan, span_frames};
 use atomik_render::mixcheck::{Finding, Fix, Kind, Tool};
 use atomik_ui::{MixCheckData, MixCheckRow};
 use std::collections::BTreeSet;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 
-use super::masking::{BELLS, DYNAMIC_EQ};
-
-/// The Gain Tool's type id.
-const GAIN_TOOL: &str = "atomik.gain-tool";
-/// The Stereo Tool's type id.
-const STEREO_TOOL: &str = "atomik.stereo-tool";
-/// The Clipper's type id.
-const CLIPPER: &str = "atomik.clipper";
-/// How far under the loudest master peak the Clipper's ceiling is set (dB).
-const CLIPPER_TRIM_DB: f32 = 1.0;
-/// The lowest ceiling the Clipper offers (dB).
-const CLIPPER_MIN_CEILING: f32 = -24.0;
-/// The highest ceiling the Clipper is set to (dB), so it always takes something off.
-const CLIPPER_MAX_CEILING: f32 = -0.1;
+use crate::fix_batch::{clipper_fix_batch, mixcheck_fix_batch, strip_label};
 
 /// The check that runs.
 struct Running {
@@ -305,7 +290,7 @@ impl<S: EngineSink> AppCore<S> {
         else {
             return;
         };
-        let name = self.strip_label(&channel).to_lowercase();
+        let name = strip_label(self.doc(), &channel).to_lowercase();
         let kick = kind != Kind::BassRoot
             && name
                 .split(|c: char| !c.is_alphanumeric())
@@ -314,7 +299,7 @@ impl<S: EngineSink> AppCore<S> {
     }
 
     /// Adds a Clipper to the end of the master's inserts for the peaks finding `n`, in one undo
-    /// step, and says what it did in the status line. The ceiling is set a decibel under the
+    /// step, and says what it did in the status line. The ceiling is set 1.5 dB under the
     /// loudest peak the check found (hard curve, 4x oversampling), so it takes the tallest spots
     /// off. A master that has a Clipper already is left as it is and the status line says so.
     ///
@@ -332,39 +317,10 @@ impl<S: EngineSink> AppCore<S> {
 
     fn clipper_inner(&mut self, n: usize) -> Result<String, String> {
         let peak = self.finding(n).ok_or("Run the mix check first")?.value;
-        let master = self
-            .doc()
-            .console
-            .master
-            .clone()
-            .ok_or("The song has no master: run the check again")?;
-        let chain = insert_chain(self.doc(), &self.registry, &master);
-        if chain
-            .iter()
-            .any(|k| self.doc().device(k).is_some_and(|d| d.type_id == CLIPPER))
-        {
-            return Ok("The master has a Clipper already: set its ceiling there".to_owned());
-        }
-        let ceiling = (peak - CLIPPER_TRIM_DB).clamp(CLIPPER_MIN_CEILING, CLIPPER_MAX_CEILING);
-        let depth = self.document.undo_depth();
-        let clipper = self.add_insert(&master, CLIPPER)?;
-        let set = |param: &str, value: f32| Command::SetParam {
-            key: clipper.clone(),
-            param: param.to_owned(),
-            value,
-            merge: None,
-        };
-        self.finish_fix(
-            depth,
-            vec![
-                set("ceiling", ceiling),
-                set("curve", 0.0),
-                set("oversample", 2.0),
-            ],
-        )?;
-        Ok(format!(
-            "Added a Clipper to the master: ceiling {ceiling:.1} dB, hard curve, 4x oversampling"
-        ))
+        let built = clipper_fix_batch(self.doc(), &self.registry, peak)?;
+        self.apply_fix_commands(built.commands)
+            .map_err(|e| format!("The fix was refused: {e}"))?;
+        Ok(built.message)
     }
 
     /// Installs a result as if a check had found it (tests).
@@ -376,60 +332,10 @@ impl<S: EngineSink> AppCore<S> {
 
     // ------------------------------------------------------------------ fixes
 
-    /// The name the mixer shows for a strip: the track a channel plays, else the device.
-    fn strip_label(&self, strip: &DeviceKey) -> String {
-        let doc = self.doc();
-        let device = doc
-            .console
-            .channels
-            .iter()
-            .find(|c| c.channel == *strip)
-            .and_then(|c| c.source.clone())
-            .unwrap_or_else(|| strip.clone());
-        doc.device(&device)
-            .map(|d| d.name.trim().to_owned())
-            .filter(|n| !n.is_empty())
-            .unwrap_or_else(|| strip.0.clone())
-    }
-
-    /// Adds a new `type_id` effect at the end of the insert chain of `strip`; the first step of a
-    /// fix (it starts the undo step).
-    fn add_insert(&mut self, strip: &DeviceKey, type_id: &str) -> Result<DeviceKey, String> {
-        let name = self.strip_label(strip);
-        if self.doc().console.channel_index(strip).is_none()
-            && self.doc().console.bus_index(strip).is_none()
-            && self.doc().console.master.as_ref() != Some(strip)
-        {
-            return Err(format!(
-                "{name} is no longer on the mixer: run the check again"
-            ));
-        }
-        let chain = insert_chain(self.doc(), &self.registry, strip);
-        if chain.len() >= INSERT_SLOTS {
-            return Err(format!(
-                "The insert chain of {name} is full: free a slot first"
-            ));
-        }
-        let before: Vec<DeviceKey> = self.doc().devices.iter().map(|d| d.key.clone()).collect();
-        self.apply_command(Command::Console(ConsoleCommand::SetInsert {
-            channel: strip.clone(),
-            slot: chain.len(),
-            effect: Some(InsertEffect::New {
-                type_id: type_id.to_owned(),
-            }),
-        }))
-        .map_err(|e| format!("Cannot add a device to {name}: {e}"))?;
-        self.doc()
-            .devices
-            .iter()
-            .find(|d| d.type_id == type_id && !before.contains(&d.key))
-            .map(|d| d.key.clone())
-            .ok_or_else(|| "The device was not added".to_owned())
-    }
-
-    /// Applies `commands` after the first step of a fix, folded into it. A refusal undoes the
-    /// whole step.
-    fn finish_fix(&mut self, depth: usize, commands: Vec<Command>) -> Result<(), String> {
+    /// Applies the commands of a built fix as one undo step: the first starts it and the others
+    /// join it. A refusal undoes the whole step.
+    pub(super) fn apply_fix_commands(&mut self, commands: Vec<Command>) -> Result<(), String> {
+        let depth = self.document.undo_depth();
         for command in commands {
             self.join_next = self.document.undo_depth() > depth;
             let result = self.apply_command(command);
@@ -438,7 +344,7 @@ impl<S: EngineSink> AppCore<S> {
                 if self.document.undo_depth() > depth {
                     self.undo();
                 }
-                return Err(format!("The fix was refused: {e}"));
+                return Err(e.to_string());
             }
         }
         Ok(())
@@ -471,112 +377,9 @@ impl<S: EngineSink> AppCore<S> {
         if self.audio.mixcheck.fixed.contains(&n) {
             return Err("This finding was fixed already: run the check again".to_owned());
         }
-        match fix {
-            Fix::Trim { strip, device, db } => self.fix_trim(&strip, &device, db),
-            Fix::CutLowMids { channel, hz } => self.fix_cut(&channel, hz),
-            Fix::MonoLow { channel } => self.fix_mono(&channel),
-        }
-    }
-
-    fn fix_trim(
-        &mut self,
-        strip: &DeviceKey,
-        device: &DeviceKey,
-        db: f32,
-    ) -> Result<String, String> {
-        let name = self.strip_label(strip);
-        let chain = insert_chain(self.doc(), &self.registry, strip);
-        let slot = chain.iter().position(|k| k == device).ok_or_else(|| {
-            format!("The device is no longer on the chain of {name}: run the check again")
-        })?;
-        let device_name = self
-            .doc()
-            .device(device)
-            .map_or_else(|| device.0.clone(), |d| d.name.clone());
-        let depth = self.document.undo_depth();
-        let gain = self.add_insert(strip, GAIN_TOOL)?;
-        let moved = vec![
-            Command::SetParam {
-                key: gain.clone(),
-                param: "gain".to_owned(),
-                value: db,
-                merge: None,
-            },
-            Command::Console(ConsoleCommand::MoveInsert {
-                channel: strip.clone(),
-                from: chain.len(),
-                to: slot,
-            }),
-        ];
-        self.finish_fix(depth, moved)?;
-        Ok(format!(
-            "Trimmed {db:+.1} dB before {device_name} on {name}: a Gain Tool is insert {} of the chain",
-            slot + 1
-        ))
-    }
-
-    /// A Dynamic EQ on the chain of `channel` with a free bell band.
-    fn free_bell(&self, channel: &DeviceKey) -> Option<(DeviceKey, usize)> {
-        let doc = self.doc();
-        insert_chain(doc, &self.registry, channel)
-            .into_iter()
-            .filter(|k| doc.device(k).is_some_and(|d| d.type_id == DYNAMIC_EQ))
-            .find_map(|k| {
-                let band = BELLS.clone().find(|b| {
-                    doc.param_value(&k, &format!("band{b}.on"), &self.registry)
-                        .is_some_and(|v| v < 0.5)
-                })?;
-                Some((k, band))
-            })
-    }
-
-    fn fix_cut(&mut self, channel: &DeviceKey, hz: f32) -> Result<String, String> {
-        let name = self.strip_label(channel);
-        let depth = self.document.undo_depth();
-        let (device, band, added) = match self.free_bell(channel) {
-            Some((device, band)) => (device, band, false),
-            None => (self.add_insert(channel, DYNAMIC_EQ)?, *BELLS.start(), true),
-        };
-        let p = |param: &str| format!("band{band}.{param}");
-        let set = |param: String, value: f32| Command::SetParam {
-            key: device.clone(),
-            param,
-            value,
-            merge: None,
-        };
-        let commands = vec![
-            set(p("freq"), hz.clamp(20.0, 20_000.0)),
-            set(p("q"), LOW_MID_CUT_Q),
-            set(p("gain"), LOW_MID_CUT_DB),
-            set(p("range"), 0.0),
-            set(p("source"), 0.0),
-            set(p("channel"), 0.0),
-            set(p("on"), 1.0),
-        ];
-        // With a new device its insert starts the step; otherwise the first command does.
-        self.finish_fix(depth, commands)?;
-        Ok(format!(
-            "Cut {:.0} dB at {hz:.0} Hz on {name}: Dynamic EQ band {band}{}",
-            -LOW_MID_CUT_DB,
-            if added { " (new device)" } else { "" }
-        ))
-    }
-
-    fn fix_mono(&mut self, channel: &DeviceKey) -> Result<String, String> {
-        let name = self.strip_label(channel);
-        let depth = self.document.undo_depth();
-        let tool = self.add_insert(channel, STEREO_TOOL)?;
-        self.finish_fix(
-            depth,
-            vec![Command::SetParam {
-                key: tool,
-                param: "mono".to_owned(),
-                value: 1.0,
-                merge: None,
-            }],
-        )?;
-        Ok(format!(
-            "Made {name} mono: a Stereo Tool with Mono on is at the end of its inserts"
-        ))
+        let built = mixcheck_fix_batch(self.doc(), &self.registry, &fix)?;
+        self.apply_fix_commands(built.commands)
+            .map_err(|e| format!("The fix was refused: {e}"))?;
+        Ok(built.message)
     }
 }

@@ -27,6 +27,15 @@ pub struct ImagePart {
     pub data_base64: String,
 }
 
+/// A sound clip sent to a model that hears audio.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AudioPart {
+    /// The container, as the providers name it (`wav`).
+    pub format: String,
+    /// The bytes in base64.
+    pub data_base64: String,
+}
+
 /// One piece of a message.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -55,6 +64,9 @@ pub enum Part {
     },
     /// A picture.
     Image(ImagePart),
+    /// A sound clip. Providers without audio input ignore it; the program never builds one for
+    /// them (it sends a spectrogram picture instead).
+    Audio(AudioPart),
     /// A block of one provider that must be sent back to that provider unchanged (Claude's
     /// thinking blocks). Other providers ignore it.
     Opaque {
@@ -115,6 +127,13 @@ impl Message {
             }
         }
         out
+    }
+
+    /// Whether the message carries a picture or a sound clip.
+    pub fn has_attachment(&self) -> bool {
+        self.parts
+            .iter()
+            .any(|p| matches!(p, Part::Image(_) | Part::Audio(_)))
     }
 
     /// The tool calls of the message, as `(id, name, args)`.
@@ -184,6 +203,12 @@ pub struct ChatRequest {
 }
 
 impl ChatRequest {
+    /// Whether any message carries a picture or a sound clip: the one case the request cap is
+    /// [`crate::MAX_REQUEST_ATTACHMENT`] rather than [`crate::MAX_REQUEST`].
+    pub fn has_attachment(&self) -> bool {
+        self.messages.iter().any(Message::has_attachment)
+    }
+
     /// A request for `model` with no messages, no tools and the default limits.
     pub fn new(model: impl Into<String>) -> Self {
         Self {

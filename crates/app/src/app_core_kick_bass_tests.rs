@@ -205,3 +205,33 @@ fn the_peak_evening_row_shows_the_headroom_and_applies_like_a_fix() {
     assert!(c.undo());
     assert_eq!(save_project(c.doc()), before);
 }
+
+/// The button's result is what `kick_bass::fix_batch` builds, applied as one undo step with the
+/// same label and sentence.
+#[test]
+fn the_fix_button_gives_exactly_what_its_fix_batch_builds() {
+    use crate::fix_batch::replay;
+    let mut c = core(180.0);
+    picked(&mut c);
+    c.kick_bass_run();
+    wait(&mut c);
+    let (analysis, _) = c.kick_bass.result.clone().expect("a result");
+    let fix = analysis.trials[0].fix.clone();
+    let rate = c.doc().sample_rate;
+    let before = c.doc().clone();
+    let built = crate::kick_bass::fix_batch(c.doc(), c.registry(), &analysis.setup, &fix, rate)
+        .expect("builds");
+    assert_eq!(*c.doc(), before, "building changes nothing");
+    let expected = replay(c.doc(), c.registry(), &built.commands);
+    let depth = c.document().undo_depth();
+    c.kick_bass_apply(0);
+    assert_eq!(c.doc(), expected.doc());
+    assert_eq!(c.document().undo_depth(), depth + 1);
+    assert_eq!(c.document().undo_label(), expected.undo_label());
+    assert_eq!(c.last_rejection(), Some(built.message.as_str()));
+    // A song that lost the bass is a sentence for the model, not a change.
+    c.apply_command(Command::RemoveDevice { key: key("bass") })
+        .unwrap();
+    let e = crate::kick_bass::fix_batch(c.doc(), c.registry(), &analysis.setup, &fix, rate);
+    assert!(e.is_err(), "{e:?}");
+}

@@ -524,9 +524,9 @@ pub use arrangement::{
     PatternOffsetShown, PointField, PointShown, TrackButton, TrackLevel, TrackMeterInfo,
 };
 pub use assistant_panel::{
-    ASSISTANT_PANEL_WIDTH, AssistantAction, AssistantModel, AssistantView, Card, CardItem,
-    CardState, Line as AssistantLine, Notice as AssistantNotice, PaneStatus as AssistantStatus,
-    SourceLink, TouchChip, TouchKind,
+    ASSISTANT_PANEL_WIDTH, AssistantAction, AssistantModel, AssistantView, AudioConfirm,
+    AudioControl, Card, CardItem, CardState, Line as AssistantLine, Notice as AssistantNotice,
+    PaneStatus as AssistantStatus, SourceLink, TouchChip, TouchKind,
 };
 pub use audio_editor::{AudioEditorView, AudioMode};
 pub use backup_panel::{BackupAction, BackupItem, BackupView};

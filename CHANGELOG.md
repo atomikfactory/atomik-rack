@@ -10,6 +10,31 @@ may break APIs and the patch and project formats.
 
 ### Added
 
+- **Ask the assistant about your mix.** "My mix is muddy", "make the drop louder without clipping" or "the kick and bass
+  fight" now get a whole answer: the assistant analyses the song, explains what the numbers say, drafts a card of
+  moves on the program's own devices (a cut where one track covers another, an EQ band, a gain and a Clipper on the
+  master, the kick and bass fix) and measures its own card, so the card shows the masking score, loudness or true
+  peak before and after and its reply quotes the same numbers. It does not claim an improvement it did not measure.
+
+- **The assistant reads the mix.** It can run Check Mix, the Masking Map, the kick and bass check, the energy map, the
+  resonance finder, the chord reading of an audio clip and the numbers of a bounce (loudness, range, true peak, phase,
+  width, the 31 bands and the tonal balance of the master or of what feeds a device), on a copy of your song and in the
+  background, and answers from the measurements. Each problem it finds gets a short id (f1, f2, ...) that it names in
+  its answer and that stays the same for the conversation. A request runs at most 8 analyses of at most 64 bars each,
+  nothing is written to disk, the song is not changed, and a song with third-party plug-ins is analysed with their
+  stand-ins, which the assistant says.
+- **The assistant reads each track's numbers.** A new `strip_stats` analysis gives, for a range of bars and from the same
+  render Check Mix does, each track's level, crest factor, stereo width and correlation, how much of its low end a mono
+  playback loses and its third-octave bands against the master's, plus the master's loudness and a masking matrix of the
+  worst pairs with their bands and bars, so it can answer "why is my low end muddy?" from measurements.
+- **Audio for one message.** In the Assistant pane, **Include audio** (off for every new message and back off after each
+  send, never a setting) sends the sound of a range with that one message: the master, or the strips selected in the
+  mixer, for the loop, the selected time or the song from the playhead, at most 30 seconds. Pressing Send renders it
+  on a background thread and shows what will go (`Audio: master, bars 25-40, 3.1 MB`); nothing is sent until you press
+  Send again, and Cancel puts the message back in the box. A provider that hears audio gets a 16 kHz mono clip, Claude
+  gets a spectrogram picture of the same render (a small image: time across, frequency up on a log scale), and a
+  provider that takes neither leaves the box disabled with the reason. The audio is not kept in the conversation, the
+  send log records only its kind, range and size, and the request size limit rises (to 20 MB) for these requests alone.
 - **The assistant builds a beat from one sentence.** Asked for "a 92 bpm boom-bap beat in A minor: drums, bass, chords,
   a reverb bus" or "a 16-bar house loop with an intro and a drop, a sidechained bass and an arp", it reads the song,
   plans the parts and drafts one proposal with an item for each: tempo and key, a track with a built-in instrument or a
@@ -125,6 +150,32 @@ may break APIs and the patch and project formats.
   rising, falling, arch, wave, static; a motif that repeats with variation; strong beats on chord tones) with the
   program's own seeded generators, and drafts a proposal that places it on a new "AI:" note lane. Roots land on chord
   changes, every note is in range (and, for a melody, in the scale), and the same seed gives the same notes.
+- **The assistant applies the same fixes as the buttons.** When an analysis (Check Mix, the Masking Map, the kick and
+  bass check) has a fix for a finding, the assistant can put that fix in a proposal: the same Gain Tool trim, low-mid
+  cut, mono, Clipper on the master, dynamic cut or phase fix the finding's button makes, on built-in devices only. A
+  fix never removes anything, a masking fix can name the band, and a fix the song no longer takes (a device it
+  names is gone) comes back to the assistant as a sentence, or as a stale card that waited.
+- **The assistant backs its claims with numbers.** After it drafts a proposal that changes the sound (a fader, an EQ
+  cut, a fix of a finding), it can measure it: your song is rendered offline twice over the bars it picks, as it is and
+  with the proposal applied on a copy, on a background worker, so nothing plays, nothing changes in the song and the
+  program stays responsive. It gets the master's integrated loudness, true peak, loudness range, correlation, width and
+  the 31 third-octave bands, the level, peak and bands of the tracks the proposal touches, and the masking score of the
+  pairs of tracks it touches, and reports them as measured. The card shows the main ones under "Measured"
+  ("master -9.8 -> -10.1 LUFS", "masking t2<-t1 0.71 -> 0.38"), in English and French.
+  Third-party plugins are replaced by stand-ins in both renders and the assistant says so.
+
+### Changed
+
+- **The Clipper fix keeps the true peak under -1 dBTP.** The Clipper that the peaks finding of Check Mix adds to the
+  master (by its button, and when the assistant applies the same fix) now sets its ceiling 1.5 dB under the loudest peak
+  found, not 1 dB, so the true peak of the result stays at or under -1 dBTP.
+- **The assistant card marks only what is in your song.** The things a proposal touches now list only tracks, devices
+  and clips that exist, by their short names (t2, d5, c3); what the proposal makes is shown under What changes.
+
+- **One code path for fixes.** The one-click fixes of Check Mix, the Masking Map's dynamic cut and the kick and bass
+  check now build their steps first and then apply them, the same steps the assistant's proposals use. What the
+  buttons do, their status lines and their undo steps are unchanged; a fix that is refused half way now puts the
+  song back as it was.
 
 ## [0.5.0-rc.8] - 2026-12-04
 

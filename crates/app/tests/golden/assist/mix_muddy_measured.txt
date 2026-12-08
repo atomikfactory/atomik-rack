@@ -1,0 +1,8 @@
+bars 1-2
+master -15.2 -> -17.8 LUFS
+true peak -6.6 -> -7.7 dBTP
+level t2 -24.1 -> -24.3 dB
+level t3 -20.1 -> -28.1 dB
+masking t2<-t3 0.97 -> 0.63
+masking t2<-t1 0.93 -> 0.93
+masking t1<-t3 0.29 -> 0.26

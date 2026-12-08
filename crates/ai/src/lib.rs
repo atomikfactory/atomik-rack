@@ -21,6 +21,7 @@
 #![warn(missing_docs)]
 
 mod anthropic;
+mod attach;
 mod common;
 mod cost;
 mod error;
@@ -38,19 +39,20 @@ pub mod testing;
 mod totals;
 
 pub use anthropic::{ANTHROPIC_VERSION, AnthropicProvider, OPAQUE_PROVIDER};
+pub use attach::{base64_encode, default_capabilities, model_takes_audio, png_part, wav_part};
 pub use common::RetryPolicy;
 pub use cost::{ModelPrice, PRICES_AS_OF, PriceTable};
 pub use error::ProviderError;
 pub use factory::{ProviderConfig, build_provider, key_id};
 pub use http::{
     CONNECT_TIMEOUT, HEAD_TIMEOUT, HttpError, HttpPost, HttpRequest, HttpResponse, IDLE_TIMEOUT,
-    MAX_REQUEST, MAX_RESPONSE, Method, ParsedUrl, USER_AGENT, UreqPost, check_url, header_value,
-    is_local_host, join_url, parse_url,
+    MAX_REQUEST, MAX_REQUEST_ATTACHMENT, MAX_RESPONSE, Method, ParsedUrl, USER_AGENT, UreqPost,
+    check_url, header_value, is_local_host, join_url, parse_url,
 };
 pub use keys::{KeyError, KeyStore, MemoryKeyStore, Secret};
 pub use message::{
-    Capabilities, ChatRequest, ChatTurn, DEFAULT_MAX_TOKENS, Effort, Flow, ImagePart, Message,
-    Part, Role, StopReason, StreamEvent, ToolDef, Usage,
+    AudioPart, Capabilities, ChatRequest, ChatTurn, DEFAULT_MAX_TOKENS, Effort, Flow, ImagePart,
+    Message, Part, Role, StopReason, StreamEvent, ToolDef, Usage,
 };
 pub use openai::{OpenAiProvider, ProbeReport};
 pub use os_keys::{

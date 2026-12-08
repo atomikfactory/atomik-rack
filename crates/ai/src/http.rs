@@ -11,6 +11,9 @@ use std::time::Duration;
 
 /// The largest request body, in bytes.
 pub const MAX_REQUEST: usize = 4 << 20;
+/// The largest request body of a request that carries audio or a picture the user switched on for
+/// that one request, in bytes.
+pub const MAX_REQUEST_ATTACHMENT: usize = 20 << 20;
 /// The largest answer read, in bytes (the whole stream).
 pub const MAX_RESPONSE: u64 = 8 << 20;
 /// How long a connection may take to open.
@@ -57,6 +60,9 @@ pub struct HttpRequest {
     pub headers: Vec<(String, String)>,
     /// The body (empty for GET).
     pub body: Vec<u8>,
+    /// The largest body the client sends: [`MAX_REQUEST`], or [`MAX_REQUEST_ATTACHMENT`] for a
+    /// request with an attachment ([`HttpRequest::with_attachment_cap`]).
+    pub max_body: usize,
 }
 
 impl HttpRequest {
@@ -67,7 +73,18 @@ impl HttpRequest {
             url: url.into(),
             headers,
             body,
+            max_body: MAX_REQUEST,
         }
+    }
+
+    /// Raises the body cap to [`MAX_REQUEST_ATTACHMENT`] when `attached` (the request carries
+    /// audio or a picture the user switched on for it).
+    #[must_use]
+    pub fn with_attachment_cap(mut self, attached: bool) -> Self {
+        if attached {
+            self.max_body = MAX_REQUEST_ATTACHMENT;
+        }
+        self
     }
 
     /// A GET.
@@ -77,6 +94,7 @@ impl HttpRequest {
             url: url.into(),
             headers,
             body: Vec::new(),
+            max_body: MAX_REQUEST,
         }
     }
 }
@@ -265,10 +283,11 @@ fn map_ureq(e: ureq::Error) -> HttpError {
 impl HttpPost for UreqPost {
     fn send(&self, request: &HttpRequest) -> Result<HttpResponse, HttpError> {
         let parsed = check_url(&request.url)?;
-        if request.body.len() > MAX_REQUEST {
+        if request.body.len() > request.max_body {
             return Err(HttpError::TooLarge(format!(
-                "{} bytes, the limit is {MAX_REQUEST}",
-                request.body.len()
+                "{} bytes, the limit is {}",
+                request.body.len(),
+                request.max_body
             )));
         }
         let local = is_local_host(&parsed.host);

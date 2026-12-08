@@ -101,7 +101,7 @@ One headless app at a time: the real `Shell` with the audio off and no window, t
 | `session_param_search` | `query`, `limit`, `action`, `row`, `steps`, `fine` | The same search in the session, with the rows of the Find Parameter panel (the value as it reads there, `macro`, `midi`, `lane`). `action` acts on result `row` (default 0): `reveal` (select it in the rack or the console), `lane` (show its lane), `assign` (the next free macro of the current bank), `learn` (arm it for MIDI learn; refused for a driven param) or `adjust` (`steps` of a fiftieth of the range, `fine` a tenth). Returns `done`, the rows, the last `message` and `can_undo`. |
 | `session_library` | `action`, `path`, `devices`, `clip`, `slot`, `container`, `track`, `lane`, `tick` | The library of the open session (it needs `session_open` with `library`). `save_selection` does what **Save to Library** does for the selected rack devices (or the keys in `devices`, which it selects first): a patch in `Patches/`, or a container in `Containers/` when exactly one container is selected, with its audio in a sibling folder; it is not an edit, so `dirty` and the undo history stay as they were. `save_clip` saves the selected note clip (or clip number `clip`) into `Clips/` as `<track> bar <bar>`. Both return `saved` (relative to the library folder, with `/`), `section`, `message`, `status_text`, `dirty`, `can_undo` and `missing_audio`. `load` does what a double click on the item does: `path` is an item file (relative to the library folder, else to the working directory; inside the allowed folders) or a device row `atomik-device:<type id>`. Devices go after the selected device, or into rack slot `slot` (`column:index`; a column past the last makes a new one; `container` names the container the slot is in). A clip goes on note lane `lane` (default 0) of the track `track` at `tick`, or on the selected note track at the snapped playhead. One undo step; the item's audio is copied into the session and loaded, and what the item lacks is listed in `missing_audio`. A project is refused (open it with `session_open`). A refusal, such as a clip with no instrument track selected, is an error carrying the app's status line. |
 | `session_surface` | `action`, `driver`, `name`, `messages`, `device` | Plays control surfaces on in-memory ports. `attach` (the driver `mcu`, `mcu-extender`, `hui`, `osc` or `generic`; an `osc` surface reads and writes OSC packets as hex, no socket is opened; without `name` it replaces every surface, with `name` it adds one beside the others; returns what the host sends first), `send` (`messages`: the surface's messages as hex to the surface `name`, default the last attached: an MCU fader is pitch bend `E0 <lsb> <msb>`, a key a note on `90 <note> 7F`, a SysEx `F0 ... F7`; a generic controller sends notes, controllers and pitch bend for its mappings), `frame` (the feedback for a change made elsewhere), `lock` (the surface `name` acts on `device`, default the selected one), `unlock`, `detach`. Returns the messages the host sent as hex (`sent`), each surface with its lock and the counters. |
-| `session_assist` | `message`, `script`, `action`, `proposal`, `items` | Runs the assistant on the session's project with a scripted model (no provider, no network) and returns the conversation and the proposal cards (id, title, summary, `status`, `previewing`, `destructive`, the checked `items`, the `diff` lines, what it `touches`, `blocked`), plus `unmet` and `unused_turns` of the script and the `undo_label`. `script` is one object per model turn: `text`, `tool_calls` (`[{name, args}]` over `song_summary`, `get_notes`, `get_device`, `find_params`, `device_types`, `selection`, `propose`, `revise_proposal`, `gen_drums`, `gen_chords`, `gen_arp`, `note_tool`, `theory`, `gen_bassline`, `gen_melody`, `library_items`, `manual_search`, `manual_section`, `device_help`, `control_help`), `usage` (`{input, output}`), `stop` (`max_tokens`, `refusal`) or `error` (`auth`, `rate_limit`, `offline`, `overloaded`); with none, the model says `Understood.` The assistant is switched on for the session and its pane is shown, so `session_texts` and `session_screenshot` show the conversation and the cards. `action` (`preview`, `accept`, `reject`, `reopen`, `end_preview`) with `proposal` acts on a card as its buttons do (`items` keeps only those checked). |
+| `session_assist` | `message`, `script`, `action`, `proposal`, `items` | Runs the assistant on the session's project with a scripted model (no provider, no network) and returns the conversation and the proposal cards (id, title, summary, `status`, `previewing`, `destructive`, the checked `items`, the `diff` lines, the numbers `measured` before and after (the card's lines, when the script measured the proposal), what it `touches`, `blocked`), plus `unmet` and `unused_turns` of the script and the `undo_label`. `script` is one object per model turn: `text`, `tool_calls` (`[{name, args}]` over `song_summary`, `get_notes`, `get_device`, `find_params`, `device_types`, `selection`, `propose`, `revise_proposal`, `gen_drums`, `gen_chords`, `gen_arp`, `note_tool`, `theory`, `gen_bassline`, `gen_melody`, `library_items`, `manual_search`, `manual_section`, `device_help`, `control_help`, and the analyses `check_mix`, `masking`, `meters`, `kick_bass`, `energy_map`, `resonances`, `chords_from_audio`, `bounce_report`, `strip_stats`, `measure_proposal`), `usage` (`{input, output}`), `stop` (`max_tokens`, `refusal`) or `error` (`auth`, `rate_limit`, `offline`, `overloaded`); with none, the model says `Understood.` The assistant is switched on for the session and its pane is shown, so `session_texts` and `session_screenshot` show the conversation and the cards. `action` (`preview`, `accept`, `reject`, `reopen`, `end_preview`) with `proposal` acts on a card as its buttons do (`items` keeps only those checked). |
 | `session_close` | | Closes the session without saving. |
 
 #### Pointer and keys
@@ -302,6 +302,23 @@ Say in "How it was tested" which of these you ran and what they showed (for exam
 
 A live check against a real provider is a hand check (`docs/TESTING.md`): the QA server never reaches a network.
 
+### Recipe: the assistant reads the mix
+
+1. `session_open` with a project that has some tracks (the starter project and a few instruments is enough), then
+   `session_assist` with `message: "how does my mix sound?"` and a `script` that plays the model: `check_mix` (no
+   arguments), then `meters` (`range: {from_bar: 1, to_bar: 8}`), then a `text` that names the findings by id. The
+   analyses run on workers over a copy of the song, so the call returns after they finish; the conversation shows
+   one quiet line for each (`Checked the mix`, `Read the meters`) and no card: analyses never propose anything.
+2. The tool results the model got are in the request log of the script (the findings read `FINDING f1 kind=... strip=t2
+   ... fix=available(...)`): the ids are stable, so a second `check_mix` in the same conversation gives the same
+   `f1` to the same finding. `session_status` shows that nothing changed in the song, and `unmet` is empty.
+3. The limits: a script that calls nine analyses gets an error result for the ninth (8 analyses a request), and
+   `range: {from_bar: 1, to_bar: 200}` is cut to 64 bars with the cut named in the first line of the result.
+4. `strip_stats` (`range`, `tracks` as track aliases, `top`) reads the per-strip numbers: the result is a `MIX` line for the
+   master, a `STRIP t1 rms=... crest=... width=... corr=... lowmono=...dB bands(dB rel master): ...` line for each track and
+   `MASK t2<-t1 63-125Hz score=0.71 at bars 5-8` lines for the worst pairs, at most 3000 tokens (with many strips the bands
+   thin to octaves, then the quietest strips are left out and a `NOTE` says how many).
+
 ### Recipe: build a beat from a sentence
 
 1. `session_open` with no path, then `session_assist` with `message: "a 92 bpm boom-bap beat in A minor: drums, bass,
@@ -319,6 +336,30 @@ A live check against a real provider is a hand check (`docs/TESTING.md`): the QA
    it was.
 3. A larger wish ("a 16-bar house loop with an intro and a drop") uses `insert_bars`, `copy_range`, `add_section`,
    `sidechain` and `run_command` items the same way; a request is limited to 5 proposals, 200 ops and 4000 notes.
+
+### Recipe: measure a proposal
+
+`measure_proposal` renders the song twice, offline, on a worker: as it is, and with a proposal's items applied on a copy.
+In `session_assist`, accept a proposal that makes a track and a clip (`create_instrument`, `add_note_lane`, `add_clip`
+with inline `notes`), then send a second message whose `script` has a `propose` of a `set_mix` (`track: t1`,
+`fader_db: -6`) and a `measure_proposal` call with `{"id": "p2", "range": {"from_bar": 1, "to_bar": 2}}`. The card in
+the result has `measured`: the lines the pane shows ("bars 1-2", "master -9.8 -> -15.8 LUFS", "level t1 ...").
+`session_status` shows no change: the measurement only renders copies. Each call counts as an analysis (8 a request).
+
+### Recipe: mix feedback
+
+The assistant answers a mix question in four steps: it analyses, explains with the numbers, proposes moves on built-in
+devices and measures its own proposal. In `session_assist` open a project with a few instruments and clips (`session_open`,
+then accept a proposal that makes tracks and clips as in the recipe above), then send `message: "my mix is muddy"` with a
+`script` that plays the model: `strip_stats` and `masking` (`range: {from_bar: 1, to_bar: 2}`; the masking result lists
+`MASK f1 t2<-t3 ...` pairs), a `propose` with one item holding `{"op": "apply_fix", "finding": "f1"}` and one that adds an
+`atomik.eq` (`add_device` with a `ref`, then `set_param` for `band3.on`, `band3.freq`, `band3.gain`), a `measure_proposal`
+call for `p1` and a closing `text`. The card in the result has `measured`: `bars 1-2`, `masking t2<-t3 0.97 -> 0.61` and
+the lines that moved; the model was given the same numbers, so a reply that quotes them agrees with the card. Nothing is
+changed until `action: accept`, `proposal: p1`; `undo_label` then names the assistant step, `edit.undo` through
+`session_command` puts the song back in one step. The same shape serves "make the drop louder without clipping"
+(`meters`, a Gain Tool and a Clipper on the master, measured: loudness up, true peak at or under -1 dBTP) and "the kick
+and bass fight" (`kick_bass` and its fix).
 
 ### Recipe: export as an audio file
 

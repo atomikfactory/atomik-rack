@@ -1,0 +1,4 @@
+bars 1-2
+master -15.2 -> -6.4 LUFS
+true peak -6.6 -> -1.4 dBTP
+level master -16.4 -> -7.6 dB
