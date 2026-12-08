@@ -13,6 +13,7 @@
 use super::*;
 use crate::assist::agent::{EndKind, Entry, StartRequest};
 use crate::assist::audio::{AttachKind, Attachment, AudioPlan};
+use crate::assist::{InlineAnchor, InlineAsk, InlinePreset, InlineRequest, InlineTarget};
 use crate::assist_audio_worker::AudioJob;
 use atomik_ui::{
     ASSISTANT_PANEL_WIDTH, AssistantAction, AssistantLine, AssistantModel, AssistantNotice,
@@ -494,6 +495,33 @@ impl<B: AudioBackend> Shell<B> {
         self.assistant_send_with(text, None);
     }
 
+    /// The presets that make sense for what a right-click landed on (the menu's entries).
+    pub fn assistant_inline_presets(&mut self, target: &InlineTarget) -> Vec<InlinePreset> {
+        self.core.assist_inline_presets(target)
+    }
+
+    /// Asks the assistant about what the user clicked: the target is resolved now, the request
+    /// goes the way of a message of the pane (the consent question, the provider, the gate and
+    /// the limits), and its cards remember `anchor`. Returns the request id, or `None` when
+    /// nothing started (the reason is a notification, or the consent question shows).
+    pub fn assistant_inline(
+        &mut self,
+        target: &InlineTarget,
+        ask: InlineAsk,
+        anchor: InlineAnchor,
+    ) -> Option<String> {
+        match self.core.assist_inline(target, ask, anchor) {
+            Ok(inline) => {
+                let text = inline.text.clone();
+                self.assistant_start(text, None, Some(inline))
+            }
+            Err(e) => {
+                self.notify(e);
+                None
+            }
+        }
+    }
+
     /// Switches "Include audio" on or off for the next message. A provider that takes neither
     /// audio nor pictures says why instead.
     fn assistant_toggle_audio(&mut self) {
@@ -665,18 +693,29 @@ impl<B: AudioBackend> Shell<B> {
     /// Sends a message of the user as a request, with the audio of this one request when given.
     /// Returns whether the request started.
     fn assistant_send_with(&mut self, text: String, attachment: Option<Attachment>) -> bool {
+        self.assistant_start(text, attachment, None).is_some()
+    }
+
+    /// The one path of every request, from the pane or from a click on the song: the consent
+    /// question, the provider, the gate and the limits are the same. Returns the request id.
+    fn assistant_start(
+        &mut self,
+        text: String,
+        attachment: Option<Attachment>,
+        inline: Option<InlineRequest>,
+    ) -> Option<String> {
         if !self.assistant_may_send() {
             if self.assistant.prefs().enabled {
                 // No provider, or not agreed to yet: the manual still answers.
                 self.assistant_manual_answer(&text);
             }
-            return false;
+            return None;
         }
         let setup = match self.assistant.provider_setup() {
             Ok(s) => s,
             Err(e) => {
                 self.notify(e);
-                return false;
+                return None;
             }
         };
         crate::assist::tools::AssistHost::sync_aliases(&mut *self.core);
@@ -693,25 +732,26 @@ impl<B: AudioBackend> Shell<B> {
             model: setup.model,
             effort: setup.effort,
             prices: setup.prices,
-            include_selection: !self.chips_off[0],
-            time_range: if self.chips_off[1] {
+            include_selection: inline.is_none() && !self.chips_off[0],
+            time_range: if inline.is_some() || self.chips_off[1] {
                 None
             } else {
                 self.loop_bars()
             },
             created: crate::logging::utc_stamp(crate::logging::unix_seconds()),
             attachment,
+            inline,
         };
         let started = match self.agent.start(&mut self.core, request) {
-            Ok(()) => {
+            Ok(id) => {
                 self.chips_off = [false; 2];
                 // Audio is for one request only: the toggle is off again.
                 self.assist_audio_on = false;
-                true
+                Some(id)
             }
             Err(e) => {
                 self.notify(e);
-                false
+                None
             }
         };
         self.assistant_stamp = 0;

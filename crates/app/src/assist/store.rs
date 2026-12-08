@@ -65,6 +65,9 @@ pub struct ProposalEntry {
     /// The undo steps that applied items of it, oldest first: undo and redo mark the items
     /// applied or not by these (see `AppCore::assist_reconcile_applied`).
     pub(crate) steps: Vec<AppliedStep>,
+    /// The inline ask this proposal answers (its target and where its card appears); `None` for
+    /// a proposal of the pane.
+    pub inline: Option<super::InlineContext>,
 }
 
 /// One accept: the undo step it made, the items it applied and the `$refs` known afterwards.
@@ -130,6 +133,8 @@ pub struct AssistState {
     pub(crate) run: Option<RequestRun>,
     /// The song summary of the last revision.
     pub(crate) summary: SummaryCache,
+    /// The inline asks of this conversation by request id (`r3`): ask, target and anchor.
+    pub(crate) inline: BTreeMap<String, super::InlineContext>,
     /// The findings of the analyses, with their ids (`f1`) and what each one's fix needs
     /// (`apply_fix` reads it).
     pub(crate) findings: super::Findings,

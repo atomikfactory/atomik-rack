@@ -7,6 +7,7 @@
 //! fresh in each user turn ([`user_turn`]) and the older ones in the history are replaced by a
 //! stub ([`super::trim`]).
 
+use crate::assist::INLINE_RULES;
 use crate::assist::tools::ToolRegistry;
 use atomik_ai::{Message, Part, Role, ToolDef};
 
@@ -132,6 +133,8 @@ pub fn system_prompt() -> String {
     text.push_str(MEASURE_RULES);
     text.push_str("\n\n");
     text.push_str(AUDIO_RULES);
+    text.push_str("\n\n");
+    text.push_str(INLINE_RULES);
     text
 }
 

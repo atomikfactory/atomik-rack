@@ -13514,6 +13514,10 @@ mod assistant_e2e_tests;
 mod assistant_teach_tests;
 
 #[cfg(test)]
+#[path = "shell_assistant_inline_tests.rs"]
+mod assistant_inline_tests;
+
+#[cfg(test)]
 #[path = "shell_assistant_audio_tests.rs"]
 mod assistant_audio_tests;
 
