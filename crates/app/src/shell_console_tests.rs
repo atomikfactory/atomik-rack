@@ -2328,3 +2328,119 @@ fn the_recording_meter_window_opens_and_closes_from_the_view_menu_and_is_remembe
     assert!(!s2.windows_wanted().contains(&WindowKind::RecordingMeter));
     let _ = std::fs::remove_file(&path);
 }
+
+/// A primary press at `pos` in the Big Meter window.
+fn press_in_big_meter_window(s: &mut Shell<NullBackend>, pos: Point) {
+    s.handle_in(
+        WindowKind::BigMeter,
+        &UiEvent::PointerDown {
+            pos,
+            button: PointerButton::Primary,
+            modifiers: Modifiers::NONE,
+            clicks: 1,
+        },
+    );
+}
+
+#[test]
+fn detaching_the_big_meter_opens_a_window_and_docking_returns_the_overlay() {
+    let mut s = shell();
+    s.handle(&UiEvent::Resize(Size::new(1400.0, 900.0)));
+    assert_eq!(
+        AppCommand::DetachBigMeter.command_id(),
+        Some(("view.detach_big_meter", None))
+    );
+    let view: Vec<_> = s.menu_model()[2]
+        .items()
+        .map(|i| i.label.as_ref().to_string())
+        .collect();
+    assert!(view.contains(&"Detach Big Meter".to_string()), "{view:?}");
+    // Docked and shown, the overlay sits over the rack.
+    s.execute(AppCommand::ToggleBigMeter);
+    assert!(s.core().view().big_meter_rect().is_some());
+    // Detaching: a window opens, sized for the meter, and the rack stops drawing it.
+    s.execute(AppCommand::DetachBigMeter);
+    assert!(s.detached(WindowKind::BigMeter) && s.menu_state().big_meter_detached);
+    assert!(s.windows_wanted().contains(&WindowKind::BigMeter));
+    assert!(s.core().view().big_meter_visible());
+    assert!(s.core().view().big_meter_rect().is_none());
+    let size = s.window_size(WindowKind::BigMeter).unwrap();
+    assert_eq!(size, crate::app_core::big_meter_window_size());
+    assert_eq!(
+        WindowKind::BigMeter.title("Atomik Rack \u{2014} Song".to_string()),
+        "Big Meter \u{2014} Song"
+    );
+    // It paints, and does not wake the main window with its own changes.
+    let mut dl = atomik_ui::DisplayList::new();
+    s.paint_in(WindowKind::BigMeter, &mut dl);
+    assert!(!s.needs_repaint_in(WindowKind::BigMeter));
+    // A press in the window reaches the meter (the mode buttons are in it).
+    let layout = atomik_ui::big_meter::Layout::at(Point::new(
+        crate::app_core::BIG_METER_MARGIN,
+        crate::app_core::BIG_METER_MARGIN,
+    ));
+    press_in_big_meter_window(&mut s, Point::new(2.0, 2.0));
+    assert!(
+        s.detached(WindowKind::BigMeter),
+        "a press outside does nothing"
+    );
+    // The detach button docks it again: the window closes, the overlay is back.
+    press_in_big_meter_window(&mut s, layout.detach().center());
+    assert!(!s.detached(WindowKind::BigMeter));
+    assert!(!s.windows_wanted().contains(&WindowKind::BigMeter));
+    assert!(s.core().view().big_meter_visible());
+    assert!(s.core().view().big_meter_rect().is_some());
+    // The command is a toggle, too.
+    s.execute(AppCommand::DetachBigMeter);
+    s.execute(AppCommand::DetachBigMeter);
+    assert!(!s.windows_wanted().contains(&WindowKind::BigMeter));
+}
+
+#[test]
+fn the_big_meter_window_closes_with_its_close_button_and_the_toggle() {
+    let mut s = shell();
+    s.handle(&UiEvent::Resize(Size::new(1400.0, 900.0)));
+    // Detaching a hidden meter shows it, in its window.
+    assert!(!s.core().view().big_meter_visible());
+    s.execute(AppCommand::DetachBigMeter);
+    assert!(s.core().view().big_meter_visible() && s.detached(WindowKind::BigMeter));
+    // Its close button hides the meter and closes the window.
+    let layout = atomik_ui::big_meter::Layout::at(Point::new(
+        crate::app_core::BIG_METER_MARGIN,
+        crate::app_core::BIG_METER_MARGIN,
+    ));
+    press_in_big_meter_window(&mut s, layout.close().center());
+    assert!(!s.detached(WindowKind::BigMeter));
+    assert!(!s.windows_wanted().contains(&WindowKind::BigMeter));
+    assert!(!s.core().view().big_meter_visible() && !s.menu_state().big_meter);
+    assert!(!s.core().view().big_meter_detached());
+    // The View menu toggle while detached hides it and closes the window too.
+    s.execute(AppCommand::DetachBigMeter);
+    s.execute(AppCommand::ToggleBigMeter);
+    assert!(!s.windows_wanted().contains(&WindowKind::BigMeter));
+    assert!(!s.core().view().big_meter_visible());
+    // The OS close button does the same.
+    s.execute(AppCommand::DetachBigMeter);
+    s.window_closed(WindowKind::BigMeter);
+    assert!(!s.windows_wanted().contains(&WindowKind::BigMeter));
+    assert!(!s.core().view().big_meter_visible() && !s.core().view().big_meter_detached());
+}
+
+#[test]
+fn the_detached_big_meter_is_remembered_with_its_visibility() {
+    let path = temp("ui-state-big-meter-window.json");
+    let _ = std::fs::remove_file(&path);
+    let mut s = shell_at(Some(path.clone()));
+    s.execute(AppCommand::DetachBigMeter);
+    s.flush_ui_state();
+    let saved = UiState::load(&path);
+    assert!(saved.windows.big_meter.detached && saved.big_meter_visible);
+    let mut s2 = shell_at(Some(path.clone()));
+    assert!(s2.detached(WindowKind::BigMeter));
+    assert!(s2.windows_wanted().contains(&WindowKind::BigMeter));
+    assert!(s2.core().view().big_meter_visible() && s2.core().view().big_meter_detached());
+    assert!(s2.core().view().big_meter_rect().is_none());
+    s2.execute(AppCommand::DetachBigMeter);
+    assert!(!s2.core().view().big_meter_detached());
+    let _ = std::fs::remove_file(&path);
+}

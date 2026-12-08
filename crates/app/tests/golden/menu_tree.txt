@@ -297,6 +297,7 @@ View
     Show Console Links
     Show Device CPU
     Big Meter
+    Detach Big Meter
   ---
   Find Parameter…
   Automation Follows Selection

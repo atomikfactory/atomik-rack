@@ -109,6 +109,8 @@ pub struct MenuEnable {
     pub lens_off: bool,
     /// Transport menu: the webcam controller is on (the row is checked).
     pub camera: bool,
+    /// Record grid menu: the input quantize grid in ticks, `None` while Q Rec is off.
+    pub input_quantize: Option<i64>,
     /// Tempo point: "Ramp to Next" can be switched (the point is not the last).
     pub tempo_can_ramp: bool,
     /// Tempo point: it ramps to the next point (the item is checked).
@@ -1289,6 +1291,30 @@ pub fn specs(target: ContextTarget, e: &MenuEnable) -> Vec<Spec> {
             Spec::Separator,
             item("sequencer.tempo_delete_point", e.tempo_can_delete),
         ],
+        // The record grid of the transport bar: Off and the grids, the one in use checked,
+        // longest first.
+        ContextTarget::RecGrid => {
+            let mut grids: Vec<(&'static str, i64)> = atomik_ui::quantize_panel::GRIDS.to_vec();
+            grids.sort_by_key(|g| std::cmp::Reverse(g.1));
+            let mut v = vec![
+                Spec::Item {
+                    command: "transport.input_quantize",
+                    arg: Some("off"),
+                    label: Some("Off"),
+                    enabled: true,
+                    checked: Some(e.input_quantize.is_none()),
+                },
+                Spec::Separator,
+            ];
+            v.extend(grids.into_iter().map(|(name, ticks)| Spec::Item {
+                command: "transport.input_quantize",
+                arg: Some(name),
+                label: Some(name),
+                enabled: true,
+                checked: Some(e.input_quantize == Some(ticks)),
+            }));
+            v
+        }
         // The transport bar's overflow button: the controls that did not fit, as commands.
         ContextTarget::TransportMore => {
             let go = |arg: &'static str, label: &'static str| Spec::Item {
@@ -1916,6 +1942,46 @@ mod tests {
                 Spec::Separator | Spec::Submenu { .. } | Spec::Rows(_) => None,
             })
             .collect()
+    }
+
+    #[test]
+    fn the_rec_grid_menu_lists_off_and_every_grid_with_the_one_in_use_checked() {
+        use crate::commands::AppCommand;
+        use crate::record::InputQuantize;
+        use atomik_ui::quantize_panel::GRIDS;
+        let rows = |e: &MenuEnable| -> Vec<(Option<&'static str>, Option<bool>)> {
+            specs(ContextTarget::RecGrid, e)
+                .into_iter()
+                .filter_map(|spec| match spec {
+                    Spec::Item { arg, checked, .. } => Some((arg, checked)),
+                    _ => None,
+                })
+                .collect()
+        };
+        let off = rows(&MenuEnable::default());
+        assert_eq!(off.len(), GRIDS.len() + 1);
+        assert_eq!(off[0], (Some("off"), Some(true)));
+        assert_eq!(off[1].0, Some("1 bar"), "longest first");
+        assert!(off[1..].iter().all(|r| r.1 == Some(false)));
+        let sixteenth = GRIDS.iter().find(|g| g.0 == "1/16").unwrap().1;
+        let on = rows(&MenuEnable {
+            input_quantize: Some(sixteenth),
+            ..MenuEnable::default()
+        });
+        let checked: Vec<_> = on.iter().filter(|r| r.1 == Some(true)).collect();
+        assert_eq!(checked, vec![&(Some("1/16"), Some(true))]);
+        // Every row names a command that sets that grid.
+        for (name, ticks) in GRIDS {
+            assert_eq!(
+                AppCommand::from_command("transport.input_quantize", Some(name)),
+                Some(AppCommand::Quantize(InputQuantize::on(ticks))),
+                "{name}"
+            );
+        }
+        assert_eq!(
+            AppCommand::from_command("transport.input_quantize", Some("nope")),
+            None
+        );
     }
 
     #[test]

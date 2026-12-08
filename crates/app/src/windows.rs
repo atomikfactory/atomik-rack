@@ -59,6 +59,8 @@ pub enum WindowKind {
     RecordingMeter,
     /// The fretboard, while detached from under the Tab Editor staff: a window of its own.
     Fretboard,
+    /// The Big Meter, while detached from over the rack: a window of its own.
+    BigMeter,
     /// The Assistant pane, while detached from the right of the main window.
     Assistant,
 }
@@ -78,6 +80,7 @@ impl WindowKind {
             Self::Video => format!("Video \u{2014} {project}"),
             Self::RecordingMeter => format!("Recording Meter \u{2014} {project}"),
             Self::Fretboard => format!("Fretboard \u{2014} {project}"),
+            Self::BigMeter => format!("Big Meter \u{2014} {project}"),
             Self::Assistant => format!("Assistant \u{2014} {project}"),
         }
     }
@@ -156,6 +159,8 @@ pub struct WindowsState {
     pub recording_meter: DetachState,
     /// The Fretboard window (`detached` means it left the Tab Editor).
     pub fretboard: DetachState,
+    /// The Big Meter window (`detached` means it left the rack).
+    pub big_meter: DetachState,
     /// The Assistant pane (`detached` means it left the main window).
     pub assistant: DetachState,
 }
@@ -173,6 +178,7 @@ impl WindowsState {
             WindowKind::Video => self.video.detached,
             WindowKind::RecordingMeter => self.recording_meter.detached,
             WindowKind::Fretboard => self.fretboard.detached,
+            WindowKind::BigMeter => self.big_meter.detached,
             WindowKind::Assistant => self.assistant.detached,
         }
     }
@@ -189,6 +195,7 @@ impl WindowsState {
             WindowKind::Video => self.video.detached = detached,
             WindowKind::RecordingMeter => self.recording_meter.detached = detached,
             WindowKind::Fretboard => self.fretboard.detached = detached,
+            WindowKind::BigMeter => self.big_meter.detached = detached,
             WindowKind::Assistant => self.assistant.detached = detached,
         }
     }
@@ -205,6 +212,7 @@ impl WindowsState {
             WindowKind::Video => self.video.geom.as_ref(),
             WindowKind::RecordingMeter => self.recording_meter.geom.as_ref(),
             WindowKind::Fretboard => self.fretboard.geom.as_ref(),
+            WindowKind::BigMeter => self.big_meter.geom.as_ref(),
             WindowKind::Assistant => self.assistant.geom.as_ref(),
         }
     }
@@ -221,6 +229,7 @@ impl WindowsState {
             WindowKind::Video => self.video.geom = Some(geom),
             WindowKind::RecordingMeter => self.recording_meter.geom = Some(geom),
             WindowKind::Fretboard => self.fretboard.geom = Some(geom),
+            WindowKind::BigMeter => self.big_meter.geom = Some(geom),
             WindowKind::Assistant => self.assistant.geom = Some(geom),
         }
     }
@@ -237,6 +246,7 @@ impl WindowsState {
             WindowKind::Video,
             WindowKind::RecordingMeter,
             WindowKind::Fretboard,
+            WindowKind::BigMeter,
             WindowKind::Assistant,
         ]
         .into_iter()
@@ -257,6 +267,7 @@ impl WindowsState {
         self.video.geom = keep(self.video.geom);
         self.recording_meter.geom = keep(self.recording_meter.geom);
         self.fretboard.geom = keep(self.fretboard.geom);
+        self.big_meter.geom = keep(self.big_meter.geom);
         self.assistant.geom = keep(self.assistant.geom);
         self
     }

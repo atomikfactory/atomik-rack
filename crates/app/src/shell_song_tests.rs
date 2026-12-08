@@ -136,10 +136,16 @@ fn dragging_the_divider_moves_the_split_and_saves_it_in_the_ui_state() {
     let _ = std::fs::remove_file(&path);
     let mut s = shell_at(Some(path.clone()));
     let d = s.layout().divider.unwrap().center();
+    // Over the divider the pointer says it resizes, and keeps saying so through the drag.
+    s.handle(&moved(Point::new(d.x, d.y - 120.0)));
+    assert_ne!(s.cursor(), CursorHint::ResizeVertical);
+    s.handle(&moved(d));
+    assert_eq!(s.cursor(), CursorHint::ResizeVertical);
     s.handle(&down(d));
     s.handle(&moved(Point::new(d.x, d.y - 100.0)));
     // Captured: moving over the rack does not reach it.
     s.handle(&moved(Point::new(d.x, d.y - 150.0)));
+    assert_eq!(s.cursor(), CursorHint::ResizeVertical);
     s.handle(&up(Point::new(d.x, d.y - 150.0)));
     let l = s.layout();
     assert!(close(l.divider.unwrap().center().y, d.y - 150.0));

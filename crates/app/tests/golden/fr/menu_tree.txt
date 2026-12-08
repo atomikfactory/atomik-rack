@@ -297,6 +297,7 @@ Affichage
     Afficher les liens de la console
     Afficher la charge CPU des appareils
     Grand vumètre
+    Détacher le grand vumètre
   ---
   Chercher un paramètre… [Ctrl+Maj+P]
   L'automation suit la sélection

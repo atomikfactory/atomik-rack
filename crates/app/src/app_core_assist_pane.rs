@@ -236,6 +236,7 @@ impl<S: EngineSink> AppCore<S> {
             other @ (AssistantAction::Send(_)
             | AssistantAction::Stop
             | AssistantAction::Clear
+            | AssistantAction::Close
             | AssistantAction::OpenSettings
             | AssistantAction::RemoveChip(_)
             | AssistantAction::AskAgain(_)
@@ -244,6 +245,8 @@ impl<S: EngineSink> AppCore<S> {
             | AssistantAction::ConfirmAudio
             | AssistantAction::CancelAudio
             | AssistantAction::Continue) => self.assist_requests.push(other),
+            // The pane copies and fills its own box: nothing reaches the app.
+            AssistantAction::CopyText(_) | AssistantAction::EditMessage(_) => {}
         }
     }
 

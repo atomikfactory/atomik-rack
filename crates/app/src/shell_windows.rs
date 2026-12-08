@@ -82,6 +82,7 @@ fn pane_of(kind: WindowKind) -> Pane {
         WindowKind::Video => Pane::Video,
         WindowKind::RecordingMeter => Pane::RecordingMeter,
         WindowKind::Fretboard => Pane::Fretboard,
+        WindowKind::BigMeter => Pane::BigMeter,
         WindowKind::Assistant => Pane::Assistant,
         WindowKind::Main | WindowKind::Rack => Pane::Rack,
     }
@@ -218,6 +219,7 @@ impl<B: AudioBackend> Shell<B> {
             Pane::Video => WindowKind::Video,
             Pane::RecordingMeter => WindowKind::RecordingMeter,
             Pane::Fretboard => WindowKind::Fretboard,
+            Pane::BigMeter => WindowKind::BigMeter,
             Pane::FileBrowser if self.browser_detached() => WindowKind::Browser,
             Pane::Assistant if self.assistant_detached() => WindowKind::Assistant,
             _ => WindowKind::Main,
@@ -285,6 +287,7 @@ impl<B: AudioBackend> Shell<B> {
             WindowKind::Video,
             WindowKind::RecordingMeter,
             WindowKind::Fretboard,
+            WindowKind::BigMeter,
             WindowKind::Assistant,
         ] {
             if self.detached(kind) {
@@ -294,6 +297,13 @@ impl<B: AudioBackend> Shell<B> {
                 }
                 if kind == WindowKind::Fretboard {
                     self.core.set_fretboard_window(true);
+                }
+                if kind == WindowKind::BigMeter {
+                    // A detached meter is a shown one.
+                    self.ui.big_meter_visible = true;
+                    let view = self.core.view_mut();
+                    view.set_big_meter_visible(true);
+                    view.set_big_meter_detached(true);
                 }
             }
         }
@@ -335,6 +345,7 @@ impl<B: AudioBackend> Shell<B> {
             .filter(|g| g.usable())
             .map(|g| Size::new(g.width, g.height));
         let size = saved.unwrap_or(match kind {
+            WindowKind::BigMeter => crate::app_core::big_meter_window_size(),
             WindowKind::Console => CONSOLE_SIZE,
             WindowKind::SpectrumEq => Size::new(SPECTRUM_EQ_SIZE.0, SPECTRUM_EQ_SIZE.1),
             WindowKind::Browser => BROWSER_SIZE,
@@ -367,6 +378,8 @@ impl<B: AudioBackend> Shell<B> {
             WindowKind::Video => self.core.video_window_mut().set_scale(scale),
             WindowKind::RecordingMeter => self.core.recording_meter_mut().set_scale(scale),
             WindowKind::Fretboard => self.core.fretboard_mut().set_scale(scale),
+            // Painted by the shell at the window's scale.
+            WindowKind::BigMeter => {}
             WindowKind::Assistant => self.core.assistant_view_mut().set_scale(scale),
             WindowKind::Main => {
                 self.core.arrangement_mut().set_scale(scale);
@@ -599,6 +612,29 @@ impl<B: AudioBackend> Shell<B> {
             self.repaint = true;
             return;
         }
+        if kind == WindowKind::BigMeter {
+            // The meter leaves the rack for a window of its own (shown if it was hidden); docking
+            // puts the overlay back. A window with no place in the main layout.
+            let view = self.core.view_mut();
+            if detached {
+                view.set_big_meter_visible(true);
+                view.set_big_meter_detached(true);
+                self.ui.big_meter_visible = true;
+                self.open_window(kind);
+            } else {
+                view.set_big_meter_detached(false);
+                self.wins.remove(&kind);
+                if self.focus == pane {
+                    self.set_focus(self.live_pane(pane));
+                }
+            }
+            self.layout_view();
+            self.focused = self.window_of(self.focus);
+            self.ui_changed();
+            self.write_ui_state();
+            self.repaint = true;
+            return;
+        }
         if kind == WindowKind::RecordingMeter {
             // A floating window with no place in the main layout: it opens and closes on its own.
             if detached {
@@ -676,6 +712,7 @@ impl<B: AudioBackend> Shell<B> {
                 | WindowKind::Video
                 | WindowKind::RecordingMeter
                 | WindowKind::Fretboard
+                | WindowKind::BigMeter
                 | WindowKind::PianoKeys
                 | WindowKind::Assistant
                 | WindowKind::Browser => {}
@@ -698,6 +735,12 @@ impl<B: AudioBackend> Shell<B> {
     /// Closing the main window is the platform's quit; nothing happens here.
     pub fn window_closed(&mut self, kind: WindowKind) {
         self.set_detached(kind, false);
+        if kind == WindowKind::BigMeter {
+            // Closing the Big Meter window switches the meter off, like its close button.
+            self.core.view_mut().set_big_meter_visible(false);
+            self.ui.big_meter_visible = false;
+            self.ui_changed();
+        }
     }
 
     // ------------------------------------------------------------------ focus
@@ -756,6 +799,7 @@ impl<B: AudioBackend> Shell<B> {
                 WindowKind::Video => Pane::Video,
                 WindowKind::RecordingMeter => Pane::RecordingMeter,
                 WindowKind::Fretboard => Pane::Fretboard,
+                WindowKind::BigMeter => Pane::BigMeter,
                 WindowKind::Assistant => Pane::Assistant,
             }
         };
@@ -1298,6 +1342,20 @@ impl<B: AudioBackend> Shell<B> {
             self.core.paint_pane(Pane::Rack, canvas);
             canvas.pop_transform();
             canvas.pop_clip();
+        } else if window == WindowKind::BigMeter {
+            // The meter at its own size on the window background, at the window's scale.
+            let theme = self.core.view().theme().clone();
+            canvas.push_transform(Affine::scale(scale));
+            canvas.fill_with(
+                Rect::new(0.0, 0.0, size.width, size.height),
+                theme.background,
+            );
+            let margin = crate::app_core::BIG_METER_MARGIN;
+            self.core
+                .view()
+                .paint_big_meter_at(canvas, Point::new(margin, margin));
+            canvas.pop_transform();
+            self.core.view_mut().big_meter_window_painted();
         } else {
             self.core.paint_pane(pane_of(window), canvas);
         }
