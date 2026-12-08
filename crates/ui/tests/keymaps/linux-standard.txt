@@ -1,3 +1,4 @@
+assist.ask_selection | global | Ctrl+Shift+L
 audio.settings | global | Ctrl+,
 browser.cancel | browser | Esc
 browser.create | browser | Enter
