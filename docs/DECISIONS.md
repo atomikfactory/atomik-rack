@@ -3652,3 +3652,30 @@ code. Explain is read-only: the registry offers only the read and explain tools 
 keys out of the model's hands; fixed templates are testable and translatable by the prompt, not by the user's mood.
 
 **Status.** Chosen by the implementing agent, for the owner's review.
+
+## DP. The compact card reads the conversation, its buttons are the pane's, and the menu entry is decided when the menu opens
+
+**Question.** Where does the result of an inline ask appear, and how is it kept the same as the pane's card without two
+copies of the state?
+
+**Decision.** The compact card holds no copy of the answer or the proposal: each frame (only when the conversation, the cards
+or the busy flag changed) it reads the part of the agent's conversation that belongs to its request, the streamed answer with
+its manual links, the first proposal card and how the request ended, and shows a short form. Its Preview, Accept, Reject,
+Reopen and Ask again are the pane's own `AssistantAction`s, handed to the same app core code (`assistant_card_action`), so
+there is one implementation and one set of states; Stop and the manual links go through the same queue the pane's do. The
+card works with the pane closed; the x only closes the card; **Open in pane** shows the pane at the end of the conversation
+and lets the card go. The "Ask Assistant" rows are added when a menu opens: not at all while the assistant is off, a
+submenu of `which_presets` plus Custom... when it is ready, one entry that opens Settings > Assistant (or the question before
+sending) when it is on but cannot send yet. The target is resolved from the views' selection when the menu opens (a click
+selects what it points at, as every menu of the song does) and kept with the click's point; the row that runs gets it back.
+The click's point is the anchor, in points of its window (the rack's in rack points, as its menu gives them). An empty stretch
+of a lane asks about the bars from the click to the next clip of the track, at most eight, four when nothing follows, or the
+selected time range when the click is inside it. The command "Ask Assistant about the Selection" is `Cmd+Shift+L` (free on
+every OS) and opens the prompt box for the notes of the piano roll, the device of the rack, or the clips, time range or
+track of the arrangement. Not done: the launcher's clip menu (it has its own menu mechanism) and the mixer's strips have no
+Ask Assistant row yet.
+
+**Why.** One source for the state means the two cards cannot disagree and a test of either covers both; deciding the entry
+when the menu opens keeps every menu golden unchanged while the assistant is off.
+
+**Status.** Chosen by the implementing agent, for the owner's review; the key, and the eight-bar cap of a gap, are the owner's to change.

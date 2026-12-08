@@ -8,6 +8,15 @@ may break APIs and the patch and project formats.
 
 ## [Unreleased]
 
+### Added
+
+- **Ask the assistant about what you click.** Right-click a clip, a track, a device, a selection of clips, the notes of
+  the piano roll or an empty stretch of a lane and pick **Ask Assistant**: Make a variation, Fill this gap, Tighten,
+  Darker, Brighter or Explain this (only the ones that fit what you clicked), or **Custom...**, a one-line box at the
+  click that shows what it is about. The answer or proposal comes back as a small card next to where you asked, with
+  Preview, Accept, Reject and Open in pane, and the same card sits in the Assistant pane. **Edit > Ask Assistant about
+  the Selection** (`Ctrl+Shift+L`) does the same from the keyboard.
+
 ## [0.5.0-rc.9] - 2026-12-08
 
 ### Added

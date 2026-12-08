@@ -1446,6 +1446,26 @@ panneau et ses commandes ne font rien ; activé mais sans fournisseur configuré
   dans la langue de l'interface (français ou anglais). Tant qu'aucun fournisseur n'est configuré et accepté, la zone
   devient une recherche dans le manuel : tapez une question et les sections qui correspondent reviennent sous forme
   des mêmes liens, sans rien envoyer au loin.
+- **Demander à propos de ce que vous cliquez.** Clic droit sur un clip, un en-tête de piste, un appareil du rack, une
+  sélection de clips, les notes du piano roll ou un espace vide d'une voie (ou une plage de temps sélectionnée) : le menu
+  se termine par **Demander à l'assistant**. Son sous-menu ne liste que ce qui convient à l'élément cliqué, toujours avec
+  les mêmes mots : **Faire une variation** (un clip de notes ou des notes : elle arrive en prise sur la même plage, donc
+  l'original reste), **Remplir ce vide** (une plage vide : une partie qui s'accorde avec ce qui l'entoure, placée dans
+  cette plage seulement), **Resserrer** (le timing seulement : les notes restent les notes), **Plus sombre** et **Plus
+  brillant** (le timbre, avec les appareils intégrés de la piste), **Expliquer ceci** (une réponse tirée du manuel, avec
+  ses liens, sans rien proposer) et **Personnalisé...**. **Personnalisé...** ouvre une boîte d'une ligne à l'endroit du
+  clic, avec la cible en pastille au-dessus de la ligne (`clip c4`, `mesures 9-16 sur Basse`) : Entrée envoie, Échap ou
+  un clic à l'extérieur la ferme. Le résultat apparaît à côté de l'endroit où vous avez demandé, en petite carte : la
+  réponse qui arrive au fil de l'eau, ou le titre et le résumé de la proposition avec **Pré-écoute**, **Accepter** et
+  **Rejeter**, et **Ouvrir dans le panneau** ; la même requête et la même carte sont dans le panneau Assistant, et les
+  boutons font exactement ce que font ceux du panneau. Fermer la petite carte (le **x**) laisse la carte dans le
+  panneau, et la petite carte fonctionne panneau fermé. **Édition > Demander à l'assistant à propos de la sélection**
+  (`Ctrl+Maj+L`, `Cmd+Maj+L` sur macOS) ouvre la même boîte pour ce que le panneau qui a les touches a sélectionné : les
+  notes du piano roll, l'appareil du rack, ou les clips, la plage de temps ou la piste de l'arrangement. L'entrée n'est
+  pas dans les menus tant que l'assistant est désactivé ; activé mais sans fournisseur configuré ni accepté, elle ouvre
+  Réglages > Assistant (ou la question avant l'envoi). Une demande est une requête comme un message : mêmes question,
+  limites et journal des envois, et elle laisse de côté les pastilles de sélection et de boucle du panneau, parce que
+  l'élément cliqué est la cible.
 - **Arrêt.** **Arrêt** (le bouton Envoi pendant qu'une requête tourne) ou Échap dans la zone termine la requête
   immédiatement ; ce que l'assistant n'avait pas fini n'est pas gardé. Quand une requête se termine autrement, le
   panneau le dit en clair : clé refusée (vérifiez-la dans Réglages > Assistant), trop de requêtes (avec le délai

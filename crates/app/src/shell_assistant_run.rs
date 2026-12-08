@@ -74,7 +74,7 @@ const MIN_ASSISTANT_WIDTH: f64 = 220.0;
 /// An answer of the assistant as the pane shows it: its words, and below them the sections of
 /// the manual it cites as links. A citation of a section the manual does not have stays plain
 /// text.
-fn answer_lines(text: &str) -> Vec<AssistantLine> {
+pub(super) fn answer_lines(text: &str) -> Vec<AssistantLine> {
     let cited = crate::assist::teach::resolve_citations(text);
     let mut lines = vec![AssistantLine::Assistant(cited.body)];
     if !cited.links.is_empty() {
@@ -123,7 +123,7 @@ fn pane_label(pane: Pane) -> &'static str {
     }
 }
 
-fn notice_of(end: &EndKind) -> AssistantNotice {
+pub(super) fn notice_of(end: &EndKind) -> AssistantNotice {
     match end {
         EndKind::Done | EndKind::Stopped => AssistantNotice::Stopped,
         EndKind::Limit(what) => AssistantNotice::Limit(what.clone()),
@@ -271,7 +271,7 @@ impl<B: AudioBackend> Shell<B> {
     }
 
     /// What the pane shows now.
-    fn assistant_model(&self) -> AssistantModel {
+    pub(super) fn assistant_model(&self) -> AssistantModel {
         let lines = self
             .agent
             .chat()
@@ -381,7 +381,7 @@ impl<B: AudioBackend> Shell<B> {
     }
 
     /// A fingerprint of everything the pane shows: the model is rebuilt only when it changes.
-    fn assistant_stamp_now(&self) -> u64 {
+    pub(super) fn assistant_stamp_now(&self) -> u64 {
         let mut h: u64 = 0xcbf2_9ce4_8422_2325;
         let mut mix = |n: u64| {
             h ^= n;
@@ -414,6 +414,7 @@ impl<B: AudioBackend> Shell<B> {
     /// Per frame: ends the worker when the assistant is off, follows the project and the history
     /// setting, runs the agent loop, answers the pane's buttons and refreshes the pane.
     pub(super) fn drive_assistant(&mut self) {
+        self.drive_inline();
         if !self.assistant_available() {
             if self.agent.worker_running() || self.agent.busy() {
                 self.agent.shutdown(&mut self.core);

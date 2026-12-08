@@ -64,6 +64,11 @@ impl InlinePreset {
         }
     }
 
+    /// The preset a stable id names.
+    pub fn from_id(id: &str) -> Option<InlinePreset> {
+        InlinePreset::ALL.into_iter().find(|p| p.id() == id)
+    }
+
     /// The menu entry, in English (the interface translates it).
     pub fn label(self) -> &'static str {
         match self {

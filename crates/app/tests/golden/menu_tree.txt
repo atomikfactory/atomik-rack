@@ -145,6 +145,8 @@ Edit
   ---
   Select All
   ---
+  Ask Assistant about the Selection
+  ---
   Combine
   Uncombine
   Split Sub

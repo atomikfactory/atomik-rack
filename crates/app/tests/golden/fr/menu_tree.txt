@@ -145,6 +145,8 @@ Fichier
   ---
   Tout sélectionner [Ctrl+A]
   ---
+  Demander à l'assistant à propos de la sélection [Ctrl+Maj+L]
+  ---
   Combiner [Ctrl+Maj+G]
   Séparer [Ctrl+Maj+U]
   Sub séparé

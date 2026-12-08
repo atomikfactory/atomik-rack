@@ -1277,6 +1277,24 @@ agreed to, the pane says so and **Open Settings** goes to the page.
   control the pointer last explained. It answers in the language of the interface (English or French). While no
   provider is set up and agreed to yet the box becomes a manual search: type a question and the sections that match
   come back as the same links, with nothing sent anywhere.
+- **Ask about what you click.** Right-click a clip, a track header, a device of the rack, a selection of clips, the
+  notes of the piano roll, or an empty stretch of a lane (or a time range you selected) and the menu ends with **Ask
+  Assistant**. Its submenu lists only what fits the thing you clicked, in the same words every time: **Make a variation**
+  (a note clip or some notes: it lands as a take over the same range, so the original stays), **Fill this gap** (an
+  empty range: a part that fits what is around it, placed inside that range only), **Tighten** (timing only: the notes
+  stay the notes), **Darker** and **Brighter** (the tone, with the program's own devices on the track), **Explain this**
+  (an answer from the manual, with its links, and nothing is proposed), and **Custom...**. **Custom...** opens a
+  one-line box at the click with the target as a chip above the line (`clip c4`, `bars 9-16 on Bass`): Enter sends,
+  Esc or a click outside closes it. The result appears next to where you asked, as a small card with the answer as it
+  streams, or the proposal's title and summary with **Preview**, **Accept** and **Reject**, and **Open in pane**; the
+  same request and the same card are in the Assistant pane, and the buttons do exactly what the pane's do. Closing the
+  small card (the **x**) leaves the card in the pane, and the small card works while the pane is closed. **Edit > Ask
+  Assistant about the Selection** (`Ctrl+Shift+L`, `Cmd+Shift+L` on macOS) opens the same box for what the focused pane
+  has selected: the notes of the piano roll, the device of the rack, or the clips, time range or track of the
+  arrangement. The entry is not in the menus while the assistant is off; while it is on but no provider is set up and
+  agreed to yet, it opens Settings > Assistant (or the question before sending). An ask is a request like any message:
+  it goes through the same question, limits and send log, and it drops the pane's selection and loop chips because the
+  thing you clicked is the target.
 - **Stop.** **Stop** (the Send button while a request runs) or Esc in the box ends the request at once; what the
   assistant had not finished is not kept. When a request ends for another reason the pane says so in plain words: the
   key was refused (check it in Settings > Assistant), too many requests (with the time to wait), no connection, the
