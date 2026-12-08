@@ -75,7 +75,7 @@ fn mark_of(r: &Resonance) -> ResonanceMark {
 }
 
 /// The search itself: renders the span and finds the resonances in it.
-fn search(
+pub(crate) fn search(
     doc: &RackDoc,
     device: &DeviceKey,
     (from, to): (u64, u64),

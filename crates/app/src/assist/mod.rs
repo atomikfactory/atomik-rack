@@ -29,7 +29,13 @@
 //! quoted, escaped and capped ([`text`]).
 
 pub mod agent;
+pub mod analysis;
+pub mod audio;
+pub mod findings;
+mod fixes;
 mod library;
+pub mod measure;
+pub(crate) mod meters;
 mod proposal;
 mod store;
 mod summary;
@@ -37,8 +43,13 @@ pub mod teach;
 mod text;
 pub mod tools;
 
+pub use analysis::{AnalysisRuns, Output as AnalysisOutput, Spec as AnalysisSpec};
+pub use findings::{FindingKind, Findings, StoredFinding};
+pub(crate) use fixes::AssistFindings;
+pub use fixes::FindingFixes;
 pub(crate) use library::AssistLibrary;
 pub use library::LibraryIds;
+pub use measure::{Deltas, MeasureQuery};
 pub use proposal::{
     MAX_ITEMS, MAX_NOTES, MAX_OPS, MAX_PER_REQUEST, Proposal, ProposalDraft, ProposalItem, Touches,
     check_items, closure, uncheck,
@@ -48,7 +59,7 @@ pub use store::{AssistState, Note, ProposalEntry, Status};
 pub use summary::{
     Detail, SelectionInfo, SummaryCache, SummaryOptions, TOKEN_BUDGET, estimate_tokens,
 };
-pub use text::{LONG_CAP, NAME_CAP, looks_like_path, quote};
+pub use text::{LONG_CAP, NAME_CAP, clean, looks_like_path, quote};
 
 /// Why a lifecycle call did nothing.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -105,6 +116,13 @@ pub struct AssistReport {
 
 #[cfg(test)]
 mod command_tests;
+
+#[cfg(test)]
+mod fix_tests;
+
+#[cfg(test)]
+mod measure_tests;
+
 #[cfg(test)]
 mod summary_tests;
 #[cfg(test)]

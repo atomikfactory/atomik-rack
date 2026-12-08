@@ -97,18 +97,9 @@
     "summary": "Your Warm Pad preset on a new track playing the chorus chords, and an arching A minor melody on a new lead track.",
     "title": "Warm pad and a melody for the chorus",
     "touches": {
-      "clips": [
-        "#1",
-        "#2"
-      ],
-      "devices": [
-        "$P",
-        "$M"
-      ],
-      "tracks": [
-        "$P",
-        "$M"
-      ]
+      "clips": [],
+      "devices": [],
+      "tracks": []
     }
   }
 }

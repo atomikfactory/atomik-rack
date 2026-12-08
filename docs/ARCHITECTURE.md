@@ -8732,6 +8732,19 @@ the app, and it runs headless in the core (decision CV in `docs/DECISIONS.md`).
   document (a built-in instrument with an Arpeggiator above it), sets the arpeggiator's own params, writes the chords
   to its chord lane (or a clip's notes to its track) and renders `atomik_render::players::render_player_notes` (decision
   DB); nothing on the audio path changes.
+- **Analyses** (`tools/analysis.rs`, `tools/strip_stats.rs`, `tools/measure.rs`; `assist/analysis.rs`,
+  `assist/findings.rs`, `assist/meters.rs`, `assist/measure.rs`; `app_core_assist_analysis.rs`,
+  `app_core_assist_measure.rs`, `assist_analysis_worker.rs`, `measure_worker.rs`): the tools whose answer comes later.
+  An analysis tool is a plan and a report (`Tool::analysis`): `ToolRegistry::begin` checks and resolves the arguments
+  on the interface thread, the app core starts a worker on a copy of the song and the call is `Begun::Pending`; the
+  agent polls it once a frame (`ToolRegistry::poll`, never blocking) and the report formats the answer; `call` waits,
+  for tests and the QA tools. The runs live in `AnalysisRuns` (one id space, counted against the request's 8 analyses,
+  stopped when the request ends). `check_mix`, `masking`, `meters`, `kick_bass`, `energy_map`, `resonances`,
+  `chords_from_audio`, `bounce_report` and `strip_stats` run the program's own analyses (`assist_analysis_worker`;
+  decisions DH, DL; the meters and bounce numbers in `assist/meters.rs`). `measure_proposal` compiles a proposal on a
+  copy and renders the song before and after on `measure_worker` (at most two at once), and `assist::measure::deltas`
+  turns the two readings into the numbers the card keeps (decision DJ). Findings get ids in `assist::Findings`, which
+  also keeps what each one's fix needs for `apply_fix` (decision DI). Third-party plugins use their stand-ins.
 - **Format**: none. Proposals, drafts and aliases are app data; the project file is as it was.
 
 ### The conversation, the pane and the cards

@@ -33,7 +33,7 @@ pub(crate) struct Work {
 }
 
 /// Renders and measures `work`. `None`: the control stopped it.
-fn run(work: Work, control: RenderControl<'_>) -> Result<Option<EnergyMap>, String> {
+pub(crate) fn run(work: Work, control: RenderControl<'_>) -> Result<Option<EnergyMap>, String> {
     let Work {
         doc,
         bundle_root,

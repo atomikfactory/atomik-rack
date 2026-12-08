@@ -186,6 +186,8 @@ fn messages_json(messages: &[Message]) -> Vec<Value> {
                     "type": "image",
                     "source": {"type": "base64", "media_type": i.media_type, "data": i.data_base64},
                 })),
+                // Claude takes no audio: the program sends it a spectrogram picture instead.
+                Part::Audio(_) => {}
                 Part::Opaque { provider, json } if provider == OPAQUE_PROVIDER => {
                     blocks.push(json.clone());
                 }
@@ -526,7 +528,8 @@ impl ChatProvider for AnthropicProvider {
             check_cancel(cancel)?;
             let mut sent = transport.send(
                 &meta,
-                HttpRequest::post(url.clone(), headers.clone(), body.clone()),
+                HttpRequest::post(url.clone(), headers.clone(), body.clone())
+                    .with_attachment_cap(req.has_attachment()),
             )?;
             if !(200..300).contains(&sent.status) {
                 let err = read_status_error(&mut sent);

@@ -77,7 +77,7 @@ fn plan(key: Key, mood: Mood, seed: u32) -> ChordPlan {
 }
 
 /// The loudness of the song as a bounce makes it, in dB RMS over every channel.
-fn render_db(c: &Core) -> f64 {
+pub(super) fn render_db(c: &Core) -> f64 {
     let out = atomik_render::project::render_doc(
         c.doc(),
         &default_registry(),
@@ -96,7 +96,7 @@ fn render_db(c: &Core) -> f64 {
 }
 
 /// Compares `db` with the golden `tests/golden/assist/<name>` within 0.5 dB.
-fn golden_db(name: &str, db: f64) {
+pub(super) fn golden_db(name: &str, db: f64) {
     let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("tests/golden/assist")
         .join(name);
@@ -119,7 +119,7 @@ fn golden_db(name: &str, db: f64) {
 }
 
 /// The proposal `id` and its diff as the golden text (without the time and the revision).
-fn proposal_text(c: &Core, id: &str) -> String {
+pub(super) fn proposal_text(c: &Core, id: &str) -> String {
     let entry = c.assist().proposal(id).expect("a proposal");
     let mut proposal = serde_json::to_value(&entry.proposal).unwrap();
     proposal["created"] = Value::Null;
@@ -163,7 +163,7 @@ fn checked(c: &Core, id: &str) -> Vec<String> {
 
 /// Accept `id` (every item), then: one undo step, the render as the golden says, the song saves
 /// and reopens the same, one undo puts the song back exactly, redo gives the beat back.
-fn accept_and_check(c: &mut Core, id: &str, render_golden: &str) {
+pub(super) fn accept_and_check(c: &mut Core, id: &str, render_golden: &str) {
     let before = c.doc().clone();
     let depth = c.document().undo_depth();
     c.assist_accept(id, None).unwrap();

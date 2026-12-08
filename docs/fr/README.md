@@ -1400,6 +1400,19 @@ panneau et ses commandes ne font rien ; activé mais sans fournisseur configuré
 - **Pastilles de contexte.** Au-dessus de la zone, **Sélection : 1 clip** et **Boucle : mesures 9-16** disent ce qui
   accompagne votre message en plus du résumé du morceau : ce que vous avez sélectionné et la plage de boucle. Le **×**
   d'une pastille la laisse de côté pour le prochain message.
+- **Inclure l'audio.** À gauche d'Envoi, une case désactivée à chaque nouveau message et qui ne reste jamais cochée :
+  elle se décoche après chaque envoi. Cochée, **Envoi** commence par rendre la plage sur un fil d'arrière-plan et
+  montre au-dessus de la zone ce qui va partir (`Audio : master, mesures 25-40, 3,1 Mo`) ; rien n'est envoyé tant que
+  vous n'appuyez pas de nouveau sur **Envoi**, et **Annuler** (ou Échap) remet votre message dans la zone. La plage est
+  la boucle tant que la pastille de boucle est active, sinon le temps sélectionné dans l'arrangement, sinon le morceau
+  depuis la mesure sous la tête de lecture, et jamais plus de 30 secondes. C'est le master, ou les canaux sélectionnés
+  dans la table de mixage tant que la pastille de sélection est active. Un fournisseur qui entend l'audio reçoit un
+  clip WAV mono 16 kHz de cette plage ; un fournisseur qui ne lit que les images (Claude) reçoit un spectrogramme du
+  même rendu (le temps de gauche à droite, la fréquence vers le haut sur une échelle logarithmique de 40 Hz à 16 kHz,
+  la luminosité est le niveau, environ 30 Ko). Un fournisseur qui ne prend ni l'un ni l'autre laisse la case
+  désactivée, et le survol dit pourquoi. Un plugin non installé joue sous la forme de sa doublure. L'audio part avec
+  cette seule demande : il n'est pas gardé dans la conversation, et le journal des envois montre le genre, la plage et la
+  taille (`audio 3.1 MB bars 25-40`), jamais le son. Aucun autre message ne porte jamais d'audio.
 - **Demander comment.** Demandez comment le programme fonctionne (« à quoi sert le mode aide ? », « où est la
   boucle ? ») et l'assistant répond d'après ce manuel, la référence des appareils et l'aide de chaque contrôle, pas de mémoire,
   et dit où : la réponse cite des sections sous la forme **Manuel : Le mode aide**, affichées comme des liens sous
@@ -1516,6 +1529,33 @@ panneau et ses commandes ne font rien ; activé mais sans fournisseur configuré
   dans lequel elle joue), et recocher une partie ramène ce dont elle a besoin. Une basse, une mélodie ou un arpège qui suit les accords utilise ceux que la carte s'apprête à écrire, si bien que les parties s'accordent avant que vous acceptiez ; une durée demandée (« une boucle de 16 mesures ») règle la fin du morceau. Une demande est limitée à 5 propositions,
   200 étapes et 4000 notes : pour un souhait très vaste, l'assistant construit l'essentiel et vous dit ce qu'il a laissé
   de côté ; redemandez le reste.
+- **L'assistant lit le mix.** Demandez « comment sonne mon mix ? », « la basse se bat-elle avec le kick ? » ou « qu'est-ce
+  qui ne va pas dans le grave ? » : l'assistant mesure le morceau avec les analyses du programme, sur une copie, et
+  répond à partir des chiffres : Vérifier le mix (le niveau reçu par un compresseur ou un ampli, les pics les plus forts
+  du master et les pistes qui les provoquent, le grave perdu en mono, les bas-médiums, une fondamentale ou une racine de
+  basse trop faible), la carte de masquage (quelles pistes se couvrent, dans quelle bande et à quelles mesures), les
+  indicateurs du master (sonie, plage, crête réelle, corrélation de phase, largeur, balance, les 31 bandes de tiers
+  d'octave et l'équilibre tonal par rapport à la cible Équilibrée), le contrôle kick et basse, l'énergie de chaque
+  section, les résonances du son d'une piste, les accords et la tonalité d'un clip audio, et les chiffres d'un bounce
+  (rien n'est écrit sur le disque). Il n'entend jamais le morceau et ne change rien : ce qu'il dit vient de ces
+  mesures, et il les cite. Chaque problème trouvé reçoit un court identifiant (**f1**, **f2**, ...) que l'assistant
+  nomme dans sa réponse, pour que vous suiviez de quoi il parle. Une requête lance au plus 8 analyses et une analyse
+  couvre au plus 64 mesures (une plage plus longue est coupée et le résultat le dit) ; les analyses tournent en arrière-
+  plan, le programme reste donc réactif, et Stop les arrête. Un morceau qui contient des plug-ins tiers est analysé
+  avec leurs doublures (silencieuses pour un instrument, le son direct pour un effet), et l'assistant le signale.
+- **Les chiffres de chaque piste.** Pour une question comme « pourquoi mon grave est-il boueux ? », l'assistant lit pour chaque piste son niveau, son facteur de crête, sa largeur stéréo, sa corrélation, ce que la lecture mono fait de son grave et ses bandes par rapport au master, avec les pires paires de masquage et les mesures où elles se produisent, à partir du même rendu que Vérifier le mix (environ 3000 jetons de chiffres au plus : avec beaucoup de pistes les bandes sont d'abord regroupées, puis les pistes les plus faibles sont omises et il le dit).
+- **Corriger ce que les analyses ont trouvé.** Quand Check Mix, la carte de masquage ou le contrôle kick et basse listent un constat avec une correction, l'assistant peut appliquer cette correction dans une proposition : les mêmes étapes que le bouton de correction du constat (un gain de réglage, une coupe des bas-médiums, le mono, un Clipper sur le master, une coupe dynamique, une correction de phase), sur des appareils intégrés seulement, et sans jamais rien supprimer. Chacune est un élément à part, vous acceptez celles que vous voulez ; si le morceau a changé depuis l'analyse, l'assistant en est informé et relance l'analyse.
+- **Des chiffres avant et après.** Après avoir rédigé une proposition qui change le son, l'assistant peut la mesurer : il rend votre morceau deux fois hors ligne, sur les mesures qu'il choisit (jusqu'à trois minutes de morceau), une fois tel qu'il est et une fois avec la proposition appliquée sur une copie, sur un thread de fond : rien ne joue, le morceau n'est pas touché et le programme reste réactif. Il lit la sonie intégrée du master, la crête vraie, la plage de sonie, la corrélation, la largeur et les 31 bandes de tiers d'octave, le niveau, la crête et les bandes des pistes que la proposition touche, et le score de masquage (de 0 à 1, comme dans la carte de masquage) des paires de pistes qu'elle touche. La carte montre alors les principaux chiffres sous **Mesuré** (`master -9.8 -> -10.1 LUFS`, `niveau t2 -15.0 -> -21.0 dB`, `masquage t2<-t1 0.71 -> 0.38`, où `t2<-t1` veut dire que la piste 1 couvre la piste 2), et l'assistant vous dit ce qu'ils signifient. Les chiffres disparaissent quand la proposition est révisée ou que le morceau change dessous. Les plugins qui ne sont pas intégrés sont remplacés par des substituts dans les deux rendus : leur son n'est pas dans les chiffres, et l'assistant le dit. Une mesure compte comme l'une des analyses de la requête.
+- **Interroger l'assistant sur votre mix.** Décrivez le problème avec vos mots : « mon mix est boueux » ou « rends le
+  drop plus fort sans écrêter ». L'assistant analyse le morceau avec le moins de mesures possible, vous dit en mots
+  simples ce que disent les chiffres, puis prépare une carte de retouches avec les appareils du programme (une coupe sur
+  la piste qui en couvre une autre, une bande d'égaliseur, un compresseur, le Stereo Tool, un Gain Tool et un Clipper sur
+  le master, un fader, un panoramique ou un envoi), un élément pour chacune afin que vous décochiez ce que vous ne
+  voulez pas. Il mesure ensuite sa propre carte et rapporte le résultat : **Mesuré** sur la carte montre le score de
+  masquage, le volume ou le crête vraie avant et après, et sa réponse cite les mêmes chiffres. Il ne dit jamais
+  qu'une chose s'est améliorée sans l'avoir mesuré. À quoi s'attendre : rien ne change pendant qu'il travaille ;
+  **Pré-écoute** vous fait entendre la carte, **Accepter** la met dans le morceau en une seule étape d'annulation, et les
+  chiffres sont un repère, pas un verdict : vous décidez à l'oreille.
 - **Historique.** La conversation d'un projet est gardée dans le dossier de données du programme, au nom du fichier du
   projet (un morceau jamais enregistré la garde pour cette session), ou pas du tout avec **Ne rien garder** ;
   **Effacer** dans l'en-tête du panneau et **Effacer l'historique** dans les réglages la suppriment. Elle n'est jamais

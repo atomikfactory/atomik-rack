@@ -47,7 +47,7 @@ pub(crate) struct Work {
 }
 
 /// Renders and checks `work`. `None`: the control stopped it.
-fn run(work: Work, control: RenderControl<'_>) -> Result<Option<CheckAnalysis>, String> {
+pub(crate) fn run(work: Work, control: RenderControl<'_>) -> Result<Option<CheckAnalysis>, String> {
     let Work {
         doc,
         span,
