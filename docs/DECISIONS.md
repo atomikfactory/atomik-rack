@@ -3627,3 +3627,28 @@ test song's peaks are low until the gain is added.
 what lets the user trust a number on the card.
 
 **Status.** Chosen by the implementing agent, for the owner's review.
+
+## DN. An inline ask is a normal request with a resolved target, a fixed template and an anchor
+
+**Question.** How does a click on the song ("make a variation of this clip", "darker", "fill this gap") reach the assistant
+without a second request path, a raw key in the model's hands or a rule the code cannot keep?
+
+**Decision.** The click is resolved at once to aliases and bars (`InlineTarget` to `ResolvedTarget`: a clip, clips, a track, a
+device, notes between two beats, a range of bars on a track, the whole arrangement) and refused with a sentence when the thing
+is gone. The ask is one of six presets or the user's own line; each preset is a short fixed template with the target in
+the summary's alias form, plus context lines (`INLINE ASK`, `INLINE TARGET`) that ride in the same turn. The request starts in
+the shell, in the agent loop, like a message of the pane: the same consent, provider, gate, limits and send log.
+`AppCore::assist_inline` only builds the `InlineRequest` (nothing starts, the song does not change) and
+`AssistAgent::start` returns the request id; the core then remembers the ask, target and anchor, and every proposal the
+request drafts carries them (`ProposalEntry.inline`). Which presets are offered depends on the song (`which_presets`):
+a note clip or several: variation, tighten, darker, brighter, explain; notes: variation, tighten, explain; an audio clip:
+tighten, darker, brighter, explain; an automation clip or a range that holds clips: explain; a track, a device or the
+arrangement: darker, brighter, explain; an empty range: fill gap, explain; a mixed selection offers what every member
+takes. An inline request drops the pane's selection chip and time range, because the target says what is meant. "Fill
+stays inside the range" and "tighten keeps the notes" are rules of the prompt, covered by scripted tests, not checked by
+code. Explain is read-only: the registry offers only the read and explain tools to such a request.
+
+**Why.** One path means one set of guarantees (consent, limits, nothing applied before Accept); aliases and bars keep raw
+keys out of the model's hands; fixed templates are testable and translatable by the prompt, not by the user's mood.
+
+**Status.** Chosen by the implementing agent, for the owner's review.
