@@ -179,6 +179,18 @@ pub const LAUNCH_QUANTIZE_ARGS: &[&str] = &[
     "two_bars",
     "four_bars",
 ];
+/// The values of `assist.ask`: a preset of the inline menu (see `InlinePreset::id`), `custom` for
+/// the prompt box, `setup` for the entry that opens the assistant's settings.
+pub const ASK_ARGS: &[&str] = &[
+    "make_variation",
+    "fill_gap",
+    "tighten",
+    "darker",
+    "brighter",
+    "explain_this",
+    "custom",
+    "setup",
+];
 /// The values of `view.theme`.
 pub const THEME_ARGS: &[&str] = &["dark", "light", "system"];
 /// The values of `view.app_zoom`: the zoom of every window in percent, or a step.
@@ -513,6 +525,14 @@ use Group as G;
 
 /// Every command, sorted by id.
 const COMMANDS: &[CommandDef] = &[
+    cmd("assist.ask", "Ask Assistant", G::Edit, C::Global).arg(ASK_ARGS),
+    cmd(
+        "assist.ask_selection",
+        "Ask Assistant about the Selection",
+        G::Edit,
+        C::Global,
+    )
+    .menu(),
     cmd(
         "audio.input_channels",
         "Input Channels",
@@ -4229,7 +4249,7 @@ mod tests {
                 Group::Global => &["file", "audio", "help", "options", "video"],
                 Group::Transport => &["transport", "sync", "launcher", "practice"],
                 Group::View => &["view", "window", "camera"],
-                Group::Edit => &["edit"],
+                Group::Edit => &["edit", "assist"],
                 Group::Rack => &["rack", "plugin"],
                 Group::Sequencer => &["sequencer"],
                 Group::Editor => &["editor"],
