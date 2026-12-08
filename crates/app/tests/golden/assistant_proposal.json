@@ -94,9 +94,7 @@
     "summary": "A root-fifth bass on a new lane.",
     "title": "Bassline for the drop",
     "touches": {
-      "clips": [
-        "$C1"
-      ],
+      "clips": [],
       "devices": [
         "d2"
       ],

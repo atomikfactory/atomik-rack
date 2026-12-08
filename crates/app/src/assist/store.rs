@@ -57,6 +57,9 @@ pub struct ProposalEntry {
     pub diff: Vec<String>,
     /// A remark from the last compile.
     pub note: Option<Note>,
+    /// The numbers before and after, when the model measured the proposal
+    /// (`measure_proposal`); the card shows them.
+    pub measured: Option<super::measure::Deltas>,
     /// The `$refs` of the items applied so far: what later items may name.
     pub(crate) refs: RefTable,
     /// The undo steps that applied items of it, oldest first: undo and redo mark the items
@@ -127,6 +130,11 @@ pub struct AssistState {
     pub(crate) run: Option<RequestRun>,
     /// The song summary of the last revision.
     pub(crate) summary: SummaryCache,
+    /// The findings of the analyses, with their ids (`f1`) and what each one's fix needs
+    /// (`apply_fix` reads it).
+    pub(crate) findings: super::Findings,
+    /// The analyses a request started and has not had answered (`measure_proposal` included).
+    pub(crate) analyses: super::AnalysisRuns,
     /// The pane that has the keyboard, as the shell last said.
     pub(crate) focus: Option<String>,
     /// The control under the pointer in Help Mode, as the shell last said (its help id).
@@ -140,6 +148,7 @@ pub struct AssistState {
 impl AssistState {
     /// Forgets everything (a new or opened project).
     pub(crate) fn reset(&mut self) {
+        self.analyses.cancel_all();
         let limits = self.limits.clone();
         let anonymise = self.anonymise;
         *self = Self::default();
@@ -159,6 +168,16 @@ impl AssistState {
 
     pub(crate) fn proposal_mut(&mut self, id: &str) -> Option<&mut ProposalEntry> {
         self.entries.iter_mut().find(|e| e.proposal.id == id)
+    }
+
+    /// The findings of the analyses, with their ids.
+    pub fn findings(&self) -> &super::Findings {
+        &self.findings
+    }
+
+    /// The finding `id` (`f3`) the conversation's analyses reported, with what its fix needs.
+    pub fn finding(&self, id: &str) -> Option<&super::StoredFinding> {
+        self.findings.finding(id)
     }
 
     /// The aliases of the conversation.

@@ -31,6 +31,7 @@ run_command{id,args} (see below); \
 load_library_item{item,device?|track?|after?|master?|lane?,start_bar?,name?,ref?} (an id from library_items: a patch with device replaces that device's sound and is destructive unless the device is a $ref of this proposal, a patch alone makes a new instrument with its track or, with track|after|master, a new effect; a note clip needs lane and start_bar). \
 add_return{type_id,name?,ref?} (a built-in effect on a free send return, for sends); create_bus{name,tracks?,ref?}; route_to_bus{strip,bus} (bus: an alias, a $ref or master); \
 sidechain{effect,source,pre_fader?} (feeds the effect's sidechain input from a track and switches it on); \
+apply_fix{finding,options?:{band?}} (applies the fix of a finding an analysis listed, by its id `f3`, the way its fix button does: it adds a built-in device or sets parameters, never removes anything; options.band only for a masking finding); \
 connect{from:{device,port},to:{device,port}}; disconnect{to:{device,port},from?} (destructive unless it removes a cable made earlier in the same proposal). \
 Arrangement, in bars (1-based, to_bar included; tracks? = aliases, missing means every track): copy_range{from_bar,to_bar,at_bar,tracks?} (copies the clips of the range, cut to it, to at_bar; the originals stay); \
 move_range{from_bar,to_bar,at_bar,tracks?} (cuts the range out and puts it at at_bar; the rest does not move); \

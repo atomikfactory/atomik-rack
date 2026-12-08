@@ -103,3 +103,25 @@ fn a_preset_of_another_plugin_or_outside_the_folder_is_refused() {
     assert!(matches!(e, BackendError::Failed(_)), "{e}");
     let _ = std::fs::remove_dir_all(&root);
 }
+
+/// A `.vstpreset` another host stored (a Reason song keeps one per VST3 device) becomes the
+/// state blob a device of this host keeps, and back.
+#[test]
+fn a_preset_of_another_host_becomes_a_state_and_back() {
+    const CLASS: &str = "56534558667350736572756D20320000";
+    let mut blob = b"AVS1".to_vec();
+    for section in [&b"component bytes"[..], &b"controller"[..]] {
+        blob.extend_from_slice(&(section.len() as u32).to_le_bytes());
+        blob.extend_from_slice(section);
+    }
+    let state = atomik_device_sdk::PluginStateBlob(blob);
+    let preset = atomik_plugin_vst3::vstpreset_from_state(CLASS, &state).unwrap();
+    let back =
+        atomik_plugin_vst3::state_from_vstpreset(&CLASS.to_ascii_lowercase(), &preset).unwrap();
+    assert_eq!(back, state);
+    assert!(
+        atomik_plugin_vst3::state_from_vstpreset("00000000000000000000000000000000", &preset)
+            .is_err()
+    );
+    assert!(atomik_plugin_vst3::state_from_vstpreset(CLASS, b"not a preset").is_err());
+}

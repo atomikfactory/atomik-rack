@@ -142,7 +142,7 @@ impl FakeHttp {
 impl HttpPost for FakeHttp {
     fn send(&self, request: &HttpRequest) -> Result<HttpResponse, HttpError> {
         check_url(&request.url)?;
-        if request.body.len() > crate::http::MAX_REQUEST {
+        if request.body.len() > request.max_body {
             return Err(HttpError::TooLarge("over the request limit".into()));
         }
         if let Ok(mut seen) = self.seen.lock() {

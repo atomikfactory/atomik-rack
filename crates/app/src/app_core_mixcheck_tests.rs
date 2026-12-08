@@ -416,13 +416,13 @@ fn the_peaks_tool_adds_a_clipper_to_the_master_in_one_undo_step() {
     let clippers = devices_of(&c, "atomik.clipper");
     assert_eq!(clippers.len(), 1);
     assert_eq!(chain(&c, &master).last(), Some(&clippers[0]));
-    // A decibel under the loudest peak, a hard curve, 4x.
-    assert!((value(&c, &clippers[0], "ceiling") + 4.0).abs() < 1e-6);
+    // 1.5 dB under the loudest peak (the margin that keeps the true peak under -1 dBTP), a hard curve, 4x.
+    assert!((value(&c, &clippers[0], "ceiling") + 4.5).abs() < 1e-6);
     assert_eq!(value(&c, &clippers[0], "curve"), 0.0);
     assert_eq!(value(&c, &clippers[0], "oversample"), 2.0);
     assert!(
         c.last_rejection()
-            .is_some_and(|m| m.contains("Clipper") && m.contains("-4.0 dB")),
+            .is_some_and(|m| m.contains("Clipper") && m.contains("-4.5 dB")),
         "{:?}",
         c.last_rejection()
     );
@@ -497,4 +497,79 @@ fn picking_a_track_for_one_role_frees_it_from_the_other() {
     // A device that is not a track with a channel is ignored.
     c.kick_bass_preselect(false, key("nothing"));
     assert_eq!(c.kick_bass_info().kick, None);
+}
+
+/// The button's result is what `mixcheck_fix_batch` builds, applied as one undo step with the
+/// same label, and the status line says the batch's sentence: one code path.
+#[test]
+fn every_mix_check_button_gives_exactly_what_its_fix_batch_builds() {
+    use crate::fix_batch::{clipper_fix_batch, mixcheck_fix_batch, replay};
+    let mut c = core();
+    let (bass, pad) = (channel(&c, "bass"), channel(&c, "pad"));
+    let master = c.doc().console.master.clone().expect("a master");
+    let comp = chain(&c, &bass)[0].clone();
+    let fixes = [
+        Fix::Trim {
+            strip: bass.clone(),
+            device: comp,
+            db: -4.5,
+        },
+        Fix::CutLowMids {
+            channel: pad.clone(),
+            hz: 300.0,
+        },
+        Fix::MonoLow { channel: bass },
+    ];
+    let mut findings: Vec<Finding> = fixes
+        .iter()
+        .map(|f| finding(Kind::Level, Some(f.clone()), None, None))
+        .collect();
+    let mut peaks = finding(Kind::Peaks, None, Some(Tool::Clipper), None);
+    peaks.value = -2.0;
+    findings.push(peaks);
+    install(&mut c, findings);
+    let _ = master;
+    for (n, fix) in fixes.iter().enumerate() {
+        let built = mixcheck_fix_batch(c.doc(), c.registry(), fix).expect("builds");
+        assert!(!built.commands.is_empty());
+        let expected = replay(c.doc(), c.registry(), &built.commands);
+        let depth = c.document().undo_depth();
+        c.fix_mixcheck(n).expect("the button fixes");
+        assert_eq!(c.doc(), expected.doc(), "fix {n}: the same song");
+        assert_eq!(c.document().undo_depth(), depth + 1, "fix {n}: one step");
+        assert_eq!(expected.undo_depth(), 1);
+        assert_eq!(c.document().undo_label(), expected.undo_label());
+        assert_eq!(c.last_rejection(), Some(built.message.as_str()));
+    }
+    // The Clipper of the peaks finding is the same.
+    let built = clipper_fix_batch(c.doc(), c.registry(), -2.0).expect("builds");
+    let expected = replay(c.doc(), c.registry(), &built.commands);
+    c.mixcheck_clipper(3).expect("added");
+    assert_eq!(c.doc(), expected.doc());
+    assert_eq!(c.document().undo_label(), expected.undo_label());
+    assert_eq!(c.last_rejection(), Some(built.message.as_str()));
+    // Building changes no song: a master with a Clipper gets no command and a sentence.
+    let again = clipper_fix_batch(c.doc(), c.registry(), -2.0).expect("builds");
+    assert!(again.commands.is_empty() && again.message.contains("Clipper already"));
+}
+
+#[test]
+fn building_a_fix_never_touches_the_song_and_a_stale_one_says_so() {
+    use crate::fix_batch::mixcheck_fix_batch;
+    let c = core();
+    let before = c.doc().clone();
+    let bass = channel(&c, "bass");
+    let stale = Fix::Trim {
+        strip: bass,
+        device: key("not-there"),
+        db: 3.0,
+    };
+    let e = mixcheck_fix_batch(c.doc(), c.registry(), &stale).unwrap_err();
+    assert!(e.contains("no longer on the chain"), "{e}");
+    let gone = Fix::MonoLow {
+        channel: key("nowhere"),
+    };
+    let e = mixcheck_fix_batch(c.doc(), c.registry(), &gone).unwrap_err();
+    assert!(e.contains("no longer on the mixer"), "{e}");
+    assert_eq!(*c.doc(), before);
 }

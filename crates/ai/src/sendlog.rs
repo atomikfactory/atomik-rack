@@ -303,7 +303,7 @@ pub fn redact_request(request: &HttpRequest) -> String {
         }
     }
     out.push('\n');
-    out.push_str(&String::from_utf8_lossy(&request.body));
+    out.push_str(&omit_attachments(&String::from_utf8_lossy(&request.body)));
     for secret in secrets {
         if secret.len() >= 4 {
             out = out.replace(secret, REDACTED);
@@ -312,9 +312,54 @@ pub fn redact_request(request: &HttpRequest) -> String {
     out
 }
 
+/// The shortest run of base64 characters taken for the data of an attachment.
+const ATTACHMENT_RUN: usize = 2_000;
+
+/// `text` with the data of every attachment (a long run of base64 characters: a picture or a
+/// sound clip, in either provider's shape) replaced by a note of its size, so the viewer shows
+/// "audio 3.1 MB bars 25-40" from the request's kinds and never the bytes.
+fn omit_attachments(text: &str) -> String {
+    let is_b64 = |c: char| c.is_ascii_alphanumeric() || matches!(c, '+' | '/' | '=');
+    let mut out = String::with_capacity(text.len().min(64 * 1024));
+    let mut rest = text;
+    while !rest.is_empty() {
+        let run: usize = rest
+            .char_indices()
+            .find(|(_, c)| !is_b64(*c))
+            .map_or(rest.len(), |(i, _)| i);
+        if run >= ATTACHMENT_RUN {
+            out.push_str(&format!("[attachment: {} bytes not shown]", run / 4 * 3));
+            rest = &rest[run..];
+        } else if run > 0 {
+            out.push_str(&rest[..run]);
+            rest = &rest[run..];
+        } else {
+            let c = rest.chars().next().map_or(1, char::len_utf8);
+            out.push_str(&rest[..c]);
+            rest = &rest[c..];
+        }
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_data_of_an_attachment_never_reaches_the_log_text() {
+        let data = "QUJD".repeat(3_000);
+        let body = format!(
+            "{{\"messages\":[{{\"content\":[{{\"type\":\"input_audio\",\"input_audio\":{{\"data\":\"{data}\",\"format\":\"wav\"}}}}]}}]}}"
+        );
+        let text = redact_request(&req(&[], &body));
+        assert!(!text.contains("QUJDQUJD"));
+        assert!(text.contains("[attachment: 9000 bytes not shown]"));
+        assert!(
+            text.contains("\"format\":\"wav\""),
+            "the rest of the body stays"
+        );
+    }
 
     fn req(headers: &[(&str, &str)], body: &str) -> HttpRequest {
         HttpRequest::post(

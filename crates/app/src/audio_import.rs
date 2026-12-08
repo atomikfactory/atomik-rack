@@ -115,6 +115,20 @@ pub(crate) enum Msg {
         path: PathBuf,
         result: Box<Result<crate::instrument_import::ImportedInstrument, String>>,
     },
+    /// A song file of another DAW was read for the import dialog (or it failed): see
+    /// [`crate::project_import`].
+    ProjectPlanned {
+        generation: u64,
+        path: PathBuf,
+        result: Box<Result<crate::project_import::ProjectPlan, String>>,
+    },
+    /// A song file of another DAW was read, its recordings stored and its arrangement mapped
+    /// (or it failed): see [`crate::project_import`].
+    Project {
+        generation: u64,
+        path: PathBuf,
+        result: Box<Result<crate::project_import::ImportedProject, String>>,
+    },
     /// An asset was loaded fully into RAM for a sampler, or failed.
     Sampled {
         generation: u64,

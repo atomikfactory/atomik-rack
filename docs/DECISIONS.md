@@ -3450,3 +3450,180 @@ drafted in p1`, `the song's chord lane`, `the chords you wrote`). The model draf
 with `revise_proposal`, so the card stays one. The notes of a `gen_chords` draft are not read as chords: they have no bar
 until a proposal places them. (3) The card's "What changes" leaves out the raw cable count
 (`DocDiff::without_cable_counts`, used for the assistant's proposals only); comparing two versions of a song keeps it.
+
+## DH. The assistant's analyses run the program's own analyses on a worker over a copy of the song
+
+**Question.** How does the assistant measure a song (Check Mix, masking, meters, the kick and bass check, the energy map,
+resonances, chords from audio, a bounce) without blocking the interface, without a second pipeline, and with numbers a
+model can quote and a conversation can refer back to?
+
+**Decision.** An analysis tool is two halves: a planner that checks its arguments against the song and turns them into a
+spec (aliases resolved, the range in ticks and bars), and a reporter that turns the worker's answer into compact lines
+(`KEY name=value`, aliases only). The app core starts the worker (`assist_analysis_worker.rs`) on a copy of the song as
+the proposals see it, with the plugin machinery built as for a freeze, through `ToolRegistry::begin`; the agent loop polls
+it once a frame (`ToolRegistry::poll`), so the interface thread never waits, and ending or stopping the request cancels
+what is still running. The workers run the code the Check Mix, Masking Map, kick and bass check, energy map, resonance
+finder and chord detection already run, and the offline renderer of a bounce for the meters; nothing is parallel to them.
+Findings get ids (`f1`, `f2`, ...) that are stable for the conversation and carry the song revision they were found on.
+Details that are decisions: a range is at most 64 bars and a longer one is cut with the cap named in the result's first
+line; `meters at_bar N` reads the four bars that end with bar N; `meters device` reads the audio that feeds that device;
+`resonances` takes a device or a track and listens to at most 30 s; the masking score is shown from 0 to 1; chords from
+audio are one per bar; PLR is true peak minus integrated loudness, PSR is the true peak of the last 3 s minus the
+short-term loudness, DR is sample peak minus RMS; the tonal balance is against the Balanced target; a song with
+third-party plugins is analysed with their stand-ins and a NOTE line says so.
+
+**Why.** One code path means the assistant and the buttons agree, and a measurement of a copy cannot disturb the song, the
+undo history or the audio thread. Numbers instead of audio keep the request small and private, and the stable ids let the
+model name a finding and a later proposal apply its fix.
+
+**Status.** Chosen by the implementing agent, for the owner's review.
+
+## DI. A fix is built before it is applied, and the assistant's `apply_fix` compiles the same commands the button applies
+
+**Question.** How does the assistant apply the fix of an analysis finding without a second implementation that could drift
+from the fix button, and what is the op's shape?
+
+**Decision.** The one-click fixes of Check Mix (trim, low-mid cut, mono, the Clipper of the peaks finding), the Masking Map's
+dynamic cut and the kick and bass check each have a pure builder (`fix_batch::mixcheck_fix_batch`, `clipper_fix_batch`,
+`demask_fix_batch`, `kick_bass::fix_batch`) that reads a song and a finding and returns a `FixBatch`: the commands in order and
+the status-line sentence. A builder works on a scratch copy of the song (`Recorder`), applying each command there as it
+makes it, because a new device's key exists only after the model has added it. The buttons apply the commands as one undo
+step (the first starts it, the others join it: what they always did), so their behaviour, labels and sentences are unchanged;
+a fix refused half way now puts the song back as it was. The commands are not one `Command::Batch`, because a batch cannot
+hold the insert commands the fixes need. `apply_fix {finding: "f3", options?: {band?}}` replaces the last reserved op: the
+compiler asks a `FindingSource` for the fix of the id on the song as the earlier ops left it, applies the commands to the
+proposal's copy like any others, and so a fix the song no longer takes (a device it names is gone, a chain is full) is a
+sentence for the model, and a card that waited goes stale through the existing re-compile. `options.band` is for a masking
+finding only (the pair's worst band when missing). No op is reserved any more: `is_reserved` and its "not available yet"
+arm are gone, and a test uses one op of every name.
+
+**Destructive.** None of the fixes: each adds a built-in device or sets parameters of one, or sets a channel's latency
+adjust. `FixPlan::destructive` exists for a fix that ever removes something; no current fix sets it.
+
+**Plumbing for the analysis tools.** One store, one id space: the findings store of DH (`assist::Findings`) keeps, next
+to each finding, what its fix needs (`FindingFixes`); `FindingFix` is `MixCheck(Fix)`, `MasterClipper {peak_db}`, `Masking
+{covered, covering, pair}` or `KickBass {setup, fix}`. `Findings::add` derives it from the finding (`FindingKind::fix`:
+the mix check's own fix, the Clipper for its peaks finding, the de-masking cut of a pair, the kick and bass fix and the
+peaks helper), so `check_mix`, `masking` and `kick_bass` register the finding and its fix in the same call under the id
+they print, and `apply_fix` reads the same table. `AppCore::assist_set_finding_fix(id, FindingFix)` seeds a fix with no
+analysis behind it (tests, QA), and keeps the next id past it.
+
+**Status.** Chosen by the implementing agent. Owner answer (2026-12-07): the master Clipper fix is true-peak safe. The Clipper
+limits sample peaks and the measured true peak of its output came out about 0.05 dB above the ceiling, so the ceiling is now
+1.5 dB under the loudest peak found (it was 1 dB), in the one builder both the Check Mix button and `apply_fix` use.
+
+## DJ. `measure_proposal` renders the song twice on a worker and the answer comes later; the card keeps the numbers
+
+**Question.** How does the model back a claim about a proposal ("the bass is quieter, it masks the kick less") with
+numbers, without the interface thread rendering, without changing the song, and without a second measuring pipeline?
+
+**Decision.** `measure_proposal {id, range: {from_bar, to_bar}, items?}` is a `ToolKind::Analysis`. Its plan only
+checks the proposal; the work starts on the app core: `AppCore::assist_start_measure` compiles the chosen items (every one not yet in the song when `items` is
+missing, their dependencies with them) on a copy of the song as the proposals see it, picks the strips they touch (the
+channel of a touched track, a touched strip, the strip a touched device sits on; at most 8) and hands the two copies to
+`measure_worker` on a thread of its own. The render is `atomik_render::measure::measure_song`: the stem pass of the
+exports, so a strip is read as it sounds in the mix, and a few numbers are kept per stem while the audio is dropped.
+Whether the song, the proposal or the undo history changed is a test, not a hope: the worker owns copies and the
+proposal is only read. The range is cut at 180 seconds of song (two renders).
+
+**What is measured.** Master: integrated loudness, true peak and loudness range of an export (`loudness.rs`), the
+correlation and the width of the whole range, the 31 third-octave bands (the power mean of half-overlapping 16384-point
+windows, summed over left and right). Touched strips: level (gated RMS), peak and the 31 bands. Masking: the score of
+`atomik_dsp::masking::rank_pairs` of the two band maps of a pair, for every pair that has a touched channel in it, as 0
+to 1 (the existing percentage over 100). The pair is labelled `masked<-masker` (the card and the manual say so). Third-party
+plugins are replaced by the stand-ins of the project's saved layouts in both renders, so the numbers do not depend on
+what is installed or on the sandbox, and the answer says how many there were. The delta computation
+(`assist::measure::deltas`) is a pure function of two `Measurement`s, so a per-strip analysis of the whole song (the
+`strip_stats` of the analysis tools) can feed it later; until that lands the masking scores are the existing per-pair ones.
+
+**The answer comes later.** `measure_proposal` is an analysis tool like those of DH (`Tool::analysis`, a plan and a
+report): `ToolRegistry::begin` gives `Begun::Pending`, the agent polls it once a frame with `ToolRegistry::poll`, and
+`ToolRegistry::call` still blocks for the tests and the QA tools. Its spec (`Spec::Measure`) makes the app core start
+`measure_worker` instead of the analysis worker, and the run is kept with the others (`AnalysisRuns`), so it counts
+against the 8 analyses of a request and ending the request or Stop stops it with them. (The first cut had a second
+mechanism of its own, a pending ticket on `ToolResult` answered through the background poll; it was folded into this one
+when the two lanes met, so there is one way for a slow tool to answer later.) At most two measurements run at
+once. The numbers also go on the proposal (`ProposalEntry::measured`, app data): the card shows "bars 25-40", the
+master's loudness, peak and width when they moved, the level of the touched strips and the masking pairs, as short lines in
+the language of the interface. A revision of the proposal, or a rebase onto a song that changed, drops them: nothing is shown
+on numbers that no longer hold.
+
+**Not done: the A/B audition.** The audition player plays a span of an asset already in the engine's pool. Playing a
+loudness-matched before and after through it would need the rendered audio kept, added to the pool, matched in loudness
+and a card toggle with its own action, help and golden. That is more than a few lines, so the card shows the numbers and
+the existing trial preview (Preview, End preview) is the A/B by ear.
+
+## DK. Audio goes to the assistant only when the user switches it on for one request, and the user sees what goes first
+
+**Question.** How does the assistant hear the song without audio ever leaving by default or by habit?
+
+**Decision.** "Include audio" in the composer is off for every new message and goes back off after a send, a cancel, a
+failure and a project change; there is no setting that keeps it on. With it on, Send renders the range on a worker and
+shows what will go (`Audio: master, bars 25-40, 3.1 MB`); nothing is sent until the user presses Send again, and Cancel
+puts the message back in the box. A provider with audio input gets a 16 kHz mono 16-bit WAV (audio is assumed only for
+model ids containing "audio" or "omni", because the connection probe cannot detect it); a provider with picture input
+only (Claude) gets a 512x256 log-frequency spectrogram PNG of the same render; a provider with both gets audio; one with
+neither leaves the box disabled with the reason. The range is at most 30 s: the loop while the loop chip is on, else the
+time selected on the arrangement, else the song from the playhead bar. It is the strips selected in the mixer, else the
+master. Plug-ins that are not installed render as their stand-ins. The request cap is 20 MiB only for a request that
+carries an attachment, 4 MiB otherwise. The attachment rides every model turn of that one request and is stripped from
+the stored conversation afterwards, so the next request carries none. The send log records the kind, size and bars
+(`audio 3.1 MB bars 25-40`) and its viewer never shows the bytes.
+
+**Why.** Audio is the most sensitive thing the assistant can send, so the user decides per request and sees the range, the
+strips and the size before it goes. Keeping it out of the stored conversation stops it riding along later.
+
+**Status.** The owner chose "audio per request only, never sticky" (2026-12-03); the rest was chosen by the implementing
+agent for review.
+
+## DL. Per-strip stats and the masking matrix come out of the stem render Check Mix already does
+
+**Question.** How does the assistant get each strip's spectrum, crest factor, stereo width and correlation and low end lost
+in mono, and a summary of which tracks cover each other, without a new pipeline and within the size of a song summary?
+
+**Decision.** `dsp::mixcheck::measure` reads two more things from the same pass (the mean squares and mean product of the
+two channels, `Stereo`, from which the correlation and the width are the phase meter's definitions over the whole range,
+and the crest factor, peak over the level of the blocks that are not silent). The render crate's mix check render is split
+once (`render_check_with`) so the per-strip stats can ask for the master stem's loudness in the same pass; Check Mix itself
+is unchanged and does not pay for it. `strip_stats` (`range`, `tracks`, `top`) is an analysis tool in its own file: a
+`MIX` line for the master, one `STRIP` line per track and FX return, `MASK` lines from the worst pairs of
+`rank_pairs` over the channels' band maps (the Masking Map's own ranking), in the numbers and format of the design.
+Choices: (1) the bands are the 27 third-octave bands the Masking Map reads (40 Hz to 16 kHz), which the same pass already
+has, not the 31 of the spectrum meter (which would need a second analysis of every stem); the `meters` tool keeps the 31
+for the master; bands are dB against the master's mean in the same band, and a band the strip has no content in is left
+out. (2) `lowmono` is signed like the design's example: the dB a mono playback does to the low end, negative when it
+loses. (3) The result is capped at the summary's budget (3000 tokens, bytes / 4): with many strips the bands thin to
+octaves, then the quietest strips are left out and a NOTE says how many; the cap is named in the tool's description. (4)
+Names never appear, only aliases (a return carries the alias of its effect and the word `return`). (5) MASK lines carry no
+finding id; the model calls `masking` for a pair it wants to fix. `tracks` limits the strips to those tracks and the pairs
+to those that involve one of them.
+
+**Why.** One render of the stems gives all of it and keeps Check Mix, the Masking Map and the assistant on the same
+numbers; a model asked "why is my low end muddy?" needs who is heavy in which band and who sits on whom, in one result.
+
+**Status.** Chosen by the implementing agent, for the owner's review; the 27 against the 31 bands is the owner's to change.
+
+## DM. A mix question has one fixed order, and the reply may only quote what was measured
+
+**Question.** How does the assistant answer "my mix is muddy" or "make the drop louder without clipping" end to end, without a
+new tool, a second prompt or a claim the numbers do not back?
+
+**Decision.** No new code path: the analysis, fix and measure rule blocks of the one fixed system prompt (DH, DI, DJ) gain
+the order of a mix question. Analyse with the fewest tools that answer it (within the 8 a request), explain in plain words
+with the numbers, propose moves on built-in devices only, one item for each (`apply_fix` for a finding that has a fix; else
+`add_device` and `set_param` on `atomik.eq` bands, a compressor, the Stereo Tool, Saturation, the Gain Tool, the master's
+Gain Tool and Clipper for loudness; `set_mix` for faders, pans and sends), then `measure_proposal` over the bars asked about,
+and report the measured before and after. A reply never claims an improvement that was not measured; a measurement that
+shows no change or something worse is said and the proposal revised. Three golden scripts (muddy, louder without
+clipping, kick and bass) run the whole thing on the headless core. Each checks that the model was given the numbers the
+card shows, that the reply quotes them, that nothing changes before Accept, that Accept is one undo step and undo restores
+the document exactly. Choices: (1) the measured lines are compared with a tolerance (0.5 on levels, 0.05 on scores and
+widths) like the render goldens, because renders move a little between platforms; (2) "the master chain's loudness target"
+is met with a Gain Tool and the Clipper fix on the master: the Loudness Meter's target only reads, it does not change the
+sound; (3) in the louder script the peaks finding with its Clipper fix is seeded (`assist_set_finding_fix`), because the
+test song's peaks are low until the gain is added.
+
+**Why.** One prompt text keeps the cache and the other lanes' merges plain; making the reply quote the measurement is
+what lets the user trust a number on the card.
+
+**Status.** Chosen by the implementing agent, for the owner's review.
