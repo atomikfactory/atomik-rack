@@ -8,6 +8,8 @@ may break APIs and the patch and project formats.
 
 ## [Unreleased]
 
+## [0.5.0-rc.9] - 2026-12-08
+
 ### Added
 
 - **Ask the assistant about your mix.** "My mix is muddy", "make the drop louder without clipping" or "the kick and bass
