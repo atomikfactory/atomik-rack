@@ -2628,6 +2628,22 @@
     "title": "Clear the conversation",
     "text": "Clears this conversation, here and in the saved history of this project."
   },
+  "assistant.close": {
+    "title": "Close the assistant",
+    "text": "Hides the assistant, or closes its window when it is detached. The conversation stays; View > Assistant shows it again."
+  },
+  "assistant.copy": {
+    "title": "Copy the message",
+    "text": "Puts the text of this message or answer on the clipboard."
+  },
+  "assistant.edit": {
+    "title": "Edit the message",
+    "text": "Puts this message in the box below, to change it and send it again."
+  },
+  "assistant.resend": {
+    "title": "Send the message again",
+    "text": "Sends this message again as it was. Not offered while a request runs."
+  },
   "assistant.card.item": {
     "title": "Part of a proposal",
     "text": "Check or uncheck a part of the proposal. A part that others depend on brings them along; one that is red takes something away."

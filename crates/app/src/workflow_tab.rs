@@ -170,6 +170,36 @@ fn estimated_lines(text: &str, width: f64) -> usize {
     lines
 }
 
+/// `text` in the reader's language, broken at spaces into at most `max` lines of `width` (the
+/// last one takes what is left), measured on the canvas. The lines are already translated, to
+/// be drawn verbatim.
+fn wrap_description(canvas: &mut dyn Canvas, text: &str, width: f64, max: usize) -> Vec<String> {
+    let text = atomik_ui::i18n::t(text);
+    let mut lines: Vec<String> = Vec::new();
+    let mut line = String::new();
+    for word in text.split_whitespace() {
+        let tried = if line.is_empty() {
+            word.to_owned()
+        } else {
+            format!("{line} {word}")
+        };
+        let fits = canvas.text_width(&TextRun::verbatim(
+            tried.as_str(),
+            Point::ZERO,
+            11.0,
+            atomik_ui::peniko::Color::WHITE,
+        )) <= width;
+        if fits || line.is_empty() || lines.len() + 1 >= max.max(1) {
+            line = tried;
+        } else {
+            lines.push(std::mem::take(&mut line));
+            line = word.to_owned();
+        }
+    }
+    lines.push(line);
+    lines
+}
+
 /// Longest folder text shown, in characters; a longer path keeps its tail.
 const PATH_CHARS: usize = 44;
 
@@ -679,16 +709,9 @@ impl WorkflowTab {
                 13.0,
                 theme.text,
             ));
-            let lines = atomik_ui::help_panel::wrap(
-                canvas,
-                row.description,
-                row.text_width,
-                11.0,
-                400,
-                row.lines,
-            );
+            let lines = wrap_description(canvas, row.description, row.text_width, row.lines);
             for (i, line) in lines.into_iter().enumerate() {
-                canvas.text(&TextRun::new(
+                canvas.text(&TextRun::verbatim(
                     line,
                     Point::new(row.rect.x0 + 36.0, row.rect.y0 + 36.0 + i as f64 * LINE),
                     11.0,
