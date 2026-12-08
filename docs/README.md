@@ -889,6 +889,29 @@ The folder can be deleted at any time; the pictures are made again.
   how the template is built and what to try.
 - **No audio.** A template uses only the program's own devices, so it is small and plays on any machine.
 
+## Songs from another DAW
+
+File > Import > Import Song from Another DAW opens a song made in another program and adds its arrangement to the song
+that is open. It reads songs saved by Reason 12, 13 and 14 (`.reason`, self-contained or not: the audio the song holds
+comes along).
+
+The song is read first, without changing anything, and the import dialog lists every track that has clips:
+
+- **The box** brings the track in or leaves it out.
+- **In the song** is what the track plays there: a mixer channel for an audio track, a device or a plugin for the
+  others.
+- **Plays in Atomik** is what it gets here. An audio track plays the song's own recordings. A track that plays notes
+  gets the same plugin when it is installed (a VST3 by its id, with the sound the song saved for it; another plugin by
+  its name, with its default sound), otherwise the closest built-in instrument; the arrows step through the plugin
+  and the built-in instruments.
+- **Use the song's tempo, meter and loop** replaces this song's tempo map, time signatures and loop with the
+  imported song's. Leave it off to keep your own.
+
+Import adds the checked tracks in one undo step: note clips with their notes, audio clips on the same part of their
+recordings (stored in the project like imported audio), tempo ramps and steps, time signature changes and the loop.
+The note under the list and the status line say what does not come along: device sounds and patches (other than a
+VST3's), mixer settings, effects, automation other than tempo and meter, blocks, and plugins that are not installed.
+
 ## Share a project
 
 File > Share Project (in the Project Files submenu, next to Export Project Archive) sends a song to a friend or a

@@ -309,7 +309,8 @@ fn workflow_keeps_plugins(command: &WorkflowCommand) -> bool {
         | WorkflowCommand::SetMidiOutPort { .. }
         | WorkflowCommand::SetHeadphoneData { .. }
         | WorkflowCommand::SetModSlot { .. }
-        | WorkflowCommand::ImportMidi { .. } => true,
+        | WorkflowCommand::ImportMidi { .. }
+        | WorkflowCommand::ImportProject { .. } => true,
         WorkflowCommand::RemoveDevices { .. }
         | WorkflowCommand::ReplaceDevice { .. }
         | WorkflowCommand::SplitSub { .. }

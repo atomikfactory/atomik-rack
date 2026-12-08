@@ -23,6 +23,7 @@ atomik-tab = { path = "crates/tab" }
 atomik-testkit = { path = "crates/testkit" }
 atomik-audio-io = { path = "crates/audio-io" }
 atomik-midi-io = { path = "crates/midi-io" }
+atomik-interchange = { path = "crates/interchange" }
 atomik-render = { path = "crates/render" }
 atomik-model = { path = "crates/model" }
 atomik-ui = { path = "crates/ui" }

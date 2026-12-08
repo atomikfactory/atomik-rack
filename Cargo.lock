@@ -296,6 +296,7 @@ dependencies = [
  "atomik-download",
  "atomik-dsp",
  "atomik-engine",
+ "atomik-interchange",
  "atomik-library",
  "atomik-midi-io",
  "atomik-model",
@@ -430,6 +431,14 @@ dependencies = [
  "atomik-testkit",
  "proptest",
  "rtrb",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "atomik-interchange"
+version = "0.5.0-rc.8"
+dependencies = [
+ "proptest",
  "thiserror 2.0.21",
 ]
 

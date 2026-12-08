@@ -1014,6 +1014,30 @@ emplacement et que le modèle lui-même n'est jamais modifié.
 - **Pas d'audio.** Un modèle n'utilise que les appareils du programme, il est donc petit et joue sur n'importe quelle
   machine.
 
+## Morceaux d'un autre DAW {#songs-from-another-daw}
+
+Fichier > Importer > Importer un morceau d'un autre DAW ouvre un morceau fait dans un autre programme et ajoute son
+arrangement au morceau ouvert. Il lit les morceaux enregistrés par Reason 12, 13 et 14 (`.reason`, autonomes ou non :
+l'audio que le morceau contient vient avec).
+
+Le morceau est d'abord lu sans rien changer, et la fenêtre d'importation liste chaque piste qui a des clips :
+
+- **La case** importe la piste ou la laisse de côté.
+- **Dans le morceau** dit ce que la piste y joue : une tranche de la console pour une piste audio, un appareil ou un
+  plugin pour les autres.
+- **Joue dans Atomik** dit ce qu'elle reçoit ici. Une piste audio joue les enregistrements du morceau. Une piste de
+  notes reçoit le même plugin quand il est installé (un VST3 par son identifiant, avec le son que le morceau a gardé
+  pour lui ; un autre plugin par son nom, avec son son par défaut), sinon l'instrument intégré le plus proche ; les
+  flèches parcourent le plugin et les instruments intégrés.
+- **Reprendre le tempo, la mesure et la boucle du morceau** remplace la carte de tempo, les mesures et la boucle de ce
+  morceau par celles du morceau importé. Laissez-la décochée pour garder les vôtres.
+
+Importer ajoute les pistes cochées en une seule annulation : les clips de notes avec leurs notes, les clips audio sur la
+même partie de leurs enregistrements (rangés dans le projet comme de l'audio importé), les rampes et paliers de tempo,
+les changements de mesure et la boucle. La note sous la liste et la ligne d'état disent ce qui ne vient pas : les sons
+et patchs des appareils (sauf ceux d'un VST3), les réglages de la console, les effets, l'automation autre que le tempo
+et la mesure, les blocs, et les plugins qui ne sont pas installés.
+
 ## Partager un projet {#share-a-project}
 
 Fichier > Partager le projet (dans le sous-menu Fichiers du projet, à côté d'Exporter l'archive du projet) envoie un

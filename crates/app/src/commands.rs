@@ -124,6 +124,9 @@ pub enum AppCommand {
     /// File ▸ Import MIDI as Song…: a MIDI file as new tracks from the start, with its tempo map,
     /// meter and markers.
     ImportMidiSong,
+    /// File ▸ Import Song from Another DAW…: the arrangement of a Reason 12 to 14 song (instrument and
+    /// audio tracks with their clips and recordings, the tempo, meter and loop) as new tracks.
+    ImportDawSong,
     /// File ▸ Import Tab or Score File…: a Guitar Pro or MusicXML file as new tracks with their
     /// tab, at the playhead.
     ImportTab,
@@ -1061,6 +1064,7 @@ impl AppCommand {
             AppCommand::ImportAudio => ("file.import_audio", None),
             AppCommand::ImportMidi => ("file.import_midi", None),
             AppCommand::ImportMidiSong => ("file.import_midi_song", None),
+            AppCommand::ImportDawSong => ("file.import_daw_song", None),
             AppCommand::ImportTab => ("file.import_tab", None),
             AppCommand::ImportTabSong => ("file.import_tab_song", None),
             AppCommand::ImportSheet => ("file.import_sheet", None),
@@ -1566,6 +1570,7 @@ impl AppCommand {
             ("file.import_audio", None) => AppCommand::ImportAudio,
             ("file.import_midi", None) => AppCommand::ImportMidi,
             ("file.import_midi_song", None) => AppCommand::ImportMidiSong,
+            ("file.import_daw_song", None) => AppCommand::ImportDawSong,
             ("file.import_tab", None) => AppCommand::ImportTab,
             ("file.import_tab_song", None) => AppCommand::ImportTabSong,
             ("file.import_sheet", None) => AppCommand::ImportSheet,
@@ -3352,6 +3357,10 @@ fn menus_in_english(
                         item("Import Audio\u{2026}", AppCommand::ImportAudio),
                         item("Import MIDI\u{2026}", AppCommand::ImportMidi),
                         item("Import MIDI as Song\u{2026}", AppCommand::ImportMidiSong),
+                        item(
+                            "Import Song from Another DAW\u{2026}",
+                            AppCommand::ImportDawSong,
+                        ),
                         MenuEntry::Separator,
                         item("Import Tab or Score File\u{2026}", AppCommand::ImportTab),
                         item(
@@ -5599,6 +5608,7 @@ mod tests {
             AppCommand::ImportAudio,
             AppCommand::ImportMidi,
             AppCommand::ImportMidiSong,
+            AppCommand::ImportDawSong,
             AppCommand::ImportTab,
             AppCommand::ImportTabSong,
             AppCommand::ImportSheet,
