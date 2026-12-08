@@ -31,6 +31,12 @@ impl<S: EngineSink> AppCore<S> {
         std::mem::take(&mut self.assist_requests)
     }
 
+    /// A button of the compact card of an inline request: the very action of the same button of
+    /// the pane's card, answered by the same code.
+    pub fn assistant_card_action(&mut self, action: AssistantAction) {
+        self.handle_assistant_action(action);
+    }
+
     /// The items of proposal `id` that are checked: those the user left checked among the ones
     /// not in the song yet (all of them until the user unchecks one).
     pub fn assist_checked_items(&self, id: &str) -> Vec<String> {

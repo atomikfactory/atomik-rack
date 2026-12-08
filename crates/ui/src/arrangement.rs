@@ -974,6 +974,8 @@ pub struct ArrangementView {
     lost_drag: Vec<UiAction>,
     /// The time range selected on one lane (`lane_range.rs`).
     range_sel: Option<lane_range::LaneRange>,
+    /// Where the last right-click on an empty stretch of a lane was: the track and the song tick.
+    lane_click: Option<(DeviceKey, i64)>,
     hover: Option<Hit>,
     next_merge: u64,
     /// Counts the uses of the random note tools: each run is its own take.
@@ -1148,6 +1150,7 @@ impl ArrangementView {
             drag: Drag::None,
             lost_drag: Vec::new(),
             range_sel: None,
+            lane_click: None,
             hover: None,
             next_merge: MERGE_BASE,
             tool_seed: 0,
@@ -1643,6 +1646,12 @@ impl ArrangementView {
     /// The song tick at a logical x.
     pub fn x_to_tick(&self, x: f64) -> i64 {
         self.axis.x_to_tick(x)
+    }
+
+    /// Where the last right-click on an empty stretch of a lane was: its track and song tick (the
+    /// place "Ask Assistant" asks about).
+    pub fn lane_click(&self) -> Option<(DeviceKey, i64)> {
+        self.lane_click.clone()
     }
 
     /// Selected clips, by id.
@@ -3671,6 +3680,11 @@ impl ArrangementView {
             }
             Hit::Lane { track, lane } if button == PointerButton::Secondary => {
                 self.pick_note_lane(track, lane);
+                self.lane_click = self
+                    .song
+                    .tracks
+                    .get(track)
+                    .map(|t| (t.device.clone(), self.axis.x_to_tick(pos.x).max(0)));
                 out.push(UiAction::ContextMenu {
                     target: ContextTarget::Lane,
                     at: pos,

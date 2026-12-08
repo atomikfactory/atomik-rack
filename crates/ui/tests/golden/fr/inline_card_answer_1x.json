@@ -1,0 +1,15 @@
+{"ops":[
+{"fill":{"rrect":[300.00,200.00,620.00,320.00,8.00]},"brush":"#16181bff"},
+{"stroke":{"rrect":[300.00,200.00,620.00,320.00,8.00]},"width":1.00,"cap":"round","join":"round","brush":"#ffffff1c"},
+{"transform":[1.00,0.00,0.00,1.00,300.00,200.00]},
+{"text":"Explain this","at":[8.00,20.00],"size":11.50,"weight":700,"align":"start","color":"#ece8e1ff"},
+{"text":"×","at":[303.00,21.00],"size":13.00,"weight":400,"align":"center","color":"#8f96a0ff"},
+{"text":"clip c4","at":[8.00,35.00],"size":9.50,"weight":400,"align":"start","color":"#8f96a0ff"},
+{"text":"It is the bass line of the chorus: eight notes on","at":[8.00,52.00],"size":11.00,"weight":400,"align":"start","color":"#ece8e1ff"},
+{"text":"a minor pentatonic.","at":[8.00,67.00],"size":11.00,"weight":400,"align":"start","color":"#ece8e1ff"},
+{"text":"Manual: Piano roll","at":[8.00,84.00],"size":11.00,"weight":400,"align":"start","color":"#ffe08aff"},
+{"fill":{"rect":[8.00,86.00,118.88,87.00]},"brush":"#ffe08aff"},
+{"fill":{"rrect":[8.00,90.00,89.84,112.00,4.00]},"brush":"#3b4047ff"},
+{"text":"Ouvrir dans le panneau","at":[48.92,105.00],"size":10.00,"weight":400,"align":"center","color":"#ece8e1ff"},
+{"pop_transform":true}
+]}

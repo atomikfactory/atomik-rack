@@ -23,6 +23,7 @@ use crate::assist::audio::Attachment;
 use crate::assist::summary::selection_line;
 use crate::assist::tools::{AssistHost, Begun, PendingCall, ToolRegistry, ToolResult};
 use crate::assist::{Detail, SummaryOptions};
+use crate::assist::{EXPLAIN_TOOLS, InlineRequest};
 use crate::sink::EngineSink;
 use atomik_ai::{Effort, Part, PriceTable};
 use std::collections::VecDeque;
@@ -58,6 +59,9 @@ pub struct StartRequest {
     /// The audio (or its spectrogram) the user switched on for this one request. It rides in this
     /// request's messages only and is never kept in the conversation.
     pub attachment: Option<Attachment>,
+    /// The click that started it, when it came from the song and not from the pane: its words
+    /// replace `text`, its lines join the context, and the request is read-only when it explains.
+    pub inline: Option<InlineRequest>,
 }
 
 struct Call {
@@ -232,7 +236,7 @@ impl AssistAgent {
         self.worker_running()
     }
 
-    /// Starts a request.
+    /// Starts a request and returns its id (`r3`).
     ///
     /// # Errors
     /// A sentence for the user: a request is running, six began in the last minute, or the
@@ -241,11 +245,14 @@ impl AssistAgent {
         &mut self,
         core: &mut AppCore<S>,
         req: StartRequest,
-    ) -> Result<(), String> {
+    ) -> Result<String, String> {
         if self.active.is_some() {
             return Err("A request is already running".to_owned());
         }
-        let text = req.text.trim().to_owned();
+        let text = match &req.inline {
+            Some(i) => i.text.clone(),
+            None => req.text.trim().to_owned(),
+        };
         if text.is_empty() {
             return Err("There is nothing to send".to_owned());
         }
@@ -254,6 +261,9 @@ impl AssistAgent {
         }
         let now = self.clock.now_ms();
         let request = core.assist_begin_request(&req.created, now)?;
+        if let Some(inline) = &req.inline {
+            core.assist_inline_begin(&request, inline);
+        }
         let opts = SummaryOptions {
             anonymise: core.assist_anonymise(),
             detail: Detail::Compact,
@@ -272,6 +282,9 @@ impl AssistAgent {
                 AssistHost::aliases(core),
                 &AssistHost::selection(core),
             ));
+        }
+        if let Some(inline) = &req.inline {
+            context.extend(inline.context.iter().cloned());
         }
         if let Some((a, b)) = req.time_range {
             context.push(format!("TIME RANGE bars {a}-{b}"));
@@ -292,7 +305,17 @@ impl AssistAgent {
             request: request.clone(),
             maker: req.maker,
             system: system_prompt(),
-            tools: tool_defs(&self.registry),
+            tools: {
+                let mut defs = tool_defs(&self.registry);
+                if req
+                    .inline
+                    .as_ref()
+                    .is_some_and(InlineRequest::explains_only)
+                {
+                    defs.retain(|d| EXPLAIN_TOOLS.contains(&d.name.as_str()));
+                }
+                defs
+            },
             model: req.model,
             effort: req.effort,
             messages: messages.clone(),
@@ -323,7 +346,7 @@ impl AssistAgent {
             return Err("The assistant could not start".to_owned());
         }
         self.active = Some(Active {
-            request,
+            request: request.clone(),
             cancel,
             calls: VecDeque::new(),
             waiting: Vec::new(),
@@ -336,7 +359,7 @@ impl AssistAgent {
             any_usage: false,
             local: false,
         });
-        Ok(())
+        Ok(request)
     }
 
     /// Stops the running request at once. The words already written stay in the conversation;

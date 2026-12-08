@@ -226,6 +226,7 @@ impl<S: EngineSink> AppCore<S> {
             .lines();
         let touches = self.assist_touches(&built.compiled.touches);
         let id = self.assist.next_proposal_id();
+        let inline = self.assist.inline.get(&draft.request).cloned();
         let items: Vec<String> = draft.items.iter().map(|i| i.id.clone()).collect();
         let report = AssistReport {
             id: id.clone(),
@@ -254,6 +255,7 @@ impl<S: EngineSink> AppCore<S> {
             note: None,
             measured: None,
             refs: RefTable::new(),
+            inline,
         });
         Ok(report)
     }

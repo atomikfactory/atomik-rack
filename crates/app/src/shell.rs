@@ -621,6 +621,8 @@ struct OpenContextMenu {
     /// The ARA plugins the Edit with ARA Plugin rows of the menu were built from, in the order of
     /// the rows: the command checks the plugin it finds at the row's place is still the same.
     ara: Option<Vec<atomik_device_sdk::PluginRef>>,
+    /// What the Ask Assistant rows of the menu ask about (resolved when the menu opened).
+    inline: Option<assistant_inline_impl::InlineMenu>,
 }
 
 /// What holds the pointer between a press and its release.
@@ -782,6 +784,13 @@ pub struct Shell<B: AudioBackend> {
     duck_menu: Option<DeviceKey>,
     /// The plugins behind the Edit with ARA Plugin rows of the context menu being run.
     ara_menu: Option<Vec<atomik_device_sdk::PluginRef>>,
+    /// What the Ask Assistant rows of the context menu being run ask about, and where the menu
+    /// was opened (set while that command runs).
+    inline_menu: Option<assistant_inline_impl::InlineMenu>,
+    /// The prompt box of an inline ask, while it shows (see `shell_assistant_inline`).
+    inline_box: Option<assistant_inline_impl::InlineBox>,
+    /// The compact card of the last inline request, while it shows.
+    inline_card: Option<assistant_inline_impl::InlineCard>,
     /// The plugin banner above the rack: the project uses plugins, or the last run
     /// ended unexpectedly.
     banner: PluginBannerView,
@@ -1102,6 +1111,9 @@ impl<B: AudioBackend> Shell<B> {
             wheel_menu: None,
             duck_menu: None,
             ara_menu: None,
+            inline_menu: None,
+            inline_box: None,
+            inline_card: None,
             banner,
             ui_halted: false,
             plugin_settings: None,
@@ -1847,6 +1859,7 @@ impl<B: AudioBackend> Shell<B> {
                 .as_ref()
                 .is_some_and(HarmonyPickerView::is_text_owner)
             || self.palette.is_some()
+            || self.inline_box.is_some()
             || self.manual.is_some()
             || self.versions.is_some()
             || self.plugin_manager.is_some()
@@ -7370,8 +7383,14 @@ impl<B: AudioBackend> Shell<B> {
             }
             return Vec::new();
         }
+        if self.inline_box.is_some() {
+            return self.inline_box_event(window, event);
+        }
         if self.context_menu.is_some() {
             return self.context_menu_event(window, event);
+        }
+        if let Some(requests) = self.inline_card_event(window, event) {
+            return requests;
         }
         let bar_open = self.any_bar_open();
         // The guide panel takes the pointer inside its own rectangle and nothing else: never a
@@ -8639,6 +8658,8 @@ impl<B: AudioBackend> Shell<B> {
         if let Some(track) = &duck {
             specs = context_menus::with_duck_menus(target, specs, &self.core.duck_menu(track));
         }
+        // The Ask Assistant rows, for what the menu is about (none while the assistant is off).
+        let inline = self.with_inline_menu(pane, target, at, &mut specs);
         // It opens in the window that shows the pane, sized to that window.
         let (window, size) = self.menu_window(pane);
         let menu = ContextMenu::build(
@@ -8652,6 +8673,7 @@ impl<B: AudioBackend> Shell<B> {
         if let Some(open) = &mut self.context_menu {
             open.duck = duck;
             open.ara = ara_plugins;
+            open.inline = inline;
         }
     }
 
@@ -8748,6 +8770,7 @@ impl<B: AudioBackend> Shell<B> {
             field: false,
             duck: None,
             ara: None,
+            inline: None,
         });
         // The pointer press that opened it must not keep a drag alive.
         self.capture = None;
@@ -8825,6 +8848,7 @@ impl<B: AudioBackend> Shell<B> {
                 let field = open.field;
                 self.duck_menu = open.duck.take();
                 self.ara_menu = open.ara.take();
+                self.inline_menu = open.inline.take();
                 self.context_menu = None;
                 self.repaint = true;
                 if field {
@@ -8835,6 +8859,7 @@ impl<B: AudioBackend> Shell<B> {
                 let ran = self.run_command(&command, arg.as_deref());
                 self.duck_menu = None;
                 self.ara_menu = None;
+                self.inline_menu = None;
                 self.forget_menu_place();
                 ran.unwrap_or_default()
             }
@@ -9972,6 +9997,14 @@ impl<B: AudioBackend> Shell<B> {
             }
             AppCommand::ToggleAssistant => {
                 self.toggle_assistant();
+                Vec::new()
+            }
+            AppCommand::AskAssistantSelection => {
+                self.ask_assistant_selection();
+                Vec::new()
+            }
+            AppCommand::AskAssistant(ask) => {
+                self.ask_assistant(ask);
                 Vec::new()
             }
             AppCommand::DetachAssistant => {
@@ -13227,6 +13260,8 @@ mod stems_impl;
 
 #[path = "shell_assistant.rs"]
 mod assistant_impl;
+#[path = "shell_assistant_inline.rs"]
+mod assistant_inline_impl;
 #[path = "shell_assistant_run.rs"]
 mod assistant_run_impl;
 #[path = "shell_camera.rs"]
@@ -13512,6 +13547,13 @@ mod assistant_e2e_tests;
 #[cfg(test)]
 #[path = "shell_assistant_teach_tests.rs"]
 mod assistant_teach_tests;
+
+#[cfg(test)]
+#[path = "shell_assistant_inline_tests.rs"]
+mod assistant_inline_tests;
+#[cfg(test)]
+#[path = "shell_assistant_inline_ui_tests.rs"]
+mod assistant_inline_ui_tests;
 
 #[cfg(test)]
 #[path = "shell_assistant_audio_tests.rs"]

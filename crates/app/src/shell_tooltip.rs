@@ -110,6 +110,9 @@ impl<B: AudioBackend> Shell<B> {
         {
             return None;
         }
+        if let Some(help) = self.inline_help(window, pos) {
+            return Some(help);
+        }
         if window != WindowKind::Main && self.modal_open() {
             return None;
         }
