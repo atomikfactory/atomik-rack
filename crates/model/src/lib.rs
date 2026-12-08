@@ -101,6 +101,7 @@ mod plugin_files;
 mod plugin_io;
 mod plugin_state_file;
 mod project;
+mod project_import;
 mod rack_columns;
 mod rack_groups;
 mod rate_convert;
@@ -243,6 +244,7 @@ pub use project::{
     PROJECT_FORMAT, PROJECT_VERSION, clips_from_text, clips_to_text, devices_from_text,
     devices_to_text, notes_from_text, notes_to_text, points_from_text, points_to_text,
 };
+pub use project_import::{ProjectAudioClip, ProjectImport, ProjectTrack, ProjectTrackContent};
 pub use rack_columns::{MAX_RACK_COLUMNS, RackSlot, ResolvedSlot};
 pub use rack_groups::{DeviceGroup, RackSort};
 pub use rate_convert::{RateCopy, assets_off_rate};

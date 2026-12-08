@@ -63,7 +63,7 @@ pub(crate) struct Work {
 }
 
 /// Renders and analyses `work`. `None`: the control stopped it.
-fn run(work: Work, control: RenderControl<'_>) -> Result<Option<MaskAnalysis>, String> {
+pub(crate) fn run(work: Work, control: RenderControl<'_>) -> Result<Option<MaskAnalysis>, String> {
     let Work {
         doc,
         span,

@@ -128,7 +128,16 @@ fn a_draft_changes_nothing_and_reports_the_diff() {
     assert_eq!(entry.status, Status::Open);
     assert_eq!(entry.proposal.base_revision, c.document().revision());
     assert!(entry.proposal.touches.tracks.contains(&"t2".to_owned()));
-    assert!(entry.proposal.touches.clips.contains(&"$C".to_owned()));
+    // What the proposal makes is not a touch: only things in the song, by alias.
+    assert!(entry.proposal.touches.clips.is_empty());
+    assert!(
+        entry
+            .proposal
+            .touches
+            .tracks
+            .iter()
+            .all(|a| !a.starts_with('$'))
+    );
 }
 
 #[test]

@@ -282,6 +282,9 @@ pub struct AppCore<S: EngineSink> {
     vision: vision::VisionCore,
     /// The Separate Stems dialog, its worker and the backend (see `app_core_stems.rs`).
     stems: stems::StemsState,
+    /// The song file read for the import dialog, while the dialog shows (see
+    /// `app_core_project.rs`).
+    project_plan: Option<crate::project_import::ProjectPlan>,
     /// The control surfaces that are set up, each with its own driver and ports (see
     /// `app_core_surface.rs`).
     surfaces: Vec<crate::surface::SurfaceHost>,
@@ -719,6 +722,7 @@ impl<S: EngineSink> AppCore<S> {
             macros: macro_ops::MacroState::default(),
             vision: vision::VisionCore::default(),
             stems: stems::StemsState::default(),
+            project_plan: None,
             surfaces: Vec::new(),
             surface_commands: Vec::new(),
             rack_focus_request: false,
@@ -4814,6 +4818,9 @@ mod drums;
 #[path = "app_core_instrument.rs"]
 mod instrument;
 
+#[path = "app_core_project.rs"]
+mod project;
+
 #[path = "app_core_slicer.rs"]
 mod slicer;
 
@@ -4862,7 +4869,7 @@ mod blind;
 #[path = "app_core_duck_learn.rs"]
 mod duck_learner;
 #[path = "app_core_resonance.rs"]
-mod resonance_finder;
+pub(crate) mod resonance_finder;
 
 #[path = "app_core_tuner.rs"]
 mod tuner;
@@ -5029,11 +5036,20 @@ mod assist_ops;
 #[path = "app_core_assist_tools.rs"]
 mod assist_tool_ops;
 
+#[path = "app_core_assist_analysis.rs"]
+mod assist_analysis_ops;
+
 #[path = "app_core_assist_library.rs"]
 mod assist_library_ops;
 
+#[path = "app_core_assist_audio.rs"]
+mod assist_audio_ops;
+
 #[path = "app_core_assist_pane.rs"]
 mod assist_pane_ops;
+
+#[path = "app_core_assist_measure.rs"]
+mod assist_measure_ops;
 
 #[path = "app_core_create.rs"]
 mod create_ops;
@@ -5444,6 +5460,10 @@ mod drums_tests;
 #[cfg(test)]
 #[path = "app_core_instrument_tests.rs"]
 mod instrument_tests;
+
+#[cfg(test)]
+#[path = "app_core_project_tests.rs"]
+mod project_tests;
 
 #[cfg(test)]
 #[path = "app_core_slicer_tests.rs"]

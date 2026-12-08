@@ -61,3 +61,20 @@ pub fn vstpreset_from_state(
         instance::unpack_state(&state.0).ok_or_else(|| "not a VST3 state".to_string())?;
     Ok(presets::write(class_id, component, controller))
 }
+
+/// The state blob a VST3 device of this host keeps, from a `.vstpreset` file (or the same bytes
+/// another host stored) made for the plugin with class id `class_id` (32 hex digits): the
+/// inverse of [`vstpreset_from_state`].
+///
+/// # Errors
+/// The bytes are not a `.vstpreset`, are for another plugin, or have no component state.
+pub fn state_from_vstpreset(
+    class_id: &str,
+    bytes: &[u8],
+) -> Result<atomik_device_sdk::PluginStateBlob, String> {
+    let (component, controller) = presets::parse(bytes, class_id)?;
+    Ok(atomik_device_sdk::PluginStateBlob(instance::pack_state(
+        &component,
+        &controller,
+    )))
+}

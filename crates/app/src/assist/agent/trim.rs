@@ -27,10 +27,21 @@ fn tokens(m: &Message) -> usize {
             Part::ToolCall { name, args, .. } => name.len() + args.to_string().len(),
             Part::ToolResult { content, .. } => content.len(),
             Part::Image(i) => i.data_base64.len() / 2,
+            Part::Audio(a) => a.data_base64.len() / 2,
             Part::Opaque { json, .. } => json.to_string().len(),
         })
         .sum();
     bytes.div_ceil(4)
+}
+
+/// Takes the pictures and sound clips out of a conversation. Audio is for one request only: what
+/// the program keeps (and sends again with the next request) holds the words that described it
+/// and never the bytes.
+pub fn strip_attachments(messages: &mut [Message]) {
+    for m in messages {
+        m.parts
+            .retain(|p| !matches!(p, Part::Image(_) | Part::Audio(_)));
+    }
 }
 
 /// The tokens of a conversation.

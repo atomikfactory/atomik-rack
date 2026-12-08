@@ -17,6 +17,10 @@
 //! * **Low end.** Both channels are low-passed at [`LOW_HZ`] (a fourth-order Linkwitz-Riley
 //!   filter); the mean square of that signal is kept for the stereo pair and for its mono sum
 //!   `(L + R) / 2`. [`Lows::lost_db`] is what a mono playback loses.
+//! * **Stereo.** The mean squares of the two channels and their mean product ([`Stereo`]), from
+//!   which come the correlation and the width, as the phase meter defines them, over the whole
+//!   signal. With the peak and the level they give the crest factor ([`SignalStats::crest_db`]).
+//!   The per-strip stats of the assistant read all of this from the same pass as the findings.
 //!
 //! # Judgements
 //!
@@ -149,6 +153,44 @@ impl Lows {
     }
 }
 
+/// The mean squares of the two channels of a signal and their mean product: what the correlation
+/// and the width are made of.
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub struct Stereo {
+    /// Mean of `L^2`.
+    pub left: f64,
+    /// Mean of `R^2`.
+    pub right: f64,
+    /// Mean of `L * R`.
+    pub cross: f64,
+}
+
+impl Stereo {
+    /// Left-right correlation, -1 to 1 (0 when either channel is silent).
+    pub fn correlation(&self) -> f32 {
+        if self.left < 1e-12 || self.right < 1e-12 {
+            return 0.0;
+        }
+        (self.cross / (self.left * self.right).sqrt()).clamp(-1.0, 1.0) as f32
+    }
+
+    /// Side against mid, 0 to 1: 0 for a mono signal, 0.5 for unrelated channels, 1 for opposite
+    /// polarity (0 for silence).
+    pub fn width(&self) -> f32 {
+        let mid = (0.25 * (self.left + self.right + 2.0 * self.cross))
+            .max(0.0)
+            .sqrt();
+        let side = (0.25 * (self.left + self.right - 2.0 * self.cross))
+            .max(0.0)
+            .sqrt();
+        if mid + side <= 1e-9 {
+            0.0
+        } else {
+            (side / (mid + side)) as f32
+        }
+    }
+}
+
 /// What [`measure`] reads from one signal.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct SignalStats {
@@ -162,9 +204,20 @@ pub struct SignalStats {
     pub peaks: Vec<f32>,
     /// The low end.
     pub lows: Lows,
+    /// The channels against each other, over the whole signal.
+    pub stereo: Stereo,
 }
 
 impl SignalStats {
+    /// The crest factor, dB: the peak over the level of the blocks that are not silent (0 for a
+    /// silent signal).
+    pub fn crest_db(&self) -> f32 {
+        if self.rms_db <= SILENT_DB || self.peak <= 0.0 {
+            return 0.0;
+        }
+        (self.peak_db() - self.rms_db).max(0.0)
+    }
+
     /// The peak in dBFS.
     pub fn peak_db(&self) -> f32 {
         amp_db(self.peak)
@@ -196,6 +249,7 @@ pub fn measure(left: &[f32], right: &[f32], rate: u32) -> SignalStats {
     lows.0.set_freq(LOW_HZ);
     lows.1.set_freq(LOW_HZ);
     let (mut low_stereo, mut low_mono) = (0.0f64, 0.0f64);
+    let (mut sum_ll, mut sum_rr, mut sum_lr) = (0.0f64, 0.0f64, 0.0f64);
     for (i, &sample) in left.iter().enumerate().take(len) {
         let (l, r) = (clean(sample), r_at(i));
         let top = l.abs().max(r.abs());
@@ -203,6 +257,9 @@ pub fn measure(left: &[f32], right: &[f32], rate: u32) -> SignalStats {
         peak = peak.max(top);
         let (l64, r64) = (f64::from(l), f64::from(r));
         block += (l64 * l64 + r64 * r64) * 0.5;
+        sum_ll += l64 * l64;
+        sum_rr += r64 * r64;
+        sum_lr += l64 * r64;
         block_n += 1;
         let (ll, _) = lows.0.process(l);
         let (lr, _) = lows.1.process(r);
@@ -237,6 +294,11 @@ pub fn measure(left: &[f32], right: &[f32], rate: u32) -> SignalStats {
         lows: Lows {
             stereo: low_stereo / n,
             mono: low_mono / n,
+        },
+        stereo: Stereo {
+            left: sum_ll / n,
+            right: sum_rr / n,
+            cross: sum_lr / n,
         },
     }
 }
@@ -585,5 +647,58 @@ mod tests {
         assert!(off_reference(-6.0));
         assert!(!off_reference(-20.0));
         assert!(!off_reference(SILENT_DB));
+    }
+
+    #[test]
+    fn a_sine_has_a_crest_factor_of_3_db_and_equal_channels_are_mono() {
+        let s = sine(1000.0, 0.5, 48_000);
+        let stats = measure(&s, &s, RATE);
+        assert!(
+            (stats.crest_db() - 3.01).abs() < 0.1,
+            "{}",
+            stats.crest_db()
+        );
+        assert!((stats.stereo.correlation() - 1.0).abs() < 1e-4);
+        assert!(stats.stereo.width() < 1e-3, "{}", stats.stereo.width());
+        // Pure DC at 0.25 is flat: its peak is its level, a crest factor of 0.
+        let flat = measure(&[0.25; 20_000], &[0.25; 20_000], RATE);
+        assert!(flat.crest_db() < 0.01, "{}", flat.crest_db());
+    }
+
+    #[test]
+    fn opposite_unrelated_and_one_sided_channels_read_their_width() {
+        let a = sine(220.0, 0.5, 48_000);
+        let inv: Vec<f32> = a.iter().map(|x| -x).collect();
+        let opposite = measure(&a, &inv, RATE);
+        assert!(opposite.stereo.correlation() < -0.99);
+        assert!(opposite.stereo.width() > 0.99);
+        // Two tones a fifth apart are unrelated over a second: half a side.
+        let b = sine(330.0, 0.5, 48_000);
+        let unrelated = measure(&a, &b, RATE);
+        assert!(unrelated.stereo.correlation().abs() < 0.05);
+        assert!(
+            (unrelated.stereo.width() - 0.5).abs() < 0.05,
+            "{}",
+            unrelated.stereo.width()
+        );
+        // One channel only: no correlation to speak of, and half a side.
+        let one_sided = measure(&a, &vec![0.0; a.len()], RATE);
+        assert_eq!(one_sided.stereo.correlation(), 0.0);
+        assert!((one_sided.stereo.width() - 0.5).abs() < 1e-3);
+    }
+
+    #[test]
+    fn silence_has_no_crest_no_width_and_no_correlation() {
+        let q = measure(&[0.0; 9000], &[0.0; 9000], RATE);
+        assert_eq!(q.crest_db(), 0.0);
+        assert_eq!(q.stereo.width(), 0.0);
+        assert_eq!(q.stereo.correlation(), 0.0);
+    }
+
+    #[test]
+    fn the_stereo_numbers_are_the_same_on_every_run() {
+        let a = sine(440.0, 0.4, 20_000);
+        let b = sine(445.0, 0.3, 20_000);
+        assert_eq!(measure(&a, &b, RATE), measure(&a, &b, RATE));
     }
 }

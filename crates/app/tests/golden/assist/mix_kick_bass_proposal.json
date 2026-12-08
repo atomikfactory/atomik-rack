@@ -1,0 +1,36 @@
+{
+  "diff": [
+    "DEVICES",
+    "  ~ Sub Bass: 1 parameter changed"
+  ],
+  "proposal": {
+    "base_revision": null,
+    "created": null,
+    "destructive": false,
+    "id": "p1",
+    "items": [
+      {
+        "depends_on": [],
+        "id": "i1",
+        "ops": [
+          {
+            "finding": "f1",
+            "op": "apply_fix",
+            "v": 1
+          }
+        ],
+        "title": "Fix the kick and bass phase"
+      }
+    ],
+    "request": "r1",
+    "summary": "The two start out of phase and take each other's low end away: the fix of the check lines them up.",
+    "title": "Stop the kick and bass cancelling",
+    "touches": {
+      "clips": [],
+      "devices": [
+        "d4"
+      ],
+      "tracks": []
+    }
+  }
+}

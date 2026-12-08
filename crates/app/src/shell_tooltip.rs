@@ -118,6 +118,11 @@ impl<B: AudioBackend> Shell<B> {
         {
             return Some(help);
         }
+        if window == WindowKind::Main
+            && let Some(help) = self.project_help(pos)
+        {
+            return Some(help);
+        }
         // The consent dialog and the camera preview box.
         if window == WindowKind::Main
             && let Some(help) = self.camera_help(pos)

@@ -257,6 +257,9 @@ pub enum ShellRequest {
         /// Import as a song: new tracks from the start, with the tempo, meter and markers.
         as_song: bool,
     },
+    /// Show an open dialog for a song file of another DAW (File > Import Song from Another DAW), then
+    /// call [`Shell::import_project`] with the picked path.
+    PickImportProject,
     /// Show an open dialog for a tab or score file (File > Import Tab or Score File), then call
     /// [`Shell::import_tab`] with the picked path.
     PickImportTab {
@@ -676,6 +679,11 @@ pub struct Shell<B: AudioBackend> {
     assistant_stamp: u64,
     /// The context chips the user removed for the next request.
     chips_off: [bool; 2],
+    /// "Include audio" is on for the next message. It is never sticky: every send, cancel and
+    /// failure puts it back off.
+    assist_audio_on: bool,
+    /// The audio of a message that waits for the user's Send (see `shell_assistant_run`).
+    assist_audio: Option<assistant_run_impl::PendingAudio>,
     /// The pane that had the keyboard before the assistant's (what "this" can mean).
     assistant_prev_focus: Pane,
     /// The question asked before the assistant sends to a provider, while it shows.
@@ -686,6 +694,8 @@ pub struct Shell<B: AudioBackend> {
     camera_dialog: Option<atomik_ui::CameraDialogView>,
     /// The Separate Stems dialog, while it shows.
     stems_dialog: Option<atomik_ui::StemsDialogView>,
+    /// The Import Song from Another DAW dialog, while it shows (see `shell_project.rs`).
+    project_dialog: Option<atomik_ui::ProjectDialogView>,
     /// The camera preview box (it paints while the camera is on and the preview is on).
     camera_preview: atomik_ui::CameraPreviewView,
     /// The floating meter panels of console strips and plugin devices.
@@ -1153,12 +1163,15 @@ impl<B: AudioBackend> Shell<B> {
             ),
             assistant_stamp: 0,
             chips_off: [false; 2],
+            assist_audio_on: false,
+            assist_audio: None,
             assistant_prev_focus: Pane::Rack,
             assistant,
             consent: None,
             send_log_view: None,
             camera_dialog: None,
             stems_dialog: None,
+            project_dialog: None,
             camera_preview: atomik_ui::CameraPreviewView::new(),
             meter_panels: atomik_ui::MeterPanelsView::new(),
             cpu_hint: None,
@@ -7293,6 +7306,10 @@ impl<B: AudioBackend> Shell<B> {
         if let Some(requests) = self.stems_dialog_event(event) {
             return requests;
         }
+        // And the song import dialog.
+        if let Some(requests) = self.project_dialog_event(event) {
+            return requests;
+        }
         if let Some(dialog) = &mut self.dialog {
             self.repaint = true;
             // Learning a chord needs the keys as they are pressed (numpad keys included).
@@ -9521,6 +9538,7 @@ impl<B: AudioBackend> Shell<B> {
                 self.core.set_take_import(None);
                 vec![ShellRequest::PickImportMidi { as_song: true }]
             }
+            AppCommand::ImportDawSong => vec![ShellRequest::PickImportProject],
             AppCommand::ExportMidiClip => self.export_midi_request(MidiExport::Clip),
             AppCommand::ExportMidiTrack => self.export_midi_request(MidiExport::Track),
             AppCommand::ImportTab => vec![ShellRequest::PickImportTab { as_song: false }],
@@ -11428,6 +11446,12 @@ impl<B: AudioBackend> Shell<B> {
         self.repaint = true;
     }
 
+    /// Imports the song file of another DAW at `path` (File > Import Song from Another DAW).
+    pub fn import_project(&mut self, path: &Path) {
+        self.core.import_project(path.to_path_buf());
+        self.repaint = true;
+    }
+
     /// Imports the MIDI file picked in the Import MIDI dialog (see [`AppCore::import_midi`]).
     /// When the dialog was asked for by Import File as Take, the file becomes a take of that
     /// group instead.
@@ -11544,6 +11568,7 @@ impl<B: AudioBackend> Shell<B> {
         self.run_camera_commands();
         self.sync_camera_ui();
         self.sync_stems_ui();
+        self.sync_project_ui();
         self.sync_meter_panels();
         self.sync_plugin_ui();
         self.sync_library_ui();
@@ -13062,6 +13087,7 @@ impl<B: AudioBackend> Shell<B> {
         self.paint_camera_preview(canvas, &theme);
         self.paint_camera_dialog(canvas, &theme);
         self.paint_stems_dialog(canvas, &theme);
+        self.paint_project_dialog(canvas, &theme);
         self.paint_assistant_modals(canvas, &theme);
         canvas.pop_transform();
     }
@@ -13192,6 +13218,9 @@ mod film_impl;
 
 #[path = "shell_audio_setup.rs"]
 mod audio_setup_impl;
+
+#[path = "shell_project.rs"]
+mod project_dialog;
 
 #[path = "shell_stems.rs"]
 mod stems_impl;
@@ -13483,6 +13512,10 @@ mod assistant_e2e_tests;
 #[cfg(test)]
 #[path = "shell_assistant_teach_tests.rs"]
 mod assistant_teach_tests;
+
+#[cfg(test)]
+#[path = "shell_assistant_audio_tests.rs"]
+mod assistant_audio_tests;
 
 #[cfg(test)]
 #[path = "shell_save_tests.rs"]

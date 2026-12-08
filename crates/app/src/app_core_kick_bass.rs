@@ -11,9 +11,7 @@
 //!   line what it did; the check then runs again, so the strip shows the song as it is now.
 
 use super::*;
-use crate::kick_bass::{
-    self as kb, Analysis, Fix, MIN_GAIN, Setup, Steps, analyse, apply_fix, registry_for,
-};
+use crate::kick_bass::{self as kb, Analysis, Fix, MIN_GAIN, Setup, analyse, registry_for};
 use atomik_dsp::kick_bass::Check;
 use atomik_ui::{FixView, KickBassInfo, RunView, StripHit, StripView};
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
@@ -41,27 +39,6 @@ pub(super) struct KickBass {
     /// The last result, with the revision of the song it is about.
     pub(super) result: Option<(Analysis, u64)>,
     failure: Option<String>,
-}
-
-/// The open song as the steps of a fix: each command goes through the app's own apply path, and
-/// all but the first join the undo step of the first.
-struct Live<'a, S: EngineSink>(&'a mut AppCore<S>);
-
-impl<S: EngineSink> Steps for Live<'_, S> {
-    fn doc(&self) -> &RackDoc {
-        self.0.doc()
-    }
-
-    fn registry(&self) -> &Registry {
-        &self.0.registry
-    }
-
-    fn run(&mut self, command: Command, join: bool) -> Result<(), String> {
-        self.0.join_next = join;
-        let applied = self.0.apply_command(command);
-        self.0.join_next = false;
-        applied.map_err(|e| e.to_string())
-    }
 }
 
 fn strip_of(check: &Check) -> StripView {
@@ -321,7 +298,11 @@ impl<S: EngineSink> AppCore<S> {
         };
         let rate = self.doc().sample_rate;
         let fix: Fix = trial.fix.clone();
-        let applied = apply_fix(&mut Live(self), &analysis.setup, &fix, rate);
+        let applied = kb::fix_batch(self.doc(), &self.registry, &analysis.setup, &fix, rate)
+            .and_then(|built| {
+                self.apply_fix_commands(built.commands)
+                    .map(|()| built.message)
+            });
         match applied {
             Ok(message) => {
                 self.report(message);

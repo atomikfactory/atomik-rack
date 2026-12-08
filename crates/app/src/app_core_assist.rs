@@ -28,17 +28,17 @@ use crate::assist::{
     ProposalEntry, ProposalItem, Status, Touches, check_items, closure,
 };
 use atomik_model::assist_compile::{
-    CompileEnv, Compiled, RefTable, RefTarget, Touches as CompiledTouches, compile_ops,
+    CompileEnv, Compiled, RefTable, Touches as CompiledTouches, compile_ops,
 };
 use atomik_model::{ASSISTANT_LABEL, compare_docs};
 
 /// What compiling some items made.
-struct Built {
+pub(super) struct Built {
     /// The copy of the song the commands were applied to: the song after them.
-    after: Document,
-    compiled: Compiled,
+    pub(super) after: Document,
+    pub(super) compiled: Compiled,
     /// The `$refs` of the items before this one and of this one.
-    refs: RefTable,
+    pub(super) refs: RefTable,
 }
 
 /// A proposal ready to apply: the items to go in and what they do.
@@ -58,6 +58,12 @@ impl<S: EngineSink> AppCore<S> {
     /// what an op's `notes` names.
     pub fn assist_add_draft(&mut self, notes: Vec<atomik_model::assist_ops::NoteSpec>) -> String {
         self.assist.add_draft(notes)
+    }
+
+    /// Remembers what finding `id` (the id an analysis tool lists it under) fixes, so that an
+    /// `apply_fix` op can name it. A finding listed again under the same id replaces the old one.
+    pub fn assist_set_finding_fix(&mut self, id: &str, fix: crate::fix_batch::FindingFix) {
+        self.assist.findings.set_fix(id, fix);
     }
 
     /// The song as the proposals see it: the document itself, or, while a proposal is previewed,
@@ -114,7 +120,7 @@ impl<S: EngineSink> AppCore<S> {
     }
 
     /// Compiles `items` in order on a copy of `base`, with `refs` from items already applied.
-    fn assist_compile(
+    pub(super) fn assist_compile(
         &self,
         base: &Document,
         items: &[&ProposalItem],
@@ -125,11 +131,15 @@ impl<S: EngineSink> AppCore<S> {
             ids: &self.assist.library,
             registry: &self.registry,
         };
+        let findings = crate::assist::AssistFindings {
+            fixes: self.assist.findings.fixes(),
+        };
         let env = CompileEnv {
             registry: &self.registry,
             aliases: &self.assist.aliases,
             drafts: &self.assist.drafts,
             library: &library,
+            findings: &findings,
         };
         let mut all = Compiled::default();
         for item in items {
@@ -155,44 +165,25 @@ impl<S: EngineSink> AppCore<S> {
         })
     }
 
-    /// What a compile touched, by alias, or by `$ref` for what the ops made.
-    fn assist_touches(&self, touched: &CompiledTouches, refs: &RefTable) -> Touches {
-        let named = |target: RefTarget| {
-            refs.iter()
-                .find(|(_, t)| **t == target)
-                .map(|(name, _)| name.clone())
-        };
+    /// What a compile touched, by alias: only things that are in the song now. What the ops make
+    /// has no alias yet and is not a touch (the card lists it under "What changes").
+    fn assist_touches(&self, touched: &CompiledTouches) -> Touches {
         let aliases = &self.assist.aliases;
         Touches {
             tracks: touched
                 .tracks
                 .iter()
-                .map(|k| {
-                    aliases
-                        .track_alias(k)
-                        .or_else(|| named(RefTarget::Device(k.clone())))
-                        .unwrap_or_else(|| k.0.clone())
-                })
+                .filter_map(|k| aliases.track_alias(k))
                 .collect(),
             devices: touched
                 .devices
                 .iter()
-                .map(|k| {
-                    aliases
-                        .device_alias(k)
-                        .or_else(|| named(RefTarget::Device(k.clone())))
-                        .unwrap_or_else(|| k.0.clone())
-                })
+                .filter_map(|k| aliases.device_alias(k))
                 .collect(),
             clips: touched
                 .clips
                 .iter()
-                .map(|c| {
-                    aliases
-                        .clip_alias(*c)
-                        .or_else(|| named(RefTarget::Clip(*c)))
-                        .unwrap_or_else(|| format!("#{}", c.0))
-                })
+                .filter_map(|c| aliases.clip_alias(*c))
                 .collect(),
         }
     }
@@ -233,7 +224,7 @@ impl<S: EngineSink> AppCore<S> {
         let diff = compare_docs(base.doc(), built.after.doc(), &self.registry)
             .without_cable_counts()
             .lines();
-        let touches = self.assist_touches(&built.compiled.touches, &built.refs);
+        let touches = self.assist_touches(&built.compiled.touches);
         let id = self.assist.next_proposal_id();
         let items: Vec<String> = draft.items.iter().map(|i| i.id.clone()).collect();
         let report = AssistReport {
@@ -261,6 +252,7 @@ impl<S: EngineSink> AppCore<S> {
             steps: Vec::new(),
             diff,
             note: None,
+            measured: None,
             refs: RefTable::new(),
         });
         Ok(report)
@@ -312,7 +304,7 @@ impl<S: EngineSink> AppCore<S> {
         let diff = compare_docs(base.doc(), built.after.doc(), &self.registry)
             .without_cable_counts()
             .lines();
-        let touches = self.assist_touches(&built.compiled.touches, &built.refs);
+        let touches = self.assist_touches(&built.compiled.touches);
         let report = AssistReport {
             id: id.to_owned(),
             items: items.iter().map(|i| i.id.clone()).collect(),
@@ -333,6 +325,7 @@ impl<S: EngineSink> AppCore<S> {
             e.steps.clear();
             e.diff = diff;
             e.note = None;
+            e.measured = None;
             e.refs = RefTable::new();
         }
         Ok(report)
@@ -388,7 +381,7 @@ impl<S: EngineSink> AppCore<S> {
             .without_cable_counts()
             .lines();
         let note = rebased.then_some(Note::Rebased);
-        let touches = self.assist_touches(&built.compiled.touches, &built.refs);
+        let touches = self.assist_touches(&built.compiled.touches);
         if let Some(e) = self.assist.proposal_mut(id) {
             e.status = Status::Open;
             e.proposal.base_revision = revision;
@@ -396,6 +389,8 @@ impl<S: EngineSink> AppCore<S> {
             e.note = note;
             if rebased {
                 e.proposal.touches = touches;
+                // The numbers were of the song before it changed.
+                e.measured = None;
             }
         }
         let report = AssistReport {

@@ -426,34 +426,9 @@
     "summary": "124 bpm in F minor: a four-bar loop of drums, a sidechained bass and an arp, moved to bar 5 to leave four bars for an intro, copied across bars 5-16, with the drums alone in the intro.",
     "title": "16-bar house loop",
     "touches": {
-      "clips": [
-        "#1",
-        "#2",
-        "#3",
-        "#4",
-        "#5",
-        "#6",
-        "#7",
-        "#8",
-        "#9",
-        "#10",
-        "#11",
-        "#12",
-        "#13"
-      ],
-      "devices": [
-        "channel",
-        "channel-2",
-        "$K",
-        "$D",
-        "$B",
-        "$A"
-      ],
-      "tracks": [
-        "$D",
-        "$B",
-        "$A"
-      ]
+      "clips": [],
+      "devices": [],
+      "tracks": []
     }
   }
 }

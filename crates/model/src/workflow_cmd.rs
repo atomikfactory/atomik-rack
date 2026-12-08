@@ -875,6 +875,11 @@ pub enum WorkflowCommand {
     /// pieces (`DeviceAdded`, `RoutingChanged`, `TempoChanged`, `ConsoleChanged`, `SongChanged`,
     /// `ViewChanged` for markers).
     ImportMidi(crate::MidiImport),
+    /// Adds the arrangement of another DAW's song as one undo step (see
+    /// [`crate::ProjectImport`]): instrument tracks with note clips, audio tracks with audio
+    /// clips (their assets registered first), and optionally the tempo map, the meter map and the
+    /// loop range. Reports the compound sync ops of the pieces.
+    ImportProject(crate::ProjectImport),
 }
 
 /// Where [`WorkflowCommand::PasteTakes`] puts the takes.
@@ -1139,6 +1144,9 @@ pub(crate) fn plan(
         )),
         WorkflowCommand::ImportMidi(import) => {
             plain(crate::midi_import::plan(doc, registry, import))
+        }
+        WorkflowCommand::ImportProject(import) => {
+            plain(crate::project_import::plan(doc, registry, import))
         }
         WorkflowCommand::DuplicateTrack { device } => {
             plain(duplicate_track(doc, registry, &device))

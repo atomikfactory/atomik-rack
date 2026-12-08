@@ -20,6 +20,7 @@ libfuzzer-sys = "0.4.9"
 atomik-audio-file = { path = "../crates/audio-file" }
 atomik-device-sdk = { path = "../crates/device-sdk" }
 atomik-devices = { path = "../crates/devices" }
+atomik-interchange = { path = "../crates/interchange" }
 atomik-library = { path = "../crates/library" }
 atomik-midi-io = { path = "../crates/midi-io" }
 atomik-model = { path = "../crates/model" }
@@ -92,6 +93,13 @@ bench = false
 [[bin]]
 name = "tab_musicxml"
 path = "fuzz_targets/tab_musicxml.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "reason_song"
+path = "fuzz_targets/reason_song.rs"
 test = false
 doc = false
 bench = false

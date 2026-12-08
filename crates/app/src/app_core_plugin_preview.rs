@@ -3,7 +3,7 @@
 //! that preset through a **preview instance** of the plugin, and the instance stays while the
 //! selection moves from preset to preset of the same plugin.
 //!
-//! * The instance is a second instance of the plugin, made like any other (`beginuntil(&mut c, |_| stats.destroyed() == destroyed + 1);create`, so a
+//! * The instance is a second instance of the plugin, made like any other (`begin_create`, so a
 //!   sandboxed plugin loads in its own process while the app goes on, polled each frame) and
 //!   never put in the rack or the document. A plugin that is slow to load shows `Loading ...` in
 //!   the status line and the keyboard stays on the track until the instance is there; nothing
@@ -343,8 +343,13 @@ mod tests {
     }
 
     /// Runs frames until `done` holds (a generous bound of real time, never a count of frames).
+    /// `stage` names what is waited for, so a timeout says where the test stopped.
     #[allow(clippy::disallowed_methods)] // Justification: a real worker is waited for in real time.
-    fn until(c: &mut AppCore<RecordingSink>, done: impl Fn(&AppCore<RecordingSink>) -> bool) {
+    fn until(
+        c: &mut AppCore<RecordingSink>,
+        stage: &str,
+        done: impl Fn(&AppCore<RecordingSink>) -> bool,
+    ) {
         let started = std::time::Instant::now();
         loop {
             // Stands in for the voice, which plays what the worker feeds.
@@ -357,7 +362,7 @@ mod tests {
             }
             assert!(
                 started.elapsed() < BOUND,
-                "the condition was not reached: {:?} presets {:?} keys {} built {} frames {:?}",
+                "stage '{stage}' was not reached: {:?} presets {:?} keys {} built {} frames {:?}",
                 c.last_rejection(),
                 c.plugin_follow_presets(),
                 c.live_follow_has_keys(),
@@ -378,6 +383,11 @@ mod tests {
             .is_some_and(|(loaded, _)| loaded.as_deref() == Some(id))
     }
 
+    /// Frames the worker has rendered into the preview ring.
+    fn fed(c: &AppCore<RecordingSink>) -> u64 {
+        c.live_follow_frames().map_or(0, |(fed, _)| fed)
+    }
+
     fn sounding(c: &AppCore<RecordingSink>) -> u64 {
         c.live_follow_frames().map_or(0, |(_, sounding)| sounding)
     }
@@ -389,7 +399,11 @@ mod tests {
         let destroyed = stats.destroyed();
         let revision = c.document().revision();
         select(&mut c, &dev, "init");
-        until(&mut c, |c| loaded(c, "init") && c.live_follow_built());
+        // The worker has built the scratch project AND rendered its first block: a key pressed
+        // from here reaches a playing engine, not one still taking its plan.
+        until(&mut c, "the worker plays the first preset", |c| {
+            loaded(c, "init") && c.live_follow_built() && fed(c) > 0
+        });
         assert_eq!(stats.created(), 2, "one preview instance");
         assert_eq!(c.notes_target(), Some(PREVIEW_TARGET));
         // A key is heard through the plugin.
@@ -399,12 +413,14 @@ mod tests {
                 key: 60,
                 velocity: 0.8,
             });
-        until(&mut c, |c| sounding(c) > 0);
+        until(&mut c, "the key is heard", |c| sounding(c) > 0);
         // The other presets of the plugin reuse the instance.
         select(&mut c, &dev, "warm");
-        until(&mut c, |c| loaded(c, "warm"));
+        until(&mut c, "the second preset is loaded", |c| loaded(c, "warm"));
         select(&mut c, &dev, "bright");
-        until(&mut c, |c| loaded(c, "bright"));
+        until(&mut c, "the third preset is loaded", |c| {
+            loaded(c, "bright")
+        });
         assert_eq!(stats.created(), 2, "no new instance for another preset");
         assert_eq!(
             stats.destroyed(),
@@ -418,7 +434,9 @@ mod tests {
         c.frame();
         assert_ne!(c.notes_target(), Some(PREVIEW_TARGET));
         assert!(c.plugin_follow_presets().is_none());
-        until(&mut c, |_| stats.destroyed() == 1);
+        until(&mut c, "the preview instance is destroyed", |_| {
+            stats.destroyed() == 1
+        });
         assert_eq!(stats.created(), 2, "the instance of the rack stays");
     }
 
@@ -441,7 +459,9 @@ mod tests {
         assert!(!c.live_follow_has_keys(), "no instance yet");
         assert_eq!(c.notes_target(), before, "the keys stay on the track");
         stats.release_held_creates();
-        until(&mut c, |c| loaded(c, "warm") && c.live_follow_built());
+        until(&mut c, "the slow plugin has loaded", |c| {
+            loaded(c, "warm") && c.live_follow_built()
+        });
         assert!(c.live_follow_has_keys());
     }
 }
