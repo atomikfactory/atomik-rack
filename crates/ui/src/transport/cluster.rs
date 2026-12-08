@@ -103,7 +103,7 @@ pub(super) struct ClusterState {
     pub hover: Option<ClusterPart>,
     repeat: Option<Repeat>,
     /// The grid last picked (an index into [`GRIDS`]), kept while Q Rec is off.
-    grid: usize,
+    pub(super) grid: usize,
     grid_drag: Option<StepDrag>,
     click_drag: bool,
     pub edit: Option<ReadoutEdit>,
@@ -144,7 +144,7 @@ fn grid_label(i: usize) -> String {
 }
 
 /// The index of the grid of `ticks`.
-fn grid_index(ticks: i64) -> Option<usize> {
+pub(super) fn grid_index(ticks: i64) -> Option<usize> {
     GRIDS.iter().position(|g| g.1 == ticks)
 }
 
@@ -519,20 +519,20 @@ impl TransportBar {
     }
 
     /// The primary button went up: ends a held repeat, a slider or a grid drag. A click on the
-    /// grid that did not drag moves to the next one.
+    /// grid that did not drag opens the list of grids under it.
     pub(super) fn cluster_release(&mut self, out: &mut Vec<UiAction>) {
         if self.cl.repeat.take().is_some() {
             self.repaint = true;
         }
         self.cl.click_drag = false;
         if let Some(d) = self.cl.grid_drag.take() {
-            if !d.moved() {
-                let at = self.grid_shown();
-                let next = (at + 1) % GRIDS.len();
-                self.cl.grid = next;
-                if self.state.quantize.is_some() {
-                    out.push(self.quantize_request(true, next));
-                }
+            if !d.moved()
+                && let Some(r) = self.cluster_rect(ClusterPart::Grid)
+            {
+                out.push(UiAction::ContextMenu {
+                    target: crate::action::ContextTarget::RecGrid,
+                    at: Point::new(r.x0, r.y1),
+                });
             }
             self.repaint = true;
         }
@@ -626,9 +626,11 @@ impl TransportBar {
                     "Q Rec: snap the notes you record to the grid",
                     Some("transport.input_quantize"),
                 ),
-                ClusterPart::Grid => {
-                    help(*r, "Q Rec grid: click, drag or scroll to change it", None)
-                }
+                ClusterPart::Grid => help(
+                    *r,
+                    "Q Rec grid: click to pick one, drag or scroll to step through them",
+                    None,
+                ),
                 ClusterPart::Quantize => help(
                     *r,
                     "Quantize the selected clips or notes with the quantize panel's last settings",

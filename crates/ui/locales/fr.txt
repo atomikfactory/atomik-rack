@@ -7297,3 +7297,14 @@ Send this line to the assistant about the thing in the chip. The same as pressin
 Show this request in the Assistant pane, with the rest of the conversation, and close this card. => Affiche cette demande dans le panneau Assistant, avec le reste de la conversation, et ferme cette carte.
 Close the card => Fermer la carte
 Close this card. The request and its answer stay in the Assistant pane; nothing in the song changes. => Ferme cette carte. La demande et sa réponse restent dans le panneau Assistant ; rien ne change dans le morceau.
+Send again => Renvoyer
+Copies this message => Copie ce message
+Copies this answer => Copie cette réponse
+Puts this message in the box below, to change and send again => Met ce message dans la zone ci-dessous, pour le modifier et le renvoyer
+Sends this message again => Renvoie ce message
+Q Rec grid: click to pick one, drag or scroll to step through them => Grille Q Rec : cliquez pour en choisir une, faites glisser ou défilez pour les parcourir
+1/8 triplet => 1/8 triolet
+1/16 triplet => 1/16 triolet
+1/32 triplet => 1/32 triolet
+Closes the assistant; the conversation stays => Ferme l'assistant ; la conversation reste
+Detach Big Meter => Détacher le grand vumètre

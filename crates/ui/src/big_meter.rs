@@ -12,7 +12,7 @@
 use crate::canvas::{Align, Canvas, CanvasExt, TextRun, pt};
 use crate::theme::Theme;
 use serde::{Deserialize, Serialize};
-use vello::kurbo::{Point, Rect, RoundedRect};
+use vello::kurbo::{Affine, Point, Rect, RoundedRect};
 
 /// Which ballistics the meter shows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -265,37 +265,56 @@ pub enum BigHit {
     Clip(usize),
     /// A bar: resets the hold marker of that channel.
     Bar(usize),
+    /// The detach button: the meter moves to a window of its own (or back into the rack).
+    Detach,
+    /// The close button: the meter hides.
+    Close,
     /// The panel, nothing in particular.
     Body,
 }
 
-/// Width of the overlay.
-pub const WIDTH: f64 = 240.0;
-/// Height of the overlay.
+/// Width of the overlay, in design units (on screen it is [`SCALE`] times this).
+pub const WIDTH: f64 = 280.0;
+/// Height of the overlay, in design units.
 pub const HEIGHT: f64 = 98.0;
+/// How much larger than its design the overlay shows: a meter read from across the room.
+pub const SCALE: f64 = 1.5;
 const PAD: f64 = 8.0;
 const BAR_X: (f64, f64) = (22.0, WIDTH - 24.0);
 const BAR_Y: [(f64, f64); 2] = [(30.0, 42.0), (46.0, 58.0)];
 const CHIP_H: (f64, f64) = (6.0, 22.0);
 
-/// The rectangles of the overlay whose top left is at `origin`.
+/// The rectangles of the overlay whose top left is at `origin`, as shown ([`SCALE`] applied).
 #[derive(Debug, Clone, Copy)]
 pub struct Layout {
     origin: Point,
+    scale: f64,
 }
 
 impl Layout {
-    /// The layout at `origin`.
+    /// The layout at `origin`, at the size it shows.
     pub fn at(origin: Point) -> Self {
-        Self { origin }
+        Self {
+            origin,
+            scale: SCALE,
+        }
+    }
+
+    /// The layout in design units, for painting under the scale transform.
+    fn design() -> Self {
+        Self {
+            origin: Point::ZERO,
+            scale: 1.0,
+        }
     }
 
     fn rect(&self, x0: f64, y0: f64, x1: f64, y1: f64) -> Rect {
+        let k = self.scale;
         Rect::new(
-            self.origin.x + x0,
-            self.origin.y + y0,
-            self.origin.x + x1,
-            self.origin.y + y1,
+            self.origin.x + x0 * k,
+            self.origin.y + y0 * k,
+            self.origin.x + x1 * k,
+            self.origin.y + y1 * k,
         )
     }
 
@@ -324,6 +343,16 @@ impl Layout {
         let i = MeterMode::ALL.iter().position(|m| *m == mode).unwrap_or(0) as f64;
         let x = 124.0 + i * 38.0;
         self.rect(x, CHIP_H.0, x + 36.0, CHIP_H.1)
+    }
+
+    /// The detach button, right of the mode buttons.
+    pub fn detach(&self) -> Rect {
+        self.rect(WIDTH - PAD - 36.0, CHIP_H.0, WIDTH - PAD - 20.0, CHIP_H.1)
+    }
+
+    /// The close button at the top right.
+    pub fn close(&self) -> Rect {
+        self.rect(WIDTH - PAD - 16.0, CHIP_H.0, WIDTH - PAD, CHIP_H.1)
     }
 
     /// The bar of channel `ch` (0 left, 1 right).
@@ -362,7 +391,7 @@ impl Layout {
 
     /// Where the scale labels sit (baseline y).
     fn scale_y(&self) -> f64 {
-        self.origin.y + 70.0
+        self.origin.y + 70.0 * self.scale
     }
 }
 
@@ -371,8 +400,13 @@ impl Layout {
 pub struct BigMeter {
     /// The overlay shows.
     pub visible: bool,
+    /// It shows in a window of its own instead of over the rack (it is still fed and ticked
+    /// by the rack view while visible).
+    pub detached: bool,
     /// Index into [`pairs`].
     pub pair: usize,
+    /// The user picked [`Self::pair`]; until then the meter shows the first output pair.
+    pub chosen: bool,
     /// The ballistics.
     pub mode: MeterMode,
     /// The hold marker.
@@ -393,7 +427,9 @@ impl Default for BigMeter {
     fn default() -> Self {
         Self {
             visible: false,
+            detached: false,
             pair: 0,
+            chosen: false,
             mode: MeterMode::Vu,
             hold: HoldMode::Timed,
             vu_reference_db: DEFAULT_VU_REFERENCE_DB,
@@ -445,6 +481,7 @@ impl BigMeter {
     /// Starts again on another pair: the levels, markers and clip lamps clear.
     pub fn select(&mut self, pair: usize) {
         self.pair = pair;
+        self.chosen = true;
         self.channels = [Channel::default(); 2];
         self.raw = [0.0; 2];
         self.painted = [(0, 0, false); 2];
@@ -531,7 +568,11 @@ impl BigMeter {
         if !l.panel().contains(pos) {
             return None;
         }
-        let hit = if l.prev().contains(pos) {
+        let hit = if l.close().contains(pos) {
+            BigHit::Close
+        } else if l.detach().contains(pos) {
+            BigHit::Detach
+        } else if l.prev().contains(pos) {
             BigHit::Prev
         } else if l.next().contains(pos) {
             BigHit::Next
@@ -563,7 +604,20 @@ pub fn paint<C: Canvas + ?Sized>(
     origin: Point,
     label: Option<&str>,
 ) {
-    let l = Layout::at(origin);
+    c.push_transform(Affine::translate(origin.to_vec2()) * Affine::scale(SCALE));
+    paint_design(c, theme, meter, label);
+    c.pop_transform();
+}
+
+/// [`paint`] in design units, at the origin.
+fn paint_design<C: Canvas + ?Sized>(
+    c: &mut C,
+    theme: &Theme,
+    meter: &BigMeter,
+    label: Option<&str>,
+) {
+    let origin = Point::ZERO;
+    let l = Layout::design();
     let panel = RoundedRect::from_rect(l.panel(), 6.0);
     c.fill_with(panel, theme.plate);
     c.stroke_with(panel, 1.0, theme.section_line);
@@ -593,6 +647,8 @@ pub fn paint<C: Canvas + ?Sized>(
     for m in MeterMode::ALL {
         chip(c, l.mode(m), m.label(), m == meter.mode);
     }
+    chip(c, l.detach(), "\u{2197}", false);
+    chip(c, l.close(), "\u{d7}", false);
     let (ticks, ..) = meter.scale();
     for ch in 0..2 {
         let bar = l.bar(ch);

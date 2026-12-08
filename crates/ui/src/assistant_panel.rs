@@ -61,6 +61,8 @@ pub enum AssistantAction {
     Stop,
     /// Clear the conversation.
     Clear,
+    /// Close the pane (or its window, when it is detached).
+    Close,
     /// Open Settings > Assistant.
     OpenSettings,
     /// Remove the context chip at this position.
@@ -102,6 +104,10 @@ pub enum AssistantAction {
     ConfirmAudio,
     /// Drop the prepared audio: the message goes back to the composer.
     CancelAudio,
+    /// Copy the text of a message to the clipboard (the pane does it).
+    CopyText(String),
+    /// Put the text of a message in the composer, to change and send again (the pane does it).
+    EditMessage(String),
 }
 
 /// What a touches chip stands for.
@@ -549,6 +555,39 @@ impl Builder {
         self.y += LINE_H;
     }
 
+    /// A row of small links at the right edge, under a message; moves `y` down one small row.
+    pub(crate) fn message_links(
+        &mut self,
+        items: &[(&'static str, AssistantAction, &'static str, &'static str)],
+    ) {
+        let per = f64::from(SMALL) * ADVANCE;
+        let h = LINE_H - 2.0;
+        let mut x = self.width - PAD;
+        for (label, action, help, id) in items.iter().rev() {
+            let shown = t(label);
+            let w = shown.chars().count() as f64 * per + 4.0;
+            let rect = Rect::new(x - w, self.y, x, self.y + h);
+            self.ops.push(Op::Text {
+                x: rect.x0 + 2.0,
+                y: self.y + h - 4.0,
+                size: SMALL,
+                bold: false,
+                tone: Tone::Muted,
+                text: (*label).to_owned(),
+                verbatim: false,
+                align: Align::Start,
+            });
+            self.regions.push(Region {
+                rect,
+                action: action.clone(),
+                help,
+                id,
+            });
+            x -= w + 8.0;
+        }
+        self.y += h;
+    }
+
     /// A row of buttons from the left; returns nothing, moves `y` down one button row.
     pub(crate) fn buttons(
         &mut self,
@@ -641,11 +680,42 @@ fn layout(model: &AssistantModel, width: f64) -> Layout {
                     });
                     b.y += LINE_H;
                 }
-                b.y = y + h + 6.0;
+                b.y = y + h + 2.0;
+                let mut items = vec![
+                    (
+                        "Copy",
+                        AssistantAction::CopyText(text.clone()),
+                        "Copies this message",
+                        "assistant.copy",
+                    ),
+                    (
+                        "Edit",
+                        AssistantAction::EditMessage(text.clone()),
+                        "Puts this message in the box below, to change and send again",
+                        "assistant.edit",
+                    ),
+                ];
+                if !model.busy && model.status == PaneStatus::Ready {
+                    items.push((
+                        "Send again",
+                        AssistantAction::Send(text.clone()),
+                        "Sends this message again",
+                        "assistant.resend",
+                    ));
+                }
+                b.message_links(&items);
+                b.y += 4.0;
             }
             Line::Assistant(text) => {
                 b.text(PAD, room, text, TEXT_SIZE, Tone::Text, true);
-                b.y += 6.0;
+                b.y += 2.0;
+                b.message_links(&[(
+                    "Copy",
+                    AssistantAction::CopyText(text.clone()),
+                    "Copies this answer",
+                    "assistant.copy",
+                )]);
+                b.y += 4.0;
             }
             Line::Sources(links) => {
                 for link in links {
@@ -1053,7 +1123,7 @@ impl AssistantView {
             layout: RefCell::new(None),
             scroll: Cell::new(0.0),
             follow: Cell::new(true),
-            composer: TextField::new("", COMPOSER_LIMIT, true),
+            composer: TextField::new("", COMPOSER_LIMIT, true).wrapped(),
             focused: false,
             dragging: false,
             hover: None,
@@ -1315,11 +1385,17 @@ impl AssistantView {
         self.send_rect()
     }
 
-    /// The window rectangle of the Clear button in the header.
+    /// The window rectangle of the Clear button in the header, left of the close button.
     pub fn clear_button(&self) -> Rect {
+        let close = self.close_button();
+        Rect::new(close.x0 - 6.0 - 44.0, close.y0, close.x0 - 6.0, close.y1)
+    }
+
+    /// The window rectangle of the close button at the right end of the header.
+    pub fn close_button(&self) -> Rect {
         let b = self.bounds;
         Rect::new(
-            b.x1 - PAD - 44.0,
+            b.x1 - PAD - 20.0,
             b.y0 + 4.0,
             b.x1 - PAD,
             b.y0 + HEADER_H - 4.0,
@@ -1333,6 +1409,15 @@ impl AssistantView {
         if self.clear_button().contains(pos) {
             return Some(
                 Help::new(self.clear_button(), "Clears this conversation").id("assistant.clear"),
+            );
+        }
+        if self.close_button().contains(pos) {
+            return Some(
+                Help::new(
+                    self.close_button(),
+                    "Closes the assistant; the conversation stays",
+                )
+                .id("assistant.close"),
             );
         }
         if self.model.status == PaneStatus::Ready && self.audio_rect().contains(pos) {
@@ -1411,6 +1496,8 @@ impl AssistantView {
             } => {
                 if self.clear_button().contains(*pos) {
                     out.push(UiAction::Assistant(AssistantAction::Clear));
+                } else if self.close_button().contains(*pos) {
+                    out.push(UiAction::Assistant(AssistantAction::Close));
                 } else if ready && self.send_rect().contains(*pos) {
                     if self.model.busy {
                         out.push(UiAction::Assistant(AssistantAction::Stop));
@@ -1441,8 +1528,20 @@ impl AssistantView {
                     out.push(UiAction::Assistant(AssistantAction::OpenSettings));
                 } else if let Some(i) = self.region_at(*pos) {
                     let action = self.with_layout(|l| l.regions.get(i).map(|r| r.action.clone()));
-                    if let Some(a) = action {
-                        out.push(UiAction::Assistant(a));
+                    match action {
+                        Some(AssistantAction::CopyText(text)) => crate::clipboard::write(&text),
+                        Some(AssistantAction::EditMessage(text)) => {
+                            self.composer.set_text(&text);
+                            self.repaint.set(true);
+                        }
+                        Some(AssistantAction::Send(text)) => {
+                            if !self.model.busy {
+                                self.follow.set(true);
+                                out.push(UiAction::Assistant(AssistantAction::Send(text)));
+                            }
+                        }
+                        Some(a) => out.push(UiAction::Assistant(a)),
+                        None => {}
                     }
                 }
             }
@@ -1517,6 +1616,17 @@ impl AssistantView {
                 "Clear",
                 pt(clear.center().x, clear.y0 + 13.0),
                 SMALL,
+                t.text_muted,
+            )
+            .align(Align::Center),
+        );
+        let close = self.close_button();
+        c.fill_with(RoundedRect::from_rect(close, 3.0), self.fill(Fill::Button));
+        c.text(
+            &TextRun::verbatim(
+                "\u{d7}",
+                pt(close.center().x, close.y0 + 13.5),
+                TEXT_SIZE + 1.0,
                 t.text_muted,
             )
             .align(Align::Center),

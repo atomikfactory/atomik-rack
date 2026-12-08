@@ -2,7 +2,8 @@
 //! buttons. The state and the maths are in [`crate::big_meter`].
 
 use super::RackView;
-use crate::big_meter::{self, BigHit, BigMeter, HoldMode, MeterMode, WIDTH};
+use crate::action::UiAction;
+use crate::big_meter::{self, BigHit, BigMeter, HEIGHT, HoldMode, MeterMode, SCALE, WIDTH};
 use crate::canvas::Canvas;
 use crate::event::PointerButton;
 use crate::interface::MAX_OUTPUTS;
@@ -18,6 +19,52 @@ impl RackView {
             self.big.visible = visible;
             self.repaint = true;
         }
+    }
+
+    /// Moves the Big Meter into a window of its own (`true`) or back over the rack.
+    pub fn set_big_meter_detached(&mut self, detached: bool) {
+        if self.big.detached != detached {
+            self.big.detached = detached;
+            self.repaint = true;
+        }
+    }
+
+    /// Whether the Big Meter shows in its own window.
+    pub fn big_meter_detached(&self) -> bool {
+        self.big.detached
+    }
+
+    /// The size the meter is drawn at (the overlay, and the content of its window).
+    pub fn big_meter_size() -> vello::kurbo::Size {
+        vello::kurbo::Size::new(WIDTH * SCALE, HEIGHT * SCALE)
+    }
+
+    /// The Big Meter window has changes to paint: the meter moved, or a button changed it. Kept
+    /// apart from [`Self::needs_repaint`] so a detached meter does not repaint the rack.
+    pub fn big_meter_window_needs_repaint(&self) -> bool {
+        self.big_window_dirty
+    }
+
+    /// The Big Meter window was painted.
+    pub fn big_meter_window_painted(&mut self) {
+        self.big_window_dirty = false;
+    }
+
+    /// Marks what changed on the meter: the window while detached, else the rack.
+    fn big_meter_changed(&mut self) {
+        if self.big.detached {
+            self.big_window_dirty = true;
+        } else {
+            self.repaint = true;
+        }
+    }
+
+    /// Paints the meter with its top left at `origin` (the Big Meter window).
+    pub fn paint_big_meter_at(&self, c: &mut dyn Canvas, origin: Point) {
+        let (i, o) = self.big_channels();
+        let pairs = big_meter::pairs(i, o);
+        let label = pairs.get(self.big_pair_index()).map(|p| p.label.as_str());
+        big_meter::paint(c, &self.theme, &self.big, origin, label);
     }
 
     /// Whether the Big Meter is switched on.
@@ -47,26 +94,33 @@ impl RackView {
     /// The overlay, view coordinates: at the top right of the rack area, left of the navigator.
     /// `None` while it is off or the area is too narrow for it.
     pub fn big_meter_rect(&self) -> Option<Rect> {
-        if !self.big.visible {
+        if !self.big.visible || self.big.detached {
             return None;
         }
         let right = self.navigator_rect().map_or(self.size.width, |r| r.x0);
-        let x0 = right - MARGIN - WIDTH;
+        let (w, h) = (WIDTH * SCALE, HEIGHT * SCALE);
+        let x0 = right - MARGIN - w;
         (x0 >= self.browser_edge() + MARGIN).then(|| {
             Rect::new(
                 x0,
                 self.bar_height() + MARGIN,
-                x0 + WIDTH,
-                self.bar_height() + MARGIN + big_meter::HEIGHT,
+                x0 + w,
+                self.bar_height() + MARGIN + h,
             )
         })
     }
 
-    /// The pair shown, kept inside the interface's pairs.
-    fn big_pair_index(&self) -> usize {
+    /// The pair shown, kept inside the interface's pairs: the main output (the first output
+    /// pair) until the user picks one, so the meter moves with what plays.
+    pub fn big_pair_index(&self) -> usize {
         let (i, o) = self.big_channels();
         let n = i.div_ceil(2) + o.div_ceil(2);
-        self.big.pair.min(n.saturating_sub(1))
+        let pair = if self.big.chosen || o == 0 {
+            self.big.pair
+        } else {
+            i.div_ceil(2)
+        };
+        pair.min(n.saturating_sub(1))
     }
 
     /// Hands the per-socket peaks of this frame to the meter (called by `set_io_peaks`).
@@ -81,7 +135,8 @@ impl RackView {
     }
 
     /// Moves the meter's ballistics on to `now` (seconds on any monotonic clock). Returns whether
-    /// it changed what it shows (a repaint is then already requested).
+    /// it changed what the rack shows (a repaint is then already requested; a detached meter
+    /// marks its window instead, see [`Self::big_meter_window_needs_repaint`]).
     pub(super) fn big_meter_tick(&mut self, now_seconds: f64) -> bool {
         if !self.big.visible {
             self.big.pause();
@@ -89,17 +144,36 @@ impl RackView {
         }
         let changed = self.big.advance(now_seconds);
         if changed {
-            self.repaint = true;
+            self.big_meter_changed();
         }
-        changed
+        // A detached meter repaints its own window only: the rack saw no change.
+        changed && !self.big.detached
     }
 
-    /// A press on the overlay. Returns whether it was on it (it takes every button).
-    pub(super) fn big_meter_press(&mut self, pos: Point, button: PointerButton) -> bool {
+    /// A press on the overlay. Returns whether it was on it (it takes every button). The
+    /// detach button asks the app for the Big Meter window.
+    pub(super) fn big_meter_press(
+        &mut self,
+        pos: Point,
+        button: PointerButton,
+        out: &mut Vec<UiAction>,
+    ) -> bool {
         let Some(rect) = self.big_meter_rect() else {
             return false;
         };
-        let Some(hit) = self.big.hit(rect.origin(), pos) else {
+        self.big_meter_press_at(rect.origin(), pos, button, out)
+    }
+
+    /// A press on the meter drawn at `origin` (the rack overlay, or the Big Meter window at its
+    /// top left). Returns whether it was on it.
+    pub fn big_meter_press_at(
+        &mut self,
+        origin: Point,
+        pos: Point,
+        button: PointerButton,
+        out: &mut Vec<UiAction>,
+    ) -> bool {
+        let Some(hit) = self.big.hit(origin, pos) else {
             return false;
         };
         if button != PointerButton::Primary {
@@ -117,9 +191,17 @@ impl RackView {
             BigHit::ReferenceUp => self.big.nudge_reference(1.0),
             BigHit::Clip(ch) => self.big.reset_clip(Some(ch)),
             BigHit::Bar(ch) => self.big.reset_hold(Some(ch)),
+            BigHit::Detach => out.push(UiAction::RunCommand {
+                id: "view.detach_big_meter".into(),
+                arg: None,
+            }),
+            BigHit::Close => out.push(UiAction::RunCommand {
+                id: "view.toggle_big_meter".into(),
+                arg: None,
+            }),
             BigHit::Prev | BigHit::Next | BigHit::Body => {}
         }
-        self.repaint = true;
+        self.big_meter_changed();
         true
     }
 
@@ -128,9 +210,6 @@ impl RackView {
         let Some(rect) = self.big_meter_rect() else {
             return;
         };
-        let (i, o) = self.big_channels();
-        let pairs = big_meter::pairs(i, o);
-        let label = pairs.get(self.big_pair_index()).map(|p| p.label.as_str());
-        big_meter::paint(c, &self.theme, &self.big, rect.origin(), label);
+        self.paint_big_meter_at(c, rect.origin());
     }
 }

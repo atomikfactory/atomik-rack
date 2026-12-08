@@ -810,6 +810,9 @@ pub struct RackView {
     io: crate::io_panel::IoView,
     /// The Big Meter overlay (View > Big Meter).
     big: crate::big_meter::BigMeter,
+    /// The Big Meter window has changes to paint (the rack's own repaint flag stays clear while
+    /// the meter is detached, so the rack does not repaint with it).
+    big_window_dirty: bool,
     /// Edited pattern of each step sequencer (view state, not in the document).
     edits: BTreeMap<DeviceKey, usize>,
     /// The pattern clipboard of the sequencer panels (COPY, PASTE).
@@ -1232,6 +1235,7 @@ impl RackView {
             eq_menu: None,
             io: crate::io_panel::IoView::default(),
             big: crate::big_meter::BigMeter::default(),
+            big_window_dirty: false,
             edits: BTreeMap::new(),
             pattern_clip: None,
             curve_clip: None,
@@ -4329,7 +4333,7 @@ impl RackView {
         self.context_new_column = false;
         self.pointer = pos;
         self.repaint = true;
-        if self.big_meter_press(pos, button) {
+        if self.big_meter_press(pos, button, out) {
             return;
         }
         if self.macro_press(pos, out) || self.plugin_menu_press(pos) {

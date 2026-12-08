@@ -3962,6 +3962,13 @@ const COMMANDS: &[CommandDef] = &[
         C::Global,
     )
     .menu(),
+    cmd(
+        "view.detach_big_meter",
+        "Detach Big Meter",
+        G::View,
+        C::Global,
+    )
+    .menu(),
     cmd("view.detach_browser", "Detach Browser", G::View, C::Global).menu(),
     cmd("view.detach_console", "Detach Mixer", G::View, C::Global).menu(),
     cmd(

@@ -325,10 +325,18 @@ fn q_rec_toggles_and_the_grid_picks_any_quantize_panel_grid() {
     assert_eq!(a.len(), 1);
     assert!(matches!(a[0], UiAction::SetInputQuantize(Some(_))));
     b.set_state(on(4));
-    // Clicking the selector steps to the next grid.
+    // Clicking the selector opens the list of grids just under it.
+    let r = b.cluster_rect(ClusterPart::Grid).unwrap();
     let a = click(&mut b, &doc, g);
-    assert_eq!(a, vec![UiAction::SetInputQuantize(Some(GRIDS[5].1))]);
-    // On: the switch turns it off, and the grid is remembered for next time.
+    assert_eq!(
+        a,
+        vec![UiAction::ContextMenu {
+            target: atomik_ui::ContextTarget::RecGrid,
+            at: Point::new(r.x0, r.y1),
+        }]
+    );
+    // A grid picked from the list (the app applies it): the switch turns it off, and that
+    // grid is remembered for next time.
     b.set_state(on(5));
     assert_eq!(
         click(&mut b, &doc, q),
@@ -336,8 +344,15 @@ fn q_rec_toggles_and_the_grid_picks_any_quantize_panel_grid() {
     );
     b.set_state(TransportState::default());
     assert_eq!(b.q_grid_index(), 5);
-    // Off: changing the grid sends nothing.
-    assert!(click(&mut b, &doc, g).is_empty());
+    // Off: scrolling the grid sends nothing; a click still offers the list.
+    assert!(handle(&mut b, &doc, &[wheel(g, -1.0)]).is_empty());
+    assert!(matches!(
+        click(&mut b, &doc, g).as_slice(),
+        [UiAction::ContextMenu {
+            target: atomik_ui::ContextTarget::RecGrid,
+            ..
+        }]
+    ));
 }
 
 #[test]
