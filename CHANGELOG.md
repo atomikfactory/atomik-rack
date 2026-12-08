@@ -159,11 +159,11 @@ may break APIs and the patch and project formats.
 
 ### Changed
 
-- **The Clipper fix keeps the true peak under -1 dBTP.** The Clipper that the peaks finding of Check Mix adds to the master
-  (by its button, and when the assistant applies the same fix) now sets its ceiling 1.5 dB under the loudest peak found,
-  not 1 dB, so the true peak of the result stays at or under -1 dBTP.
-- **The assistant card marks only what is in your song.** The things a proposal touches now list only tracks, devices and
-  clips that exist, by their short names (t2, d5, c3); what the proposal makes is shown under What changes.
+- **The Clipper fix keeps the true peak under -1 dBTP.** The Clipper that the peaks finding of Check Mix adds to the
+  master (by its button, and when the assistant applies the same fix) now sets its ceiling 1.5 dB under the loudest peak
+  found, not 1 dB, so the true peak of the result stays at or under -1 dBTP.
+- **The assistant card marks only what is in your song.** The things a proposal touches now list only tracks, devices
+  and clips that exist, by their short names (t2, d5, c3); what the proposal makes is shown under What changes.
 
 - **One code path for fixes.** The one-click fixes of Check Mix, the Masking Map's dynamic cut and the kick and bass
   check now build their steps first and then apply them, the same steps the assistant's proposals use. What the
