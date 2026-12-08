@@ -40,17 +40,17 @@ pub const ASSISTANT_PANEL_WIDTH: f64 = 340.0;
 pub const COMPOSER_LIMIT: usize = 4_000;
 
 const HEADER_H: f64 = 26.0;
-const PAD: f64 = 8.0;
+pub(crate) const PAD: f64 = 8.0;
 const COMPOSER_LINES: f64 = 3.0;
-const LINE_H: f64 = 15.0;
-const BUTTON_H: f64 = 22.0;
+pub(crate) const LINE_H: f64 = 15.0;
+pub(crate) const BUTTON_H: f64 = 22.0;
 const SCROLL_STEP: f64 = 36.0;
 /// The height of the line above the composer that says what the audio will be.
 const CONFIRM_H: f64 = 22.0;
-const TEXT_SIZE: f32 = 11.0;
-const SMALL: f32 = 9.5;
+pub(crate) const TEXT_SIZE: f32 = 11.0;
+pub(crate) const SMALL: f32 = 9.5;
 /// The average advance of a character, as a fraction of the font size, for wrapping.
-const ADVANCE: f64 = 0.56;
+pub(crate) const ADVANCE: f64 = 0.56;
 
 /// What the pane tells the app to do.
 #[derive(Debug, Clone, PartialEq)]
@@ -337,7 +337,7 @@ pub fn tokens(n: u64) -> String {
 // ---------------------------------------------------------------------- layout
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Tone {
+pub(crate) enum Tone {
     Text,
     Muted,
     Red,
@@ -347,7 +347,7 @@ enum Tone {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Fill {
+pub(crate) enum Fill {
     Bubble,
     Card,
     Button,
@@ -356,7 +356,7 @@ enum Fill {
 }
 
 #[derive(Debug, Clone, PartialEq)]
-enum Op {
+pub(crate) enum Op {
     Rect(Rect, Fill),
     Frame(Rect, Tone),
     Text {
@@ -386,11 +386,11 @@ impl Op {
 }
 
 #[derive(Debug, Clone, PartialEq)]
-struct Region {
-    rect: Rect,
-    action: AssistantAction,
-    help: &'static str,
-    id: &'static str,
+pub(crate) struct Region {
+    pub(crate) rect: Rect,
+    pub(crate) action: AssistantAction,
+    pub(crate) help: &'static str,
+    pub(crate) id: &'static str,
 }
 
 #[derive(Debug, Default, Clone)]
@@ -402,7 +402,7 @@ struct Layout {
 
 /// Breaks `text` into lines of at most `width` pixels at `size` (estimated widths). Existing
 /// line breaks stay; a word longer than a line is cut.
-fn wrap(text: &str, width: f64, size: f32) -> Vec<String> {
+pub(crate) fn wrap(text: &str, width: f64, size: f32) -> Vec<String> {
     let per = (f64::from(size) * ADVANCE).max(1.0);
     let max = ((width / per).floor() as usize).max(4);
     let mut out = Vec::new();
@@ -438,15 +438,15 @@ fn wrap(text: &str, width: f64, size: f32) -> Vec<String> {
     out
 }
 
-struct Builder {
-    width: f64,
-    y: f64,
-    ops: Vec<Op>,
-    regions: Vec<Region>,
+pub(crate) struct Builder {
+    pub(crate) width: f64,
+    pub(crate) y: f64,
+    pub(crate) ops: Vec<Op>,
+    pub(crate) regions: Vec<Region>,
 }
 
 impl Builder {
-    fn new(width: f64) -> Self {
+    pub(crate) fn new(width: f64) -> Self {
         Self {
             width,
             y: PAD,
@@ -456,7 +456,15 @@ impl Builder {
     }
 
     /// Wrapped text starting at `x`, one line per `LINE_H`; moves `y` down.
-    fn text(&mut self, x: f64, room: f64, text: &str, size: f32, tone: Tone, verbatim: bool) {
+    pub(crate) fn text(
+        &mut self,
+        x: f64,
+        room: f64,
+        text: &str,
+        size: f32,
+        tone: Tone,
+        verbatim: bool,
+    ) {
         for line in wrap(text, room, size) {
             self.ops.push(Op::Text {
                 x,
@@ -510,7 +518,7 @@ impl Builder {
     }
 
     /// A link to a section of the manual: its label underlined, one row, a click opens it.
-    fn link(&mut self, room: f64, link: &SourceLink) {
+    pub(crate) fn link(&mut self, room: f64, link: &SourceLink) {
         let per = f64::from(TEXT_SIZE) * ADVANCE;
         let max = ((room / per).floor() as usize).max(8);
         let mut label: String = link.label.chars().take(max).collect();
@@ -542,7 +550,7 @@ impl Builder {
     }
 
     /// A row of buttons from the left; returns nothing, moves `y` down one button row.
-    fn buttons(
+    pub(crate) fn buttons(
         &mut self,
         x0: f64,
         items: Vec<(String, bool, AssistantAction, &'static str, &'static str)>,
@@ -564,7 +572,7 @@ impl Builder {
     }
 }
 
-fn notice_text(n: &Notice) -> (String, bool) {
+pub(crate) fn notice_text(n: &Notice) -> (String, bool) {
     match n {
         Notice::Stopped => (t("Stopped.").to_owned(), false),
         Notice::Limit(what) => (
@@ -721,7 +729,7 @@ fn layout(model: &AssistantModel, width: f64) -> Layout {
                 }
                 b.y += 4.0;
             }
-            Line::Card(card) => card_layout(&mut b, card),
+            Line::Card(card) => card_layout(&mut b, card, false),
         }
     }
     b.y += PAD;
@@ -732,7 +740,7 @@ fn layout(model: &AssistantModel, width: f64) -> Layout {
     }
 }
 
-fn card_layout(b: &mut Builder, c: &Card) {
+pub(crate) fn card_layout(b: &mut Builder, c: &Card, compact: bool) {
     let x0 = PAD;
     let inner = x0 + PAD;
     let room = b.width - 4.0 * PAD;
@@ -754,7 +762,7 @@ fn card_layout(b: &mut Builder, c: &Card) {
         b.text(inner, room, &c.summary, TEXT_SIZE, Tone::Muted, true);
         b.y += 2.0;
     }
-    for item in &c.items {
+    for item in c.items.iter().filter(|_| !compact) {
         let box_rect = Rect::new(inner, b.y + 2.0, inner + 11.0, b.y + 13.0);
         let tone = if item.destructive {
             Tone::Red
@@ -791,7 +799,7 @@ fn card_layout(b: &mut Builder, c: &Card) {
             });
         }
     }
-    if !c.diff.is_empty() {
+    if !c.diff.is_empty() && !compact {
         b.y += 2.0;
         b.ops.push(Op::Text {
             x: inner,
@@ -835,7 +843,7 @@ fn card_layout(b: &mut Builder, c: &Card) {
             );
         }
     }
-    if !c.measured.is_empty() {
+    if !c.measured.is_empty() && !compact {
         b.y += 2.0;
         b.ops.push(Op::Text {
             x: inner,
@@ -864,7 +872,7 @@ fn card_layout(b: &mut Builder, c: &Card) {
             }
         }
     }
-    if !c.touches.is_empty() {
+    if !c.touches.is_empty() && !compact {
         b.y += 4.0;
         let mut x = inner;
         for chip in c.touches.iter().take(12) {
@@ -1006,9 +1014,12 @@ fn card_layout(b: &mut Builder, c: &Card) {
         }
     }
     let bottom = b.y + PAD / 2.0;
-    let frame = Rect::new(x0, top, b.width - PAD, bottom);
-    b.ops.insert(first_op, Op::Rect(frame, Fill::Card));
-    b.ops.insert(first_op + 1, Op::Frame(frame, Tone::Muted));
+    // The compact card sits in a frame of its own.
+    if !compact {
+        let frame = Rect::new(x0, top, b.width - PAD, bottom);
+        b.ops.insert(first_op, Op::Rect(frame, Fill::Card));
+        b.ops.insert(first_op + 1, Op::Frame(frame, Tone::Muted));
+    }
     b.y = bottom + 8.0;
 }
 
@@ -1125,6 +1136,12 @@ impl AssistantView {
         }
         self.model = model;
         *self.layout.borrow_mut() = None;
+        self.repaint.set(true);
+    }
+
+    /// Scrolls the conversation to its end and keeps it there as it grows.
+    pub fn follow_end(&mut self) {
+        self.follow.set(true);
         self.repaint.set(true);
     }
 
@@ -1481,27 +1498,8 @@ impl AssistantView {
         c.pop_transform();
     }
 
-    fn tone(&self, tone: Tone) -> Color {
-        let t = &self.st.base;
-        match tone {
-            Tone::Text => t.text,
-            Tone::Muted => t.text_muted,
-            Tone::Red => self.st.record,
-            Tone::Warn => t.warning,
-            Tone::Add => t.meter_low,
-            Tone::Link => t.highlight,
-        }
-    }
-
     fn fill(&self, fill: Fill) -> Color {
-        let t = &self.st.base;
-        match fill {
-            Fill::Bubble => t.selection.with_alpha(0.22),
-            Fill::Card => t.panel_bottom,
-            Fill::Button => t.button,
-            Fill::ButtonOff => t.button.with_alpha(0.4),
-            Fill::Chip => t.browser_row,
-        }
+        fill_color(&self.st, fill)
     }
 
     fn paint_logical(&self, c: &mut dyn Canvas) {
@@ -1599,47 +1597,7 @@ impl AssistantView {
     }
 
     fn paint_op(&self, c: &mut dyn Canvas, op: &Op) {
-        match op {
-            Op::Rect(r, fill) => {
-                c.fill_with(RoundedRect::from_rect(*r, 4.0), self.fill(*fill));
-            }
-            Op::Frame(r, tone) => {
-                c.stroke_with(
-                    RoundedRect::from_rect(*r, 4.0),
-                    1.0,
-                    self.tone(*tone).with_alpha(0.35),
-                );
-            }
-            Op::Text {
-                x,
-                y,
-                size,
-                bold,
-                tone,
-                text,
-                verbatim,
-                align,
-            } => {
-                let color = self.tone(*tone);
-                let run = if *verbatim {
-                    TextRun::verbatim(text.clone(), pt(*x, *y), *size, color)
-                } else {
-                    TextRun::new(text.clone(), pt(*x, *y), *size, color)
-                };
-                let run = run.align(*align);
-                c.text(&if *bold { run.weight(700) } else { run });
-            }
-            Op::Line(x0, x1, y, tone) => {
-                c.fill_with(Rect::new(*x0, *y, *x1, *y + 1.0), self.tone(*tone));
-            }
-            Op::Check(r, on, tone) => {
-                let color = self.tone(*tone);
-                c.stroke_with(RoundedRect::from_rect(*r, 2.0), 1.0, color);
-                if *on {
-                    c.fill_with(RoundedRect::from_rect(r.inset(3.0), 1.0), color);
-                }
-            }
-        }
+        paint_op(&self.st, c, op);
     }
 
     fn paint_footer(&self, c: &mut dyn Canvas) {
@@ -1762,8 +1720,78 @@ impl AssistantView {
     }
 }
 
+/// The colour of a tone of the pane's drawing operations.
+pub(crate) fn tone_color(st: &SeqTheme, tone: Tone) -> Color {
+    let t = &st.base;
+    match tone {
+        Tone::Text => t.text,
+        Tone::Muted => t.text_muted,
+        Tone::Red => st.record,
+        Tone::Warn => t.warning,
+        Tone::Add => t.meter_low,
+        Tone::Link => t.highlight,
+    }
+}
+
+/// The colour of a fill of the pane's drawing operations.
+pub(crate) fn fill_color(st: &SeqTheme, fill: Fill) -> Color {
+    let t = &st.base;
+    match fill {
+        Fill::Bubble => t.selection.with_alpha(0.22),
+        Fill::Card => t.panel_bottom,
+        Fill::Button => t.button,
+        Fill::ButtonOff => t.button.with_alpha(0.4),
+        Fill::Chip => t.browser_row,
+    }
+}
+
+/// Draws one operation of a layout at the canvas origin.
+pub(crate) fn paint_op(st: &SeqTheme, c: &mut dyn Canvas, op: &Op) {
+    match op {
+        Op::Rect(r, fill) => {
+            c.fill_with(RoundedRect::from_rect(*r, 4.0), fill_color(st, *fill));
+        }
+        Op::Frame(r, tone) => {
+            c.stroke_with(
+                RoundedRect::from_rect(*r, 4.0),
+                1.0,
+                tone_color(st, *tone).with_alpha(0.35),
+            );
+        }
+        Op::Text {
+            x,
+            y,
+            size,
+            bold,
+            tone,
+            text,
+            verbatim,
+            align,
+        } => {
+            let color = tone_color(st, *tone);
+            let run = if *verbatim {
+                TextRun::verbatim(text.clone(), pt(*x, *y), *size, color)
+            } else {
+                TextRun::new(text.clone(), pt(*x, *y), *size, color)
+            };
+            let run = run.align(*align);
+            c.text(&if *bold { run.weight(700) } else { run });
+        }
+        Op::Line(x0, x1, y, tone) => {
+            c.fill_with(Rect::new(*x0, *y, *x1, *y + 1.0), tone_color(st, *tone));
+        }
+        Op::Check(r, on, tone) => {
+            let color = tone_color(st, *tone);
+            c.stroke_with(RoundedRect::from_rect(*r, 2.0), 1.0, color);
+            if *on {
+                c.fill_with(RoundedRect::from_rect(r.inset(3.0), 1.0), color);
+            }
+        }
+    }
+}
+
 /// `text` cut to `room` characters, with an ellipsis when it was longer.
-fn clip_chars(text: &str, room: usize) -> String {
+pub(crate) fn clip_chars(text: &str, room: usize) -> String {
     if text.chars().count() <= room {
         return text.to_owned();
     }
@@ -1776,6 +1804,6 @@ fn shift(r: Rect, dx: f64, dy: f64) -> Rect {
     Rect::new(r.x0 + dx, r.y0 + dy, r.x1 + dx, r.y1 + dy)
 }
 
-fn t_owned(text: &str) -> String {
+pub(crate) fn t_owned(text: &str) -> String {
     t(text).to_owned()
 }

@@ -1333,6 +1333,7 @@ impl<B: AudioBackend> Shell<B> {
         {
             open.menu.paint(canvas, theme);
         }
+        self.paint_inline(window, canvas);
         if let Some(drag) = &self.file_drag
             && !drag.cancelled
             && let Some((over, pos)) = drag.pos

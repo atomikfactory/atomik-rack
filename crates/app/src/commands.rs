@@ -619,6 +619,12 @@ pub enum AppCommand {
     /// View ▸ Panels ▸ Assistant (Cmd+Shift+A): the Assistant pane on the right of the window;
     /// again hides it.
     ToggleAssistant,
+    /// Edit ▸ Ask Assistant about the Selection (Cmd+Shift+L): the prompt box for what the focused
+    /// pane has selected.
+    AskAssistantSelection,
+    /// An entry of the "Ask Assistant" submenu of a context menu: a preset, the prompt box, or the
+    /// way to the settings while no provider is set up.
+    AskAssistant(AskAssistant),
     /// View ▸ Panels ▸ Detach Assistant: the Assistant pane in a window of its own, or docked
     /// again.
     DetachAssistant,
@@ -907,6 +913,37 @@ pub enum AppCommand {
     PreviousSong,
     /// Window ▸ a song: the song at this place of the list of open songs (0 is the first).
     ActivateSong(usize),
+}
+
+/// What an entry of the "Ask Assistant" submenu asks (`assist.ask` and its argument).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AskAssistant {
+    /// One of the presets, on what the menu was opened on.
+    Preset(crate::assist::InlinePreset),
+    /// The prompt box, on what the menu was opened on.
+    Custom,
+    /// No provider is set up and agreed to yet: opens the settings (or the consent question).
+    Setup,
+}
+
+impl AskAssistant {
+    /// The argument of the command (`make_variation`, `custom`, `setup`).
+    pub fn arg(self) -> &'static str {
+        match self {
+            AskAssistant::Preset(p) => p.id(),
+            AskAssistant::Custom => "custom",
+            AskAssistant::Setup => "setup",
+        }
+    }
+
+    /// The choice an argument names.
+    pub fn from_arg(arg: &str) -> Option<Self> {
+        match arg {
+            "custom" => Some(AskAssistant::Custom),
+            "setup" => Some(AskAssistant::Setup),
+            other => crate::assist::InlinePreset::from_id(other).map(AskAssistant::Preset),
+        }
+    }
 }
 
 /// What View ▸ Application Zoom does to the zoom of every window.
@@ -1375,6 +1412,8 @@ impl AppCommand {
             AppCommand::DetachConsole => ("view.detach_console", None),
             AppCommand::DetachBrowser => ("view.detach_browser", None),
             AppCommand::ToggleAssistant => ("view.toggle_assistant", None),
+            AppCommand::AskAssistantSelection => ("assist.ask_selection", None),
+            AppCommand::AskAssistant(a) => ("assist.ask", Some(a.arg())),
             AppCommand::DetachAssistant => ("view.detach_assistant", None),
             AppCommand::ToggleSpectrumEq => ("view.toggle_spectrum_eq", None),
             AppCommand::ToggleVideo => ("view.toggle_video", None),
@@ -1926,6 +1965,8 @@ impl AppCommand {
             ("view.detach_console", None) => AppCommand::DetachConsole,
             ("view.detach_browser", None) => AppCommand::DetachBrowser,
             ("view.toggle_assistant", None) => AppCommand::ToggleAssistant,
+            ("assist.ask_selection", None) => AppCommand::AskAssistantSelection,
+            ("assist.ask", Some(a)) => AppCommand::AskAssistant(AskAssistant::from_arg(a)?),
             ("view.detach_assistant", None) => AppCommand::DetachAssistant,
             ("view.toggle_spectrum_eq", None) => AppCommand::ToggleSpectrumEq,
             ("view.toggle_video", None) => AppCommand::ToggleVideo,
@@ -3595,6 +3636,11 @@ fn menus_in_english(
                 enabled("Delete", AppCommand::Delete, state.can_edit),
                 MenuEntry::Separator,
                 item("Select All", AppCommand::SelectAll),
+                MenuEntry::Separator,
+                item(
+                    "Ask Assistant about the Selection",
+                    AppCommand::AskAssistantSelection,
+                ),
                 MenuEntry::Separator,
                 enabled("Combine", AppCommand::Combine, state.can_combine),
                 enabled("Uncombine", AppCommand::Uncombine, state.can_uncombine),
@@ -5787,6 +5833,7 @@ mod tests {
             AppCommand::DetachConsole,
             AppCommand::DetachBrowser,
             AppCommand::ToggleAssistant,
+            AppCommand::AskAssistantSelection,
             AppCommand::DetachAssistant,
             AppCommand::ToggleSpectrumEq,
             AppCommand::ToggleVideo,

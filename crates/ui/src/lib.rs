@@ -414,6 +414,7 @@ pub mod headphone_panel;
 pub mod help_panel;
 pub mod history_panel;
 pub mod i18n;
+pub mod inline_assist;
 pub mod interface;
 pub mod io_panel;
 pub mod key_chord_panel;
@@ -577,6 +578,10 @@ pub use harmony_picker::{HarmonyPickerAction, HarmonyPickerView, HarmonyTarget, 
 pub use help_panel::{HELP_PANEL_HEIGHT, HelpCard};
 pub use history_panel::{HISTORY_PANEL_WIDTH, HistoryRow, HistoryView};
 pub use i18n::{Lang, LanguageChoice};
+pub use inline_assist::{
+    BOX_LIMIT as INLINE_BOX_LIMIT, InlineBoxOutcome, InlineBoxView, InlineCardAction,
+    InlineCardModel, InlineCardView,
+};
 pub use io_panel::{IoFocus, IoSocketState, SongFocus};
 pub use kick_bass_panel::{
     FixView, KickBassAction, KickBassInfo, KickBassView, RunView, StripHit, StripView,

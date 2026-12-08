@@ -2648,6 +2648,22 @@
     "title": "What a proposal touches",
     "text": "Select this in the song so you can see what the proposal touches."
   },
+  "assistant.inline.box": {
+    "title": "Ask about this",
+    "text": "Type what you want to ask the assistant about the thing you clicked, shown in the chip above. Enter sends it, Esc closes the box. The answer appears next to where you asked, and in the Assistant pane."
+  },
+  "assistant.inline.send": {
+    "title": "Send",
+    "text": "Send this line to the assistant about the thing in the chip. The same as pressing Enter."
+  },
+  "assistant.inline.open": {
+    "title": "Open in pane",
+    "text": "Show this request in the Assistant pane, with the rest of the conversation, and close this card."
+  },
+  "assistant.inline.dismiss": {
+    "title": "Close the card",
+    "text": "Close this card. The request and its answer stay in the Assistant pane; nothing in the song changes."
+  },
   "assistant.settings": {
     "title": "Open Settings",
     "text": "Opens Settings > Assistant, where you set up the provider, its key and the model."

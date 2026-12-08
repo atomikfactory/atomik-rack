@@ -639,8 +639,10 @@ cargo test -p atomik-mcp --test leak_loop -- --ignored --nocapture
 A first cycle runs before the count, so that what lives as long as the process does (a loaded library, the fonts of the
 text engine, the first child) is not counted. The table is read at an early cycle (5 of 20, 10 of 200), in the middle
 and at the last cycle; each read waits until two reads in a row agree. The test asserts that the child processes, the
-threads and the handles (file descriptors on Linux) at the last cycle are EQUAL to those at the early one, exactly,
-where the sandbox loop counts this process and everything below it; the private bytes are only reported. The numbers
+threads at the last cycle are EQUAL to those at the early one, exactly, and that the handles (file descriptors on
+Linux) grew by no more than 10 (what the system opens on its own, such as the thread pool, moves a few; a leak is at
+least one for each instance), where the sandbox loop counts this process and everything below it; the private bytes
+are only reported. The numbers
 come from the process table through `powershell` (Windows), `/proc` (Linux) or `ps` (macOS: resident bytes and no
 thread or handle counts, so only the children are compared there); no `unsafe`. The loops of one file are one test,
 because the test harness gives every test a thread and the thread count would follow the order tests finish in.

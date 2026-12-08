@@ -37,6 +37,7 @@ AraOpen | Open ARA Editor
 AraReload | Reload ARA Plugin
 AraRemove | Detach ARA Edit (Restore the Original)
 AraRemoveKeep | Detach ARA Edit (Keep the Sound)
+AskAssistantSelection | Ask Assistant about the Selection
 AssistantSendLog | Assistant Send Log
 AudioClearEnvelope | Clear Gain Envelope
 AudioCrossfade(None) | Crossfade: Off

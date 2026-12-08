@@ -33,6 +33,7 @@ pub mod analysis;
 pub mod audio;
 pub mod findings;
 mod fixes;
+pub mod inline;
 mod library;
 pub mod measure;
 pub(crate) mod meters;
@@ -47,6 +48,10 @@ pub use analysis::{AnalysisRuns, Output as AnalysisOutput, Spec as AnalysisSpec}
 pub use findings::{FindingKind, Findings, StoredFinding};
 pub(crate) use fixes::AssistFindings;
 pub use fixes::FindingFixes;
+pub use inline::{
+    AnchorView, EXPLAIN_TOOLS, INLINE_RULES, InlineAnchor, InlineAsk, InlineContext, InlinePreset,
+    InlineRequest, InlineTarget, ResolvedTarget, TargetKind,
+};
 pub(crate) use library::AssistLibrary;
 pub use library::LibraryIds;
 pub use measure::{Deltas, MeasureQuery};

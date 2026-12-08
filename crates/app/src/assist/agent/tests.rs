@@ -35,6 +35,7 @@ pub fn request(text: &str, provider: FakeProvider) -> StartRequest {
         created: "2026-12-05T10:00:00Z".into(),
         language: "en".into(),
         attachment: None,
+        inline: None,
     }
 }
 

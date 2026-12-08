@@ -5045,6 +5045,9 @@ mod assist_library_ops;
 #[path = "app_core_assist_audio.rs"]
 mod assist_audio_ops;
 
+#[path = "app_core_assist_inline.rs"]
+mod assist_inline_ops;
+
 #[path = "app_core_assist_pane.rs"]
 mod assist_pane_ops;
 

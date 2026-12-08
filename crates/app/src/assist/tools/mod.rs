@@ -398,6 +398,11 @@ impl ToolRegistry {
                 names.join(", ")
             )));
         };
+        if run.explain_only && !crate::assist::inline::EXPLAIN_TOOLS.contains(&name) {
+            return Err(ToolResult::err(format!(
+                "`{name}` is not available in this request: it only explains (use song_summary, get_notes, get_device, find_params, device_types, selection, manual_search, manual_section, device_help, control_help) and proposes nothing"
+            )));
+        }
         let text = if args.trim().is_empty() { "{}" } else { args };
         let value: Value = match serde_json::from_str(text) {
             Ok(v) => v,

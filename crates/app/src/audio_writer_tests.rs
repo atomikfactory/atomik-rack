@@ -343,20 +343,23 @@ fn a_cancel_stores_nothing_and_removes_the_in_progress_files() {
     let tap = rig.handle.record_tap(&[0], 8_192).unwrap();
     let cfgw = rig.config(&[("a", TrackInput::Mono(0))], 7, u64::MAX);
     let partial = cfgw.tracks[0].path.clone();
-    let (ctl, _) = spawn(tap, cfgw, rig.tx.clone()).unwrap();
+    // The writer reports how far it has got: once it has written the rendered frames its file
+    // exists, however loaded the machine is (no fixed pause), and joining its thread after the
+    // cancel means the files are gone when it returns (no polling for the file system).
+    static PROGRESS: AtomicU64 = AtomicU64::new(0);
+    let faults = Faults {
+        progress: Some(&PROGRESS),
+        ..Faults::default()
+    };
+    let (ctl, handle) = spawn_with(tap, cfgw, rig.tx.clone(), faults).unwrap();
     render(&mut rig.engine, 0, 2_048, 64);
-    std::thread::sleep(Duration::from_millis(50));
+    wait_for_writer(&PROGRESS, 2_048);
     assert!(
         partial.exists(),
         "the file is created as soon as the take starts"
     );
     ctl.send(Ctl::Cancel).unwrap();
-    for _ in 0..200 {
-        if !partial.exists() {
-            break;
-        }
-        std::thread::sleep(Duration::from_millis(10));
-    }
+    handle.join().unwrap();
     assert!(!partial.exists());
     assert!(rig.rx.try_recv().is_err(), "no result for a cancelled take");
     assert!(rig.bundle.orphans(&Default::default()).is_empty());
