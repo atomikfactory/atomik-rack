@@ -21,6 +21,9 @@ pub const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 /// How long the answer may be silent between two chunks of bytes: a slow stream finishes, a
 /// dead one fails.
 pub const IDLE_TIMEOUT: Duration = Duration::from_secs(60);
+/// The idle time for a server on this computer: a model that runs partly on the processor can
+/// think for minutes over a long prompt, and Ollama holds a tool call back until it is whole.
+pub const LOCAL_IDLE_TIMEOUT: Duration = Duration::from_secs(300);
 /// How long the head of the answer may take. Longer than the idle time because a server that
 /// does not stream (a local model answering a tool turn in one piece) says nothing until done.
 pub const HEAD_TIMEOUT: Duration = Duration::from_secs(300);
@@ -248,17 +251,12 @@ pub fn join_url(base: &str, path: &str) -> String {
 
 /// The real client: rustls with the bundled roots, HTTPS only (except this computer), no
 /// redirect, no cookie store, a generic User-Agent, a connect time of 10 s and an idle time of
-/// 60 s between bytes of the answer, an answer cap of 8 MiB and a request cap of 4 MiB. It
+/// 60 s between bytes of the answer (5 min for this computer), an answer cap of 8 MiB and a request cap of 4 MiB. It
 /// follows the proxy settings of the environment, except for this computer.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, Default)]
 pub struct UreqPost {
-    idle: Duration,
-}
-
-impl Default for UreqPost {
-    fn default() -> Self {
-        Self { idle: IDLE_TIMEOUT }
-    }
+    /// Another idle time than the standard one (tests).
+    idle: Option<Duration>,
 }
 
 impl UreqPost {
@@ -269,7 +267,7 @@ impl UreqPost {
 
     /// A client with another idle time (tests).
     pub fn with_idle(idle: Duration) -> Self {
-        Self { idle }
+        Self { idle: Some(idle) }
     }
 }
 
@@ -336,7 +334,14 @@ impl HttpPost for UreqPost {
         Ok(HttpResponse {
             status,
             headers,
-            body: Box::new(pump(reader, self.idle)?),
+            body: Box::new(pump(
+                reader,
+                self.idle.unwrap_or(if local {
+                    LOCAL_IDLE_TIMEOUT
+                } else {
+                    IDLE_TIMEOUT
+                }),
+            )?),
         })
     }
 }
