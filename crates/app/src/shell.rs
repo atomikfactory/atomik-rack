@@ -13299,12 +13299,12 @@ mod assistant_impl;
 mod assistant_inline_impl;
 #[path = "shell_assistant_run.rs"]
 mod assistant_run_impl;
-#[path = "shell_live_mcp.rs"]
-mod live_mcp_impl;
 #[path = "shell_camera.rs"]
 mod camera_impl;
 #[path = "shell_cpu.rs"]
 mod cpu_impl;
+#[path = "shell_live_mcp.rs"]
+mod live_mcp_impl;
 #[path = "shell_meter_panels.rs"]
 mod meter_panels_impl;
 #[path = "shell_update.rs"]

@@ -244,7 +244,7 @@ fn the_port_file_argument_and_the_default_folder() {
     assert_eq!(p, Some(PathBuf::from("x.json")));
     assert!(atomik_mcp_bridge::port_file_arg(&["--nope".into()]).is_err());
     let dir = atomik_mcp_bridge::config_dir(&|k| match k {
-        "APPDATA" => Some("C:/Users/u/AppData/Roaming".into()),
+        "APPDATA" => Some("D:/profile/Roaming".into()),
         "HOME" => Some("/home/u".into()),
         _ => None,
     })

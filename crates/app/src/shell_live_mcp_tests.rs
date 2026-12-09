@@ -170,7 +170,7 @@ fn a_client_reads_the_song_and_its_proposal_waits_in_the_pane_for_the_user() {
     let (err, why) = c.call(
         &mut s,
         "get_notes",
-        json!({"clip": "C:/Users/x/song.atomik"}),
+        json!({"clip": "D:/music/song.atomik"}),
     );
     assert!(err, "{why}");
     // An unknown tool is an error result, not a crash.
