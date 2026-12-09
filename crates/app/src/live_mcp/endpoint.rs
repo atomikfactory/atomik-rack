@@ -172,7 +172,7 @@ fn accept_loop(
 
 /// Reads one line of at most [`MAX_LINE_BYTES`]; `None` at the end or on an error or a line
 /// that is too long (the connection then ends).
-fn read_line(reader: &mut impl BufRead) -> Option<String> {
+pub(crate) fn read_line(reader: &mut impl BufRead) -> Option<String> {
     let mut buf = Vec::new();
     let n = reader
         .take(MAX_LINE_BYTES as u64 + 1)

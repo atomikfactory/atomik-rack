@@ -10,7 +10,7 @@ use crate::assistant_tab::AssistantAction;
 use crate::session::NullBackend;
 use atomik_ai::testing::FakeHttp;
 use serde_json::{Value, json};
-use std::io::{BufRead, BufReader, Write};
+use std::io::{BufReader, Write};
 use std::net::TcpStream;
 use std::sync::Arc;
 use std::sync::mpsc::{Receiver, channel};
@@ -37,10 +37,10 @@ impl Client {
         std::thread::spawn(move || {
             let mut r = BufReader::new(read);
             loop {
-                let mut line = String::new();
-                if r.read_line(&mut line).unwrap_or(0) == 0 {
+                // Through the endpoint's own bounded reader, as the bridge reads the app.
+                let Some(line) = crate::live_mcp::endpoint::read_line(&mut r) else {
                     return;
-                }
+                };
                 if tx.send(serde_json::from_str(&line).unwrap()).is_err() {
                     return;
                 }
@@ -167,11 +167,7 @@ fn a_client_reads_the_song_and_its_proposal_waits_in_the_pane_for_the_user() {
     // The client's request holds the gate: the pane's own cannot start meanwhile.
     assert!(s.live_mcp().owns_request());
     // A path is refused as it is for the in-app model.
-    let (err, why) = c.call(
-        &mut s,
-        "get_notes",
-        json!({"clip": "D:/music/song.atomik"}),
-    );
+    let (err, why) = c.call(&mut s, "get_notes", json!({"clip": "D:/music/song.atomik"}));
     assert!(err, "{why}");
     // An unknown tool is an error result, not a crash.
     let (err, _) = c.call(&mut s, "apply_everything", json!({}));

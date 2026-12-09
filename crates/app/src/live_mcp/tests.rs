@@ -9,8 +9,8 @@ fn hello(port: u16, token: &str) -> (TcpStream, Value) {
     let mut s = TcpStream::connect(("127.0.0.1", port)).unwrap();
     writeln!(s, "{}", json!({"token": token, "client": "test-client"})).unwrap();
     let mut r = BufReader::new(s.try_clone().unwrap());
-    let mut line = String::new();
-    r.read_line(&mut line).unwrap();
+    // Through the endpoint's own bounded reader, as the app reads a client.
+    let line = endpoint::read_line(&mut r).unwrap();
     (s, serde_json::from_str(&line).unwrap())
 }
 
