@@ -1,0 +1,25 @@
+[package]
+name = "atomik-mcp-bridge"
+description = "Connects an MCP client (Claude Code) to the song open in a running Atomik Rack."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+publish = false
+
+[lib]
+name = "atomik_mcp_bridge"
+path = "src/lib.rs"
+
+[[bin]]
+name = "atomik-mcp-bridge"
+path = "src/main.rs"
+
+# Kept small on purpose: it ships with the app and starts with every MCP client session.
+[dependencies]
+serde_json.workspace = true
+
+[lints]
+workspace = true
