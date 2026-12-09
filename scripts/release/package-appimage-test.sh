@@ -3,7 +3,7 @@
 # layout the app needs, and a bad label fails. Usage: sh scripts/release/package-appimage-test.sh
 set -eu
 out="$(sh scripts/release/package-appimage.sh --dry-run v0.4.0)"
-for want in "usr/bin/atomik" "usr/bin/atomik-plugin-scan" "usr/bin/atomik-plugin-host" "usr/bin/factory/" \
+for want in "usr/bin/atomik" "usr/bin/atomik-plugin-scan" "usr/bin/atomik-plugin-host" "usr/bin/atomik-mcp-bridge" "usr/bin/factory/" \
   "AppRun" "io.github.atomikfactory.AtomikRack.desktop" ".DirIcon" \
   "usr/share/metainfo/io.github.atomikfactory.AtomikRack.metainfo.xml" \
   "output: dist/atomik-rack-0.4.0-x86_64.AppImage"; do

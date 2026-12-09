@@ -5,7 +5,7 @@
 # The archive keeps the paths below target/ and the file modes; extract it at the repository root.
 set -eu
 platform="$1"
-bins="atomik atomik-render atomik-play atomik-plugin-scan atomik-plugin-host"
+bins="atomik atomik-render atomik-play atomik-plugin-scan atomik-plugin-host atomik-mcp-bridge"
 list="$(mktemp)"
 trap 'rm -f "$list"' EXIT
 case "$platform" in

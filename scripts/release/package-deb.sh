@@ -6,14 +6,14 @@
 # it); the package inside carries the Debian version from version-info.sh (0.1.0-rc.1 becomes
 # 0.1.0~rc.1, so a release candidate sorts before the release).
 #
-# Layout: the five programs in /opt/atomik-rack, with /usr/bin/<program> symlinks to them. The app
+# Layout: the six programs in /opt/atomik-rack, with /usr/bin/<program> symlinks to them. The app
 # looks for atomik-plugin-scan and atomik-plugin-host beside its own executable, resolved with
 # std::env::current_exe(), which on Linux is the target of /proc/self/exe: a symlink is followed,
 # so the siblings are found in /opt/atomik-rack however the program was started. The factory
 # library is /opt/atomik-rack/factory, found the same way.
 set -eu
 label="$1"
-bins="atomik atomik-render atomik-play atomik-plugin-scan atomik-plugin-host"
+bins="atomik atomik-render atomik-play atomik-plugin-scan atomik-plugin-host atomik-mcp-bridge"
 debver="$(sh scripts/release/version-info.sh "$label" deb)"
 file_version="${label#v}"
 out="dist/atomik-rack_${file_version}_amd64.deb"
@@ -74,8 +74,9 @@ Homepage: https://github.com/atomikfactory/atomik-rack
 Description: Atomik Rack, a rack of devices you patch and play
  A modular digital audio workstation with a rack of devices, a sequencer,
  a mixer and CLAP and VST3 plugin hosting. Also installs atomik-render
- (offline bounce), atomik-play, atomik-plugin-scan and atomik-plugin-host
- (the plugin sandbox process).
+ (offline bounce), atomik-play, atomik-plugin-scan, atomik-plugin-host
+ (the plugin sandbox process) and atomik-mcp-bridge (connects an MCP client
+ such as Claude Code to the open song).
 CONTROL
 
 find "$root" -type d -exec chmod 0755 {} +

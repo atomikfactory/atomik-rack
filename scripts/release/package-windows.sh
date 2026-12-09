@@ -2,7 +2,7 @@
 # Builds the Windows installer: dist/atomik-rack-<label>-windows-x86_64-setup.exe (no checksum:
 # the installer is signed after this script, so the workflow writes the .sha256 last).
 # Usage: package-windows.sh <label>   (Git Bash on Windows, repository root; dist/ is kept)
-# Needs the five programs in target/release (already signed when signing is configured) and
+# Needs the six programs in target/release (already signed when signing is configured) and
 # Inno Setup 6.3 or later: iscc is on the GitHub Windows runners; if it is missing it is
 # installed with Chocolatey.
 set -eu
@@ -39,7 +39,7 @@ if [ -z "$iscc" ]; then
 fi
 echo "iscc: $iscc"
 
-for bin in atomik atomik-render atomik-play atomik-plugin-scan atomik-plugin-host; do
+for bin in atomik atomik-render atomik-play atomik-plugin-scan atomik-plugin-host atomik-mcp-bridge; do
   test -f "target/release/$bin.exe" || { echo "error: target/release/$bin.exe is missing" >&2; exit 1; }
 done
 mkdir -p dist

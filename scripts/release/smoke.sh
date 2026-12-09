@@ -29,7 +29,7 @@ trap cleanup EXIT
 check_programs() {
   bindir="$1"
   ext="$2"
-  for b in atomik atomik-render atomik-play atomik-plugin-scan atomik-plugin-host; do
+  for b in atomik atomik-render atomik-play atomik-plugin-scan atomik-plugin-host atomik-mcp-bridge; do
     test -f "$bindir/$b$ext" || test -L "$bindir/$b$ext" || { echo "error: $b$ext missing in $bindir" >&2; exit 1; }
   done
 
@@ -83,9 +83,9 @@ windows_signatures() {
   powershell.exe -NoProfile -File "$(cygpath -w "$root/scripts/release/verify-windows.ps1")" $args
 }
 
-# The five programs of a folder, for windows_signatures.
+# The six programs of a folder, for windows_signatures.
 windows_programs() {
-  for b in atomik atomik-render atomik-play atomik-plugin-scan atomik-plugin-host; do
+  for b in atomik atomik-render atomik-play atomik-plugin-scan atomik-plugin-host atomik-mcp-bridge; do
     echo "$1/$b.exe"
   done
 }
@@ -159,7 +159,7 @@ smoke_deb() {
   cleanup_cmd="sudo apt-get remove -y -q atomik-rack"
   dpkg -s atomik-rack
   # The programs are symlinks into /opt/atomik-rack: the app must find its siblings from there.
-  for b in atomik atomik-render atomik-play atomik-plugin-scan atomik-plugin-host; do
+  for b in atomik atomik-render atomik-play atomik-plugin-scan atomik-plugin-host atomik-mcp-bridge; do
     real="$(readlink -f "/usr/bin/$b")"
     echo "/usr/bin/$b -> $real"
     test -x "$real" || { echo "error: /usr/bin/$b does not resolve to a program" >&2; exit 1; }
@@ -307,7 +307,7 @@ smoke_flatpak() {
   echo "== permissions"
   flatpak info --user --show-permissions "$id"
   echo "== programs in the sandbox"
-  for b in atomik atomik-render atomik-play atomik-plugin-scan atomik-plugin-host; do
+  for b in atomik atomik-render atomik-play atomik-plugin-scan atomik-plugin-host atomik-mcp-bridge; do
     flatpak run --command="$b" "$id" --version || { echo "error: $b does not run in the sandbox" >&2; exit 1; }
   done
   # The programs were built on the runner, not against the runtime: a library or a C library version

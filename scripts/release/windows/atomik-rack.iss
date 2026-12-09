@@ -77,6 +77,7 @@ Source: "{#SourceDir}\atomik-render.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#SourceDir}\atomik-play.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#SourceDir}\atomik-plugin-scan.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#SourceDir}\atomik-plugin-host.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#SourceDir}\atomik-mcp-bridge.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#RepoDir}\LICENSE"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#RepoDir}\README.md"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#RepoDir}\CHANGELOG.md"; DestDir: "{app}"; Flags: ignoreversion
