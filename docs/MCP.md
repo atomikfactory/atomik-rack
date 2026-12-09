@@ -2,7 +2,7 @@
 
 `atomik-mcp` is a [Model Context Protocol](https://modelcontextprotocol.io) server over stdio. It lets an MCP client (an AI coding assistant, or any program that speaks the protocol) do the checks a person does by hand: build or load a project, bounce it, measure and compare the audio, and drive the real app shell with menu commands, pointer and keys, then read the screen as text or as a PNG. There is no window, no GPU and no audio device involved, so it runs the same on a developer machine and in CI.
 
-It is a development tool. Nothing in the app links it and releases do not ship it.
+It is a development tool. Nothing in the app links it and releases do not ship it. To let an MCP client such as Claude Code work on the song open in the running app, use `atomik-mcp-bridge` instead, which ships with the app: see "Claude Code and other MCP clients" in the manual ([README.md](README.md#the-assistant)).
 
 **What it is for**
 

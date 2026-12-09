@@ -8,6 +8,15 @@ may break APIs and the patch and project formats.
 
 ## [Unreleased]
 
+### Added
+
+- **Claude Code works on the open song.** Settings > Assistant > **Let MCP clients work on the open song** (off by
+  default, asked with the agreement box) lets an MCP client on this computer, such as Claude Code, use the assistant's
+  tools on the song open in the running app: it reads the song, generates notes, runs the analyses and drafts proposals,
+  which wait as cards in the Assistant pane for you to accept. The new `atomik-mcp-bridge` program ships beside the app;
+  connect Claude Code once with `claude mcp add atomik-rack -- <path of atomik-mcp-bridge>` (the settings copy the exact
+  command). It connects on 127.0.0.1 only, with a secret made anew at each start.
+
 ## [0.5.0-rc.10] - 2026-12-08
 
 ### Added

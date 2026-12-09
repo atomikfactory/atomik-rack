@@ -1408,6 +1408,28 @@ agreed to, the pane says so and **Open Settings** goes to the page.
   never says something got better that it did not measure. What to expect: nothing changes while it works; **Preview**
   lets you hear the card, **Accept** puts it in the song as one undo step, and the numbers are a guide, not a verdict:
   you decide by ear.
+- **Claude Code and other MCP clients.** An MCP client you run on this computer, such as Claude Code, can work on the
+  song you have open with the assistant's own tools: it reads the song, generates notes, runs the analyses and drafts
+  proposals, and each proposal waits as a card in the Assistant pane for you to preview, accept or reject. It never
+  changes the song itself. To connect it:
+  1. In **Settings > Assistant**, tick **Let MCP clients work on the open song** under **MCP clients** and answer **Yes,
+     I agree**. This works without a provider of the program's own; the Assistant pane then shows to hold the cards.
+  2. Connect the client once. For Claude Code, run the command the settings show (**Copy command** puts it on the
+     clipboard), for example on Windows:
+     `claude mcp add atomik-rack -- "C:\Program Files\Atomik Rack\atomik-mcp-bridge.exe"`.
+     Any other MCP client takes the same program in its configuration, for example in a `.mcp.json` file:
+     `{"mcpServers": {"atomik-rack": {"command": "C:\\Program Files\\Atomik Rack\\atomik-mcp-bridge.exe"}}}`
+     (on macOS the program is `Atomik Rack.app/Contents/MacOS/atomik-mcp-bridge`, on Linux `atomik-mcp-bridge` beside
+     `atomik`).
+  3. Ask Claude Code about your song. Each tool it uses shows as a quiet line in the pane; what it writes stays in Claude
+     Code. A client can start before Atomik Rack does: until the program runs with the setting on, it has one tool,
+     `atomik_status`, that says what to do.
+
+  `atomik-mcp-bridge` talks to the program on this computer only (127.0.0.1), with a secret made anew at each start and
+  kept in `live-mcp.json` next to `settings.json`, which only you can read. One client at a time; its calls count
+  against the same limits as the pane's requests (at most six requests a minute), and while it works the pane waits.
+  The client sends what it reads to its own AI provider, under that provider's terms; **Anonymise names** applies to it
+  too. Untick the setting to close the connection at once.
 - **History.** The conversation of a project is kept in the program's data folder, keyed by the project file (a song
   that was never saved keeps it for this run), or not at all with **Keep none**; **Clear** in the pane header and
   **Clear History** in the settings delete it. It is never in the project file.
