@@ -282,6 +282,7 @@ fn the_tool_windows_and_the_browser_keep_no_menu_bar() {
         WindowKind::Video,
         WindowKind::RecordingMeter,
         WindowKind::Fretboard,
+        WindowKind::BigMeter,
         WindowKind::Browser,
     ] {
         assert_eq!(s.bar_height_in(window), 0.0, "{window:?}");
@@ -314,6 +315,7 @@ fn pane_of_window(window: WindowKind) -> Pane {
         WindowKind::Video => Pane::Video,
         WindowKind::RecordingMeter => Pane::RecordingMeter,
         WindowKind::Fretboard => Pane::Fretboard,
+        WindowKind::BigMeter => Pane::BigMeter,
         WindowKind::Assistant => Pane::Assistant,
         WindowKind::Console => Pane::Console,
         WindowKind::Main | WindowKind::Rack => Pane::Rack,

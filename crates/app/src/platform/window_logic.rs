@@ -234,6 +234,7 @@ pub(super) fn screenshot_path(base: &Path, kind: WindowKind) -> PathBuf {
         WindowKind::Video => "video",
         WindowKind::RecordingMeter => "recording-meter",
         WindowKind::Fretboard => "fretboard",
+        WindowKind::BigMeter => "big-meter",
         WindowKind::Assistant => "assistant",
     };
     let stem = base

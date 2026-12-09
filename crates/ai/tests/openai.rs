@@ -570,6 +570,30 @@ fn test_connection_reports_a_wrong_key_and_an_unreachable_server() {
 }
 
 #[test]
+fn the_probe_names_the_address_when_it_lacks_v1() {
+    let mut rig = openai(ProviderKind::Ollama, "http://127.0.0.1:11434", false);
+    rig.http.push(FakeReply::json(404, "404 page not found"));
+    rig.http.push(models_reply());
+    match rig.provider.probe("llama3") {
+        Err(ProviderError::BadRequest { message, .. }) => {
+            assert!(
+                message.contains("use http://127.0.0.1:11434/v1"),
+                "{message}"
+            );
+        }
+        other => panic!("expected an address error, got {other:?}"),
+    }
+    let urls: Vec<String> = rig.http.requests().into_iter().map(|r| r.url).collect();
+    assert_eq!(
+        urls,
+        [
+            "http://127.0.0.1:11434/models",
+            "http://127.0.0.1:11434/v1/models"
+        ]
+    );
+}
+
+#[test]
 fn the_probe_says_so_when_the_server_reports_no_usage() {
     let mut rig = openai(ProviderKind::Ollama, OLLAMA, false);
     rig.http.push(models_reply());

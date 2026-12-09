@@ -758,6 +758,8 @@ pub struct Shell<B: AudioBackend> {
     /// The pane the pointer is over while a pane holds the capture (a drag that can leave the
     /// pane it started in); `None` over no pane.
     capture_over: Option<Pane>,
+    /// The pointer is over the rack / song divider of the main window (the resize cursor).
+    over_divider: bool,
     focus: Pane,
     /// The window that has the OS focus (the keys come from it).
     focused: WindowKind,
@@ -1098,6 +1100,7 @@ impl<B: AudioBackend> Shell<B> {
             repaint: true,
             capture: None,
             capture_over: None,
+            over_divider: false,
             focus: Pane::Rack,
             focused: WindowKind::Main,
             geom_dirty: false,
@@ -4961,6 +4964,7 @@ impl<B: AudioBackend> Shell<B> {
             | Pane::Video
             | Pane::RecordingMeter
             | Pane::Fretboard
+            | Pane::BigMeter
             | Pane::TrackPanel
             | Pane::History => ContextStack::global(),
         }
@@ -5050,6 +5054,7 @@ impl<B: AudioBackend> Shell<B> {
             console_links: view.show_console_links(),
             cpu_meters: self.core.cpu_meters_on(),
             big_meter: view.big_meter_visible(),
+            big_meter_detached: self.detached(WindowKind::BigMeter),
             camera: self.core.camera_is_on(),
             camera_preview: self.core.camera_preview_on(),
             tempo_lane: self.core.arrangement().tempo_lane_visible(),
@@ -5665,6 +5670,7 @@ impl<B: AudioBackend> Shell<B> {
             Pane::FileBrowser if !self.ui.file_browser_visible => self.live_pane(Pane::Rack),
             Pane::PianoKeys if !self.detached(WindowKind::PianoKeys) => self.live_pane(Pane::Rack),
             Pane::Fretboard if !self.detached(WindowKind::Fretboard) => self.live_pane(Pane::Rack),
+            Pane::BigMeter if !self.detached(WindowKind::BigMeter) => self.live_pane(Pane::Rack),
             Pane::TrackPanel if !self.core.track_panel_visible() => self.live_pane(Pane::Rack),
             Pane::History if !self.core.history_visible() => self.live_pane(Pane::Rack),
             Pane::Assistant if !self.assistant_pane_shown() => self.live_pane(Pane::Rack),
@@ -5753,6 +5759,7 @@ impl<B: AudioBackend> Shell<B> {
                 WindowKind::Video => Pane::Video,
                 WindowKind::RecordingMeter => Pane::RecordingMeter,
                 WindowKind::Fretboard => Pane::Fretboard,
+                WindowKind::BigMeter => Pane::BigMeter,
                 WindowKind::Assistant => Pane::Assistant,
                 _ => Pane::Rack,
             };
@@ -7556,6 +7563,7 @@ impl<B: AudioBackend> Shell<B> {
             return requests;
         }
         if matches!(event, UiEvent::PointerLeave) {
+            self.over_divider = false;
             self.leave_hover();
             return Vec::new();
         }
@@ -7563,7 +7571,9 @@ impl<B: AudioBackend> Shell<B> {
             self.forward(Pane::Rack, event);
             return Vec::new();
         };
-        match self.hit_in(WindowKind::Main, pos) {
+        let hit = self.hit_in(WindowKind::Main, pos);
+        self.over_divider = matches!(hit, Some(Err(())));
+        match hit {
             None => self.leave_hover(),
             Some(Err(())) => {
                 self.leave_hover();
@@ -8597,6 +8607,7 @@ impl<B: AudioBackend> Shell<B> {
             freeze: core.freeze_menu(),
             lens_small: core.lens().voicing == atomik_engine::LensVoicing::SmallSpeaker,
             camera: core.camera_is_on(),
+            input_quantize: core.input_quantize().grid_ticks,
             lens_club: core.lens().voicing == atomik_engine::LensVoicing::ClubSub,
             lens_mono: core.lens().mono,
             lens_off: core.lens().is_neutral(),
@@ -10280,6 +10291,10 @@ impl<B: AudioBackend> Shell<B> {
                 self.write_ui_state();
                 Vec::new()
             }
+            AppCommand::DetachBigMeter => {
+                self.set_detached(WindowKind::BigMeter, !self.detached(WindowKind::BigMeter));
+                Vec::new()
+            }
             AppCommand::DetachFretboard => {
                 self.set_detached(WindowKind::Fretboard, !self.detached(WindowKind::Fretboard));
                 Vec::new()
@@ -10432,6 +10447,10 @@ impl<B: AudioBackend> Shell<B> {
                 Vec::new()
             }
             AppCommand::ToggleBigMeter => {
+                if self.detached(WindowKind::BigMeter) {
+                    // Closing the window leaves the meter off too: the toggle hides it.
+                    self.set_detached(WindowKind::BigMeter, false);
+                }
                 let view = self.core.view_mut();
                 let show = !view.big_meter_visible();
                 view.set_big_meter_visible(show);
@@ -12704,6 +12723,9 @@ impl<B: AudioBackend> Shell<B> {
         }
         match window {
             WindowKind::Rack => self.core.view().cursor(),
+            WindowKind::Main if self.over_divider && self.layout().divider.is_some() => {
+                CursorHint::ResizeVertical
+            }
             WindowKind::Main if self.ui.show_song => {
                 let song = match self.song_pane() {
                     Pane::PianoRoll => self.core.piano_roll().cursor(),
@@ -12770,7 +12792,7 @@ impl<B: AudioBackend> Shell<B> {
                     hint.outside_own_pane()
                 })
             }
-            (_, Capture::Divider { .. }) => None,
+            (_, Capture::Divider { .. }) => Some(CursorHint::ResizeVertical),
         }
     }
 
@@ -12827,6 +12849,11 @@ impl<B: AudioBackend> Shell<B> {
             }
             WindowKind::Video => {
                 return self.repaint || win.dirty || self.core.video_window().needs_repaint();
+            }
+            WindowKind::BigMeter => {
+                return self.repaint
+                    || win.dirty
+                    || self.core.view().big_meter_window_needs_repaint();
             }
             WindowKind::RecordingMeter => {
                 return self.repaint || win.dirty || self.core.recording_meter().needs_repaint();
@@ -12889,6 +12916,7 @@ impl<B: AudioBackend> Shell<B> {
             | WindowKind::Video
             | WindowKind::RecordingMeter
             | WindowKind::Fretboard
+            | WindowKind::BigMeter
             | WindowKind::PianoKeys
             | WindowKind::Assistant
             | WindowKind::Browser => {

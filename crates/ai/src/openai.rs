@@ -150,6 +150,19 @@ impl OpenAiProvider {
         build_body(req, model, &self.preset, stream, self.caps.tools)
     }
 
+    /// The address with /v1 added, when it lacks it and the model list answers there.
+    fn address_with_v1(&self) -> Option<String> {
+        let base = self.base_url.trim_end_matches('/');
+        if base.ends_with("/v1") {
+            return None;
+        }
+        let fixed = join_url(base, "v1");
+        let request = HttpRequest::get(join_url(&fixed, "models"), self.headers().ok()?);
+        let meta = self.meta("", vec!["model list".into()]);
+        let doc = fetch_json(&self.transport, &meta, request, |_| Outcome::default()).ok()?;
+        doc.get("data").and_then(Value::as_array).map(|_| fixed)
+    }
+
     /// "Test connection": lists the models, then finds out how tool calls work on this server
     /// with a tiny request (streaming first, then not streaming). The result is applied to this
     /// provider and returned for the settings to keep.
@@ -168,6 +181,14 @@ impl OpenAiProvider {
                 return Err(e);
             }
             Err(e) => {
+                // A server of this family answers under /v1: an address without it reaches
+                // nothing, and every request after this one would fail the same way.
+                if let Some(fixed) = self.address_with_v1() {
+                    return Err(ProviderError::BadRequest {
+                        message: format!("nothing answers at this address: use {fixed}"),
+                        request_id: None,
+                    });
+                }
                 notes.push(format!("the server has no usable model list ({e})"));
                 (Vec::new(), None)
             }

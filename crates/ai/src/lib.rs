@@ -46,8 +46,8 @@ pub use error::ProviderError;
 pub use factory::{ProviderConfig, build_provider, key_id};
 pub use http::{
     CONNECT_TIMEOUT, HEAD_TIMEOUT, HttpError, HttpPost, HttpRequest, HttpResponse, IDLE_TIMEOUT,
-    MAX_REQUEST, MAX_REQUEST_ATTACHMENT, MAX_RESPONSE, Method, ParsedUrl, USER_AGENT, UreqPost,
-    check_url, header_value, is_local_host, join_url, parse_url,
+    LOCAL_IDLE_TIMEOUT, MAX_REQUEST, MAX_REQUEST_ATTACHMENT, MAX_RESPONSE, Method, ParsedUrl,
+    USER_AGENT, UreqPost, check_url, header_value, is_local_host, join_url, parse_url,
 };
 pub use keys::{KeyError, KeyStore, MemoryKeyStore, Secret};
 pub use message::{

@@ -387,6 +387,7 @@ pub fn run(cli: Cli) -> Result<(), String> {
             WindowKind::Video => AppCommand::ToggleVideo,
             WindowKind::RecordingMeter => AppCommand::ToggleRecordingMeter,
             WindowKind::Fretboard => AppCommand::DetachFretboard,
+            WindowKind::BigMeter => AppCommand::DetachBigMeter,
             WindowKind::Assistant => AppCommand::DetachAssistant,
             WindowKind::Main | WindowKind::Rack => AppCommand::DetachRack,
         };
@@ -919,7 +920,13 @@ impl App {
         };
         let saved = self.shell.saved_geom(kind);
         // A window with the menu bar is never narrower than the bar.
-        let min_size = (MIN_SIZE.0.max(self.shell.menu_bar_width(kind)), MIN_SIZE.1);
+        let min_size = if kind == WindowKind::BigMeter {
+            // The meter has one size: the window is never smaller.
+            let s = crate::app_core::big_meter_window_size();
+            (s.width, s.height)
+        } else {
+            (MIN_SIZE.0.max(self.shell.menu_bar_width(kind)), MIN_SIZE.1)
+        };
         let placement = if kind == WindowKind::Main {
             windows::place(saved.as_ref(), default, min_size, &monitors, primary)
         } else {

@@ -1015,6 +1015,8 @@ pub enum ContextTarget {
     MarkerStrip,
     /// The overflow button of the transport bar (shown when its controls do not all fit).
     TransportMore,
+    /// The record grid of the transport bar (Q Rec): the grids to pick from.
+    RecGrid,
     /// A knob, fader or switch (the shell knows which from [`UiAction::ControlMenu`]).
     Control,
 }

@@ -956,6 +956,7 @@ mod tests {
             console_links: false,
             cpu_meters: false,
             big_meter: false,
+            big_meter_detached: false,
             camera: false,
             camera_preview: false,
             tempo_lane: false,

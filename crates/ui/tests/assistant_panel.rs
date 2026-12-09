@@ -1037,3 +1037,41 @@ fn the_composer_with_the_audio_line_matches_golden_in_french_and_every_fixed_tex
     check("fr", "assistant_panel_audio_1x.json", &json);
     assert!(json.contains("Inclure l'audio"));
 }
+
+#[test]
+fn a_message_can_be_copied_edited_and_sent_again() {
+    let mut v = view_with(model());
+    // Copy an answer: the pane puts it on the clipboard and tells the app nothing.
+    let copy_answer = find(&v, |a| {
+        *a == AssistantAction::CopyText("I drafted a bassline that follows your chords.".into())
+    });
+    assert!(v.handle(&down(centre(copy_answer))).is_empty());
+    assert_eq!(
+        atomik_ui::clipboard::read().as_deref(),
+        Some("I drafted a bassline that follows your chords.")
+    );
+    // Edit a message: it lands in the box, to change and send.
+    let edit = find(&v, |a| {
+        *a == AssistantAction::EditMessage("Write a bassline for the drop".into())
+    });
+    assert!(v.handle(&down(centre(edit))).is_empty());
+    assert_eq!(v.composer_text(), "Write a bassline for the drop");
+    // Send again sends it as it was.
+    let again = find(&v, |a| {
+        *a == AssistantAction::Send("Write a bassline for the drop".into())
+    });
+    assert_eq!(
+        v.handle(&down(centre(again))),
+        vec![UiAction::Assistant(AssistantAction::Send(
+            "Write a bassline for the drop".into()
+        ))]
+    );
+    // While a request runs there is no Send again.
+    let mut busy = model();
+    busy.busy = true;
+    let v = view_with(busy);
+    assert!(
+        v.find_region(|a| matches!(a, AssistantAction::Send(_)))
+            .is_none()
+    );
+}

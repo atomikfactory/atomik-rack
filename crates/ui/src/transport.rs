@@ -295,6 +295,11 @@ impl TransportBar {
     /// Updates the shown transport state (call every frame while playing).
     pub fn set_state(&mut self, state: TransportState) {
         if state != self.state {
+            // The grid in use, however it was picked (the list, a command), is the one Q Rec
+            // comes back with after it was off.
+            if let Some(i) = state.quantize.and_then(cluster::grid_index) {
+                self.cl.grid = i;
+            }
             self.state = state;
             self.repaint = true;
         }

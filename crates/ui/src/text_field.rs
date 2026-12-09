@@ -26,14 +26,18 @@
 //! * **AltGr.** On Windows AltGr arrives as Ctrl+Alt: a character typed with both is text, not a
 //!   shortcut.
 //!
+//! * **Wrap.** A multi-line field made [`TextField::wrapped`] breaks a line that is wider than
+//!   its box at the last space (inside a word longer than the box); Up, Down, Home and End move
+//!   by the rows as shown.
+//!
 //! The field draws itself ([`TextField::paint`]) with measured text: the caret and the selection
 //! sit where the shaped glyphs are. The pointer ([`TextField::press`], [`TextField::drag`]) maps
 //! a position to a character with the widths measured at the last paint.
 
 use crate::canvas::{Align, Canvas, CanvasExt, TextRun, pt};
 use crate::event::{ImeEvent, Key, Modifiers};
-use std::cell::Cell;
-use std::collections::VecDeque;
+use std::cell::{Cell, RefCell};
+use std::collections::{BTreeMap, VecDeque};
 use vello::kurbo::{Point, Rect};
 use vello::peniko::Color;
 
@@ -175,6 +179,12 @@ pub struct TextField {
     align: Align,
     /// The box the field was painted in, for the pointer.
     rect: Cell<Rect>,
+    /// Long lines break into rows that fit the box.
+    wrap: bool,
+    /// The text width of the box at the last paint (0 before it: no wrap yet).
+    wrap_width: Cell<f64>,
+    /// The measured advance of each character painted so far, and the size it was measured at.
+    widths: RefCell<(f32, BTreeMap<char, f64>)>,
 }
 
 impl TextField {
@@ -196,6 +206,9 @@ impl TextField {
             last: None,
             align: Align::Start,
             rect: Cell::new(Rect::ZERO),
+            wrap: false,
+            wrap_width: Cell::new(0.0),
+            widths: RefCell::new((0.0, BTreeMap::new())),
         };
         f.set_text(text);
         f
@@ -210,6 +223,13 @@ impl TextField {
             .aligned(Align::End);
         f.select_all();
         f
+    }
+
+    /// A multi-line field whose long lines wrap to the width of the box.
+    #[must_use]
+    pub fn wrapped(mut self) -> Self {
+        self.wrap = self.multiline;
+        self
     }
 
     /// A one-line text shorter than its box sits at the start (the default), the centre or the
@@ -530,41 +550,82 @@ impl TextField {
         i
     }
 
-    /// `(line, column)` of a character index (multi-line text; one line otherwise).
+    /// `(line, column)` of a character index (rows as shown; one line in a one-line field).
     fn line_col(&self, at: usize) -> (usize, usize) {
-        let mut line = 0;
-        let mut col = 0;
-        for (i, c) in self.text.chars().enumerate() {
-            if i == at {
-                break;
-            }
-            if c == '\n' {
-                line += 1;
-                col = 0;
-            } else {
-                col += 1;
-            }
-        }
-        (line, col)
+        let starts = self.line_starts();
+        let at = at.min(self.len());
+        let line = starts.iter().rposition(|s| *s <= at).unwrap_or(0);
+        (line, at - starts[line])
     }
 
     fn line_starts(&self) -> Vec<usize> {
+        self.rows_of(&self.text)
+    }
+
+    /// Where each row of `text` starts (character indices): after each line break and, in a
+    /// wrapped field, where a line no longer fits the width of the last paint.
+    fn rows_of(&self, text: &str) -> Vec<usize> {
+        let width = self.wrap_width.get();
         let mut v = vec![0];
-        v.extend(
-            self.text
-                .chars()
-                .enumerate()
-                .filter(|(_, c)| *c == '\n')
-                .map(|(i, _)| i + 1),
-        );
+        if !self.wrap || width <= 0.0 {
+            v.extend(
+                text.chars()
+                    .enumerate()
+                    .filter(|(_, c)| *c == '\n')
+                    .map(|(i, _)| i + 1),
+            );
+            return v;
+        }
+        let widths = self.widths.borrow();
+        let fallback = self.char_width.get().max(1.0);
+        let advance = |c: char| widths.1.get(&c).copied().unwrap_or(fallback);
+        let chars: Vec<char> = text.chars().collect();
+        let mut start = 0;
+        let mut x = 0.0;
+        // The last place the row could break: after a space.
+        let mut brk: Option<usize> = None;
+        for (i, &c) in chars.iter().enumerate() {
+            if c == '\n' {
+                v.push(i + 1);
+                start = i + 1;
+                x = 0.0;
+                brk = None;
+                continue;
+            }
+            let w = advance(c);
+            if x + w > width && i > start && !c.is_whitespace() {
+                let at = brk.filter(|b| *b > start).unwrap_or(i);
+                v.push(at);
+                start = at;
+                x = chars[start..i].iter().map(|c| advance(*c)).sum();
+                brk = None;
+            }
+            x += w;
+            if c.is_whitespace() {
+                brk = Some(i + 1);
+            }
+        }
         v
     }
 
     fn line_len(&self, line: usize) -> usize {
-        self.text
-            .split('\n')
-            .nth(line)
-            .map_or(0, |l| l.chars().count())
+        let starts = self.line_starts();
+        let Some(&from) = starts.get(line) else {
+            return 0;
+        };
+        let to = match starts.get(line + 1) {
+            Some(&next) => {
+                // A row ends before its line break, or before the space it wrapped at.
+                let last = self.text.chars().nth(next - 1);
+                if matches!(last, Some(c) if c.is_whitespace()) {
+                    next - 1
+                } else {
+                    next
+                }
+            }
+            None => self.len(),
+        };
+        to.saturating_sub(from)
     }
 
     fn index_of(&self, line: usize, col: usize) -> usize {
@@ -870,7 +931,25 @@ impl TextField {
         } else {
             0
         };
-        let col = ((pos.x - x0) / w).round().max(0.0) as usize;
+        let col = if self.wrap {
+            // The measured widths of the row's characters, so the pointer lands where they sit.
+            let starts = self.line_starts();
+            let from = starts[line.min(starts.len() - 1)];
+            let widths = self.widths.borrow();
+            let mut x = x0;
+            let mut col = 0;
+            for c in self.text.chars().skip(from).take(self.line_len(line)) {
+                let cw = widths.1.get(&c).copied().unwrap_or(w);
+                if pos.x < x + cw / 2.0 {
+                    break;
+                }
+                x += cw;
+                col += 1;
+            }
+            col
+        } else {
+            ((pos.x - x0) / w).round().max(0.0) as usize
+        };
         self.index_of(line, col)
     }
 
@@ -904,14 +983,33 @@ impl TextField {
         focused: bool,
         pad: f64,
     ) {
+        if self.wrap {
+            self.measure_for_wrap(c, size, rect.width() - 2.0 * pad);
+        }
         let shown = self.display();
-        let lines: Vec<&str> = shown.text.split('\n').collect();
+        let lines: Vec<&str> = {
+            let chars: Vec<usize> = shown.text.char_indices().map(|(b, _)| b).collect();
+            let byte = |i: usize| chars.get(i).copied().unwrap_or(shown.text.len());
+            let n = shown.starts.len();
+            (0..n)
+                .map(|r| {
+                    let a = byte(shown.starts[r]);
+                    let b = if r + 1 < n {
+                        byte(shown.starts[r + 1])
+                    } else {
+                        shown.text.len()
+                    };
+                    let row = &shown.text[a..b];
+                    row.strip_suffix('\n').unwrap_or(row)
+                })
+                .collect()
+        };
         let rows = if self.multiline {
             ((rect.height() - 6.0) / line_h).floor().max(1.0) as usize
         } else {
             1
         };
-        let (caret_line, _) = self.line_col(self.caret);
+        let (caret_line, _) = shown.caret;
         let mut first = self.first_line.get().min(lines.len().saturating_sub(1));
         if caret_line < first {
             first = caret_line;
@@ -1002,6 +1100,30 @@ impl TextField {
         c.pop_clip();
     }
 
+    /// Keeps the width of the box and the advance of every character of the text (and the
+    /// composition), for the rows of a wrapped field.
+    fn measure_for_wrap<C: Canvas + ?Sized>(&self, c: &mut C, size: f32, width: f64) {
+        self.wrap_width.set(width.max(1.0));
+        let mut widths = self.widths.borrow_mut();
+        if widths.0.to_bits() != size.to_bits() {
+            *widths = (size, BTreeMap::new());
+        }
+        let pre = self.preedit.as_ref().map_or("", |p| p.text.as_str());
+        for ch in self.text.chars().chain(pre.chars()) {
+            if ch == '\n' || widths.1.contains_key(&ch) {
+                continue;
+            }
+            let mut buf = [0u8; 4];
+            let w = c.text_width(&TextRun::new(
+                ch.encode_utf8(&mut buf),
+                pt(0.0, 0.0),
+                size,
+                Color::WHITE,
+            ));
+            widths.1.insert(ch, w);
+        }
+    }
+
     /// The text as painted: the composition inserted at the caret.
     fn display(&self) -> Display {
         let at = self.byte(self.caret);
@@ -1021,17 +1143,7 @@ impl TextField {
             preedit: None,
             starts: Vec::new(),
         };
-        d.starts = {
-            let mut v = vec![0];
-            v.extend(
-                d.text
-                    .chars()
-                    .enumerate()
-                    .filter(|(_, c)| *c == '\n')
-                    .map(|(i, _)| i + 1),
-            );
-            v
-        };
+        d.starts = self.rows_of(&d.text);
         match preedit_chars {
             Some(p) => {
                 let from = self.caret;
@@ -1115,6 +1227,71 @@ mod tests {
         assert_eq!((f.caret(), f.selection()), (0, None));
         key(&mut f, Key::End, NONE);
         assert_eq!(f.caret(), f.len());
+    }
+
+    #[test]
+    fn a_wrapped_field_breaks_long_lines_at_a_space_and_moves_by_rows() {
+        let mut f = TextField::new("aaaa bbbb cccc dddd", 64, true).wrapped();
+        // The recorded list measures 5.8 px a character at size 10: 84 px hold 14 of them.
+        let mut dl = crate::display_list::DisplayList::new();
+        let colors = FieldColors::of(&crate::theme::Theme::dark());
+        f.paint(
+            &mut dl,
+            Rect::new(0.0, 0.0, 100.0, 60.0),
+            10.0,
+            14.0,
+            colors,
+            true,
+        );
+        let texts = dl.texts();
+        assert!(texts.contains(&"dddd"), "the last word wraps: {texts:?}");
+        assert!(!texts.contains(&"aaaa bbbb cccc dddd"), "{texts:?}");
+        // The caret is at the end, on the second row.
+        assert_eq!(f.line_col(f.caret()), (1, 4));
+        key(&mut f, Key::Up, NONE);
+        assert_eq!(f.caret(), 4, "up keeps the column on the row above");
+        key(&mut f, Key::End, NONE);
+        assert_eq!(
+            f.caret(),
+            14,
+            "end stops before the space the row wrapped at"
+        );
+        key(&mut f, Key::Down, NONE);
+        assert_eq!(f.caret(), 19);
+        key(&mut f, Key::Home, NONE);
+        assert_eq!(f.caret(), 15, "home goes to the start of the row");
+        // A field that does not wrap keeps one row per line.
+        let plain = TextField::new("aaaa bbbb cccc dddd", 64, true);
+        let mut dl = crate::display_list::DisplayList::new();
+        plain.paint(
+            &mut dl,
+            Rect::new(0.0, 0.0, 100.0, 60.0),
+            10.0,
+            14.0,
+            colors,
+            true,
+        );
+        assert!(dl.texts().contains(&"aaaa bbbb cccc dddd"));
+    }
+
+    #[test]
+    fn a_word_longer_than_the_box_is_cut_and_line_breaks_stay() {
+        let f = TextField::new("abcdefghijklmnopqrstuvwxyz\nend", 64, true).wrapped();
+        let mut dl = crate::display_list::DisplayList::new();
+        let colors = FieldColors::of(&crate::theme::Theme::dark());
+        f.paint(
+            &mut dl,
+            Rect::new(0.0, 0.0, 100.0, 80.0),
+            10.0,
+            14.0,
+            colors,
+            true,
+        );
+        assert_eq!(f.line_starts(), vec![0, 14, 27]);
+        let texts = dl.texts();
+        assert!(texts.contains(&"abcdefghijklmn"), "{texts:?}");
+        assert!(texts.contains(&"opqrstuvwxyz"), "{texts:?}");
+        assert!(texts.contains(&"end"), "{texts:?}");
     }
 
     #[test]

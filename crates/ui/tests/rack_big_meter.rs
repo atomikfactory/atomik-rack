@@ -61,9 +61,12 @@ fn the_peaks_of_the_shown_pair_move_the_levels_with_the_frame_clock() {
     v.set_big_meter_visible(true);
     let n = v.io_socket_count();
     assert!(n >= 4, "the starter has two inputs and two outputs: {n}");
-    // Input pair 1-2 is shown first. Left at -6 dBFS, right silent.
+    // The main output (output pair 1-2, after the two inputs) is shown first, so the meter moves
+    // with what plays. Left at -6 dBFS, right silent.
+    assert_eq!(v.big_pair_index(), 1);
+    assert!(!v.big_meter().chosen);
     let mut peaks = vec![0.0; n];
-    peaks[0] = 0.5;
+    peaks[2] = 0.5;
     let t = feed(&mut v, &peaks, 0.0, 120);
     let m = v.big_meter();
     assert_eq!(m.mode, MeterMode::Vu);
@@ -71,8 +74,8 @@ fn the_peaks_of_the_shown_pair_move_the_levels_with_the_frame_clock() {
     assert!(m.channels[1].db < -50.0);
     // A hot peak on the other pair does not touch this one.
     let mut other = vec![0.0; n];
-    other[2] = 1.5;
-    other[3] = 1.5;
+    other[0] = 1.5;
+    other[1] = 1.5;
     feed(&mut v, &other, t, 10);
     assert!(!v.big_meter().channels[0].clip);
 }
@@ -90,12 +93,16 @@ fn the_buttons_change_the_pair_the_mode_the_hold_and_the_reference() {
         usize::from(doc.output_channels),
     );
     let count = pairs(i, o).len();
+    // It starts on the first output pair.
+    let start = i.div_ceil(2);
+    assert_eq!(v.big_pair_index(), start);
     press(&mut v, doc, &reg, l.next().center());
-    assert_eq!(v.big_meter().pair, 1 % count);
+    assert_eq!(v.big_meter().pair, (start + 1) % count, "wraps around");
+    assert!(v.big_meter().chosen);
     press(&mut v, doc, &reg, l.prev().center());
-    assert_eq!(v.big_meter().pair, 0);
+    assert_eq!(v.big_meter().pair, start);
     press(&mut v, doc, &reg, l.prev().center());
-    assert_eq!(v.big_meter().pair, count - 1, "wraps around");
+    assert_eq!(v.big_meter().pair, (start + count - 1) % count);
     press(&mut v, doc, &reg, l.mode(MeterMode::Ppm).center());
     assert_eq!(v.big_meter().mode, MeterMode::Ppm);
     press(&mut v, doc, &reg, l.hold(HoldMode::Infinite).center());
@@ -124,8 +131,8 @@ fn a_clip_lamp_latches_and_a_press_on_it_resets_it() {
     v.set_big_meter_visible(true);
     let n = v.io_socket_count();
     let mut peaks = vec![0.0; n];
-    peaks[0] = 1.2;
-    peaks[1] = 1.2;
+    peaks[2] = 1.2;
+    peaks[3] = 1.2;
     let t = feed(&mut v, &peaks, 0.0, 3);
     feed(&mut v, &vec![0.0; n], t, 30);
     assert!(v.big_meter().channels[0].clip && v.big_meter().channels[1].clip);
@@ -155,7 +162,7 @@ fn a_hidden_overlay_costs_the_feed_nothing_and_a_new_pair_starts_clean() {
     let mut v = view(doc, &reg);
     let n = v.io_socket_count();
     let mut peaks = vec![0.0; n];
-    peaks[0] = 0.9;
+    peaks[2] = 0.9;
     feed(&mut v, &peaks, 0.0, 30);
     assert_eq!(v.big_meter().channels[0].db, -60.0, "hidden: not fed");
     v.set_big_meter_visible(true);

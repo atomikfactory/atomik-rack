@@ -119,6 +119,20 @@ pub enum Pane {
     RecordingMeter,
     /// The Fretboard window: it fills a window of its own.
     Fretboard,
+    /// The Big Meter window: the rack view's meter, drawn in a window of its own.
+    BigMeter,
+}
+
+/// Space around the Big Meter in its window, logical pixels.
+pub const BIG_METER_MARGIN: f64 = 8.0;
+
+/// The size of the Big Meter window: the meter and its margin. The window is never smaller.
+pub fn big_meter_window_size() -> atomik_ui::kurbo::Size {
+    let meter = atomik_ui::RackView::big_meter_size();
+    atomik_ui::kurbo::Size::new(
+        meter.width + 2.0 * BIG_METER_MARGIN,
+        meter.height + 2.0 * BIG_METER_MARGIN,
+    )
 }
 /// The values an effect can publish at most (the EQ's 18 is the largest) with headroom.
 pub const FX_METER_CAPACITY: usize = 64;
@@ -1655,6 +1669,7 @@ impl<S: EngineSink> AppCore<S> {
             Pane::Video => self.video_win.help_at(pos),
             Pane::RecordingMeter => self.rec_meter.help_at(pos),
             Pane::Fretboard => self.fretboard.help_at(pos),
+            Pane::BigMeter => None,
         }
     }
 
@@ -1715,6 +1730,7 @@ impl<S: EngineSink> AppCore<S> {
             Pane::Video => self.video_win.handle(event),
             Pane::RecordingMeter => self.rec_meter.handle(event),
             Pane::Fretboard => self.fretboard.handle(event),
+            Pane::BigMeter => self.big_meter_window_event(event),
         };
         for action in &actions {
             self.handle_action(action.clone());
@@ -3892,7 +3908,23 @@ impl<S: EngineSink> AppCore<S> {
                 self.sync_fretboard();
                 self.fretboard.paint(canvas)
             }
+            // The shell paints it: it knows the window's scale.
+            Pane::BigMeter => {}
         }
+    }
+
+    // ------------------------------------------------------------------ big meter window
+
+    /// A press on the Big Meter drawn in its window (window logical units); the meter's own
+    /// buttons answer, and a command they ask for comes back as an action.
+    fn big_meter_window_event(&mut self, event: &UiEvent) -> Vec<UiAction> {
+        let mut out = Vec::new();
+        if let UiEvent::PointerDown { pos, button, .. } = event {
+            let origin = Point::new(BIG_METER_MARGIN, BIG_METER_MARGIN);
+            self.view
+                .big_meter_press_at(origin, *pos, *button, &mut out);
+        }
+        out
     }
 
     // ------------------------------------------------------------------ sequencer views

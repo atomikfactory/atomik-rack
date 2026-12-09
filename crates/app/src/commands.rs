@@ -270,6 +270,8 @@ pub enum AppCommand {
     /// View > Editors > Detach Fretboard: the fretboard in a window of its own, or back under the
     /// staff.
     DetachFretboard,
+    /// View > Detach Big Meter: the Big Meter in a window of its own, or back over the rack.
+    DetachBigMeter,
     /// View > Editors > Fretboard Options > Left-handed: mirror the neck.
     FretboardLeftHanded,
     /// View > Editors > Fretboard Options > Chord Voicing: show the fingering of the chord at
@@ -1008,6 +1010,7 @@ fn window_arg(kind: WindowKind) -> &'static str {
         WindowKind::Video => "video",
         WindowKind::RecordingMeter => "recording-meter",
         WindowKind::Fretboard => "fretboard",
+        WindowKind::BigMeter => "big-meter",
         WindowKind::Assistant => "assistant",
     }
 }
@@ -1170,6 +1173,7 @@ impl AppCommand {
             AppCommand::ToggleTabOrPianoRoll => ("edit.toggle_tab_or_piano_roll", None),
             AppCommand::ToggleFretboard => ("view.toggle_fretboard", None),
             AppCommand::DetachFretboard => ("view.detach_fretboard", None),
+            AppCommand::DetachBigMeter => ("view.detach_big_meter", None),
             AppCommand::FretboardLeftHanded => ("view.fretboard_left_handed", None),
             AppCommand::FretboardVoicing => ("view.fretboard_voicing", None),
             AppCommand::SetFretLabels(l) => ("view.fretboard_labels", Some(l.arg())),
@@ -1682,6 +1686,7 @@ impl AppCommand {
             ("edit.toggle_tab_or_piano_roll", None) => AppCommand::ToggleTabOrPianoRoll,
             ("view.toggle_fretboard", None) => AppCommand::ToggleFretboard,
             ("view.detach_fretboard", None) => AppCommand::DetachFretboard,
+            ("view.detach_big_meter", None) => AppCommand::DetachBigMeter,
             ("view.fretboard_left_handed", None) => AppCommand::FretboardLeftHanded,
             ("view.fretboard_voicing", None) => AppCommand::FretboardVoicing,
             ("view.fretboard_labels", Some(a)) => {
@@ -1769,6 +1774,13 @@ impl AppCommand {
             ("transport.input_quantize", Some("sixteenth")) => {
                 AppCommand::Quantize(InputQuantize::SIXTEENTH)
             }
+            // Any grid of the record grid menu, by its name (`1/8 triplet`, `1 bar`).
+            ("transport.input_quantize", Some(a)) => AppCommand::Quantize(InputQuantize::on(
+                atomik_ui::quantize_panel::GRIDS
+                    .iter()
+                    .find(|g| g.0 == a)?
+                    .1,
+            )),
             ("view.toggle_console_links", None) => AppCommand::ToggleConsoleLinks,
             ("view.toggle_cpu_meters", None) => AppCommand::ToggleCpuMeters,
             ("view.toggle_big_meter", None) => AppCommand::ToggleBigMeter,
@@ -2674,6 +2686,8 @@ pub struct MenuState {
     pub cpu_meters: bool,
     /// The Big Meter shows over the rack.
     pub big_meter: bool,
+    /// The Big Meter is in a window of its own.
+    pub big_meter_detached: bool,
     /// The webcam controller is on.
     pub camera: bool,
     /// The camera preview box is switched on.
@@ -4052,6 +4066,11 @@ fn menus_in_english(
                             state.cpu_meters,
                         ),
                         check("Big Meter", AppCommand::ToggleBigMeter, state.big_meter),
+                        check(
+                            "Detach Big Meter",
+                            AppCommand::DetachBigMeter,
+                            state.big_meter_detached,
+                        ),
                     ],
                 }),
                 MenuEntry::Separator,
@@ -5549,6 +5568,7 @@ mod tests {
             console_links: false,
             cpu_meters: false,
             big_meter: false,
+            big_meter_detached: false,
             camera: false,
             camera_preview: false,
             tempo_lane: false,
@@ -5717,6 +5737,7 @@ mod tests {
             AppCommand::ToggleTabOrPianoRoll,
             AppCommand::ToggleFretboard,
             AppCommand::DetachFretboard,
+            AppCommand::DetachBigMeter,
             AppCommand::FretboardLeftHanded,
             AppCommand::FretboardVoicing,
             AppCommand::SetFretLabels(atomik_ui::FretLabels::Notes),
@@ -6845,6 +6866,7 @@ mod tests {
                 console_links: false,
                 cpu_meters: false,
                 big_meter: false,
+                big_meter_detached: false,
                 camera: false,
                 camera_preview: false,
                 tempo_lane: false,

@@ -124,8 +124,12 @@ pub struct CycleRow {
     pub which: Cycle,
     /// Its label.
     pub label: &'static str,
-    /// One line saying what it does.
+    /// What it does, wrapped left of the button.
     pub description: &'static str,
+    /// How many lines the description takes (the row grows by a line for each past the first).
+    pub lines: usize,
+    /// How wide the description may be, left of the button.
+    pub text_width: f64,
     /// The current choice as shown.
     pub value: String,
     /// The button that steps to the next choice.
@@ -141,6 +145,59 @@ fn next_autosave(minutes: u32) -> u32 {
         .iter()
         .position(|&m| m == minutes)
         .map_or(0, |i| AUTOSAVE_CHOICES[(i + 1) % AUTOSAVE_CHOICES.len()])
+}
+
+/// Height of a description line past the first.
+const LINE: f64 = 14.0;
+/// A generous estimate of a description character's width (11 px text), so the rows the
+/// layout makes room for are never fewer than the measured wrap needs.
+const DESCRIPTION_ADVANCE: f64 = 6.0;
+
+/// The lines `text` takes at `width` by the estimated character width, breaking at spaces.
+fn estimated_lines(text: &str, width: f64) -> usize {
+    let max = ((width / DESCRIPTION_ADVANCE).floor() as usize).max(8);
+    let mut lines = 1;
+    let mut len = 0;
+    for word in text.split_whitespace() {
+        let w = word.chars().count();
+        if len > 0 && len + 1 + w > max {
+            lines += 1;
+            len = w;
+        } else {
+            len += if len > 0 { w + 1 } else { w };
+        }
+    }
+    lines
+}
+
+/// `text` in the reader's language, broken at spaces into at most `max` lines of `width` (the
+/// last one takes what is left), measured on the canvas. The lines are already translated, to
+/// be drawn verbatim.
+fn wrap_description(canvas: &mut dyn Canvas, text: &str, width: f64, max: usize) -> Vec<String> {
+    let text = atomik_ui::i18n::t(text);
+    let mut lines: Vec<String> = Vec::new();
+    let mut line = String::new();
+    for word in text.split_whitespace() {
+        let tried = if line.is_empty() {
+            word.to_owned()
+        } else {
+            format!("{line} {word}")
+        };
+        let fits = canvas.text_width(&TextRun::verbatim(
+            tried.as_str(),
+            Point::ZERO,
+            11.0,
+            atomik_ui::peniko::Color::WHITE,
+        )) <= width;
+        if fits || line.is_empty() || lines.len() + 1 >= max.max(1) {
+            line = tried;
+        } else {
+            lines.push(std::mem::take(&mut line));
+            line = word.to_owned();
+        }
+    }
+    lines.push(line);
+    lines
 }
 
 /// Longest folder text shown, in characters; a longer path keeps its tail.
@@ -242,15 +299,21 @@ impl WorkflowTab {
     }
 
     /// The largest scroll: what the rows need beyond the viewport (zero when they fit).
-    fn max_scroll(panel: Rect) -> f64 {
-        (CONTENT_HEIGHT - Self::viewport(panel).height()).max(0.0)
+    fn max_scroll(&self, panel: Rect) -> f64 {
+        let l = self.layout_at(panel, 0.0);
+        let content = l.note.0.y + 20.0 - (panel.y0 + TITLE);
+        (content - Self::viewport(panel).height()).max(0.0)
     }
 
     /// Lays the tab out inside `panel`, shifted up by the scroll.
     pub fn layout(&self, panel: Rect) -> WorkflowLayout {
+        let scroll = self.scroll.clamp(0.0, self.max_scroll(panel));
+        self.layout_at(panel, scroll)
+    }
+
+    fn layout_at(&self, panel: Rect, scroll: f64) -> WorkflowLayout {
         let x0 = panel.x0 + PAD;
         let inner = panel.width() - 2.0 * PAD;
-        let scroll = self.scroll.clamp(0.0, Self::max_scroll(panel));
         let mut y = panel.y0 + TITLE - scroll;
         let mut toggles = Vec::new();
         for (pref, label, description) in [
@@ -414,15 +477,21 @@ impl WorkflowTab {
                 },
             ),
         ] {
+            let button = Rect::new(x0 + inner - 2.0 * BUTTON_W, y + 8.0, x0 + inner, y + 36.0);
+            let text_width = (button.x0 - (x0 + 36.0) - 12.0).max(40.0);
+            let lines = estimated_lines(description, text_width);
+            let h = ROW + (lines - 1) as f64 * LINE;
             cycles.push(CycleRow {
-                rect: Rect::new(x0, y, x0 + inner, y + ROW),
+                rect: Rect::new(x0, y, x0 + inner, y + h),
                 which,
                 label,
                 description,
+                lines,
+                text_width,
                 value: value.to_string(),
-                button: Rect::new(x0 + inner - 2.0 * BUTTON_W, y + 8.0, x0 + inner, y + 36.0),
+                button,
             });
-            y += ROW + GAP;
+            y += h + GAP;
         }
         WorkflowLayout {
             toggles,
@@ -450,7 +519,7 @@ impl WorkflowTab {
             UiEvent::PointerMove { pos, .. } => self.hover = Some(*pos),
             UiEvent::PointerLeave => self.hover = None,
             UiEvent::Wheel { delta, .. } => {
-                let max = Self::max_scroll(panel);
+                let max = self.max_scroll(panel);
                 self.scroll = (self.scroll - delta.y * SCROLL_STEP).clamp(0.0, max);
             }
             UiEvent::PointerDown {
@@ -640,12 +709,15 @@ impl WorkflowTab {
                 13.0,
                 theme.text,
             ));
-            canvas.text(&TextRun::new(
-                row.description,
-                Point::new(row.rect.x0 + 36.0, row.rect.y0 + 36.0),
-                11.0,
-                theme.text_muted,
-            ));
+            let lines = wrap_description(canvas, row.description, row.text_width, row.lines);
+            for (i, line) in lines.into_iter().enumerate() {
+                canvas.text(&TextRun::verbatim(
+                    line,
+                    Point::new(row.rect.x0 + 36.0, row.rect.y0 + 36.0 + i as f64 * LINE),
+                    11.0,
+                    theme.text_muted,
+                ));
+            }
             let r = row.button;
             let lit = self.hover.is_some_and(|p| r.contains(p));
             canvas.fill_with(

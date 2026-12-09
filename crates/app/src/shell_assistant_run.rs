@@ -120,6 +120,7 @@ fn pane_label(pane: Pane) -> &'static str {
         Pane::Video => "video",
         Pane::RecordingMeter => "recording meter",
         Pane::Fretboard => "fretboard",
+        Pane::BigMeter => "big meter",
     }
 }
 
@@ -464,6 +465,13 @@ impl<B: AudioBackend> Shell<B> {
             AssistantAction::Clear => {
                 self.drop_assist_audio(false);
                 self.agent.clear_history(&mut self.core);
+            }
+            // The pane only offers it while it shows: toggling hides it (and closes its window
+            // when it is detached).
+            AssistantAction::Close => {
+                if self.assistant_pane_shown() || self.assistant_detached() {
+                    self.toggle_assistant();
+                }
             }
             AssistantAction::ToggleAudio => self.assistant_toggle_audio(),
             AssistantAction::ConfirmAudio => self.assistant_confirm_audio(),

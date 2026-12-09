@@ -302,6 +302,7 @@ fn parse_detach(name: &str) -> Result<WindowKind, String> {
         "video" => Ok(WindowKind::Video),
         "recording-meter" | "rec-meter" => Ok(WindowKind::RecordingMeter),
         "fretboard" => Ok(WindowKind::Fretboard),
+        "big-meter" | "bigmeter" => Ok(WindowKind::BigMeter),
         "assistant" => Ok(WindowKind::Assistant),
         _ => Err(format!(
             "unknown pane {name:?} (expected rack, console, spectrum-eq, browser)"
