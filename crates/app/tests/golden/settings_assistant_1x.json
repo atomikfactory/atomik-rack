@@ -85,7 +85,7 @@
 {"fill":{"rrect":[318.00,702.00,406.80,728.00,6.00]},"brush":"#262a30ff"},
 {"text":"Take back","at":[362.40,719.00],"size":12.00,"weight":400,"align":"center","color":"#ece8e1ff"},
 {"pop_clip":true},
-{"fill":{"rrect":[936.00,60.00,940.00,354.77,2.00]},"brush":"#ffffff1c"},
+{"fill":{"rrect":[936.00,60.00,940.00,318.94,2.00]},"brush":"#ffffff1c"},
 {"fill":{"rrect":[740.00,744.00,836.00,772.00,6.00]},"brush":"#262a30ff"},
 {"text":"Cancel","at":[788.00,762.50],"size":13.00,"weight":600,"align":"center","color":"#ece8e1ff"},
 {"fill":{"rrect":[844.00,744.00,940.00,772.00,6.00]},"brush":"#7cc4ffff"},

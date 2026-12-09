@@ -600,6 +600,8 @@ fn full_tab() -> AssistantTab {
         },
         month: Totals::default(),
         testing: false,
+        mcp_status: "An MCP client is connected".into(),
+        mcp_command: "claude mcp add atomik-rack -- \"atomik-mcp-bridge\"".into(),
     };
     let mut t = AssistantTab::new(prefs, env);
     t.set_message("Key stored".into());

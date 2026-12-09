@@ -211,6 +211,21 @@ impl AssistAgent {
         }
     }
 
+    /// Writes what an MCP client did ([`crate::live_mcp`]) in the conversation: a quiet line, and
+    /// the cards of the proposals it drafted (id and title). The model of the pane never sees it.
+    pub fn note_external(&mut self, activity: Option<&str>, cards: &[(String, String)]) {
+        if let Some(label) = activity {
+            self.chat.push_activity(label);
+        }
+        for (proposal, title) in cards {
+            self.chat.push(Entry::Card {
+                proposal: proposal.clone(),
+                title: title.clone(),
+            });
+        }
+        self.save();
+    }
+
     /// Adds a question and an answer the program wrote itself to the conversation (the manual's
     /// hits while no provider is set up). Nothing is sent anywhere and the model never sees it.
     pub fn push_local(&mut self, question: String, answer: String) {

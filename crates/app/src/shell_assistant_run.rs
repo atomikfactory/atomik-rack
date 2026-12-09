@@ -155,9 +155,10 @@ impl<B: AudioBackend> Shell<B> {
         }
     }
 
-    /// The assistant is on: its pane and commands exist.
+    /// The assistant is on: its pane and commands exist. Letting MCP clients work on the song
+    /// turns the pane on too, without a provider of its own: their proposals show there.
     pub(super) fn assistant_available(&self) -> bool {
-        self.assistant.prefs().enabled
+        self.assistant.prefs().enabled || self.assistant.prefs().mcp_clients
     }
 
     /// The Assistant pane shows (docked or in its window): the assistant is on and the pane was

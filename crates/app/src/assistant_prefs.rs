@@ -100,6 +100,9 @@ pub struct AssistantPrefs {
     pub send_log_days: u32,
     /// Megabytes the send log takes at most.
     pub send_log_mb: u32,
+    /// MCP clients the user connects (Claude Code) may work on the open song through the live
+    /// endpoint ([`crate::live_mcp`]). Set only by Yes in the consent box, and it is that agreement.
+    pub mcp_clients: bool,
 }
 
 impl Default for AssistantPrefs {
@@ -115,6 +118,7 @@ impl Default for AssistantPrefs {
             history: HistoryMode::PerProject,
             send_log_days: 30,
             send_log_mb: 50,
+            mcp_clients: false,
         }
     }
 }
