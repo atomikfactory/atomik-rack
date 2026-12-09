@@ -42,7 +42,7 @@ modules:
     build-commands:
       # The five programs side by side: the app finds the plugin scanner, the plugin host and the
       # factory library beside its own executable.
-      - install -Dm755 -t /app/bin atomik atomik-render atomik-play atomik-plugin-scan atomik-plugin-host
+      - install -Dm755 -t /app/bin atomik atomik-render atomik-play atomik-plugin-scan atomik-plugin-host atomik-mcp-bridge
       - cp -R factory /app/bin/factory
       - install -Dm644 -t /app/share/licenses/io.github.atomikfactory.AtomikRack LICENSE
       - install -Dm644 -t /app/share/applications io.github.atomikfactory.AtomikRack.desktop

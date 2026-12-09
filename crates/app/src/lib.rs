@@ -87,6 +87,7 @@ pub use atomik_ui::menu_layout;
 pub mod card_picture;
 pub mod language_tab;
 pub mod listen;
+pub mod live_mcp;
 pub mod menubar;
 pub mod midi;
 pub mod midi_control;

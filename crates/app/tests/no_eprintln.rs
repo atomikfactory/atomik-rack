@@ -6,7 +6,14 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 /// Crates whose binaries are command-line tools or child processes.
-const PROGRAM_CRATES: &[&str] = &["mcp", "play", "plugin-scan", "plugin-hostd", "testplugins"];
+const PROGRAM_CRATES: &[&str] = &[
+    "mcp",
+    "mcp-bridge",
+    "play",
+    "plugin-scan",
+    "plugin-hostd",
+    "testplugins",
+];
 
 fn rust_files(dir: &Path, out: &mut Vec<PathBuf>) {
     let Ok(entries) = fs::read_dir(dir) else {

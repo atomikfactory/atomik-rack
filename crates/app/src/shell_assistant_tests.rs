@@ -222,7 +222,7 @@ fn applying_the_dialog_with_the_assistant_on_asks_the_question() {
     let mut s = cfg.shell(&Arc::new(FakeHttp::new()));
     s.apply_assistant(Some(prefs_with_claude()));
     let d = s.consent_dialog().expect("the first use asks");
-    assert_eq!(d.entry().kind, ProviderKind::Anthropic);
+    assert_eq!(d.entry().unwrap().kind, ProviderKind::Anthropic);
     // Esc answers No and leaves the assistant off.
     escape(&mut s);
     assert!(s.consent_dialog().is_none() && !s.assistant().prefs().enabled);

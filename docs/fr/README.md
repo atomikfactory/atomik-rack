@@ -1600,6 +1600,29 @@ panneau et ses commandes ne font rien ; activé mais sans fournisseur configuré
   qu'une chose s'est améliorée sans l'avoir mesuré. À quoi s'attendre : rien ne change pendant qu'il travaille ;
   **Pré-écoute** vous fait entendre la carte, **Accepter** la met dans le morceau en une seule étape d'annulation, et les
   chiffres sont un repère, pas un verdict : vous décidez à l'oreille.
+- **Claude Code et les autres clients MCP.** Un client MCP que vous lancez sur cet ordinateur, comme Claude Code, peut
+  travailler sur le morceau ouvert avec les outils de l'assistant : il lit le morceau, génère des notes, lance les
+  analyses et prépare des propositions, et chaque proposition attend sous forme de carte dans le panneau Assistant que
+  vous la prévisualisiez, l'acceptiez ou la refusiez. Il ne modifie jamais le morceau lui-même. Pour le connecter :
+  1. Dans **Réglages > Assistant**, cochez **Laisser les clients MCP travailler sur le morceau ouvert** sous **Clients
+     MCP** et répondez **Oui, j'accepte**. Cela marche sans fournisseur propre au programme ; le panneau Assistant
+     s'affiche alors pour recevoir les cartes.
+  2. Connectez le client une fois. Pour Claude Code, lancez la commande que montrent les réglages (**Copier la
+     commande** la met dans le presse-papiers), par exemple sous Windows :
+     `claude mcp add atomik-rack -- "C:\Program Files\Atomik Rack\atomik-mcp-bridge.exe"`.
+     Tout autre client MCP prend le même programme dans sa configuration, par exemple dans un fichier `.mcp.json` :
+     `{"mcpServers": {"atomik-rack": {"command": "C:\\Program Files\\Atomik Rack\\atomik-mcp-bridge.exe"}}}`
+     (sous macOS le programme est `Atomik Rack.app/Contents/MacOS/atomik-mcp-bridge`, sous Linux `atomik-mcp-bridge` à
+     côté d'`atomik`).
+  3. Posez vos questions sur le morceau à Claude Code. Chaque outil qu'il utilise s'affiche comme une ligne discrète dans
+     le panneau ; ce qu'il écrit reste dans Claude Code. Un client peut démarrer avant Atomik Rack : tant que le
+     programme ne tourne pas avec le réglage coché, il n'a qu'un outil, `atomik_status`, qui dit quoi faire.
+
+  `atomik-mcp-bridge` ne parle au programme que sur cet ordinateur (127.0.0.1), avec un secret refait à chaque démarrage
+  et gardé dans `live-mcp.json` à côté de `settings.json`, que vous seul pouvez lire. Un client à la fois ; ses appels
+  comptent dans les mêmes limites que les requêtes du panneau (au plus six requêtes par minute), et pendant qu'il
+  travaille le panneau attend. Le client envoie ce qu'il lit à son propre fournisseur d'IA, selon les conditions de ce
+  fournisseur ; **Anonymiser les noms** s'applique aussi à lui. Décochez le réglage pour fermer la connexion aussitôt.
 - **Historique.** La conversation d'un projet est gardée dans le dossier de données du programme, au nom du fichier du
   projet (un morceau jamais enregistré la garde pour cette session), ou pas du tout avec **Ne rien garder** ;
   **Effacer** dans l'en-tête du panneau et **Effacer l'historique** dans les réglages la suppriment. Elle n'est jamais

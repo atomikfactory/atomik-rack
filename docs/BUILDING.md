@@ -125,6 +125,7 @@ Four rules are never traded away. Each one is enforced by tests or process, not 
       plugin sandbox: atomik-plugin-ipc, -sandbox, -hostd (child binary atomik-plugin-host)
       atomik-testkit (dev-dependency only: fakes, signal analysis, no-alloc harness)
       atomik-mcp (bin, development tool: MCP server for QA over render, model, app and ui)
+      atomik-mcp-bridge (bin, shipped: connects an MCP client to the running app; serde_json only)
 ```
 
 A crate depends only on crates below it; `engine` and `devices` meet only through `device-sdk`; the engine knows neither the model nor the audio files; production crates never depend on `testkit`. [docs/ARCHITECTURE.md](ARCHITECTURE.md) has the full crate table, data flow and threading model.

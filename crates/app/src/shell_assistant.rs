@@ -85,11 +85,13 @@ impl<B: AudioBackend> Shell<B> {
             session: hub.totals().session(),
             month: hub.totals().month(),
             testing: hub.test_running(),
+            mcp_status: self.live_mcp_status().to_owned(),
+            mcp_command: self.live_mcp_command(),
         }
     }
 
     /// Hands the open dialog's Assistant tab the world as it is now.
-    fn refresh_assistant_tab(&mut self) {
+    pub(super) fn refresh_assistant_tab(&mut self) {
         let env = self.assistant_env();
         if let Some(tab) = self.dialog.as_mut().and_then(|d| d.assistant_tab_mut()) {
             tab.set_env(env);
@@ -142,6 +144,23 @@ impl<B: AudioBackend> Shell<B> {
                 }
             }
             AssistantAction::Test(entry) => self.assistant_test(entry),
+            AssistantAction::McpClients(true) => {
+                self.consent = Some(ConsentDialog::mcp_clients());
+                self.repaint = true;
+            }
+            AssistantAction::McpClients(false) => {
+                if let Err(e) = self.assistant.set_mcp_clients(false) {
+                    self.notify(format!("The assistant's settings were not saved: {e}"));
+                }
+                self.refresh_assistant_tab();
+            }
+            AssistantAction::CopyMcpCommand => {
+                let command = self.live_mcp_command();
+                if !command.is_empty() {
+                    atomik_ui::clipboard::write(&command);
+                    self.assistant_message("Command copied");
+                }
+            }
         }
         Vec::new()
     }
@@ -192,7 +211,18 @@ impl<B: AudioBackend> Shell<B> {
             ConsentOutcome::Open => {}
             ConsentOutcome::Yes => {
                 if let Some(d) = self.consent.take() {
-                    let entry = d.entry().clone();
+                    let Some(entry) = d.entry().cloned() else {
+                        // The MCP clients question.
+                        if let Err(e) = self.assistant.set_mcp_clients(true) {
+                            self.notify(format!("The assistant's settings were not saved: {e}"));
+                        }
+                        if let Some(tab) = self.dialog.as_mut().and_then(|d| d.assistant_tab_mut())
+                        {
+                            tab.set_mcp_clients(true);
+                        }
+                        self.refresh_assistant_tab();
+                        return Some(Vec::new());
+                    };
                     if let Err(e) = self.assistant.grant(&entry) {
                         self.notify(format!("The assistant's settings were not saved: {e}"));
                     }
@@ -207,7 +237,17 @@ impl<B: AudioBackend> Shell<B> {
                 }
             }
             ConsentOutcome::No => {
-                self.consent = None;
+                if self
+                    .consent
+                    .take()
+                    .is_some_and(|d| *d.then() == ConsentThen::McpClients)
+                {
+                    if let Some(tab) = self.dialog.as_mut().and_then(|d| d.assistant_tab_mut()) {
+                        tab.set_mcp_clients(false);
+                    }
+                    self.notify("No MCP client can connect");
+                    return Some(Vec::new());
+                }
                 if let Err(e) = self.assistant.turn_off() {
                     self.notify(format!("The assistant's settings were not saved: {e}"));
                 }
@@ -291,6 +331,7 @@ impl<B: AudioBackend> Shell<B> {
             self.show_test_outcome(&outcome);
         }
         self.drive_assistant();
+        self.drive_live_mcp();
     }
 
     fn show_test_outcome(&mut self, outcome: &TestOutcome) {

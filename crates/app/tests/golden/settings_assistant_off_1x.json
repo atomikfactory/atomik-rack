@@ -70,7 +70,7 @@
 {"text":"The built-in prices are the ones the providers published on the date the program was made; set your own if they","at":[228.00,716.50],"size":11.50,"weight":400,"align":"start","color":"#8f96a0ff"},
 {"text":"change.","at":[228.00,732.50],"size":11.50,"weight":400,"align":"start","color":"#8f96a0ff"},
 {"pop_clip":true},
-{"fill":{"rrect":[936.00,60.00,940.00,464.65,2.00]},"brush":"#ffffff1c"},
+{"fill":{"rrect":[936.00,60.00,940.00,427.74,2.00]},"brush":"#ffffff1c"},
 {"fill":{"rrect":[740.00,744.00,836.00,772.00,6.00]},"brush":"#262a30ff"},
 {"text":"Cancel","at":[788.00,762.50],"size":13.00,"weight":600,"align":"center","color":"#ece8e1ff"},
 {"fill":{"rrect":[844.00,744.00,940.00,772.00,6.00]},"brush":"#7cc4ffff"},

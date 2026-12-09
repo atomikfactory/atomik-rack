@@ -679,6 +679,11 @@ pub struct Shell<B: AudioBackend> {
     agent: crate::assist::agent::AssistAgent,
     /// What the pane showed last (the model is rebuilt only when this changes).
     assistant_stamp: u64,
+    /// The live MCP endpoint: MCP clients the user connects work on the open song through it
+    /// (see `shell_live_mcp`).
+    live_mcp: crate::live_mcp::McpSession,
+    /// The endpoint could not open this run (it is not tried again until the setting goes off).
+    live_mcp_failed: bool,
     /// The context chips the user removed for the next request.
     chips_off: [bool; 2],
     /// "Include audio" is on for the next message. It is never sticky: every send, cancel and
@@ -1177,6 +1182,8 @@ impl<B: AudioBackend> Shell<B> {
                 assistant.history_folder().map(Path::to_path_buf),
             ),
             assistant_stamp: 0,
+            live_mcp: crate::live_mcp::McpSession::default(),
+            live_mcp_failed: false,
             chips_off: [false; 2],
             assist_audio_on: false,
             assist_audio: None,
@@ -13296,6 +13303,8 @@ mod assistant_run_impl;
 mod camera_impl;
 #[path = "shell_cpu.rs"]
 mod cpu_impl;
+#[path = "shell_live_mcp.rs"]
+mod live_mcp_impl;
 #[path = "shell_meter_panels.rs"]
 mod meter_panels_impl;
 #[path = "shell_update.rs"]
@@ -13567,6 +13576,10 @@ mod update_tests;
 #[cfg(test)]
 #[path = "shell_assistant_tests.rs"]
 mod assistant_tests;
+
+#[cfg(test)]
+#[path = "shell_live_mcp_tests.rs"]
+mod live_mcp_tests;
 
 #[cfg(test)]
 #[path = "shell_assistant_e2e_tests.rs"]

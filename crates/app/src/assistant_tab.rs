@@ -52,6 +52,10 @@ pub enum AssistantAction {
     ClearHistory,
     /// Empty the send log.
     ClearSendLog,
+    /// Let MCP clients work on the open song (true: ask the consent question first) or stop them.
+    McpClients(bool),
+    /// Put the command that connects Claude Code on the clipboard.
+    CopyMcpCommand,
 }
 
 /// What the shell tells the tab about the world around the draft.
@@ -69,6 +73,10 @@ pub struct AssistantEnv {
     pub month: Totals,
     /// A test is running.
     pub testing: bool,
+    /// What the live MCP endpoint is doing, in words (empty: off).
+    pub mcp_status: String,
+    /// The command that connects Claude Code (empty: the bridge program is not beside this one).
+    pub mcp_command: String,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -102,6 +110,8 @@ enum Act {
     Days(i32),
     Megabytes(i32),
     ClearSendLog,
+    McpClients,
+    CopyMcp,
     Price(String),
     SetPrice,
     ResetPrice,
@@ -301,6 +311,11 @@ impl AssistantTab {
     /// Turns the draft off (the answer No to the consent dialog).
     pub fn switch_off(&mut self) {
         self.prefs.enabled = false;
+    }
+
+    /// Sets the MCP clients switch of the draft (the consent box answered, or it went off).
+    pub fn set_mcp_clients(&mut self, on: bool) {
+        self.prefs.mcp_clients = on;
     }
 
     fn entry(&self) -> Option<&ProviderEntry> {
@@ -758,6 +773,26 @@ impl AssistantTab {
             p.run_while_playing,
         );
 
+        // MCP clients.
+        b.heading("MCP clients");
+        b.check(
+            "Let MCP clients work on the open song",
+            "A program on this computer that you connect, such as Claude Code, can read the song and draft proposals with the assistant's tools. It sends what it reads to its own AI provider, under that provider's terms. Nothing changes until you accept a proposal in the Assistant pane",
+            Act::McpClients,
+            p.mcp_clients,
+        );
+        if !self.env.mcp_status.is_empty() {
+            let status = self.env.mcp_status.clone();
+            b.note(&status);
+        }
+        if !self.env.mcp_command.is_empty() {
+            b.text_raw_xy(0.0, b.y + 14.0, self.env.mcp_command.clone(), 11.0, true);
+            b.gap(22.0);
+            b.buttons_at(0.0, &[("Copy command", Act::CopyMcp, true)]);
+            b.gap(ROW + 4.0);
+            b.note("Run the command once in a terminal to connect Claude Code, or see the manual for the .mcp.json form.");
+        }
+
         // History.
         b.heading("Chat history");
         let y = b.y;
@@ -839,6 +874,14 @@ impl AssistantTab {
                 self.prefs.enabled = !self.prefs.enabled && !self.prefs.providers.is_empty();
             }
             Act::Anonymise => self.prefs.anonymise_names = !self.prefs.anonymise_names,
+            Act::McpClients => {
+                if self.prefs.mcp_clients {
+                    self.prefs.mcp_clients = false;
+                    return Some(AssistantAction::McpClients(false));
+                }
+                return Some(AssistantAction::McpClients(true));
+            }
+            Act::CopyMcp => return Some(AssistantAction::CopyMcpCommand),
             Act::WhilePlaying => self.prefs.run_while_playing = !self.prefs.run_while_playing,
             Act::Add(kind) => {
                 self.prefs.add_provider(kind);

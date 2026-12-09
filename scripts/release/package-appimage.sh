@@ -6,7 +6,7 @@
 # Environment: APPIMAGETOOL is the path of the official appimagetool (CI fetches a pinned one with
 # fetch-appimagetool.sh); without it the script stops after the AppDir is built.
 #
-# The AppDir keeps the layout the app expects: the five programs side by side in usr/bin (the app
+# The AppDir keeps the layout the app expects: the six programs side by side in usr/bin (the app
 # looks for atomik-plugin-scan and atomik-plugin-host beside its own executable, which is the
 # real file even when started through AppRun), the factory library beside them, and the desktop
 # files in usr/share, shared with the other Linux packages. Libraries come from the host except
@@ -18,7 +18,7 @@ if [ "${1:-}" = "--dry-run" ]; then
   shift
 fi
 label="$1"
-bins="atomik atomik-render atomik-play atomik-plugin-scan atomik-plugin-host"
+bins="atomik atomik-render atomik-play atomik-plugin-scan atomik-plugin-host atomik-mcp-bridge"
 id="io.github.atomikfactory.AtomikRack"
 file_version="${label#v}"
 out="dist/atomik-rack-${file_version}-x86_64.AppImage"

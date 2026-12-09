@@ -1620,6 +1620,8 @@ fn assistant_dialog() -> SettingsDialog {
             unpriced: 2,
         },
         testing: false,
+        mcp_status: "Waiting for an MCP client on this computer".into(),
+        mcp_command: "claude mcp add atomik-rack -- \"atomik-mcp-bridge\"".into(),
     };
     dialog().with_assistant(prefs, env)
 }

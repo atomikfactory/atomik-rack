@@ -27,6 +27,8 @@ pub enum ConsentThen {
     Test(ProviderEntry),
     /// Nothing more: the first use of the provider (the request path asks again).
     Nothing,
+    /// Let MCP clients work on the open song (the live endpoint, [`crate::live_mcp`]).
+    McpClients,
 }
 
 /// What the box asks of the shell.
@@ -43,7 +45,8 @@ pub enum ConsentOutcome {
 /// The question about one provider.
 #[derive(Debug, Clone)]
 pub struct ConsentDialog {
-    entry: ProviderEntry,
+    /// The provider asked about; `None` for the MCP clients question.
+    entry: Option<ProviderEntry>,
     key_where: String,
     then: ConsentThen,
     hover: Option<Point>,
@@ -53,16 +56,60 @@ impl ConsentDialog {
     /// The question about `entry`; `key_where` says where its key is kept.
     pub fn new(entry: ProviderEntry, key_where: &str, then: ConsentThen) -> Self {
         Self {
-            entry,
+            entry: Some(entry),
             key_where: key_where.to_owned(),
             then,
             hover: None,
         }
     }
 
-    /// The provider asked about.
-    pub fn entry(&self) -> &ProviderEntry {
-        &self.entry
+    /// The question about MCP clients: may a program the user connects (Claude Code) read the
+    /// open song and draft proposals?
+    pub fn mcp_clients() -> Self {
+        Self {
+            entry: None,
+            key_where: String::new(),
+            then: ConsentThen::McpClients,
+            hover: None,
+        }
+    }
+
+    /// The provider asked about (`None` for the MCP clients question).
+    pub fn entry(&self) -> Option<&ProviderEntry> {
+        self.entry.as_ref()
+    }
+
+    /// The title of the box.
+    pub fn title(&self) -> &'static str {
+        if self.entry.is_some() {
+            "Send to this provider?"
+        } else {
+            "Let MCP clients work on the song?"
+        }
+    }
+
+    fn mcp_paragraphs() -> Vec<(String, String)> {
+        [
+            (
+                "Who",
+                "A program on this computer that you connect yourself, such as Claude Code, through the atomik-mcp-bridge program. It connects to this program on this computer only (127.0.0.1) with a secret that changes each time Atomik Rack starts.",
+            ),
+            (
+                "What it can do",
+                "Read the song with the assistant's tools (a summary, notes, devices, the library, the manual, the analyses) and draft proposals. It cannot change the song: you preview, accept or reject each proposal in the Assistant pane.",
+            ),
+            (
+                "Where it goes",
+                "The program sends what it reads to its own AI provider, under that provider's terms and data retention. Anonymise names applies to it too.",
+            ),
+            (
+                "Turning it off",
+                "Settings > Assistant, MCP clients. Off closes the connection at once.",
+            ),
+        ]
+        .into_iter()
+        .map(|(a, b)| (a.to_owned(), b.to_owned()))
+        .collect()
     }
 
     /// What a Yes goes on to do.
@@ -73,7 +120,9 @@ impl ConsentDialog {
     /// The paragraphs of the box, in English (the screen translates them): a heading and then
     /// `(title, text)` pairs.
     pub fn paragraphs(&self) -> Vec<(String, String)> {
-        let e = &self.entry;
+        let Some(e) = &self.entry else {
+            return Self::mcp_paragraphs();
+        };
         let host = e.host();
         let local = e.is_local();
         let mut out = Vec::new();
@@ -187,12 +236,20 @@ impl ConsentDialog {
         if yes.contains(pos) {
             Some(Help::new(
                 yes,
-                "Agree: the assistant may send to this provider at this address",
+                if self.entry.is_some() {
+                    "Agree: the assistant may send to this provider at this address"
+                } else {
+                    "Agree: MCP clients you connect may read the song and draft proposals"
+                },
             ))
         } else if no.contains(pos) {
             Some(Help::new(
                 no,
-                "Do not agree: the assistant stays off and nothing is sent",
+                if self.entry.is_some() {
+                    "Do not agree: the assistant stays off and nothing is sent"
+                } else {
+                    "Do not agree: no MCP client can connect"
+                },
             ))
         } else {
             None
@@ -211,7 +268,7 @@ impl ConsentDialog {
         canvas.stroke_with(panel, 1.0, theme.section_line);
         canvas.text(
             &TextRun::new(
-                "Send to this provider?",
+                self.title(),
                 Point::new(r.x0 + PAD, r.y0 + PAD + 14.0),
                 17.0,
                 theme.text,
@@ -352,8 +409,12 @@ mod tests {
 
     #[test]
     fn the_box_in_french_has_every_text() {
-        for kind in [ProviderKind::Anthropic, ProviderKind::Ollama] {
-            let d = dialog(kind);
+        let boxes = [
+            dialog(ProviderKind::Anthropic),
+            dialog(ProviderKind::Ollama),
+            ConsentDialog::mcp_clients(),
+        ];
+        for d in boxes {
             let (_, misses) = atomik_ui::i18n::with_misses(|| {
                 atomik_ui::i18n::with_language(atomik_ui::Lang::French, || {
                     let mut list = atomik_ui::DisplayList::new();

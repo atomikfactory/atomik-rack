@@ -357,6 +357,8 @@ impl AssistantHub {
     /// The file could not be written (the preferences are used anyway).
     pub fn apply(&mut self, mut edited: AssistantPrefs) -> Result<(), String> {
         edited.consents = self.prefs.consents.clone();
+        // An agreement, changed only by the consent box (see `set_mcp_clients`).
+        edited.mcp_clients = self.prefs.mcp_clients;
         let edited = edited.sanitized();
         // A provider the user removed takes its key with it.
         for gone in self
@@ -405,6 +407,16 @@ impl AssistantHub {
     pub fn revoke(&mut self, kind: ProviderKind) -> Result<(), String> {
         self.prefs.revoke(kind);
         self.sync_allowed();
+        self.save()
+    }
+
+    /// Lets MCP clients work on the open song, or stops them (the agreement of the consent box,
+    /// or the switch going off), and saves at once.
+    ///
+    /// # Errors
+    /// The file could not be written.
+    pub fn set_mcp_clients(&mut self, on: bool) -> Result<(), String> {
+        self.prefs.mcp_clients = on;
         self.save()
     }
 
