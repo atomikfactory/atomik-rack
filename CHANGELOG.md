@@ -8,6 +8,8 @@ may break APIs and the patch and project formats.
 
 ## [Unreleased]
 
+## [0.5.0-rc.10] - 2026-12-08
+
 ### Added
 
 - **Ask the assistant about what you click.** Right-click a clip, a track, a device, a selection of clips, the notes of
@@ -16,6 +18,25 @@ may break APIs and the patch and project formats.
   click that shows what it is about. The answer or proposal comes back as a small card next to where you asked, with
   Preview, Accept, Reject and Open in pane, and the same card sits in the Assistant pane. **Edit > Ask Assistant about
   the Selection** (`Ctrl+Shift+L`) does the same from the keyboard.
+
+- **The Big Meter in a window of its own.** The meter has a detach button and a close button at its top right; **View >
+  Detach Big Meter** does the same. The window keeps its place for the next start, and closing it hides the meter. The
+  meter now starts on the main output (it showed the first input pair, flat without an input signal) and is drawn
+  half as large again.
+- **Pick the record grid from a list.** A click on the grid next to Q Rec opens Off and every grid, the one in use
+  checked; dragging and scrolling still step through them.
+- **Copy, edit and send a message again.** Under each of your messages in the Assistant pane: Copy, Edit (back into the
+  box to change it) and Send again; under each answer: Copy. The pane also has a close button, and its box wraps long
+  text instead of running out of sight.
+
+### Fixed
+
+- **A local model server whose address lacks `/v1`.** Test connection said the model does not call tools; it now names
+  the address to use (`http://127.0.0.1:11434/v1` for Ollama).
+- **A local model that thinks for over a minute.** A model running partly on the processor stalled the second request
+  with "No connection to the provider": a server on this computer now gets 5 minutes of silence instead of 60 seconds.
+- **Settings > Workflow** descriptions ran under their buttons; they now wrap to the left of them.
+- **The divider between the rack and the song** shows the resize pointer.
 
 ## [0.5.0-rc.9] - 2026-12-08
 
