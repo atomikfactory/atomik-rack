@@ -11,6 +11,7 @@
 
 use crate::canvas::{Align, Canvas, CanvasExt, TextRun, pt};
 use crate::theme::Theme;
+use crate::tooltip::Help;
 use serde::{Deserialize, Serialize};
 use vello::kurbo::{Affine, Point, Rect, RoundedRect};
 
@@ -616,6 +617,78 @@ impl BigMeter {
             BigHit::Body
         };
         Some(hit)
+    }
+}
+
+impl BigMeter {
+    /// The tooltip of what is under `pos`, for the overlay at `origin` (`None` outside it and
+    /// over the bare panel). The ids are the keys of the long help of Help Mode.
+    pub fn help_at(&self, origin: Point, pos: Point) -> Option<Help> {
+        let l = Layout::at(origin);
+        let hit = self.hit(origin, pos)?;
+        Some(match hit {
+            BigHit::Prev => Help::new(
+                l.prev(),
+                "Shows the previous pair of Audio I/O channels, the inputs then the outputs",
+            )
+            .id("rack.big_meter.pair"),
+            BigHit::Next => Help::new(
+                l.next(),
+                "Shows the next pair of Audio I/O channels, the inputs then the outputs",
+            )
+            .id("rack.big_meter.pair"),
+            BigHit::Mode(m) => Help::new(
+                l.mode(m),
+                match m {
+                    MeterMode::Vu => "VU: the average level, with the slow needle of a VU meter",
+                    MeterMode::Ppm => "PPM: a quasi-peak meter that rises at once and falls slowly",
+                    MeterMode::Peak => "PEAK: the sample peak, rising at once and falling steadily",
+                },
+            )
+            .id("rack.big_meter.mode"),
+            BigHit::Hold(h) => Help::new(
+                l.hold(h),
+                match h {
+                    HoldMode::Off => "Hold marker off",
+                    HoldMode::Timed => "The hold marker stays 5 seconds after the last peak",
+                    HoldMode::Infinite => {
+                        "The hold marker stays until you click the bar to reset it"
+                    }
+                },
+            )
+            .id("rack.big_meter.hold"),
+            BigHit::ReferenceDown => {
+                Help::new(l.reference_down(), "Lowers what 0 VU reads by 1 dB")
+                    .id("rack.big_meter.reference")
+            }
+            BigHit::ReferenceUp => Help::new(l.reference_up(), "Raises what 0 VU reads by 1 dB")
+                .id("rack.big_meter.reference"),
+            BigHit::Clip(ch) => Help::new(
+                l.clip(ch),
+                "Clip lamp: lit when the channel reached 0 dBFS; click to clear it",
+            )
+            .id("rack.big_meter.clip"),
+            BigHit::Bar(ch) => Help::new(
+                l.bar(ch),
+                "The level of this channel: click to reset its hold marker",
+            )
+            .id("rack.big_meter.bar"),
+            BigHit::Detach => Help::new(
+                l.detach(),
+                "Move the Big Meter into a window of its own, or back over the rack",
+            )
+            .id("rack.big_meter.detach")
+            .with_command("view.detach_big_meter"),
+            BigHit::Close => Help::new(l.close(), "Hide the Big Meter")
+                .id("rack.big_meter.close")
+                .with_command("view.toggle_big_meter"),
+            BigHit::Body if l.label().contains(pos) => Help::new(
+                l.label(),
+                "The pair of Audio I/O channels the meter shows: use the arrows to change it",
+            )
+            .id("rack.big_meter.pair"),
+            BigHit::Body => return None,
+        })
     }
 }
 

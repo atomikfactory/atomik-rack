@@ -299,6 +299,10 @@ impl RackView {
         {
             return None;
         }
+        // The Big Meter floats over the rack and takes its presses first.
+        if let Some(help) = self.big_meter_help_at(pos) {
+            return Some(help);
+        }
         if !self.scope.is_empty() && self.bar_rect().contains(pos) {
             let labels = self.breadcrumb_labels();
             let (hit, rect) = breadcrumb::layout(self.bar_rect(), &labels)

@@ -211,3 +211,47 @@ fn a_kept_pair_is_shown_when_the_interface_has_it_and_the_first_output_pair_when
         atomik_ui::big_meter::pair_key(i, o, shown)
     );
 }
+
+#[test]
+fn every_control_of_the_overlay_has_help_with_an_id_and_the_bare_panel_has_none() {
+    let (d, reg) = setup();
+    let mut v = view(d.doc(), &reg);
+    v.set_big_meter_visible(true);
+    let l = Layout::at(v.big_meter_rect().unwrap().origin());
+    let spots = [
+        (l.prev().center(), "rack.big_meter.pair"),
+        (l.next().center(), "rack.big_meter.pair"),
+        (l.label().center(), "rack.big_meter.pair"),
+        (l.mode(MeterMode::Ppm).center(), "rack.big_meter.mode"),
+        (l.hold(HoldMode::Infinite).center(), "rack.big_meter.hold"),
+        (l.reference_up().center(), "rack.big_meter.reference"),
+        (l.reference_down().center(), "rack.big_meter.reference"),
+        (l.clip(0).center(), "rack.big_meter.clip"),
+        (l.bar(1).center(), "rack.big_meter.bar"),
+        (l.detach().center(), "rack.big_meter.detach"),
+        (l.close().center(), "rack.big_meter.close"),
+    ];
+    for (at, id) in spots {
+        let help = v.help_at(at).unwrap_or_else(|| panic!("no help for {id}"));
+        assert_eq!(help.id.as_deref(), Some(id));
+        assert!(help.rect.contains(at), "{id}");
+    }
+    // The Big Meter window shows the same meter at its own origin and answers the same.
+    let origin = atomik_ui::kurbo::Point::new(8.0, 8.0);
+    let local = Layout::at(origin);
+    let in_window = v
+        .big_meter_help_at_origin(origin, local.detach().center())
+        .unwrap();
+    assert_eq!(in_window.id.as_deref(), Some("rack.big_meter.detach"));
+    // The detach and close buttons name their commands (the tooltip adds the shortcut).
+    let detach = v.help_at(l.detach().center()).unwrap();
+    assert_eq!(detach.command, Some("view.detach_big_meter"));
+    let close = v.help_at(l.close().center()).unwrap();
+    assert_eq!(close.command, Some("view.toggle_big_meter"));
+    // The panel between the controls says nothing.
+    let bare = atomik_ui::kurbo::Point::new(
+        l.panel().x0 + 140.0 * atomik_ui::big_meter::SCALE,
+        l.panel().y0 + 66.0 * atomik_ui::big_meter::SCALE,
+    );
+    assert!(v.help_at(bare).is_none());
+}

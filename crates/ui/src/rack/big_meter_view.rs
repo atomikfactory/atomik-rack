@@ -7,6 +7,7 @@ use crate::big_meter::{self, BigHit, BigMeter, HEIGHT, HoldMode, MeterMode, SCAL
 use crate::canvas::Canvas;
 use crate::event::PointerButton;
 use crate::interface::MAX_OUTPUTS;
+use crate::tooltip::Help;
 use vello::kurbo::{Point, Rect};
 
 /// Space between the overlay and the edge of the rack area.
@@ -65,6 +66,17 @@ impl RackView {
         let pairs = big_meter::pairs(i, o);
         let label = pairs.get(self.big_pair_index()).map(|p| p.label.as_str());
         big_meter::paint(c, &self.theme, &self.big, origin, label);
+    }
+
+    /// The tooltip of what is under `pos` (view coordinates) on the overlay over the rack.
+    pub(super) fn big_meter_help_at(&self, pos: Point) -> Option<Help> {
+        let origin = self.big_meter_rect()?.origin();
+        self.big.help_at(origin, pos)
+    }
+
+    /// The tooltip of what is under `pos` on the meter drawn at `origin` (the Big Meter window).
+    pub fn big_meter_help_at_origin(&self, origin: Point, pos: Point) -> Option<Help> {
+        self.big.help_at(origin, pos)
     }
 
     /// Whether the Big Meter is switched on.
