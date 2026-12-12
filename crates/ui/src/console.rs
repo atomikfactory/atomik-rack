@@ -4064,7 +4064,8 @@ impl ConsoleView {
         ] {
             items.push((label.to_string(), MenuItem::Run(id)));
         }
-        // Sort Selected: the selected channels reordered by name, type or track order.
+        // Sort Selected: the selected channels reordered by name, type or track order (a channel
+        // strip only: a bus is not sorted).
         let channels = targets
             .iter()
             .filter(|t| {
@@ -4074,7 +4075,8 @@ impl ConsoleView {
                     .any(|s| &s.key == *t)
             })
             .count();
-        if channels >= 2 {
+        let on_channel = i < self.n_channels;
+        if on_channel && channels >= 2 {
             for (label, id) in [
                 ("Sort selected by name", "mixer.sort_by_name"),
                 ("Sort selected by type", "mixer.sort_by_type"),
@@ -4082,7 +4084,7 @@ impl ConsoleView {
             ] {
                 items.push((label.to_string(), MenuItem::Run(id)));
             }
-        } else {
+        } else if on_channel {
             items.push((
                 "Sort selected (select two or more channels)".to_string(),
                 MenuItem::Disabled,

@@ -645,6 +645,11 @@ fn a_channel_strip_menu_has_the_quick_sidechain_rows_and_a_bus_strip_menu_has_no
     assert_eq!(items[at + 5], "Show phase meter");
     assert_eq!(
         items[at + 6],
+        "Sort selected (select two or more channels)",
+        "the sort row, greyed with one channel selected"
+    );
+    assert_eq!(
+        items[at + 7],
         "Cut strip",
         "before the channel settings rows"
     );
@@ -663,6 +668,10 @@ fn a_channel_strip_menu_has_the_quick_sidechain_rows_and_a_bus_strip_menu_has_no
     assert!(
         ducking.iter().all(|d| !items.iter().any(|i| i == d)),
         "a bus is not a track: {items:?}"
+    );
+    assert!(
+        !items.iter().any(|i| i.starts_with("Sort selected")),
+        "a bus is not sorted: {items:?}"
     );
 }
 
@@ -890,6 +899,7 @@ fn vca_items(v: &ConsoleView) -> Vec<String> {
                 && !i.starts_with("Show ")
                 && *i != "Gentle pump"
                 && *i != "Remove ducking"
+                && !i.starts_with("Sort selected")
         })
         .cloned()
         .collect()
