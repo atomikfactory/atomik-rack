@@ -2959,6 +2959,10 @@ impl App {
         match event {
             WindowEvent::CloseRequested => {
                 if kind == WindowKind::Main {
+                    // The window whose close button was used owns the question about unsaved
+                    // changes: owned by another window (a detached pane, another song's window,
+                    // whichever had the focus last) the box would open behind this one.
+                    self.last_focused = key;
                     // The window of one song closes that song (after its own question about
                     // unsaved changes); the last window closing is quitting.
                     let command = if self.shell.len() > 1 {

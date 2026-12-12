@@ -554,6 +554,21 @@ mod tests {
     }
 
     #[test]
+    fn the_window_whose_close_was_used_owns_the_save_box() {
+        // Closing a main window makes it the owner of the question before the shell asks it: the
+        // window focused last may be another one (a detached pane, another song's window), and a
+        // box owned by it would open behind the window that was closed.
+        let src = include_str!("app.rs");
+        let close = src
+            .split("WindowEvent::CloseRequested =>")
+            .nth(1)
+            .unwrap_or("");
+        let owner = close.find("self.last_focused = key;");
+        let ask = close.find("self.shell.execute(command)");
+        assert!(matches!((owner, ask), (Some(o), Some(a)) if o < a));
+    }
+
+    #[test]
     fn the_window_icon_is_built_from_the_embedded_logo() {
         assert!(window_icon().is_some());
     }
