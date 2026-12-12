@@ -487,6 +487,8 @@ pub struct PanelInfo<'a> {
     /// The loudness match of this effect is on and applies this gain, in dB (drawn above the
     /// BYPASS switch).
     pub match_db: Option<f32>,
+    /// The live A/B settings slot while the device holds two: the chip on the plate shows it.
+    pub ab: Option<crate::action::AbSide>,
 }
 
 /// A match gain as the strip shows it: rounded to 0.1 dB (and never `-0.0`).
@@ -601,6 +603,23 @@ pub fn player_bypass_rect(height: f64, folded: bool) -> Rect {
     } else {
         Rect::new(b.x0 + PREVIEW_W + 2.0, b.y0, b.x1, b.y1)
     }
+}
+
+/// The A/B chip of an unfolded name plate, in panel coordinates: the top right corner of the
+/// plate, over the end of the first line of the name. It only exists while the device holds two
+/// settings slots (see [`has_ab_chip`]), so a plate that is not comparing looks as it always did.
+pub fn ab_chip_rect(height: f64) -> Rect {
+    let r = plate_rect(height, false);
+    Rect::new(r.x1 - 22.0, r.y0 + 5.0, r.x1 - 5.0, r.y0 + 17.0)
+}
+
+/// Whether a plate shows the A/B chip: the device compares two slots and its plate is unfolded.
+pub fn has_ab_chip(
+    device: Option<&RackDevice>,
+    folded: bool,
+    ab: Option<crate::action::AbSide>,
+) -> bool {
+    ab.is_some() && has_patch_strip(device, folded)
 }
 
 /// The lock button of a console strip's name strip, in panel coordinates: a small square where the
@@ -865,6 +884,19 @@ fn plate<C: Canvas + ?Sized>(c: &mut C, theme: &Theme, info: &PanelInfo<'_>) {
         c.text(
             &TextRun::new(match_text(db), pt(b.x0 + 1.0, b.y0 - 4.0), 9.0, info.accent).weight(700),
         );
+    }
+    // The A/B chip, while the device compares two settings slots (front only): the live slot's
+    // letter, lit when it is B.
+    if let (Some(side), true, Side::Front) = (
+        info.ab,
+        has_ab_chip(info.device, info.folded, info.ab),
+        info.side,
+    ) {
+        let r = ab_chip_rect(info.height);
+        crate::plugin_panel::led_button(c, theme, r, side.letter(), None, true, info.accent);
+        if side == crate::action::AbSide::B {
+            c.fill_with(RoundedRect::from_rect(r, 3.0), info.accent.with_alpha(0.35));
+        }
     }
     // The TUNER switch of an audio track (front only: the back is for the sockets).
     // The lock button of a console strip (front only), where the BYPASS switch of an effect sits.

@@ -644,6 +644,13 @@ const COMMANDS: &[CommandDef] = &[
     )
     .menu(),
     cmd("create.player", "Create Player", G::Create, C::Global).menu(),
+    cmd(
+        "device.ab_copy",
+        "Copy Device A/B Settings",
+        G::Rack,
+        C::Rack,
+    ),
+    cmd("device.ab_toggle", "Compare Device A/B", G::Rack, C::Rack),
     cmd("edit.copy", "Copy", G::Edit, C::Global)
         .decline()
         .menu(),
@@ -4264,7 +4271,7 @@ mod tests {
                 Group::Transport => &["transport", "sync", "launcher", "practice"],
                 Group::View => &["view", "window", "camera"],
                 Group::Edit => &["edit", "assist"],
-                Group::Rack => &["rack", "plugin"],
+                Group::Rack => &["rack", "plugin", "device"],
                 Group::Sequencer => &["sequencer"],
                 Group::Editor => &["editor"],
                 Group::Mixer => &["mixer", "midi", "macro", "automation", "controller"],

@@ -1,6 +1,6 @@
 //! The rack view: the root of the UI. See the crate docs for the hosting contract.
 
-use crate::action::{ContextTarget, PatchOp, SliceMode, UiAction};
+use crate::action::{AbRequest, AbSide, ContextTarget, PatchOp, SliceMode, UiAction};
 use crate::autolayout::{self, PanelSpec};
 use crate::breadcrumb::{self, CrumbHit};
 use crate::browser::{BROWSER_WIDTH, Browser, CreateKind};
@@ -240,6 +240,8 @@ enum Hit {
     Preview(usize),
     /// A part of the patch strip on the foot of a name plate.
     Patch(usize, PatchOp),
+    /// The A/B chip of a name plate: shown while the device holds two settings slots.
+    Ab(usize),
     /// A socket cell of the Audio I/O panel (device index, socket): lamp, meter, clip lamp.
     IoCell(usize, usize),
     /// The clip lamp of an Audio I/O socket (click resets it).
@@ -329,6 +331,7 @@ impl Hit {
             | Hit::StripLock(i)
             | Hit::Preview(i)
             | Hit::Patch(i, _)
+            | Hit::Ab(i)
             | Hit::Control(i, _)
             | Hit::IoCell(i, _)
             | Hit::IoClip(i, _)
@@ -376,6 +379,8 @@ struct DeviceView {
     meters: Vec<f32>,
     /// The loudness match gain the strip shows, in dB (`None`: the match is off).
     match_db: Option<f32>,
+    /// The live A/B settings slot of the device, while it holds two (`None`: not comparing).
+    ab: Option<AbSide>,
     /// Mod Source panel: the scope history fed from the published meter values.
     scope: crate::modsrc_panel::Scope,
     /// Granular panel: what the sample strip says about the loaded sample.
@@ -1059,6 +1064,36 @@ impl RackView {
         if self.flip == Flip::Front && !self.devices[i].folded {
             self.repaint = true;
         }
+    }
+
+    /// Tells the panel of `key` which A/B settings slot is live (`None`: the device holds one
+    /// slot only and the plate shows no chip). The app calls it when the slots change.
+    pub fn set_ab(&mut self, key: &DeviceKey, ab: Option<AbSide>) {
+        let Some(i) = self.device_index(key) else {
+            return;
+        };
+        if self.devices[i].ab == ab {
+            return;
+        }
+        self.devices[i].ab = ab;
+        // The chip is a hit target: rebuild the tree, and record the plate again.
+        self.devices[i].lists = [None, None];
+        self.devices[i].revision += 1;
+        self.rebuild_tree();
+        self.repaint = true;
+    }
+
+    /// The A/B slot the panel of `key` shows as live.
+    pub fn ab_side(&self, key: &DeviceKey) -> Option<AbSide> {
+        self.device_index(key).and_then(|i| self.devices[i].ab)
+    }
+
+    /// The A/B chip of the name plate of `key` (logical view coordinates), while the device holds
+    /// two slots and its plate is unfolded.
+    pub fn ab_chip_rect(&self, key: &DeviceKey) -> Option<Rect> {
+        let d = &self.devices[self.device_index(key)?];
+        paint::has_ab_chip(d.device.as_ref(), d.folded, d.ab)
+            .then(|| self.panel_rect_to_view(paint::ab_chip_rect(d.height) + d.offset()))
     }
 
     /// The loudness match gain the panel of `key` shows, in dB.
@@ -1839,6 +1874,7 @@ impl RackView {
             fx: None,
             meters: Vec::new(),
             match_db: None,
+            ab: None,
             scope: crate::modsrc_panel::Scope::new(),
             sample: None,
             analyser: Default::default(),
@@ -1963,6 +1999,7 @@ impl RackView {
             let mut prev = old.remove(&d.key);
             let meters = prev.as_ref().map(|p| p.meters.clone()).unwrap_or_default();
             let match_db = prev.as_ref().and_then(|p| p.match_db);
+            let ab = prev.as_ref().and_then(|p| p.ab);
             let mix = prev.as_ref().map(|p| p.mix.clone()).unwrap_or_default();
             let anim = prev.as_ref().map_or(0, |p| p.anim);
             let live = prev.as_ref().map_or(0, |p| p.live);
@@ -2046,6 +2083,7 @@ impl RackView {
                 fx,
                 meters,
                 match_db,
+                ab,
                 scope,
                 sample,
                 analyser,
@@ -2107,6 +2145,7 @@ impl RackView {
                 fx: None,
                 meters: Vec::new(),
                 match_db: None,
+                ab: None,
                 scope: crate::modsrc_panel::Scope::new(),
                 sample: None,
                 analyser: Default::default(),
@@ -2224,6 +2263,10 @@ impl RackView {
                         Hit::Preview(i),
                         false,
                     );
+                }
+                if self.flip == Flip::Front && paint::has_ab_chip(d.device.as_ref(), d.folded, d.ab)
+                {
+                    tree.add(pn, paint::ab_chip_rect(d.height) + off, Hit::Ab(i), false);
                 }
                 if self.flip == Flip::Front && paint::has_patch_strip(d.device.as_ref(), d.folded) {
                     let strip = paint::patch_strip(d.height);
@@ -3638,6 +3681,14 @@ impl RackView {
                         PatchOp::Save => "Save this device as a patch".to_string(),
                     })
                 }
+                Some(Hit::Ab(i)) if self.button_tips => Some(
+                    if self.devices[i].ab == Some(AbSide::B) {
+                        "Settings B are live. Click to go back to settings A"
+                    } else {
+                        "Settings A are live. Click to compare with settings B"
+                    }
+                    .to_string(),
+                ),
                 Some(Hit::StripLock(i)) if self.button_tips => Some(
                     if self.devices[i].locked {
                         "Unlock channel"
@@ -4451,6 +4502,13 @@ impl RackView {
             }
             (Hit::Bypass(i), PointerButton::Primary) => self.bypass_down(i, out),
             (Hit::Preview(i), PointerButton::Primary) => self.preview_down(i, out),
+            (Hit::Ab(i), PointerButton::Primary) => {
+                self.select(i, out);
+                out.push(UiAction::DeviceAb {
+                    device: self.devices[i].key.clone(),
+                    request: AbRequest::Toggle,
+                });
+            }
             (Hit::Patch(i, op), PointerButton::Primary) => {
                 self.select(i, out);
                 out.push(UiAction::DevicePatch {
@@ -5814,6 +5872,7 @@ impl RackView {
             previewing: self.previewing.as_ref() == Some(&d.key),
             lock: d.has_lock().then_some(d.locked),
             match_db: d.match_db,
+            ab: d.ab,
             grain: crate::granular_panel::GrainInfo {
                 meters: &d.meters,
                 sample: d.sample.as_ref(),
