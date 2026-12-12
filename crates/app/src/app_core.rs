@@ -1687,7 +1687,9 @@ impl<S: EngineSink> AppCore<S> {
             Pane::Video => self.video_win.help_at(pos),
             Pane::RecordingMeter => self.rec_meter.help_at(pos),
             Pane::Fretboard => self.fretboard.help_at(pos),
-            Pane::BigMeter => None,
+            Pane::BigMeter => self
+                .view
+                .big_meter_help_at_origin(Point::new(BIG_METER_MARGIN, BIG_METER_MARGIN), pos),
         }
     }
 

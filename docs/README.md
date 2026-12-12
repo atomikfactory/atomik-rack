@@ -1222,6 +1222,10 @@ you work in.
   audio track: a left and a right bar (one for a mono input), the held peak in dB and a clip lamp that stays lit until
   you click the row. It reads the same input, after the input gain, as the meter in the track's header. With no track
   armed it says so. The window's place and size are remembered.
+- **Big Meter.** View > Big Meter shows a large two-channel meter over the rack, and View > Detach Big Meter moves it
+  into a window of its own. Its arrows step through the pairs of Audio I/O channels, VU, PPM and PEAK choose the
+  ballistics, and its buttons set the hold marker and the VU reference. Point at any of its controls for a tooltip, or
+  turn on Help Mode for the longer explanation, in its window too.
 - **Kept for the next start.** View > Show Device CPU, View > Big Meter and the Big Meter's choices (the pair, VU, PPM
   or PEAK, the hold marker and the VU reference) are kept in the interface state, so they are as you left them. The
   pair is kept by the name of its first channel (Out 3-4 stays Out 3-4): an interface that has no such pair shows the

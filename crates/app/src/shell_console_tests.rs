@@ -2447,6 +2447,49 @@ fn the_big_meter_window_closes_with_its_close_button_and_the_toggle() {
 }
 
 #[test]
+fn the_big_meter_has_hover_help_in_its_window_and_over_the_rack_and_help_mode_follows() {
+    let mut s = shell();
+    s.handle(&UiEvent::Resize(Size::new(1400.0, 900.0)));
+    s.execute(AppCommand::DetachBigMeter);
+    assert!(s.detached(WindowKind::BigMeter));
+    let margin = crate::app_core::BIG_METER_MARGIN;
+    let window = atomik_ui::big_meter::Layout::at(Point::new(margin, margin));
+    let at = window.detach().center();
+    let help = s.help_lookup(WindowKind::BigMeter, at, false).unwrap();
+    assert_eq!(help.id.as_deref(), Some("rack.big_meter.detach"));
+    // The bare panel says nothing.
+    let bare = Point::new(
+        window.panel().x0 + 140.0 * atomik_ui::big_meter::SCALE,
+        window.panel().y0 + 95.0 * atomik_ui::big_meter::SCALE,
+    );
+    assert!(s.help_lookup(WindowKind::BigMeter, bare, false).is_none());
+    // Help Mode: pointing at the meter in its window fills the panel of the main window.
+    s.execute(AppCommand::HelpMode);
+    let mv = |pos| UiEvent::PointerMove {
+        pos,
+        modifiers: Modifiers::NONE,
+    };
+    s.handle_in(
+        WindowKind::BigMeter,
+        &mv(window.mode(atomik_ui::big_meter::MeterMode::Ppm).center()),
+    );
+    assert_eq!(s.help_card().title, "Meter ballistics");
+    s.handle_in(WindowKind::BigMeter, &mv(window.clip(1).center()));
+    assert_eq!(s.help_card().title, "Clip lamp");
+    s.execute(AppCommand::HelpMode);
+    // Docked over the rack the overlay answers too, in main-window coordinates.
+    s.execute(AppCommand::DetachBigMeter);
+    let rect = s.core().view().big_meter_rect().expect("docked again");
+    let rack = s.layout().rack.origin().to_vec2();
+    let over = atomik_ui::big_meter::Layout::at(rect.origin())
+        .close()
+        .center()
+        + rack;
+    let help = s.help_lookup(WindowKind::Main, over, false).unwrap();
+    assert_eq!(help.id.as_deref(), Some("rack.big_meter.close"));
+}
+
+#[test]
 fn the_detached_big_meter_is_remembered_with_its_visibility() {
     let path = temp("ui-state-big-meter-window.json");
     let _ = std::fs::remove_file(&path);

@@ -60,6 +60,8 @@ may break APIs and the patch and project formats.
 - **The Big Meter comes back on the pair you chose.** It always started on the first output pair; it now keeps the pair
   you picked for the next start, by the name of its first channel. An interface that has no such pair shows the first
   output pair, and the choice returns with the interface.
+- **The Big Meter has hover help.** Its pair arrows, ballistics, hold, VU reference, clip lamps, bars and its detach
+  and close buttons now show a tooltip over the rack and in its own window, and Help Mode explains each of them.
 
 ## [0.5.0-rc.10] - 2026-12-08
 

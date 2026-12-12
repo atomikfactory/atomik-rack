@@ -1381,6 +1381,10 @@ chacune de ces fenêtres, la même barre que dans la fenêtre principale : les m
   pic maintenu en dB et un voyant d'écrêtage qui reste allumé jusqu'à un clic sur la ligne. Il lit la même entrée,
   après le gain d'entrée, que le vumètre de l'en-tête de la piste. Sans piste armée, il le dit. La place et la taille
   de la fenêtre sont conservées.
+- **Grand vumètre.** Affichage > Grand vumètre montre un grand vumètre à deux canaux au-dessus du rack, et Affichage >
+  Détacher le grand vumètre le déplace dans une fenêtre à lui. Ses flèches parcourent les paires de canaux Audio I/O,
+  VU, PPM et CRÊTE choisissent la balistique, et ses boutons règlent le repère de maintien et la référence VU. Pointez
+  l'un de ses contrôles pour une infobulle, ou activez le mode Aide pour l'explication plus longue, dans sa fenêtre aussi.
 - **Conservé pour le démarrage suivant.** Affichage > Afficher la charge CPU des appareils, Affichage > Grand vumètre et les choix du grand
   vumètre (la paire, VU, PPM ou PEAK, le repère de maintien et la référence VU) sont gardés dans l'état de l'interface : ils sont
   comme vous les avez laissés.
