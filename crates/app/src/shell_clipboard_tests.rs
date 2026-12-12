@@ -738,6 +738,206 @@ fn clip_keys_copy_paste_duplicate_join_and_delete() {
     assert_eq!(clip_count(&s), 2, "the copy was the selection");
 }
 
+/// [`with_clips`] plus a second clip at bar 3 on track `a` (id 2), an instrument track `b` and an
+/// audio track, whose headers and lanes are all on screen.
+fn with_two_tracks() -> Shell<NullBackend> {
+    let mut s = with_clips();
+    add(&mut s, SYNTH, "b");
+    s.core_mut()
+        .apply_command(Command::Song(SongCommand::AddTrack { device: key("b") }))
+        .unwrap();
+    s.core_mut()
+        .apply_command(Command::Song(SongCommand::AddClip {
+            device: key("a"),
+            lane: 0,
+            clip: atomik_model::Clip {
+                id: ClipId(0),
+                start: 2 * BAR,
+                length: BAR,
+                offset: 0,
+                loop_length: None,
+                muted: false,
+                scale: None,
+                param_lanes: Vec::new(),
+                midi: Default::default(),
+                groove: None,
+                follow_song_key: true,
+                pattern_offset: 0,
+                controllers: Vec::new(),
+                name: None,
+                color: None,
+                grid: None,
+                content: atomik_model::ClipContent::Notes(
+                    vec![atomik_model::Note::new(0, 15_360, 64, 0.8)].into(),
+                ),
+            },
+        }))
+        .unwrap();
+    s.core_mut().after_view_change();
+    s.set_focus(Pane::Arrangement);
+    s
+}
+
+fn starts_on(s: &Shell<NullBackend>, device: &str) -> Vec<i64> {
+    let t = s.core().doc().song.track(&key(device)).unwrap();
+    let mut v: Vec<i64> = t.lanes[0].clips.iter().map(|c| c.start).collect();
+    v.sort();
+    v
+}
+
+fn click_clip(s: &mut Shell<NullBackend>, id: u64) {
+    let at = s
+        .core()
+        .arrangement()
+        .clip_rect(ClipId(id))
+        .unwrap()
+        .center();
+    click(s, at, Modifiers::NONE);
+    assert_eq!(s.core().arrangement().selected_clips(), vec![ClipId(id)]);
+}
+
+fn click_header(s: &mut Shell<NullBackend>, device: &str) {
+    let at = s
+        .core()
+        .arrangement()
+        .track_header_center(&key(device))
+        .unwrap();
+    click(s, at, Modifiers::NONE);
+    assert_eq!(s.core().arrangement().selected_track(), Some(&key(device)));
+}
+
+/// The point of the lane `device` shows at song tick `tick`.
+fn lane_point(s: &Shell<NullBackend>, device: &str, tick: i64) -> Point {
+    let lane = s.core().arrangement().lane_rect(&key(device), 0).unwrap();
+    Point::new(s.core().arrangement().tick_to_x(tick), lane.center().y)
+}
+
+#[test]
+fn copy_a_clip_pick_another_track_and_paste_puts_it_there_at_the_same_time() {
+    let mut s = with_two_tracks();
+    click_clip(&mut s, 2);
+    tap(&mut s, Os::Windows, "Cmd+C");
+    click_header(&mut s, "b");
+    tap(&mut s, Os::Windows, "Cmd+V");
+    assert_eq!(starts_on(&s, "b"), [2 * BAR]);
+    assert_eq!(starts_on(&s, "a"), [0, 2 * BAR]);
+    assert_eq!(s.core().position(), 0);
+    // One undo step.
+    tap(&mut s, Os::Windows, "Cmd+Z");
+    assert!(starts_on(&s, "b").is_empty());
+}
+
+#[test]
+fn the_context_menu_copy_and_paste_do_the_same() {
+    let mut s = with_two_tracks();
+    let at = s
+        .core()
+        .arrangement()
+        .clip_rect(ClipId(2))
+        .unwrap()
+        .center();
+    open_menu(&mut s, at);
+    let item = s.context_menu().unwrap().item_center("edit.copy").unwrap();
+    click(&mut s, item, Modifiers::NONE);
+    assert_eq!(s.core().clipboard().kind(), Some(ClipboardKind::Clips));
+    // The track header's own menu pastes on that track.
+    let header = s
+        .core()
+        .arrangement()
+        .track_header_center(&key("b"))
+        .unwrap();
+    open_menu(&mut s, header);
+    let item = s.context_menu().unwrap().item_center("edit.paste").unwrap();
+    click(&mut s, item, Modifiers::NONE);
+    assert_eq!(starts_on(&s, "b"), [2 * BAR]);
+}
+
+#[test]
+fn a_click_on_a_lane_of_another_track_pastes_at_that_spot() {
+    let mut s = with_two_tracks();
+    click_clip(&mut s, 2);
+    tap(&mut s, Os::Windows, "Cmd+C");
+    let at = lane_point(&s, "b", 6 * BAR);
+    click(&mut s, at, Modifiers::NONE);
+    tap(&mut s, Os::Windows, "Cmd+V");
+    assert_eq!(starts_on(&s, "b"), [6 * BAR], "the spot clicked wins");
+    assert_eq!(starts_on(&s, "a"), [0, 2 * BAR]);
+    assert_eq!(
+        s.core().position(),
+        7 * BAR,
+        "the playhead follows the copy"
+    );
+    // A repeat goes after it, on the same track.
+    tap(&mut s, Os::Windows, "Cmd+V");
+    assert_eq!(starts_on(&s, "b"), [6 * BAR, 7 * BAR]);
+}
+
+#[test]
+fn a_clicked_spot_from_before_the_copy_does_not_count() {
+    let mut s = with_two_tracks();
+    let at = lane_point(&s, "b", 6 * BAR);
+    click(&mut s, at, Modifiers::NONE);
+    click_clip(&mut s, 2);
+    tap(&mut s, Os::Windows, "Cmd+C");
+    click_header(&mut s, "b");
+    tap(&mut s, Os::Windows, "Cmd+V");
+    assert_eq!(starts_on(&s, "b"), [2 * BAR]);
+}
+
+#[test]
+fn the_playhead_moved_after_the_copy_decides_the_time() {
+    let mut s = with_two_tracks();
+    click_clip(&mut s, 2);
+    tap(&mut s, Os::Windows, "Cmd+C");
+    click_header(&mut s, "b");
+    s.core_mut()
+        .transport_action(atomik_ui::TransportAction::Locate(4 * BAR));
+    tap(&mut s, Os::Windows, "Cmd+V");
+    assert_eq!(starts_on(&s, "b"), [4 * BAR]);
+}
+
+#[test]
+fn pasting_on_the_source_track_lays_copies_end_to_end_from_the_playhead() {
+    let mut s = with_two_tracks();
+    click_clip(&mut s, 2);
+    tap(&mut s, Os::Windows, "Cmd+C");
+    click_header(&mut s, "a");
+    s.core_mut()
+        .transport_action(atomik_ui::TransportAction::Locate(4 * BAR));
+    tap(&mut s, Os::Windows, "Cmd+V");
+    tap(&mut s, Os::Windows, "Cmd+V");
+    assert_eq!(starts_on(&s, "a"), [0, 2 * BAR, 4 * BAR, 5 * BAR]);
+}
+
+#[test]
+fn a_note_clip_on_an_audio_track_is_refused_with_a_message() {
+    let mut s = with_two_tracks();
+    s.core_mut()
+        .apply_command(Command::Song(SongCommand::AddAudioTrack { name: None }))
+        .unwrap();
+    s.core_mut().after_view_change();
+    let audio = s
+        .core()
+        .doc()
+        .song
+        .tracks
+        .iter()
+        .find(|t| t.is_audio())
+        .unwrap()
+        .device
+        .0
+        .clone();
+    click_clip(&mut s, 2);
+    tap(&mut s, Os::Windows, "Cmd+C");
+    click_header(&mut s, &audio);
+    let before = saved(&s);
+    tap(&mut s, Os::Windows, "Cmd+V");
+    assert_eq!(saved(&s), before);
+    assert_eq!(
+        s.core().last_rejection(),
+        Some("Note clips paste on instrument tracks")
+    );
+}
 #[test]
 fn up_and_down_select_tracks_and_ctrl_d_duplicates_the_selected_track() {
     let mut s = with_clips();
@@ -1146,7 +1346,7 @@ fn clip_and_track_context_menus_match_golden() {
 // ------------------------------------------------------------------ the other menus
 
 #[test]
-fn right_click_on_an_empty_lane_opens_the_lane_menu_and_paste_lands_at_the_playhead() {
+fn right_click_on_an_empty_lane_opens_the_lane_menu_and_paste_lands_at_the_spot() {
     let mut s = with_clips();
     s.core_mut()
         .arrangement_mut()
@@ -1170,7 +1370,7 @@ fn right_click_on_an_empty_lane_opens_the_lane_menu_and_paste_lands_at_the_playh
         .iter()
         .flat_map(|t| t.lanes[0].clips.iter().map(|c| c.start))
         .collect();
-    assert_eq!(starts, [0, 3 * BAR]);
+    assert_eq!(starts, [0, 6 * BAR], "the spot clicked, not the playhead");
 }
 
 #[test]

@@ -222,6 +222,15 @@ fichiers. Chaque partie explique ses commandes dans le mode aide, qui renvoie ic
   étapes d'annulation ont été abandonnées pour économiser la mémoire » ; elle ne le dit qu'une fois.
 - **Le rack.** Chaque appareil a un nom, un bouton de repli et ses propres commandes. Survolez un bouton en mode aide
   pour lire sa plage et ce que fait son appareil.
+- **Copier des clips vers une autre piste.** Sélectionnez un clip, copiez-le (Ctrl+C ou Copier du clic droit),
+  sélectionnez une autre piste (son en-tête) ou cliquez sur une voie de celle-ci, puis collez (Ctrl+V) : le clip arrive
+  sur cette piste au moment d'où il a été copié. Cliquez sur un endroit d'une voie avant de coller, ou déplacez la tête
+  de lecture après la copie, et il arrive là à la place. Coller encore met la copie suivante juste après la dernière.
+  Sur la piste d'où vient le clip, le collage va à la tête de lecture, qui passe ensuite à la fin de la copie : les
+  collages répétés se suivent. Les clips de notes se collent sur les pistes d'instrument et les clips audio sur les
+  pistes audio ; dans l'autre sens, la ligne d'état le dit et rien ne change. Plusieurs clips de plusieurs pistes collés
+  sur une piste vont chacun sur une voie de leur sorte et gardent leurs écarts dans le temps. Une seule étape
+  d'annulation à chaque fois.
 
 ## Le mode aide {#help-mode}
 

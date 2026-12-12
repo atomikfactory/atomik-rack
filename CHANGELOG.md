@@ -8,6 +8,13 @@ may break APIs and the patch and project formats.
 
 ## [Unreleased]
 
+### Added
+
+- **Copy a clip, pick another track, paste.** A clip copied in the arrangement and pasted with another track selected
+  (or a lane of it clicked) now lands on that track at the time it was copied from; a spot clicked in a lane, or a
+  playhead moved after the copy, decides the time instead. Repeated pastes lay the copies end to end, an audio clip on
+  an instrument track (or a note clip on an audio track) is refused with a message, and each paste is one undo step.
+
 ### Changed
 
 - **One Guided tours card on the start screen.** The two tour cards (first song, first beat) are one card with a First
