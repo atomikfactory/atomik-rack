@@ -7,6 +7,7 @@ use crate::big_meter::{self, BigHit, BigMeter, HEIGHT, HoldMode, MeterMode, SCAL
 use crate::canvas::Canvas;
 use crate::event::PointerButton;
 use crate::interface::MAX_OUTPUTS;
+use crate::tooltip::Help;
 use vello::kurbo::{Point, Rect};
 
 /// Space between the overlay and the edge of the rack area.
@@ -67,6 +68,17 @@ impl RackView {
         big_meter::paint(c, &self.theme, &self.big, origin, label);
     }
 
+    /// The tooltip of what is under `pos` (view coordinates) on the overlay over the rack.
+    pub(super) fn big_meter_help_at(&self, pos: Point) -> Option<Help> {
+        let origin = self.big_meter_rect()?.origin();
+        self.big.help_at(origin, pos)
+    }
+
+    /// The tooltip of what is under `pos` on the meter drawn at `origin` (the Big Meter window).
+    pub fn big_meter_help_at_origin(&self, origin: Point, pos: Point) -> Option<Help> {
+        self.big.help_at(origin, pos)
+    }
+
     /// Whether the Big Meter is switched on.
     pub fn big_meter_visible(&self) -> bool {
         self.big.visible
@@ -110,17 +122,45 @@ impl RackView {
         })
     }
 
-    /// The pair shown, kept inside the interface's pairs: the main output (the first output
-    /// pair) until the user picks one, so the meter moves with what plays.
+    /// The pair shown, kept inside the interface's pairs: the one the user picked, else the one
+    /// kept from the last session when this interface has it, else the main output (the first
+    /// output pair), so the meter moves with what plays.
     pub fn big_pair_index(&self) -> usize {
         let (i, o) = self.big_channels();
         let n = i.div_ceil(2) + o.div_ceil(2);
+        let saved = self
+            .big
+            .saved_pair
+            .as_deref()
+            .and_then(|key| big_meter::pair_index(i, o, key));
         let pair = if self.big.chosen || o == 0 {
             self.big.pair
         } else {
-            i.div_ceil(2)
+            saved.unwrap_or(i.div_ceil(2))
         };
         pair.min(n.saturating_sub(1))
+    }
+
+    /// The pair to keep for the next session (see [`big_meter::pair_key`]): the one the user
+    /// picked; before they pick one, the one that was kept (it stays even while this interface
+    /// has no such pair, so the old interface finds it again).
+    pub fn big_pair_key(&self) -> Option<String> {
+        if self.big.chosen {
+            let (i, o) = self.big_channels();
+            big_meter::pair_key(i, o, self.big_pair_index())
+        } else {
+            self.big.saved_pair.clone()
+        }
+    }
+
+    /// Restores the pair kept from the last session (`None`: the first output pair).
+    pub fn set_big_meter_pair(&mut self, key: Option<String>) {
+        if self.big.saved_pair != key {
+            self.big.saved_pair = key;
+            self.big.chosen = false;
+            self.repaint = true;
+            self.big_window_dirty = true;
+        }
     }
 
     /// Hands the per-socket peaks of this frame to the meter (called by `set_io_peaks`).

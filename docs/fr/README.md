@@ -1222,8 +1222,10 @@ rien du thème n'y est enregistré.
   ancienne, qui dit quelle version il faut ; tout autre projet s'ouvre encore dans une version 49.
   Une sortie désactivée est montrée de la même façon ailleurs : sa prise au dos du panneau Audio I/O est assombrie et
   indique « off », et une tranche de la console qui joue vers une paire Audio I/O dont un canal est désactivé grise son
-  sélecteur de sortie et y écrit « désactivée ». Le menu du sélecteur permet encore de choisir une telle paire ; sa ligne
-  porte « désactivée : silencieuse » pour que vous sachiez pourquoi vous n'entendez rien.
+  sélecteur de sortie et y écrit « désactivée ». Dans le menu du sélecteur, une paire dont les deux canaux sont désactivés est grisée et ne peut pas être
+  choisie (sa ligne porte « désactivée : silencieuse » et la pointer en donne la raison) ; une paire dont un seul canal
+  est désactivé reste choisissable et porte « à moitié désactivée ». Une tranche qui joue déjà vers une paire devenue
+  désactivée la garde, affichée en grisé avec un point d'avertissement.
 
 ## Charge CPU {#cpu-use}
 
@@ -1381,8 +1383,12 @@ chacune de ces fenêtres, la même barre que dans la fenêtre principale : les m
   pic maintenu en dB et un voyant d'écrêtage qui reste allumé jusqu'à un clic sur la ligne. Il lit la même entrée,
   après le gain d'entrée, que le vumètre de l'en-tête de la piste. Sans piste armée, il le dit. La place et la taille
   de la fenêtre sont conservées.
+- **Grand vumètre.** Affichage > Grand vumètre montre un grand vumètre à deux canaux au-dessus du rack, et Affichage >
+  Détacher le grand vumètre le déplace dans une fenêtre à lui. Ses flèches parcourent les paires de canaux Audio I/O,
+  VU, PPM et CRÊTE choisissent la balistique, et ses boutons règlent le repère de maintien et la référence VU. Pointez
+  l'un de ses contrôles pour une infobulle, ou activez le mode Aide pour l'explication plus longue, dans sa fenêtre aussi.
 - **Conservé pour le démarrage suivant.** Affichage > Afficher la charge CPU des appareils, Affichage > Grand vumètre et les choix du grand
-  vumètre (VU, PPM ou PEAK, le repère de maintien et la référence VU) sont gardés dans l'état de l'interface : ils sont
+  vumètre (la paire, VU, PPM ou PEAK, le repère de maintien et la référence VU) sont gardés dans l'état de l'interface : ils sont
   comme vous les avez laissés.
 - **Pas de barre.** Les petites fenêtres (Égaliseur à spectre, Clavier de piano, Vidéo, Vumètre d'enregistrement) et le navigateur détaché n'ont
   pas de barre de menus. Sur macOS, la barre de menus est celle du système, en haut de l'écran, et les fenêtres n'en

@@ -173,3 +173,80 @@ fn a_hidden_overlay_costs_the_feed_nothing_and_a_new_pair_starts_clean() {
     assert_eq!(v.big_meter().channels[0].db, -60.0);
     let _ = t;
 }
+
+#[test]
+fn a_kept_pair_is_shown_when_the_interface_has_it_and_the_first_output_pair_when_not() {
+    let (d, reg) = setup();
+    let doc = d.doc();
+    let mut v = view(doc, &reg);
+    let (i, o) = (
+        usize::from(doc.input_channels),
+        usize::from(doc.output_channels),
+    );
+    let first_out = i.div_ceil(2);
+    // Nothing kept: the first output pair, and nothing to keep until the user picks one.
+    assert_eq!(v.big_pair_index(), first_out);
+    assert_eq!(v.big_pair_key(), None);
+    // The keys of this interface restore their pair, whichever place it has in the list.
+    let key = atomik_ui::big_meter::pair_key(i, o, pairs(i, o).len() - 1).unwrap();
+    v.set_big_meter_pair(Some(key.clone()));
+    assert_eq!(v.big_pair_index(), pairs(i, o).len() - 1);
+    assert_eq!(v.big_pair_key(), Some(key));
+    // A key of an interface with more channels falls back, and is kept for when it is back.
+    v.set_big_meter_pair(Some("out_63".into()));
+    assert_eq!(v.big_pair_index(), first_out);
+    assert_eq!(v.big_pair_key().as_deref(), Some("out_63"));
+    // Picking a pair replaces it by that pair's key.
+    v.set_big_meter_visible(true);
+    let l = Layout::at(v.big_meter_rect().unwrap().origin());
+    press(&mut v, doc, &reg, l.next().center());
+    let shown = v.big_pair_index();
+    assert_eq!(
+        v.big_pair_key(),
+        atomik_ui::big_meter::pair_key(i, o, shown)
+    );
+}
+
+#[test]
+fn every_control_of_the_overlay_has_help_with_an_id_and_the_bare_panel_has_none() {
+    let (d, reg) = setup();
+    let mut v = view(d.doc(), &reg);
+    v.set_big_meter_visible(true);
+    let l = Layout::at(v.big_meter_rect().unwrap().origin());
+    let spots = [
+        (l.prev().center(), "rack.big_meter.pair"),
+        (l.next().center(), "rack.big_meter.pair"),
+        (l.label().center(), "rack.big_meter.pair"),
+        (l.mode(MeterMode::Ppm).center(), "rack.big_meter.mode"),
+        (l.hold(HoldMode::Infinite).center(), "rack.big_meter.hold"),
+        (l.reference_up().center(), "rack.big_meter.reference"),
+        (l.reference_down().center(), "rack.big_meter.reference"),
+        (l.clip(0).center(), "rack.big_meter.clip"),
+        (l.bar(1).center(), "rack.big_meter.bar"),
+        (l.detach().center(), "rack.big_meter.detach"),
+        (l.close().center(), "rack.big_meter.close"),
+    ];
+    for (at, id) in spots {
+        let help = v.help_at(at).unwrap_or_else(|| panic!("no help for {id}"));
+        assert_eq!(help.id.as_deref(), Some(id));
+        assert!(help.rect.contains(at), "{id}");
+    }
+    // The Big Meter window shows the same meter at its own origin and answers the same.
+    let origin = atomik_ui::kurbo::Point::new(8.0, 8.0);
+    let local = Layout::at(origin);
+    let in_window = v
+        .big_meter_help_at_origin(origin, local.detach().center())
+        .unwrap();
+    assert_eq!(in_window.id.as_deref(), Some("rack.big_meter.detach"));
+    // The detach and close buttons name their commands (the tooltip adds the shortcut).
+    let detach = v.help_at(l.detach().center()).unwrap();
+    assert_eq!(detach.command, Some("view.detach_big_meter"));
+    let close = v.help_at(l.close().center()).unwrap();
+    assert_eq!(close.command, Some("view.toggle_big_meter"));
+    // The panel between the controls says nothing.
+    let bare = atomik_ui::kurbo::Point::new(
+        l.panel().x0 + 140.0 * atomik_ui::big_meter::SCALE,
+        l.panel().y0 + 66.0 * atomik_ui::big_meter::SCALE,
+    );
+    assert!(v.help_at(bare).is_none());
+}

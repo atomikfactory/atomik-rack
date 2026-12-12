@@ -1588,9 +1588,25 @@ fn the_meter_switches_are_kept_for_the_next_start() {
         atomik_ui::big_meter::HoldMode::Infinite,
         -12.0,
     );
+    // The user picks a pair: it is kept by the name of its left socket.
+    let origin = s.core().view().big_meter_rect().unwrap().origin();
+    let hit = atomik_ui::big_meter::Layout::at(origin).prev().center();
+    let mut out = Vec::new();
+    s.core_mut().view_mut().big_meter_press_at(
+        origin,
+        hit,
+        atomik_ui::PointerButton::Primary,
+        &mut out,
+    );
+    let key = s
+        .core()
+        .view()
+        .big_pair_key()
+        .expect("a picked pair has a key");
     s.save_zoom_state();
     s.flush_ui_state();
     let saved = UiState::load(&path);
+    assert_eq!(saved.big_meter_pair.as_ref(), Some(&key));
     assert!(saved.show_cpu_meters && saved.big_meter_visible);
     assert_eq!(saved.big_meter_mode, MeterMode::Ppm);
     assert_eq!(
@@ -1606,6 +1622,7 @@ fn the_meter_switches_are_kept_for_the_next_start() {
     assert_eq!(big.mode, MeterMode::Ppm);
     assert_eq!(big.hold, atomik_ui::big_meter::HoldMode::Infinite);
     assert_eq!(big.vu_reference_db, -12.0);
+    assert_eq!(s2.core().view().big_pair_key(), Some(key));
     // Switched off again, and an old file or a wild reference gives the defaults.
     let mut s2 = s2;
     s2.execute(AppCommand::ToggleCpuMeters);
@@ -2427,6 +2444,49 @@ fn the_big_meter_window_closes_with_its_close_button_and_the_toggle() {
     s.window_closed(WindowKind::BigMeter);
     assert!(!s.windows_wanted().contains(&WindowKind::BigMeter));
     assert!(!s.core().view().big_meter_visible() && !s.core().view().big_meter_detached());
+}
+
+#[test]
+fn the_big_meter_has_hover_help_in_its_window_and_over_the_rack_and_help_mode_follows() {
+    let mut s = shell();
+    s.handle(&UiEvent::Resize(Size::new(1400.0, 900.0)));
+    s.execute(AppCommand::DetachBigMeter);
+    assert!(s.detached(WindowKind::BigMeter));
+    let margin = crate::app_core::BIG_METER_MARGIN;
+    let window = atomik_ui::big_meter::Layout::at(Point::new(margin, margin));
+    let at = window.detach().center();
+    let help = s.help_lookup(WindowKind::BigMeter, at, false).unwrap();
+    assert_eq!(help.id.as_deref(), Some("rack.big_meter.detach"));
+    // The bare panel says nothing.
+    let bare = Point::new(
+        window.panel().x0 + 140.0 * atomik_ui::big_meter::SCALE,
+        window.panel().y0 + 95.0 * atomik_ui::big_meter::SCALE,
+    );
+    assert!(s.help_lookup(WindowKind::BigMeter, bare, false).is_none());
+    // Help Mode: pointing at the meter in its window fills the panel of the main window.
+    s.execute(AppCommand::HelpMode);
+    let mv = |pos| UiEvent::PointerMove {
+        pos,
+        modifiers: Modifiers::NONE,
+    };
+    s.handle_in(
+        WindowKind::BigMeter,
+        &mv(window.mode(atomik_ui::big_meter::MeterMode::Ppm).center()),
+    );
+    assert_eq!(s.help_card().title, "Meter ballistics");
+    s.handle_in(WindowKind::BigMeter, &mv(window.clip(1).center()));
+    assert_eq!(s.help_card().title, "Clip lamp");
+    s.execute(AppCommand::HelpMode);
+    // Docked over the rack the overlay answers too, in main-window coordinates.
+    s.execute(AppCommand::DetachBigMeter);
+    let rect = s.core().view().big_meter_rect().expect("docked again");
+    let rack = s.layout().rack.origin().to_vec2();
+    let over = atomik_ui::big_meter::Layout::at(rect.origin())
+        .close()
+        .center()
+        + rack;
+    let help = s.help_lookup(WindowKind::Main, over, false).unwrap();
+    assert_eq!(help.id.as_deref(), Some("rack.big_meter.close"));
 }
 
 #[test]

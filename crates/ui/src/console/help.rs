@@ -60,7 +60,15 @@ impl ConsoleView {
     /// What the button under `pos` does, for its tooltip (`None` while a menu is open or a
     /// gesture runs, and away from any button).
     pub fn help_at(&self, pos: Point) -> Option<Help> {
-        if self.menu.is_some() || !matches!(self.drag, Drag::None) || self.rename.is_some() {
+        // An open menu has a tooltip only on a row that cannot be chosen, to say why.
+        if let Some(m) = &self.menu {
+            let Hit::Menu(i) = self.hit(pos) else {
+                return None;
+            };
+            let reason = m.reasons.get(i)?.as_ref()?;
+            return Some(Help::new(m.row_rect(i)?, reason.clone()).id("console.output_off"));
+        }
+        if !matches!(self.drag, Drag::None) || self.rename.is_some() {
             return None;
         }
         let top = self.area_top();
@@ -134,13 +142,16 @@ impl ConsoleView {
                 )
             }
             Hit::OutputSel(i) => {
-                let l = self.layout_of(self.strips.get(i)?.desc)?;
+                let strip = self.strips.get(i)?;
+                let l = self.layout_of(strip.desc)?;
+                let text = if strip.output_off {
+                    "Where this strip's output goes: a channel of this pair is switched off on the Audio I/O panel"
+                } else {
+                    "Where this strip's output goes: click to choose"
+                };
                 Some(
-                    Help::new(
-                        l.output? + Vec2::new(self.strip_x(i), top),
-                        "Where this strip's output goes: click to choose",
-                    )
-                    .id("console.output"),
+                    Help::new(l.output? + Vec2::new(self.strip_x(i), top), text)
+                        .id("console.output"),
                 )
             }
             Hit::PeakReset => {

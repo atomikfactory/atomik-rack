@@ -1309,6 +1309,7 @@ impl<B: AudioBackend> Shell<B> {
                 self.ui.big_meter_hold,
                 self.ui.big_meter_reference_db,
             );
+            view.set_big_meter_pair(self.ui.big_meter_pair.clone());
             view.set_big_meter_visible(self.ui.big_meter_visible);
         }
         self.core.set_cpu_meters(self.ui.show_cpu_meters);
@@ -8351,19 +8352,22 @@ impl<B: AudioBackend> Shell<B> {
         self.save_meter_switches();
     }
 
-    /// View > CPU Meters and the Big Meter (shown or not, ballistics, hold marker, VU reference)
+    /// View > CPU Meters and the Big Meter (shown or not, ballistics, hold marker, VU reference, pair)
     /// are saved when an event changed them.
     fn save_meter_switches(&mut self) {
         let cpu = self.core.cpu_meters_on();
         let big = self.core.view().big_meter();
         let (visible, mode, hold, reference) =
             (big.visible, big.mode, big.hold, big.vu_reference_db);
+        let pair = self.core.view().big_pair_key();
         if cpu != self.ui.show_cpu_meters
             || visible != self.ui.big_meter_visible
             || mode != self.ui.big_meter_mode
             || hold != self.ui.big_meter_hold
             || (reference - self.ui.big_meter_reference_db).abs() > f32::EPSILON
+            || pair != self.ui.big_meter_pair
         {
+            self.ui.big_meter_pair = pair;
             self.ui.show_cpu_meters = cpu;
             self.ui.big_meter_visible = visible;
             self.ui.big_meter_mode = mode;

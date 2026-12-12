@@ -1080,8 +1080,9 @@ theme is saved in them.
   project still opens in a version 49.
   A switched-off output is shown the same way elsewhere: its jack on the back of the Audio I/O panel is dimmed and says
   "off", and a mixer strip that plays into an Audio I/O pair with an off channel greys its output selector and writes
-  "off" in it. The selector's menu still lets you choose such a pair; its row reads "off: silent" so you know why you
-  hear nothing.
+  "off" in it. In the selector's menu a pair with both channels off is greyed and cannot be chosen (its row reads "off: silent",
+  and pointing at it says why); a pair with one channel off can still be chosen and reads "half off". A strip that
+  already plays into a pair that went off keeps it, shown greyed with a warning dot.
 
 ## CPU use
 
@@ -1222,8 +1223,14 @@ you work in.
   audio track: a left and a right bar (one for a mono input), the held peak in dB and a clip lamp that stays lit until
   you click the row. It reads the same input, after the input gain, as the meter in the track's header. With no track
   armed it says so. The window's place and size are remembered.
-- **Kept for the next start.** View > Show Device CPU, View > Big Meter and the Big Meter's choices (VU, PPM or PEAK, the
-  hold marker and the VU reference) are kept in the interface state, so they are as you left them.
+- **Big Meter.** View > Big Meter shows a large two-channel meter over the rack, and View > Detach Big Meter moves it
+  into a window of its own. Its arrows step through the pairs of Audio I/O channels, VU, PPM and PEAK choose the
+  ballistics, and its buttons set the hold marker and the VU reference. Point at any of its controls for a tooltip, or
+  turn on Help Mode for the longer explanation, in its window too.
+- **Kept for the next start.** View > Show Device CPU, View > Big Meter and the Big Meter's choices (the pair, VU, PPM
+  or PEAK, the hold marker and the VU reference) are kept in the interface state, so they are as you left them. The
+  pair is kept by the name of its first channel (Out 3-4 stays Out 3-4): an interface that has no such pair shows the
+  first output pair instead, and the choice comes back when the interface does.
 - **No bar.** The small windows (Spectrum EQ, Piano Keys, Video, Recording Meter) and the detached browser have no menu bar. On macOS the
   menu bar is the system's, at the top of the screen, and the windows draw none.
 

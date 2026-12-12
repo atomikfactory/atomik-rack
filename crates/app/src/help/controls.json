@@ -374,6 +374,11 @@
     "text": "Where this strip's sound goes: the master, a bus or another channel. Click to choose.",
     "more": "The main window"
   },
+  "console.output_off": {
+    "title": "Switched-off pair",
+    "text": "Both channels of this pair of Audio I/O outputs are switched off, so a strip that plays into it is silent. Switch a channel on in the Audio I/O panel at the top of the rack to choose the pair.",
+    "more": "The main window"
+  },
   "console.insert": {
     "title": "Insert slot",
     "text": "An effect that sits in the strip's signal path, before the fader. Click to select it or to add one, and drag to change the order.",
@@ -678,6 +683,46 @@
     "title": "Correlation, peaks and clips",
     "text": "The stereo correlation (the tick is the 3 s value), the sample peak of each side, the true peak, the headroom under the largest peak and the number of clipped samples since the last reset. Click to reset the peaks and the clips.",
     "more": "Devices"
+  },
+  "rack.big_meter.pair": {
+    "title": "Pair of channels",
+    "text": "Steps the Big Meter through the pairs of Audio I/O channels, the inputs first and then the outputs; the name between the arrows says which pair it shows. The pair is kept for the next start.",
+    "more": "Windows"
+  },
+  "rack.big_meter.mode": {
+    "title": "Meter ballistics",
+    "text": "VU shows the average level with the slow needle of a VU meter, PPM a quasi-peak that rises at once and falls slowly, and PEAK the sample peak. The choice is kept for the next start.",
+    "more": "Windows"
+  },
+  "rack.big_meter.hold": {
+    "title": "Hold marker",
+    "text": "The thin marker over a bar that keeps the highest level: off, for five seconds after the last peak, or until you click the bar.",
+    "more": "Windows"
+  },
+  "rack.big_meter.reference": {
+    "title": "VU reference",
+    "text": "What 0 VU reads, in dBFS, from -24 to -9. The arrows lower or raise it by 1 dB. It only applies to the VU scale.",
+    "more": "Windows"
+  },
+  "rack.big_meter.clip": {
+    "title": "Clip lamp",
+    "text": "Lights when the channel reached 0 dBFS and stays lit until you click it.",
+    "more": "Windows"
+  },
+  "rack.big_meter.bar": {
+    "title": "Level bar",
+    "text": "The level of one channel on the scale of the chosen ballistics. Click it to reset its hold marker.",
+    "more": "Windows"
+  },
+  "rack.big_meter.detach": {
+    "title": "Detach",
+    "text": "Moves the Big Meter into a window of its own, or back over the rack when it is already in one.",
+    "more": "Windows"
+  },
+  "rack.big_meter.close": {
+    "title": "Close",
+    "text": "Hides the Big Meter; View > Big Meter shows it again.",
+    "more": "Windows"
   },
   "rack.tonal_target": {
     "title": "Target",

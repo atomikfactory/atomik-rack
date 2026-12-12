@@ -1129,7 +1129,7 @@ fn the_strips_with_the_meter_button_are_goldens_wide_and_narrow_in_english_and_f
 }
 
 #[test]
-fn an_audio_io_pair_the_project_switched_off_is_greyed_and_says_so_but_can_still_be_chosen() {
+fn an_audio_io_pair_the_project_switched_off_is_greyed_and_cannot_be_chosen_and_says_why() {
     let (doc, reg, _v) = setup();
     // ch-bass plays into pair 2 (outputs 3 and 4).
     let mut half = doc.clone();
@@ -1152,21 +1152,45 @@ fn an_audio_io_pair_the_project_switched_off_is_greyed_and_says_so_but_can_still
         v0.output_text(&key("ch-bass")).as_deref(),
         Some("Audio I/O 3+4")
     );
-    // The row of the menu says why the pair is silent, is greyed and still emits the choice.
+    // A pair with both channels off is greyed and cannot be chosen: the row says why it would be
+    // silent and its tooltip explains. A pair with one channel off can still be chosen.
     let mut doc6 = doc.clone();
     doc6.output_channels = 6;
     doc6.channels_off.outputs = 0b11_0000;
     let mut v6 = console_view(&doc6, &reg);
     open_output(&mut v6, &doc6, &reg, "ch-lead");
     let items = v6.menu_items();
-    let at = items
+    let off = items
         .iter()
         .position(|t| t == "Audio I/O 5+6 (off: silent)")
         .unwrap_or_else(|| panic!("{items:?}"));
-    assert!(v6.menu_enabled(at), "choosing it is still allowed");
-    assert!(v6.menu_muted()[at]);
-    assert_eq!(v6.menu_muted().iter().filter(|m| **m).count(), 1);
+    assert!(!v6.menu_enabled(off), "a pair that is off cannot be chosen");
+    assert!(!v6.menu_muted()[off], "it is greyed as a disabled row");
+    let tip = v6.help_at(v6.menu_row_center(off).unwrap()).unwrap();
+    assert!(tip.text.contains("switched off"), "{}", tip.text);
+    assert_eq!(tip.id.as_deref(), Some("console.output_off"));
+    let master = v6.menu_row_center(0).unwrap();
+    assert!(
+        v6.help_at(master).is_none(),
+        "an ordinary row has no tooltip"
+    );
+    // Choosing the greyed row does nothing.
     let a = pick(&mut v6, &doc6, &reg, "Audio I/O 5+6 (off: silent)");
+    assert!(console_cmds(&a).is_empty(), "{a:?}");
+    // One channel off: still a choice, drawn greyed, and the row says so.
+    let mut half6 = doc.clone();
+    half6.output_channels = 6;
+    half6.channels_off.outputs = 0b01_0000;
+    let mut vh = console_view(&half6, &reg);
+    open_output(&mut vh, &half6, &reg, "ch-lead");
+    let at = vh
+        .menu_items()
+        .iter()
+        .position(|t| t == "Audio I/O 5+6 (half off)")
+        .unwrap_or_else(|| panic!("{:?}", vh.menu_items()));
+    assert!(vh.menu_enabled(at) && vh.menu_muted()[at]);
+    assert!(vh.help_at(vh.menu_row_center(at).unwrap()).is_none());
+    let a = pick(&mut vh, &half6, &reg, "Audio I/O 5+6 (half off)");
     assert_eq!(
         console_cmds(&a),
         [ConsoleCommand::SetOutput {
@@ -1174,6 +1198,18 @@ fn an_audio_io_pair_the_project_switched_off_is_greyed_and_says_so_but_can_still
             dest: OutputDest::AudioIo(3)
         }]
     );
+    // A strip already playing into the pair that went off keeps its row marked as the current one.
+    let mut routed = half6.clone();
+    routed.channels_off.outputs = 0b1100;
+    let mut vr = console_view(&routed, &reg);
+    open_output(&mut vr, &routed, &reg, "ch-bass");
+    let items = vr.menu_items();
+    let at = items
+        .iter()
+        .position(|t| t == "Audio I/O 3+4 (off: silent)")
+        .unwrap();
+    assert!(!vr.menu_enabled(at));
+    assert_eq!(vr.menu_current(), Some(at));
     // The greyed selector is drawn differently from the lit one.
     let json = |v: &mut ConsoleView, doc: &RackDoc| {
         let mut dl = DisplayList::new();

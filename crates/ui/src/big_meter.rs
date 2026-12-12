@@ -11,6 +11,7 @@
 
 use crate::canvas::{Align, Canvas, CanvasExt, TextRun, pt};
 use crate::theme::Theme;
+use crate::tooltip::Help;
 use serde::{Deserialize, Serialize};
 use vello::kurbo::{Affine, Point, Rect, RoundedRect};
 
@@ -246,6 +247,25 @@ pub fn pair_sockets(inputs: usize, outputs: usize, index: usize) -> Option<[Opti
     (k < count).then(|| [Some(base + k), (k + 1 < count).then_some(base + k + 1)])
 }
 
+/// The name of pair number `index` of [`pairs`] that stays the same from one session to the next:
+/// the key of its left socket on the Audio I/O panel (`in_1`, `out_3`), not its position in the
+/// list. `None` past the last pair.
+pub fn pair_key(inputs: usize, outputs: usize, index: usize) -> Option<String> {
+    let left = pair_sockets(inputs, outputs, index)?[0]?;
+    Some(if left < inputs {
+        format!("in_{}", left + 1)
+    } else {
+        format!("out_{}", left - inputs + 1)
+    })
+}
+
+/// The number of the pair whose [`pair_key`] is `key`; `None` when this interface has no such
+/// pair (fewer channels than the interface the key was saved on).
+pub fn pair_index(inputs: usize, outputs: usize, key: &str) -> Option<usize> {
+    (0..inputs.div_ceil(2) + outputs.div_ceil(2))
+        .find(|k| pair_key(inputs, outputs, *k).as_deref() == Some(key))
+}
+
 /// What a press on the overlay hit.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BigHit {
@@ -407,6 +427,9 @@ pub struct BigMeter {
     pub pair: usize,
     /// The user picked [`Self::pair`]; until then the meter shows the first output pair.
     pub chosen: bool,
+    /// The pair kept from the last session (a [`pair_key`]); it applies until the user picks
+    /// another, when this interface has it, and is kept as it is when it has not.
+    pub saved_pair: Option<String>,
     /// The ballistics.
     pub mode: MeterMode,
     /// The hold marker.
@@ -430,6 +453,7 @@ impl Default for BigMeter {
             detached: false,
             pair: 0,
             chosen: false,
+            saved_pair: None,
             mode: MeterMode::Vu,
             hold: HoldMode::Timed,
             vu_reference_db: DEFAULT_VU_REFERENCE_DB,
@@ -482,6 +506,7 @@ impl BigMeter {
     pub fn select(&mut self, pair: usize) {
         self.pair = pair;
         self.chosen = true;
+        self.saved_pair = None;
         self.channels = [Channel::default(); 2];
         self.raw = [0.0; 2];
         self.painted = [(0, 0, false); 2];
@@ -592,6 +617,78 @@ impl BigMeter {
             BigHit::Body
         };
         Some(hit)
+    }
+}
+
+impl BigMeter {
+    /// The tooltip of what is under `pos`, for the overlay at `origin` (`None` outside it and
+    /// over the bare panel). The ids are the keys of the long help of Help Mode.
+    pub fn help_at(&self, origin: Point, pos: Point) -> Option<Help> {
+        let l = Layout::at(origin);
+        let hit = self.hit(origin, pos)?;
+        Some(match hit {
+            BigHit::Prev => Help::new(
+                l.prev(),
+                "Shows the previous pair of Audio I/O channels, the inputs then the outputs",
+            )
+            .id("rack.big_meter.pair"),
+            BigHit::Next => Help::new(
+                l.next(),
+                "Shows the next pair of Audio I/O channels, the inputs then the outputs",
+            )
+            .id("rack.big_meter.pair"),
+            BigHit::Mode(m) => Help::new(
+                l.mode(m),
+                match m {
+                    MeterMode::Vu => "VU: the average level, with the slow needle of a VU meter",
+                    MeterMode::Ppm => "PPM: a quasi-peak meter that rises at once and falls slowly",
+                    MeterMode::Peak => "PEAK: the sample peak, rising at once and falling steadily",
+                },
+            )
+            .id("rack.big_meter.mode"),
+            BigHit::Hold(h) => Help::new(
+                l.hold(h),
+                match h {
+                    HoldMode::Off => "Hold marker off",
+                    HoldMode::Timed => "The hold marker stays 5 seconds after the last peak",
+                    HoldMode::Infinite => {
+                        "The hold marker stays until you click the bar to reset it"
+                    }
+                },
+            )
+            .id("rack.big_meter.hold"),
+            BigHit::ReferenceDown => {
+                Help::new(l.reference_down(), "Lowers what 0 VU reads by 1 dB")
+                    .id("rack.big_meter.reference")
+            }
+            BigHit::ReferenceUp => Help::new(l.reference_up(), "Raises what 0 VU reads by 1 dB")
+                .id("rack.big_meter.reference"),
+            BigHit::Clip(ch) => Help::new(
+                l.clip(ch),
+                "Clip lamp: lit when the channel reached 0 dBFS; click to clear it",
+            )
+            .id("rack.big_meter.clip"),
+            BigHit::Bar(ch) => Help::new(
+                l.bar(ch),
+                "The level of this channel: click to reset its hold marker",
+            )
+            .id("rack.big_meter.bar"),
+            BigHit::Detach => Help::new(
+                l.detach(),
+                "Move the Big Meter into a window of its own, or back over the rack",
+            )
+            .id("rack.big_meter.detach")
+            .with_command("view.detach_big_meter"),
+            BigHit::Close => Help::new(l.close(), "Hide the Big Meter")
+                .id("rack.big_meter.close")
+                .with_command("view.toggle_big_meter"),
+            BigHit::Body if l.label().contains(pos) => Help::new(
+                l.label(),
+                "The pair of Audio I/O channels the meter shows: use the arrows to change it",
+            )
+            .id("rack.big_meter.pair"),
+            BigHit::Body => return None,
+        })
     }
 }
 
@@ -1000,6 +1097,24 @@ mod tests {
 #[cfg(test)]
 mod pair_tests {
     use super::*;
+
+    #[test]
+    fn pair_keys_name_the_left_socket_and_come_back_to_the_pair() {
+        assert_eq!(pair_key(3, 4, 0).as_deref(), Some("in_1"));
+        assert_eq!(pair_key(3, 4, 1).as_deref(), Some("in_3"));
+        assert_eq!(pair_key(3, 4, 2).as_deref(), Some("out_1"));
+        assert_eq!(pair_key(3, 4, 3).as_deref(), Some("out_3"));
+        assert_eq!(pair_key(3, 4, 4), None);
+        for (i, o) in [(0, 2), (2, 2), (3, 5), (8, 8)] {
+            for k in 0..pairs(i, o).len() {
+                let key = pair_key(i, o, k).unwrap();
+                assert_eq!(pair_index(i, o, &key), Some(k), "{i} {o} {k}");
+            }
+        }
+        // An interface without that socket has no such pair, and a wild key finds none.
+        assert_eq!(pair_index(2, 2, "out_3"), None);
+        assert_eq!(pair_index(2, 2, "bus_1"), None);
+    }
 
     #[test]
     fn pair_sockets_agree_with_the_list() {

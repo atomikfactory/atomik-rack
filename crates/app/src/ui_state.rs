@@ -219,6 +219,10 @@ pub struct UiState {
     /// What 0 VU reads on the Big Meter, dBFS (a value outside -24 to -9 is brought into it). An
     /// absent key means -18.
     pub big_meter_reference_db: f32,
+    /// The pair the Big Meter shows, by its left socket on the Audio I/O panel (`"out_3"`, `"in_1"`),
+    /// not by its place in the list: another interface that has no such pair shows the first
+    /// output pair instead. An absent key (or `null`) means the first output pair.
+    pub big_meter_pair: Option<String>,
     /// How long a snapshot morph takes, in seconds (1 to 8; Mixer > Morph Time). An absent key
     /// means 2.
     pub morph_seconds: u8,
@@ -301,6 +305,7 @@ impl Default for UiState {
             big_meter_mode: MeterMode::Vu,
             big_meter_hold: HoldMode::Timed,
             big_meter_reference_db: DEFAULT_VU_REFERENCE_DB,
+            big_meter_pair: None,
             morph_seconds: 2,
             file_browser_visible: false,
             assistant_visible: false,
@@ -456,6 +461,26 @@ pub fn ui_state_path(settings_path: &Path) -> PathBuf {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_big_meter_pair_round_trips_and_an_older_file_has_none() {
+        let dir = std::env::temp_dir().join(format!("atomik-ui-state-pair-{}", std::process::id()));
+        let path = dir.join(UI_STATE_FILE);
+        let _ = std::fs::remove_file(&path);
+        assert_eq!(UiState::default().big_meter_pair, None);
+        let s = UiState {
+            big_meter_pair: Some("out_3".into()),
+            ..UiState::default()
+        };
+        s.save(&path).unwrap();
+        assert_eq!(
+            UiState::load(&path).big_meter_pair.as_deref(),
+            Some("out_3")
+        );
+        std::fs::write(&path, r#"{"big_meter_mode": "ppm"}"#).unwrap();
+        assert_eq!(UiState::load(&path).big_meter_pair, None);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 
     #[test]
     fn missing_or_bad_files_give_defaults_and_values_round_trip() {
