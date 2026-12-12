@@ -139,19 +139,23 @@ impl<S: EngineSink> AppCore<S> {
         self.step_editor.sync(self.document.doc(), &self.registry);
     }
 
-    /// Opens the step editor on the selected drum machine, else the first one of the rack.
-    /// False when the rack has no drum machine.
-    pub fn open_step_editor_default(&mut self) -> bool {
+    /// The drum machine the step editor opens on by default: the selected one, else the first one
+    /// of the rack. `None` when the rack has no drum machine.
+    pub(super) fn default_drum_machine(&self) -> Option<DeviceKey> {
         let doc = self.doc();
         let is_drum = |d: &RackDevice| d.type_id == DRUM_MACHINE;
-        let key = self
-            .view
+        self.view
             .selected()
             .and_then(|k| doc.device(k))
             .filter(|d| is_drum(d))
             .or_else(|| doc.devices.iter().find(|d| is_drum(d)))
-            .map(|d| d.key.clone());
-        match key {
+            .map(|d| d.key.clone())
+    }
+
+    /// Opens the step editor on the selected drum machine, else the first one of the rack.
+    /// False when the rack has no drum machine.
+    pub fn open_step_editor_default(&mut self) -> bool {
+        match self.default_drum_machine() {
             Some(key) => {
                 self.open_step_editor(key, None);
                 true

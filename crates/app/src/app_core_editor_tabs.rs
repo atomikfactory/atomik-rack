@@ -7,7 +7,6 @@
 //! editor shows at a time, and the note editors keep the clip they were on: the piano roll, the
 //! tab editor and the step editor hand the same note clip to each other.
 
-use super::drums::DRUM_MACHINE;
 use super::slicer::LOOP_SLICER;
 use super::*;
 use atomik_ui::{EditorTab, EditorTabItem};
@@ -59,7 +58,7 @@ impl<S: EngineSink> AppCore<S> {
         }
         match tab {
             EditorTab::PianoRoll | EditorTab::Tab => self.note_clip_to_keep().is_some(),
-            EditorTab::Steps => self.doc().devices.iter().any(|d| d.type_id == DRUM_MACHINE),
+            EditorTab::Steps => self.default_drum_machine().is_some(),
             EditorTab::Chords | EditorTab::Trainer => true,
             EditorTab::Sample => self
                 .flat_devices()

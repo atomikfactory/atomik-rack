@@ -11726,6 +11726,8 @@ impl<B: AudioBackend> Shell<B> {
     pub fn frame(&mut self) {
         self.sync_language();
         self.sync_rack_shown();
+        // An editor opened since the last event (by the app core itself) goes below the tabs row.
+        self.sync_editor_bounds();
         let busy = self.core.is_busy();
         self.core.frame();
         if let Some(ms) = self.core.take_listen_offset_change() {
