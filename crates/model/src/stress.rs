@@ -730,7 +730,10 @@ pub fn producer_song_doc(registry: &Registry, seed: u64) -> RackDoc {
             );
         }
         let k = i % PRODUCER_RETURNS + 1;
-        for (param, value) in [(format!("send{k}.on"), 1.0), (format!("send{k}.level"), -12.0)] {
+        for (param, value) in [
+            (format!("send{k}.on"), 1.0),
+            (format!("send{k}.level"), -12.0),
+        ] {
             apply(
                 &mut doc,
                 Command::SetParam {

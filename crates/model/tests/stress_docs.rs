@@ -129,11 +129,19 @@ fn the_producer_song_has_the_shape_of_a_big_project_and_is_deterministic() {
     assert_eq!((clips, notes), (PRODUCER_CLIPS, PRODUCER_NOTES));
     assert_eq!(doc.song.org.groups.len(), PRODUCER_FOLDERS);
     assert_eq!(doc.console.channels.len(), doc.song.tracks.len());
-    assert!(doc.console.channels.iter().all(|c| atomik_model::insert_chain(&doc, &reg, &c.channel).len() == 2));
+    assert!(
+        doc.console
+            .channels
+            .iter()
+            .all(|c| atomik_model::insert_chain(&doc, &reg, &c.channel).len() == 2)
+    );
     assert_eq!(
         doc.console.returns.iter().flatten().count(),
         PRODUCER_RETURNS
     );
     assert!(!doc.song.markers.is_empty() && doc.song.tempo.len() > 1);
-    assert_eq!(save_project(&doc), save_project(&producer_song_doc(&reg, 7)));
+    assert_eq!(
+        save_project(&doc),
+        save_project(&producer_song_doc(&reg, 7))
+    );
 }
