@@ -367,9 +367,14 @@ impl Progress {
             .iter()
             .filter(|t| note_track(t) && !is_drum(t))
             .collect();
-        let bass = melodic
-            .iter()
-            .any(|t| sounding_clips(t).any(|n| n.iter().filter(|n| !n.muted).count() >= MIN_NOTES));
+        // The notes of a track count together, as the hits of a drum pattern do: a bass line drawn
+        // in two clips is a bass line.
+        let bass = melodic.iter().any(|t| {
+            sounding_clips(t)
+                .map(|n| n.iter().filter(|n| !n.muted).count())
+                .sum::<usize>()
+                >= MIN_NOTES
+        });
         let chord_clip = melodic.iter().any(|t| sounding_clips(t).any(has_chord));
         let chords = doc.devices.iter().any(|d| d.type_id == CHORD_WHEEL)
             || (chord_clip && melodic.len() >= 2);
