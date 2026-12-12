@@ -2115,6 +2115,27 @@ const COMMANDS: &[CommandDef] = &[
     )
     .menu(),
     cmd(
+        "mixer.sort_by_name",
+        "Sort Selected Channels by Name",
+        G::Mixer,
+        C::Global,
+    )
+    .menu(),
+    cmd(
+        "mixer.sort_by_track_order",
+        "Sort Selected Channels by Track Order",
+        G::Mixer,
+        C::Global,
+    )
+    .menu(),
+    cmd(
+        "mixer.sort_by_type",
+        "Sort Selected Channels by Type",
+        G::Mixer,
+        C::Global,
+    )
+    .menu(),
+    cmd(
         "mixer.store_snapshot",
         "Store Snapshot",
         G::Mixer,

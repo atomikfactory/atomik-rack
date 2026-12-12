@@ -360,6 +360,10 @@ Table de mixage
   Router vers un nouveau bus de sortie [Ctrl+G]
   Créer un canal parallèle
   Supprimer le canal
+  Trier la sélection >
+    Par nom
+    Par type
+    Par ordre des pistes
   ---
   Groupes et VCA >
     Créer un VCA depuis la sélection

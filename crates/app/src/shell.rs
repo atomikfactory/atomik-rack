@@ -8625,6 +8625,7 @@ impl<B: AudioBackend> Shell<B> {
             add_send_effect: pane == Pane::Rack && core.view().add_effect_target(doc, true).is_ok(),
             add_insert_effect: pane == Pane::Rack
                 && core.view().add_effect_target(doc, false).is_ok(),
+            sort: pane == Pane::Rack && core.strips_to_sort(pane).len() >= 2,
             combine: pane == Pane::Rack
                 && core.view().combine_reason(doc, core.registry()).is_none(),
             uncombine: pane == Pane::Rack
@@ -10955,6 +10956,11 @@ impl<B: AudioBackend> Shell<B> {
             AppCommand::CreateParallel => {
                 self.core
                     .create_parallel_channels(self.live_pane(self.focus));
+                Vec::new()
+            }
+            AppCommand::SortChannels(key) => {
+                self.core
+                    .sort_selected_channels(self.live_pane(self.focus), key);
                 Vec::new()
             }
             AppCommand::ToggleSendFollow => {

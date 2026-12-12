@@ -201,6 +201,9 @@ fn the_mixer_menu_and_the_view_menu_without_a_console_devices_switch() {
             ("Route to New Output Bus", Some("Ctrl+G")),
             ("Create Parallel Channel", None),
             ("Delete Channel", None),
+            ("By Name", None),
+            ("By Type", None),
+            ("By Track Order", None),
             ("Create VCA from Selection", None),
             ("Create VCA from Folder", None),
             ("Route Folder to New Bus", None),
@@ -2443,4 +2446,87 @@ fn the_detached_big_meter_is_remembered_with_its_visibility() {
     s2.execute(AppCommand::DetachBigMeter);
     assert!(!s2.core().view().big_meter_detached());
     let _ = std::fs::remove_file(&path);
+}
+
+/// Three synths named so that the name order differs from the console order, with their tracks.
+fn three_named(s: &mut Shell<NullBackend>) {
+    for (k, name) in [("a", "Synth 10"), ("b", "synth 2"), ("c", "Bass")] {
+        add_synth(s, k);
+        s.core_mut()
+            .apply_command(Command::Rename {
+                key: DeviceKey(k.into()),
+                name: name.into(),
+            })
+            .unwrap();
+        s.core_mut()
+            .apply_command(Command::Song(atomik_model::SongCommand::AddTrack {
+                device: DeviceKey(k.into()),
+            }))
+            .unwrap();
+    }
+}
+
+fn console_sources(s: &Shell<NullBackend>) -> Vec<String> {
+    s.core()
+        .doc()
+        .console
+        .channels
+        .iter()
+        .filter_map(|c| c.source.as_ref().map(|k| k.0.clone()))
+        .collect()
+}
+
+#[test]
+fn sort_selected_orders_the_channels_by_name_in_one_undo_step_and_says_so() {
+    let mut s = shell();
+    s.execute(AppCommand::ToggleConsole);
+    s.set_focus(Pane::Console);
+    three_named(&mut s);
+    assert_eq!(console_sources(&s), ["a", "b", "c"]);
+    let strips: Vec<DeviceKey> = s
+        .core()
+        .doc()
+        .console
+        .channels
+        .iter()
+        .map(|c| c.channel.clone())
+        .collect();
+    s.core_mut().console_mut().set_selected_strips(&strips);
+    assert!(s.core().strip_menu(Pane::Console).can_sort);
+    s.execute(AppCommand::SortChannels(atomik_model::SortKey::Name));
+    assert_eq!(console_sources(&s), ["c", "b", "a"]);
+    assert_eq!(s.core().last_rejection(), Some("Sorted 2 channels by name"));
+    // The tracks followed, and one undo puts all of it back.
+    let tracks = |s: &Shell<NullBackend>| -> Vec<String> {
+        s.core()
+            .doc()
+            .song
+            .tracks
+            .iter()
+            .map(|t| t.device.0.clone())
+            .collect()
+    };
+    assert_eq!(tracks(&s), ["c", "b", "a"]);
+    s.execute(AppCommand::Undo);
+    assert_eq!(console_sources(&s), ["a", "b", "c"]);
+    assert_eq!(tracks(&s), ["a", "b", "c"]);
+}
+
+#[test]
+fn sort_selected_needs_two_channels_and_says_so() {
+    let mut s = shell();
+    s.execute(AppCommand::ToggleConsole);
+    s.set_focus(Pane::Console);
+    three_named(&mut s);
+    let one = s.core().doc().console.channels[0].channel.clone();
+    s.core_mut()
+        .console_mut()
+        .set_selected_strips(std::slice::from_ref(&one));
+    assert!(!s.core().strip_menu(Pane::Console).can_sort);
+    s.execute(AppCommand::SortChannels(atomik_model::SortKey::Type));
+    assert_eq!(
+        s.core().last_rejection(),
+        Some("Select two or more channels to sort")
+    );
+    assert_eq!(console_sources(&s), ["a", "b", "c"]);
 }

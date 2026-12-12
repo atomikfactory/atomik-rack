@@ -3,7 +3,7 @@
 
 use super::*;
 use atomik_device_sdk::DeviceKind;
-use atomik_model::{ConsoleCommand, WorkflowCommand};
+use atomik_model::{ConsoleCommand, SortKey, WorkflowCommand};
 
 impl<S: EngineSink> AppCore<S> {
     /// Create > Create Mixer Channel: a channel with no source, wired to the master, named by the
@@ -56,6 +56,67 @@ impl<S: EngineSink> AppCore<S> {
             self.console.set_selected_strips(&[channel]);
         }
         self.after_view_change();
+        true
+    }
+
+    /// The channel strips Sort Selected acts on: the selection `pane` has (see
+    /// [`Self::strips_for_vca`]) without buses and the master.
+    pub fn strips_to_sort(&self, pane: Pane) -> Vec<DeviceKey> {
+        let console = &self.doc().console;
+        self.strips_for_vca(pane)
+            .into_iter()
+            .filter(|s| console.channel_index(s).is_some())
+            .collect()
+    }
+
+    /// Mixer > Sort Selected: the selected channels reordered by `key`, with their devices in
+    /// the rack and their tracks, in one undo step. The message says how many channels moved
+    /// (and that frozen tracks stay in place). False, with a message, when fewer than two
+    /// channels are selected or the model refuses (a sort that changes nothing is refused).
+    pub fn sort_selected_channels(&mut self, pane: Pane, key: SortKey) -> bool {
+        let strips = self.strips_to_sort(pane);
+        if strips.len() < 2 {
+            self.reject("Select two or more channels to sort".into());
+            return false;
+        }
+        let order = |core: &Self| -> Vec<DeviceKey> {
+            core.doc()
+                .console
+                .channels
+                .iter()
+                .map(|c| c.channel.clone())
+                .collect()
+        };
+        let doc = self.doc();
+        let frozen = strips.iter().any(|s| {
+            doc.console
+                .channel_index(s)
+                .and_then(|i| doc.console.channels[i].source.as_ref())
+                .and_then(|src| doc.song.track(src))
+                .is_some_and(|t| t.frozen.is_some())
+        });
+        let before = order(self);
+        let command = Command::Workflow(WorkflowCommand::SortChannels {
+            channels: strips,
+            key,
+        });
+        if self.apply_command(command).is_err() {
+            return false;
+        }
+        let after = order(self);
+        let moved = before.iter().zip(&after).filter(|(a, b)| a != b).count();
+        self.after_view_change();
+        let by = match key {
+            SortKey::Name => "name",
+            SortKey::Type => "type",
+            SortKey::TrackOrder => "track order",
+        };
+        let note = if frozen {
+            " (frozen tracks stay in place)"
+        } else {
+            ""
+        };
+        self.report(format!("Sorted {moved} channels by {by}{note}"));
         true
     }
 

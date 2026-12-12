@@ -81,6 +81,8 @@ pub struct MenuEnable {
     pub wheel: bool,
     /// Rack: Combine can work on the selection (the model would accept it).
     pub combine: bool,
+    /// Rack: two or more of the selected devices have a channel strip (Sort Selected works).
+    pub sort: bool,
     /// Rack: Uncombine can work on the selection (the model would accept it).
     pub uncombine: bool,
     /// Rack: the rack shows the inside of a container (Move Out of Container is listed).
@@ -934,6 +936,14 @@ pub fn specs(target: ContextTarget, e: &MenuEnable) -> Vec<Spec> {
                 item("rack.disconnect", e.selection),
                 item("rack.go_to_track", e.has_track),
                 item("rack.select_group", e.selection),
+                Spec::submenu(
+                    "Sort Selected",
+                    vec![
+                        item("mixer.sort_by_name", e.sort).labelled("By Name"),
+                        item("mixer.sort_by_type", e.sort).labelled("By Type"),
+                        item("mixer.sort_by_track_order", e.sort).labelled("By Track Order"),
+                    ],
+                ),
                 item("rack.save_to_library", e.selection && !e.master_only),
             ]);
             if e.add_send_effect {

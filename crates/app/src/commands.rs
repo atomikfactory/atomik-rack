@@ -12,7 +12,7 @@ use crate::settings::ClockLock;
 pub use crate::transition_choice::TransitionChoice;
 use crate::windows::WindowKind;
 use atomik_engine::{ReferenceBand, ReferenceSolo};
-use atomik_model::{FadeCurve, ThinLevel, WarpMode};
+use atomik_model::{FadeCurve, SortKey, ThinLevel, WarpMode};
 use atomik_ui::arrangement::{AudioMenu, HeightPreset, LaneMenu, OrgMenu};
 use atomik_ui::big_meter::MeterMode;
 use atomik_ui::keymap::{
@@ -419,6 +419,9 @@ pub enum AppCommand {
     RemoveChannel,
     /// Mixer > Create Parallel Channel: a channel fed from the selected strip's parallel output.
     CreateParallel,
+    /// Mixer > Sort Selected > By Name, By Type, By Track Order: reorders the selected channels,
+    /// with their rack devices and tracks, in one undo step.
+    SortChannels(SortKey),
     /// Mixer > Sends Follow Bus (on/off, undoable): post-fader sends scale with the bus fader and
     /// mute.
     ToggleSendFollow,
@@ -1306,6 +1309,9 @@ impl AppCommand {
             AppCommand::RouteToNewBus => ("mixer.route_to_new_bus", None),
             AppCommand::RemoveChannel => ("mixer.remove_channel", None),
             AppCommand::CreateParallel => ("mixer.create_parallel", None),
+            AppCommand::SortChannels(SortKey::Name) => ("mixer.sort_by_name", None),
+            AppCommand::SortChannels(SortKey::Type) => ("mixer.sort_by_type", None),
+            AppCommand::SortChannels(SortKey::TrackOrder) => ("mixer.sort_by_track_order", None),
             AppCommand::ToggleSendFollow => ("mixer.toggle_send_follow", None),
             AppCommand::LinkFaders => ("mixer.link_faders", None),
             AppCommand::MaskingMap => ("mixer.masking_map", None),
@@ -1830,6 +1836,9 @@ impl AppCommand {
             ("mixer.route_to_new_bus", None) => AppCommand::RouteToNewBus,
             ("mixer.remove_channel", None) => AppCommand::RemoveChannel,
             ("mixer.create_parallel", None) => AppCommand::CreateParallel,
+            ("mixer.sort_by_name", None) => AppCommand::SortChannels(SortKey::Name),
+            ("mixer.sort_by_type", None) => AppCommand::SortChannels(SortKey::Type),
+            ("mixer.sort_by_track_order", None) => AppCommand::SortChannels(SortKey::TrackOrder),
             ("mixer.toggle_send_follow", None) => AppCommand::ToggleSendFollow,
             ("mixer.link_faders", None) => AppCommand::LinkFaders,
             ("mixer.masking_map", None) => AppCommand::MaskingMap,
@@ -2882,6 +2891,8 @@ pub struct StripMenu {
     pub can_reset: bool,
     /// A selected strip has an insert chain: Clear Inserts works.
     pub can_clear_inserts: bool,
+    /// Two or more channels are selected: Sort Selected works.
+    pub can_sort: bool,
     /// The ballistics the strip meters show (Meter Mode).
     pub meter_mode: MeterMode,
 }
@@ -4244,6 +4255,26 @@ fn menus_in_english(
                 item("Route to New Output Bus", AppCommand::RouteToNewBus),
                 item("Create Parallel Channel", AppCommand::CreateParallel),
                 item("Delete Channel", AppCommand::RemoveChannel),
+                MenuEntry::Submenu(Submenu {
+                    label: "Sort Selected",
+                    entries: vec![
+                        enabled(
+                            "By Name",
+                            AppCommand::SortChannels(SortKey::Name),
+                            state.strip.can_sort,
+                        ),
+                        enabled(
+                            "By Type",
+                            AppCommand::SortChannels(SortKey::Type),
+                            state.strip.can_sort,
+                        ),
+                        enabled(
+                            "By Track Order",
+                            AppCommand::SortChannels(SortKey::TrackOrder),
+                            state.strip.can_sort,
+                        ),
+                    ],
+                }),
                 MenuEntry::Separator,
                 MenuEntry::Submenu(Submenu {
                     label: "Groups and VCAs",
@@ -5798,6 +5829,9 @@ mod tests {
             AppCommand::RouteToNewBus,
             AppCommand::RemoveChannel,
             AppCommand::CreateParallel,
+            AppCommand::SortChannels(SortKey::Name),
+            AppCommand::SortChannels(SortKey::Type),
+            AppCommand::SortChannels(SortKey::TrackOrder),
             AppCommand::CreateVca,
             AppCommand::AddToVca(None),
             AppCommand::RemoveFromVca,

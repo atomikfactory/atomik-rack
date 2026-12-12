@@ -40,6 +40,15 @@ may break APIs and the patch and project formats.
   in the session only: a saved song holds the live settings as before, and the other slot is dropped when the device
   is deleted or replaced and when a song is opened or started new.
 
+- **Sort Selected channels.** Select two or more channels in the mixer (or their devices in the rack) and choose
+  **Mixer > Sort Selected > By Name, By Type or By Track Order**, or the same entries in the strip's and the rack
+  device's right-click menu. The channels, their devices in the rack and their tracks in the sequencer are put in
+  order together as one undo step: by name (case ignored, "Synth 2" before "Synth 10"), by type (instruments, drum
+  machines, audio tracks, effect returns, the rest, then by name) or in the order of the tracks. The selected
+  channels trade places among the places they hold, so the other channels do not move, a device keeps its rack column
+  and a track stays in its folder; a channel whose track is frozen stays where it is. A sort that would change
+  nothing is refused. The three commands are in the command palette too.
+
 ## [0.5.0-rc.10] - 2026-12-08
 
 ### Added

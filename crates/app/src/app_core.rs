@@ -3696,6 +3696,7 @@ impl<S: EngineSink> AppCore<S> {
             can_clear_inserts: settings
                 .iter()
                 .any(|s| !atomik_model::insert_chain(doc, &self.registry, s).is_empty()),
+            can_sort: self.strips_to_sort(pane).len() >= 2,
             meter_mode: self.console.meter_mode(),
         }
     }

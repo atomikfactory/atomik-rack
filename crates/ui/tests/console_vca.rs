@@ -628,6 +628,7 @@ fn vca_items(v: &ConsoleView) -> Vec<String> {
         .filter(|i| {
             !i.starts_with("Duck from")
                 && !i.starts_with("Show ")
+                && !i.starts_with("Sort selected")
                 && *i != "Gentle pump"
                 && *i != "Remove ducking"
         })
@@ -1143,4 +1144,46 @@ fn the_painted_console_names_the_nested_groups_and_folds_them_away() {
     let folded = texts(&mut v, &doc, &reg);
     assert!(!folded.iter().any(|t| t == "VCA 3"), "{folded:?}");
     assert!(folded.iter().any(|t| t == "VCA 1") && folded.iter().any(|t| t == "VCA 2"));
+}
+
+// ---------------------------------------------------------------- sorting
+
+#[test]
+fn a_channel_menu_says_why_it_cannot_sort_one_channel() {
+    let (doc, reg, mut v) = setup();
+    let p = v.name_center(&key("ch-keys")).unwrap();
+    right_click(&mut v, &doc, &reg, p);
+    let items = v.menu_items();
+    let i = items
+        .iter()
+        .position(|t| t.starts_with("Sort selected"))
+        .expect("the sort row is listed");
+    assert_eq!(items[i], "Sort selected (select two or more channels)");
+    assert!(!v.menu_enabled(i));
+}
+
+#[test]
+fn a_channel_menu_sorts_the_selection_by_name_type_or_track_order() {
+    for (label, id) in [
+        ("Sort selected by name", "mixer.sort_by_name"),
+        ("Sort selected by type", "mixer.sort_by_type"),
+        ("Sort selected by track order", "mixer.sort_by_track_order"),
+    ] {
+        let (doc, reg, mut v) = setup();
+        v.set_selected_strips(&[key("ch-bass"), key("ch-keys")]);
+        let p = v.name_center(&key("ch-keys")).unwrap();
+        right_click(&mut v, &doc, &reg, p);
+        let items = v.menu_items();
+        let i = items.iter().position(|t| t == label).expect(label);
+        assert!(v.menu_enabled(i));
+        let p = v.menu_row_center(i).unwrap();
+        let a = click(&mut v, &doc, &reg, p);
+        assert!(
+            a.iter().any(|a| matches!(
+                a,
+                UiAction::RunCommand { id: run, arg: None } if run == id
+            )),
+            "{label} runs {id}: {a:?}"
+        );
+    }
 }

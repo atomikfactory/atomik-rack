@@ -183,6 +183,13 @@ fichiers. Chaque partie explique ses commandes dans le mode aide, qui renvoie ic
   du groupe au-dessus, et la table de mixage affiche les groupes d'un groupe juste après lui, décalés d'une barre par
   niveau, avec une flèche pour les replier ou les montrer. Les groupes vont jusqu'à huit niveaux de profondeur ; un
   groupe qui a une voie d'automation ne peut pas être imbriqué.
+  **Trier la sélection** (Mixer > Trier la sélection, le menu contextuel d'une tranche et celui d'un appareil du
+  rack, avec deux canaux ou plus sélectionnés) range les canaux sélectionnés par nom (« Synth 2 » avant « Synth 10 »,
+  sans tenir compte de la casse), par type (instruments, boîtes à rythmes, pistes audio, retours d'effet, le reste, puis
+  par nom) ou par ordre des pistes, et fait de même pour leurs appareils dans le rack et leurs pistes dans
+  l'arrangement, en une seule étape d'annulation. Les canaux sélectionnés échangent leurs places parmi celles qu'ils
+  occupent : les autres ne bougent pas, un appareil garde sa colonne du rack et une piste reste dans son dossier. Un
+  canal dont la piste est gelée reste où il est. Un tri qui ne change rien est refusé.
 - **L'explorateur de fichiers.** Les emplacements à gauche, les fichiers à droite. Il trie par nom, durée ou taille,
   écoute un aperçu de l'audio quand vous sélectionnez un fichier, et avance et recule comme un navigateur web. Tous les
   emplacements liste d'un coup les fichiers du dossier de la bibliothèque et de chaque dossier en signet, d'après un
