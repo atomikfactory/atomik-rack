@@ -486,6 +486,7 @@ pub fn run(cli: Cli) -> Result<(), String> {
         ids: BTreeMap::new(),
         zorder: BTreeMap::new(),
         last_focused: (DocId::FIRST, WindowKind::Main),
+        close_requests: Vec::new(),
         drag_noted: false,
         foreign_hover: None,
         song_hover: None,
@@ -612,6 +613,10 @@ struct App {
     zorder: BTreeMap<DocId, ZOrder>,
     /// The window that last had the focus: the parent of the dialogs.
     last_focused: Key,
+    /// What closing a main window asked for (the question about unsaved changes, the exit),
+    /// handled at the next tick, outside the close message: a close sent by Alt+F4 arrives
+    /// inside the system's keyboard command, where a box does not come to the front.
+    close_requests: Vec<ShellRequest>,
     /// The note about drags between windows was said for this drag.
     drag_noted: bool,
     /// The song whose window the files of a drag out of another song's file browser hover over.
@@ -2971,7 +2976,10 @@ impl App {
                         AppCommand::Quit
                     };
                     let requests = self.shell.execute(command);
-                    self.after_event(event_loop, requests);
+                    // A close sent by Alt+F4 arrives inside the system's keyboard command: a box
+                    // opened there does not come to the front. The question waits for the tick.
+                    self.close_requests.extend(requests);
+                    self.after_event(event_loop, Vec::new());
                 } else {
                     // Closing a detached window attaches its pane again.
                     self.shell.window_closed(kind);
@@ -3126,6 +3134,10 @@ impl App {
     }
 
     fn on_tick(&mut self, event_loop: &ActiveEventLoop) {
+        if !self.close_requests.is_empty() {
+            let requests = std::mem::take(&mut self.close_requests);
+            self.after_event(event_loop, requests);
+        }
         self.advance_activity();
         self.activity.wake();
         self.shell.apply_language_globally();

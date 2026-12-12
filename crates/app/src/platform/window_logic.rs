@@ -569,6 +569,24 @@ mod tests {
     }
 
     #[test]
+    fn closing_a_main_window_asks_its_question_at_the_next_tick() {
+        // Alt+F4 sends the close inside the system's keyboard command; a box opened there stays
+        // behind the window. The close handler keeps the requests and the tick handles them.
+        let src = include_str!("app.rs");
+        let close = src
+            .split("WindowEvent::CloseRequested =>")
+            .nth(1)
+            .and_then(|c| c.split("// Closing a detached window").next())
+            .unwrap_or("");
+        assert!(close.contains("self.close_requests.extend(requests)"));
+        assert!(!close.contains("self.after_event(event_loop, requests)"));
+        let tick = src.split("fn on_tick(").nth(1).unwrap_or("");
+        let take = tick.find("std::mem::take(&mut self.close_requests)");
+        let first_other = tick.find("self.advance_activity()");
+        assert!(matches!((take, first_other), (Some(t), Some(o)) if t < o));
+    }
+
+    #[test]
     fn the_window_icon_is_built_from_the_embedded_logo() {
         assert!(window_icon().is_some());
     }
