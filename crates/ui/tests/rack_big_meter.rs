@@ -173,3 +173,41 @@ fn a_hidden_overlay_costs_the_feed_nothing_and_a_new_pair_starts_clean() {
     assert_eq!(v.big_meter().channels[0].db, -60.0);
     let _ = t;
 }
+
+#[test]
+fn a_kept_pair_is_shown_when_the_interface_has_it_and_the_first_output_pair_when_not() {
+    let (d, reg) = setup();
+    let doc = d.doc();
+    let mut v = view(doc, &reg);
+    let (i, o) = (
+        usize::from(doc.input_channels),
+        usize::from(doc.output_channels),
+    );
+    let first_out = i.div_ceil(2);
+    // Nothing kept: the first output pair, and nothing to keep until the user picks one.
+    assert_eq!(v.big_pair_index(), first_out);
+    assert_eq!(v.big_pair_key(), None);
+    // The keys of this interface restore their pair, whichever place it has in the list.
+    let key = pairs(i, o)
+        .iter()
+        .enumerate()
+        .map(|(k, _)| atomik_ui::big_meter::pair_key(i, o, k).unwrap())
+        .last()
+        .unwrap();
+    v.set_big_meter_pair(Some(key.clone()));
+    assert_eq!(v.big_pair_index(), pairs(i, o).len() - 1);
+    assert_eq!(v.big_pair_key(), Some(key));
+    // A key of an interface with more channels falls back, and is kept for when it is back.
+    v.set_big_meter_pair(Some("out_63".into()));
+    assert_eq!(v.big_pair_index(), first_out);
+    assert_eq!(v.big_pair_key().as_deref(), Some("out_63"));
+    // Picking a pair replaces it by that pair's key.
+    v.set_big_meter_visible(true);
+    let l = Layout::at(v.big_meter_rect().unwrap().origin());
+    press(&mut v, doc, &reg, l.next().center());
+    let shown = v.big_pair_index();
+    assert_eq!(
+        v.big_pair_key(),
+        atomik_ui::big_meter::pair_key(i, o, shown)
+    );
+}
