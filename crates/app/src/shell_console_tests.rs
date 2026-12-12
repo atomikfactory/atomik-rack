@@ -1588,9 +1588,25 @@ fn the_meter_switches_are_kept_for_the_next_start() {
         atomik_ui::big_meter::HoldMode::Infinite,
         -12.0,
     );
+    // The user picks a pair: it is kept by the name of its left socket.
+    let origin = s.core().view().big_meter_rect().unwrap().origin();
+    let hit = atomik_ui::big_meter::Layout::at(origin).prev().center();
+    let mut out = Vec::new();
+    s.core_mut().view_mut().big_meter_press_at(
+        origin,
+        hit,
+        atomik_ui::PointerButton::Primary,
+        &mut out,
+    );
+    let key = s
+        .core()
+        .view()
+        .big_pair_key()
+        .expect("a picked pair has a key");
     s.save_zoom_state();
     s.flush_ui_state();
     let saved = UiState::load(&path);
+    assert_eq!(saved.big_meter_pair.as_ref(), Some(&key));
     assert!(saved.show_cpu_meters && saved.big_meter_visible);
     assert_eq!(saved.big_meter_mode, MeterMode::Ppm);
     assert_eq!(
@@ -1606,6 +1622,7 @@ fn the_meter_switches_are_kept_for_the_next_start() {
     assert_eq!(big.mode, MeterMode::Ppm);
     assert_eq!(big.hold, atomik_ui::big_meter::HoldMode::Infinite);
     assert_eq!(big.vu_reference_db, -12.0);
+    assert_eq!(s2.core().view().big_pair_key(), Some(key));
     // Switched off again, and an old file or a wild reference gives the defaults.
     let mut s2 = s2;
     s2.execute(AppCommand::ToggleCpuMeters);

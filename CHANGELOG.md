@@ -55,6 +55,12 @@ may break APIs and the patch and project formats.
   now takes 6.8 ms instead of 14.3 ms (the rack and the mixer are no longer re-read for an edit that cannot change
   them), a frame of the mixer 2.3 ms instead of 6.3 ms, and a frame of the rack 2.5 ms instead of 3.7 ms.
 
+### Fixed
+
+- **The Big Meter comes back on the pair you chose.** It always started on the first output pair; it now keeps the pair
+  you picked for the next start, by the name of its first channel. An interface that has no such pair shows the first
+  output pair, and the choice returns with the interface.
+
 ## [0.5.0-rc.10] - 2026-12-08
 
 ### Added

@@ -1382,7 +1382,7 @@ chacune de ces fenêtres, la même barre que dans la fenêtre principale : les m
   après le gain d'entrée, que le vumètre de l'en-tête de la piste. Sans piste armée, il le dit. La place et la taille
   de la fenêtre sont conservées.
 - **Conservé pour le démarrage suivant.** Affichage > Afficher la charge CPU des appareils, Affichage > Grand vumètre et les choix du grand
-  vumètre (VU, PPM ou PEAK, le repère de maintien et la référence VU) sont gardés dans l'état de l'interface : ils sont
+  vumètre (la paire, VU, PPM ou PEAK, le repère de maintien et la référence VU) sont gardés dans l'état de l'interface : ils sont
   comme vous les avez laissés.
 - **Pas de barre.** Les petites fenêtres (Égaliseur à spectre, Clavier de piano, Vidéo, Vumètre d'enregistrement) et le navigateur détaché n'ont
   pas de barre de menus. Sur macOS, la barre de menus est celle du système, en haut de l'écran, et les fenêtres n'en
