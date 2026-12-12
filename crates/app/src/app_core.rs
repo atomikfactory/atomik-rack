@@ -10,7 +10,7 @@ use atomik_core::{NoteKind, ParamId, SampleRate, Tempo, Ticks};
 use atomik_device_sdk::{DeviceDescriptor, Registry, SocketId};
 use atomik_engine::{
     DeviceInstanceId, Endpoint, EngineConfig, EngineError, Graph, GraphError,
-    MAX_COMPENSATION_SECONDS, PdcReport, PreRoll, SongPosition, SongTiming, Topology,
+    MAX_COMPENSATION_SECONDS, PdcReport, PreRoll, SongCompiler, SongPosition, SongTiming, Topology,
     TransportCommand, TransportState, compile_song,
 };
 use atomik_model::console::{
@@ -461,6 +461,8 @@ pub struct AppCore<S: EngineSink> {
     /// recording conversion): not a copy of the song.
     timing: Option<SongTiming>,
     sent_loop: Option<(i64, i64, bool)>,
+    /// Compiles the song reusing the tracks an edit did not touch (equal to a full compile).
+    song_compiler: SongCompiler,
     playing: bool,
     metronome: bool,
     metronome_gain: f32,
@@ -889,6 +891,7 @@ impl<S: EngineSink> AppCore<S> {
             piano_clip: None,
             timing: None,
             sent_loop: None,
+            song_compiler: SongCompiler::new(),
             playing: false,
             metronome: false,
             metronome_gain: DEFAULT_METRONOME_GAIN,
@@ -2782,7 +2785,15 @@ impl<S: EngineSink> AppCore<S> {
             .iter()
             .map(|p| (p.track.clone(), p.input.device))
             .collect();
-        match compile_song(&input).and_then(|s| s.with_launch(&launch_inputs)) {
+        let compiled = self.song_compiler.compile(&input);
+        // Debug builds prove every incremental compile equal to a full one.
+        #[cfg(debug_assertions)]
+        match (&compiled, compile_song(&input)) {
+            (Ok(a), Ok(b)) => debug_assert!(a.content_eq(&b), "incremental song compile differs"),
+            (Err(a), Err(b)) => debug_assert_eq!(*a, b),
+            _ => debug_assert!(false, "incremental song compile differs in outcome"),
+        }
+        match compiled.and_then(|s| s.with_launch(&launch_inputs)) {
             Ok(snapshot) => {
                 self.timing = Some(snapshot.timing());
                 self.set_launch_tracks(launch_tracks);
