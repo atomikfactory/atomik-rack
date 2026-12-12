@@ -3938,7 +3938,11 @@ impl<S: EngineSink> AppCore<S> {
                 self.chord_sheet.set_doc_revision(None);
             }
             Pane::ChordTrainer => self.chord_trainer.paint(canvas, doc, &self.registry),
-            Pane::Console => self.console.paint(canvas, doc, &self.registry),
+            Pane::Console => {
+                self.console.set_doc_revision(Some(revision));
+                self.console.paint(canvas, doc, &self.registry);
+                self.console.set_doc_revision(None);
+            }
             Pane::SampleEditor => self.sample_editor.paint(canvas, doc, &self.registry),
             Pane::StepEditor => self.step_editor.paint(canvas, doc, &self.registry),
             Pane::SliceEditor => self.slice_editor.paint(canvas, doc, &self.registry),
