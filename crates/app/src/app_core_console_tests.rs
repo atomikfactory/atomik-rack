@@ -1335,3 +1335,64 @@ fn automation_still_drives_a_locked_fader() {
         "{shown:?}"
     );
 }
+
+/// Moving a clip leaves the rack and the console as they are (a big song paid several
+/// milliseconds per drag step to read 60 strips that had not changed); every other edit, and
+/// the undo of the move, still syncs them.
+#[test]
+fn a_clip_move_does_not_sync_the_rack_and_the_console() {
+    use atomik_model::{Clip, ClipContent, ClipId, Note, SongCommand};
+    let mut c = two_channels();
+    let a = key("a");
+    c.apply_command(Command::Song(SongCommand::AddTrack { device: a.clone() }))
+        .expect("track added");
+    let clip = Clip {
+        id: ClipId(0),
+        start: 0,
+        length: 1920,
+        offset: 0,
+        loop_length: None,
+        muted: false,
+        scale: None,
+        param_lanes: Vec::new(),
+        midi: Default::default(),
+        groove: None,
+        follow_song_key: true,
+        pattern_offset: 0,
+        controllers: Vec::new(),
+        name: None,
+        color: None,
+        grid: None,
+        content: ClipContent::Notes(vec![Note::new(0, 480, 60, 0.8)].into()),
+    };
+    c.apply_command(Command::Song(SongCommand::AddClip {
+        device: a.clone(),
+        lane: 0,
+        clip,
+    }))
+    .expect("clip added");
+    let id = c.doc().song.tracks[0].lanes[0].clips[0].id;
+    let before = c.device_view_syncs();
+    c.apply_command(Command::Song(SongCommand::SetClipGeometry {
+        id,
+        start: 3840,
+        length: 1920,
+        offset: 0,
+        loop_length: None,
+        muted: false,
+        merge: None,
+    }))
+    .expect("clip moved");
+    assert_eq!(c.device_view_syncs(), before, "the move read the rack");
+    assert_eq!(c.doc().song.tracks[0].lanes[0].clips[0].start, 3840);
+    c.apply_command(Command::SetParam {
+        key: a,
+        param: "master.level".into(),
+        value: -9.0,
+        merge: None,
+    })
+    .expect("param set");
+    assert_eq!(c.device_view_syncs(), before + 1, "a param edit must sync");
+    c.undo();
+    assert_eq!(c.device_view_syncs(), before + 2, "an undo must sync");
+}

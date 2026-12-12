@@ -18,7 +18,7 @@ use atomik_app::session::{LiveSession, NullBackend};
 use atomik_app::settings::AudioSettings;
 use atomik_app::shell::{Shell, ShellOptions};
 use atomik_model::stress::producer_song_doc;
-use atomik_model::{ClipId, Command, SongCommand};
+use atomik_model::{Command, SongCommand};
 use atomik_testkit::bench::{Recorder, SAMPLES, once_mode, time_once};
 use atomik_ui::kurbo::Size;
 use atomik_ui::{DisplayList, UiEvent};
