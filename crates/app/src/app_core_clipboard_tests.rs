@@ -395,6 +395,134 @@ fn paste_lands_on_the_selected_lane_of_the_selected_track() {
     assert_eq!(b.lanes[1].clips[0].start, BAR);
 }
 
+/// [`with_clip`] plus a second note clip at bar 3 (id 2) and an empty track `b`.
+fn with_two_tracks() -> AppCore<RecordingSink> {
+    let mut c = with_clip();
+    song(
+        &mut c,
+        SongCommand::AddClip {
+            device: key("a"),
+            lane: 0,
+            clip: note_clip(2 * BAR, BAR, &[(0, 67)]),
+        },
+    );
+    add(&mut c, SYNTH, "b");
+    song(&mut c, SongCommand::AddTrack { device: key("b") });
+    c
+}
+
+fn starts_on(c: &AppCore<RecordingSink>, device: &str) -> Vec<i64> {
+    let t = c.doc().song.track(&key(device)).unwrap();
+    let mut v: Vec<i64> = t.lanes[0].clips.iter().map(|k| k.start).collect();
+    v.sort();
+    v
+}
+
+#[test]
+fn a_clip_copied_and_pasted_on_another_track_lands_at_its_own_time() {
+    let mut c = with_two_tracks();
+    c.arrangement_mut().set_selected_clips(&[ClipId(2)]);
+    command(&mut c, Pane::Arrangement, "edit.copy");
+    c.arrangement_mut().set_selected_track(Some(key("b")));
+    command(&mut c, Pane::Arrangement, "edit.paste");
+    assert_eq!(starts_on(&c, "b"), [2 * BAR]);
+    assert_eq!(
+        c.position(),
+        0,
+        "the playhead stays: nothing was laid after it"
+    );
+    assert_eq!(
+        starts_on(&c, "a"),
+        [0, 2 * BAR],
+        "the original is untouched"
+    );
+    // One undo step.
+    assert!(c.undo());
+    assert!(starts_on(&c, "b").is_empty());
+}
+
+#[test]
+fn repeated_pastes_on_another_track_lay_copies_end_to_end_without_the_playhead() {
+    let mut c = with_two_tracks();
+    c.arrangement_mut().set_selected_clips(&[ClipId(2)]);
+    command(&mut c, Pane::Arrangement, "edit.copy");
+    c.arrangement_mut().set_selected_track(Some(key("b")));
+    command(&mut c, Pane::Arrangement, "edit.paste");
+    command(&mut c, Pane::Arrangement, "edit.paste");
+    assert_eq!(starts_on(&c, "b"), [2 * BAR, 3 * BAR]);
+    assert_eq!(c.position(), 0);
+}
+
+#[test]
+fn a_playhead_moved_since_the_copy_decides_the_time_on_another_track() {
+    let mut c = with_two_tracks();
+    c.arrangement_mut().set_selected_clips(&[ClipId(2)]);
+    command(&mut c, Pane::Arrangement, "edit.copy");
+    c.arrangement_mut().set_selected_track(Some(key("b")));
+    c.transport_action(TransportAction::Locate(5 * BAR));
+    command(&mut c, Pane::Arrangement, "edit.paste");
+    assert_eq!(starts_on(&c, "b"), [5 * BAR]);
+    assert_eq!(c.position(), 6 * BAR, "the playhead moved on by the span");
+}
+
+#[test]
+fn on_the_source_track_the_playhead_rule_lays_copies_end_to_end() {
+    let mut c = with_two_tracks();
+    c.arrangement_mut().set_selected_clips(&[ClipId(2)]);
+    command(&mut c, Pane::Arrangement, "edit.copy");
+    c.arrangement_mut().set_selected_track(Some(key("a")));
+    c.transport_action(TransportAction::Locate(4 * BAR));
+    command(&mut c, Pane::Arrangement, "edit.paste");
+    command(&mut c, Pane::Arrangement, "edit.paste");
+    assert_eq!(starts_on(&c, "a"), [0, 2 * BAR, 4 * BAR, 5 * BAR]);
+    // With the playhead unmoved the source track still uses the playhead, not the original time.
+    let mut d = with_two_tracks();
+    d.arrangement_mut().set_selected_clips(&[ClipId(2)]);
+    command(&mut d, Pane::Arrangement, "edit.copy");
+    d.arrangement_mut().set_selected_track(Some(key("a")));
+    command(&mut d, Pane::Arrangement, "edit.paste");
+    command(&mut d, Pane::Arrangement, "edit.paste");
+    assert_eq!(starts_on(&d, "a"), [0, 0, BAR, 2 * BAR]);
+}
+
+#[test]
+fn a_new_copy_starts_the_original_time_over() {
+    let mut c = with_two_tracks();
+    c.arrangement_mut().set_selected_clips(&[ClipId(2)]);
+    command(&mut c, Pane::Arrangement, "edit.copy");
+    c.arrangement_mut().set_selected_track(Some(key("b")));
+    command(&mut c, Pane::Arrangement, "edit.paste");
+    c.arrangement_mut().set_selected_clips(&[ClipId(1)]);
+    command(&mut c, Pane::Arrangement, "edit.copy");
+    c.arrangement_mut().set_selected_track(Some(key("b")));
+    command(&mut c, Pane::Arrangement, "edit.paste");
+    assert_eq!(starts_on(&c, "b"), [0, 2 * BAR]);
+}
+
+#[test]
+fn a_note_clip_does_not_paste_on_an_audio_track() {
+    let mut c = with_two_tracks();
+    song(&mut c, SongCommand::AddAudioTrack { name: None });
+    let audio = c
+        .doc()
+        .song
+        .tracks
+        .iter()
+        .find(|t| t.is_audio())
+        .unwrap()
+        .device
+        .clone();
+    c.arrangement_mut().set_selected_clips(&[ClipId(2)]);
+    command(&mut c, Pane::Arrangement, "edit.copy");
+    c.arrangement_mut().set_selected_track(Some(audio));
+    let before = saved(&c);
+    command(&mut c, Pane::Arrangement, "edit.paste");
+    assert_eq!(saved(&c), before, "nothing changed");
+    assert_eq!(
+        c.last_rejection(),
+        Some("Note clips paste on instrument tracks")
+    );
+}
 #[test]
 fn cut_clips_removes_them_in_one_step_and_duplicate_selects_the_copies() {
     let mut c = with_clip();

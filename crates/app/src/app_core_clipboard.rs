@@ -38,7 +38,134 @@ pub(super) struct WorkflowPre {
     pub(super) note: Option<atomik_model::RouteNote>,
 }
 
+/// What the arrangement paste remembers about the clips on the clipboard: where the playhead was
+/// and where the clips started when they were copied, and where the last paste at the original
+/// time ended (so a repeat lays copies end to end).
+#[derive(Debug, Default)]
+pub(super) struct ClipPasteMemo {
+    /// The playhead at the copy and the song tick of the earliest copied clip.
+    pub(super) copied: Option<(i64, i64)>,
+    /// The track of the last paste at the original time, the copied origin and where the next
+    /// copy goes.
+    pub(super) chain: Option<(DeviceKey, i64, i64)>,
+}
+
 impl<S: EngineSink> AppCore<S> {
+    /// Pastes clips in the arrangement: onto the track and lane chosen, at a spot the user chose.
+    ///
+    /// The track is the one a lane was last pressed on, else the selected track (a range over
+    /// lanes names its own). The time is, in this order: the lane spot pressed since the copy;
+    /// the playhead when it moved since the copy; else the copied clips' own start, so a clip
+    /// copied and pasted on another track lands at the same time. On the track the clips came
+    /// from (or with no track chosen) that last case would pile the copy on the original, so
+    /// the playhead gives the time and advances by the span and repeated pastes lay copies end
+    /// to end. A paste at the original time on another track chains the same way without
+    /// moving the playhead.
+    fn paste_clips_here(&mut self, s: atomik_model::ClipSnapshot) -> Result<(), String> {
+        let span = s.span;
+        let ranged = self.arrangement.lane_ranges().map(|(lanes, ..)| lanes);
+        let spot = if ranged.is_some() {
+            None
+        } else {
+            self.arrangement.paste_spot()
+        };
+        let (track, lane) = match ranged.as_deref() {
+            // A range on one lane names the track and lane the clips land on; a range over
+            // several lanes puts each part back on a lane of its own kind of its own track.
+            Some([(device, lane)]) => (Some(device.clone()), Some(*lane)),
+            Some(_) => (None, None),
+            None => {
+                let device = spot
+                    .as_ref()
+                    .map(|(d, _)| d.clone())
+                    .or_else(|| self.arrangement.selected_track().cloned());
+                // Clips land on the note lane picked on that track.
+                let lane = device.as_ref().map(|d| self.arrangement.record_lane(d));
+                (device, lane)
+            }
+        };
+        if let Some(device) = &track {
+            self.check_clip_kinds(&s, device)?;
+        }
+        let moved = match self.clip_paste.copied {
+            Some((position, origin)) => origin != s.origin || position != self.position,
+            None => true,
+        };
+        let on_source = track
+            .as_ref()
+            .is_none_or(|d| s.entries.iter().any(|e| &e.device == d));
+        enum Land {
+            At(i64),
+            Spot(i64),
+            Original(DeviceKey, i64),
+        }
+        let land = match (&spot, &track) {
+            (Some((_, tick)), _) => Land::Spot(*tick),
+            (None, Some(device)) if !moved && !on_source => {
+                let at = match &self.clip_paste.chain {
+                    Some((d, origin, next)) if d == device && *origin == s.origin => *next,
+                    _ => s.origin,
+                };
+                Land::Original(device.clone(), at)
+            }
+            _ => Land::At(self.position),
+        };
+        let at_tick = match &land {
+            Land::At(t) | Land::Spot(t) | Land::Original(_, t) => *t,
+        };
+        // The track of a pressed lane spot becomes the selected one, so the pastes after this
+        // one go on there too.
+        if let Some((device, _)) = &spot {
+            self.arrangement.set_selected_track(Some(device.clone()));
+        }
+        self.apply_workflow(WorkflowCommand::PasteClips {
+            track,
+            lane,
+            at_tick,
+            clips: s.clone(),
+        })?;
+        self.arrangement.clear_lane_click();
+        self.clip_paste.chain = None;
+        match land {
+            Land::At(_) => self.advance_playhead(span),
+            Land::Spot(tick) => {
+                if span > 0 && !self.playing {
+                    self.transport_action(TransportAction::Locate(tick.saturating_add(span)));
+                }
+            }
+            Land::Original(device, at) => {
+                self.clip_paste.chain = Some((device, s.origin, at.saturating_add(span)));
+            }
+        }
+        Ok(())
+    }
+
+    /// Refuses a paste of clips that the track `device` has no lane for (an audio clip on an
+    /// instrument track, a note clip on an audio track), before anything changes.
+    fn check_clip_kinds(
+        &self,
+        s: &atomik_model::ClipSnapshot,
+        device: &DeviceKey,
+    ) -> Result<(), String> {
+        let Some(track) = self.doc().song.track(device) else {
+            return Ok(());
+        };
+        for e in &s.entries {
+            if track.lanes.iter().any(|l| l.kind == e.lane) {
+                continue;
+            }
+            return Err(if e.lane.is_audio() {
+                "Audio clips paste on audio tracks"
+            } else if e.lane.is_notes() {
+                "Note clips paste on instrument tracks"
+            } else {
+                "This track has no lane for those clips"
+            }
+            .into());
+        }
+        Ok(())
+    }
+
     /// The in-process clipboard (it survives New and Open within one run).
     pub fn clipboard(&self) -> &Clipboard {
         &self.clipboard
@@ -167,6 +294,9 @@ impl<S: EngineSink> AppCore<S> {
                 ),
             ) => filled,
             (Pane::Console, Some(ClipboardKind::Strips | ClipboardKind::Tracks)) => filled,
+            (Pane::Rack, Some(ClipboardKind::Clips)) => {
+                filled && self.arrangement.selected_track().is_some()
+            }
             (Pane::PianoRoll, Some(ClipboardKind::Notes)) => {
                 filled && self.piano_roll.clip().is_some()
             }
@@ -325,30 +455,7 @@ impl<S: EngineSink> AppCore<S> {
             }
             (Pane::Arrangement, ClipboardData::Tracks(s)) => self.paste_devices(s, pane),
             (Pane::Arrangement, ClipboardData::Takes(s)) => self.paste_takes_here(s),
-            (Pane::Arrangement, ClipboardData::Clips(s)) => {
-                let span = s.span;
-                // A range on one lane names the track and lane the clips land on; a range over
-                // several lanes puts each part back on a lane of its own kind of its own track.
-                let ranged = self.arrangement.lane_ranges().map(|(lanes, ..)| lanes);
-                let (track, lane) = match ranged.as_deref() {
-                    Some([(device, lane)]) => (Some(device.clone()), Some(*lane)),
-                    Some(_) => (None, None),
-                    // Note clips land on the selected lane of the selected track.
-                    None => (
-                        self.arrangement.selected_track().cloned(),
-                        self.arrangement.selected_lane().map(|(_, l)| l),
-                    ),
-                };
-                let at_tick = self.position;
-                self.apply_workflow(WorkflowCommand::PasteClips {
-                    track,
-                    lane,
-                    at_tick,
-                    clips: s,
-                })?;
-                self.advance_playhead(span);
-                Ok(())
-            }
+            (Pane::Arrangement, ClipboardData::Clips(s)) => self.paste_clips_here(s),
             (Pane::Arrangement, ClipboardData::AutomationPoints(s)) => {
                 let clip = self
                     .arrangement
@@ -384,6 +491,13 @@ impl<S: EngineSink> AppCore<S> {
                 Ok(())
             }
             (Pane::PianoRoll, ClipboardData::Controllers(s)) => self.paste_controllers(&s),
+            // Picking a track hands the keys to the rack, so Paste there lays copied clips on the
+            // track picked.
+            (Pane::Rack, ClipboardData::Clips(s))
+                if self.arrangement.selected_track().is_some() =>
+            {
+                self.paste_clips_here(s)
+            }
             (Pane::Rack, held) => foreign(
                 held.kind(),
                 "click the arrangement or the piano roll to paste them",

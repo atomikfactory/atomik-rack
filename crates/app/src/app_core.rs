@@ -247,6 +247,9 @@ pub struct AppCore<S: EngineSink> {
     /// The last look at the system clipboard for the Paste menu: when, and the kind of the other
     /// instance's copy found there.
     os_peek: std::cell::Cell<Option<(std::time::Instant, Option<crate::clipboard::ClipboardKind>)>>,
+    /// Where the clips on the clipboard were copied and where they were last pasted (see
+    /// `app_core_clipboard.rs`).
+    clip_paste: clipboard_ops::ClipPasteMemo,
     /// The channel settings the last Copy Channel Settings took.
     settings_clip: Option<atomik_model::ChannelSettingsClip>,
     /// The transitions made in this session: the boundary, the kind and the undo depth after the
@@ -724,6 +727,7 @@ impl<S: EngineSink> AppCore<S> {
             clipboard: Clipboard::new(),
             os_clipboard: std::cell::RefCell::new(crate::clipboard_os::default_clipboard()),
             os_peek: std::cell::Cell::new(None),
+            clip_paste: clipboard_ops::ClipPasteMemo::default(),
             settings_clip: None,
             transitions: Vec::new(),
             strip_delete_ask: None,

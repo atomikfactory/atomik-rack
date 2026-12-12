@@ -43,6 +43,13 @@ impl<S: EngineSink> AppCore<S> {
             bundle: self.bundle_root(),
         };
         let encoded = clipboard_os::encode(&data, &source);
+        // A new copy forgets the lane spot pressed before it and starts the paste memory over.
+        self.clip_paste.copied = match &data {
+            ClipboardData::Clips(s) => Some((self.position, s.origin)),
+            _ => None,
+        };
+        self.clip_paste.chain = None;
+        self.arrangement.clear_lane_click();
         self.clipboard.set(data);
         self.os_peek.set(None);
         let written = match &encoded {

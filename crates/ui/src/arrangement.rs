@@ -975,7 +975,8 @@ pub struct ArrangementView {
     lost_drag: Vec<UiAction>,
     /// The time range selected on one lane (`lane_range.rs`).
     range_sel: Option<lane_range::LaneRange>,
-    /// Where the last right-click on an empty stretch of a lane was: the track and the song tick.
+    /// Where the last press on an empty stretch of a lane was (a click or a right-click): the
+    /// track and the song tick. Any other press, a track selection, a copy or a paste forgets it.
     lane_click: Option<(DeviceKey, i64)>,
     hover: Option<Hit>,
     next_merge: u64,
@@ -1653,10 +1654,22 @@ impl ArrangementView {
         self.axis.x_to_tick(x)
     }
 
-    /// Where the last right-click on an empty stretch of a lane was: its track and song tick (the
-    /// place "Ask Assistant" asks about).
+    /// Where the last press on an empty stretch of a lane was: its track and song tick (the
+    /// place "Ask Assistant" asks about, and where a paste lands).
     pub fn lane_click(&self) -> Option<(DeviceKey, i64)> {
         self.lane_click.clone()
+    }
+
+    /// [`Self::lane_click`] with the tick put on the grid line at or before it, as a clip drawn
+    /// there starts: the spot a paste lands on.
+    pub fn paste_spot(&self) -> Option<(DeviceKey, i64)> {
+        let (device, tick) = self.lane_click.clone()?;
+        Some((device, snap_floor(tick, self.step(Modifiers::NONE)).max(0)))
+    }
+
+    /// Forgets the pressed lane spot (a copy or a paste used it up).
+    pub fn clear_lane_click(&mut self) {
+        self.lane_click = None;
     }
 
     /// Selected clips, by id.
@@ -1691,6 +1704,7 @@ impl ArrangementView {
         if device.is_some() {
             self.selection.clear();
             self.point_sel = None;
+            self.lane_click = None;
             self.og.group = None;
             self.og.extra.clear();
             self.og.anchor = device.clone();
@@ -3471,6 +3485,16 @@ impl ArrangementView {
             return;
         }
         if primary {
+            // A press on an empty stretch of a lane is where a paste lands; a press anywhere
+            // else gives that spot up.
+            self.lane_click = match &hit {
+                Hit::Lane { track, .. } => self
+                    .song
+                    .tracks
+                    .get(*track)
+                    .map(|t| (t.device.clone(), self.axis.x_to_tick(pos.x).max(0))),
+                _ => None,
+            };
             if self.range_press(&hit, pos, modifiers, tool) {
                 return;
             }

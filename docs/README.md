@@ -193,6 +193,13 @@ controls in Help Mode, which links here.
   memory budget) the status line says "Older undo steps were dropped to keep memory in check"; it says it once.
 - **The rack.** Each device has a name, a fold button and its own controls. Hover a knob in Help Mode to read its
   range and what its device does.
+- **Copying clips to another track.** Select a clip, copy it (Ctrl+C or the right-click Copy), select another track
+  (its header) or click a lane of it, and paste (Ctrl+V): the clip lands on that track at the time it was copied from.
+  Click a spot in a lane before pasting, or move the playhead after copying, and it lands there instead. Pasting again
+  puts the next copy right after the last one. On the track the clip came from, a paste goes to the playhead, which then
+  moves to the end of the copy, so repeated pastes lie end to end. Note clips paste on instrument tracks and audio clips
+  on audio tracks; the other way round, the status line says so and nothing changes. Several clips from several tracks
+  pasted on one track each go to a lane of their own kind and keep their distances in time. One undo step each.
 
 ## Help Mode
 

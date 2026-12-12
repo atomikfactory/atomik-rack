@@ -1083,3 +1083,34 @@ fn a_bounce_of_a_project_opened_under_a_tiny_budget_equals_one_opened_with_none(
         "a bounce never streams: the bytes are the same"
     );
 }
+
+#[test]
+fn an_audio_clip_does_not_paste_on_an_instrument_track() {
+    let t = Tmp::new("paste-kind");
+    let mut c = core();
+    import_one(&mut c, &t, "a.wav", 4_800, 1.0);
+    let clip = c.doc().song.tracks[0].lanes[0].clips[0].id;
+    c.apply_command(atomik_model::Command::AddDevice {
+        index: usize::MAX,
+        type_id: "atomik.poly-synth".into(),
+        key: Some(atomik_model::DeviceKey("s".into())),
+    })
+    .unwrap();
+    c.apply_command(atomik_model::Command::Song(
+        atomik_model::SongCommand::AddTrack {
+            device: atomik_model::DeviceKey("s".into()),
+        },
+    ))
+    .unwrap();
+    c.arrangement_mut().set_selected_clips(&[clip]);
+    c.pane_command(Pane::Arrangement, "edit.copy", None);
+    c.arrangement_mut()
+        .set_selected_track(Some(atomik_model::DeviceKey("s".into())));
+    let before = atomik_model::save_project(c.doc());
+    c.pane_command(Pane::Arrangement, "edit.paste", None);
+    assert_eq!(atomik_model::save_project(c.doc()), before);
+    assert_eq!(
+        c.last_rejection(),
+        Some("Audio clips paste on audio tracks")
+    );
+}
