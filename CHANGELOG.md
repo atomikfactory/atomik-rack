@@ -14,6 +14,12 @@ may break APIs and the patch and project formats.
   (or a lane of it clicked) now lands on that track at the time it was copied from; a spot clicked in a lane, or a
   playhead moved after the copy, decides the time instead. Repeated pastes lay the copies end to end, an audio clip on
   an instrument track (or a note clip on an audio track) is refused with a message, and each paste is one undo step.
+- **Editor tabs.** A row of tabs at the top of the lower pane (Piano Roll, Steps, Tab, Chords, Trainer, Sampler,
+  Slices, Audio) switches between the editors: the open one is lit, a click opens another on the current selection,
+  and a tab that cannot open is greyed with a tooltip that says what to add or select. Esc in any editor other than
+  the piano roll now goes back to the piano roll (after ending whatever the editor itself uses Esc for). New commands
+  Back to Piano Roll, Next Editor (Ctrl+Tab) and Previous Editor (Ctrl+Shift+Tab) are in the View > Editors menu and
+  the command palette.
 
 ### Changed
 

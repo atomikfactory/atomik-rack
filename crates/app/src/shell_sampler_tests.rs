@@ -88,8 +88,13 @@ fn view_sample_editor_opens_on_the_first_sampler_and_closes_again() {
     let song = s.layout().song.unwrap();
     assert_eq!(
         s.core().sample_editor().bounds(),
-        song,
-        "same bounds as the arrangement"
+        Rect::new(
+            song.x0,
+            song.y0 + atomik_ui::EDITOR_TABS_HEIGHT,
+            song.x1,
+            song.y1
+        ),
+        "the arrangement's area less the row of editor tabs"
     );
     assert_eq!(s.hit_pane(song.center()), Some(Pane::SampleEditor));
     s.execute(AppCommand::ToggleSampleEditor);

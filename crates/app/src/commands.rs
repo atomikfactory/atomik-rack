@@ -282,6 +282,12 @@ pub enum AppCommand {
     /// View ▸ Slice Editor (open it on the selected or first loop slicer, or
     /// close it).
     ToggleSliceEditor,
+    /// View > Editors > Next Editor: the next editor tab that can open, wrapping round.
+    NextEditor,
+    /// View > Editors > Previous Editor: the previous editor tab that can open, wrapping round.
+    PreviousEditor,
+    /// View > Editors > Back to Piano Roll (Esc in the other editors does the same).
+    ShowPianoRoll,
     /// Transport ▸ … (play, stop, record, loop, metronome, return to zero).
     Transport(TransportAction),
     /// Transport ▸ Practice ▸ … (speed, count-in, speed trainer, loop the selection).
@@ -1184,6 +1190,9 @@ impl AppCommand {
             AppCommand::FretboardVoicing => ("view.fretboard_voicing", None),
             AppCommand::SetFretLabels(l) => ("view.fretboard_labels", Some(l.arg())),
             AppCommand::ToggleSliceEditor => ("view.toggle_slice_editor", None),
+            AppCommand::NextEditor => ("view.next_editor", None),
+            AppCommand::PreviousEditor => ("view.previous_editor", None),
+            AppCommand::ShowPianoRoll => ("view.piano_roll", None),
             AppCommand::Transport(TransportAction::Play) => ("transport.play", None),
             AppCommand::Transport(TransportAction::Stop) => ("transport.stop", None),
             AppCommand::Transport(TransportAction::TogglePlay) => ("transport.play_stop", None),
@@ -1703,6 +1712,9 @@ impl AppCommand {
                 AppCommand::SetFretLabels(atomik_ui::FretLabels::from_arg(a)?)
             }
             ("view.toggle_slice_editor", None) => AppCommand::ToggleSliceEditor,
+            ("view.next_editor", None) => AppCommand::NextEditor,
+            ("view.previous_editor", None) => AppCommand::PreviousEditor,
+            ("view.piano_roll", None) => AppCommand::ShowPianoRoll,
             ("transport.tap_tempo", None) => AppCommand::Transport(TransportAction::TapTempo),
             ("transport.dub", None) => AppCommand::Transport(TransportAction::Dub),
             ("transport.alt", None) => AppCommand::Transport(TransportAction::Alt),
@@ -3989,6 +4001,10 @@ fn menus_in_english(
                             "Switch Piano Roll and Tab",
                             AppCommand::ToggleTabOrPianoRoll,
                         ),
+                        MenuEntry::Separator,
+                        item("Back to Piano Roll", AppCommand::ShowPianoRoll),
+                        item("Next Editor", AppCommand::NextEditor),
+                        item("Previous Editor", AppCommand::PreviousEditor),
                     ],
                 }),
                 MenuEntry::Submenu(Submenu {
@@ -5781,6 +5797,9 @@ mod tests {
             AppCommand::SetFretLabels(atomik_ui::FretLabels::Frets),
             AppCommand::SetFretLabels(atomik_ui::FretLabels::Intervals),
             AppCommand::ToggleSliceEditor,
+            AppCommand::NextEditor,
+            AppCommand::PreviousEditor,
+            AppCommand::ShowPianoRoll,
             AppCommand::ToggleConsoleLinks,
             AppCommand::ToggleCpuMeters,
             AppCommand::ToggleBigMeter,

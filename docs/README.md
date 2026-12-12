@@ -31,6 +31,15 @@ controls in Help Mode, which links here.
   clip then follows the song tempo from the tempo it was recorded at. Off, the default, leaves recordings as they are.
 - **The piano roll.** Opens on a note clip. It has the select, pencil, eraser, razor and mute tools, a snap grid, quantize,
   a scale with a root and a kind that notes can snap to, chord stamps, and the controller lanes under the velocity lane.
+- **The editor tabs.** While an editor fills the lower pane, a row of tabs at its top switches between them: Piano
+  Roll, Steps, Tab, Chords, Trainer, Sampler, Slices and Audio. The open editor is lit; a click on another tab opens
+  it on the current selection (the piano roll, the tab editor and the step editor keep the same note clip). A tab whose
+  editor cannot open is greyed, and its tooltip says what to select or add (a drum machine, a sampler, a loop slicer,
+  an audio clip, a note clip). **Esc** in any editor other than the piano roll goes back to the piano roll, once
+  nothing of the editor's own uses it first: a text field, a drag, a selection or a fret being typed take the first Esc
+  and the next one goes back. In the piano roll Esc closes the clip as before. View > Editors has **Back to Piano
+  Roll**, **Next Editor** and **Previous Editor** (Ctrl+Tab and Ctrl+Shift+Tab; Ctrl+Tab on macOS too) to cycle through
+  the tabs that can open. The windows (Fretboard, Piano Keys, Video) are not tabs.
 - **Finding your way around a long song.** View > Song Overview shows the whole song in miniature under the
   arrangement's ruler: a block for each clip, the loop and its locators, the song end, the markers and the playhead,
   with a frame around what the timeline shows. Drag the frame to scroll, drag one of its edges to zoom (the opposite

@@ -282,6 +282,11 @@ impl<B: AudioBackend> Shell<B> {
         {
             return Some(help);
         }
+        if window == WindowKind::Main
+            && let Some(help) = self.editor_tabs_help(pos)
+        {
+            return Some(help);
+        }
         let Ok(pane) = self.hit_in(window, pos)? else {
             return None;
         };
