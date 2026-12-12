@@ -274,6 +274,17 @@ pub enum WorkflowCommand {
         /// Where the copies go, or `None` to leave them next to their originals.
         place: Option<crate::TrackPlace>,
     },
+    /// Reorders the selected channel strips by `key` in one undo step, with their source devices
+    /// in the rack and their tracks in the sequencer (see [`crate::SortKey`]): they are permuted
+    /// among the places they hold, a device keeps its column and a track stays in its folder.
+    /// A strip with a frozen track stays where it is. Fewer than two strips that can move, a
+    /// key that is not a channel and a sort that changes nothing are rejected.
+    SortChannels {
+        /// The channel strips (`atomik.channel` device keys).
+        channels: Vec<DeviceKey>,
+        /// What to sort by.
+        key: crate::SortKey,
+    },
     /// Folds or unfolds every listed device (any scope) in one undo step; the ones that are in
     /// that state already are left alone, and a command that changes none is rejected.
     SetFoldedMany {
@@ -1153,6 +1164,9 @@ pub(crate) fn plan(
         }
         WorkflowCommand::DuplicateTracks { devices, place } => {
             plain(duplicate_tracks(doc, registry, &devices, place))
+        }
+        WorkflowCommand::SortChannels { channels, key } => {
+            plain(crate::sort_channels::plan(doc, registry, &channels, key))
         }
         WorkflowCommand::DisconnectDevice { key } => plain(
             disconnect_device(doc, &key).map(|e| workflow_create::with_entries(doc, registry, e)),

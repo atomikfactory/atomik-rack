@@ -252,6 +252,11 @@ fn workflow_label(c: &WorkflowCommand) -> &'static str {
             crate::transition::TransitionEdit::Fill { .. } => "Add Fill Transition",
         },
         WorkflowCommand::SetFoldedMany { .. } => "Fold Devices",
+        WorkflowCommand::SortChannels { key, .. } => match key {
+            crate::SortKey::Name => "Sort Channels by Name",
+            crate::SortKey::Type => "Sort Channels by Type",
+            crate::SortKey::TrackOrder => "Sort Channels by Track Order",
+        },
         WorkflowCommand::SetModSlot { value, .. } => match value {
             Some(_) => "Set Modulation",
             None => "Clear Modulation",
