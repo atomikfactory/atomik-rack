@@ -62,8 +62,10 @@ fn full_shell() -> Shell<NullBackend> {
     add(&mut s, "atomik.drum-machine", "drm");
     add(&mut s, "atomik.sampler", "smp");
     add(&mut s, "atomik.loop-slicer", "slc");
+    static NEXT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+    let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     let path: PathBuf =
-        std::env::temp_dir().join(format!("atomik-editor-tabs-{}.wav", std::process::id()));
+        std::env::temp_dir().join(format!("atomik-editor-tabs-{}-{n}.wav", std::process::id()));
     let data: Vec<f32> = (0..24_000)
         .map(|i| (i % 100) as f32 / 100.0 - 0.5)
         .collect();

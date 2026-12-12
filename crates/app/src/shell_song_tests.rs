@@ -311,7 +311,16 @@ fn the_piano_roll_opens_in_place_of_the_arrangement() {
     assert!(s.core().piano_roll_clip().is_some());
     assert!(s.menu_state().piano_roll);
     let song = s.layout().song.unwrap();
-    assert_eq!(s.core().piano_roll().bounds(), song);
+    // The roll sits below the row of editor tabs.
+    assert_eq!(
+        s.core().piano_roll().bounds(),
+        Rect::new(
+            song.x0,
+            song.y0 + atomik_ui::EDITOR_TABS_HEIGHT,
+            song.x1,
+            song.y1
+        )
+    );
     // Its pane gets the clicks there now.
     click(&mut s, Point::new(song.x0 + 300.0, song.y0 + 100.0));
     assert_eq!(s.focus(), Pane::PianoRoll);
