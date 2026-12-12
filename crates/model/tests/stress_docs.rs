@@ -145,3 +145,31 @@ fn the_producer_song_has_the_shape_of_a_big_project_and_is_deterministic() {
         save_project(&producer_song_doc(&reg, 7))
     );
 }
+
+#[test]
+fn the_mapped_insert_chain_reads_equal_the_plain_ones() {
+    use atomik_model::stress::producer_song_doc;
+    use atomik_model::{CableMap, insert_chain, insert_chain_in, inserts_bypassed};
+    let mut reg = atomik_device_sdk::Registry::new();
+    atomik_devices::register_all(&mut reg).unwrap();
+    let doc = producer_song_doc(&reg, 3);
+    let cables = CableMap::new(&doc);
+    let strips = doc
+        .console
+        .channels
+        .iter()
+        .map(|c| &c.channel)
+        .chain(doc.console.master.iter());
+    let mut with_chain = 0;
+    for key in strips {
+        let plain = insert_chain(&doc, &reg, key);
+        assert_eq!(insert_chain_in(&doc, &reg, &cables, key), plain, "{key:?}");
+        assert_eq!(
+            atomik_model::inserts_bypassed_in(&doc, &reg, &cables, key),
+            inserts_bypassed(&doc, &reg, key),
+            "{key:?}"
+        );
+        with_chain += usize::from(!plain.is_empty());
+    }
+    assert!(with_chain >= 64, "only {with_chain} strips have a chain");
+}
