@@ -199,9 +199,9 @@ use atomik_ui::{
     BassReadAction, BassReadView, DeliveryAction, DeliveryPage, DeliveryView, SoundAnalystAction,
     SoundAnalystView,
 };
+use atomik_ui::{EditorTabsView, WavetableAction, WavetableView};
 use atomik_ui::{PluginManagerAction, PluginManagerView};
 use atomik_ui::{ReverbSendAction, ReverbSendValues, ReverbSendView};
-use atomik_ui::{WavetableAction, WavetableView};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
@@ -802,6 +802,8 @@ pub struct Shell<B: AudioBackend> {
     /// The plugin banner above the rack: the project uses plugins, or the last run
     /// ended unexpectedly.
     banner: PluginBannerView,
+    /// The row of editor tabs at the top of the lower pane (see `shell_editor_tabs.rs`).
+    editor_tabs: EditorTabsView,
     /// Repeated internal errors paused the window's content (see `shell_fault`): only the
     /// notice paints, and the pointer reaches only its buttons.
     ui_halted: bool,
@@ -1005,6 +1007,7 @@ impl<B: AudioBackend> Shell<B> {
     /// Wraps a core.
     pub fn new(core: AppCore<LiveSession<B>>, options: ShellOptions) -> Self {
         let banner = PluginBannerView::new(core.view().theme().clone());
+        let editor_tabs = EditorTabsView::new(core.view().theme().clone());
         let (ui, ui_note) = options
             .ui_state_path
             .as_deref()
@@ -1124,6 +1127,7 @@ impl<B: AudioBackend> Shell<B> {
             inline_box: None,
             inline_card: None,
             banner,
+            editor_tabs,
             ui_halted: false,
             plugin_settings: None,
             relink: None,
@@ -4591,6 +4595,7 @@ impl<B: AudioBackend> Shell<B> {
         }
         self.core.set_theme(theme.clone());
         self.banner.set_theme(theme.clone());
+        self.editor_tabs.set_theme(theme.clone());
         if let Some(v) = &mut self.plugin_settings {
             v.set_theme(theme.clone());
         }
@@ -5352,6 +5357,8 @@ impl<B: AudioBackend> Shell<B> {
                 self.core.console_mut().set_bounds(song);
             }
         }
+        // The editor that shows keeps the row of tabs off its top.
+        self.sync_editor_tabs();
         if let Some((_, rect)) = self.pane_rect(Pane::SpectrumEq) {
             self.core.spectrum_eq_mut().set_bounds(rect);
         }
@@ -7588,6 +7595,7 @@ impl<B: AudioBackend> Shell<B> {
         }
         if matches!(event, UiEvent::PointerLeave) {
             self.over_divider = false;
+            self.editor_tabs.set_hover(None);
             self.leave_hover();
             return Vec::new();
         }
@@ -7595,6 +7603,10 @@ impl<B: AudioBackend> Shell<B> {
             self.forward(Pane::Rack, event);
             return Vec::new();
         };
+        self.sync_editor_bounds();
+        if self.editor_tabs_event(event, pos) {
+            return Vec::new();
+        }
         let hit = self.hit_in(WindowKind::Main, pos);
         self.over_divider = matches!(hit, Some(Err(())));
         match hit {
@@ -7815,7 +7827,20 @@ impl<B: AudioBackend> Shell<B> {
             ("transport.all_notes_off", None) => self.core.all_notes_off(),
             // Escape closes the open clip or editor, unless a menu or a drag would take it.
             ("sequencer.close_clip", None) => {
-                if self.core.arrangement().escape_pending() || !self.core.close_open_editor() {
+                if self.core.arrangement().escape_pending() {
+                    return None;
+                }
+                // The audio clip editor goes back to the piano roll, unless it has a drag or a
+                // selection that Escape ends first (the view then gets the key).
+                if self.lower_pane() == Pane::AudioEditor {
+                    if self.core.audio_editor().escape_pending() {
+                        return None;
+                    }
+                    if self.return_to_piano_roll() {
+                        return Some(Vec::new());
+                    }
+                }
+                if !self.core.close_open_editor() {
                     return None;
                 }
                 self.set_focus(self.live_pane(Pane::Arrangement));
@@ -8217,7 +8242,21 @@ impl<B: AudioBackend> Shell<B> {
 
     fn route_key(&mut self, event: &UiEvent) {
         let focus = self.live_pane(self.focus);
+        // Escape in an editor other than the piano roll goes back to the piano roll when
+        // nothing of the editor's own takes it first (`shell_editor_tabs.rs`).
+        let back = matches!(
+            event,
+            UiEvent::Key {
+                key: Key::Escape,
+                modifiers,
+                pressed: true,
+            } if !modifiers.command() && !modifiers.alt
+        ) && self.escape_may_go_back(focus);
+        let pending = back && self.escape_pending_in(focus);
         self.forward(focus, &text_form(event));
+        if back {
+            self.after_escape(focus, pending);
+        }
     }
 
     fn drag_divider(&mut self, pos: Point, grab: f64, released: bool) {
@@ -10371,6 +10410,21 @@ impl<B: AudioBackend> Shell<B> {
                 self.toggle_editor();
                 Vec::new()
             }
+            AppCommand::NextEditor => {
+                self.cycle_editor(true);
+                Vec::new()
+            }
+            AppCommand::PreviousEditor => {
+                self.cycle_editor(false);
+                Vec::new()
+            }
+            AppCommand::ShowPianoRoll => {
+                if !self.return_to_piano_roll() {
+                    self.notify("no note clip to open: draw or record one in the arrangement");
+                }
+                self.close_menubars();
+                Vec::new()
+            }
             AppCommand::ToggleSampleEditor => {
                 if self.core.sample_editor_device().is_some() {
                     self.core.close_sample_editor();
@@ -11672,6 +11726,8 @@ impl<B: AudioBackend> Shell<B> {
     pub fn frame(&mut self) {
         self.sync_language();
         self.sync_rack_shown();
+        // An editor opened since the last event (by the app core itself) goes below the tabs row.
+        self.sync_editor_bounds();
         let busy = self.core.is_busy();
         self.core.frame();
         if let Some(ms) = self.core.take_listen_offset_change() {
@@ -13038,7 +13094,11 @@ impl<B: AudioBackend> Shell<B> {
         }
         if l.song.is_some() {
             let pane = self.song_pane();
+            self.sync_editor_tabs();
             self.core.paint_pane(pane, canvas);
+            if self.editor_tabs_rect().is_some() {
+                self.editor_tabs.paint(canvas);
+            }
         }
         // The plugin views scale themselves (physical pixels), like the panes above.
         self.banner.paint(canvas);
@@ -13401,6 +13461,9 @@ mod wake_impl;
 #[path = "shell_wake_tests.rs"]
 mod wake_tests;
 
+#[path = "shell_editor_tabs.rs"]
+mod editor_tabs_impl;
+
 #[path = "shell_tooltip.rs"]
 mod tooltip_impl;
 use tooltip_impl::Tips;
@@ -13413,6 +13476,10 @@ mod tests;
 #[cfg(test)]
 #[path = "shell_tooltip_tests.rs"]
 mod tooltip_tests;
+
+#[cfg(test)]
+#[path = "shell_editor_tabs_tests.rs"]
+mod editor_tabs_tests;
 
 #[cfg(test)]
 #[path = "shell_help_tests.rs"]

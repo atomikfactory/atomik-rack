@@ -35,6 +35,16 @@ fichiers. Chaque partie explique ses commandes dans le mode aide, qui renvoie ic
 - **Le piano roll.** S'ouvre sur un clip de notes. Il a les outils de sélection, crayon, gomme, rasoir et mute, une grille
   d'aimantation, la quantification, une gamme avec une tonique et un type sur lesquels les notes peuvent s'aimanter,
   des tampons d'accord, et les voies de contrôleurs sous la voie de vélocité.
+- **Les onglets d'éditeur.** Tant qu'un éditeur occupe le panneau du bas, une rangée d'onglets en haut permet de passer
+  de l'un à l'autre : Piano roll, Pas, Tab, Accords, Entraîneur, Sampler, Tranches et Audio. L'éditeur ouvert est allumé ;
+  un clic sur un autre onglet l'ouvre sur la sélection courante (le piano roll, l'éditeur de tablature et l'éditeur de pas
+  gardent le même clip de notes). Un onglet dont l'éditeur ne peut pas s'ouvrir est grisé, et son infobulle dit quoi
+  sélectionner ou ajouter (une boîte à rythmes, un sampler, un découpeur de boucles, un clip audio, un clip de notes).
+  **Échap** dans n'importe quel éditeur autre que le piano roll revient au piano roll, quand rien dans l'éditeur n'utilise
+  la touche avant : un champ de texte, un glisser, une sélection ou un fret en cours de saisie prennent le premier Échap,
+  le suivant revient. Dans le piano roll, Échap ferme le clip comme avant. Le menu Affichage > Éditeurs a **Retour au piano
+  roll**, **Éditeur suivant** et **Éditeur précédent** (Ctrl+Tab et Ctrl+Maj+Tab ; Ctrl+Tab aussi sur macOS) pour parcourir
+  les onglets qui peuvent s'ouvrir. Les fenêtres (Fretboard, Piano Keys, Vidéo) ne sont pas des onglets.
 - **S'orienter dans un long morceau.** Affichage > Aperçu du morceau montre le morceau entier en miniature sous la
   règle de l'arrangement : un bloc par clip, la boucle et ses repères, la fin du morceau, les marqueurs et la tête de
   lecture, avec un cadre autour de ce que montre la ligne de temps. Faites glisser le cadre pour défiler, faites

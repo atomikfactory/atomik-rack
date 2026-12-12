@@ -248,7 +248,13 @@ impl<B: AudioBackend> Shell<B> {
             Pane::Console => (self.lower_pane() == Pane::Console)
                 .then_some(l.song)
                 .flatten(),
-            song_pane => (self.lower_pane() == song_pane).then_some(l.song).flatten(),
+            song_pane => {
+                if self.lower_pane() == song_pane {
+                    self.editor_body(song_pane)
+                } else {
+                    None
+                }
+            }
         };
         rect.map(|r| (WindowKind::Main, r))
     }
@@ -395,6 +401,7 @@ impl<B: AudioBackend> Shell<B> {
                 self.core.container_editor_mut().set_scale(scale);
                 self.core.plugin_params_mut().set_scale(scale);
                 self.banner.set_scale(scale);
+                self.editor_tabs.set_scale(scale);
                 if let Some(v) = &mut self.plugin_settings {
                     v.set_scale(scale);
                 }
@@ -860,6 +867,8 @@ impl<B: AudioBackend> Shell<B> {
         if !modal_before && self.modal_open() && self.wins.len() > 1 && !requests.contains(&raise) {
             requests.push(raise);
         }
+        // An editor that this event opened takes its place below the row of editor tabs now.
+        self.sync_editor_bounds();
         self.fold_repaint();
     }
 

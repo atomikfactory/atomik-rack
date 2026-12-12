@@ -6151,7 +6151,7 @@ the context menus in the **Clipboard, selection and context menus** bullet, and 
 creation chain in the **Creation chain** bullet.
 
 - **Registry and keymap data** ([ui/src/keymap](../crates/ui/src/keymap), pure, no window system).
-  `Registry::bundled()` lists every command (707) by a stable dotted id with label, group, default
+  `Registry::bundled()` lists every command (710) by a stable dotted id with label, group, default
   context, an optional choice argument, and the flags `repeatable`, `menu` and `can_decline`.
   `default_keymap.json` (embedded) holds two profiles, `standard` and `legacy` (the keys of earlier
   versions), as `{ command, arg?, context, chords, os? }`. `Cmd` in a chord is the logical primary
@@ -8799,6 +8799,20 @@ boundary:
 - **Stand-in provider.** `AssistantHub::set_stand_in` replaces the real provider with a scripted one for the tests and the
   QA server's `session_assist`. Nothing leaves the program while it is installed, so it needs no agreement; the privacy
   tests use the real adapter over `FakeHttp` instead and check the gate.
+
+## 6ze. The editor tabs
+
+While one of eight editors (piano roll, step, tab, chord sheet, chord trainer, sample, slice, audio clip) fills the
+lower pane, [`EditorTabsView`](../crates/ui/src/editor_tabs.rs) draws a row of tabs at its top and the editor lays out
+below it: `Shell::editor_body` is the song area less `EDITOR_TABS_HEIGHT`, kept in step by every layout and paint pass
+(`shell_editor_tabs.rs`). The view holds no song state: `AppCore::editor_tab_items` says which tabs can open for the
+selection (`app_core_editor_tabs.rs`), and `AppCore::open_editor_tab` closes every editor and opens one, handing the
+note clip on between the note editors. The row takes the pointer inside its rectangle before the panes do. Escape in an
+editor other than the piano roll goes back to it (`Shell::route_key`): the sample, step, slice, sequencer and container
+editors and the plugin parameters close themselves on an idle Escape, which the shell notices by the pane that changed;
+the tab editor, the chord sheet and the chord trainer are asked (`escape_pending`); the audio clip editor goes through
+`sequencer.close_clip`, which leaves the key to the view while it has a drag or a selection. `view.piano_roll`,
+`view.next_editor` and `view.previous_editor` are ordinary registry commands.
 
 ## 7. The UI crate
 

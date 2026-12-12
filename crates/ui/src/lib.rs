@@ -393,6 +393,7 @@ pub mod delivery_panel;
 pub mod display_list;
 pub mod drum_gen_panel;
 pub mod duck_panel;
+pub mod editor_tabs;
 pub mod eq_panel;
 pub mod event;
 pub mod export_panel;
@@ -557,6 +558,7 @@ pub use delivery_panel::{
     TargetRow, TargetsData,
 };
 pub use display_list::{DisplayList, Op};
+pub use editor_tabs::{EDITOR_TABS_HEIGHT, EditorTab, EditorTabItem, EditorTabsView};
 pub use event::{ImeEvent, Key, Modifiers, NumpadKey, PointerButton, UiEvent};
 pub use export_panel::{
     AAC_BITRATES, ALSO_MP3_KBPS, CEILING_CHOICES, CEILING_TENTHS, CUSTOM_LUFS_TENTHS,

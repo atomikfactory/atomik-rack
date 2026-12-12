@@ -5133,6 +5133,9 @@ mod chord_sheet_ops;
 #[path = "app_core_chord_trainer.rs"]
 mod trainer_ops;
 
+#[path = "app_core_editor_tabs.rs"]
+mod editor_tab_ops;
+
 #[path = "app_core_assist.rs"]
 mod assist_ops;
 

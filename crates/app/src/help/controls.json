@@ -1908,6 +1908,38 @@
     "title": "Close the editor",
     "text": "Closes this editor and goes back to the song. Your edits are already in the song and in the undo history."
   },
+  "editor.tab.piano_roll": {
+    "title": "Piano Roll",
+    "text": "Shows the piano roll for the clip you are editing. Escape in any other editor comes back here."
+  },
+  "editor.tab.steps": {
+    "title": "Steps",
+    "text": "Shows the step editor of the drum machine. The tab is greyed until the song has a drum machine."
+  },
+  "editor.tab.tab": {
+    "title": "Tab",
+    "text": "Shows the same note clip as a guitar tab. The tab is greyed until a note clip can open."
+  },
+  "editor.tab.chords": {
+    "title": "Chords",
+    "text": "Shows the chord sheet of the song."
+  },
+  "editor.tab.trainer": {
+    "title": "Trainer",
+    "text": "Shows the chord trainer, with drills for changing between chords."
+  },
+  "editor.tab.sample": {
+    "title": "Sampler",
+    "text": "Shows the sample editor of the selected sampler. The tab is greyed until the song has a sampler."
+  },
+  "editor.tab.slices": {
+    "title": "Slices",
+    "text": "Shows the slice editor of the selected loop slicer. The tab is greyed until the song has a loop slicer."
+  },
+  "editor.tab.audio": {
+    "title": "Audio",
+    "text": "Shows the audio clip editor for the selected audio clip. The tab is greyed until an audio clip is selected."
+  },
   "editor.audio.title": {
     "title": "Audio file name",
     "text": "The name of the audio file of the clip. Double-click it to rename the file."

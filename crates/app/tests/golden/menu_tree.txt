@@ -264,6 +264,10 @@ View
       Fret Numbers
       Intervals
     Switch Piano Roll and Tab
+    ---
+    Back to Piano Roll
+    Next Editor
+    Previous Editor
   Launcher >
     Launcher
     Back to Arrangement

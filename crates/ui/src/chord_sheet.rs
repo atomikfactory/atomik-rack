@@ -373,6 +373,12 @@ impl ChordSheetView {
         self.picker || !matches!(self.mode, Mode::View)
     }
 
+    /// Whether Escape has something of the sheet's own to close first (the diagram popup): the
+    /// host then leaves the key to the view instead of going back to the piano roll.
+    pub fn escape_pending(&self) -> bool {
+        self.popup.is_some()
+    }
+
     /// Drops what is open over the sheet (a text being edited, the rename box, the instrument
     /// list, the diagram popup); the host calls it when the pane closes.
     pub fn leave_text(&mut self) {

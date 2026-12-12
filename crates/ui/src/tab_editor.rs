@@ -622,6 +622,13 @@ impl TabEditorView {
         self.modal.is_some()
     }
 
+    /// Whether Escape has something of the editor's own to end first (a fret being typed, a
+    /// selected range): the host then leaves the key to the view instead of going back to the
+    /// piano roll.
+    pub fn escape_pending(&self) -> bool {
+        self.digits.is_open() || self.range.is_some() || self.merge_open.is_some()
+    }
+
     /// Whether a panel (instrument, tuning and capo; re-fret at position) is open.
     pub fn modal_open(&self) -> bool {
         self.modal.is_some()

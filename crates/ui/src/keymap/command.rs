@@ -4066,7 +4066,16 @@ const COMMANDS: &[CommandDef] = &[
         C::Global,
     )
     .menu(),
+    cmd("view.next_editor", "Next Editor", G::View, C::Global).menu(),
     cmd("view.next_theme", "Next Theme", G::View, C::Global).menu(),
+    cmd("view.piano_roll", "Back to Piano Roll", G::View, C::Global).menu(),
+    cmd(
+        "view.previous_editor",
+        "Previous Editor",
+        G::View,
+        C::Global,
+    )
+    .menu(),
     cmd("view.rack_sort", "Rack Sorting", G::View, C::Global)
         .arg(RACK_SORT_ARGS)
         .menu(),

@@ -69,7 +69,7 @@ impl<S: EngineSink> AppCore<S> {
 
     /// The note clip an editor command opens: the first selected note clip of the arrangement,
     /// else the first note clip of the selected device's track, else the song's first.
-    fn default_note_clip(&self) -> Option<ClipId> {
+    pub(super) fn default_note_clip(&self) -> Option<ClipId> {
         let song = &self.doc().song;
         let is_notes = |id: &ClipId| song.clip(*id).is_some_and(|(_, _, c)| c.content.is_notes());
         let first_in = |t: &atomik_model::Track| {

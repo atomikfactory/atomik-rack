@@ -139,8 +139,13 @@ fn view_step_editor_opens_on_the_selected_else_the_first_drum_machine_and_closes
     let song = s.layout().song.unwrap();
     assert_eq!(
         s.core().step_editor().bounds(),
-        song,
-        "same bounds as the arrangement"
+        Rect::new(
+            song.x0,
+            song.y0 + atomik_ui::EDITOR_TABS_HEIGHT,
+            song.x1,
+            song.y1
+        ),
+        "the arrangement's area less the row of editor tabs"
     );
     assert_eq!(s.hit_pane(song.center()), Some(Pane::StepEditor));
     s.execute(AppCommand::ToggleStepEditor);
@@ -207,14 +212,22 @@ fn the_step_editor_and_the_other_lower_panes_exclude_each_other() {
 }
 
 #[test]
-fn esc_closes_the_step_editor_and_a_removed_drum_machine_closes_it_too() {
+fn esc_leaves_the_step_editor_and_a_removed_drum_machine_closes_it_too() {
     let mut s = shell_with_drums();
     open_pattern(&mut s);
-    s.handle(&UiEvent::Key {
-        key: Key::Escape,
-        modifiers: Modifiers::NONE,
-        pressed: true,
-    });
+    let esc = |s: &mut Shell<NullBackend>| {
+        for pressed in [true, false] {
+            s.handle(&UiEvent::Key {
+                key: Key::Escape,
+                modifiers: Modifiers::NONE,
+                pressed,
+            });
+        }
+    };
+    // The pattern is a note clip: Esc goes back to the piano roll, the next one closes it.
+    esc(&mut s);
+    assert_eq!(s.lower_pane(), Pane::PianoRoll);
+    esc(&mut s);
     assert_eq!(s.lower_pane(), Pane::Arrangement);
     s.execute(AppCommand::ToggleStepEditor);
     s.core_mut()

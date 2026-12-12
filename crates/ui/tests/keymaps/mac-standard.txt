@@ -267,6 +267,8 @@ view.detach_rack | global | Cmd+Shift+F6
 view.find_parameter | global | Cmd+Shift+P
 view.focus_browser_search | global | Cmd+Shift+F
 view.maximise_console | global | Shift+F5
+view.next_editor | global | Ctrl+Tab
+view.previous_editor | global | Ctrl+Shift+Tab
 view.sequencer_only | global | F7, Cmd+Opt+Digit7
 view.toggle_assistant | global | Cmd+Shift+A
 view.toggle_browser | global | F3, Cmd+F, Cmd+B, Cmd+Opt+Digit3

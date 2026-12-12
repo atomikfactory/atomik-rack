@@ -264,6 +264,10 @@ Affichage
       Numéros de cases
       Intervalles
     Basculer entre piano roll et tablature
+    ---
+    Retour au piano roll
+    Éditeur suivant [Ctrl+Tab]
+    Éditeur précédent [Ctrl+Maj+Tab]
   Lanceur >
     Lanceur [F10]
     Retour à l'arrangement

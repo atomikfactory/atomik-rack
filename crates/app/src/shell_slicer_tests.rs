@@ -123,8 +123,13 @@ fn view_slice_editor_opens_on_the_first_slicer_and_closes_again() {
     let song = s.layout().song.unwrap();
     assert_eq!(
         s.core().slice_editor().bounds(),
-        song,
-        "the arrangement's bounds"
+        Rect::new(
+            song.x0,
+            song.y0 + atomik_ui::EDITOR_TABS_HEIGHT,
+            song.x1,
+            song.y1
+        ),
+        "the arrangement's area less the row of editor tabs"
     );
     assert_eq!(s.hit_pane(song.center()), Some(Pane::SliceEditor));
     s.execute(AppCommand::ToggleSliceEditor);

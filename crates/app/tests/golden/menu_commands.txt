@@ -310,6 +310,7 @@ NewFromTemplate(8) | template 8
 NewFromTemplate(9) | template 9
 NewMacroBank | New Macro Bank
 NewSongWindow | New Song Window
+NextEditor | Next Editor
 NextMarker | Next Marker
 NextReference | Next Reference Track
 NextSong | Next Song
@@ -352,6 +353,7 @@ Practice(SpeedUp) | Faster
 Practice(ToggleListen) | Listen and Grade
 Practice(ToggleTrainer) | Speed Trainer
 PrepareVideo | Prepare Video…
+PreviousEditor | Previous Editor
 PreviousMarker | Previous Marker
 PreviousSong | Previous Song
 Quantize(InputQuantize { grid_ticks: None }) | Input Quantize: Off
@@ -451,6 +453,7 @@ SetTheme(Light) | Light
 SetTheme(System) | Same as System
 ShareProject | Share Project…
 ShowParamLane | Show Automation Lane
+ShowPianoRoll | Back to Piano Roll
 ShowTemplateFolder | Show Template Folder
 SnapshotEffects | Snapshot Includes Effects
 SongInfo | Song Information…
