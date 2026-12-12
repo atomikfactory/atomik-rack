@@ -872,6 +872,9 @@ pub enum AppCommand {
     /// Help ▸ Guided Tour: a new song and the floating panel that walks through making a first
     /// song (asks about unsaved changes).
     GuidedTour,
+    /// Help ▸ First Beat Tour: a new song and the floating panel that walks through making a first
+    /// beat (asks about unsaved changes).
+    FirstBeatTour,
     /// A factory example project: a new unsaved song from the example at this place of the start
     /// screen's list of examples (asks about unsaved changes). Pointer only: it has no id.
     OpenExample(usize),
@@ -1534,6 +1537,7 @@ impl AppCommand {
             AppCommand::RestartAudio => ("audio.restart", None),
             AppCommand::ExportDiagnostics => ("help.export_diagnostics", None),
             AppCommand::GuidedTour => ("help.guided_tour", None),
+            AppCommand::FirstBeatTour => ("help.first_beat_tour", None),
             AppCommand::OpenExample(_) => return None,
             AppCommand::HelpMode => ("help.hover_help", None),
             AppCommand::KeyboardShortcuts => ("help.keyboard_shortcuts", None),
@@ -2117,6 +2121,7 @@ impl AppCommand {
             ("audio.restart", None) => AppCommand::RestartAudio,
             ("help.export_diagnostics", None) => AppCommand::ExportDiagnostics,
             ("help.guided_tour", None) => AppCommand::GuidedTour,
+            ("help.first_beat_tour", None) => AppCommand::FirstBeatTour,
             ("help.hover_help", None) => AppCommand::HelpMode,
             ("help.keyboard_shortcuts", None) => AppCommand::KeyboardShortcuts,
             ("help.manual", None) => AppCommand::Manual,
@@ -5340,6 +5345,7 @@ fn menus_in_english(
             entries: vec![
                 item("Command Palette\u{2026}", AppCommand::CommandPalette),
                 item("Guided Tour", AppCommand::GuidedTour),
+                item("First Beat Tour", AppCommand::FirstBeatTour),
                 check("Help Mode", AppCommand::HelpMode, state.help_mode),
                 item("Keyboard Shortcuts", AppCommand::KeyboardShortcuts),
                 item("Manual", AppCommand::Manual),
@@ -5940,6 +5946,7 @@ mod tests {
             AppCommand::ExportDiagnostics,
             AppCommand::ExportDeviceInfo,
             AppCommand::GuidedTour,
+            AppCommand::FirstBeatTour,
             AppCommand::HelpMode,
             AppCommand::KeyboardShortcuts,
             AppCommand::Manual,
@@ -6547,6 +6554,7 @@ mod tests {
             [
                 "Command Palette\u{2026}",
                 "Guided Tour",
+                "First Beat Tour",
                 "Help Mode",
                 "Keyboard Shortcuts",
                 "Manual",

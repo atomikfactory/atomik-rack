@@ -18,6 +18,21 @@ fn done_through(n: usize) -> Progress {
         effect: n > 4,
         saved: n > 5,
         exported: n > 6,
+        ..Progress::default()
+    }
+}
+
+fn beat_through(n: usize) -> Progress {
+    // The progress of a song that has done the first `n` steps of the first beat.
+    Progress {
+        drums: n > 0,
+        pattern: n > 1,
+        tempo: n > 2,
+        bass: n > 3,
+        chords: n > 4,
+        beat_loop: n > 5,
+        exported: n > 6,
+        ..Progress::default()
     }
 }
 
@@ -304,6 +319,113 @@ fn the_panel_says_which_step_it_is_on_and_what_it_waits_for() {
     assert!(g.finished());
     let lines = g.lines().join("\n");
     assert!(lines.contains("That is a first song") && !lines.contains("STEP"));
+}
+
+#[test]
+fn the_first_beat_has_seven_steps_that_fit_the_panel() {
+    let steps = Tour::FirstBeat.steps();
+    assert_eq!(steps.len(), STEP_COUNT);
+    let none = Progress::default();
+    for step in steps {
+        assert!(!step.title().is_empty());
+        let lines = wrap(step.text(), WIDTH - 2.0 * PAD, TEXT_SIZE);
+        assert!(
+            (1..=TEXT_LINES).contains(&lines.len()),
+            "{step:?} takes {} lines",
+            lines.len()
+        );
+        let parts = step.parts(&none);
+        assert!((1..=MAX_PARTS).contains(&parts.len()));
+        assert!(!step.done(&none), "{step:?}");
+    }
+    assert_eq!(Tour::FirstSong.steps(), Step::ALL);
+    assert_eq!(Tour::default(), Tour::FirstSong);
+    assert_eq!(Guide::new().tour(), Tour::FirstSong);
+    assert_eq!(Guide::for_tour(Tour::FirstBeat).tour(), Tour::FirstBeat);
+}
+
+#[test]
+fn each_first_beat_step_is_done_by_its_own_part_of_the_progress() {
+    let only = |f: fn(&mut Progress)| {
+        let mut p = Progress::default();
+        f(&mut p);
+        p
+    };
+    let cases: [(Step, Progress); 7] = [
+        (Step::BeatDrums, only(|p| p.drums = true)),
+        (Step::BeatPattern, only(|p| p.pattern = true)),
+        (Step::BeatTempo, only(|p| p.tempo = true)),
+        (Step::BeatBass, only(|p| p.bass = true)),
+        (Step::BeatChords, only(|p| p.chords = true)),
+        (Step::BeatLoop, only(|p| p.beat_loop = true)),
+        (Step::BeatExport, only(|p| p.exported = true)),
+    ];
+    for (step, p) in &cases {
+        assert!(step.done(p), "{step:?}");
+        // And no other step of the tour is done by that part.
+        for (other, _) in cases.iter().filter(|(o, _)| o != step) {
+            assert!(!other.done(p), "{other:?} by the part of {step:?}");
+        }
+    }
+    // The loop step wants the loop over the clips, not just the loop switch.
+    assert!(!Step::BeatLoop.done(&only(|p| p.looping = true)));
+}
+
+#[test]
+fn doing_each_first_beat_step_in_turn_moves_on_to_its_closing_page() {
+    let mut g = Guide::for_tour(Tour::FirstBeat);
+    g.update(Progress::default());
+    for n in 0..STEP_COUNT {
+        assert_eq!(g.current(), Some(Tour::FirstBeat.steps()[n]));
+        g.update(beat_through(n));
+        assert_eq!(g.index(), n);
+        g.update(beat_through(n + 1));
+        assert_eq!(g.index(), n + 1, "step {} done", n + 1);
+    }
+    assert!(g.finished());
+    let text = g.lines().join("\n");
+    assert!(text.contains("MAKE YOUR FIRST BEAT") && text.contains("That is a first beat"));
+    assert!(!text.contains("STEP") && !text.contains("first song"));
+}
+
+#[test]
+fn back_and_skip_walk_the_first_beat_and_the_header_counts_its_steps() {
+    let mut g = Guide::for_tour(Tour::FirstBeat);
+    assert!(
+        g.lines()
+            .join("\n")
+            .contains("MAKE YOUR FIRST BEAT   STEP 1 OF 7")
+    );
+    g.press(Button::Skip);
+    g.press(Button::Skip);
+    assert_eq!(g.current(), Some(Step::BeatTempo));
+    assert!(g.lines().join("\n").contains("a tempo of your own"));
+    g.press(Button::Back);
+    assert_eq!(g.current(), Some(Step::BeatPattern));
+    for _ in 0..6 {
+        g.press(Button::Skip);
+    }
+    assert!(g.finished());
+    assert!(!g.enabled(Button::Skip));
+    g.press(Button::Back);
+    assert_eq!(g.current(), Some(Step::BeatExport));
+}
+
+#[test]
+fn the_first_beat_spots_name_a_control_for_every_step() {
+    let spots: Vec<Spot> = Tour::FirstBeat.steps().iter().map(|s| s.spot()).collect();
+    assert_eq!(
+        spots,
+        [
+            Spot::Menu("Create"),
+            Spot::Song,
+            Spot::Tempo,
+            Spot::Menu("Create"),
+            Spot::Menu("Create"),
+            Spot::Loop,
+            Spot::Menu("File"),
+        ]
+    );
 }
 
 #[test]

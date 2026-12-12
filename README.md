@@ -122,7 +122,8 @@ keyboard. Options > Audio and MIDI Setup... opens it again at any time.
 
 The **start screen** offers a new song, templates, your recent songs and the example songs that ship
 with the program. **Make your first song** (or Help > Guided Tour) walks you through seven steps:
-add an instrument, play or draw notes, loop them, add drums, mix, save and export.
+add an instrument, play or draw notes, loop them, add drums, mix, save and export. **Make your first beat** (or
+Help > First Beat Tour) is the beatmaker's version: drums, a pattern, a tempo, a bass, chords, a loop and an export.
 
 Three keys to remember:
 

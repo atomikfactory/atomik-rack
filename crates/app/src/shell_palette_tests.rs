@@ -210,6 +210,31 @@ fn the_real_commands_rank_quantize_first_for_quan() {
 // ---- keys ------------------------------------------------------------------------------------
 
 #[test]
+fn typing_first_beat_and_enter_starts_the_first_beat_tour() {
+    let d = Dir::new("first-beat");
+    let mut s = shell_in(&d);
+    s.execute(AppCommand::CommandPalette);
+    type_text(&mut s, "first beat");
+    assert_eq!(names(&s)[0], "First Beat Tour");
+    let v = s.palette_view().unwrap();
+    let entry = v
+        .entries()
+        .iter()
+        .find(|e| e.name == "First Beat Tour")
+        .expect("a Help menu item");
+    assert_eq!(
+        (entry.id.as_str(), entry.path.as_str()),
+        ("help.first_beat_tour", "Help")
+    );
+    press(&mut s, Key::Enter, Modifiers::NONE);
+    assert!(!s.palette_open());
+    assert_eq!(
+        s.guide().map(crate::guide::Guide::tour),
+        Some(crate::guide::Tour::FirstBeat)
+    );
+}
+
+#[test]
 fn typing_guided_and_enter_runs_the_command_and_closes_the_palette() {
     let d = Dir::new("guided");
     let mut s = shell_in(&d);

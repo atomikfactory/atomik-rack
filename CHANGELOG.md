@@ -22,6 +22,14 @@ may break APIs and the patch and project formats.
   instrument with a new track right there, its device next to the track above it in the rack, as one undo step. Dropped
   on the middle of a track header it still replaces that track's device.
 
+- **A guided First Beat tour.** Help > **First Beat Tour**, or the new Make your first beat card on the start screen,
+  opens a new song and a small panel that walks a beatmaker through seven steps: add a drum machine, program a pattern
+  of at least four hits, set the tempo, add a bass with a clip of four notes, add chords (a three-note chord in a clip
+  of another instrument, or a Chord Wheel), loop the clips and export. It outlines the control each step is about
+  (the tempo field of the transport bar for the tempo) and goes on by itself when the step is done. Once a tour is
+  closed or finished the start screen stops offering the cards by itself; the Show the tour cards check box brings
+  them back, and Help starts either tour at any time.
+
 ## [0.5.0-rc.10] - 2026-12-08
 
 ### Added

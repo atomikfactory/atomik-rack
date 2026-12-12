@@ -3,7 +3,7 @@
 //! of the start screen with their check box.
 
 use super::*;
-use crate::guide::{Button, Step};
+use crate::guide::{Button, Step, Tour};
 use crate::keymap_store::{WORKFLOW_FILE, load_workflow};
 use crate::session::NullBackend;
 use crate::start_screen::Target;
@@ -317,8 +317,9 @@ fn the_start_screen_offers_the_examples_and_the_guide_as_cards() {
     for name in [
         "Basalt Beat",
         "Bus Room",
-        "Moonrise Modular",
+        "Moonrise",
         "Seven short steps",
+        "first beat",
     ] {
         assert!(json.contains(name), "{name}");
     }
@@ -354,6 +355,151 @@ fn an_example_replaces_a_song_with_unsaved_changes_only_after_the_question() {
     assert!(s.core().doc().devices.iter().any(|d| d.key.0 == "mine"));
     s.confirmed(AppCommand::OpenExample(1));
     assert!(!s.core().doc().devices.iter().any(|d| d.key.0 == "mine"));
+}
+
+#[test]
+fn help_has_a_first_beat_tour_row_and_it_opens_a_new_song_and_the_beat_panel() {
+    let d = Dir::new("beat-help");
+    let mut s = started(&d, "{}");
+    let help = s
+        .menu_model()
+        .into_iter()
+        .find(|m| m.title == "Help")
+        .expect("a Help menu");
+    let labels: Vec<String> = help.items().map(|i| i.label.to_string()).collect();
+    let at = labels.iter().position(|l| *l == "Guided Tour").unwrap();
+    assert_eq!(labels[at + 1], "First Beat Tour", "next to the other tour");
+    assert!(
+        help.items()
+            .any(|i| i.label == "First Beat Tour" && i.command == AppCommand::FirstBeatTour)
+    );
+    s.execute(AppCommand::FirstBeatTour);
+    let guide = s.guide().expect("the panel is open");
+    assert_eq!((guide.tour(), guide.index()), (Tour::FirstBeat, 0));
+    assert!(!s.modal_open() && s.core().file().is_none());
+    assert!(painted(&mut s).contains("Start with the drums"));
+    assert_eq!(
+        AppCommand::FirstBeatTour.command_id(),
+        Some(("help.first_beat_tour", None))
+    );
+}
+
+#[test]
+fn the_first_beat_asks_about_unsaved_changes_like_the_other_tour() {
+    let d = Dir::new("beat-dirty");
+    let mut s = started(&d, "{}");
+    add_synth(&mut s, "mine");
+    let requests = s.execute(AppCommand::FirstBeatTour);
+    assert!(requests.iter().any(|r| matches!(
+        r,
+        ShellRequest::ConfirmSave {
+            then: PendingAction::Command(AppCommand::FirstBeatTour)
+        }
+    )));
+    assert!(!s.guide_open());
+    s.confirmed(AppCommand::FirstBeatTour);
+    assert_eq!(
+        s.guide().map(crate::guide::Guide::tour),
+        Some(Tour::FirstBeat)
+    );
+}
+
+#[test]
+fn the_first_beat_outlines_the_tempo_field_of_the_transport_on_the_tempo_step() {
+    let d = Dir::new("beat-outline");
+    let mut s = started(&d, "{}");
+    s.execute(AppCommand::FirstBeatTour);
+    let menus = s.menu_model();
+    let titles = MenuBar::title_rects(&menus);
+    let create = titles[menus.iter().position(|m| m.title == "Create").unwrap()];
+    assert_eq!(s.guide_outline(), Some(create));
+    click_button(&mut s, Button::Skip);
+    click_button(&mut s, Button::Skip);
+    assert_eq!(s.guide().unwrap().current(), Some(Step::BeatTempo));
+    let tempo = s.core().transport_bar().tempo_rect();
+    assert_eq!(s.guide_outline(), Some(tempo));
+    assert!(tempo.width() > 10.0 && tempo.height() > 10.0);
+    // Setting the tempo is seen and moves the panel on.
+    s.core_mut().apply_command(Command::SetTempo(92.0)).unwrap();
+    s.frame_at(1.0);
+    assert_eq!(s.guide().unwrap().current(), Some(Step::BeatBass));
+}
+
+#[test]
+fn the_first_beat_card_starts_the_beat_tour() {
+    let d = Dir::new("card-beat");
+    let mut s = with_factory(&d, "{}");
+    s.execute(AppCommand::StartScreen);
+    click_row(&mut s, Target::FirstBeat);
+    assert!(!s.start_screen_open());
+    let guide = s.guide().expect("the panel is open");
+    assert_eq!((guide.tour(), guide.index()), (Tour::FirstBeat, 0));
+}
+
+#[test]
+fn closing_a_tour_is_remembered_and_the_cards_are_not_offered_again_by_themselves() {
+    let d = Dir::new("offered-once");
+    let mut s = with_factory(&d, "{}");
+    s.execute(AppCommand::StartScreen);
+    assert!(!s.workflow().guide_tour_closed);
+    assert!(s.start_screen().unwrap().show_guide(), "offered at first");
+    click_row(&mut s, Target::FirstBeat);
+    assert!(s.guide_open());
+    assert!(!s.workflow().guide_tour_closed, "not before it is closed");
+    click_button(&mut s, Button::Close);
+    assert!(!s.guide_open());
+    assert!(s.workflow().guide_tour_closed);
+    assert!(
+        load_workflow(&d.0.join(WORKFLOW_FILE))
+            .value
+            .guide_tour_closed
+    );
+    // The next start screen, even of a new run, comes without the tour cards; the examples stay.
+    let mut again = with_factory(
+        &d,
+        &std::fs::read_to_string(d.0.join(WORKFLOW_FILE)).unwrap(),
+    );
+    again.execute(AppCommand::StartScreen);
+    let screen = again.start_screen().unwrap();
+    assert!(!screen.show_guide() && screen.examples().len() == 3);
+    // The switch of the card is not touched: only the offer is off.
+    assert!(again.workflow().show_guide_card);
+    // Help still starts either tour.
+    again.execute(AppCommand::FirstBeatTour);
+    assert!(again.guide_open());
+    again.execute(AppCommand::GuidedTour);
+    assert_eq!(again.guide().unwrap().tour(), Tour::FirstSong);
+}
+
+#[test]
+fn finishing_a_tour_is_remembered_too_and_the_check_box_offers_the_cards_again() {
+    let d = Dir::new("offered-finish");
+    let mut s = with_factory(&d, "{}");
+    s.execute(AppCommand::FirstBeatTour);
+    for _ in 0..6 {
+        click_button(&mut s, Button::Skip);
+    }
+    assert!(!s.workflow().guide_tour_closed, "the last step is still on");
+    click_button(&mut s, Button::Skip);
+    assert!(s.guide().unwrap().finished());
+    assert!(s.workflow().guide_tour_closed);
+    s.execute(AppCommand::StartScreen);
+    assert!(!s.start_screen().unwrap().show_guide());
+    // Ticking the second check box brings the cards back and is saved.
+    click_row(&mut s, Target::ShowGuide);
+    assert!(s.start_screen().unwrap().show_guide());
+    assert!(!s.workflow().guide_tour_closed && s.workflow().show_guide_card);
+    let saved = load_workflow(&d.0.join(WORKFLOW_FILE)).value;
+    assert!(!saved.guide_tour_closed && saved.show_guide_card);
+}
+
+#[test]
+fn a_settings_file_from_before_has_the_cards_on_offer() {
+    let d = Dir::new("offered-old");
+    let mut s = with_factory(&d, r#"{"show_guide_card": true}"#);
+    assert!(!s.workflow().guide_tour_closed);
+    s.execute(AppCommand::StartScreen);
+    assert!(s.start_screen().unwrap().show_guide());
 }
 
 #[test]

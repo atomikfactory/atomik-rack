@@ -1,5 +1,7 @@
-//! The guided first song: a small floating panel that walks a new user through seven steps (an
-//! instrument, some notes, a loop, a drum pattern, a mix, save, export).
+//! The guided tours: a small floating panel that walks a new user through seven steps. There are
+//! two tours on the one engine ([`Tour`]): the first song (an instrument, some notes, a loop, a
+//! drum pattern, a mix, save, export) and the first beat (drums, a pattern, a tempo, a bass,
+//! chords, a loop, export).
 //!
 //! The panel is not a modal. It never takes the keyboard (every key goes to the song as if it was
 //! not there), it closes at any time and the song works normally under it: the shell gives it only
@@ -8,7 +10,8 @@
 //!
 //! Each step says what to do and watches for the result. [`Progress::read`] looks at the song (and
 //! at two facts the app keeps: whether the song has a file and whether an export has finished)
-//! and a step is done when every one of its parts is ([`Step::parts`]). [`Guide::update`] moves on
+//! and a step is done when every one of its parts is ([`Step::parts`]). A tour is a list of steps
+//! ([`Tour::steps`]); everything below the list (the progress, the buttons, the outline) is shared. [`Guide::update`] moves on
 //! when a step *becomes* done while it is on screen; a step that was already done when it came up
 //! (the user went ahead, or came back with Back) waits for the Next button instead of racing
 //! past. Back, Skip and Close are always there, and so is a button that moves the panel to the
@@ -18,11 +21,13 @@
 //! finds its rectangle ([`paint_outline`] draws it).
 
 use atomik_device_sdk::Registry;
-use atomik_model::{ClipContent, RackDoc};
+use atomik_model::{ClipContent, NoteList, RackDoc, Track};
 use atomik_ui::kurbo::{Point, Rect, RoundedRect};
 use atomik_ui::{Align, Canvas, CanvasExt, Help, PointerButton, TextRun, Theme, UiEvent};
+use std::cmp::Reverse;
+use std::collections::BinaryHeap;
 
-/// The number of steps.
+/// The number of steps of the first song (every tour has seven).
 pub const STEP_COUNT: usize = 7;
 
 const WIDTH: f64 = 300.0;
@@ -42,6 +47,67 @@ pub const MAX_PARTS: usize = 2;
 
 /// The type id of the drum machine (a drum pattern lives in one).
 const DRUM_MACHINE: &str = "atomik.drum-machine";
+/// The type id of the Chord Wheel player.
+const CHORD_WHEEL: &str = "atomik.chord-wheel";
+/// The tempo of a new song (a tempo step is done once the song has another).
+const NEW_SONG_TEMPO: f64 = 120.0;
+/// The notes a drum pattern or a bass line needs to count.
+pub const MIN_NOTES: usize = 4;
+/// The notes sounding together that make a chord.
+const CHORD_NOTES: usize = 3;
+
+/// A guided tour: a list of steps on the shared engine.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Tour {
+    /// Make your first song: instrument, notes, loop, drums, mix, save, export.
+    #[default]
+    FirstSong,
+    /// Make your first beat: drums, a pattern, a tempo, a bass, chords, a loop, export.
+    FirstBeat,
+}
+
+/// The steps of the first beat.
+const BEAT_STEPS: [Step; STEP_COUNT] = [
+    Step::BeatDrums,
+    Step::BeatPattern,
+    Step::BeatTempo,
+    Step::BeatBass,
+    Step::BeatChords,
+    Step::BeatLoop,
+    Step::BeatExport,
+];
+
+impl Tour {
+    /// The steps of the tour, in order.
+    pub fn steps(self) -> &'static [Step] {
+        match self {
+            Tour::FirstSong => &Step::ALL,
+            Tour::FirstBeat => &BEAT_STEPS,
+        }
+    }
+
+    /// The first line of the panel (without the step count).
+    fn header(self) -> &'static str {
+        match self {
+            Tour::FirstSong => "MAKE YOUR FIRST SONG",
+            Tour::FirstBeat => "MAKE YOUR FIRST BEAT",
+        }
+    }
+
+    fn closing_title(self) -> &'static str {
+        match self {
+            Tour::FirstSong => CLOSING_TITLE,
+            Tour::FirstBeat => BEAT_CLOSING_TITLE,
+        }
+    }
+
+    fn closing_text(self) -> &'static str {
+        match self {
+            Tour::FirstSong => CLOSING_TEXT,
+            Tour::FirstBeat => BEAT_CLOSING_TEXT,
+        }
+    }
+}
 
 /// One step of the tour.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -60,6 +126,20 @@ pub enum Step {
     Save,
     /// Export it as an audio file.
     Export,
+    /// First beat: add a drum machine.
+    BeatDrums,
+    /// First beat: put a pattern of at least [`MIN_NOTES`] hits in the drum clip.
+    BeatPattern,
+    /// First beat: set the tempo.
+    BeatTempo,
+    /// First beat: a second instrument with a clip of at least [`MIN_NOTES`] notes.
+    BeatBass,
+    /// First beat: a chord in a clip of another instrument, or a Chord Wheel.
+    BeatChords,
+    /// First beat: the loop is on over the clips.
+    BeatLoop,
+    /// First beat: export the beat.
+    BeatExport,
 }
 
 /// Where the interface has the control a step is about.
@@ -73,10 +153,12 @@ pub enum Spot {
     Song,
     /// The rack.
     Rack,
+    /// The tempo field of the transport bar.
+    Tempo,
 }
 
 impl Step {
-    /// Every step, in order.
+    /// Every step of the first song, in order ([`Tour::steps`] has the steps of a tour).
     pub const ALL: [Step; STEP_COUNT] = [
         Step::Instrument,
         Step::Notes,
@@ -97,6 +179,13 @@ impl Step {
             Step::Mix => "Mix it",
             Step::Save => "Save your song",
             Step::Export => "Export it",
+            Step::BeatDrums => "Start with the drums",
+            Step::BeatPattern => "Program a pattern",
+            Step::BeatTempo => "Set the tempo",
+            Step::BeatBass => "Add a bass",
+            Step::BeatChords => "Add some chords",
+            Step::BeatLoop => "Loop the beat",
+            Step::BeatExport => "Export the beat",
         }
     }
 
@@ -127,8 +216,32 @@ impl Step {
                 "Press Ctrl+S (Cmd+S on a Mac) and choose a place for the song. It keeps its \
                  audio beside it."
             }
-            Step::Export => {
+            Step::Export | Step::BeatExport => {
                 "Choose File > Export > Export Song as Audio File, pick a format and press Export."
+            }
+            Step::BeatDrums => {
+                "Press Ctrl+I (Cmd+I on a Mac) or choose Create > Create Instrument, then pick \
+                 the Drum Machine from the list."
+            }
+            Step::BeatPattern => {
+                "Draw a one-bar clip on the drum track and double-click it. In the step editor \
+                 click at least four steps: kick, snare, hats."
+            }
+            Step::BeatTempo => {
+                "Double-click the tempo in the transport bar and type a speed, or drag the \
+                 number. Most beats live between 80 and 140 BPM."
+            }
+            Step::BeatBass => {
+                "Create a second instrument, a synth for the bass, and draw a clip on its track \
+                 with at least four notes low on the keys."
+            }
+            Step::BeatChords => {
+                "Create a third instrument and put a chord in its clip: three notes at the same \
+                 time. Or add a Chord Wheel with Create > Create Player."
+            }
+            Step::BeatLoop => {
+                "Set the loop around your clips in the ruler, at least one bar long, then press \
+                 L or click Loop in the transport bar."
             }
         }
     }
@@ -137,10 +250,12 @@ impl Step {
     pub fn spot(self) -> Spot {
         match self {
             Step::Instrument | Step::Drums => Spot::Menu("Create"),
-            Step::Notes => Spot::Song,
-            Step::Loop => Spot::Loop,
+            Step::BeatDrums | Step::BeatBass | Step::BeatChords => Spot::Menu("Create"),
+            Step::Notes | Step::BeatPattern => Spot::Song,
+            Step::Loop | Step::BeatLoop => Spot::Loop,
+            Step::BeatTempo => Spot::Tempo,
             Step::Mix => Spot::Rack,
-            Step::Save | Step::Export => Spot::Menu("File"),
+            Step::Save | Step::Export | Step::BeatExport => Spot::Menu("File"),
         }
     }
 
@@ -153,7 +268,13 @@ impl Step {
             Step::Drums => vec![("a drum machine track", p.drums)],
             Step::Mix => vec![("a channel level moved", p.level), ("an effect", p.effect)],
             Step::Save => vec![("the song has a file", p.saved)],
-            Step::Export => vec![("an export finished", p.exported)],
+            Step::Export | Step::BeatExport => vec![("an export finished", p.exported)],
+            Step::BeatDrums => vec![("a drum machine track", p.drums)],
+            Step::BeatPattern => vec![("four hits in the drum pattern", p.pattern)],
+            Step::BeatTempo => vec![("a tempo of your own", p.tempo)],
+            Step::BeatBass => vec![("a bass clip with four notes", p.bass)],
+            Step::BeatChords => vec![("a chord or a Chord Wheel", p.chords)],
+            Step::BeatLoop => vec![("the loop is on over your clips", p.beat_loop)],
         }
     }
 
@@ -182,6 +303,17 @@ pub struct Progress {
     pub saved: bool,
     /// An export finished.
     pub exported: bool,
+    /// A drum machine's track holds at least [`MIN_NOTES`] hits.
+    pub pattern: bool,
+    /// The tempo is not the one of a new song.
+    pub tempo: bool,
+    /// An instrument other than the drum machine has a clip of at least [`MIN_NOTES`] notes.
+    pub bass: bool,
+    /// A clip of an instrument that is not the drum machine holds a chord, with another such
+    /// instrument beside it, or the rack has a Chord Wheel.
+    pub chords: bool,
+    /// The loop is on, at least one bar long, over a clip with notes.
+    pub beat_loop: bool,
 }
 
 impl Progress {
@@ -218,17 +350,86 @@ impl Progress {
                 .get(&d.type_id)
                 .is_some_and(|e| e.descriptor.kind == atomik_device_sdk::DeviceKind::Effect)
         });
+        let song = &doc.song;
+        let is_drum = |t: &Track| {
+            doc.device(&t.device)
+                .is_some_and(|d| d.type_id == DRUM_MACHINE)
+        };
+        let drum_hits: usize = song
+            .tracks
+            .iter()
+            .filter(|t| note_track(t) && is_drum(t))
+            .flat_map(sounding_clips)
+            .map(|n| n.iter().filter(|n| !n.muted).count())
+            .sum();
+        let melodic: Vec<&Track> = song
+            .tracks
+            .iter()
+            .filter(|t| note_track(t) && !is_drum(t))
+            .collect();
+        let bass = melodic
+            .iter()
+            .any(|t| sounding_clips(t).any(|n| n.iter().filter(|n| !n.muted).count() >= MIN_NOTES));
+        let chord_clip = melodic.iter().any(|t| sounding_clips(t).any(has_chord));
+        let chords = doc.devices.iter().any(|d| d.type_id == CHORD_WHEEL)
+            || (chord_clip && melodic.len() >= 2);
+        let bar = song.bar_ticks();
+        let (from, to) = song.loop_range;
+        let beat_loop = song.loop_enabled
+            && to - from >= bar
+            && song.tracks.iter().filter(|t| note_track(t)).any(|t| {
+                t.note_lanes().any(|lane| {
+                    lane.clips.iter().any(|c| {
+                        !c.muted
+                            && c.start < to
+                            && c.start + c.length > from
+                            && matches!(&c.content, ClipContent::Notes(n) if !n.is_empty())
+                    })
+                })
+            });
         Self {
             instrument,
             notes,
-            looping: doc.song.loop_enabled,
+            looping: song.loop_enabled,
             drums,
             level,
             effect,
             saved,
             exported: exports > 0,
+            pattern: drum_hits >= MIN_NOTES,
+            tempo: song.tempo.len() > 1 || (doc.tempo_bpm - NEW_SONG_TEMPO).abs() > 1e-6,
+            bass,
+            chords,
+            beat_loop,
         }
     }
+}
+
+/// The note lists of the clips of `track` that can sound (not muted).
+fn sounding_clips(track: &Track) -> impl Iterator<Item = &NoteList> {
+    track
+        .note_lanes()
+        .flat_map(|lane| lane.clips.iter())
+        .filter(|c| !c.muted)
+        .filter_map(|c| match &c.content {
+            ClipContent::Notes(n) => Some(n),
+            _ => None,
+        })
+}
+
+/// Whether [`CHORD_NOTES`] notes of `notes` (sorted by start) sound at the same moment.
+fn has_chord(notes: &NoteList) -> bool {
+    let mut ends: BinaryHeap<Reverse<i64>> = BinaryHeap::new();
+    for n in notes.iter().filter(|n| !n.muted) {
+        while ends.peek().is_some_and(|Reverse(end)| *end <= n.tick) {
+            ends.pop();
+        }
+        ends.push(Reverse(n.tick + n.length));
+        if ends.len() >= CHORD_NOTES {
+            return true;
+        }
+    }
+    false
 }
 
 /// A button of the panel.
@@ -262,7 +463,9 @@ pub enum GuideOutcome {
 /// The tour: which step it is on and what it saw last.
 #[derive(Debug, Clone)]
 pub struct Guide {
-    /// The step on show; [`STEP_COUNT`] is the closing page.
+    /// The tour the panel walks.
+    tour: Tour,
+    /// The step on show; the step count is the closing page.
     step: usize,
     /// The step was seen not done since it came up (so its completion moves on).
     armed: bool,
@@ -279,9 +482,15 @@ impl Default for Guide {
 }
 
 impl Guide {
-    /// A tour at its first step.
+    /// The first-song tour at its first step.
     pub fn new() -> Self {
+        Self::for_tour(Tour::FirstSong)
+    }
+
+    /// `tour` at its first step.
+    pub fn for_tour(tour: Tour) -> Self {
         Self {
+            tour,
             step: 0,
             armed: false,
             left: false,
@@ -290,19 +499,24 @@ impl Guide {
         }
     }
 
-    /// The index of the page on show (0-based; [`STEP_COUNT`] is the closing page).
+    /// The tour the panel walks.
+    pub fn tour(&self) -> Tour {
+        self.tour
+    }
+
+    /// The index of the page on show (0-based; the step count is the closing page).
     pub fn index(&self) -> usize {
         self.step
     }
 
     /// The step on show (`None` on the closing page).
     pub fn current(&self) -> Option<Step> {
-        Step::ALL.get(self.step).copied()
+        self.tour.steps().get(self.step).copied()
     }
 
     /// Whether the closing page is on show.
     pub fn finished(&self) -> bool {
-        self.step >= STEP_COUNT
+        self.step >= self.tour.steps().len()
     }
 
     /// Whether the step on show is done.
@@ -351,7 +565,7 @@ impl Guide {
 
     /// The step after (the closing page follows the last).
     pub fn skip(&mut self) {
-        if self.step < STEP_COUNT {
+        if !self.finished() {
             self.step += 1;
             self.armed = false;
         }
@@ -488,20 +702,22 @@ impl Guide {
                 }
             }
             None => {
-                lines.push(CLOSING_TITLE.to_string());
-                lines.extend(wrap(CLOSING_TEXT, WIDTH - 2.0 * PAD, TEXT_SIZE));
+                lines.push(self.tour.closing_title().to_string());
+                lines.extend(wrap(self.tour.closing_text(), WIDTH - 2.0 * PAD, TEXT_SIZE));
             }
         }
         lines
     }
 
     fn header(&self) -> String {
+        let head = self.tour.header();
         if self.finished() {
-            "MAKE YOUR FIRST SONG".to_string()
+            head.to_string()
         } else {
             format!(
-                "MAKE YOUR FIRST SONG   STEP {} OF {STEP_COUNT}",
-                self.step + 1
+                "{head}   STEP {} OF {}",
+                self.step + 1,
+                self.tour.steps().len()
             )
         }
     }
@@ -523,7 +739,11 @@ impl Guide {
         );
         let (title, text, parts) = match self.current() {
             Some(step) => (step.title(), step.text(), step.parts(&self.progress)),
-            None => (CLOSING_TITLE, CLOSING_TEXT, Vec::new()),
+            None => (
+                self.tour.closing_title(),
+                self.tour.closing_text(),
+                Vec::new(),
+            ),
         };
         canvas.text(
             &TextRun::new(title, Point::new(r.x0 + PAD, r.y0 + 46.0), 14.5, theme.text).weight(700),
@@ -588,6 +808,11 @@ const CLOSING_TITLE: &str = "That is a first song";
 const CLOSING_TEXT: &str = "It has an instrument, notes, a loop, drums, a mix, a file and an \
                             export. Everything you did can still be undone. Close this panel \
                             when you like.";
+
+const BEAT_CLOSING_TITLE: &str = "That is a first beat";
+const BEAT_CLOSING_TEXT: &str = "It has drums, a pattern, a tempo, a bass, chords, a loop and an \
+                                 export. Everything you did can still be undone. Close this panel \
+                                 when you like.";
 
 /// Outlines `rect`, the control a step talks about.
 pub fn paint_outline(canvas: &mut dyn Canvas, theme: &Theme, rect: Rect) {

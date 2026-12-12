@@ -81,6 +81,9 @@ pub struct WorkflowPrefs {
     /// The "Make your first song" card shows in the strip of the start screen (default on;
     /// Help > Guided Tour starts the guide either way).
     pub show_guide_card: bool,
+    /// A guided tour was closed or finished: the card is not offered again by itself (default
+    /// off; Help starts either tour at any time, and ticking the card's check box offers it again).
+    pub guide_tour_closed: bool,
     /// Stop returns the playhead to where playback started; a second Stop goes to the start
     /// (default off).
     pub return_to_start_on_stop: bool,
@@ -548,6 +551,7 @@ impl Default for WorkflowPrefs {
             open_last_project: false,
             show_start_screen: true,
             show_guide_card: true,
+            guide_tour_closed: false,
             return_to_start_on_stop: false,
             record_mode: RecordMode::default(),
             keep_events: KeepEvents::default(),
@@ -630,6 +634,7 @@ impl WorkflowPrefs {
             open_last_project: flag("open_last_project", defaults.open_last_project),
             show_start_screen: flag("show_start_screen", defaults.show_start_screen),
             show_guide_card: flag("show_guide_card", defaults.show_guide_card),
+            guide_tour_closed: flag("guide_tour_closed", defaults.guide_tour_closed),
             return_to_start_on_stop: flag(
                 "return_to_start_on_stop",
                 defaults.return_to_start_on_stop,
@@ -782,6 +787,7 @@ impl WorkflowPrefs {
                             | "open_last_project"
                             | "show_start_screen"
                             | "show_guide_card"
+                            | "guide_tour_closed"
                             | "return_to_start_on_stop"
                             | "record_mode"
                             | "keep_events"
@@ -855,6 +861,10 @@ impl WorkflowPrefs {
             Value::Bool(self.show_start_screen),
         );
         map.insert("show_guide_card".into(), Value::Bool(self.show_guide_card));
+        map.insert(
+            "guide_tour_closed".into(),
+            Value::Bool(self.guide_tour_closed),
+        );
         map.insert(
             "return_to_start_on_stop".into(),
             Value::Bool(self.return_to_start_on_stop),
@@ -1222,6 +1232,16 @@ mod tests {
         };
         assert_eq!(WorkflowPrefs::from_json(&w.to_json()).unwrap(), w);
         assert!(w.to_json().contains("\"keys_notice_seen\": true"));
+        // A tour closed or finished is remembered; a file from before has it off.
+        assert!(!d.guide_tour_closed);
+        let closed = WorkflowPrefs {
+            guide_tour_closed: true,
+            ..WorkflowPrefs::default()
+        };
+        assert!(closed.to_json().contains("\"guide_tour_closed\": true"));
+        let back = WorkflowPrefs::from_json("{\"guide_tour_closed\": true}").unwrap();
+        assert!(back.guide_tour_closed && back.show_guide_card);
+        assert!(!WorkflowPrefs::from_json("{}").unwrap().guide_tour_closed);
     }
 
     #[test]
