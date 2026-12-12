@@ -73,6 +73,12 @@ pub(super) fn save_answer(result: &rfd::MessageDialogResult) -> SaveAnswer {
     }
 }
 
+/// Whether a window must be restored before it takes the focus: only a minimized one (`None` is
+/// a system that cannot tell).
+pub(super) fn needs_restore(minimized: Option<bool>) -> bool {
+    minimized == Some(true)
+}
+
 /// The icon of every app window (taskbar, Alt-Tab, title bar), from the embedded logo. `None`
 /// leaves the system's default. macOS ignores it: the Dock icon comes from the bundle.
 pub(super) fn window_icon() -> Option<winit::window::Icon> {
@@ -524,6 +530,27 @@ mod tests {
         assert_eq!(save_answer(&R::No), SaveAnswer::Discard);
         assert_eq!(save_answer(&R::Cancel), SaveAnswer::Cancel);
         assert_eq!(save_answer(&R::Custom("other".into())), SaveAnswer::Cancel);
+    }
+
+    #[test]
+    fn a_window_that_must_front_a_box_is_restored_only_when_minimized() {
+        assert!(needs_restore(Some(true)));
+        assert!(!needs_restore(Some(false)));
+        assert!(!needs_restore(None));
+    }
+
+    #[test]
+    fn the_save_box_raises_its_owner_first() {
+        // The request handler must raise the owner before it shows the box (a box opened over a
+        // window that is not in front lands behind it on Windows).
+        let src = include_str!("app.rs");
+        let handler = src
+            .split("ShellRequest::ConfirmSave { then } =>")
+            .nth(1)
+            .unwrap_or("");
+        let raise = handler.find("self.raise_parent_window()");
+        let show = handler.find("dialog.show()");
+        assert!(matches!((raise, show), (Some(r), Some(s)) if r < s));
     }
 
     #[test]

@@ -1878,10 +1878,25 @@ impl App {
     /// Brings the window of `kind` forward and gives it the keyboard.
     fn focus_window(&self, key: Key) {
         if let Some(w) = self.windows.get(&key) {
-            if w.window.is_minimized() == Some(true) {
-                w.window.set_minimized(false);
-            }
-            w.window.focus_window();
+            Self::raise(&w.window);
+        }
+    }
+
+    /// Brings a window to the front: restores it when minimized, then asks the system to give it
+    /// the focus.
+    fn raise(window: &Window) {
+        if window_logic::needs_restore(window.is_minimized()) {
+            window.set_minimized(false);
+        }
+        window.focus_window();
+    }
+
+    /// Raises the window a message box will be parented to. A box owned by a window that is not
+    /// in front (a close asked from the taskbar, a minimized window) opens behind it: the system
+    /// does not move a box in front of a window it does not consider the foreground one.
+    fn raise_parent_window(&self) {
+        if let Some(w) = self.parent_window() {
+            Self::raise(w);
         }
     }
 
@@ -2601,6 +2616,9 @@ impl App {
                     // Save saves, Don't Save discards, Cancel leaves everything as it is. The
                     // buttons carry these words on every platform (a task dialog on Windows).
                     let (save, discard, cancel) = window_logic::SAVE_BUTTONS;
+                    // Quit, close song, open another: all end here. The box must come up in
+                    // front, so its owner goes to the front first.
+                    self.raise_parent_window();
                     let mut dialog = rfd::MessageDialog::new()
                         .set_level(rfd::MessageLevel::Warning)
                         .set_title("Unsaved changes")
