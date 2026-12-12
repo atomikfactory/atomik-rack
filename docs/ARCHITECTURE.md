@@ -6151,7 +6151,7 @@ the context menus in the **Clipboard, selection and context menus** bullet, and 
 creation chain in the **Creation chain** bullet.
 
 - **Registry and keymap data** ([ui/src/keymap](../crates/ui/src/keymap), pure, no window system).
-  `Registry::bundled()` lists every command (702) by a stable dotted id with label, group, default
+  `Registry::bundled()` lists every command (704) by a stable dotted id with label, group, default
   context, an optional choice argument, and the flags `repeatable`, `menu` and `can_decline`.
   `default_keymap.json` (embedded) holds two profiles, `standard` and `legacy` (the keys of earlier
   versions), as `{ command, arg?, context, chords, os? }`. `Cmd` in a chord is the logical primary
@@ -7564,6 +7564,16 @@ items are ordinary project texts, plus one small new file type.
   below; a right-click lists the patches of its folder), next and save. Old project files and patch
   files are unchanged: the name is the only new field, and old and new bounce bit for bit alike
   (HI-1, HI-2).
+- **A/B compare** ([app_core_ab.rs](../crates/app/src/app_core_ab.rs), `device.ab_toggle` and
+  `device.ab_copy`). Every device but the console devices can hold two settings slots in the session
+  (`AppCore::ab`, never in the project, so the format is unchanged and a save writes the live slot as
+  before). A slot is a `DeviceSnapshot`, what a device patch carries, so a switch is one
+  `WorkflowCommand::ApplyPatch` of the stored slot (one undo step; the plugin path captures the live
+  state first and refuses when it cannot be read) and the first switch only makes B a copy of A.
+  Undo and redo cross a switch by the history depths the slot remembers, so the live letter stays
+  true. `sync_ops` drops the slots of a device that is gone or of another type, and `replace`
+  drops all of them. The plugin window strip has the `A|B` toggle (`PluginLearnStrip::ab_rect`) and
+  a plate shows an `A`/`B` chip (`paint::ab_chip_rect`) only while its device compares.
 - **Patch browsing** ([docs/DECISIONS.md](DECISIONS.md#d-device-patch-format);
   `Document::apply_trial` in [lib.rs](../crates/model/src/lib.rs),
   [app_core_patches.rs](../crates/app/src/app_core_patches.rs),

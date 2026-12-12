@@ -1794,6 +1794,11 @@
     "text": "Loads the next preset of the plugin.",
     "more": "Plugins"
   },
+  "modal.plugin_learn.ab": {
+    "title": "A/B compare",
+    "text": "Switches this plugin between two complete settings, A and B, as one undo step. The first click makes B a copy of A.",
+    "more": "Plugins"
+  },
   "modal.plugin_learn.bypass": {
     "title": "Bypass",
     "text": "Leaves the plugin out of the signal path, or switches it back in. One undo step.",

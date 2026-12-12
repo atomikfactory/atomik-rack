@@ -30,6 +30,16 @@ may break APIs and the patch and project formats.
   closed or finished the start screen stops offering the cards by itself; the Show the tour cards check box brings
   them back, and Help starts either tour at any time.
 
+- **A/B compare on every device.** A plugin or a built-in device can hold two complete settings and switch between
+  them to compare two sounds. Right-click a device, **Compare Device A/B** (also in the command palette): the first
+  switch makes B a copy of A, each switch after it puts the other settings in place as one undo step, and Undo goes
+  back across a switch with the letter following. **Copy A to B** (Copy B to A while B is live) fills the other slot
+  without touching the device. A plugin window gets an `A|B` toggle on its strip (it goes right after the preset name
+  on a narrow strip), and a built-in device that is being compared shows an `A` or `B` chip on its name plate. A plugin
+  whose state cannot be read (too large, not answering) refuses with a message and nothing changes. The two slots live
+  in the session only: a saved song holds the live settings as before, and the other slot is dropped when the device
+  is deleted or replaced and when a song is opened or started new.
+
 ## [0.5.0-rc.10] - 2026-12-08
 
 ### Added

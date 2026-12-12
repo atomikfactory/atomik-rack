@@ -275,6 +275,7 @@ impl RackView {
             fx: None,
             meters: Vec::new(),
             match_db: None,
+            ab: None,
             scope: crate::modsrc_panel::Scope::new(),
             sample: None,
             analyser: Default::default(),

@@ -601,6 +601,15 @@ pub enum UiAction {
         /// What was pressed.
         op: PatchOp,
     },
+    /// A press on an A/B control of a device: the chip on a built-in device's name plate or the
+    /// A|B toggle of a plugin window's strip. The app switches the device between its two
+    /// settings slots (or copies one onto the other); the press also selected the device.
+    DeviceAb {
+        /// The device (path key).
+        device: DeviceKey,
+        /// What was pressed.
+        request: AbRequest,
+    },
     /// Slice the loop of `device` (the Slice button of the slicer panel or of the slice editor).
     /// The UI has no samples, so the **app** computes the markers and applies one
     /// [`atomik_model::Command::SetZones`] built with [`atomik_model::slices_from_markers`]
@@ -967,6 +976,42 @@ pub enum UiAction {
     /// A file browser request ([`crate::FileBrowserView`]); the app owns the disk, the
     /// library database and the preview player.
     Browse(BrowseAction),
+}
+
+/// Which of the two settings slots of a device is live (see [`UiAction::DeviceAb`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum AbSide {
+    /// The first slot (the one a device starts in).
+    A,
+    /// The second slot (it starts as a copy of A).
+    B,
+}
+
+impl AbSide {
+    /// The other slot.
+    pub fn other(self) -> Self {
+        match self {
+            Self::A => Self::B,
+            Self::B => Self::A,
+        }
+    }
+
+    /// `A` or `B`.
+    pub fn letter(self) -> &'static str {
+        match self {
+            Self::A => "A",
+            Self::B => "B",
+        }
+    }
+}
+
+/// What an A/B control asks for (see [`UiAction::DeviceAb`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AbRequest {
+    /// Switch the device to its other slot.
+    Toggle,
+    /// Copy the live slot onto the other one.
+    Copy,
 }
 
 /// A part of the patch strip of a device panel (see [`UiAction::DevicePatch`]).

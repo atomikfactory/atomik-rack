@@ -87,6 +87,7 @@ impl<S: EngineSink> AppCore<S> {
         PluginLearnState {
             presets,
             bypassed,
+            ab: Some(self.ab_side(device).unwrap_or(atomik_ui::AbSide::A)),
             device: device.clone(),
             plugin,
             mode: arm.map(|a| a.mode),

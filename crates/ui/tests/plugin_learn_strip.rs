@@ -18,6 +18,7 @@ fn state(mode: Option<PluginLearnMode>, status: PluginLearnStatus) -> PluginLear
     PluginLearnState {
         presets: None,
         bypassed: None,
+        ab: None,
         device: key("lead"),
         plugin: "Test Synth".into(),
         mode,
@@ -350,6 +351,7 @@ fn a_narrow_strip_drops_the_name_before_the_arrows_and_the_arrows_last() {
 fn with_bypass(bypassed: bool) -> PluginLearnState {
     PluginLearnState {
         bypassed: Some(bypassed),
+        ab: None,
         ..with_presets(Some("Warm Pad"))
     }
 }
@@ -478,4 +480,132 @@ fn the_strip_with_bypass_matches_its_golden() {
         v.paint(&mut dl);
         starter::check_golden(&format!("plugin_learn_strip_{name}_1x.json"), &dl.to_json());
     }
+}
+
+fn with_ab(side: atomik_ui::AbSide) -> PluginLearnState {
+    PluginLearnState {
+        ab: Some(side),
+        ..with_presets_and_bypass()
+    }
+}
+
+fn with_presets_and_bypass() -> PluginLearnState {
+    PluginLearnState {
+        bypassed: Some(false),
+        ..with_presets(Some("Warm Pad"))
+    }
+}
+
+#[test]
+fn the_ab_toggle_sits_left_of_the_presets_and_a_click_asks_for_a_switch() {
+    let mut v = strip(with_ab(atomik_ui::AbSide::A));
+    let r = v.ab_rect().expect("room for the toggle");
+    let p = v.preset_rects().unwrap();
+    assert!(r.x1 <= p.prev.x0, "left of the preset arrows");
+    assert!(r.x0 - v.bypass_rect().unwrap().x1 >= atomik_ui::plugin_learn::MIN_STATUS_W);
+    assert_eq!(v.hit(r.center()), DockStripHit::Button);
+    assert_eq!(
+        click(&mut v, r.center()),
+        vec![UiAction::DeviceAb {
+            device: key("lead"),
+            request: atomik_ui::AbRequest::Toggle,
+        }]
+    );
+    // Both letters are drawn; the tooltip names the live slot and has a help id.
+    let t = texts(&v);
+    assert!(
+        t.iter().any(|s| s == "A") && t.iter().any(|s| s == "B"),
+        "{t:?}"
+    );
+    let help = v.help_at(r.center()).expect("a tooltip");
+    assert_eq!(help.id.as_deref(), Some("modal.plugin_learn.ab"));
+    assert!(help.text.starts_with("Settings A are live"));
+    let v = strip(with_ab(atomik_ui::AbSide::B));
+    assert!(
+        v.help_at(r.center())
+            .unwrap()
+            .text
+            .starts_with("Settings B are live")
+    );
+}
+
+#[test]
+fn a_plugin_that_cannot_be_compared_has_no_toggle() {
+    let v = strip(with_presets_and_bypass());
+    assert!(v.ab_rect().is_none());
+}
+
+#[test]
+fn without_presets_the_toggle_takes_the_right_end_of_the_room() {
+    let v = strip(PluginLearnState {
+        ab: Some(atomik_ui::AbSide::A),
+        ..state(None, PluginLearnStatus::Waiting)
+    });
+    let r = v.ab_rect().expect("room");
+    assert!(r.x1 <= v.close_rect().x0);
+    assert!(r.x0 - v.midi_rect().x1 >= atomik_ui::plugin_learn::MIN_STATUS_W);
+}
+
+#[test]
+fn a_narrow_strip_drops_the_preset_name_then_the_toggle_then_the_arrows_never_overlapping() {
+    let mut shown = Vec::new();
+    for width in [
+        900.0, 800.0, 760.0, 720.0, 700.0, 680.0, 660.0, 640.0, 620.0, 600.0, 580.0, 560.0, 540.0,
+        520.0, 500.0, 480.0, 460.0, 440.0,
+    ] {
+        let mut v = strip(with_ab(atomik_ui::AbSide::A));
+        v.set_bounds(Rect::new(0.0, 0.0, width, atomik_ui::LEARN_STRIP_HEIGHT));
+        let p = v.preset_rects();
+        let ab = v.ab_rect();
+        let name = p.is_some_and(|p| p.name.is_some());
+        shown.push((name, ab.is_some(), p.is_some(), v.bypass_rect().is_some()));
+        // The name goes first, then the toggle, then the arrows, then BYPASS.
+        if name {
+            assert!(ab.is_some(), "{width}: the name keeps the toggle");
+        }
+        if ab.is_some() {
+            assert!(p.is_some(), "{width}: the toggle keeps the arrows");
+        }
+        if p.is_some() {
+            assert!(v.bypass_rect().is_some(), "{width}: the arrows keep BYPASS");
+        }
+        let mut parts = vec![v.automation_rect(), v.midi_rect(), v.close_rect()];
+        parts.extend(v.bypass_rect());
+        parts.extend(ab);
+        if let Some(p) = p {
+            parts.extend([p.prev, p.next]);
+            parts.extend(p.name);
+        }
+        for (i, a) in parts.iter().enumerate() {
+            for o in &parts[i + 1..] {
+                assert!(
+                    a.x1 <= o.x0 + 1e-9 || o.x1 <= a.x0 + 1e-9,
+                    "{width}: {a:?} {o:?}"
+                );
+            }
+        }
+        // The status text keeps its room beside everything on its right.
+        let status_left = v.bypass_rect().unwrap_or(v.midi_rect()).x1;
+        let right = parts
+            .iter()
+            .filter(|r| r.x0 > status_left)
+            .map(|r| r.x0)
+            .fold(f64::MAX, f64::min);
+        if right < v.close_rect().x0 {
+            assert!(right - status_left >= atomik_ui::plugin_learn::MIN_STATUS_W);
+        }
+    }
+    assert_eq!(
+        shown[0],
+        (true, true, true, true),
+        "a wide strip has everything"
+    );
+    assert!(
+        shown.contains(&(false, true, true, true)),
+        "a width with the toggle and no name: {shown:?}"
+    );
+    assert!(
+        shown.contains(&(false, false, true, true)),
+        "a width with the arrows and no toggle: {shown:?}"
+    );
 }

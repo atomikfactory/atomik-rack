@@ -340,6 +340,7 @@ fn the_learn_strip_of_a_plugin_window_in_french() {
             v.set_state(PluginLearnState {
                 presets: None,
                 bypassed: None,
+                ab: None,
                 device: key("lead"),
                 plugin: "Test Synth".into(),
                 mode,
@@ -779,6 +780,7 @@ fn the_plugin_strip_bypass_and_the_preset_popup_in_french() {
                 name: Some("Warm Pad".into()),
             }),
             bypassed: Some(true),
+            ab: None,
             device: key("lead"),
             plugin: "Test Synth".into(),
             mode: None,

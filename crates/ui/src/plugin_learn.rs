@@ -16,6 +16,11 @@
 //! preset name goes first, then the preset arrows, then BYPASS, so the status text keeps its
 //! room. The name opens the list as a pop-up under the strip ([`crate::PluginPresetPopup`]).
 //!
+//! **A/B.** A plugin that can be compared gets an `A|B` toggle left of the preset buttons (at the
+//! right end of the room when it has none): it switches the device between its two settings slots
+//! ([`UiAction::DeviceAb`]) and lights the live one. On a narrow strip the toggle goes right
+//! after the preset name, before the preset arrows and BYPASS.
+//!
 //! **Pick before touching.** At most one of the two toggles is armed. With LEARN AUTOMATION, the
 //! next control the user moves in the plugin shows its automation lane in the arrangement (an
 //! empty lane is added when it has none); with LEARN MIDI, that control is armed as the MIDI
@@ -31,7 +36,7 @@
 //! acts on the [`UiAction::PluginLearn`] it returns. The same view is drawn in the window's strip
 //! and, as the fallback where a window cannot have one, in the parameter pane.
 
-use crate::action::UiAction;
+use crate::action::{AbRequest, AbSide, UiAction};
 use crate::canvas::{Align, Canvas, TextRun};
 use crate::event::{PointerButton, UiEvent};
 use crate::i18n::tf;
@@ -49,6 +54,7 @@ const NAME_W: f64 = 140.0;
 const AUTO_W: f64 = 132.0;
 const MIDI_W: f64 = 100.0;
 const BYPASS_W: f64 = 64.0;
+const AB_W: f64 = 40.0;
 const GAP: f64 = 6.0;
 const BTN_H: f64 = 20.0;
 const CLOSE_W: f64 = 22.0;
@@ -123,6 +129,9 @@ pub struct PluginLearnState {
     /// Whether the plugin is bypassed; `None` when the device has no bypass (the strip has no
     /// BYPASS button).
     pub bypassed: Option<bool>,
+    /// The live A/B settings slot; `None` for a plugin that cannot be compared (the strip has no
+    /// A|B toggle).
+    pub ab: Option<AbSide>,
     /// The plugin device (path key).
     pub device: DeviceKey,
     /// The plugin's name, drawn as it is.
@@ -231,6 +240,7 @@ impl PluginLearnStrip {
             state: PluginLearnState {
                 presets: None,
                 bypassed: None,
+                ab: None,
                 device: DeviceKey(String::new()),
                 plugin: String::new(),
                 mode: None,
@@ -370,6 +380,7 @@ impl PluginLearnStrip {
             Some(self.automation_rect()),
             Some(self.midi_rect()),
             self.bypass_rect(),
+            self.ab_rect(),
             Some(self.close_rect()),
             self.dock_rect(),
             self.shut_rect(),
@@ -425,8 +436,48 @@ impl PluginLearnStrip {
     }
 
     fn status_right(&self) -> f64 {
-        self.preset_rects()
-            .map_or(self.room_right(), |p| p.prev.x0 - GAP)
+        let presets = self
+            .preset_rects()
+            .map_or(self.room_right(), |p| p.prev.x0 - GAP);
+        self.ab_rect().map_or(presets, |r| r.x0 - GAP)
+    }
+
+    /// Whether the strip has room for the A|B toggle: the status text keeps [`MIN_STATUS_W`]
+    /// beside the preset arrows (when the plugin has presets) and the toggle. The toggle goes
+    /// right after the preset name when the strip narrows, before the arrows and BYPASS do.
+    fn ab_shown(&self) -> bool {
+        if self.state.ab.is_none() {
+            return false;
+        }
+        if self.state.bypassed.is_some() && self.bypass_rect().is_none() {
+            return false;
+        }
+        let room = self.room_right() - self.status_left();
+        let arrows = if self.state.presets.is_some() {
+            2.0 * ARROW_W + 2.0 * GAP
+        } else {
+            0.0
+        };
+        room >= MIN_STATUS_W + GAP + arrows + AB_W
+    }
+
+    /// The A|B toggle: left of the preset buttons, else at the right end of the room the strip
+    /// has. `None` when the plugin cannot be compared or the strip is too narrow (the preset
+    /// name is dropped first, then this toggle, then the preset arrows).
+    pub fn ab_rect(&self) -> Option<Rect> {
+        if !self.ab_shown() {
+            return None;
+        }
+        let right = self
+            .preset_edge()
+            .map_or(self.room_right(), |left| left - GAP);
+        let y = self.button_top();
+        Some(Rect::new(right - AB_W, y, right, y + BTN_H))
+    }
+
+    /// The left edge of the preset buttons (the A|B toggle sits left of them).
+    fn preset_edge(&self) -> Option<f64> {
+        self.preset_rects().map(|p| p.prev.x0)
     }
 
     /// The preset buttons: `[<] name [>]` at the right end of the room the strip has, when the
@@ -444,7 +495,12 @@ impl PluginLearnStrip {
         if room < MIN_STATUS_W + GAP + arrows {
             return None;
         }
-        let name_room = room - MIN_STATUS_W - GAP - arrows - 2.0 * GAP;
+        let name_room = room
+            - MIN_STATUS_W
+            - GAP
+            - arrows
+            - 2.0 * GAP
+            - if self.ab_shown() { AB_W + GAP } else { 0.0 };
         let name_w = (name_room >= PRESET_NAME_MIN).then(|| name_room.min(PRESET_NAME_MAX));
         let y = self.button_top();
         let rect = |x0: f64, w: f64| Rect::new(x0, y, x0 + w, y + BTN_H);
@@ -507,6 +563,19 @@ impl PluginLearnStrip {
                     },
                 )
                 .id("modal.plugin_learn.bypass"),
+            );
+        }
+        if let Some(r) = self.ab_rect().filter(|r| r.contains(pos)) {
+            return Some(
+                Help::new(
+                    r,
+                    if self.state.ab == Some(AbSide::B) {
+                        "Settings B are live. Click to go back to settings A"
+                    } else {
+                        "Settings A are live. Click to compare with settings B"
+                    },
+                )
+                .id("modal.plugin_learn.ab"),
             );
         }
         if self.close_rect().contains(pos) {
@@ -600,6 +669,11 @@ impl PluginLearnStrip {
                         },
                         merge: None,
                     }));
+                } else if self.ab_rect().is_some_and(|r| r.contains(*pos)) {
+                    out.push(UiAction::DeviceAb {
+                        device: self.state.device.clone(),
+                        request: AbRequest::Toggle,
+                    });
                 } else if self.close_rect().contains(*pos) {
                     out.push(self.request(PluginLearnRequest::Off));
                 } else if self.dock_rect().is_some_and(|r| r.contains(*pos)) {
@@ -685,6 +759,16 @@ impl PluginLearnStrip {
         if let Some(r) = self.bypass_rect() {
             let lit = (self.state.bypassed == Some(true)).then_some(t.warning);
             sp::button(c, st, r, "BYPASS", lit, hovered(r));
+        }
+        if let (Some(r), Some(side)) = (self.ab_rect(), self.state.ab) {
+            // Two halves, the live slot lit.
+            let half = r.width() / 2.0;
+            for (k, slot) in [AbSide::A, AbSide::B].into_iter().enumerate() {
+                let x0 = r.x0 + half * k as f64;
+                let part = Rect::new(x0, r.y0, x0 + half, r.y1);
+                let lit = (slot == side).then_some(st.loop_on);
+                sp::button(c, st, part, slot.letter(), lit, hovered(r));
+            }
         }
         let close = self.close_rect();
         sp::button(c, st, close, "\u{d7}", None, hovered(close));
