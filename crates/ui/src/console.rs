@@ -3999,6 +3999,32 @@ impl ConsoleView {
         ] {
             items.push((label.to_string(), MenuItem::Run(id)));
         }
+        // Sort Selected: the selected channels reordered by name, type or track order (a channel
+        // strip only: a bus is not sorted).
+        let channels = targets
+            .iter()
+            .filter(|t| {
+                self.strips
+                    .iter()
+                    .take(self.n_channels)
+                    .any(|s| &s.key == *t)
+            })
+            .count();
+        let on_channel = i < self.n_channels;
+        if on_channel && channels >= 2 {
+            for (label, id) in [
+                ("Sort selected by name", "mixer.sort_by_name"),
+                ("Sort selected by type", "mixer.sort_by_type"),
+                ("Sort selected by track order", "mixer.sort_by_track_order"),
+            ] {
+                items.push((label.to_string(), MenuItem::Run(id)));
+            }
+        } else if on_channel {
+            items.push((
+                "Sort selected (select two or more channels)".to_string(),
+                MenuItem::Disabled,
+            ));
+        }
         // The channel settings commands act on the selection; the strip clicked joins it first
         // when it is not in it.
         for (label, id) in [

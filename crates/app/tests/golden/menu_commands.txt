@@ -454,6 +454,9 @@ ShowParamLane | Show Automation Lane
 ShowTemplateFolder | Show Template Folder
 SnapshotEffects | Snapshot Includes Effects
 SongInfo | Song Information…
+SortChannels(Name) | By Name
+SortChannels(TrackOrder) | By Track Order
+SortChannels(Type) | By Type
 SoundAnalyst | Sound Analyst…
 SplitSub | Split Sub
 StartScreen | Start Screen…

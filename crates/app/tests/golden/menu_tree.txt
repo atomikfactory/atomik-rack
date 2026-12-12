@@ -360,6 +360,10 @@ Mixer
   Route to New Output Bus
   Create Parallel Channel
   Delete Channel
+  Sort Selected >
+    By Name
+    By Type
+    By Track Order
   ---
   Groups and VCAs >
     Create VCA from Selection

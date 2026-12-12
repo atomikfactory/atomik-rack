@@ -158,6 +158,13 @@ controls in Help Mode, which links here.
   of the group above it, and the console shows the groups inside a group right after it, set in by a bar for each
   level, with a fold arrow to hide or show them. Groups go eight levels deep; a group with an automation lane cannot be
   nested.
+  **Sort Selected** (Mixer > Sort Selected, the strip right-click menu and the rack device right-click menu, with two
+  or more channels selected) puts the selected channels in order by name ("Synth 2" before "Synth 10", the case
+  ignored), by type (instruments, drum machines, audio tracks, effect returns, the rest, then by name) or by track
+  order, and does the same for their devices in the rack and their tracks in the arrangement, in one undo step. The
+  selected channels trade places among the places they hold: the others do not move, a device keeps its rack column
+  and a track stays in its folder. A channel whose track is frozen stays where it is. A sort that changes nothing is
+  refused.
 - **The file browser.** The places on the left, the files on the right. It sorts by name, length or size, previews
   audio when you select a file, and goes back and forward like a web browser. All Locations lists the files of the
   library folder and of every bookmarked folder at once from an index kept up to date in the background (a drive that

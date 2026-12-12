@@ -109,6 +109,11 @@ impl<'r> Planner<'r> {
         let _ = edit.perform(&mut self.scratch);
     }
 
+    /// Whether no edit was planned yet.
+    pub(crate) fn is_empty(&self) -> bool {
+        self.edits.is_empty()
+    }
+
     /// The planned step.
     pub(crate) fn finish(mut self) -> Edit {
         if self.edits.len() == 1 {

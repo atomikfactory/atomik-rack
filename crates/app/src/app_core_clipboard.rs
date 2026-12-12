@@ -868,6 +868,7 @@ impl<S: EngineSink> AppCore<S> {
             | WorkflowCommand::DeleteDevices { .. }
             | WorkflowCommand::MoveDevices { .. }
             | WorkflowCommand::MoveDevicesToSlot { .. }
+            | WorkflowCommand::SortChannels { .. }
             | WorkflowCommand::RemoveClips { .. }
             | WorkflowCommand::RepeatClips { .. }
             | WorkflowCommand::AutomationIntoClip { .. }

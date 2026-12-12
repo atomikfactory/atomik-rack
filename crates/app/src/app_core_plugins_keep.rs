@@ -254,6 +254,7 @@ fn workflow_keeps_plugins(command: &WorkflowCommand) -> bool {
         WorkflowCommand::PasteDevices { .. }
         | WorkflowCommand::MoveDevices { .. }
         | WorkflowCommand::MoveDevicesToSlot { .. }
+        | WorkflowCommand::SortChannels { .. }
         | WorkflowCommand::PasteDevicesAt { .. }
         | WorkflowCommand::CreateInstrumentAt { .. }
         | WorkflowCommand::CreateEffectAt { .. }
