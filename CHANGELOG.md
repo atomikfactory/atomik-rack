@@ -49,6 +49,12 @@ may break APIs and the patch and project formats.
   and a track stays in its folder; a channel whose track is frozen stays where it is. A sort that would change
   nothing is refused. The three commands are in the command palette too.
 
+### Changed
+
+- Big songs edit and redraw faster. On a generated project of 64 tracks, 1,500 clips and 40,000 notes, moving a clip
+  now takes 6.8 ms instead of 14.3 ms (the rack and the mixer are no longer re-read for an edit that cannot change
+  them), a frame of the mixer 2.3 ms instead of 6.3 ms, and a frame of the rack 2.5 ms instead of 3.7 ms.
+
 ## [0.5.0-rc.10] - 2026-12-08
 
 ### Added

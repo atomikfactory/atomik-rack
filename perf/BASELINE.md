@@ -1617,3 +1617,25 @@ That is 0.21 to 0.23 us a batch per idle channel strip (0.42 to 0.53 before) and
 time went to the engine's gather (forty sockets of 64 samples zeroed, and for every output a scan of the cabled-input
 list to decide whether to zero it) and to the silence test walking all the sockets; the copies of a skipped node's
 outputs to their slots and the meter publication remain.
+
+## A big producer project, interactive (2026-12-12)
+
+`producer_song_doc` (64 tracks in 4 folders, about 1,500 clips holding 40,000 notes, two inserts on every channel, 8 FX
+returns) through `cargo bench -p atomik-model --bench producer` and `cargo bench -p atomik-app --bench large`: 21
+samples, 100 ms warm-up and 500 ms measurement, headless at 1920 x 1080 (the paints are scrolling frames recorded into a
+display list). Medians, before and after the three fixes of this change (the same machine and session):
+
+```text
+case                                before      after
+document/producer/save              8.901 ms    (unchanged)
+document/producer/load              27.582 ms   (unchanged)
+edit/large/move-clip+sync           14.3 ms     6.774 ms
+ui/large/arrangement-paint          1.014 ms    (unchanged)
+ui/large/console-paint              6.310 ms    2.305 ms
+ui/large/rack-paint                 3.660 ms    2.474 ms
+```
+
+What the move costs now: about 6 ms of the 6.8 is the engine's song (building the input 1.3 ms, compiling every track
+4.4 ms), which is re-made whole for every edit of a clip; a compile per track that is reused when a track's content did
+not change is the next step. Before the fix the sync also read the rack (3.5 ms) and the console (4 ms). The rack's
+remaining 2.5 ms is its sync (about 1.2 ms) and drawing.

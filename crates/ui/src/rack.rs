@@ -1463,7 +1463,9 @@ impl RackView {
     /// [`Self::sync`] on the document of the current scope (`doc` is the scope's view
     /// document, see [`Self::prepare`]).
     fn sync_in(&mut self, doc: &RackDoc, registry: &Registry) {
-        let shown = self.shown(doc, registry);
+        let stacks = self.stacks(doc, registry);
+        let send_stacks = self.send_stacks(doc, registry, &stacks);
+        let shown = self.displayed_with(doc, &stacks, &send_stacks);
         let trailing = usize::from(!self.scope.is_empty());
         let same_structure = self.synced
             && self.input_channels == doc.input_channels
@@ -1498,7 +1500,7 @@ impl RackView {
                         && (v.fx != Some(FxKind::AudioTrack)
                             || v.spec.fx.is_some() == v.analyser.tuner_on))
                 });
-        if !same_structure || !self.areas_current(doc, registry) {
+        if !same_structure || !self.areas_current(doc, &stacks, &send_stacks) {
             self.synced_shown = None;
             self.rebuild(doc, registry);
             self.repaint = true;

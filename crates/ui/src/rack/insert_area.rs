@@ -47,7 +47,7 @@ use crate::paint::fit_label;
 use atomik_device_sdk::{RACK_WIDTH, Registry};
 use atomik_model::{
     Command, ConsoleCommand, CreateOptions, CreateTarget, DeviceKey, FX_SLOTS, InsertEffect,
-    RackDevice, RackDoc, RackSlot, WorkflowCommand, insert_chain, send_chain,
+    RackDevice, RackDoc, RackSlot, WorkflowCommand, insert_chain_in, send_chain,
 };
 use std::collections::{BTreeMap, BTreeSet};
 use vello::kurbo::{Line, Point, Rect, RoundedRect, Stroke};
@@ -165,12 +165,13 @@ impl RackView {
             return out;
         }
         let mut taken: BTreeSet<DeviceKey> = BTreeSet::new();
+        let cables = atomik_model::CableMap::new(doc);
         for d in doc
             .devices
             .iter()
             .filter(|d| has_mix_top(&d.type_id) && sending.contains(&d.key))
         {
-            let members: Vec<DeviceKey> = insert_chain(doc, registry, &d.key)
+            let members: Vec<DeviceKey> = insert_chain_in(doc, registry, &cables, &d.key)
                 .into_iter()
                 .take_while(|k| {
                     !is_inner(k)
@@ -235,6 +236,17 @@ impl RackView {
     ) -> Vec<&'a RackDevice> {
         let stacks = self.stacks(doc, registry);
         let sends = self.send_stacks(doc, registry, &stacks);
+        self.displayed_with(doc, &stacks, &sends)
+    }
+
+    /// [`Self::displayed`] with the stacks and the send groups of `doc` already worked out (a
+    /// sync needs them twice and each costs a walk of the cables per strip).
+    pub(super) fn displayed_with<'a>(
+        &self,
+        doc: &'a RackDoc,
+        stacks: &BTreeMap<DeviceKey, Vec<DeviceKey>>,
+        sends: &[(usize, Vec<DeviceKey>)],
+    ) -> Vec<&'a RackDevice> {
         if stacks.is_empty() && sends.is_empty() {
             return doc.devices.iter().collect();
         }
@@ -255,7 +267,7 @@ impl RackView {
                 out.extend(stack.iter().filter_map(|k| doc.device(k)));
             }
             if doc.console.master.as_ref() == Some(&d.key) {
-                for (_, group) in &sends {
+                for (_, group) in sends {
                     out.extend(group.iter().filter_map(|k| doc.device(k)));
                 }
             }
@@ -434,9 +446,12 @@ impl RackView {
     /// Whether the laid-out areas still say what the document does: the same strips with the
     /// same stacked effects under the same names (a hidden stack changes no device row, so the
     /// layout check alone would miss it).
-    pub(super) fn areas_current(&self, doc: &RackDoc, registry: &Registry) -> bool {
-        let stacks = self.stacks(doc, registry);
-        let sends = self.send_stacks(doc, registry, &stacks);
+    pub(super) fn areas_current(
+        &self,
+        doc: &RackDoc,
+        stacks: &BTreeMap<DeviceKey, Vec<DeviceKey>>,
+        sends: &[(usize, Vec<DeviceKey>)],
+    ) -> bool {
         let owners: Vec<&RackDevice> = doc
             .devices
             .iter()

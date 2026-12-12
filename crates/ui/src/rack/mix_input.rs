@@ -5,7 +5,10 @@ use super::{Hit, RackView, UiAction, param_cmd};
 use crate::mix_panel::{self, MixButton, MixData};
 use atomik_core::ParamDescriptor;
 use atomik_device_sdk::Registry;
-use atomik_model::{Command, DeviceKey, RackDoc, bypass_inserts_commands, inserts_bypassed};
+use atomik_model::{
+    CableMap, Command, DeviceKey, RackDoc, bypass_inserts_commands, inserts_bypassed,
+    inserts_bypassed_in,
+};
 use vello::kurbo::Point;
 
 /// The strip's own insert bypass param: what BYPASS INSERT FX sets while there is no chain.
@@ -97,6 +100,7 @@ impl RackView {
     /// the fold state of the insert area and the output display. A panel whose data changed is
     /// re-recorded.
     pub(super) fn refresh_mix(&mut self, doc: &RackDoc, registry: &Registry) {
+        let cables = CableMap::new(doc);
         for i in 0..self.devices.len() {
             if !self.devices[i].is_mix() {
                 continue;
@@ -104,7 +108,7 @@ impl RackView {
             let key = self.devices[i].key.clone();
             let data = MixData {
                 follows: followed_source(doc, &key),
-                bypassed: inserts_bypassed(doc, registry, &key),
+                bypassed: inserts_bypassed_in(doc, registry, &cables, &key),
                 shown: self.inserts_shown(&key),
                 output: self
                     .outputs
