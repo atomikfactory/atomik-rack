@@ -171,6 +171,7 @@ use atomik_audio_io::StreamState;
 use atomik_model::{ClipId, Command, ConsoleCommand, DeviceKey};
 use atomik_ui::ContextTarget;
 use atomik_ui::CursorHint;
+use atomik_ui::arrangement::HeaderDrop;
 use atomik_ui::browser::CreateKind;
 use atomik_ui::context_menu::{ContextMenu, MenuOutcome};
 use atomik_ui::keymap::{
@@ -6028,6 +6029,7 @@ impl<B: AudioBackend> Shell<B> {
                 UiAction::InsertLibrary { .. }
                     | UiAction::InsertLibraryClip { .. }
                     | UiAction::ReplaceWithLibrary { .. }
+                    | UiAction::InsertLibraryTrack { .. }
             )
         });
         if !inserted {
@@ -6100,15 +6102,15 @@ impl<B: AudioBackend> Shell<B> {
         &mut self,
         pos: Point,
         released: bool,
-    ) -> Option<(DeviceKey, atomik_model::CreateSource)> {
+    ) -> Option<(HeaderDrop, atomik_model::CreateSource)> {
         let over = self.capture_over == Some(Pane::Arrangement);
         let source = self.core.view().dragged_replacement();
-        let device = self
+        let drop = self
             .core
             .header_replace_hover((over && source.is_some()).then_some(pos), source.as_ref());
         if released {
             self.core.header_replace_hover(None, None);
-            return device.zip(source);
+            return drop.zip(source);
         }
         self.repaint = true;
         None
@@ -7527,8 +7529,15 @@ impl<B: AudioBackend> Shell<B> {
                         None
                     };
                     self.forward(pane, event);
-                    if let Some((device, source)) = replaced {
-                        self.core.replace_device_with(device, source);
+                    if let Some((drop, source)) = replaced {
+                        match drop {
+                            HeaderDrop::Replace(device) => {
+                                self.core.replace_device_with(device, source);
+                            }
+                            HeaderDrop::Insert(place) => {
+                                self.core.create_instrument_track(source, place);
+                            }
+                        }
                         self.core.view_mut().browser_row_taken();
                     }
                 }
@@ -12768,7 +12777,12 @@ impl<B: AudioBackend> Shell<B> {
                     !drag.paths.is_empty() && drag.paths.iter().all(|p| is_library_item(p));
                 let library_ok = match target {
                     Some(Pane::Rack) => true,
-                    Some(Pane::Arrangement) => self.core.arrangement().clip_drop_hover().is_some(),
+                    Some(Pane::Arrangement) => {
+                        let a = self.core.arrangement();
+                        a.clip_drop_hover().is_some()
+                            || a.header_drop_target().is_some()
+                            || a.header_insert().is_some()
+                    }
                     _ => false,
                 };
                 Some(crate::drag_cursor::file_drop_hint(
@@ -12781,7 +12795,8 @@ impl<B: AudioBackend> Shell<B> {
             // cursor, not the not-allowed one of another pane.
             (_, Capture::Pane(Pane::Rack))
                 if self.capture_over == Some(Pane::Arrangement)
-                    && self.core.arrangement().header_drop_target().is_some() =>
+                    && (self.core.arrangement().header_drop_target().is_some()
+                        || self.core.arrangement().header_insert().is_some()) =>
             {
                 Some(self.core.view().cursor())
             }

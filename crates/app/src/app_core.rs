@@ -1598,6 +1598,9 @@ impl<S: EngineSink> AppCore<S> {
             UiAction::ReplaceWithLibrary { path, device } => {
                 self.load_library_item(&path, LoadTarget::Replace(device));
             }
+            UiAction::InsertLibraryTrack { path, place } => {
+                self.load_library_item(&path, LoadTarget::NewTrack(place));
+            }
             UiAction::ApplyLibraryPatch { path, device } => {
                 self.load_library_item(&path, LoadTarget::Device(device));
             }
