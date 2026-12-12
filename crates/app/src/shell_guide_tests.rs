@@ -318,8 +318,8 @@ fn the_start_screen_offers_the_examples_and_the_guide_as_cards() {
         "Basalt Beat",
         "Bus Room",
         "Moonrise",
-        "Seven short steps",
-        "first beat",
+        "Guided tours",
+        "First beat",
     ] {
         assert!(json.contains(name), "{name}");
     }

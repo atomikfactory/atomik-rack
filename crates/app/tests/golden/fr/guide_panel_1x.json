@@ -1,0 +1,23 @@
+{"ops":[
+{"fill":{"rrect":[686.00,552.00,986.00,764.00,10.00]},"brush":"#16181bff"},
+{"stroke":{"rrect":[686.00,552.00,986.00,764.00,10.00]},"width":1.00,"cap":"round","join":"round","brush":"#ffffff1c"},
+{"text":"FAITES VOTRE PREMIER MORCEAU   ÉTAPE 5 SUR 7","at":[702.00,576.00],"size":10.50,"weight":700,"align":"start","color":"#8f96a0ff"},
+{"text":"Mixer","at":[702.00,598.00],"size":14.50,"weight":700,"align":"start","color":"#ece8e1ff"},
+{"text":"Bougez un fader de canal pour régler un","at":[702.00,620.00],"size":11.50,"weight":400,"align":"start","color":"#8f96a0ff"},
+{"text":"niveau, puis ajoutez un effet avec Ctrl+E","at":[702.00,635.50],"size":11.50,"weight":400,"align":"start","color":"#8f96a0ff"},
+{"text":"(Cmd+E sur Mac), une réverbération ou un","at":[702.00,651.00],"size":11.50,"weight":400,"align":"start","color":"#8f96a0ff"},
+{"text":"delay par exemple.","at":[702.00,666.50],"size":11.50,"weight":400,"align":"start","color":"#8f96a0ff"},
+{"stroke":{"rrect":[702.00,683.00,713.00,694.00,2.50]},"width":1.00,"cap":"round","join":"round","brush":"#8f96a0ff"},
+{"fill":{"rrect":[704.50,685.50,710.50,691.50,1.00]},"brush":"#ffe08aff"},
+{"text":"un niveau de canal modifié","at":[721.00,692.00],"size":11.50,"weight":400,"align":"start","color":"#ece8e1ff"},
+{"stroke":{"rrect":[702.00,699.00,713.00,710.00,2.50]},"width":1.00,"cap":"round","join":"round","brush":"#8f96a0ff"},
+{"text":"un effet","at":[721.00,708.00],"size":11.50,"weight":400,"align":"start","color":"#8f96a0ff"},
+{"fill":{"rrect":[702.00,724.00,758.00,750.00,6.00]},"brush":"#262a30ff"},
+{"text":"Retour","at":[730.00,741.50],"size":12.00,"weight":400,"align":"center","color":"#ece8e1ff"},
+{"fill":{"rrect":[764.00,724.00,820.00,750.00,6.00]},"brush":"#ffe08ab0"},
+{"text":"Passer","at":[792.00,741.50],"size":12.00,"weight":400,"align":"center","color":"#ece8e1ff"},
+{"fill":{"rrect":[852.00,724.00,908.00,750.00,6.00]},"brush":"#262a30ff"},
+{"text":"Déplacer","at":[880.00,741.50],"size":12.00,"weight":400,"align":"center","color":"#ece8e1ff"},
+{"fill":{"rrect":[914.00,724.00,970.00,750.00,6.00]},"brush":"#262a30ff"},
+{"text":"Fermer","at":[942.00,741.50],"size":12.00,"weight":400,"align":"center","color":"#ece8e1ff"}
+]}

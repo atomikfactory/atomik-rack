@@ -1003,7 +1003,8 @@ démarrer un nouveau morceau à partir de lui. Fichier > Nouveau depuis un modè
 vôtres (seize au plus en tout). Un modèle s'ouvre comme un morceau sans titre, si bien qu'Enregistrer demande un
 emplacement et que le modèle lui-même n'est jamais modifié.
 
-Deux courtes visites partent de la fenêtre et du menu Aide. **Faites votre premier morceau** (Aide > Visite guidée)
+Deux courtes visites partent de la fenêtre (une carte Visites guidées avec un bouton Premier morceau et un bouton
+Premier beat) et du menu Aide. **Faites votre premier morceau** (Aide > Visite guidée)
 passe par un instrument, des notes, une boucle, des percussions, un mixage, l'enregistrement et l'export. **Faites
 votre premier beat** (Aide > Visite du premier beat) s'adresse aux faiseurs de beats : ajouter une Drum Machine,
 programmer un motif d'au moins quatre frappes, régler le tempo, ajouter une basse avec un clip de quatre notes,

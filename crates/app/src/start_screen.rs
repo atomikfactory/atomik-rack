@@ -7,9 +7,10 @@
 //! song stays at the top of the list (click the pin, or press P on the row).
 //!
 //! Below the title a strip of cards offers more: the factory example songs (each opens as a new
-//! unsaved song, with a line saying what it is for) and "Make your first song", which starts the
-//! guided first song (the same command as Help > Guided Tour). A second check box at the foot
-//! hides the guide card; the strip is then all examples.
+//! unsaved song, with a line saying what it is for) and one "Guided tours" card with two buttons,
+//! First song and First beat, which start the guided tours (the same commands as Help > Guided
+//! Tour and Help > First Beat Tour). A second check box at the foot hides the tours card; the
+//! strip is then all examples.
 //!
 //! Each example card and the template card also show a small picture of the song: its tracks as
 //! rows of clip blocks ([`crate::card_picture`]). The shell has them made on a worker thread
@@ -61,6 +62,8 @@ const PICTURE_H: f64 = 26.0;
 const CARD_PICTURE_H: f64 = 40.0;
 const STRIP: f64 = STRIP_CARD + 14.0;
 const STRIP_GAP: f64 = 12.0;
+/// The height of each of the two tour buttons inside the tours card.
+const TOUR_BUTTON_H: f64 = 24.0;
 /// The widest a card of the strip gets (one card alone does not stretch over the box).
 const STRIP_CARD_WIDTH: f64 = 240.0;
 /// The most example cards the strip shows.
@@ -152,9 +155,9 @@ pub enum Target {
     Pin(usize),
     /// The "show at start-up" check box.
     ShowAtStart,
-    /// The "Make your first song" card: the guided first song.
+    /// The "First song" button of the Guided tours card: the guided first song.
     Guide,
-    /// The "Make your first beat" card: the guided first beat.
+    /// The "First beat" button of the Guided tours card: the guided first beat.
     FirstBeat,
     /// The card of the example at this place of the examples list.
     Example(usize),
@@ -454,36 +457,56 @@ impl StartScreen {
         )
     }
 
-    /// The cards of the strip, in order: the guide card, then the examples.
-    fn card_targets(&self) -> Vec<Target> {
-        let mut targets = Vec::new();
-        if self.guide_offered && self.show_guide {
-            targets.push(Target::Guide);
-            targets.push(Target::FirstBeat);
-        }
-        targets.extend((0..self.examples.len()).map(Target::Example));
-        targets
-    }
-
-    /// The cards of the strip that are drawn, left to right.
-    fn card_rows(&self, view: Size) -> Vec<(Target, Rect)> {
+    /// The cards of the strip, left to right: the rectangle of each and the example it shows
+    /// (`None` for the tours card, which comes first).
+    fn strip_cards(&self, view: Size) -> Vec<(Option<usize>, Rect)> {
         if !self.cards_shown(view) {
             return Vec::new();
         }
-        let targets = self.card_targets();
+        let tours = self.guide_offered && self.show_guide;
+        let mut cards: Vec<Option<usize>> = Vec::new();
+        if tours {
+            cards.push(None);
+        }
+        cards.extend((0..self.examples.len()).map(Some));
         let r = self.rect(view);
-        let n = targets.len() as f64;
+        let n = cards.len() as f64;
         let inner = r.width() - 2.0 * PAD;
         let width = ((inner - STRIP_GAP * (n - 1.0)) / n).min(STRIP_CARD_WIDTH);
         let y = r.y0 + TOP;
-        targets
+        cards
             .into_iter()
             .enumerate()
-            .map(|(i, t)| {
+            .map(|(i, c)| {
                 let x = r.x0 + PAD + (width + STRIP_GAP) * i as f64;
-                (t, Rect::new(x, y, x + width, y + STRIP_CARD))
+                (c, Rect::new(x, y, x + width, y + STRIP_CARD))
             })
             .collect()
+    }
+
+    /// The two buttons inside the tours card, one over the other: First song, First beat (a
+    /// button of the full card width, so the longer French labels fit).
+    fn tour_buttons(card: Rect) -> (Rect, Rect) {
+        let y1 = card.y1 - 10.0;
+        let second = Rect::new(card.x0 + 12.0, y1 - TOUR_BUTTON_H, card.x1 - 12.0, y1);
+        let first = second.with_origin(Point::new(second.x0, second.y0 - TOUR_BUTTON_H - 4.0));
+        (first, second)
+    }
+
+    /// The cards of the strip that are drawn, left to right. The tours card is its two buttons.
+    fn card_rows(&self, view: Size) -> Vec<(Target, Rect)> {
+        let mut rows = Vec::new();
+        for (card, rect) in self.strip_cards(view) {
+            match card {
+                None => {
+                    let (song, beat) = Self::tour_buttons(rect);
+                    rows.push((Target::Guide, song));
+                    rows.push((Target::FirstBeat, beat));
+                }
+                Some(i) => rows.push((Target::Example(i), rect)),
+            }
+        }
+        rows
     }
 
     /// Whether the window is wide enough for the recent column beside the left one.
@@ -803,8 +826,9 @@ impl StartScreen {
             "Start a song, or pick up where you left off.".to_string(),
         ];
         if self.guide_offered && self.show_guide {
-            lines.push("Make your first song".to_string());
-            lines.push("Make your first beat".to_string());
+            lines.push("Guided tours".to_string());
+            lines.push("First song".to_string());
+            lines.push("First beat".to_string());
         }
         for e in &self.examples {
             lines.push(e.name.clone());
@@ -1107,33 +1131,32 @@ impl StartScreen {
         }
     }
 
-    /// The strip of cards under the title: the guide card, then the examples.
+    /// The strip of cards under the title: the tours card, then the examples.
     fn paint_strip(&self, canvas: &mut dyn Canvas, theme: &Theme, view: Size) {
-        for (target, rect) in self.card_rows(view) {
-            let (title, line) = match target {
-                Target::Guide => ("Make your first song", "Seven short steps to an export."),
-                Target::FirstBeat => (
-                    "Make your first beat",
-                    "Drums, bass and chords in seven steps.",
-                ),
-                Target::Example(i) => (
+        for (card, rect) in self.strip_cards(view) {
+            let (title, line) = match card {
+                None => ("Guided tours", "Seven short steps each."),
+                Some(i) => (
                     self.examples[i].name.as_str(),
                     self.examples[i].line.as_str(),
                 ),
-                _ => continue,
             };
             let shape = RoundedRect::from_rect(rect, 8.0);
             canvas.fill_with(shape, theme.browser_row);
-            if self.hover == Some(target) {
+            if let Some(i) = card
+                && self.hover == Some(Target::Example(i))
+            {
                 canvas.fill_with(shape, theme.selection);
             }
-            let edge = if matches!(target, Target::Guide | Target::FirstBeat) {
+            let edge = if card.is_none() {
                 theme.highlight
             } else {
                 theme.section_line
             };
             canvas.stroke_with(shape, 1.0, edge);
-            if self.focus == target {
+            if let Some(i) = card
+                && self.focus == Target::Example(i)
+            {
                 canvas.stroke_with(shape, 1.5, theme.focus);
             }
             // A long title takes a second line and leaves two for the description.
@@ -1150,11 +1173,17 @@ impl StartScreen {
                 );
             }
             let first = 21.0 + 15.0 * (heading.len() as f64 - 1.0) + 20.0;
-            let room = if heading.len() > 1 { 2 } else { 3 };
-            for (n, text) in crate::guide::wrap(line, rect.width() - 24.0, 11.0)
-                .iter()
-                .take(room)
-                .enumerate()
+            // The tours card keeps its foot for the two buttons.
+            let room = match (card.is_none(), heading.len() > 1) {
+                (true, _) => 2,
+                (false, true) => 2,
+                (false, false) => 3,
+            };
+            for (n, text) in
+                crate::guide::wrap(&atomik_ui::i18n::tr(line), rect.width() - 24.0, 11.0)
+                    .iter()
+                    .take(room)
+                    .enumerate()
             {
                 canvas.text(&TextRun::new(
                     text.clone(),
@@ -1163,7 +1192,33 @@ impl StartScreen {
                     theme.text_muted,
                 ));
             }
-            if let Target::Example(i) = target {
+            if card.is_none() {
+                let (song, beat) = Self::tour_buttons(rect);
+                for (target, button, label) in [
+                    (Target::Guide, song, "First song"),
+                    (Target::FirstBeat, beat, "First beat"),
+                ] {
+                    let shape = RoundedRect::from_rect(button, 6.0);
+                    canvas.fill_with(shape, theme.selection);
+                    if self.hover == Some(target) {
+                        canvas.stroke_with(shape, 1.0, theme.highlight);
+                    }
+                    if self.focus == target {
+                        canvas.stroke_with(shape, 1.5, theme.focus);
+                    }
+                    let text = fit_label_in(canvas, label, button.width() - 8.0, 12.0);
+                    canvas.text(
+                        &TextRun::new(
+                            text,
+                            Point::new(button.center().x, button.y0 + 16.5),
+                            12.0,
+                            theme.text,
+                        )
+                        .align(Align::Center),
+                    );
+                }
+            }
+            if let Some(i) = card {
                 let slot = self.picture(PictureOf::Example(i));
                 if slot.has_room() {
                     let area = Rect::new(

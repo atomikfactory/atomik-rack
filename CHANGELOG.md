@@ -8,6 +8,16 @@ may break APIs and the patch and project formats.
 
 ## [Unreleased]
 
+### Changed
+
+- **One Guided tours card on the start screen.** The two tour cards (first song, first beat) are one card with a First
+  song and a First beat button, so the strip has four cards again and the example cards show their whole text.
+
+### Fixed
+
+- **French for the first-song tour.** The steps, buttons and tooltips of the first-song tour panel were English in
+  French; they are translated now, and the panel wraps the text after translating it, for both tours.
+
 ## [0.5.0-rc.11] - 2026-12-12
 
 ### Added
