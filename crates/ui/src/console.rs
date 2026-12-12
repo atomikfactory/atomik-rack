@@ -478,9 +478,11 @@ struct Menu {
     current: Option<usize>,
     /// A colour swatch per row (the buses of an output selector menu), by row.
     colors: Vec<Option<Color>>,
-    /// Rows drawn greyed though they can be chosen (an Audio I/O pair the project switched
-    /// off), by row.
+    /// Rows drawn greyed though they can be chosen (an Audio I/O pair with one channel the
+    /// project switched off), by row.
     muted: Vec<bool>,
+    /// Why a greyed row cannot be chosen, shown as its tooltip, by row.
+    reasons: Vec<Option<String>>,
     /// The panel, its scrolling and the hover row (rows are list indices).
     list: PickList,
 }
@@ -501,6 +503,7 @@ impl Menu {
             current: None,
             colors: Vec::new(),
             muted: Vec::new(),
+            reasons: Vec::new(),
             list,
         }
     }
@@ -2283,14 +2286,19 @@ impl ConsoleView {
         self.menu.as_ref()?.row_rect(i).map(|r| r.center())
     }
 
-    /// Whether each menu row is drawn greyed although it can be chosen (an Audio I/O pair the
-    /// project switched off), by row.
+    /// Whether each menu row is drawn greyed although it can be chosen (an Audio I/O pair with
+    /// one channel the project switched off), by row.
     pub fn menu_muted(&self) -> Vec<bool> {
         self.menu.as_ref().map_or_else(Vec::new, |m| {
             (0..m.items.len())
                 .map(|i| m.muted.get(i).copied().unwrap_or(false))
                 .collect()
         })
+    }
+
+    /// The row of the open menu that is the strip's current destination (marked with a dot).
+    pub fn menu_current(&self) -> Option<usize> {
+        self.menu.as_ref()?.current
     }
 
     /// Whether menu row `i` can be chosen (greyed rows cannot).
@@ -4248,7 +4256,9 @@ impl ConsoleView {
     }
 
     /// The output selector of strip `i`: Master, each bus that would not loop, the Audio I/O
-    /// pairs (greyed with the reason when in use or beyond the project's outputs) and "New bus...".
+    /// pairs (greyed with the reason when in use, switched off or beyond the project's outputs)
+    /// and "New bus...". A pair with one channel off can still be chosen (the row says so); a
+    /// pair with both off cannot, and its tooltip says why.
     fn open_output_menu(&mut self, i: usize, pos: Point, doc: &RackDoc) {
         let Some(strip) = self.strips.get(i).map(|s| s.key.clone()) else {
             return;
@@ -4276,6 +4286,9 @@ impl ConsoleView {
             })
         };
         let mut items: Vec<(String, MenuItem)> = Vec::new();
+        let mut reasons: Vec<Option<String>> = Vec::new();
+        // The row of the strip's own pair when that pair is off and so cannot be chosen.
+        let mut current_off = None;
         let mut hinted = false;
         for o in output_options(doc, &strip) {
             match (&o.dest, o.avail) {
@@ -4293,17 +4306,35 @@ impl ConsoleView {
                     items.push((name, MenuItem::Output(o.dest.clone())));
                 }
                 (OutputDest::AudioIo(n), OutputAvail::Available) => {
-                    // An off channel can still be chosen: the row says why it will be silent.
-                    let text = match pair_off(doc, *n) {
-                        PairOff::None => pair_name(*n),
-                        PairOff::One => {
-                            crate::i18n::tf("{pair} (half off)", &[("pair", &pair_name(*n))])
-                        }
+                    // A pair with both channels off is greyed and cannot be chosen (the tooltip
+                    // says why); with one off it can, and the row says it will be half silent.
+                    let (text, item) = match pair_off(doc, *n) {
+                        PairOff::None => (pair_name(*n), MenuItem::Output(o.dest.clone())),
+                        PairOff::One => (
+                            crate::i18n::tf("{pair} (half off)", &[("pair", &pair_name(*n))]),
+                            MenuItem::Output(o.dest.clone()),
+                        ),
                         PairOff::Both => {
-                            crate::i18n::tf("{pair} (off: silent)", &[("pair", &pair_name(*n))])
+                            if o.dest == now {
+                                current_off = Some(items.len());
+                            }
+                            reasons.resize(items.len(), None);
+                            reasons.push(Some(
+                                crate::i18n::tr(
+                                    "Both channels of this pair are switched off on the Audio I/O panel: switch one on to choose it",
+                                )
+                                .into_owned(),
+                            ));
+                            (
+                                crate::i18n::tf(
+                                    "{pair} (off: silent)",
+                                    &[("pair", &pair_name(*n))],
+                                ),
+                                MenuItem::Disabled,
+                            )
                         }
                     };
-                    items.push((text, MenuItem::Output(o.dest.clone())))
+                    items.push((text, item))
                 }
                 (OutputDest::AudioIo(n), OutputAvail::InUse) => {
                     let text = match owner_of(*n) {
@@ -4343,7 +4374,8 @@ impl ConsoleView {
             .collect();
         let current = items
             .iter()
-            .position(|(_, it)| matches!(it, MenuItem::Output(d) if *d == now));
+            .position(|(_, it)| matches!(it, MenuItem::Output(d) if *d == now))
+            .or(current_off);
         let origin = self.menu_origin(pos, items.len());
         self.menu = Some(Menu {
             strip: Some(strip),
@@ -4351,6 +4383,7 @@ impl ConsoleView {
             current,
             colors,
             muted,
+            reasons,
             ..Menu::plain(items, origin)
         });
         if let Some(m) = &mut self.menu {
@@ -6680,7 +6713,8 @@ fn output_selector(
     } else {
         t.text
     };
-    // The colour of the bus the strip plays into.
+    // The colour of the bus the strip plays into, or the warning dot of a route to switched-off
+    // channels (the strip is silent there).
     let shift = if let Some(color) = swatch {
         let dot = Rect::new(
             r.x0 + 3.0,
@@ -6689,6 +6723,9 @@ fn output_selector(
             r.center().y + 2.5,
         );
         c.fill_with(RoundedRect::from_rect(dot, 1.5), color);
+        7.0
+    } else if muted {
+        c.fill_with(Circle::new(pt(r.x0 + 5.5, r.center().y), 2.5), t.warning);
         7.0
     } else {
         0.0

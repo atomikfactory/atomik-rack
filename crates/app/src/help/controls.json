@@ -374,6 +374,11 @@
     "text": "Where this strip's sound goes: the master, a bus or another channel. Click to choose.",
     "more": "The main window"
   },
+  "console.output_off": {
+    "title": "Switched-off pair",
+    "text": "Both channels of this pair of Audio I/O outputs are switched off, so a strip that plays into it is silent. Switch a channel on in the Audio I/O panel at the top of the rack to choose the pair.",
+    "more": "The main window"
+  },
   "console.insert": {
     "title": "Insert slot",
     "text": "An effect that sits in the strip's signal path, before the fader. Click to select it or to add one, and drag to change the order.",

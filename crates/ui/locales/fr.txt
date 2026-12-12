@@ -7435,3 +7435,8 @@ The level of one channel on the scale of the chosen ballistics. Click it to rese
 Detach => Détacher
 Moves the Big Meter into a window of its own, or back over the rack when it is already in one. => Déplace le grand vumètre dans une fenêtre à lui, ou le remet au-dessus du rack quand il est déjà dans une fenêtre.
 Hides the Big Meter; View > Big Meter shows it again. => Masque le grand vumètre ; Affichage > Grand vumètre le réaffiche.
+# The console output selector and the Audio I/O channels that are switched off
+Both channels of this pair are switched off on the Audio I/O panel: switch one on to choose it => Les deux canaux de cette paire sont désactivés sur le panneau Audio I/O : activez-en un pour la choisir
+Where this strip's output goes: a channel of this pair is switched off on the Audio I/O panel => Où va la sortie de cette piste : un canal de cette paire est désactivé sur le panneau Audio I/O
+Switched-off pair => Paire désactivée
+Both channels of this pair of Audio I/O outputs are switched off, so a strip that plays into it is silent. Switch a channel on in the Audio I/O panel at the top of the rack to choose the pair. => Les deux canaux de cette paire de sorties Audio I/O sont désactivés : une piste qui joue dedans est donc silencieuse. Activez un canal dans le panneau Audio I/O en haut du rack pour choisir la paire.

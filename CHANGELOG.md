@@ -54,6 +54,10 @@ may break APIs and the patch and project formats.
 - Big songs edit and redraw faster. On a generated project of 64 tracks, 1,500 clips and 40,000 notes, moving a clip
   now takes 6.8 ms instead of 14.3 ms (the rack and the mixer are no longer re-read for an edit that cannot change
   them), a frame of the mixer 2.3 ms instead of 6.3 ms, and a frame of the rack 2.5 ms instead of 3.7 ms.
+- **A mixer strip's output menu greys a pair of outputs that is switched off.** When both channels of an Audio I/O
+  pair are switched off the row stays in the list but is greyed and cannot be chosen, and pointing at it says why; a
+  strip that already plays into such a pair shows its selector greyed with a warning dot. A pair with one channel off
+  can still be chosen.
 
 ### Fixed
 

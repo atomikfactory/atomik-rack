@@ -1080,8 +1080,9 @@ theme is saved in them.
   project still opens in a version 49.
   A switched-off output is shown the same way elsewhere: its jack on the back of the Audio I/O panel is dimmed and says
   "off", and a mixer strip that plays into an Audio I/O pair with an off channel greys its output selector and writes
-  "off" in it. The selector's menu still lets you choose such a pair; its row reads "off: silent" so you know why you
-  hear nothing.
+  "off" in it. In the selector's menu a pair with both channels off is greyed and cannot be chosen (its row reads "off: silent",
+  and pointing at it says why); a pair with one channel off can still be chosen and reads "half off". A strip that
+  already plays into a pair that went off keeps it, shown greyed with a warning dot.
 
 ## CPU use
 

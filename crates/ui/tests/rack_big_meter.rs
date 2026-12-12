@@ -188,12 +188,7 @@ fn a_kept_pair_is_shown_when_the_interface_has_it_and_the_first_output_pair_when
     assert_eq!(v.big_pair_index(), first_out);
     assert_eq!(v.big_pair_key(), None);
     // The keys of this interface restore their pair, whichever place it has in the list.
-    let key = pairs(i, o)
-        .iter()
-        .enumerate()
-        .map(|(k, _)| atomik_ui::big_meter::pair_key(i, o, k).unwrap())
-        .last()
-        .unwrap();
+    let key = atomik_ui::big_meter::pair_key(i, o, pairs(i, o).len() - 1).unwrap();
     v.set_big_meter_pair(Some(key.clone()));
     assert_eq!(v.big_pair_index(), pairs(i, o).len() - 1);
     assert_eq!(v.big_pair_key(), Some(key));
