@@ -1,10 +1,12 @@
 //! Rack editing follow-ups in the views: the "+" handles inside an unfolded container, the
 //! device types grouped by family for the Create menu, and a browser row dragged onto a track
-//! header of the arrangement.
+//! header of the arrangement (replacing its device) or between two track headers (a new track).
 
 mod support;
 
-use atomik_model::{Command, ContainerCommand, CreateSource, Document, RackDoc};
+use atomik_library::device_uri;
+use atomik_model::{Command, ContainerCommand, CreateSource, Document, RackDoc, TrackPlace};
+use atomik_ui::arrangement::HeaderDrop;
 use atomik_ui::browser::device_groups;
 use atomik_ui::kurbo::{Point, Size};
 use atomik_ui::{Key, Modifiers, PointerButton, RackView, Theme, UiEvent};
@@ -216,7 +218,7 @@ fn a_track_header_outlines_for_a_row_that_can_replace_its_device_and_only_then()
     // An instrument row over an instrument track: the header is the target.
     assert_eq!(
         v.replace_hover(Some(header), Some(&synth), &doc, &reg),
-        Some(key("lead"))
+        Some(HeaderDrop::Replace(key("lead")))
     );
     assert_eq!(v.header_drop_target(), Some(&key("lead")));
     assert!(v.needs_repaint());
@@ -243,4 +245,153 @@ fn a_taken_row_closes_a_create_browser_and_a_plain_browser_stays() {
     v.open_browser_create(atomik_ui::browser::CreateKind::Instrument, &reg);
     v.browser_row_taken();
     assert!(!v.browser_visible());
+}
+
+// ---------------------------------------------------- an instrument between two track headers
+
+/// The index of `k`'s track in the song, and the top and bottom of its first lane row.
+fn track_edges(v: &atomik_ui::ArrangementView, doc: &RackDoc, k: &str) -> (usize, f64, f64) {
+    let at = doc
+        .song
+        .tracks
+        .iter()
+        .position(|t| t.device == key(k))
+        .unwrap();
+    let r = v.lane_rect(&key(k), 0).expect("lane shown");
+    (at, r.y0, r.y1)
+}
+
+#[test]
+fn an_instrument_row_at_the_edge_of_a_header_offers_a_new_track_there() {
+    let (doc, reg) = (song_doc(), registry());
+    let mut v = arrangement(&doc, &reg);
+    let header = v.track_header_center(&key("lead")).expect("header");
+    let (at, top, _) = track_edges(&v, &doc, "lead");
+    let synth = CreateSource::Type("atomik.mono-bass".into());
+    let edge = Point::new(header.x, top + 2.0);
+    let place = TrackPlace {
+        to_index: at,
+        into: None,
+    };
+    assert_eq!(
+        v.replace_hover(Some(edge), Some(&synth), &doc, &reg),
+        Some(HeaderDrop::Insert(place))
+    );
+    let line = v.header_insert().expect("the insertion line shows");
+    assert_eq!(line.place, place);
+    assert!((line.y - top).abs() < 0.5, "the line is on the edge");
+    assert_eq!(v.header_drop_target(), None, "no header is outlined");
+    // Just above the edge (the bottom of the track before) is the same place.
+    assert_eq!(
+        v.replace_hover(
+            Some(Point::new(header.x, top - 2.0)),
+            Some(&synth),
+            &doc,
+            &reg
+        ),
+        Some(HeaderDrop::Insert(place))
+    );
+    // The middle of the header replaces, and the line goes.
+    assert_eq!(
+        v.replace_hover(Some(header), Some(&synth), &doc, &reg),
+        Some(HeaderDrop::Replace(key("lead")))
+    );
+    assert_eq!(v.header_insert(), None);
+    // An effect makes no track: at the edge it is what the header under it takes (nothing).
+    let fx = CreateSource::Type("atomik.reverb".into());
+    assert_eq!(v.replace_hover(Some(edge), Some(&fx), &doc, &reg), None);
+    assert_eq!(v.header_insert(), None);
+    // Leaving clears it all.
+    let _ = v.replace_hover(Some(edge), Some(&synth), &doc, &reg);
+    assert_eq!(v.replace_hover(None, Some(&synth), &doc, &reg), None);
+    assert_eq!(v.header_insert(), None);
+}
+
+#[test]
+fn the_bottom_edge_of_the_last_track_and_the_space_below_it_add_at_the_end() {
+    let (doc, reg) = (song_doc(), registry());
+    let mut v = arrangement(&doc, &reg);
+    let last = doc.song.tracks.last().unwrap().device.clone();
+    let header = v.track_header_center(&last).expect("header");
+    let synth = CreateSource::Type("atomik.mono-bass".into());
+    let end = TrackPlace {
+        to_index: doc.song.tracks.len(),
+        into: None,
+    };
+    let bottom = (0..8)
+        .filter_map(|lane| v.lane_rect(&last, lane))
+        .map(|r| r.y1)
+        .fold(f64::MIN, f64::max);
+    assert_eq!(
+        v.replace_hover(
+            Some(Point::new(header.x, bottom - 2.0)),
+            Some(&synth),
+            &doc,
+            &reg
+        ),
+        Some(HeaderDrop::Insert(end))
+    );
+    assert_eq!(
+        v.replace_hover(
+            Some(Point::new(header.x, bottom + 30.0)),
+            Some(&synth),
+            &doc,
+            &reg
+        ),
+        Some(HeaderDrop::Insert(end))
+    );
+}
+
+#[test]
+fn a_library_instrument_dropped_between_headers_inserts_a_track_and_on_a_header_replaces() {
+    let (doc, reg) = (song_doc(), registry());
+    let mut v = arrangement(&doc, &reg);
+    let header = v.track_header_center(&key("lead")).expect("header");
+    let (at, top, _) = track_edges(&v, &doc, "lead");
+    let paths = vec![device_uri("atomik.mono-bass")];
+    let edge = Point::new(header.x, top + 1.0);
+    let _ = v.handle(
+        &UiEvent::FileHover {
+            pos: edge,
+            paths: paths.clone(),
+        },
+        &doc,
+        &reg,
+    );
+    assert!(
+        v.header_insert().is_some(),
+        "the line shows while it hovers"
+    );
+    let out = v.handle(
+        &UiEvent::FileDrop {
+            pos: edge,
+            paths: paths.clone(),
+        },
+        &doc,
+        &reg,
+    );
+    assert!(
+        out.iter().any(|a| matches!(
+            a,
+            atomik_ui::UiAction::InsertLibraryTrack { path, place }
+                if *path == paths[0] && *place == TrackPlace { to_index: at, into: None }
+        )),
+        "{out:?}"
+    );
+    assert_eq!(v.header_insert(), None, "the drop clears the line");
+    let out = v.handle(
+        &UiEvent::FileDrop {
+            pos: header,
+            paths: paths.clone(),
+        },
+        &doc,
+        &reg,
+    );
+    assert!(
+        out.iter().any(|a| matches!(
+            a,
+            atomik_ui::UiAction::ReplaceWithLibrary { device, .. } if *device == key("lead")
+        )),
+        "{out:?}"
+    );
 }

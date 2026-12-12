@@ -63,7 +63,7 @@ pub(super) struct TrackMoveDrag {
 
 /// An insertion place before it is turned into a command: the index among all tracks, the
 /// folder, the line.
-type Insertion = (usize, Option<u32>, f64);
+pub(super) type Insertion = (usize, Option<u32>, f64);
 
 impl ArrangementView {
     /// Starts a drag of the tracks `devices` from a press on the header of `press`.
@@ -280,7 +280,7 @@ impl ArrangementView {
 
     /// The insertion place at `y`: the index among all tracks it goes before, the folder it
     /// joins and the y of its line.
-    fn insertion_at(&self, y: f64) -> Option<Insertion> {
+    pub(super) fn insertion_at(&self, y: f64) -> Option<Insertion> {
         let song = &self.song;
         let outline = song.outline();
         let mut track_parent: BTreeMap<usize, Option<u32>> = BTreeMap::new();

@@ -437,6 +437,16 @@ pub enum UiAction {
         /// The device that is replaced.
         device: DeviceKey,
     },
+    /// A device row or a one-device patch of an instrument from the library was dropped at the
+    /// edge between two track headers of the arrangement (or below the last track): the
+    /// instrument is created, routed, with a new song track at `place`, as one undo step. A
+    /// patch also loads its sound.
+    InsertLibraryTrack {
+        /// The device URI or the `.atomikpatch` file.
+        path: PathBuf,
+        /// Where the new track goes in the track list.
+        place: atomik_model::TrackPlace,
+    },
     /// A patch item was dropped on the patch strip of a device: the device takes the patch if
     /// the file holds one device of the device's type (the app says why when it does not). One
     /// undo step.

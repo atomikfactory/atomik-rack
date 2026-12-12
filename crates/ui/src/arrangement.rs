@@ -107,6 +107,7 @@ pub use audio_edit::AudioMenu;
 pub use energy_lane::ENERGY_LANE_HEIGHT;
 pub use ghost::TakeGhost;
 pub use harmony_lanes::{CHORD_LANE_HEIGHT, KEY_LANE_HEIGHT};
+pub use header_drop::HeaderDrop;
 pub use heights::{
     COMPACT_BELOW, MAX_ROW_HEIGHT, MAX_TRACK_ZOOM, MIN_ROW_HEIGHT, MIN_TRACK_ZOOM, TRACK_ZOOM_STEP,
     clamp_track_zoom, scaled_height,
@@ -1077,6 +1078,9 @@ pub struct ArrangementView {
     clip_hover: Option<(DeviceKey, usize, i64)>,
     /// The track header a library device or patch that can replace its device hovers over.
     header_hover: Option<DeviceKey>,
+    /// The place between two tracks where an instrument hovering at a header's edge would get
+    /// a new track (the line is drawn there).
+    header_insert: Option<TrackDrop>,
     /// The device type a hovering patch file holds, read once per file.
     lib_peek: Option<(std::path::PathBuf, Option<String>)>,
 }
@@ -1206,6 +1210,7 @@ impl ArrangementView {
             drop_hover: None,
             clip_hover: None,
             header_hover: None,
+            header_insert: None,
             lib_peek: None,
         }
     }
@@ -3235,9 +3240,17 @@ impl ArrangementView {
                         });
                     }
                 } else if paths.iter().any(|p| library_drop::is_library(p)) {
-                    if let Some((path, device)) = self.header_replace_at(paths, *pos, doc, registry)
+                    if let Some((path, (drop, _))) =
+                        self.header_library_drop(paths, *pos, doc, registry)
                     {
-                        out.push(UiAction::ReplaceWithLibrary { path, device });
+                        out.push(match drop {
+                            HeaderDrop::Replace(device) => {
+                                UiAction::ReplaceWithLibrary { path, device }
+                            }
+                            HeaderDrop::Insert(place) => {
+                                UiAction::InsertLibraryTrack { path, place }
+                            }
+                        });
                     } else if let Some(path) = library_drop::clip_item(paths)
                         && let Some((track, lane, tick)) = self.clip_drop_target_at(*pos)
                     {
@@ -3295,9 +3308,9 @@ impl ArrangementView {
         if paths.iter().any(|p| library_drop::is_library(p)) {
             self.set_drop_hover(None);
             let header = self
-                .header_replace_at(paths, pos, doc, registry)
-                .map(|(_, device)| device);
-            self.set_header_hover(header);
+                .header_library_drop(paths, pos, doc, registry)
+                .map(|(_, found)| found);
+            self.show_header_drop(header);
             let target = library_drop::clip_item(paths).and_then(|_| self.clip_drop_target_at(pos));
             self.set_clip_hover(target);
             return;
