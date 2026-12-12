@@ -1441,3 +1441,91 @@ fn replacing_an_instrument_with_a_patch_keeps_its_track() {
     assert_eq!(c.doc().song.tracks.len(), 1, "no second track");
     assert_eq!(c.doc().song.tracks[0].device, device);
 }
+
+// ------------------------------------------------------------ a new track between two tracks
+
+fn track_order(c: &AppCore<RecordingSink>) -> Vec<DeviceKey> {
+    c.doc()
+        .song
+        .tracks
+        .iter()
+        .map(|t| t.device.clone())
+        .collect()
+}
+
+#[test]
+fn a_device_row_dropped_between_two_tracks_gets_its_new_track_there_in_one_undo_step() {
+    let lib = Tmp::new("new-track-row");
+    let mut c = core(&lib);
+    for _ in 0..3 {
+        c.load_library_item(&device_uri(SYNTH), LoadTarget::Default);
+    }
+    let before = track_order(&c);
+    assert_eq!(before.len(), 3);
+    let place = atomik_model::TrackPlace {
+        to_index: 1,
+        into: None,
+    };
+    c.load_library_item(&device_uri(SYNTH), LoadTarget::NewTrack(place));
+    let after = track_order(&c);
+    assert_eq!(after.len(), 4);
+    let new = after[1].clone();
+    assert!(!before.contains(&new), "the new track is the second one");
+    assert_eq!(
+        [&after[0], &after[2], &after[3]],
+        [&before[0], &before[1], &before[2]]
+    );
+    // In the rack it follows the first track's device and that device's channel.
+    let doc = c.doc();
+    let pos = |k: &DeviceKey| doc.devices.iter().position(|d| &d.key == k).unwrap();
+    let first_channel = doc
+        .console
+        .channel_of(&before[0])
+        .map(|ch| ch.channel.clone());
+    let anchor = first_channel
+        .as_ref()
+        .map_or(pos(&before[0]), |ch| pos(ch).max(pos(&before[0])));
+    assert_eq!(pos(&new), anchor + 1, "right after the track before it");
+    assert!(
+        doc.song.track(&new).unwrap().armed,
+        "a created track is armed"
+    );
+    c.undo();
+    assert_eq!(track_order(&c), before, "one undo step takes it all back");
+}
+
+#[test]
+fn a_patch_dropped_at_the_top_of_the_track_list_gets_the_first_track() {
+    let lib = Tmp::new("new-track-patch");
+    let path = one_device_patch(&lib, SYNTH, "Lead");
+    let mut c = core(&lib);
+    for _ in 0..2 {
+        c.load_library_item(&device_uri(SYNTH), LoadTarget::Default);
+    }
+    let before = track_order(&c);
+    let place = atomik_model::TrackPlace {
+        to_index: 0,
+        into: None,
+    };
+    c.load_library_item(&path, LoadTarget::NewTrack(place));
+    let after = track_order(&c);
+    assert_eq!(after.len(), 3);
+    assert!(!before.contains(&after[0]), "the patch's track comes first");
+    assert_eq!(&after[1..], &before[..]);
+    c.undo();
+    assert_eq!(track_order(&c), before);
+}
+
+#[test]
+fn an_effect_row_dropped_between_two_tracks_makes_no_track() {
+    let lib = Tmp::new("new-track-fx");
+    let mut c = core(&lib);
+    c.load_library_item(&device_uri(SYNTH), LoadTarget::Default);
+    let before = track_order(&c);
+    let place = atomik_model::TrackPlace {
+        to_index: 0,
+        into: None,
+    };
+    c.load_library_item(&device_uri(DELAY), LoadTarget::NewTrack(place));
+    assert_eq!(track_order(&c), before);
+}

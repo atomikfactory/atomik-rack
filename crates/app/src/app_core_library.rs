@@ -110,6 +110,10 @@ pub enum LoadTarget {
     /// header): a device row or a one-device patch replaces it in place, as Replace Device
     /// does, as one undo step. A patch of the device's own type changes its sound instead.
     Replace(DeviceKey),
+    /// A new song track at a place of the track list (a drop between two track headers): a
+    /// device row or a patch of an instrument is created at the top level of the rack with its
+    /// track, which goes there, as one undo step.
+    NewTrack(atomik_model::TrackPlace),
     /// A note lane of a track at a song tick (a drop on the arrangement).
     Track {
         /// The track's instrument device.
@@ -215,6 +219,9 @@ impl<S: EngineSink> AppCore<S> {
         if let LoadTarget::Replace(device) = &target {
             return self.replace_with_item(path, device);
         }
+        if let LoadTarget::NewTrack(place) = target {
+            return self.load_new_track(path, place);
+        }
         if let Some(type_id) = device_type_of(path) {
             return self.load_device_row(type_id, target);
         }
@@ -299,6 +306,37 @@ impl<S: EngineSink> AppCore<S> {
             self.undo();
         }
         applied
+    }
+
+    /// Creates the instrument of the device row or the patch `path` with a new song track at
+    /// `place` (see [`LoadTarget::NewTrack`]).
+    fn load_new_track(
+        &mut self,
+        path: &Path,
+        place: atomik_model::TrackPlace,
+    ) -> Result<(), String> {
+        if let Some(type_id) = device_type_of(path) {
+            self.create_instrument_track(CreateSource::Type(type_id.to_string()), place);
+            return Ok(());
+        }
+        if classify(path, false) != Some(FileKind::Patch) {
+            return Err(format!(
+                "'{}' cannot make a track: drop an instrument or an instrument patch",
+                file_name(path)
+            ));
+        }
+        let before = self.track_keys();
+        let slot = self.new_track_slot(place);
+        self.load_devices(
+            path,
+            FileKind::Patch,
+            LoadTarget::Rack {
+                container: None,
+                slot,
+            },
+        )?;
+        self.place_new_tracks(&before, place);
+        Ok(())
     }
 
     /// Adds the installed plugin `type_id` (a plugin row of the Devices section) where a device

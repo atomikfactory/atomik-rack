@@ -6747,7 +6747,12 @@ creation chain in the **Creation chain** bullet.
   params go (`replace_lost_lanes`; `replace_reason` is what a drop target asks first). A row of the
   device browser dragged out of the rack over a track header goes through the shell (the rack
   keeps the pointer): `RackView::dragged_replacement` says what it would create,
-  `ArrangementView::replace_hover` outlines the header, and the release is `ReplaceDevice`. The
+  `ArrangementView::replace_hover` outlines the header, and the release is `ReplaceDevice`. Within
+  7 px of the line between two tracks (or below the last one) an instrument with a Notes input
+  (`creates_track`) gets a new track there instead (`HeaderDrop::Insert`, the track move's
+  insertion line): `CreateInstrumentAt` next to the track before in the rack, then `MoveTracks`
+  joined to its undo step (`AppCore::create_instrument_track`; a library item is
+  `UiAction::InsertLibraryTrack` / `LoadTarget::NewTrack`). The
   Create and Replace Device submenus list `atomik_ui::browser::device_groups` (rows built by the
   shell, `Spec::Rows`, running `create.device` and `rack.replace_device` with the type id). Undo steps
   carry a name from `Command::label` ([labels.rs](../crates/model/src/labels.rs)), kept per step

@@ -190,6 +190,14 @@ fn prepare(
     }
 }
 
+/// Whether creating `source` as an instrument (routed, the track not skipped) gives it a song
+/// track: the source is an instrument with a Notes input. What a drop between two tracks of the
+/// arrangement asks before it offers a new track there.
+pub fn creates_track(doc: &RackDoc, registry: &Registry, source: &CreateSource) -> bool {
+    prepare(doc, registry, source, None)
+        .is_ok_and(|(desc, _)| desc.kind == DeviceKind::Instrument && has_notes_input(desc))
+}
+
 /// The plain add of `source` at `index` under `key` (gives an instrument its channel).
 fn add_edit(
     p: &Planner<'_>,

@@ -17,6 +17,11 @@ may break APIs and the patch and project formats.
   connect Claude Code once with `claude mcp add atomik-rack -- <path of atomik-mcp-bridge>` (the settings copy the exact
   command). It connects on 127.0.0.1 only, with a secret made anew at each start.
 
+- **Drop an instrument between two tracks.** Drag an instrument from the device browser or the library onto the line
+  between two track headers in the sequencer (or below the last track): a line shows where, and the release creates the
+  instrument with a new track right there, its device next to the track above it in the rack, as one undo step. Dropped
+  on the middle of a track header it still replaces that track's device.
+
 ## [0.5.0-rc.10] - 2026-12-08
 
 ### Added

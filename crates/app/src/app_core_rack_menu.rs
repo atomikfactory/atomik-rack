@@ -4,8 +4,10 @@
 
 use super::*;
 use crate::context_menus::DeviceMenus;
-use atomik_model::{CreateSource, replace_reason};
+use atomik_model::{CreateSource, RackSlot, TrackPlace, replace_reason};
+use atomik_ui::arrangement::HeaderDrop;
 use atomik_ui::browser::{device_groups, is_offered};
+use std::collections::BTreeSet;
 
 impl<S: EngineSink> AppCore<S> {
     /// The device types the rack menus list: every type that can be created at the top of the
@@ -92,14 +94,94 @@ impl<S: EngineSink> AppCore<S> {
     }
 
     /// A row of the device browser dragged over the arrangement at window point `pos`: the
-    /// device of the track header under it, outlined, when `source` may replace it. `None` for
-    /// `pos` or `source` clears the outline.
+    /// device of the track header under it, outlined, when `source` may replace it, or the
+    /// place between two tracks where an instrument would get a new track, with its line.
+    /// `None` for `pos` or `source` clears the indicator.
     pub fn header_replace_hover(
         &mut self,
         pos: Option<Point>,
         source: Option<&CreateSource>,
-    ) -> Option<DeviceKey> {
+    ) -> Option<HeaderDrop> {
         self.arrangement
             .replace_hover(pos, source, self.document.doc(), &self.registry)
+    }
+
+    /// Creates the instrument `source`, routed, with a new song track at `place` of the track
+    /// list (a device dropped between two track headers), as one undo step. The model's refusal
+    /// is reported by the command, as for every edit.
+    pub fn create_instrument_track(&mut self, source: CreateSource, place: TrackPlace) {
+        let before = self.track_keys();
+        let created = self.apply_command(Command::Workflow(WorkflowCommand::CreateInstrumentAt {
+            slot: self.new_track_slot(place),
+            source,
+            key: None,
+            options: atomik_model::CreateOptions::default(),
+        }));
+        if created.is_ok() {
+            self.place_new_tracks(&before, place);
+        }
+    }
+
+    /// The devices that have a song track now.
+    pub(super) fn track_keys(&self) -> BTreeSet<DeviceKey> {
+        self.doc()
+            .song
+            .tracks
+            .iter()
+            .map(|t| t.device.clone())
+            .collect()
+    }
+
+    /// The rack slot of the instrument of a new track at `place`: right after the device (and
+    /// its console channel) of the track before the place, before the device of the first
+    /// track at the top of the list, else at the end of the first column.
+    pub(super) fn new_track_slot(&self, place: TrackPlace) -> RackSlot {
+        let doc = self.doc();
+        let end = RackSlot {
+            column: 0,
+            index: usize::MAX,
+        };
+        let tracks = &doc.song.tracks;
+        if let Some(prev) = place.to_index.checked_sub(1).and_then(|i| tracks.get(i)) {
+            let Some(mut slot) = doc.slot_of(&prev.device) else {
+                return end;
+            };
+            if let Some(channel) = doc.console.channel_of(&prev.device)
+                && let Some(after) = doc.slot_of(&channel.channel)
+                && after.column == slot.column
+            {
+                slot.index = slot.index.max(after.index);
+            }
+            slot.index += 1;
+            return slot;
+        }
+        tracks
+            .first()
+            .and_then(|t| doc.slot_of(&t.device))
+            .unwrap_or(end)
+    }
+
+    /// Moves the song tracks made since `before` (the keys [`Self::track_keys`] gave) to
+    /// `place`, in the undo step of what made them. Nothing when none was made or they are
+    /// there already.
+    pub(super) fn place_new_tracks(&mut self, before: &BTreeSet<DeviceKey>, place: TrackPlace) {
+        let made: Vec<DeviceKey> = self
+            .doc()
+            .song
+            .tracks
+            .iter()
+            .filter(|t| !before.contains(&t.device))
+            .map(|t| t.device.clone())
+            .collect();
+        if made.is_empty() || !self.doc().song.moves_tracks(&made, place) {
+            return;
+        }
+        self.join_next = true;
+        // A rejection is already reported to the view.
+        let _ = self.apply_command(Command::Song(atomik_model::SongCommand::MoveTracks {
+            devices: made,
+            place,
+        }));
+        self.join_next = false;
     }
 }
