@@ -78,7 +78,7 @@ pub struct WorkflowPrefs {
     /// The start screen (new song, templates, recent songs) shows when the app starts with no
     /// project to open (default on).
     pub show_start_screen: bool,
-    /// The "Make your first song" card shows in the strip of the start screen (default on;
+    /// The "Guided tours" card shows in the strip of the start screen (default on;
     /// Help > Guided Tour starts the guide either way).
     pub show_guide_card: bool,
     /// A guided tour was closed or finished: the card is not offered again by itself (default

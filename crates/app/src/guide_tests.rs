@@ -490,6 +490,92 @@ fn golden(name: &str, theme: &Theme) {
     check_golden(name, &list.to_json());
 }
 
+/// The French golden of the panel: the text is translated first and wrapped after.
+fn golden_fr(name: &str, theme: &Theme) {
+    atomik_ui::i18n::with_language(atomik_ui::Lang::French, || {
+        golden(&format!("fr/{name}"), theme);
+    });
+}
+
+#[test]
+fn golden_guide_panel_french_dark() {
+    golden_fr("guide_panel", &Theme::dark());
+}
+
+#[test]
+fn golden_guide_panel_french_light() {
+    golden_fr("guide_panel_light", &Theme::light());
+}
+
+#[test]
+fn every_string_both_tours_draw_has_a_french_entry_and_fits_the_panel() {
+    use atomik_ui::Lang::French;
+    use atomik_ui::i18n::{has, translate, with_language};
+    let mut missing: Vec<String> = Vec::new();
+    let mut check = |what: &str, text: &str| {
+        if !has(French, text) {
+            missing.push(format!("{what}: {text}"));
+        }
+    };
+    for tour in [Tour::FirstSong, Tour::FirstBeat] {
+        check("header", tour.header());
+        check("closing title", tour.closing_title());
+        check("closing text", tour.closing_text());
+        for step in tour.steps() {
+            check("title", step.title());
+            check("text", step.text());
+            for (part, _) in step.parts(&Progress::default()) {
+                check("part", part);
+            }
+        }
+        // The header with a step count is a template entry.
+        let mut g = Guide::for_tour(tour);
+        let counted = g.header();
+        assert!(
+            with_language(French, || translate(&counted)).is_some(),
+            "{counted}"
+        );
+        // Every button in both states of Skip, and the tooltips.
+        for done in [false, true] {
+            g.step = 0;
+            g.progress = match tour {
+                Tour::FirstSong => done_through(usize::from(done)),
+                Tour::FirstBeat => beat_through(usize::from(done)),
+            };
+            for button in Button::ALL {
+                check("button", g.label(button));
+                let at = g.button_rect(BOUNDS, button).center();
+                let help = g.help_at(BOUNDS, at).expect("a tooltip");
+                check("tooltip", &help.text);
+            }
+        }
+        // The translated text, wrapped, still fits the lines the panel has.
+        with_language(French, || {
+            for step in tour.steps() {
+                let lines = wrap(&tr(step.text()), WIDTH - 2.0 * PAD, TEXT_SIZE);
+                assert!(lines.len() <= TEXT_LINES, "{:?}: {lines:?}", step);
+            }
+            let lines = wrap(&tr(tour.closing_text()), WIDTH - 2.0 * PAD, TEXT_SIZE);
+            assert!(lines.len() <= TEXT_LINES, "{lines:?}");
+        });
+    }
+    assert!(
+        missing.is_empty(),
+        "no French entry:\n{}",
+        missing.join("\n")
+    );
+}
+
+#[test]
+fn the_french_panel_shows_translated_wrapped_lines() {
+    atomik_ui::i18n::with_language(atomik_ui::Lang::French, || {
+        let g = Guide::new();
+        let lines = g.lines().join("\n");
+        assert!(lines.contains("Appuyez sur Ctrl+I"), "{lines}");
+        assert!(!lines.contains("Press Ctrl+I"), "{lines}");
+    });
+}
+
 #[test]
 fn golden_guide_panel_dark() {
     golden("guide_panel", &Theme::dark());

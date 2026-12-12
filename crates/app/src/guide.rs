@@ -22,6 +22,7 @@
 
 use atomik_device_sdk::Registry;
 use atomik_model::{ClipContent, NoteList, RackDoc, Track};
+use atomik_ui::i18n::tr;
 use atomik_ui::kurbo::{Point, Rect, RoundedRect};
 use atomik_ui::{Align, Canvas, CanvasExt, Help, PointerButton, TextRun, Theme, UiEvent};
 use std::cmp::Reverse;
@@ -701,14 +702,18 @@ impl Guide {
         match self.current() {
             Some(step) => {
                 lines.push(step.title().to_string());
-                lines.extend(wrap(step.text(), WIDTH - 2.0 * PAD, TEXT_SIZE));
+                lines.extend(wrap(&tr(step.text()), WIDTH - 2.0 * PAD, TEXT_SIZE));
                 for (what, _) in step.parts(&self.progress) {
                     lines.push(what.to_string());
                 }
             }
             None => {
                 lines.push(self.tour.closing_title().to_string());
-                lines.extend(wrap(self.tour.closing_text(), WIDTH - 2.0 * PAD, TEXT_SIZE));
+                lines.extend(wrap(
+                    &tr(self.tour.closing_text()),
+                    WIDTH - 2.0 * PAD,
+                    TEXT_SIZE,
+                ));
             }
         }
         lines
@@ -753,7 +758,8 @@ impl Guide {
         canvas.text(
             &TextRun::new(title, Point::new(r.x0 + PAD, r.y0 + 46.0), 14.5, theme.text).weight(700),
         );
-        for (n, line) in wrap(text, r.width() - 2.0 * PAD, TEXT_SIZE)
+        // The text is translated first and wrapped after: a French line is longer than an English one.
+        for (n, line) in wrap(&tr(text), r.width() - 2.0 * PAD, TEXT_SIZE)
             .iter()
             .take(TEXT_LINES)
             .enumerate()

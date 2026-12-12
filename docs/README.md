@@ -873,7 +873,8 @@ six templates ship with the program: **Ambient**, **Hip-Hop Boom Bap**, **House*
 start a new song from it. File > New from Template lists the same templates, with your own after them (at most sixteen
 in all). A template opens as an untitled song, so Save asks for a place and the template itself is never changed.
 
-Two short tours start from the box and from the Help menu. **Make your first song** (Help > Guided Tour) walks
+Two short tours start from the box (one Guided tours card with a First song and a First beat button) and from the
+Help menu. **Make your first song** (Help > Guided Tour) walks
 through an instrument, notes, a loop, drums, a mix, saving and exporting. **Make your first beat** (Help > First Beat
 Tour) is for beatmakers: add a drum machine, program a pattern of at least four hits, set the tempo, add a bass with
 a clip of four notes, add chords (a clip with a three-note chord, or a Chord Wheel from Create > Create Player), loop

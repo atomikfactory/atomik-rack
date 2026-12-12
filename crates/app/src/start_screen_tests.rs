@@ -603,23 +603,61 @@ fn the_strip_has_the_guide_card_first_then_the_examples_above_the_lists() {
             Target::Close,
         ]
     );
-    let strip = row_rect(&s, Target::Guide);
-    for t in [
-        Target::FirstBeat,
-        Target::Example(0),
-        Target::Example(1),
-        Target::Example(2),
-    ] {
-        let card = row_rect(&s, t);
+    let cards = s.strip_cards(VIEW);
+    let strip = cards[0].1;
+    for (_, card) in &cards[1..] {
         assert!((card.y0 - strip.y0).abs() < 0.5 && card.x0 > strip.x0);
+    }
+    for t in [Target::Guide, Target::FirstBeat] {
+        let button = row_rect(&s, t);
+        assert!(
+            strip.contains(button.center()),
+            "{t:?} sits in the tours card"
+        );
     }
     // The lists start under the strip.
     assert!(row_rect(&s, Target::New).y0 >= strip.y1);
     assert!(row_rect(&s, Target::Recent(0)).y0 >= strip.y1);
     let lines = s.lines().join("\n");
-    assert!(lines.contains("Make your first song") && lines.contains("Moonrise Modular"));
-    assert!(lines.contains("Make your first beat"));
+    assert!(lines.contains("Guided tours") && lines.contains("Moonrise Modular"));
+    assert!(lines.contains("First song") && lines.contains("First beat"));
     assert!(lines.contains("Show the tour cards"));
+}
+
+#[test]
+fn the_strip_has_four_cards_and_the_tours_card_holds_both_buttons() {
+    let s = with_cards();
+    let cards = s.strip_cards(VIEW);
+    assert_eq!(cards.len(), 4, "the tours card and the three examples");
+    assert_eq!(cards[0].0, None);
+    // The cards are as wide as before the second tour (not squeezed by a fifth one).
+    assert!(cards[0].1.width() > 150.0, "{:?}", cards[0].1);
+    assert!((cards[0].1.width() - cards[1].1.width()).abs() < 0.5);
+    let tours = cards[0].1;
+    let song = row_rect(&s, Target::Guide);
+    let beat = row_rect(&s, Target::FirstBeat);
+    for button in [song, beat] {
+        assert!(tours.contains(button.center()) && button.y1 <= tours.y1 && button.x0 >= tours.x0);
+        assert!(button.width() > 40.0 && button.height() > 16.0);
+    }
+    assert!(song.intersect(beat).area() < 1.0 && beat.y0 > song.y0);
+    // Both buttons have a tooltip of their own and the pointer lights the one it is on.
+    assert_ne!(
+        s.help_at(VIEW, song.center()).unwrap().text,
+        s.help_at(VIEW, beat.center()).unwrap().text
+    );
+    let mut s = with_cards();
+    s.handle(
+        &UiEvent::PointerMove {
+            pos: beat.center(),
+            modifiers: Modifiers::NONE,
+        },
+        VIEW,
+    );
+    assert_eq!(s.row_at(VIEW, beat.center()), Some(Target::FirstBeat));
+    // An example card shows the whole of its description (up to three lines).
+    let lines = s.lines().join("\n");
+    assert!(lines.contains("Guided tours"));
 }
 
 #[test]
