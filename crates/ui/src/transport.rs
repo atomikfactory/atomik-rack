@@ -386,6 +386,11 @@ impl TransportBar {
         self.button_rect(button).center()
     }
 
+    /// The rectangle of the tempo readout.
+    pub fn tempo_rect(&self) -> Rect {
+        self.lcd_rects()[2]
+    }
+
     /// Centre of the tempo readout (double-click to type a tempo).
     pub fn tempo_center(&self) -> Point {
         self.lcd_rects()[2].center()

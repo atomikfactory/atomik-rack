@@ -594,6 +594,7 @@ fn the_strip_has_the_guide_card_first_then_the_examples_above_the_lists() {
             Target::Recent(2),
             Target::Recent(3),
             Target::Guide,
+            Target::FirstBeat,
             Target::Example(0),
             Target::Example(1),
             Target::Example(2),
@@ -603,7 +604,12 @@ fn the_strip_has_the_guide_card_first_then_the_examples_above_the_lists() {
         ]
     );
     let strip = row_rect(&s, Target::Guide);
-    for t in [Target::Example(0), Target::Example(1), Target::Example(2)] {
+    for t in [
+        Target::FirstBeat,
+        Target::Example(0),
+        Target::Example(1),
+        Target::Example(2),
+    ] {
         let card = row_rect(&s, t);
         assert!((card.y0 - strip.y0).abs() < 0.5 && card.x0 > strip.x0);
     }
@@ -612,18 +618,18 @@ fn the_strip_has_the_guide_card_first_then_the_examples_above_the_lists() {
     assert!(row_rect(&s, Target::Recent(0)).y0 >= strip.y1);
     let lines = s.lines().join("\n");
     assert!(lines.contains("Make your first song") && lines.contains("Moonrise Modular"));
-    assert!(lines.contains("Show the first-song card"));
+    assert!(lines.contains("Make your first beat"));
+    assert!(lines.contains("Show the tour cards"));
 }
 
 #[test]
 fn a_bare_box_has_no_strip_and_no_second_check_box() {
     let s = screen();
     assert!(!s.cards_shown(VIEW));
-    assert!(
-        s.rows(VIEW)
-            .iter()
-            .all(|(t, _)| !matches!(t, Target::Guide | Target::Example(_) | Target::ShowGuide))
-    );
+    assert!(s.rows(VIEW).iter().all(|(t, _)| !matches!(
+        t,
+        Target::Guide | Target::FirstBeat | Target::Example(_) | Target::ShowGuide
+    )));
 }
 
 #[test]
@@ -634,6 +640,10 @@ fn a_pick_of_a_card_runs_the_command_of_the_card() {
     let out = s.handle(&down(centre(&s, Target::Example(2))), VIEW);
     assert_eq!(out, StartOutcome::Run(AppCommand::OpenExample(2)));
     assert_eq!(Target::Guide.command(), Some(AppCommand::GuidedTour));
+    // The card beside it is the other tour.
+    let out = s.handle(&down(centre(&s, Target::FirstBeat)), VIEW);
+    assert_eq!(out, StartOutcome::Run(AppCommand::FirstBeatTour));
+    assert_eq!(Target::FirstBeat.command(), Some(AppCommand::FirstBeatTour));
     assert_eq!(Target::ShowGuide.command(), None);
 }
 
@@ -647,6 +657,10 @@ fn the_second_check_box_hides_the_guide_card_and_the_examples_stay() {
     assert!(s.cards_shown(VIEW), "the examples are still there");
     let targets: Vec<Target> = s.rows(VIEW).into_iter().map(|(t, _)| t).collect();
     assert!(!targets.contains(&Target::Guide) && targets.contains(&Target::Example(0)));
+    assert!(
+        !targets.contains(&Target::FirstBeat),
+        "both tour cards go together"
+    );
     let out = s.handle(&down(centre(&s, Target::ShowGuide)), VIEW);
     assert_eq!(out, StartOutcome::ShowGuide(true));
     // With no examples and no guide card there is no strip, and the box is its old height.
@@ -665,10 +679,13 @@ fn the_keys_reach_the_strip_from_the_lists_and_walk_along_it() {
     s.handle(&key(Key::Up), VIEW);
     assert_eq!(s.focus(), Target::Guide);
     s.handle(&key(Key::Right), VIEW);
+    assert_eq!(s.focus(), Target::FirstBeat);
+    s.handle(&key(Key::Right), VIEW);
     s.handle(&key(Key::Right), VIEW);
     assert_eq!(s.focus(), Target::Example(1));
     s.handle(&key(Key::Left), VIEW);
     assert_eq!(s.focus(), Target::Example(0));
+    s.handle(&key(Key::Left), VIEW);
     s.handle(&key(Key::Left), VIEW);
     s.handle(&key(Key::Left), VIEW);
     assert_eq!(s.focus(), Target::Guide, "the strip ends stay");
@@ -676,6 +693,11 @@ fn the_keys_reach_the_strip_from_the_lists_and_walk_along_it() {
     assert_eq!(s.focus(), Target::New);
     // Enter on a card picks it.
     s.handle(&key(Key::Up), VIEW);
+    s.handle(&key(Key::Right), VIEW);
+    assert_eq!(
+        s.handle(&key(Key::Enter), VIEW),
+        StartOutcome::Run(AppCommand::FirstBeatTour)
+    );
     s.handle(&key(Key::Right), VIEW);
     assert_eq!(
         s.handle(&key(Key::Enter), VIEW),
@@ -690,6 +712,7 @@ fn the_keys_reach_the_strip_from_the_lists_and_walk_along_it() {
     }
     for t in [
         Target::Guide,
+        Target::FirstBeat,
         Target::Example(0),
         Target::Example(2),
         Target::ShowGuide,
@@ -756,7 +779,13 @@ fn the_cards_and_the_second_check_box_have_tooltips() {
     assert!(help(Target::Guide).contains("seven"));
     assert!(help(Target::Example(1)).contains("example"));
     assert!(help(Target::ShowGuide).contains("Guided Tour"));
-    for t in [Target::Guide, Target::Example(0), Target::ShowGuide] {
+    assert!(help(Target::FirstBeat).contains("first beat"));
+    for t in [
+        Target::Guide,
+        Target::FirstBeat,
+        Target::Example(0),
+        Target::ShowGuide,
+    ] {
         assert!(help(t).len() < 80, "{t:?}");
     }
 }

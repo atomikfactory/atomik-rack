@@ -154,9 +154,11 @@ pub enum Target {
     ShowAtStart,
     /// The "Make your first song" card: the guided first song.
     Guide,
+    /// The "Make your first beat" card: the guided first beat.
+    FirstBeat,
     /// The card of the example at this place of the examples list.
     Example(usize),
-    /// The check box that shows or hides the guide card.
+    /// The check box that shows or hides the guide cards.
     ShowGuide,
     /// The Close button.
     Close,
@@ -171,6 +173,7 @@ impl Target {
             Target::Template(i) => Some(AppCommand::NewFromTemplate(i)),
             Target::Recent(i) => Some(AppCommand::OpenRecent(i)),
             Target::Guide => Some(AppCommand::GuidedTour),
+            Target::FirstBeat => Some(AppCommand::FirstBeatTour),
             Target::Example(i) => Some(AppCommand::OpenExample(i)),
             Target::Pin(_) | Target::ShowAtStart | Target::ShowGuide | Target::Close => None,
         }
@@ -456,6 +459,7 @@ impl StartScreen {
         let mut targets = Vec::new();
         if self.guide_offered && self.show_guide {
             targets.push(Target::Guide);
+            targets.push(Target::FirstBeat);
         }
         targets.extend((0..self.examples.len()).map(Target::Example));
         targets
@@ -609,10 +613,9 @@ impl StartScreen {
             Target::Pin(_) => "Pin this song: it stays at the top of the list",
             Target::ShowAtStart => "Show this screen whenever Atomik Rack starts without a song",
             Target::Guide => "A new song and seven short steps that make a first song",
+            Target::FirstBeat => "A new song and seven short steps that make a first beat",
             Target::Example(_) => "Open this example as a new, unsaved song",
-            Target::ShowGuide => {
-                "Show the first-song card here (Help > Guided Tour always starts it)"
-            }
+            Target::ShowGuide => "Show the tour cards here (Help > Guided Tour always starts one)",
             Target::Close => "Close the start screen",
         };
         Some(Help::new(rect, text))
@@ -801,6 +804,7 @@ impl StartScreen {
         ];
         if self.guide_offered && self.show_guide {
             lines.push("Make your first song".to_string());
+            lines.push("Make your first beat".to_string());
         }
         for e in &self.examples {
             lines.push(e.name.clone());
@@ -824,7 +828,7 @@ impl StartScreen {
         }
         lines.push("Show this screen when Atomik Rack starts".to_string());
         if self.guide_offered {
-            lines.push("Show the first-song card".to_string());
+            lines.push("Show the tour cards".to_string());
         }
         lines.push("Close".to_string());
         lines
@@ -982,7 +986,7 @@ impl StartScreen {
                 theme,
                 Target::ShowGuide,
                 second,
-                "Show the first-song card",
+                "Show the tour cards",
                 self.show_guide,
             );
         }
@@ -1107,9 +1111,10 @@ impl StartScreen {
     fn paint_strip(&self, canvas: &mut dyn Canvas, theme: &Theme, view: Size) {
         for (target, rect) in self.card_rows(view) {
             let (title, line) = match target {
-                Target::Guide => (
-                    "Make your first song",
-                    "Seven short steps, from nothing to an export.",
+                Target::Guide => ("Make your first song", "Seven short steps to an export."),
+                Target::FirstBeat => (
+                    "Make your first beat",
+                    "Drums, bass and chords in seven steps.",
                 ),
                 Target::Example(i) => (
                     self.examples[i].name.as_str(),
@@ -1122,7 +1127,7 @@ impl StartScreen {
             if self.hover == Some(target) {
                 canvas.fill_with(shape, theme.selection);
             }
-            let edge = if target == Target::Guide {
+            let edge = if matches!(target, Target::Guide | Target::FirstBeat) {
                 theme.highlight
             } else {
                 theme.section_line

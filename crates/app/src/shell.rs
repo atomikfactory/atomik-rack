@@ -153,7 +153,7 @@ use crate::context_menus::{self, MenuEnable};
 use crate::cpu_hint::CpuHintCard;
 use crate::export_prefs::ExportPrefs;
 use crate::export_presets::{PresetStore, presets_path};
-use crate::guide::{Guide, GuideOutcome, Spot};
+use crate::guide::{Guide, GuideOutcome, Spot, Tour};
 use crate::keymap_store::{self, WorkflowPrefs};
 use crate::menubar::{MENU_BAR_HEIGHT, MenuBar, MenuBarOutcome};
 use crate::palette::Runner;
@@ -3150,7 +3150,10 @@ impl<B: AudioBackend> Shell<B> {
                 self.workflow.default_song.is_some(),
                 self.workflow.show_start_screen,
             )
-            .with_cards(examples, self.workflow.show_guide_card),
+            .with_cards(
+                examples,
+                self.workflow.show_guide_card && !self.workflow.guide_tour_closed,
+            ),
         );
         self.fill_template_preview();
         self.card_requests.clear();
@@ -3212,6 +3215,10 @@ impl<B: AudioBackend> Shell<B> {
             }
             StartOutcome::ShowGuide(on) => {
                 self.workflow.show_guide_card = on;
+                if on {
+                    // Ticking the box offers the cards again, even after a tour was closed.
+                    self.workflow.guide_tour_closed = false;
+                }
                 self.save_workflow();
                 Vec::new()
             }
@@ -9396,6 +9403,7 @@ impl<B: AudioBackend> Shell<B> {
             | AppCommand::NewFromTemplate(_)
             | AppCommand::OpenExample(_)
             | AppCommand::GuidedTour
+            | AppCommand::FirstBeatTour
             | AppCommand::Open
             | AppCommand::Close
             | AppCommand::CloseSongWindow
@@ -11160,7 +11168,11 @@ impl<B: AudioBackend> Shell<B> {
                 Vec::new()
             }
             AppCommand::GuidedTour => {
-                self.start_guide();
+                self.start_guide(Tour::FirstSong);
+                Vec::new()
+            }
+            AppCommand::FirstBeatTour => {
+                self.start_guide(Tour::FirstBeat);
                 Vec::new()
             }
             AppCommand::NewAtRate(rate) => {
@@ -11353,10 +11365,11 @@ impl<B: AudioBackend> Shell<B> {
         }
     }
 
-    /// Help > Guided Tour: a new starter song and the guide panel at its first step.
-    fn start_guide(&mut self) {
+    /// Help > Guided Tour and First Beat Tour: a new starter song and the guide panel of `tour` at
+    /// its first step.
+    fn start_guide(&mut self, tour: Tour) {
         self.core.new_document();
-        self.guide = Some(Guide::new());
+        self.guide = Some(Guide::for_tour(tour));
         self.sync_guide();
     }
 
@@ -11406,6 +11419,7 @@ impl<B: AudioBackend> Shell<B> {
             ),
             Spot::Song => self.layout().song,
             Spot::Rack => Some(self.layout().rack),
+            Spot::Tempo => Some(self.core.transport_bar().tempo_rect()),
         }
     }
 
@@ -11415,10 +11429,23 @@ impl<B: AudioBackend> Shell<B> {
             return;
         }
         let progress = self.core.guide_progress();
-        if let Some(guide) = &mut self.guide
-            && guide.update(progress)
-        {
-            self.repaint = true;
+        let mut finished = false;
+        if let Some(guide) = &mut self.guide {
+            if guide.update(progress) {
+                self.repaint = true;
+            }
+            finished = guide.finished();
+        }
+        if finished {
+            self.remember_tour_closed();
+        }
+    }
+
+    /// A tour was finished or closed: the start screen does not offer its cards by itself again.
+    fn remember_tour_closed(&mut self) {
+        if !self.workflow.guide_tour_closed {
+            self.workflow.guide_tour_closed = true;
+            self.save_workflow();
         }
     }
 
@@ -11445,6 +11472,7 @@ impl<B: AudioBackend> Shell<B> {
             }
             GuideOutcome::Close => {
                 self.guide = None;
+                self.remember_tour_closed();
                 self.repaint = true;
                 Some(Vec::new())
             }

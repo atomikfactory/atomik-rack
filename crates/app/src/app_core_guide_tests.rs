@@ -275,3 +275,135 @@ fn the_save_step_sees_a_file() {
     );
     assert!(c.guide_progress().saved);
 }
+
+// ------------------------------------------------------------------- the first beat steps
+
+fn add_clip(c: &mut AppCore<RecordingSink>, device: &str, clip: Clip) {
+    c.apply_command(Command::Song(SongCommand::AddClip {
+        device: key(device),
+        lane: 0,
+        clip,
+    }))
+    .unwrap();
+}
+
+fn four_hits() -> Clip {
+    note_clip(&[(0, 36), (PPQ, 38), (2 * PPQ, 36), (3 * PPQ, 38)])
+}
+
+#[test]
+fn the_pattern_step_counts_hits_on_a_drum_machine_track_only() {
+    let mut c = starter();
+    instrument(&mut c, DRUMS, "kit");
+    instrument(&mut c, SYNTH, "bass");
+    assert!(!c.guide_progress().pattern);
+    // Four notes on a synth are not a drum pattern.
+    add_clip(&mut c, "bass", four_hits());
+    assert!(!c.guide_progress().pattern);
+    // Three hits are not enough; four are.
+    add_clip(
+        &mut c,
+        "kit",
+        note_clip(&[(0, 36), (PPQ, 38), (2 * PPQ, 42)]),
+    );
+    assert!(!c.guide_progress().pattern);
+    add_clip(&mut c, "kit", note_clip(&[(3 * PPQ, 36)]));
+    assert!(c.guide_progress().pattern, "hits add up across the clips");
+}
+
+#[test]
+fn the_tempo_step_sees_a_tempo_other_than_the_new_song_one() {
+    let mut c = starter();
+    assert!(!c.guide_progress().tempo);
+    c.apply_command(Command::SetTempo(98.0)).unwrap();
+    assert!(c.guide_progress().tempo);
+    c.apply_command(Command::SetTempo(120.0)).unwrap();
+    assert!(
+        !c.guide_progress().tempo,
+        "back to the default is not a change"
+    );
+}
+
+#[test]
+fn the_bass_step_needs_four_notes_on_an_instrument_that_is_not_the_drum_machine() {
+    let mut c = starter();
+    instrument(&mut c, DRUMS, "kit");
+    add_clip(&mut c, "kit", four_hits());
+    assert!(!c.guide_progress().bass, "the drum machine is not the bass");
+    instrument(&mut c, SYNTH, "bass");
+    add_clip(
+        &mut c,
+        "bass",
+        note_clip(&[(0, 36), (PPQ, 36), (2 * PPQ, 43)]),
+    );
+    assert!(!c.guide_progress().bass, "three notes are not enough");
+    add_clip(&mut c, "bass", note_clip(&[(3 * PPQ, 41)]));
+    assert!(c.guide_progress().bass);
+}
+
+#[test]
+fn the_chords_step_takes_a_three_note_chord_on_another_instrument_or_a_chord_wheel() {
+    let mut c = starter();
+    instrument(&mut c, DRUMS, "kit");
+    instrument(&mut c, SYNTH, "bass");
+    // Notes one after the other are no chord.
+    add_clip(
+        &mut c,
+        "bass",
+        note_clip(&[(0, 60), (PPQ, 64), (2 * PPQ, 67)]),
+    );
+    assert!(!c.guide_progress().chords);
+    // A chord on the drum machine is no chord of the tour.
+    add_clip(&mut c, "kit", note_clip(&[(0, 36), (0, 38), (0, 42)]));
+    assert!(!c.guide_progress().chords);
+    // A chord on the only melodic instrument: it needs an instrument of its own.
+    add_clip(&mut c, "bass", note_clip(&[(0, 60), (0, 64), (0, 67)]));
+    assert!(
+        !c.guide_progress().chords,
+        "the bass is the only instrument"
+    );
+    instrument(&mut c, SYNTH, "keys");
+    add_clip(
+        &mut c,
+        "keys",
+        note_clip(&[(0, 60), (0, 64), (PPQ / 4, 67)]),
+    );
+    assert!(c.guide_progress().chords);
+    // Two notes together are not enough.
+    let mut d = starter();
+    instrument(&mut d, SYNTH, "bass");
+    instrument(&mut d, SYNTH, "keys");
+    add_clip(&mut d, "keys", note_clip(&[(0, 60), (0, 64)]));
+    assert!(!d.guide_progress().chords);
+    // A Chord Wheel in the rack is enough by itself.
+    d.apply_command(Command::AddDevice {
+        index: usize::MAX,
+        type_id: "atomik.chord-wheel".into(),
+        key: Some(key("wheel")),
+    })
+    .unwrap();
+    assert!(d.guide_progress().chords);
+}
+
+#[test]
+fn the_beat_loop_step_wants_a_loop_of_a_bar_or_more_over_a_clip_with_notes() {
+    let mut c = starter();
+    instrument(&mut c, SYNTH, "lead");
+    let set_loop = |c: &mut AppCore<RecordingSink>, range: (i64, i64), enabled: bool| {
+        c.apply_command(Command::Song(SongCommand::SetLoop { range, enabled }))
+            .unwrap();
+    };
+    set_loop(&mut c, (0, 4 * PPQ), true);
+    assert!(!c.guide_progress().beat_loop, "no clip to loop");
+    add_clip(&mut c, "lead", note_clip(&[(0, 60)]));
+    assert!(c.guide_progress().beat_loop);
+    set_loop(&mut c, (0, PPQ), true);
+    assert!(!c.guide_progress().beat_loop, "a beat is not a bar");
+    set_loop(&mut c, (16 * PPQ, 20 * PPQ), true);
+    assert!(
+        !c.guide_progress().beat_loop,
+        "the loop is away from the clip"
+    );
+    set_loop(&mut c, (0, 4 * PPQ), false);
+    assert!(!c.guide_progress().beat_loop, "the loop is off");
+}

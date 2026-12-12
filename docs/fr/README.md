@@ -996,6 +996,17 @@ démarrer un nouveau morceau à partir de lui. Fichier > Nouveau depuis un modè
 vôtres (seize au plus en tout). Un modèle s'ouvre comme un morceau sans titre, si bien qu'Enregistrer demande un
 emplacement et que le modèle lui-même n'est jamais modifié.
 
+Deux courtes visites partent de la fenêtre et du menu Aide. **Faites votre premier morceau** (Aide > Visite guidée)
+passe par un instrument, des notes, une boucle, des percussions, un mixage, l'enregistrement et l'export. **Faites
+votre premier beat** (Aide > Visite du premier beat) s'adresse aux faiseurs de beats : ajouter une Drum Machine,
+programmer un motif d'au moins quatre frappes, régler le tempo, ajouter une basse avec un clip de quatre notes,
+ajouter des accords (un clip avec un accord de trois notes, ou une Chord Wheel depuis Créer > Créer un player),
+mettre les clips en boucle et exporter. Chaque visite ouvre un nouveau morceau et un petit panneau qui entoure la
+commande dont parle l'étape et passe seul à la suivante quand vous l'avez faite ; Retour, Passer et Fermer sont
+toujours là, et le panneau ne prend jamais le clavier. Une fois une visite fermée ou terminée, la fenêtre ne propose
+plus les cartes d'elle-même ; la case au bas de la fenêtre, Afficher les visites, les ramène, et l'aide
+lance l'une ou l'autre visite à tout moment.
+
 - **Ce qu'il y a dedans.** Un tempo et une tonalité du morceau, huit sections sur une grille de 8 mesures sur 64
   mesures (Intro, Couplet ou Montée, Refrain ou Drop, Pause, Outro), montrées comme des plages dans l'arrangement. Six
   pistes nommées et colorées : une grosse caisse et le reste de la batterie (la boîte à rythmes avec les pads d'un kit

@@ -1619,6 +1619,13 @@ const COMMANDS: &[CommandDef] = &[
         C::Global,
     )
     .menu(),
+    cmd(
+        "help.first_beat_tour",
+        "First Beat Tour",
+        G::Global,
+        C::Global,
+    )
+    .menu(),
     cmd("help.guided_tour", "Guided Tour", G::Global, C::Global).menu(),
     cmd("help.hover_help", "Help Mode", G::Global, C::Global).menu(),
     cmd(

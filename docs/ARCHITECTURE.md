@@ -6151,7 +6151,7 @@ the context menus in the **Clipboard, selection and context menus** bullet, and 
 creation chain in the **Creation chain** bullet.
 
 - **Registry and keymap data** ([ui/src/keymap](../crates/ui/src/keymap), pure, no window system).
-  `Registry::bundled()` lists every command (701) by a stable dotted id with label, group, default
+  `Registry::bundled()` lists every command (702) by a stable dotted id with label, group, default
   context, an optional choice argument, and the flags `repeatable`, `menu` and `can_decline`.
   `default_keymap.json` (embedded) holds two profiles, `standard` and `legacy` (the keys of earlier
   versions), as `{ command, arg?, context, chords, os? }`. `Cmd` in a chord is the logical primary
@@ -6259,8 +6259,11 @@ creation chain in the **Creation chain** bullet.
   gives the box a strip of cards (`StartScreen::with_cards`): the factory examples
   (`AppCore::examples`, the projects of the factory `Projects` folder with a line each, opened by
   `AppCommand::OpenExample` through `AppCore::open_template` as unsaved songs) and a guide card that runs
-  `AppCommand::GuidedTour`; the `show_guide_card` flag (`workflow.json`) is the second check box of the box.
-  The guided first song ([app/src/guide.rs](../crates/app/src/guide.rs), `Guide`) is a floating
+  `AppCommand::GuidedTour` and a second one that runs `AppCommand::FirstBeatTour`; the `show_guide_card` flag
+  (`workflow.json`) is the second check box of the box, and `guide_tour_closed` (set when either tour is closed or
+  finished) stops the cards being offered again by themselves (ticking the box clears it).
+  The guided tours ([app/src/guide.rs](../crates/app/src/guide.rs), `Guide`, `Tour`: the first song and the first
+  beat, each a list of `Step`s on one engine) are a floating
   panel of the main window, not a modal: `Shell::guide_event` hands it only the pointer events inside its
   rectangle and never a key, and nothing of it is saved. `Progress::read` reads the song (tracks, note
   clips, the loop switch, a drum machine, a moved channel fader, an effect, the file and

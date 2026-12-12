@@ -695,6 +695,7 @@ Fenêtre
 Aide
   Palette de commandes… [Ctrl+Maj+K]
   Visite guidée
+  Visite du premier beat
   Mode aide [Maj+F1]
   Raccourcis clavier [F1]
   Manuel [Ctrl+F1]

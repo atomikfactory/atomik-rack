@@ -695,6 +695,7 @@ Window
 Help
   Command Palette…
   Guided Tour
+  First Beat Tour
   Help Mode
   Keyboard Shortcuts
   Manual
