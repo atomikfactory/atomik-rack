@@ -593,6 +593,17 @@ impl AudioEditorView {
         !matches!(self.drag, Drag::None)
     }
 
+    /// Whether Escape has something of the editor's own to end first (a drag, a vocal analysis
+    /// or selection, a selected region): the host then leaves the key to the view instead of
+    /// going back to the piano roll.
+    pub fn escape_pending(&self) -> bool {
+        !matches!(self.drag, Drag::None)
+            || (self.mode == AudioMode::Vocal
+                && (matches!(self.vocal.analysis, vocal::Analysis::Running(_))
+                    || !self.vocal.selected.is_empty()))
+            || self.selected.is_some()
+    }
+
     /// True while the asset name is being typed: the view is the text owner.
     pub fn is_text_owner(&self) -> bool {
         self.rename.is_some()

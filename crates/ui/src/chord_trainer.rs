@@ -345,6 +345,13 @@ impl ChordTrainerView {
         self.picker || self.list_edit.is_some()
     }
 
+    /// Whether Escape has something of the trainer's own to end first (a drill that runs or is
+    /// about to start): the host then leaves the key to the view instead of going back to the
+    /// piano roll.
+    pub fn escape_pending(&self) -> bool {
+        self.running() || self.pending_start
+    }
+
     /// Whether the clock must keep ticking: a drill runs, or a start waits for the next frame.
     pub fn wants_frames(&self) -> bool {
         self.running() || self.pending_start
