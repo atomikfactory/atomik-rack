@@ -8,6 +8,8 @@ may break APIs and the patch and project formats.
 
 ## [Unreleased]
 
+## [0.5.0-rc.11] - 2026-12-12
+
 ### Added
 
 - **Claude Code works on the open song.** Settings > Assistant > **Let MCP clients work on the open song** (off by
