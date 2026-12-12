@@ -901,6 +901,12 @@ pub struct ConsoleView {
     scale: f64,
     folds: Folds,
     generation: u64,
+    /// The revision the host declared for the next `paint` ([`Self::set_doc_revision`]).
+    doc_rev: Option<u64>,
+    /// The revision `paint` last synced at; `None` once anything that a sync reads was set.
+    synced_rev: Option<u64>,
+    /// How many times the view read the document (a diagnostic for tests and benches).
+    syncs: u64,
     scroll: Vec2,
     master_scroll: f64,
     /// The channel strips, then the bus strips (`n_channels` tells where they start).
@@ -987,12 +993,14 @@ pub struct ConsoleView {
 impl ConsoleView {
     /// Sets how far a knob or fader has to be dragged to sweep its range.
     pub fn set_knob_range(&mut self, range: widget::KnobRange) {
+        self.synced_rev = None;
         self.knob_range = range;
     }
 
     /// Switches to `theme`: the colours are derived again, every strip's recorded lists are
     /// dropped (they carry the old colours) and the view repaints.
     pub fn set_theme(&mut self, theme: Theme) {
+        self.synced_rev = None;
         self.st = SeqTheme::from_theme(&theme);
         self.generation += 1;
         let generation = self.generation;
@@ -1014,6 +1022,9 @@ impl ConsoleView {
             scale: 1.0,
             folds: Folds::default(),
             generation: 0,
+            doc_rev: None,
+            synced_rev: None,
+            syncs: 0,
             scroll: Vec2::ZERO,
             master_scroll: 0.0,
             strips: Vec::new(),
@@ -1074,6 +1085,7 @@ impl ConsoleView {
 
     /// Replaces the role table (the shell pushes it on every keymap change).
     pub fn set_roles(&mut self, roles: Roles) {
+        self.synced_rev = None;
         self.roles = roles;
     }
 
@@ -1098,6 +1110,7 @@ impl ConsoleView {
 
     /// Places the view in the window (logical pixels).
     pub fn set_bounds(&mut self, bounds: Rect) {
+        self.synced_rev = None;
         if bounds != self.bounds {
             self.bounds = bounds;
             self.snap_revealed = None;
@@ -1114,12 +1127,14 @@ impl ConsoleView {
 
     /// Sets the display scale factor (also set by [`UiEvent::ScaleChanged`]).
     pub fn set_scale(&mut self, scale: f64) {
+        self.synced_rev = None;
         self.scale = scale.max(0.1);
         self.repaint = true;
     }
 
     /// Marks the view as having keyboard focus (drawn as a thin top line).
     pub fn set_focused(&mut self, focused: bool) {
+        self.synced_rev = None;
         if focused != self.focused {
             self.focused = focused;
             self.repaint = true;
@@ -1149,6 +1164,7 @@ impl ConsoleView {
     /// device whose name it shows (its source instrument, else the channel), a bus its own
     /// name. False when there is no such strip.
     pub fn begin_rename(&mut self, strip: &DeviceKey) -> bool {
+        self.synced_rev = None;
         match self.strips.iter().position(|s| &s.key == strip) {
             Some(i) => {
                 self.begin_rename_at(i);
@@ -1160,6 +1176,7 @@ impl ConsoleView {
 
     /// Ends an open edit without renaming.
     pub fn cancel_rename(&mut self) {
+        self.synced_rev = None;
         if self.rename.take().is_some() {
             self.repaint = true;
         }
@@ -1254,6 +1271,7 @@ impl ConsoleView {
     /// The ballistics of the strip meters: peak (the default), PPM or VU (see
     /// [`crate::console_meter`]). A view setting, not saved in the project.
     pub fn set_meter_mode(&mut self, mode: MeterMode) {
+        self.synced_rev = None;
         if mode != self.meter_mode {
             self.meter_mode = mode;
             self.repaint = true;
@@ -1268,6 +1286,7 @@ impl ConsoleView {
     /// Drops the peak holds, the clip lamps and the latched maximum of every meter (what a click
     /// on the master's peak readouts does).
     pub fn reset_peaks(&mut self) {
+        self.synced_rev = None;
         for m in self.meters.values_mut() {
             m.reset_peaks();
         }
@@ -1278,6 +1297,7 @@ impl ConsoleView {
     /// and the master's own latency included), in frames. The toolbar readout shows it beside the
     /// largest strip latency when the master chain adds some.
     pub fn set_total_latency(&mut self, frames: u32) {
+        self.synced_rev = None;
         if frames != self.total_latency {
             self.total_latency = frames;
             self.repaint = true;
@@ -1291,6 +1311,7 @@ impl ConsoleView {
 
     /// Per-channel latency readouts in frames (from the routing plan's PDC report).
     pub fn set_latency_readouts(&mut self, readouts: &[(DeviceKey, u32)]) {
+        self.synced_rev = None;
         let map: BTreeMap<DeviceKey, u32> = readouts.iter().cloned().collect();
         if map != self.latencies {
             self.latencies = map;
@@ -1301,6 +1322,7 @@ impl ConsoleView {
 
     /// Tells the view whether the app shows the console maximised (the MAX button is lit).
     pub fn set_maximised(&mut self, maximised: bool) {
+        self.synced_rev = None;
         if maximised != self.maximised {
             self.maximised = maximised;
             self.repaint = true;
@@ -1315,6 +1337,7 @@ impl ConsoleView {
     /// Tells the view whether the live output is folded to mono (the MONO button on the master
     /// strip is lit). A monitoring state of the app, never part of the project.
     pub fn set_monitor_mono(&mut self, mono: bool) {
+        self.synced_rev = None;
         if mono != self.monitor_mono {
             self.monitor_mono = mono;
             if let Some(m) = &mut self.master {
@@ -1331,6 +1354,7 @@ impl ConsoleView {
 
     /// Shows the "compensation limit exceeded" warning in the toolbar.
     pub fn set_pdc_warning(&mut self, warning: bool) {
+        self.synced_rev = None;
         if warning != self.pdc_warning {
             self.pdc_warning = warning;
             self.repaint = true;
@@ -1344,6 +1368,7 @@ impl ConsoleView {
 
     /// Folds or unfolds one section on every strip.
     pub fn set_folded(&mut self, section: SectionId, folded: bool) {
+        self.synced_rev = None;
         let mut f = self.folds;
         f.set(section, folded);
         self.set_folds(f);
@@ -1351,6 +1376,7 @@ impl ConsoleView {
 
     /// Folds (`true`) or unfolds every section.
     pub fn set_all_folded(&mut self, folded: bool) {
+        self.synced_rev = None;
         self.set_folds(Folds::all(folded));
     }
 
@@ -1434,6 +1460,7 @@ impl ConsoleView {
     /// Lights the meter button of every strip (and the master) in `open`: the strips that have a
     /// meter panel open. The app sends it once a frame.
     pub fn set_meters_open(&mut self, open: &[DeviceKey]) {
+        self.synced_rev = None;
         let mut changed = false;
         for s in self.strips.iter_mut().chain(self.master.iter_mut()) {
             let lit = open.contains(&s.key);
@@ -1489,6 +1516,7 @@ impl ConsoleView {
 
     /// Switches link faders on or off (see the module documentation).
     pub fn set_link_faders(&mut self, on: bool) {
+        self.synced_rev = None;
         if on != self.link_faders {
             self.link_faders = on;
             self.repaint = true;
@@ -1516,6 +1544,7 @@ impl ConsoleView {
 
     /// Replaces the selection (strips that are not shown are ignored). View state only.
     pub fn set_selected_strips(&mut self, keys: &[DeviceKey]) {
+        self.synced_rev = None;
         let set: BTreeSet<DeviceKey> = keys
             .iter()
             .filter(|k| self.strips.iter().any(|s| &s.key == *k))
@@ -1531,6 +1560,7 @@ impl ConsoleView {
     /// Shows a rejected command's message in the toolbar until the next click (the host calls
     /// it with the model's error, e.g. an invalid bus name).
     pub fn notify_rejected(&mut self, message: impl Into<String>) {
+        self.synced_rev = None;
         self.notice = Some(message.into());
         self.repaint = true;
     }
@@ -1603,6 +1633,7 @@ impl ConsoleView {
     /// Selects the master alone: the strip selection is cleared. The channel settings commands
     /// then act on the master. Selecting any strip takes the master out again.
     pub fn select_master(&mut self) {
+        self.synced_rev = None;
         if self.master.is_none() {
             return;
         }
@@ -1617,6 +1648,7 @@ impl ConsoleView {
     /// Folds away (or shows again) the groups inside group `id`: their strips leave the console
     /// (or come back). A group with no group inside it has nothing to fold.
     pub fn toggle_vca_fold(&mut self, id: u32) {
+        self.synced_rev = None;
         if !self.vca_all.iter().any(|v| v.parent == Some(id)) {
             return;
         }
@@ -1749,6 +1781,7 @@ impl ConsoleView {
     /// Tells the view which controls have a MIDI mapping (a dot on each; an outline on each while
     /// MIDI Learn is on, and in the warning colour on the one waiting for a hardware control).
     pub fn set_midi_marks(&mut self, marks: crate::MidiMarks) {
+        self.synced_rev = None;
         if self.midi != marks {
             self.midi = marks;
             self.repaint = true;
@@ -1759,6 +1792,7 @@ impl ConsoleView {
     /// (with a dot once the mix has moved) when no snapshot matches the mix exactly. The host
     /// keeps it; a snapshot that does not exist is ignored.
     pub fn set_snapshot_hint(&mut self, id: Option<u32>) {
+        self.synced_rev = None;
         if self.snap_hint != id {
             self.snap_hint = id;
             self.reveal_current_snapshot();
@@ -2069,6 +2103,7 @@ impl ConsoleView {
     /// Scrolls the upper sections (of the strips, or of the master) so that a control is in
     /// view. Returns false when the control is not shown (unknown, hidden or folded).
     pub fn scroll_to_control(&mut self, key: &DeviceKey, param: &str) -> bool {
+        self.synced_rev = None;
         let Some((t, c)) = self.find_ctrl(key, param) else {
             return false;
         };
@@ -2476,6 +2511,7 @@ impl ConsoleView {
             return false;
         }
         self.shown.clone_from(shown);
+        self.synced_rev = None;
         self.repaint = true;
         true
     }
@@ -2500,8 +2536,26 @@ impl ConsoleView {
             .is_some_and(|s| s.automated.iter().any(|k| k == param))
     }
 
+    /// Tells the view the revision ([`atomik_model::Document::revision`]) of the document the
+    /// next `paint` gets, so the paint can skip its sync while the revision is the one the view
+    /// last synced at and nothing was set on the view since (every setter and event that can
+    /// change what a sync reads marks the view out of date; meters, scrolling and repaint
+    /// requests do not). The host sets it right before the call and clears it right after: a stale
+    /// number would hide a change. `None` (the default) syncs every time.
+    pub fn set_doc_revision(&mut self, revision: Option<u64>) {
+        self.doc_rev = revision;
+    }
+
+    /// How many times the view read the document, through `sync`, `handle`, `command` or `paint`
+    /// (a diagnostic for tests and benches).
+    pub fn sync_count(&self) -> u64 {
+        self.syncs
+    }
+
     /// Updates the view from the document. Emits nothing; cheap when nothing changed.
     pub fn sync(&mut self, doc: &RackDoc, registry: &Registry) {
+        self.synced_rev = None;
+        self.syncs += 1;
         // The strips show the value an automation lane gives a param (see `set_shown_values`).
         let automated = doc.automated_params();
         let view = doc.view_with_shown(&self.shown);
@@ -2854,6 +2908,7 @@ impl ConsoleView {
     /// Handles one event and returns what the app must do. Calls [`Self::sync`] first.
     /// `Resize` is ignored (use [`Self::set_bounds`]).
     pub fn handle(&mut self, event: &UiEvent, doc: &RackDoc, registry: &Registry) -> Vec<UiAction> {
+        self.synced_rev = None;
         self.sync(doc, registry);
         let mut out = Vec::new();
         match event {
@@ -3531,6 +3586,7 @@ impl ConsoleView {
     /// text owner while it is open and Enter sends `RenameSnapshot`. Nothing happens for an unknown
     /// snapshot.
     pub fn begin_rename_snapshot(&mut self, id: u32) {
+        self.synced_rev = None;
         let Some(s) = self.snaps.iter().find(|s| s.id == id) else {
             return;
         };
@@ -3551,6 +3607,7 @@ impl ConsoleView {
     /// Starts typing the note of snapshot `id`; Enter sends `SetSnapshotNote` (an empty note
     /// clears it). Nothing happens for an unknown snapshot.
     pub fn begin_edit_snapshot_note(&mut self, id: u32) {
+        self.synced_rev = None;
         let Some(s) = self.snaps.iter().find(|s| s.id == id) else {
             return;
         };
@@ -5083,6 +5140,7 @@ impl ConsoleView {
     /// Scrolls the insert rows of channel (or master) `device` so that slot `first` is the
     /// first one shown (clamped to the chain).
     pub fn scroll_inserts_to(&mut self, device: &DeviceKey, first: usize) {
+        self.synced_rev = None;
         let target = if let Some(i) = self.strips.iter().position(|s| &s.key == device) {
             Target::Strip(i)
         } else if self.master.as_ref().is_some_and(|m| &m.key == device) {
@@ -5105,6 +5163,7 @@ impl ConsoleView {
         doc: &RackDoc,
         registry: &Registry,
     ) -> CommandOutcome {
+        self.synced_rev = None;
         self.sync(doc, registry);
         let (notches, fine) = match id {
             "mixer.value_up" => (1.0, false),
@@ -5265,7 +5324,13 @@ impl ConsoleView {
     /// scaled by the scale factor), like [`crate::RackView::paint`]. Strip bodies are cached
     /// display lists (one per strip part, stamped with a revision); meters are drawn live.
     pub fn paint(&mut self, canvas: &mut dyn Canvas, doc: &RackDoc, registry: &Registry) {
-        self.sync(doc, registry);
+        // A frame of a document that has not changed since the last one, with nothing set on the
+        // view in between, has nothing to read: the strips are what they were (see
+        // `Self::set_doc_revision`).
+        if self.doc_rev.is_none() || self.synced_rev != self.doc_rev {
+            self.sync(doc, registry);
+            self.synced_rev = self.doc_rev;
+        }
         let b = self.bounds;
         canvas.push_transform(Affine::scale(self.scale));
         canvas.push_clip(&b.into());

@@ -524,3 +524,273 @@ pub fn lanes_song_doc(registry: &Registry, lanes: usize) -> RackDoc {
     }
     doc.doc().clone()
 }
+
+/// Instrument tracks of [`producer_song_doc`].
+pub const PRODUCER_INSTRUMENT_TRACKS: usize = 48;
+/// Audio tracks of [`producer_song_doc`].
+pub const PRODUCER_AUDIO_TRACKS: usize = 16;
+/// Folders of [`producer_song_doc`].
+pub const PRODUCER_FOLDERS: usize = 4;
+/// Clips of [`producer_song_doc`] (note, audio and automation clips together, about).
+pub const PRODUCER_CLIPS: usize = 1_500;
+/// Notes of [`producer_song_doc`] (in all, about).
+pub const PRODUCER_NOTES: usize = 40_000;
+/// FX returns of [`producer_song_doc`].
+pub const PRODUCER_RETURNS: usize = 8;
+/// The asset id of the short generated audio the audio clips of [`producer_song_doc`] refer to.
+pub const PRODUCER_ASSET: &str = "5eed5eed5eed5eed5eed5eed5eed5eed5eed5eed5eed5eed5eed5eed5eed5eed";
+
+/// A big, realistic producer project, built through model commands from the built-in devices
+/// and a small seeded generator (the same `seed` gives the same document): 48 poly-synth
+/// tracks with note clips and 16 audio tracks with clips of one short asset
+/// ([`PRODUCER_ASSET`], 2 s at 48 kHz), in 4 folders of 8 tracks; about 1,500 clips in all
+/// (note clips holding about 40,000 notes, audio clips, and the clips of 16 automation lanes,
+/// one per track of the first sixteen instrument tracks); a console channel per track with two
+/// inserts each (an equaliser and a compressor); 8 FX returns (delays) with sends from every
+/// channel; a tempo map and a set of markers. Needs a registry with the console devices.
+pub fn producer_song_doc(registry: &Registry, seed: u64) -> RackDoc {
+    let mut doc = Document::new(empty_doc());
+    let apply = |doc: &mut Document, c: Command| {
+        // Generated from known-good parts: always accepted.
+        let applied = doc.apply(c, registry);
+        debug_assert!(applied.is_ok(), "{applied:?}");
+    };
+    let mut state = seed ^ 0x9e37_79b9_7f4a_7c15;
+    let mut next = move |bound: u64| -> u64 {
+        // xorshift64*: deterministic and good enough for a layout.
+        state ^= state >> 12;
+        state ^= state << 25;
+        state ^= state >> 27;
+        state.wrapping_mul(0x2545_f491_4f6c_dd1d) % bound.max(1)
+    };
+    let bar = 4 * PPQ;
+    let key = |i: usize| DeviceKey(format!("p{:03}", i + 1));
+    let song = |doc: &mut Document, c: SongCommand| apply(doc, Command::Song(c));
+    let mut tracks: Vec<DeviceKey> = Vec::new();
+    for i in 0..PRODUCER_INSTRUMENT_TRACKS {
+        let k = key(i);
+        apply(
+            &mut doc,
+            Command::AddDevice {
+                index: usize::MAX,
+                type_id: "atomik.poly-synth".into(),
+                key: Some(k.clone()),
+            },
+        );
+        apply(
+            &mut doc,
+            Command::Song(SongCommand::AddTrack { device: k.clone() }),
+        );
+        tracks.push(k);
+    }
+    let mut audio: Vec<DeviceKey> = Vec::new();
+    apply(
+        &mut doc,
+        Command::RegisterAsset {
+            hash: PRODUCER_ASSET.into(),
+            meta: crate::AssetMeta {
+                channels: 2,
+                sample_rate: 48_000,
+                frames: 96_000,
+                original_name: "loop.wav".into(),
+            },
+        },
+    );
+    for i in 0..PRODUCER_AUDIO_TRACKS {
+        apply(
+            &mut doc,
+            Command::Song(SongCommand::AddAudioTrack {
+                name: Some(format!("Audio {}", i + 1)),
+            }),
+        );
+        if let Some(t) = doc.doc().song.tracks.last() {
+            audio.push(t.device.clone());
+        }
+    }
+    tracks.extend(audio.iter().cloned());
+    // Clips: automation clips first counted, then audio, the rest notes.
+    let lanes = 16usize;
+    let audio_clips = 320usize;
+    let note_clips = PRODUCER_CLIPS - lanes * 2 - audio_clips;
+    let steps = [0u8, 3, 7, 10, 12, 10, 7, 3];
+    let instruments = PRODUCER_INSTRUMENT_TRACKS;
+    let note_clip = |notes: Vec<Note>, start: i64, length: i64| Clip {
+        id: ClipId(0),
+        start,
+        length,
+        offset: 0,
+        loop_length: None,
+        muted: false,
+        scale: None,
+        param_lanes: Vec::new(),
+        midi: Default::default(),
+        groove: None,
+        follow_song_key: true,
+        pattern_offset: 0,
+        controllers: Vec::new(),
+        name: None,
+        color: None,
+        grid: None,
+        content: ClipContent::Notes(notes.into()),
+    };
+    for c in 0..note_clips {
+        let (track, nth) = (c % instruments, c / instruments);
+        let count = PRODUCER_NOTES / note_clips + usize::from(c < PRODUCER_NOTES % note_clips);
+        let length = 4 * bar;
+        let root = 30 + next(30) as u8;
+        let list: Vec<Note> = (0..count)
+            .map(|n| {
+                let at = (n as i64 * length / count.max(1) as i64) / (PPQ / 4) * (PPQ / 4);
+                Note::new(
+                    at,
+                    PPQ / 4 + next(3) as i64 * (PPQ / 8),
+                    root + steps[(n + c) % steps.len()] + (next(3) as u8) * 12,
+                    0.4 + 0.1 * next(6) as f32,
+                )
+            })
+            .collect();
+        song(
+            &mut doc,
+            SongCommand::AddClip {
+                device: tracks[track].clone(),
+                lane: 0,
+                clip: note_clip(list, nth as i64 * length, length),
+            },
+        );
+    }
+    for c in 0..audio_clips {
+        let (track, nth) = (c % PRODUCER_AUDIO_TRACKS, c / PRODUCER_AUDIO_TRACKS);
+        song(
+            &mut doc,
+            SongCommand::AddAudioClip {
+                device: audio[track].clone(),
+                start: nth as i64 * 4 * bar,
+                length: 2 * bar,
+                asset: PRODUCER_ASSET.into(),
+                source_offset: 0,
+                gain_db: -3.0 + next(4) as f32,
+                fade_in: 0,
+                fade_out: 480,
+                fade_curve: crate::FadeCurve::Linear,
+            },
+        );
+    }
+    for (i, device) in tracks.iter().take(lanes).enumerate() {
+        for (lane, param) in ["filter.cutoff", "master.level"].into_iter().enumerate() {
+            song(
+                &mut doc,
+                SongCommand::AddAutomationLane {
+                    device: device.clone(),
+                    param: param.into(),
+                },
+            );
+            let points = (0..4)
+                .map(|n| AutomationPoint {
+                    tick: n * 2 * bar,
+                    value: if param == "master.level" {
+                        -6.0 - (n % 2) as f32 * 6.0
+                    } else {
+                        400.0 + 900.0 * ((n as usize + i) % 3) as f32
+                    },
+                    curve: Curve::Linear,
+                })
+                .collect();
+            let mut clip = note_clip(Vec::new(), 0, 32 * bar);
+            clip.loop_length = Some(8 * bar);
+            clip.content = ClipContent::Automation(points);
+            song(
+                &mut doc,
+                SongCommand::AddClip {
+                    device: device.clone(),
+                    lane: lane + 1,
+                    clip,
+                },
+            );
+        }
+    }
+    // Console: two inserts per channel, sends to eight FX returns.
+    let channels: Vec<DeviceKey> = doc
+        .doc()
+        .console
+        .channels
+        .iter()
+        .map(|c| c.channel.clone())
+        .collect();
+    for (i, ch) in channels.iter().enumerate() {
+        for (slot, type_id) in ["atomik.eq", "atomik.compressor"].into_iter().enumerate() {
+            apply(
+                &mut doc,
+                Command::Console(ConsoleCommand::SetInsert {
+                    channel: ch.clone(),
+                    slot,
+                    effect: Some(crate::InsertEffect::New {
+                        type_id: type_id.into(),
+                    }),
+                }),
+            );
+        }
+        let k = i % PRODUCER_RETURNS + 1;
+        for (param, value) in [
+            (format!("send{k}.on"), 1.0),
+            (format!("send{k}.level"), -12.0),
+        ] {
+            apply(
+                &mut doc,
+                Command::SetParam {
+                    key: ch.clone(),
+                    param,
+                    value,
+                    merge: None,
+                },
+            );
+        }
+    }
+    for slot in 0..PRODUCER_RETURNS {
+        let fx = DeviceKey(format!("fx{}", slot + 1));
+        apply(
+            &mut doc,
+            Command::AddDevice {
+                index: usize::MAX,
+                type_id: "atomik.stereo-delay".into(),
+                key: Some(fx.clone()),
+            },
+        );
+        apply(
+            &mut doc,
+            Command::Console(ConsoleCommand::SetReturn {
+                slot,
+                effect: Some(fx),
+            }),
+        );
+    }
+    // Four folders of eight tracks (instrument tracks 0..32 in groups of eight).
+    for g in 0..PRODUCER_FOLDERS {
+        let devices: Vec<DeviceKey> = tracks[g * 8..g * 8 + 8].to_vec();
+        song(
+            &mut doc,
+            SongCommand::GroupTracks {
+                devices,
+                name: format!("Folder {}", g + 1),
+            },
+        );
+    }
+    song(
+        &mut doc,
+        SongCommand::SetTempoMap(vec![
+            crate::TempoEvent::step(0, 120.0),
+            crate::TempoEvent::step(32 * bar, 128.0),
+            crate::TempoEvent::step(64 * bar, 124.0),
+            crate::TempoEvent::step(96 * bar, 120.0),
+        ]),
+    );
+    let markers = (0..16)
+        .map(|n| crate::Marker {
+            id: n + 1,
+            tick: i64::from(n) * 8 * bar,
+            name: format!("Marker {}", n + 1),
+            color: None,
+        })
+        .collect();
+    song(&mut doc, SongCommand::SetMarkers(markers));
+    doc.doc().clone()
+}

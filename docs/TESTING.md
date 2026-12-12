@@ -668,10 +668,13 @@ cases.
 | `cargo bench -p atomik-dsp --bench blocks` | A 4096-sample block through a biquad, a state-variable filter, a chorus and a compressor |
 | `cargo bench -p atomik-model --bench document` | Save, load, validate, clone, expand, and an edit with its undo on a rack, a song and a large song |
 | `cargo bench -p atomik-model --bench commands` | Add a device, an audio track, a channel, a cable and a paste, each with its undo, on songs of 10^3, 10^5 and 10^6 notes (the curves must stay flat), and an add in a rack with a full container |
+| `cargo bench -p atomik-model --bench producer` | Save and load of `producer_song_doc`, a big producer project (64 tracks in 4 folders, about 1,500 clips, 40,000 notes, two inserts per channel, 8 FX returns) |
+| `cargo bench -p atomik-app --bench large` | The interactive side of that project, headless at 1920 x 1080: `edit/large/move-clip+sync` (one clip move and the view sync after it) and a frame of the arrangement, the console and the rack painted into a recording canvas (`ui/large/arrangement-paint`, `ui/large/console-paint`, `ui/large/rack-paint`; scrolling frames). The first build of this bench compiles the whole app in the bench profile and takes several minutes |
 
 The documents come from `atomik_model::stress` (`stress_doc`, `stress_song_doc`, `large_song_doc`,
 `lanes_song_doc`, `console_doc`), which the `--stress` options of the app use too, so a bench and a
-stress project are the same document. Benches never change what is rendered: the hash and golden
+stress project are the same document (`producer_song_doc`, the big producer project, is for the two benches above
+and tests). Benches never change what is rendered: the hash and golden
 tests stay the correctness gate. To compare a change, run the bench before and after on the same
 machine, twice each; the variance between two runs of one case should stay under 5 %, and a
 difference below that is noise. The reference machine and the wall-clock numbers it gave are in

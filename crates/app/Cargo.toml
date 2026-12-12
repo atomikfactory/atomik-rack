@@ -114,6 +114,12 @@ atomik-test-ara-core.workspace = true
 atomik-plugin-vst3.workspace = true
 # Property tests of the assistant's proposals (accept then undo, cancel, partial accept).
 proptest.workspace = true
+# The benches of a big project (benches/large.rs).
+criterion.workspace = true
+
+[[bench]]
+name = "large"
+harness = false
 
 [lints]
 workspace = true

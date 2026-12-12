@@ -19,6 +19,8 @@
 //! is set) is taken out by its `dyn.bypass` or `eq.bypass` param, which keeps its settings and
 //! its place in the signal path (the compressor look-ahead delay stays).
 
+use std::collections::BTreeMap;
+
 use crate::console::{FX_SLOTS, INSERT_SLOTS, InsertEffect, is_console_type, sockets};
 use crate::console_cmd::{Planner, at, bad, wire};
 use crate::history::Edit;
@@ -34,12 +36,56 @@ const RETURN: [&str; 2] = ["insert_return_l", "insert_return_r"];
 const IN: [&str; 2] = ["in_l", "in_r"];
 const OUT: [&str; 2] = ["out_l", "out_r"];
 
+/// The cables of a document by the device they leave, in document order: the lookup that makes
+/// reading the insert chains of many strips one pass over the cables instead of one per strip
+/// and step ([`insert_chain_in`], [`inserts_bypassed_in`]). Valid for the document it was made
+/// from, until that document changes.
+#[derive(Debug)]
+pub struct CableMap<'a> {
+    from: BTreeMap<&'a DeviceKey, Vec<&'a Cable>>,
+}
+
+impl<'a> CableMap<'a> {
+    /// The cables of `doc`.
+    pub fn new(doc: &'a RackDoc) -> Self {
+        let mut from: BTreeMap<&DeviceKey, Vec<&Cable>> = BTreeMap::new();
+        for c in &doc.cables {
+            from.entry(&c.from.device).or_default().push(c);
+        }
+        CableMap { from }
+    }
+
+    /// The cables that leave `device`, in document order.
+    fn leaving(&self, device: &DeviceKey) -> &[&'a Cable] {
+        self.from.get(device).map_or(&[], Vec::as_slice)
+    }
+}
+
 /// The effects on `device`'s insert loop in signal order (see the module documentation).
 /// Empty when nothing is cabled from the insert send to a stereo effect.
 pub fn insert_chain(doc: &RackDoc, registry: &Registry, device: &DeviceKey) -> Vec<DeviceKey> {
     chain_from(
         doc,
         registry,
+        None,
+        device,
+        SEND.map(str::to_owned),
+        MAX_DERIVED,
+        &[],
+    )
+}
+
+/// [`insert_chain`] with the cables of `doc` already mapped (`cables` is made from `doc`).
+pub fn insert_chain_in(
+    doc: &RackDoc,
+    registry: &Registry,
+    cables: &CableMap<'_>,
+    device: &DeviceKey,
+) -> Vec<DeviceKey> {
+    chain_from(
+        doc,
+        registry,
+        Some(cables),
         device,
         SEND.map(str::to_owned),
         MAX_DERIVED,
@@ -53,6 +99,7 @@ pub fn insert_chain(doc: &RackDoc, registry: &Registry, device: &DeviceKey) -> V
 fn chain_from(
     doc: &RackDoc,
     registry: &Registry,
+    map: Option<&CableMap<'_>>,
     device: &DeviceKey,
     first: [String; 2],
     max: usize,
@@ -62,10 +109,12 @@ fn chain_from(
     let mut from = device.clone();
     let mut sockets = first;
     while chain.len() < max {
-        let next = doc
-            .cables
-            .iter()
-            .filter(|c| c.from.device == from && c.from.socket == sockets[0])
+        let leaving: Box<dyn Iterator<Item = &Cable>> = match map {
+            Some(m) => Box::new(m.leaving(&from).iter().copied()),
+            None => Box::new(doc.cables.iter().filter(|c| c.from.device == from)),
+        };
+        let next = leaving
+            .filter(|c| c.from.socket == sockets[0])
             .filter(|c| c.to.socket == IN[0])
             .map(|c| &c.to.device)
             .find(|d| {
@@ -104,7 +153,7 @@ pub fn send_chain(doc: &RackDoc, registry: &Registry, slot: usize) -> Vec<Device
     }
     let k = slot + 1;
     let first = ["l", "r"].map(|side| sockets::master_fx_send(k, side));
-    chain_from(doc, registry, master, first, MAX_RETURN_CHAIN, &[])
+    chain_from(doc, registry, None, master, first, MAX_RETURN_CHAIN, &[])
 }
 
 /// The shared send whose chain holds `effect` (0-based), the send effects the rack groups under
@@ -227,7 +276,15 @@ pub fn insert_bypass_states(
     registry: &Registry,
     device: &DeviceKey,
 ) -> Vec<(DeviceKey, bool)> {
-    insert_chain(doc, registry, device)
+    bypass_states_of(doc, registry, insert_chain(doc, registry, device))
+}
+
+fn bypass_states_of(
+    doc: &RackDoc,
+    registry: &Registry,
+    chain: Vec<DeviceKey>,
+) -> Vec<(DeviceKey, bool)> {
+    chain
         .into_iter()
         .filter_map(|k| param_on(doc, registry, &k, BYPASS).map(|on| (k, on)))
         .collect()
@@ -258,8 +315,32 @@ pub fn section_bypass_states(
 /// is on), `Some(false)` when one plays, and `None` when there is nothing to bypass (no chain
 /// or only effects without a bypass, and no section in use).
 pub fn inserts_bypassed(doc: &RackDoc, registry: &Registry, device: &DeviceKey) -> Option<bool> {
+    bypassed_of(doc, registry, device, insert_chain(doc, registry, device))
+}
+
+/// [`inserts_bypassed`] with the cables of `doc` already mapped (`cables` is made from `doc`).
+pub fn inserts_bypassed_in(
+    doc: &RackDoc,
+    registry: &Registry,
+    cables: &CableMap<'_>,
+    device: &DeviceKey,
+) -> Option<bool> {
+    bypassed_of(
+        doc,
+        registry,
+        device,
+        insert_chain_in(doc, registry, cables, device),
+    )
+}
+
+fn bypassed_of(
+    doc: &RackDoc,
+    registry: &Registry,
+    device: &DeviceKey,
+    chain: Vec<DeviceKey>,
+) -> Option<bool> {
     let legacy = param_on(doc, registry, device, STRIP_BYPASS).unwrap_or(false);
-    let states = insert_bypass_states(doc, registry, device);
+    let states = bypass_states_of(doc, registry, chain);
     let sections = section_bypass_states(doc, registry, device);
     if legacy {
         return Some(true);

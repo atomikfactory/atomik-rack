@@ -339,6 +339,12 @@ pub struct AppCore<S: EngineSink> {
     combine_memo: std::cell::RefCell<Option<(u64, Vec<DeviceKey>, bool)>>,
     /// The document revision every view was last synced at by `after_view_change`.
     views_synced_at: Option<u64>,
+    /// The edit being synced moved or rewrote a clip and nothing else (the devices, the cables and
+    /// the console are what they were): `after_view_change` leaves the rack and the console as
+    /// they are. Set by `apply_command` right before `sync_ops`, taken by it.
+    clip_only_edit: bool,
+    /// How many times a sync of the views read the rack and the console (a diagnostic for tests).
+    device_view_syncs: u64,
     /// Time spent in the stages of the latest [`AppCore::rebuild_engine`].
     rebuild_stages: Stages,
     /// Time spent in the stages of the latest [`AppCore::open_str`].
@@ -748,6 +754,8 @@ impl<S: EngineSink> AppCore<S> {
             dirty_memo: std::cell::Cell::new(None),
             combine_memo: std::cell::RefCell::new(None),
             views_synced_at: None,
+            clip_only_edit: false,
+            device_view_syncs: 0,
             rebuild_stages: Stages::new(),
             open_stages: Stages::new(),
             document: Document::new(doc),
@@ -1222,6 +1230,7 @@ impl<S: EngineSink> AppCore<S> {
             self.plugins_flush_dirty(false);
         }
         let merge = param_merge(&command);
+        let clip_edit = is_clip_edit(&command);
         // A group's fader, mute or solo moved by hand is a move of its lane's param, for
         // recording.
         let vca_move = match &command {
@@ -1307,6 +1316,7 @@ impl<S: EngineSink> AppCore<S> {
                     self.console.set_snapshot_hint(hint);
                 }
                 self.ab_edit_made();
+                self.clip_only_edit = clip_edit && matches!(ops.as_slice(), [SyncOp::SongChanged]);
                 self.sync_ops(&ops);
                 self.camera_prune();
                 let mut ops = ops;
@@ -1887,12 +1897,29 @@ impl<S: EngineSink> AppCore<S> {
     /// directly: this is the forced variant, it reads every view again whatever the revision.
     /// [`Self::after_pane_event`] is the gated one.
     pub fn after_view_change(&mut self) {
+        self.sync_views(false);
+    }
+
+    /// How many syncs of the views read the rack and the console since the program started (a
+    /// diagnostic: a clip edit adds none).
+    pub fn device_view_syncs(&self) -> u64 {
+        self.device_view_syncs
+    }
+
+    /// [`Self::after_view_change`]; with `clip_only` (an edit that moved or rewrote clips and
+    /// nothing else) the rack and the console are left alone unless the values the controls show
+    /// moved: they read the devices, the cables and the console, which that edit did not touch.
+    fn sync_views(&mut self, clip_only: bool) {
         let revision = self.document.revision();
         // The controls show the automation at the playhead (and the param an edit just moved
         // its new value): the views below sync with the values of this moment.
-        self.update_shown_values();
+        let shown_moved = self.update_shown_values();
+        let devices_unchanged = clip_only && !shown_moved;
         let doc = self.document.doc();
-        self.view.sync(doc, &self.registry);
+        if !devices_unchanged {
+            self.device_view_syncs += 1;
+            self.view.sync(doc, &self.registry);
+        }
         self.arrangement.sync_at(doc, &self.registry, revision);
         self.piano_roll.set_undo_depth(self.document.undo_depth());
         self.piano_roll.sync_at(doc, &self.registry, revision);
@@ -1924,7 +1951,9 @@ impl<S: EngineSink> AppCore<S> {
         self.transport_bar
             .set_inspector(self.arrangement.audio_inspector());
         self.transport_bar.sync(doc, &self.registry);
-        self.console.sync(doc, &self.registry);
+        if !devices_unchanged {
+            self.console.sync(doc, &self.registry);
+        }
         self.sync_track_panel();
         self.sync_history();
         self.sync_launcher();
@@ -2454,6 +2483,7 @@ impl<S: EngineSink> AppCore<S> {
     }
 
     fn sync_ops(&mut self, ops: &[SyncOp]) {
+        let clip_only = std::mem::take(&mut self.clip_only_edit);
         // The settings slots of a device that went away or changed type go with it.
         self.ab_prune();
         // Devices (flat keys) inserted by this edit: they already got their stored params.
@@ -2703,7 +2733,7 @@ impl<S: EngineSink> AppCore<S> {
         {
             self.close_piano_roll();
         }
-        self.after_view_change();
+        self.sync_views(clip_only);
     }
 
     fn flush_song(&mut self, stale: &mut (bool, bool)) {
@@ -3908,7 +3938,11 @@ impl<S: EngineSink> AppCore<S> {
                 self.chord_sheet.set_doc_revision(None);
             }
             Pane::ChordTrainer => self.chord_trainer.paint(canvas, doc, &self.registry),
-            Pane::Console => self.console.paint(canvas, doc, &self.registry),
+            Pane::Console => {
+                self.console.set_doc_revision(Some(revision));
+                self.console.paint(canvas, doc, &self.registry);
+                self.console.set_doc_revision(None);
+            }
             Pane::SampleEditor => self.sample_editor.paint(canvas, doc, &self.registry),
             Pane::StepEditor => self.step_editor.paint(canvas, doc, &self.registry),
             Pane::SliceEditor => self.slice_editor.paint(canvas, doc, &self.registry),
@@ -4783,6 +4817,16 @@ fn clock_entropy() -> u64 {
 /// The command that starts playback, with a count-in when there is one.
 fn play_command(count_in: Option<PreRoll>) -> TransportCommand {
     count_in.map_or(TransportCommand::Play, TransportCommand::PlayWithPreRoll)
+}
+
+/// A command that moves or rewrites existing clips and does nothing else: a clip dragged or
+/// resized, a clip's notes or points edited. Neither the devices, the cables nor the console
+/// change, which is what the rack and the console views read.
+fn is_clip_edit(command: &Command) -> bool {
+    matches!(
+        command,
+        Command::Song(SongCommand::SetClipGeometry { .. } | SongCommand::SetClipContent { .. })
+    )
 }
 
 /// The drag-merge id of a parameter command (the first one inside a batch): `Some` means a
