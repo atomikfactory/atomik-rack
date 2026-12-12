@@ -102,3 +102,38 @@ fn a_lanes_song_has_exactly_the_requested_automation_lanes() {
         doc.validate().expect("valid");
     }
 }
+
+#[test]
+fn the_producer_song_has_the_shape_of_a_big_project_and_is_deterministic() {
+    use atomik_model::stress::{
+        PRODUCER_AUDIO_TRACKS, PRODUCER_CLIPS, PRODUCER_FOLDERS, PRODUCER_INSTRUMENT_TRACKS,
+        PRODUCER_NOTES, PRODUCER_RETURNS, producer_song_doc,
+    };
+    let mut reg = atomik_device_sdk::Registry::new();
+    atomik_devices::register_all(&mut reg).unwrap();
+    let doc = producer_song_doc(&reg, 7);
+    doc.validate().expect("generated song is valid");
+    assert_eq!(
+        doc.song.tracks.len(),
+        PRODUCER_INSTRUMENT_TRACKS + PRODUCER_AUDIO_TRACKS
+    );
+    let (mut clips, mut notes) = (0, 0);
+    for lane in doc.song.tracks.iter().flat_map(|t| &t.lanes) {
+        for c in &lane.clips {
+            clips += 1;
+            if let ClipContent::Notes(n) = &c.content {
+                notes += n.len();
+            }
+        }
+    }
+    assert_eq!((clips, notes), (PRODUCER_CLIPS, PRODUCER_NOTES));
+    assert_eq!(doc.song.org.groups.len(), PRODUCER_FOLDERS);
+    assert_eq!(doc.console.channels.len(), doc.song.tracks.len());
+    assert!(doc.console.channels.iter().all(|c| atomik_model::insert_chain(&doc, &reg, &c.channel).len() == 2));
+    assert_eq!(
+        doc.console.returns.iter().flatten().count(),
+        PRODUCER_RETURNS
+    );
+    assert!(!doc.song.markers.is_empty() && doc.song.tempo.len() > 1);
+    assert_eq!(save_project(&doc), save_project(&producer_song_doc(&reg, 7)));
+}
