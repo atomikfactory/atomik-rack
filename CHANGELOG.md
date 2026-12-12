@@ -17,6 +17,9 @@ may break APIs and the patch and project formats.
 
 - **French for the first-song tour.** The steps, buttons and tooltips of the first-song tour panel were English in
   French; they are translated now, and the panel wraps the text after translating it, for both tours.
+- **The Save question opens in front.** Closing the window or quitting with unsaved changes could show the Save /
+  Don't Save / Cancel question behind the main window (when closed from the taskbar, or with the window minimized), so
+  you had to Alt-Tab to it. The window is brought to the front first, for quit, closing a song and opening another.
 
 ## [0.5.0-rc.11] - 2026-12-12
 
