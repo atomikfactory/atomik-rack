@@ -1286,6 +1286,19 @@ L'activation des plugins, les dossiers d'analyse et le bac à sable restent dans
   PARAMS. Un bouton BYPASS après les boutons d'apprentissage écarte le plugin du trajet du signal et le remet en service
   (une seule étape d'annulation ; allumé tant qu'il est contourné). Sur une bande étroite, le nom du préréglage
   disparaît d'abord, puis les flèches, puis BYPASS, pour que le texte d'état reste lisible.
+- **Comparaison A/B sur tous les appareils.** Un appareil peut garder deux réglages complets, A et B, et passer de l'un à
+  l'autre pour comparer deux sons. Sélectionnez un appareil et choisissez **Comparer A/B de l'appareil** (menu contextuel
+  ou palette de commandes ; pas de touche par défaut) : le premier passage démarre la comparaison avec B copie de A, puis
+  chaque passage met l'autre réglage en place en une seule étape d'annulation (Annuler traverse un passage et la lettre
+  suit). **Copier A vers B** (« Copier B vers A » tant que B est actif) range les réglages actifs dans l'autre case sans
+  toucher à l'appareil. La fenêtre d'un plugin a une bascule `A|B` sur sa bande (à gauche des flèches de préréglage ; sur
+  une bande étroite elle disparaît juste après le nom du préréglage), et la plaque d'un appareil intégré montre une
+  petite pastille `A` ou `B` tant qu'il est comparé : un clic bascule. Les réglages d'un plugin sont d'abord lus dans le
+  plugin ; un plugin qui ne peut pas les remettre (trop volumineux, ne répond pas) refuse avec un message et rien ne
+  change. Les deux cases n'existent que dans la session : une chanson enregistrée contient les réglages actifs, comme
+  avant, et l'autre case est abandonnée quand l'appareil est supprimé ou remplacé et quand une chanson est ouverte ou
+  créée. Ce n'est ni le test A/B à l'aveugle (un test d'écoute d'un effet contre son contournement) ni le Comparer A/B
+  de la table de mixage, qui compare des mixages entiers.
 - **Programmes VST3.** Un plugin VST3 dont les unités offrent des listes de programmes les montre dans son menu de
   préréglages, groupés par liste, avant ses fichiers `.vstpreset`. En choisir un règle le paramètre de changement de
   programme de l'unité, comme le ferait un changement dans l'éditeur propre du plugin.

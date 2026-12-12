@@ -1138,6 +1138,18 @@ plugins on, the scan folders and the sandbox stay in Audio > Plugins.
   instead. A BYPASS button after the Learn buttons leaves the plugin out of the signal path and switches it back in
   (one undo step; lit while bypassed). On a narrow strip the preset name goes first, then the arrows, then BYPASS, so the
   status text stays readable.
+- **A/B compare on every device.** A device can hold two complete settings, A and B, and switch between them to compare
+  two sounds. Select a device and choose **Compare Device A/B** (right-click menu or command palette; no default key):
+  the first switch starts the comparison with B as a copy of A, and each switch after it puts the other settings in
+  place as one undo step (Undo goes back across a switch and the letter follows). **Copy A to B** (it reads Copy B to A
+  while B is live) puts the live settings into the other slot without touching the device. A plugin window has an `A|B`
+  toggle on its strip (left of the preset arrows; on a narrow strip it goes right after the preset name), and the name
+  plate of a built-in device shows a small `A` or `B` chip while it is being compared: a click switches. The settings
+  of a plugin are read from the plugin first; one that cannot hand its state over (too large, not answering) refuses
+  with a message and nothing changes. The two slots live in the session only: a saved song holds the live settings,
+  exactly as before, and the other slot is dropped when the device is deleted or replaced and when a song is opened or
+  started new. This is not the Blind A/B Test (a listening test of an effect against its bypass) nor the Mixer's
+  Compare A/B of whole mixes.
 - **VST3 programs.** A VST3 plugin whose units offer program lists shows those programs in its preset menu, grouped by
   list, before its `.vstpreset` files. Choosing one sets the unit's program-change parameter, as a change in the
   plugin's own editor would.

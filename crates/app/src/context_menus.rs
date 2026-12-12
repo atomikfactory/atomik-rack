@@ -58,6 +58,8 @@ pub struct MenuEnable {
     /// Rack: the selection is the master section, a mix channel or an output bus ("Add Insert
     /// Effect" is listed).
     pub add_insert_effect: bool,
+    /// Rack: the primary device has settings B live while comparing A/B (the copy item reads Copy B to A).
+    pub ab_b: bool,
     /// Rack: the primary device is a MIDI Out device (Choose MIDI Out Port works).
     pub midi_out: bool,
     /// Rack: the primary device is a Headphone Correction device (Import Headphone Data works).
@@ -957,6 +959,12 @@ pub fn specs(target: ContextTarget, e: &MenuEnable) -> Vec<Spec> {
                 item("rack.browse_patch", e.selection && !e.master_only),
                 item("rack.patch_prev", e.selection && !e.master_only),
                 item("rack.patch_next", e.selection && !e.master_only),
+                item("device.ab_toggle", e.selection && !e.master_only),
+                item("device.ab_copy", e.selection && !e.master_only).labelled(if e.ab_b {
+                    "Copy B to A"
+                } else {
+                    "Copy A to B"
+                }),
                 Spec::Separator,
                 item("rack.midi_out_port", e.midi_out),
                 item("rack.headphone_import", e.headphone),
@@ -2019,6 +2027,8 @@ mod tests {
                 "rack.browse_patch",
                 "rack.patch_prev",
                 "rack.patch_next",
+                "device.ab_toggle",
+                "device.ab_copy",
                 "rack.midi_out_port",
                 "rack.headphone_import",
                 "rack.headphone_remove",

@@ -643,6 +643,8 @@ pub struct AppCore<S: EngineSink> {
     /// Where each device last took a patch from, the patch browsing target and the lists it
     /// steps through.
     patches: patches::PatchState,
+    /// The A/B settings slots of the devices being compared (session state, never saved).
+    ab: ab::AbState,
 }
 
 impl<S: EngineSink + std::fmt::Debug> std::fmt::Debug for AppCore<S> {
@@ -871,6 +873,7 @@ impl<S: EngineSink> AppCore<S> {
             ara: ara_core::AraSessions::default(),
             plugins: plugins::PluginState::new(),
             patches: patches::PatchState::default(),
+            ab: ab::AbState::default(),
             piano_clip: None,
             timing: None,
             sent_loop: None,
@@ -1303,6 +1306,7 @@ impl<S: EngineSink> AppCore<S> {
                     self.snapshot_hint = hint;
                     self.console.set_snapshot_hint(hint);
                 }
+                self.ab_edit_made();
                 self.sync_ops(&ops);
                 self.camera_prune();
                 let mut ops = ops;
@@ -1560,6 +1564,7 @@ impl<S: EngineSink> AppCore<S> {
             }
             UiAction::Browse(b) => self.browse(b),
             UiAction::Audition { device, key, on } => self.audition(&device, key, on),
+            UiAction::DeviceAb { device, request } => self.ab_request(&device, request),
             UiAction::KeysNote { key, velocity, on } => self.keys_note(key, velocity, on),
             a @ (UiAction::OpenPluginGui { .. }
             | UiAction::OpenPluginParams { .. }
@@ -1779,6 +1784,7 @@ impl<S: EngineSink> AppCore<S> {
         }
         self.commit_patch_browse();
         self.plugins_flush_dirty(true);
+        let crossing = self.ab_before_step(false);
         let depth = self.document.undo_depth();
         let done = catch_unwind(AssertUnwindSafe(|| self.document.try_undo()));
         if matches!(done, Ok(Ok(Some(_)))) {
@@ -1786,6 +1792,9 @@ impl<S: EngineSink> AppCore<S> {
             self.piano_roll.undo_selection(depth);
         }
         let undone = self.after_history_step(done, "undo");
+        if undone {
+            self.ab_after_step(crossing, false);
+        }
         // A transition that was undone no longer counts.
         let depth = self.document.undo_depth();
         self.transitions.retain(|t| t.2 <= depth);
@@ -1800,11 +1809,16 @@ impl<S: EngineSink> AppCore<S> {
         }
         self.commit_patch_browse();
         self.plugins_flush_dirty(false);
+        let crossing = self.ab_before_step(true);
         let done = catch_unwind(AssertUnwindSafe(|| self.document.try_redo()));
         if matches!(done, Ok(Ok(Some(_)))) {
             self.piano_roll.redo_selection();
         }
-        self.after_history_step(done, "redo")
+        let redone = self.after_history_step(done, "redo");
+        if redone {
+            self.ab_after_step(crossing, true);
+        }
+        redone
     }
 
     /// The end of an undo or a redo: syncs what it changed; a step that does not fit the
@@ -2080,6 +2094,7 @@ impl<S: EngineSink> AppCore<S> {
         self.plugin_params_open = false;
         self.set_saved(doc.clone());
         self.end_patch_browse_for_new_document();
+        self.ab_reset();
         self.end_assist_for_new_document();
         self.document = Document::new(doc);
         self.apply_memory_limits();
@@ -2439,6 +2454,8 @@ impl<S: EngineSink> AppCore<S> {
     }
 
     fn sync_ops(&mut self, ops: &[SyncOp]) {
+        // The settings slots of a device that went away or changed type go with it.
+        self.ab_prune();
         // Devices (flat keys) inserted by this edit: they already got their stored params.
         let mut inserted: Vec<DeviceKey> = Vec::new();
         // The expansion of the document, computed once for the edit when an op needs it (the
@@ -5218,6 +5235,9 @@ mod video_thumbs_tests;
 #[path = "app_core_patches.rs"]
 mod patches;
 
+#[path = "app_core_ab.rs"]
+mod ab;
+
 #[path = "app_core_master_chain.rs"]
 mod master_chain;
 
@@ -5622,6 +5642,10 @@ mod factory_tests;
 #[cfg(test)]
 #[path = "app_core_patches_tests.rs"]
 mod patches_tests;
+
+#[cfg(test)]
+#[path = "app_core_ab_tests.rs"]
+mod ab_tests;
 
 #[cfg(test)]
 #[path = "app_core_kick_bass_tests.rs"]

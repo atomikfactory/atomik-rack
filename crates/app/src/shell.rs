@@ -7921,6 +7921,12 @@ impl<B: AudioBackend> Shell<B> {
                 Err(_) => self.core.report("That is not an audio track of the video"),
             },
             ("rack.blind_ab", None) => self.open_blind(),
+            ("device.ab_toggle", None) => {
+                self.core.ab_toggle_selected();
+            }
+            ("device.ab_copy", None) => {
+                self.core.ab_copy_selected();
+            }
             ("rack.toggle_match", None) => self.toggle_match_of_selection(),
             ("rack.mod_matrix", None) => match self.core.view().primary() {
                 Some(device) => self.open_mod_matrix(&device),
@@ -8526,6 +8532,11 @@ impl<B: AudioBackend> Shell<B> {
             selection: core.has_selection(pane),
             paste: core.can_paste(pane),
             paste_settings: pane == Pane::Rack && core.can_paste_settings(),
+            ab_b: pane == Pane::Rack
+                && core
+                    .view()
+                    .primary()
+                    .is_some_and(|d| core.ab_side(&d) == Some(atomik_ui::AbSide::B)),
             has_track: core
                 .view()
                 .primary()
@@ -13533,6 +13544,9 @@ mod clipboard_tests;
 #[path = "shell_create_tests.rs"]
 mod create_tests;
 
+#[cfg(test)]
+#[path = "shell_ab_tests.rs"]
+mod shell_ab_tests;
 #[cfg(test)]
 #[path = "shell_browser_tests.rs"]
 mod shell_browser_tests;
