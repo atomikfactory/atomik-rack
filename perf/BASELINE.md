@@ -1639,3 +1639,18 @@ What the move costs now: about 6 ms of the 6.8 is the engine's song (building th
 4.4 ms), which is re-made whole for every edit of a clip; a compile per track that is reused when a track's content did
 not change is the next step. Before the fix the sync also read the rack (3.5 ms) and the console (4 ms). The rack's
 remaining 2.5 ms is its sync (about 1.2 ms) and drawing.
+
+### Incremental song compile (2026-12-12)
+
+`atomik_engine::SongCompiler` keeps each track's compiled form with the input it came from and rebuilds only the tracks
+whose input changed (a track compiles from ticks alone, so a tempo change rebuilds none; the tempo map, meter, audio and
+harmony are rebuilt every time). One pair, `cargo bench -p atomik-app --bench large -- move-clip`, same build folder and
+session, medians of 21 samples:
+
+```text
+case                                before      after
+edit/large/move-clip+sync           8.216 ms    3.041 ms
+```
+
+The machine was slower in this session than in the table above (6.774 ms for the same code), so compare only the pair.
+A debug build compiles every song both ways and asserts the two equal.

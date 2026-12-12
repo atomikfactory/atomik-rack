@@ -325,38 +325,59 @@ impl std::fmt::Debug for SongSnapshot {
 /// ids are not checked here: the engine ignores unknown targets (notes to them are counted as
 /// dropped).
 pub fn compile_song(input: &SongInput) -> Result<SongSnapshot, SongError> {
+    compile_song_with(input, &mut |track| compile_track_lanes(track))
+}
+
+/// One track's compiled form: its events and its automation lanes.
+type TrackParts = (CompiledTrack, Vec<CompiledLane>);
+
+/// Validates and compiles one track and its automation lanes (the per-track part of
+/// [`compile_song`]; a pure function of the track).
+fn compile_track_lanes(track: &SongTrack) -> Result<TrackParts, SongError> {
+    let compiled = compile_track(track)?;
+    let mut lanes = Vec::new();
+    let mut params = std::collections::BTreeSet::new();
+    for lane in &track.automation {
+        if !params.insert(lane.param) {
+            return Err(SongError::BadEvent(format!(
+                "duplicate automation lane for {:?} {:?}",
+                track.device, lane.param
+            )));
+        }
+        if let Some(p) = lane
+            .points
+            .iter()
+            .find(|p| p.tick.0 < 0 || !p.value.is_finite())
+        {
+            return Err(SongError::BadEvent(format!("automation point {p:?}")));
+        }
+        if lane.points.is_empty() {
+            continue;
+        }
+        let mut points = lane.points.clone();
+        points.sort_by_key(|p| p.tick); // stable
+        lanes.push(CompiledLane {
+            device: track.device,
+            param: lane.param,
+            points,
+        });
+    }
+    Ok((compiled, lanes))
+}
+
+/// [`compile_song`] with the per-track step supplied (the song-wide parts are the same).
+fn compile_song_with(
+    input: &SongInput,
+    per_track: &mut dyn FnMut(&SongTrack) -> Result<TrackParts, SongError>,
+) -> Result<SongSnapshot, SongError> {
     let tempo = compile_tempo_map(&input.tempo)?;
     let meter = compile_meter(&input.meter).map_err(SongError::BadMeterMap)?;
     let mut tracks = Vec::with_capacity(input.tracks.len());
     let mut lanes = Vec::new();
     for track in &input.tracks {
-        tracks.push(compile_track(track)?);
-        let mut params = std::collections::BTreeSet::new();
-        for lane in &track.automation {
-            if !params.insert(lane.param) {
-                return Err(SongError::BadEvent(format!(
-                    "duplicate automation lane for {:?} {:?}",
-                    track.device, lane.param
-                )));
-            }
-            if let Some(p) = lane
-                .points
-                .iter()
-                .find(|p| p.tick.0 < 0 || !p.value.is_finite())
-            {
-                return Err(SongError::BadEvent(format!("automation point {p:?}")));
-            }
-            if lane.points.is_empty() {
-                continue;
-            }
-            let mut points = lane.points.clone();
-            points.sort_by_key(|p| p.tick); // stable
-            lanes.push(CompiledLane {
-                device: track.device,
-                param: lane.param,
-                points,
-            });
-        }
+        let (compiled, track_lanes) = per_track(track)?;
+        tracks.push(compiled);
+        lanes.extend(track_lanes);
     }
     let audio = crate::audio::compile_audio(&input.audio, &input.assets)?;
     let mut by_key: Vec<_> = tracks
@@ -385,6 +406,79 @@ pub fn compile_song(input: &SongInput) -> Result<SongSnapshot, SongError> {
         lanes,
         harmony: input.harmony.clone(),
     })
+}
+
+/// An incremental [`compile_song`]: remembers each track's compiled form with the input it came
+/// from, and recompiles only the tracks whose input changed (a clip edit touches one or two).
+///
+/// A track compiles to a pure function of its [`SongTrack`] (ticks only: the tempo map, the
+/// meter, the audio tracks and the harmony are not inputs of the per-track step and are rebuilt
+/// every time), so a cached entry whose stored input equals the new one is exactly what a full
+/// compile would produce. The result equals [`compile_song`]'s (see [`SongSnapshot::content_eq`]);
+/// errors are never cached. Off the audio thread.
+#[derive(Default)]
+pub struct SongCompiler {
+    cache: std::collections::BTreeMap<(DeviceInstanceId, SocketId), CachedTrack>,
+    /// Tracks recompiled by the last [`SongCompiler::compile`] (cache misses).
+    recompiled: usize,
+}
+
+struct CachedTrack {
+    input: SongTrack,
+    parts: TrackParts,
+}
+
+impl SongCompiler {
+    /// An empty compiler: the first compile builds every track.
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// How many tracks the last [`SongCompiler::compile`] had to build (not found unchanged in
+    /// the cache).
+    pub fn recompiled(&self) -> usize {
+        self.recompiled
+    }
+
+    /// Same result as [`compile_song`], reusing the tracks that did not change.
+    ///
+    /// # Errors
+    /// As [`compile_song`].
+    pub fn compile(&mut self, input: &SongInput) -> Result<SongSnapshot, SongError> {
+        let mut old = std::mem::take(&mut self.cache);
+        let mut fresh = std::collections::BTreeMap::new();
+        let mut recompiled = 0;
+        let result = compile_song_with(input, &mut |track| {
+            let key = (track.device, track.notes_socket);
+            let entry = match old.remove(&key) {
+                Some(hit) if hit.input == *track => hit,
+                _ => {
+                    recompiled += 1;
+                    CachedTrack {
+                        input: track.clone(),
+                        parts: compile_track_lanes(track)?,
+                    }
+                }
+            };
+            let parts = entry.parts.clone();
+            fresh.insert(key, entry);
+            Ok(parts)
+        });
+        self.recompiled = recompiled;
+        // On an error keep what was built so far plus the untouched rest: both are valid.
+        fresh.extend(old);
+        if result.is_ok() {
+            // Only the tracks of this song stay (a removed track's entry goes).
+            let keep: std::collections::BTreeSet<_> = input
+                .tracks
+                .iter()
+                .map(|t| (t.device, t.notes_socket))
+                .collect();
+            fresh.retain(|k, _| keep.contains(k));
+        }
+        self.cache = fresh;
+        result
+    }
 }
 
 /// Validates the tempo map and compiles its segment table (`atomik_core::compile_tempo`).
@@ -684,6 +778,20 @@ pub(crate) fn unroll(start: u64, loops: u64, d: i128, lp: Option<(u64, u64)>) ->
 }
 
 impl SongSnapshot {
+    /// Whether two snapshots hold the same compiled song content (tempo, meter, tracks, lanes,
+    /// harmony and the shape of the audio tracks); the RT scratch is not compared. For tests of
+    /// [`SongCompiler`] against [`compile_song`].
+    #[doc(hidden)]
+    pub fn content_eq(&self, other: &Self) -> bool {
+        self.tempo == other.tempo
+            && self.meter == other.meter
+            && self.tracks == other.tracks
+            && self.by_key == other.by_key
+            && self.lanes == other.lanes
+            && self.harmony == other.harmony
+            && self.audio.len() == other.audio.len()
+    }
+
     /// The snapshot with the clip launcher's tracks compiled in (see [`crate::launch`]): each
     /// launch track is linked to the arrangement track of the same device and socket, when the
     /// song has one. Off the audio thread.
