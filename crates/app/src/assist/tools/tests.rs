@@ -1240,7 +1240,10 @@ fn every_activity_line_is_translated() {
 #[test]
 fn a_call_leaves_its_tools_activity_line() {
     let registry = ToolRegistry::new();
-    assert_eq!(registry.activity_line("song_summary", false), Some("Read the song"));
+    assert_eq!(
+        registry.activity_line("song_summary", false),
+        Some("Read the song")
+    );
     assert_eq!(registry.activity_line("song_summary", true), None);
     assert_eq!(
         registry.activity_line("propose", true),
