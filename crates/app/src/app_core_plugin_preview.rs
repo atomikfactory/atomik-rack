@@ -396,6 +396,8 @@ mod tests {
     fn presets_of_one_plugin_are_heard_through_one_preview_instance() {
         let (mut c, stats, dev) = preset_core();
         assert_eq!(stats.created(), 1, "the instance of the rack");
+        // Counted from here, not from zero: the recording sink drops the devices it is given, so
+        // the rack's own instance is already destroyed when the setup's frame reaps its device.
         let destroyed = stats.destroyed();
         let revision = c.document().revision();
         select(&mut c, &dev, "init");
@@ -434,10 +436,12 @@ mod tests {
         c.frame();
         assert_ne!(c.notes_target(), Some(PREVIEW_TARGET));
         assert!(c.plugin_follow_presets().is_none());
+        // Exactly one more: a wait for a total of one was met at once by the rack's instance
+        // and missed for good when the worker's device was reaped before the first check.
         until(&mut c, "the preview instance is destroyed", |_| {
-            stats.destroyed() == 1
+            stats.destroyed() == destroyed + 1
         });
-        assert_eq!(stats.created(), 2, "the instance of the rack stays");
+        assert_eq!(stats.created(), 2, "ending the preview makes no instance");
     }
 
     #[test]
