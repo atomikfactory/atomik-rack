@@ -213,10 +213,19 @@ pub struct Tool {
     pub name: &'static str,
     /// What it does, for the model.
     pub description: &'static str,
+    /// The activity line a call that worked leaves in the conversation, in English (the
+    /// interface translates it).
+    pub activity: &'static str,
     /// What it costs against the limits.
     pub kind: ToolKind,
     /// The JSON Schema of its arguments.
     pub schema: Value,
+    /// An explaining request may call it: it only reads the song or the program's own help.
+    pub explains: bool,
+    /// Added to the error when its arguments do not fit its schema: how the arguments are shaped.
+    pub repair_hint: &'static str,
+    /// The activity line a call that failed leaves in the conversation; most failures leave none.
+    pub on_failure: Option<&'static str>,
     handler: Handler,
     /// An analysis tool's two halves; its `handler` is never called.
     analysis: Option<(Planner, Reporter)>,
@@ -227,10 +236,11 @@ fn not_a_plain_tool(_: &mut dyn AssistHost, _: &Call<'_>, _: &Value) -> Result<S
 }
 
 impl Tool {
-    /// A tool.
+    /// A tool, with the activity line a call that worked leaves in the conversation.
     pub fn new(
         name: &'static str,
         description: &'static str,
+        activity: &'static str,
         kind: ToolKind,
         schema: Value,
         handler: Handler,
@@ -238,11 +248,36 @@ impl Tool {
         Self {
             name,
             description,
+            activity,
             kind,
             schema,
+            explains: false,
+            repair_hint: "",
+            on_failure: None,
             handler,
             analysis: None,
         }
+    }
+
+    /// An explaining request may call it.
+    #[must_use]
+    pub fn explains(mut self) -> Self {
+        self.explains = true;
+        self
+    }
+
+    /// Adds `hint` to the error when the arguments do not fit the schema.
+    #[must_use]
+    pub fn repair_hint(mut self, hint: &'static str) -> Self {
+        self.repair_hint = hint;
+        self
+    }
+
+    /// The activity line a call that failed leaves in the conversation.
+    #[must_use]
+    pub fn on_failure(mut self, line: &'static str) -> Self {
+        self.on_failure = Some(line);
+        self
     }
 
     /// An analysis tool: `plan` resolves the arguments on the interface thread, a worker runs
@@ -251,6 +286,7 @@ impl Tool {
     pub fn analysis(
         name: &'static str,
         description: &'static str,
+        activity: &'static str,
         schema: Value,
         plan: Planner,
         report: Reporter,
@@ -258,8 +294,12 @@ impl Tool {
         Self {
             name,
             description,
+            activity,
             kind: ToolKind::Analysis,
             schema,
+            explains: false,
+            repair_hint: "",
+            on_failure: None,
             handler: not_a_plain_tool,
             analysis: Some((plan, report)),
         }
@@ -378,6 +418,23 @@ impl ToolRegistry {
         self.tools.iter().find(|t| t.name == name)
     }
 
+    /// The tools a request may call: all of them, or for an explaining request only those that
+    /// explain. The tools offered to the model and the check on every call both ask this.
+    pub fn offered(&self, explaining: bool) -> impl Iterator<Item = &Tool> {
+        self.tools.iter().filter(move |t| !explaining || t.explains)
+    }
+
+    /// The activity line the call of `name` leaves in the conversation: the tool's line when it
+    /// worked, its failure line (if any) when it failed. `None` for a name that is no tool.
+    pub fn activity_line(&self, name: &str, failed: bool) -> Option<&'static str> {
+        let tool = self.get(name)?;
+        if failed {
+            tool.on_failure
+        } else {
+            Some(tool.activity)
+        }
+    }
+
     /// The checks every call goes through, in order (the module documentation lists them): the
     /// limits, the tool, the arguments. The tool and its parsed arguments, or the error result.
     fn prepare(
@@ -398,9 +455,11 @@ impl ToolRegistry {
                 names.join(", ")
             )));
         };
-        if run.explain_only && !crate::assist::inline::EXPLAIN_TOOLS.contains(&name) {
+        if run.explaining && !tool.explains {
+            let allowed: Vec<&str> = self.offered(true).map(|t| t.name).collect();
             return Err(ToolResult::err(format!(
-                "`{name}` is not available in this request: it only explains (use song_summary, get_notes, get_device, find_params, device_types, selection, manual_search, manual_section, device_help, control_help) and proposes nothing"
+                "`{name}` is not available in this request: it only explains (use {}) and proposes nothing",
+                allowed.join(", ")
             )));
         }
         let text = if args.trim().is_empty() { "{}" } else { args };
@@ -426,7 +485,8 @@ impl ToolRegistry {
         }
         if let Err(e) = validate(&tool.schema, &value, "") {
             return Err(ToolResult::err(format!(
-                "invalid arguments for `{name}`: {e}"
+                "invalid arguments for `{name}`: {e}{}",
+                tool.repair_hint
             )));
         }
         Ok((tool, value))

@@ -50,6 +50,7 @@ pub(super) fn tool() -> Tool {
             "The draft is as long as bars; its notes are quarter-note beats from the start of the clip. It changes nothing: place it with add_clip { lane, start_bar, bars, notes: \"draft:g1\" } on a NEW note lane (add_note_lane named like \"AI: arp\"), or as a take with add_take { clip, notes } over a clip. ",
             "With the chord orders every note is a tone of the chord that plays at its time."
         ),
+        "Generated an arpeggio",
         ToolKind::Read,
         json!({
             "type": "object",

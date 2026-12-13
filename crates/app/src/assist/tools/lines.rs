@@ -93,6 +93,7 @@ pub fn tools() -> Vec<Tool> {
         Tool::new(
             GEN_BASSLINE,
             "Generate a bassline under a chord timeline and keep it as a draft (nothing changes in the song). The result names the draft (draft:g1); place it with `propose`: add_clip{lane, start_bar: from_bar, bars, notes: \"draft:g1\", name: \"AI: Bass\"} on a new note lane. The same seed gives the same notes; change the seed for another take. Roots fall on chord changes, no note crosses a chord change and every note is inside the range. Following the chord lane, it uses the chords a proposal of this request writes with write_chords and has not had accepted yet (the result says \"the chords drafted in p1\"), else the song's chord lane; `chords` you give always win.",
+            "Generated a bassline",
             ToolKind::Read,
             json!({
                 "type": "object",
@@ -121,6 +122,7 @@ pub fn tools() -> Vec<Tool> {
         Tool::new(
             GEN_MELODY,
             "Generate a melody in a scale and keep it as a draft (nothing changes in the song). The result names the draft (draft:g1); place it with `propose`: add_clip{lane, start_bar: from_bar, bars, notes: \"draft:g1\", name: \"AI: Melody\"} on a new note lane. The same seed gives the same notes; change the seed for another take. Every note is in the scale and the range, steps are preferred to leaps, a leap is followed by a step back, a motif repeats with variation, and phrases (four bars) end on the tonic, the third or the fifth of the scale (the last one on the tonic). Following the chords, it uses the chords a proposal of this request writes with write_chords and has not had accepted yet (the result says \"the chords drafted in p1\"), else the song's chord lane; `chords` you give always win. A key set by that proposal is the default scale.",
+            "Generated a melody",
             ToolKind::Read,
             json!({
                 "type": "object",

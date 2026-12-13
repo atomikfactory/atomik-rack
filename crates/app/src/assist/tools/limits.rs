@@ -80,8 +80,8 @@ pub struct RequestRun {
     pub created: String,
     /// The limits it runs under.
     pub limits: RequestLimits,
-    /// An inline request that only explains: tools that draft, generate or analyse are refused.
-    pub explain_only: bool,
+    /// An explaining request: only the tools that explain may be called.
+    pub explaining: bool,
     started_ms: u64,
     calls: u32,
     analyses: u32,
@@ -96,7 +96,7 @@ impl RequestRun {
             id: id.to_owned(),
             created: created.to_owned(),
             limits: limits.clamped(),
-            explain_only: false,
+            explaining: false,
             started_ms: now_ms,
             calls: 0,
             analyses: 0,

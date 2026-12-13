@@ -29,6 +29,7 @@ pub(super) fn tool() -> Tool {
     Tool::new(
         "theory",
         "Music theory from the program's own tables (read-only; it changes nothing). op scale_notes {root, scale, octave}: the notes of a scale; chord_notes {symbol, octave}: the notes of a chord such as Am7 or F#m7b5/C in root position; roman_numerals {key, chords: [symbols]}: the roman numeral of each chord in a key; next_chords {key, chord, mood, spice}: chords that can follow a chord, best first; key_from_notes {clip}: the key a note clip points to, or {notes: [keys]}. Keys are written like \"A minor\" or \"F# major\"; octave 4 is the one with middle C (C4 = 60).",
+        "Looked up theory",
         ToolKind::Read,
         json!({
             "type": "object",

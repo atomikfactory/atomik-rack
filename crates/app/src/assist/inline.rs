@@ -82,7 +82,7 @@ impl InlinePreset {
     }
 
     /// Whether the request may only read and explain (no proposal, no generator).
-    pub fn explains_only(self) -> bool {
+    pub fn explaining(self) -> bool {
         self == InlinePreset::ExplainThis
     }
 }
@@ -212,8 +212,8 @@ pub struct InlineRequest {
 
 impl InlineRequest {
     /// Whether the request may only read and explain.
-    pub fn explains_only(&self) -> bool {
-        matches!(self.ask, InlineAsk::Preset(p) if p.explains_only())
+    pub fn explaining(&self) -> bool {
+        matches!(self.ask, InlineAsk::Preset(p) if p.explaining())
     }
 }
 
@@ -230,21 +230,6 @@ pub struct InlineContext {
     /// Where the card appears.
     pub anchor: InlineAnchor,
 }
-
-/// The tools an explaining request may use: the reads and the explain tools. Everything that
-/// drafts, generates, measures or analyses is refused.
-pub const EXPLAIN_TOOLS: [&str; 10] = [
-    "song_summary",
-    "get_notes",
-    "get_device",
-    "find_params",
-    "device_types",
-    "selection",
-    "manual_search",
-    "manual_section",
-    "device_help",
-    "control_help",
-];
 
 /// The clip `id` and its track, whether it plays in its lane or is a take.
 fn find_clip(doc: &RackDoc, id: ClipId) -> Option<(&atomik_model::Track, &atomik_model::Clip)> {
@@ -605,8 +590,8 @@ mod tests {
         ids.sort_unstable();
         ids.dedup();
         assert_eq!(ids.len(), 6);
-        assert!(InlinePreset::ExplainThis.explains_only());
-        assert!(!InlinePreset::Tighten.explains_only());
+        assert!(InlinePreset::ExplainThis.explaining());
+        assert!(!InlinePreset::Tighten.explaining());
     }
 
     #[test]

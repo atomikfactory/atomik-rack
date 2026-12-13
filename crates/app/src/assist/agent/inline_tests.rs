@@ -489,7 +489,7 @@ fn explain_this_answers_with_a_citation_and_proposes_nothing() {
     assert!(
         names
             .iter()
-            .all(|n| crate::assist::EXPLAIN_TOOLS.contains(n)),
+            .all(|n| crate::assist::tools::ToolRegistry::new().get(n).is_some_and(|t| t.explains)),
         "{names:?}"
     );
     assert!(first_turn(&handle).contains("INLINE ASK explain_this"));

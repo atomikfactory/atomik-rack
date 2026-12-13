@@ -94,6 +94,7 @@ pub fn tools() -> Vec<Tool> {
         Tool::new(
             PROPOSE,
             propose_description.as_str(),
+            "Drafted a proposal",
             ToolKind::Proposal,
             json!({
                 "type": "object",
@@ -106,10 +107,11 @@ pub fn tools() -> Vec<Tool> {
                 "additionalProperties": false
             }),
             propose,
-        ),
+        ).on_failure("A proposal needs a fix"),
         Tool::new(
             "revise_proposal",
             "Change a proposal of this request that the user has not applied: a new title, a new summary, and/or a new list of items (it replaces all of them). The result is checked like a new proposal. Use it to fix an error or to follow the user's feedback instead of drafting another.",
+            "Revised a proposal",
             ToolKind::Proposal,
             json!({
                 "type": "object",
@@ -123,7 +125,7 @@ pub fn tools() -> Vec<Tool> {
                 "additionalProperties": false
             }),
             revise,
-        ),
+        ).on_failure("A proposal needs a fix"),
     ]
 }
 

@@ -155,6 +155,7 @@ fn drums_tool() -> Tool {
             "Use it instead of writing drum notes by hand. ",
             landing!()
         ),
+        "Generated drums",
         ToolKind::Read,
         json!({
             "type": "object",
@@ -341,6 +342,7 @@ fn chords_tool() -> Tool {
             "Generate a chord progression in a key and mood (the chord wheel's generator) and voice it with voice leading. Returns a draft of the voiced chords (one block of notes per chord, lengths in beats) AND the chord symbols with their roman numerals, so you can also write them to the chord lane with write_chords { chords: [{bar, beat, beats, symbol}], mode }. The chord lane is what bass, melody and arpeggio parts follow. Written for 4/4 bars. ",
             landing!()
         ),
+        "Generated chords",
         ToolKind::Read,
         json!({
             "type": "object",
