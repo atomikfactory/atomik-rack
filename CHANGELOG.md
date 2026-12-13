@@ -36,6 +36,7 @@ may break APIs and the patch and project formats.
 - **The Save question opens in front.** Closing the window or quitting with unsaved changes could show the Save /
   Don't Save / Cancel question behind the main window (when closed from the taskbar, or with the window minimized), so
   you had to Alt-Tab to it. The window is brought to the front first, for quit, closing a song and opening another.
+  Closing with Alt+F4 now asks once the key press is over, so the question comes up in front there too.
 
 ## [0.5.0-rc.11] - 2026-12-12
 
