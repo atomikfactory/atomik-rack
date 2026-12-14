@@ -889,6 +889,191 @@ pub fn parse_ops(value: &serde_json::Value) -> Result<Vec<AssistOp>, String> {
         .collect()
 }
 
+/// One op as the model is told about it ([`describe`]): its wire name and its line,
+/// `name{fields}` (a `?` marks an optional field) and, when it needs saying, what it does.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct OpHelp {
+    /// The op's name on the wire (`add_clip`).
+    pub name: &'static str,
+    /// What the model reads about it.
+    pub line: &'static str,
+}
+
+const fn op(name: &'static str, line: &'static str) -> OpHelp {
+    OpHelp { name, line }
+}
+
+/// How an op is written and named, before the ops.
+const OPS_INTRO: &str = r#"Ops (each {"op": name, ...}; things by alias t3 d12 c41 s2 t3.l2, or a $ref an earlier op of the same proposal made with "ref"): "#;
+
+/// The note format and the bar count, after the ops.
+const OPS_NOTES: &str = r#"Notes are [{start,len,key,vel?}] with start and len in quarter-note beats from the start of the clip (0 is the clip's first beat) and key a MIDI number or a name with middle C = C4 (key 60). Bars count from 1."#;
+
+/// Every op, in the order the model reads them, by group: a group's intro, then its lines
+/// joined by `; ` and ended by `. `.
+const OP_GROUPS: &[(&str, &[OpHelp])] = &[
+    (
+        r#""#,
+        &[
+            op(
+                "create_instrument",
+                r#"create_instrument{type_id,name?,ref?}"#,
+            ),
+            op(
+                "add_device",
+                r#"add_device{type_id,track|after|master,name?,ref?}"#,
+            ),
+            op("remove_device", r#"remove_device{device} (destructive)"#),
+            op("set_param", r#"set_param{device,param,value}"#),
+            op("set_tempo", r#"set_tempo{bpm}"#),
+            op(
+                "set_song_end",
+                r#"set_song_end{bar} (the song ends with bar `bar`, so it is that many bars long)"#,
+            ),
+            op("set_key", r#"set_key{root,scale}"#),
+            op(
+                "write_chords",
+                r#"write_chords{chords:[{bar,beat?,beats?,symbol}],mode:replace|merge}"#,
+            ),
+            op("add_marker", r#"add_marker{bar,name}"#),
+            op("add_section", r#"add_section{name,from_bar,to_bar}"#),
+            op("add_note_lane", r#"add_note_lane{track,name,ref?}"#),
+            op(
+                "add_clip",
+                r#"add_clip{lane,start_bar,bars,notes,name?,ref?}"#,
+            ),
+            op(
+                "write_notes",
+                r#"write_notes{clip,notes,mode:replace|merge} (replace is destructive)"#,
+            ),
+            op(
+                "note_tool",
+                r#"note_tool{clip,tool:{tool:set_velocity|scale_velocity|ramp_velocity|randomize_velocity|alter_notes|randomize_pitch|set_pitch|transpose|legato|quantize_length|quantize,...}}"#,
+            ),
+            op("move_clip", r#"move_clip{clip,start_bar}"#),
+            op("duplicate_clip", r#"duplicate_clip{clip,start_bar,ref?}"#),
+            op("delete_clip", r#"delete_clip{clip} (destructive)"#),
+            op("add_take", r#"add_take{clip,notes,name?,ref?}"#),
+            op(
+                "set_mix",
+                r#"set_mix{track,fader_db?,pan?,mute?,solo?,send?:{slot|to,level_db}} (to: the alias or $ref of the effect on a send return)"#,
+            ),
+            op("run_command", r#"run_command{id,args} (see below)"#),
+            op(
+                "load_library_item",
+                r#"load_library_item{item,device?|track?|after?|master?|lane?,start_bar?,name?,ref?} (an id from library_items: a patch with device replaces that device's sound and is destructive unless the device is a $ref of this proposal, a patch alone makes a new instrument with its track or, with track|after|master, a new effect; a note clip needs lane and start_bar)"#,
+            ),
+        ],
+    ),
+    (
+        r#""#,
+        &[
+            op(
+                "add_return",
+                r#"add_return{type_id,name?,ref?} (a built-in effect on a free send return, for sends)"#,
+            ),
+            op("create_bus", r#"create_bus{name,tracks?,ref?}"#),
+            op(
+                "route_to_bus",
+                r#"route_to_bus{strip,bus} (bus: an alias, a $ref or master)"#,
+            ),
+            op(
+                "sidechain",
+                r#"sidechain{effect,source,pre_fader?} (feeds the effect's sidechain input from a track and switches it on)"#,
+            ),
+            op(
+                "apply_fix",
+                r#"apply_fix{finding,options?:{band?}} (applies the fix of a finding an analysis listed, by its id `f3`, the way its fix button does: it adds a built-in device or sets parameters, never removes anything; options.band only for a masking finding)"#,
+            ),
+            op("connect", r#"connect{from:{device,port},to:{device,port}}"#),
+            op(
+                "disconnect",
+                r#"disconnect{to:{device,port},from?} (destructive unless it removes a cable made earlier in the same proposal)"#,
+            ),
+        ],
+    ),
+    (
+        r#"Arrangement, in bars (1-based, to_bar included; tracks? = aliases, missing means every track): "#,
+        &[
+            op(
+                "copy_range",
+                r#"copy_range{from_bar,to_bar,at_bar,tracks?} (copies the clips of the range, cut to it, to at_bar; the originals stay)"#,
+            ),
+            op(
+                "move_range",
+                r#"move_range{from_bar,to_bar,at_bar,tracks?} (cuts the range out and puts it at at_bar; the rest does not move)"#,
+            ),
+            op(
+                "insert_bars",
+                r#"insert_bars{at_bar,count} (opens empty bars, everything after moves later, on every track)"#,
+            ),
+            op(
+                "delete_bars",
+                r#"delete_bars{from_bar,to_bar} (destructive: cuts the bars out, everything after moves earlier)"#,
+            ),
+            op(
+                "duplicate_section",
+                r#"duplicate_section{section,at_bar?,name?,tracks?} (copies a section's clips and chords after it or to at_bar and marks the copy as a section; markers and tempo changes are not copied; copy_range and move_range carry clips only)"#,
+            ),
+        ],
+    ),
+];
+
+/// Every op the model is told about, in [`describe`]'s order.
+pub fn op_help() -> impl Iterator<Item = &'static OpHelp> {
+    OP_GROUPS.iter().flat_map(|(_, ops)| ops.iter())
+}
+
+/// The op vocabulary as the model reads it in the `propose` tool: how ops are written, every op
+/// with its fields, and the note format. Written from the table next to [`AssistOp`], whose
+/// names a test holds to the ops there are, so the model is never told of an op that does not
+/// exist or left without one that does.
+pub fn describe() -> String {
+    let mut out = String::from(OPS_INTRO);
+    for (intro, ops) in OP_GROUPS {
+        out.push_str(intro);
+        let lines: Vec<&str> = ops.iter().map(|o| o.line).collect();
+        out.push_str(&lines.join("; "));
+        out.push_str(". ");
+    }
+    out.push_str(OPS_NOTES);
+    out
+}
+
+/// An op's fields inside an `args` object, brought up next to `op` (a field already there
+/// wins).
+fn flatten_args(raw: serde_json::Value) -> serde_json::Value {
+    let serde_json::Value::Object(mut map) = raw else {
+        return raw;
+    };
+    if let Some(serde_json::Value::Object(args)) = map.remove("args") {
+        for (k, v) in args {
+            map.entry(k).or_insert(v);
+        }
+    }
+    serde_json::Value::Object(map)
+}
+
+impl AssistOp {
+    /// An op as a model writes it. Small models put an op's fields inside `args`
+    /// (`{"op": "set_tempo", "args": {"bpm": 174}}`): when the op as written is refused and has
+    /// an `args` object, the same op with `args` made flat is read instead (an op that really
+    /// takes `args`, `run_command`, reads the first way). The error of the op as written is the
+    /// one reported. Everything else reads ops strictly.
+    ///
+    /// # Errors
+    /// The op does not read either way.
+    pub fn from_model(raw: serde_json::Value) -> Result<Self, serde_json::Error> {
+        match serde_json::from_value::<AssistOp>(raw.clone()) {
+            Ok(op) => Ok(op),
+            Err(e) if raw.get("args").is_some_and(serde_json::Value::is_object) => {
+                serde_json::from_value(flatten_args(raw)).map_err(|_| e)
+            }
+            Err(e) => Err(e),
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1116,5 +1301,48 @@ mod tests {
         let e = parse_ops(&json!([{"op": "set_tempo", "bpm": 90}, {"op": "nope"}])).unwrap_err();
         assert!(e.starts_with("op 2:"), "{e}");
         assert!(parse_ops(&json!({"op": "set_tempo"})).is_err());
+    }
+
+    #[test]
+    fn an_op_with_its_fields_inside_args_is_read_from_a_model() {
+        let nested = serde_json::json!({"op": "set_tempo", "args": {"bpm": 174}});
+        assert!(serde_json::from_value::<AssistOp>(nested.clone()).is_err());
+        assert_eq!(
+            AssistOp::from_model(nested).unwrap(),
+            serde_json::from_value::<AssistOp>(serde_json::json!({"op": "set_tempo", "bpm": 174}))
+                .unwrap()
+        );
+        // A field next to "op" wins over the same field inside args.
+        let both = serde_json::json!({"op": "set_tempo", "bpm": 120, "args": {"bpm": 174}});
+        assert_eq!(
+            AssistOp::from_model(both).unwrap(),
+            serde_json::from_value::<AssistOp>(serde_json::json!({"op": "set_tempo", "bpm": 120}))
+                .unwrap()
+        );
+        // run_command really takes args: it reads as written.
+        let cmd = serde_json::json!({"op": "run_command", "id": "sequencer.track_color", "args": {"tracks": ["t1"], "color": "red"}});
+        assert_eq!(
+            AssistOp::from_model(cmd.clone()).unwrap(),
+            serde_json::from_value::<AssistOp>(cmd).unwrap()
+        );
+        // An op that reads neither way reports the error of the op as written.
+        let bad = serde_json::json!({"op": "set_tempo", "args": {"tempo": 174}});
+        let e = AssistOp::from_model(bad).unwrap_err().to_string();
+        assert!(e.contains("args"), "{e}");
+    }
+
+    #[test]
+    fn every_line_of_the_op_vocabulary_starts_with_its_op() {
+        let mut seen = std::collections::BTreeSet::new();
+        for help in op_help() {
+            assert!(
+                help.line.starts_with(&format!("{}{{", help.name)),
+                "{}: {}",
+                help.name,
+                help.line
+            );
+            assert!(seen.insert(help.name), "{} twice", help.name);
+            assert!(describe().contains(help.line));
+        }
     }
 }

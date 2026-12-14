@@ -16,6 +16,18 @@ _Avoid_: limits (alone), quota
 A model server on this computer, such as Ollama, LM Studio or a llama.cpp server; its **Requests** have no time limit.
 _Avoid_: offline model, local model
 
+**Proposal**:
+A titled list of **Items** the assistant drafts; nothing in the song changes until the user accepts it.
+_Avoid_: suggestion, plan
+
+**Item**:
+One checkable part of a **Proposal**, made of **Ops**; the user can accept it with the items it depends on.
+_Avoid_: step, change
+
+**Op**:
+One edit of the song in the assistant's vocabulary, such as `add_clip` or `set_tempo`.
+_Avoid_: operation, action, command (a command is the app's own, as in `run_command`)
+
 **Explaining request**:
 A request to the assistant that may only read the song and explain; it proposes, generates and measures nothing.
 _Avoid_: explain-only request, explain mode
