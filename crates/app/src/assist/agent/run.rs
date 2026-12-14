@@ -15,15 +15,15 @@
 use super::chat::{Chat, ChatStore, Entry};
 use super::clock::AssistClock;
 use super::ends::EndKind;
-use super::prompt::{activity_label, system_prompt, tool_defs, user_turn};
+use super::prompt::{system_prompt, tool_defs, user_turn};
 use super::trim::strip_attachments;
 use super::worker::{FromWorker, Job, ProviderMaker, ToWorker, Worker};
 use crate::app_core::AppCore;
+use crate::assist::InlineRequest;
 use crate::assist::audio::Attachment;
 use crate::assist::summary::selection_line;
 use crate::assist::tools::{AssistHost, Begun, PendingCall, ToolRegistry, ToolResult};
 use crate::assist::{Detail, SummaryOptions};
-use crate::assist::{EXPLAIN_TOOLS, InlineRequest};
 use crate::sink::EngineSink;
 use atomik_ai::{Effort, Part, PriceTable};
 use std::collections::VecDeque;
@@ -320,17 +320,10 @@ impl AssistAgent {
             request: request.clone(),
             maker: req.maker,
             system: system_prompt(),
-            tools: {
-                let mut defs = tool_defs(&self.registry);
-                if req
-                    .inline
-                    .as_ref()
-                    .is_some_and(InlineRequest::explains_only)
-                {
-                    defs.retain(|d| EXPLAIN_TOOLS.contains(&d.name.as_str()));
-                }
-                defs
-            },
+            tools: tool_defs(
+                &self.registry,
+                req.inline.as_ref().is_some_and(InlineRequest::explaining),
+            ),
             model: req.model,
             effort: req.effort,
             messages: messages.clone(),
@@ -562,12 +555,8 @@ impl AssistAgent {
         before: usize,
         result: ToolResult,
     ) {
-        if result.is_error {
-            if matches!(call.name.as_str(), "propose" | "revise_proposal") {
-                self.chat.push_activity("A proposal needs a fix");
-            }
-        } else {
-            self.chat.push_activity(activity_label(&call.name));
+        if let Some(line) = self.registry.activity_line(&call.name, result.is_error) {
+            self.chat.push_activity(line);
         }
         let proposals = core.assist().proposals();
         for entry in proposals.iter().skip(before) {

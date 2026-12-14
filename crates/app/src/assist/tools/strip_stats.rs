@@ -60,6 +60,7 @@ pub fn tools() -> Vec<Tool> {
     vec![Tool::analysis(
         "strip_stats",
         "Per-strip numbers for a range of bars, from the same render Check Mix does, and the masking matrix: one `MIX` line for the master (loudness, true peak, PLR, correlation, width), one `STRIP t1 rms=-14.2 crest=15.1 width=0.20 corr=0.95 lowmono=-0.2dB bands(dB rel master): 40:+3 63:+5 ...` line per track and FX return (level, crest factor = peak over level, stereo width 0 mono to 1 opposite polarity, left-right correlation, what a mono playback does to the low end, the strip's third-octave bands in dB against the master's in the same band, bands with no content left out), and `MASK t2<-t1 63-125Hz score=0.71 at bars 25-28,33-36` lines for the worst pairs (the track after `<-` covers the one before it; score 0 to 1; the bars where it happens). Use it for questions about balance, muddiness, width and low end (\"why is my low end muddy?\"). `tracks` limits the strips to those tracks and the pairs to those that involve one of them. The result is at most 3000 tokens: with many strips the bands thin to octaves, then the quietest strips are left out and the result says so. Pairs carry no finding ids: for a fix ask `masking`. Counts as one of the 8 analyses of a request.",
+        "Read the strip stats",
         json!({
             "type": "object",
             "properties": {

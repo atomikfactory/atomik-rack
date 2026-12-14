@@ -46,6 +46,7 @@ pub(super) fn tool() -> Tool {
     Tool::new(
         "note_tool",
         "Run one of the clip editors' note tools on a note clip, on a copy: the clip is not changed. Returns the resulting notes as a draft (an id like draft:g2). Place it with write_notes { clip, notes: \"draft:g2\", mode: \"replace\" } (replaces the clip's notes: destructive) or add_take { clip, notes: \"draft:g2\" } to keep the original under a take. Tools and their args: quantize {grid_beats 0.25, strength 1, swing 50-75}; humanize {humanize_time 0-1, humanize_velocity 0-1}; set_velocity {vel}; scale_velocity {factor}; ramp_velocity {start, end}; randomize_velocity {amount}; transpose {semitones}; transpose_in_scale {degrees, root, scale} (root and scale default to the song key); legato {overlap_beats}; quantize_length {grid_beats, strength}; alter_notes {chance} (a note takes the key of another note of the clip); randomize_pitch {range}. Use seed for another take of a random tool.",
+        "Tried a note tool",
         ToolKind::Read,
         json!({
             "type": "object",

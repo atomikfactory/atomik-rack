@@ -17,6 +17,7 @@ use crate::tool::{Args, ToolOutput, definition};
 use atomik_ai::testing::{FakeProvider, Reply};
 use atomik_ai::{ProviderError, StopReason, Usage};
 use atomik_app::assist::agent::{AssistAgent, EndKind, Entry, ProviderMaker};
+use atomik_app::assist::tools::{ToolKind, ToolRegistry};
 use atomik_app::session::SystemBackend;
 use atomik_app::shell::Shell;
 use serde_json::{Value, json};
@@ -30,10 +31,29 @@ pub const TOOLS: &[Tool] = &[Tool {
     run: assist,
 }];
 
+/// The assistant's tools as the description lists them, from its registry: the tools, then the
+/// analyses.
+fn tool_names() -> String {
+    let registry = ToolRegistry::new();
+    let quoted = |analysis: bool| {
+        registry
+            .tools()
+            .iter()
+            .filter(|t| (t.kind == ToolKind::Analysis) == analysis)
+            .map(|t| format!("`{}`", t.name))
+            .collect::<Vec<_>>()
+            .join(", ")
+    };
+    format!("{}, and the analyses {}", quoted(false), quoted(true))
+}
+
 fn assist_def() -> Value {
     definition(
         "session_assist",
-        "Runs the assistant on the session's project with a scripted model and returns what happened: the conversation, and the proposal cards (id, title, summary, status, items, the `doc_compare` diff lines, the numbers `measured` before and after when the script measured it, what it touches, whether it is destructive). `message` is what the user types. `script` is the model's answers, one object per model turn, in order: `text` (what it writes), `tool_calls` (a list of `{name, args}` for the tools `song_summary`, `get_notes`, `get_device`, `find_params`, `device_types`, `selection`, `propose`, `revise_proposal`, `gen_drums`, `gen_chords`, `gen_arp`, `note_tool`, `theory`, `gen_bassline`, `gen_melody`, `library_items`, `manual_search`, `manual_section`, `device_help`, `control_help`, and the analyses `check_mix`, `masking`, `meters`, `kick_bass`, `energy_map`, `resonances`, `chords_from_audio`, `bounce_report`, `strip_stats`, `measure_proposal`), `usage` (`{input, output}` tokens), and `stop` (`max_tokens` or `refusal`) or `error` (`auth`, `rate_limit`, `offline`, `overloaded`) to make the request end that way. With no `script` the model answers `Understood.` The assistant is switched on for the session and its pane is shown: `session_texts` and `session_screenshot` then show the conversation and the cards. Cards can be acted on with `action` `preview`, `accept`, `reject`, `reopen` or `end_preview` and `proposal` (the card's id), `items` (the item ids to keep checked; default all). Nothing is sent anywhere. Returns `unmet`, the turns of the script the loop did not use.",
+        &format!(
+            "Runs the assistant on the session's project with a scripted model and returns what happened: the conversation, and the proposal cards (id, title, summary, status, items, the `doc_compare` diff lines, the numbers `measured` before and after when the script measured it, what it touches, whether it is destructive). `message` is what the user types. `script` is the model's answers, one object per model turn, in order: `text` (what it writes), `tool_calls` (a list of `{{name, args}}` for the tools {tools}), `usage` (`{{input, output}}` tokens), and `stop` (`max_tokens` or `refusal`) or `error` (`auth`, `rate_limit`, `offline`, `overloaded`) to make the request end that way. With no `script` the model answers `Understood.` The assistant is switched on for the session and its pane is shown: `session_texts` and `session_screenshot` then show the conversation and the cards. Cards can be acted on with `action` `preview`, `accept`, `reject`, `reopen` or `end_preview` and `proposal` (the card's id), `items` (the item ids to keep checked; default all). Nothing is sent anywhere. Returns `unmet`, the turns of the script the loop did not use.",
+            tools = tool_names()
+        ),
         &[
             (
                 "message",

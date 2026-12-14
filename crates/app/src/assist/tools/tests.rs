@@ -896,6 +896,7 @@ fn analyses_are_counted_apart_and_stop_at_eight() {
     t.register(Tool::new(
         "test_analysis",
         "a stand-in analysis",
+        "Ran a stand-in",
         ToolKind::Analysis,
         json!({"type": "object", "properties": {}, "additionalProperties": false}),
         |_, _, _| Ok("numbers".to_owned()),
@@ -1196,4 +1197,57 @@ fn get_device_lists_ports_with_the_cable_on_each() {
     );
     // The mixer line names the strip the model can read the same way.
     assert!(s.contains(" ch=d"), "{s}");
+}
+
+#[test]
+fn an_explaining_request_may_call_exactly_these_tools() {
+    // Pinned on purpose: a tool that drafts, generates or analyses joining this list is a
+    // change to what an explaining request can do, and should show in review.
+    let mut names: Vec<&str> = ToolRegistry::new().offered(true).map(|t| t.name).collect();
+    names.sort_unstable();
+    assert_eq!(
+        names,
+        [
+            "control_help",
+            "device_help",
+            "device_types",
+            "find_params",
+            "get_device",
+            "get_notes",
+            "manual_search",
+            "manual_section",
+            "selection",
+            "song_summary",
+        ]
+    );
+}
+
+#[test]
+fn every_activity_line_is_translated() {
+    use atomik_ui::i18n::{Lang, translate, with_language};
+    let registry = ToolRegistry::new();
+    for tool in registry.tools() {
+        for line in std::iter::once(tool.activity).chain(tool.on_failure) {
+            assert!(
+                with_language(Lang::French, || translate(line)).is_some(),
+                "`{}`: no French for {line:?}",
+                tool.name
+            );
+        }
+    }
+}
+
+#[test]
+fn a_call_leaves_its_tools_activity_line() {
+    let registry = ToolRegistry::new();
+    assert_eq!(
+        registry.activity_line("song_summary", false),
+        Some("Read the song")
+    );
+    assert_eq!(registry.activity_line("song_summary", true), None);
+    assert_eq!(
+        registry.activity_line("propose", true),
+        Some("A proposal needs a fix")
+    );
+    assert_eq!(registry.activity_line("no_such_tool", false), None);
 }

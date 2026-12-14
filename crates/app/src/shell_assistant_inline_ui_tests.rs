@@ -446,7 +446,7 @@ fn a_click_outside_the_box_closes_it() {
 }
 
 #[test]
-fn a_preset_starts_at_once_and_its_request_is_the_explain_only_one() {
+fn a_preset_starts_at_once_and_its_request_is_an_explaining_one() {
     let (_cfg, mut s) = ready(explain_script());
     choose_on_clip(&mut s, "explain_this");
     assert!(s.inline_box_view().is_none());

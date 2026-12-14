@@ -24,6 +24,7 @@ pub fn tools() -> Vec<Tool> {
         Tool::new(
             "manual_search",
             "Searches the program's manual for the words of a question and returns the best sections, each with its heading, anchor, document and a line of text. Use it before answering a question about how the program works, what a feature is or where something is. Write the question or its keywords; the answer language is chosen with lang (the interface language when missing). Cite what you use as [Manual: <heading>] with the heading exactly as returned.",
+            "Searched the manual",
             ToolKind::Read,
             json!({
                 "type": "object",
@@ -36,10 +37,11 @@ pub fn tools() -> Vec<Tool> {
                 "additionalProperties": false
             }),
             manual_search,
-        ),
+        ).explains(),
         Tool::new(
             "manual_section",
             "The text of one section of the manual, by the anchor manual_search gave (`help-mode`, or `KEYBOARD.md#global` to name the document). A long section is cut: its inner headings are listed so you can ask for a part by its own anchor.",
+            "Read the manual",
             ToolKind::Read,
             json!({
                 "type": "object",
@@ -51,10 +53,11 @@ pub fn tools() -> Vec<Tool> {
                 "additionalProperties": false
             }),
             manual_section,
-        ),
+        ).explains(),
         Tool::new(
             "device_help",
             "What a built-in device is and does: its about line and its part of the device reference. Without query you get the opening text and the list of its sections; with query (`swing`, `sockets`, `cutoff`) you get the sections that mention it. The reference is in English. Use device_types to find a type id.",
+            "Read the device help",
             ToolKind::Read,
             json!({
                 "type": "object",
@@ -66,10 +69,11 @@ pub fn tools() -> Vec<Tool> {
                 "additionalProperties": false
             }),
             device_help,
-        ),
+        ).explains(),
         Tool::new(
             "control_help",
             "The help text of one control of the interface, by its id (the selection tool gives the id of the control under the pointer in Help Mode): its title, what it does and the manual section that goes deeper. A parameter id is `param:<device type>:<key>` and gives its range and unit.",
+            "Read the control help",
             ToolKind::Read,
             json!({
                 "type": "object",
@@ -81,7 +85,7 @@ pub fn tools() -> Vec<Tool> {
                 "additionalProperties": false
             }),
             control_help,
-        ),
+        ).explains(),
     ]
 }
 

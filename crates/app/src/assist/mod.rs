@@ -49,8 +49,8 @@ pub use findings::{FindingKind, Findings, StoredFinding};
 pub(crate) use fixes::AssistFindings;
 pub use fixes::FindingFixes;
 pub use inline::{
-    AnchorView, EXPLAIN_TOOLS, INLINE_RULES, InlineAnchor, InlineAsk, InlineContext, InlinePreset,
-    InlineRequest, InlineTarget, ResolvedTarget, TargetKind,
+    AnchorView, INLINE_RULES, InlineAnchor, InlineAsk, InlineContext, InlinePreset, InlineRequest,
+    InlineTarget, ResolvedTarget, TargetKind,
 };
 pub(crate) use library::AssistLibrary;
 pub use library::LibraryIds;

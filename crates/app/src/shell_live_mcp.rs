@@ -84,10 +84,10 @@ impl<B: AudioBackend> Shell<B> {
                 .note_external(Some("The MCP client disconnected"), &[]);
         }
         for tool in &out.activity {
-            self.agent.note_external(
-                Some(crate::assist::agent::prompt::activity_label(tool)),
-                &[],
-            );
+            // Only a call that worked is listed, so the name is a tool's.
+            if let Some(line) = self.agent.registry().activity_line(tool, false) {
+                self.agent.note_external(Some(line), &[]);
+            }
         }
         if !out.cards.is_empty() {
             self.agent.note_external(None, &out.cards);

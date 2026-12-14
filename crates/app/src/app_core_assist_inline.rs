@@ -59,7 +59,7 @@ impl<S: EngineSink> AppCore<S> {
         if let Some(run) = self.assist.run.as_mut()
             && run.id == request
         {
-            run.explain_only = inline.explains_only();
+            run.explaining = inline.explaining();
         }
     }
 

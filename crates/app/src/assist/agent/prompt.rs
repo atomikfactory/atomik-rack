@@ -168,10 +168,9 @@ refused. When something is out of reach, say what the user can do by hand.";
 pub const SUMMARY_MARK: &str = "[song summary rev ";
 
 /// The tools of `registry` in the shape the providers take.
-pub fn tool_defs(registry: &ToolRegistry) -> Vec<ToolDef> {
+pub fn tool_defs(registry: &ToolRegistry, explaining: bool) -> Vec<ToolDef> {
     registry
-        .tools()
-        .iter()
+        .offered(explaining)
         .map(|t| ToolDef {
             name: t.name.to_owned(),
             description: t.description.to_owned(),
@@ -191,43 +190,6 @@ pub fn user_turn(summary: &str, revision: u64, selection: Option<&str>, text: &s
     Message {
         role: Role::User,
         parts: vec![Part::Text(context), Part::Text(text.to_owned())],
-    }
-}
-
-/// The quiet line a tool call leaves in the conversation.
-pub fn activity_label(tool: &str) -> &'static str {
-    match tool {
-        "song_summary" => "Read the song",
-        "get_notes" => "Read notes",
-        "get_device" => "Read a device",
-        "find_params" => "Searched parameters",
-        "device_types" => "Looked up devices",
-        "selection" => "Read the selection",
-        "manual_search" => "Searched the manual",
-        "manual_section" => "Read the manual",
-        "device_help" => "Read the device help",
-        "control_help" => "Read the control help",
-        "library_items" => "Looked in the library",
-        "propose" => "Drafted a proposal",
-        "revise_proposal" => "Revised a proposal",
-        "measure_proposal" => "Measured a proposal",
-        "gen_bassline" => "Generated a bassline",
-        "gen_melody" => "Generated a melody",
-        "gen_drums" => "Generated drums",
-        "gen_chords" => "Generated chords",
-        "gen_arp" => "Generated an arpeggio",
-        "note_tool" => "Tried a note tool",
-        "theory" => "Looked up theory",
-        "check_mix" => "Checked the mix",
-        "masking" => "Looked for masking",
-        "meters" => "Read the meters",
-        "kick_bass" => "Checked kick and bass",
-        "energy_map" => "Measured the energy",
-        "resonances" => "Looked for resonances",
-        "chords_from_audio" => "Listened for chords",
-        "bounce_report" => "Measured a bounce",
-        "strip_stats" => "Read the strip stats",
-        _ => "Used a tool",
     }
 }
 
@@ -278,21 +240,9 @@ mod tests {
     }
 
     #[test]
-    fn every_explain_tool_has_a_quiet_activity_line() {
-        for tool in [
-            "manual_search",
-            "manual_section",
-            "device_help",
-            "control_help",
-        ] {
-            assert_ne!(activity_label(tool), "Used a tool", "{tool}");
-        }
-    }
-
-    #[test]
     fn every_registry_tool_is_offered_with_its_schema() {
         let r = ToolRegistry::new();
-        let defs = tool_defs(&r);
+        let defs = tool_defs(&r, false);
         assert_eq!(defs.len(), r.tools().len());
         assert!(defs.iter().any(|d| d.name == "propose"));
         assert!(defs.iter().all(|d| d.input_schema["type"] == "object"));

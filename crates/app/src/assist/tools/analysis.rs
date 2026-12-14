@@ -80,6 +80,7 @@ pub fn tools() -> Vec<Tool> {
         Tool::analysis(
             "check_mix",
             "Runs Check Mix on a copy of the song and returns its findings as numbers: per strip the feed level of a non-linear device, the loudest peaks of the master and who drives them, low end lost in mono, the low mids of the master, the bass root and weak fundamentals. A line is `FINDING f3 kind=mono strip=t2 lost=4.2dB fix=available(make mono) why=\"...\"`: f3 is the finding's id, which a proposal's apply_fix op names; `fix=available(...)` says what the program's fix button would do. At most 8 analyses a request.",
+            "Checked the mix",
             json!({
                 "type": "object",
                 "properties": {"range": range_schema()},
@@ -91,6 +92,7 @@ pub fn tools() -> Vec<Tool> {
         Tool::analysis(
             "masking",
             "Runs the Masking Map on a copy of the song: which tracks cover each other, in which band and when. A line is `MASK f5 t2<-t1 band=100 Hz zone=63 Hz-125 Hz score=0.71 at bars 5-8`: the track after `<-` covers the one before it; score is 0 to 1 (the share of the analysed time the cover happens); f5 is the pair's finding id for apply_fix. Strongest pairs first.",
+            "Looked for masking",
             json!({
                 "type": "object",
                 "properties": {
@@ -105,6 +107,7 @@ pub fn tools() -> Vec<Tool> {
         Tool::analysis(
             "meters",
             "Reads the meters of the master over a range of bars, or of what feeds one device: loudness (momentary and short-term at the end of the range, integrated, range LRA), true and sample peak, PLR, PSR and DR, phase correlation, width and balance, the 31 third-octave bands (dB relative to the mix's own level) and the tonal balance against the Balanced target. Give `range`, or `at_bar` for the 4 bars that end with that bar. `device` reads the audio that feeds that device instead of the master.",
+            "Read the meters",
             json!({
                 "type": "object",
                 "properties": {
@@ -120,6 +123,7 @@ pub fn tools() -> Vec<Tool> {
         Tool::analysis(
             "kick_bass",
             "Runs the kick and bass check on a copy of the song: whether the kick and the bass cancel or build up in the sub range, their pitches, and the fixes that were tried by rendering again (each with the gain it gives). The kick and bass tracks are guessed from their names unless you name them. A fix line carries a finding id for apply_fix.",
+            "Checked kick and bass",
             json!({
                 "type": "object",
                 "properties": {
@@ -134,6 +138,7 @@ pub fn tools() -> Vec<Tool> {
         Tool::analysis(
             "energy_map",
             "The energy of every section of the song (0 to 1, from loudness, brightness, width and how many tracks play) and where the shape works against itself (a build stronger than its drop, a drop that is not the top, two flat sections in a row). One line per section.",
+            "Measured the energy",
             json!({"type": "object", "properties": {}, "additionalProperties": false}),
             plan_energy,
             report_energy,
@@ -141,6 +146,7 @@ pub fn tools() -> Vec<Tool> {
         Tool::analysis(
             "resonances",
             "Finds resonances in the audio that feeds a device or a track's mixer strip: peaks more than 6 dB over the spectrum's trend, with frequency, Q and prominence. Listens to at most 30 seconds from the start of the range. Give `device` or `track`.",
+            "Looked for resonances",
             json!({
                 "type": "object",
                 "properties": {
@@ -156,6 +162,7 @@ pub fn tools() -> Vec<Tool> {
         Tool::analysis(
             "chords_from_audio",
             "Reads the key and the chords (one per bar) from the audio clips of the song: one clip, or every audio clip that plays in the range. Reads audio, not notes (for notes use get_notes or theory). Each chord line has its confidence.",
+            "Listened for chords",
             json!({
                 "type": "object",
                 "properties": {
@@ -170,6 +177,7 @@ pub fn tools() -> Vec<Tool> {
         Tool::analysis(
             "bounce_report",
             "The numbers of a bounce of the master over a range, without writing a file: length, peak, RMS, clipped samples, DC offset, silences, integrated loudness, loudness range, true peak, and the decision-zone attributes (punch, brightness tilt, low end share, width, correlation).",
+            "Measured a bounce",
             json!({
                 "type": "object",
                 "properties": {"range": range_schema()},
