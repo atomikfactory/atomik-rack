@@ -45,9 +45,9 @@ pub use cost::{ModelPrice, PRICES_AS_OF, PriceTable};
 pub use error::ProviderError;
 pub use factory::{ProviderConfig, build_provider, key_id};
 pub use http::{
-    CONNECT_TIMEOUT, HEAD_TIMEOUT, HttpError, HttpPost, HttpRequest, HttpResponse, IDLE_TIMEOUT,
-    LOCAL_IDLE_TIMEOUT, MAX_REQUEST, MAX_REQUEST_ATTACHMENT, MAX_RESPONSE, Method, ParsedUrl,
-    USER_AGENT, UreqPost, check_url, header_value, is_local_host, join_url, parse_url,
+    CONNECT_TIMEOUT, CancelFlag, HEAD_TIMEOUT, HttpError, HttpPost, HttpRequest, HttpResponse,
+    IDLE_TIMEOUT, LOCAL_WATCH_EVERY, MAX_REQUEST, MAX_REQUEST_ATTACHMENT, MAX_RESPONSE, Method,
+    ParsedUrl, USER_AGENT, UreqPost, check_url, header_value, is_local_host, join_url, parse_url,
 };
 pub use keys::{KeyError, KeyStore, MemoryKeyStore, Secret};
 pub use message::{

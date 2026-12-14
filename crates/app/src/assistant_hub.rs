@@ -136,6 +136,9 @@ pub struct ProviderSetup {
     pub prices: atomik_ai::PriceTable,
     /// What the provider takes (pictures, audio): decides what "Include audio" can send.
     pub capabilities: atomik_ai::Capabilities,
+    /// The provider runs on this computer: its requests have no wall-time limit (a slow local
+    /// model is watched, not timed; the user's Stop ends it).
+    pub local: bool,
 }
 
 impl std::fmt::Debug for AssistantHub {
@@ -279,6 +282,7 @@ impl AssistantHub {
                 effort: atomik_ai::DEFAULT_EFFORT,
                 prices: atomik_ai::PriceTable::builtin(),
                 capabilities: self.stand_in_caps,
+                local: false,
             });
         }
         let entry = self
@@ -287,6 +291,8 @@ impl AssistantHub {
             .cloned()
             .ok_or_else(|| "No provider is set up".to_owned())?;
         let config = entry.config();
+        let local = atomik_ai::parse_url(&config.effective_base_url())
+            .is_ok_and(|u| atomik_ai::is_local_host(&u.host));
         let transport = self.transport();
         let keys = Arc::clone(&self.keys);
         let prices = self.prefs.price_table();
@@ -306,6 +312,7 @@ impl AssistantHub {
             model: entry.model.clone(),
             effort: atomik_ai::DEFAULT_EFFORT,
             prices,
+            local,
         })
     }
 

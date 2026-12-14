@@ -449,6 +449,27 @@ fn clips_refuse_what_the_song_cannot_hold() {
 }
 
 #[test]
+fn a_track_as_a_lane_means_its_first_note_lane_and_a_bad_name_says_what_to_write() {
+    // The $ref of a new instrument, and a track alias, both take the track's first note lane.
+    let (d, _, refs) = ok(json!([
+        {"op": "create_instrument", "type_id": SYNTH, "name": "Drums", "ref": "$drums"},
+        {"op": "add_clip", "lane": "$drums", "start_bar": 1, "bars": 1, "notes": [], "ref": "$C"},
+        {"op": "add_clip", "lane": "t1", "start_bar": 1, "bars": 1, "notes": [], "ref": "$D"}
+    ]));
+    for name in ["$C", "$D"] {
+        let RefTarget::Clip(id) = &refs[name] else {
+            panic!("{name}")
+        };
+        assert!(d.doc().song.clip_or_take(*id).is_some(), "{name}");
+    }
+    // A plain name is refused with the forms that work.
+    let e =
+        fails(json!([{"op": "add_clip", "lane": "Drums", "start_bar": 1, "bars": 1, "notes": []}]));
+    assert!(e.contains("`Drums` is not a valid name here"), "{e}");
+    assert!(e.contains("t3.l1") && e.contains("$drums"), "{e}");
+}
+
+#[test]
 fn drafts_supply_the_notes() {
     let (d, a) = fixture();
     let mut drafts = BTreeMap::new();

@@ -160,3 +160,117 @@ fn nobody_is_listening() {
         Err(HttpError::Network(_) | HttpError::TimedOut(_))
     ));
 }
+
+/// Reads the request head and body off `stream` (the answer is written by the caller).
+fn swallow_request(stream: &TcpStream) {
+    let mut reader = BufReader::new(stream.try_clone().unwrap());
+    let mut length = 0usize;
+    loop {
+        let mut line = String::new();
+        if reader.read_line(&mut line).unwrap_or(0) == 0 || line == "\r\n" {
+            break;
+        }
+        if let Some(v) = line.to_ascii_lowercase().strip_prefix("content-length:") {
+            length = v.trim().parse().unwrap_or(0);
+        }
+    }
+    let mut body = vec![0u8; length];
+    let _ = reader.read_exact(&mut body);
+}
+
+#[test]
+fn a_silent_server_on_this_computer_is_watched_not_timed() {
+    // Silent for well past several watch intervals, but still accepting connections.
+    let (port, _seen) = serve(
+        "HTTP/1.1 200 OK\r\ncontent-type: text/event-stream\r\nconnection: close",
+        vec![
+            (b"data: one\n\n".to_vec(), Duration::from_millis(1_500)),
+            (b"data: two\n\n".to_vec(), Duration::ZERO),
+        ],
+    );
+    let mut response = UreqPost::with_watch(Duration::from_millis(200))
+        .send(&post(port))
+        .unwrap();
+    let mut text = String::new();
+    response.body.read_to_string(&mut text).unwrap();
+    assert!(text.contains("one") && text.contains("two"), "{text}");
+}
+
+#[test]
+fn a_head_that_takes_long_on_this_computer_still_arrives() {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    std::thread::spawn(move || {
+        if let Ok((mut stream, _)) = listener.accept() {
+            swallow_request(&stream);
+            std::thread::sleep(Duration::from_millis(1_200));
+            let _ = stream
+                .write_all(b"HTTP/1.1 200 OK\r\ncontent-length: 2\r\nconnection: close\r\n\r\nok");
+        }
+        // The listener lives until here, so the watch finds the server.
+    });
+    let mut response = UreqPost::with_watch(Duration::from_millis(200))
+        .send(&post(port))
+        .unwrap();
+    let mut text = String::new();
+    response.body.read_to_string(&mut text).unwrap();
+    assert_eq!(text, "ok");
+}
+
+#[test]
+fn a_server_on_this_computer_that_goes_away_fails_the_wait() {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let (tx, rx) = mpsc::channel::<()>();
+    std::thread::spawn(move || {
+        if let Ok((mut stream, _)) = listener.accept() {
+            drop(listener);
+            swallow_request(&stream);
+            let _ = stream.write_all(
+                b"HTTP/1.1 200 OK\r\ncontent-type: text/event-stream\r\nconnection: close\r\n\r\ndata: one\n\n",
+            );
+            let _ = stream.flush();
+            // Silent, and nothing listens on the port any more: the server is gone.
+            let _ = rx.recv_timeout(Duration::from_secs(10));
+        }
+    });
+    let mut response = UreqPost::with_watch(Duration::from_millis(200))
+        .send(&post(port))
+        .unwrap();
+    let mut buf = [0u8; 64];
+    assert!(response.body.read(&mut buf).unwrap() > 0);
+    #[allow(clippy::disallowed_methods)]
+    // Justification: the test bounds how long a real socket wait takes.
+    let started = std::time::Instant::now();
+    let err = response.body.read(&mut buf).unwrap_err();
+    assert!(err.to_string().contains("stopped answering"), "{err}");
+    assert!(started.elapsed() < Duration::from_secs(5));
+    let _ = tx.send(());
+}
+
+#[test]
+fn stop_ends_a_wait_on_this_computer_at_once() {
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicBool, Ordering};
+    let (port, _seen) = serve(
+        "HTTP/1.1 200 OK\r\ncontent-type: text/event-stream\r\nconnection: close",
+        vec![(b"data: one\n\n".to_vec(), Duration::from_secs(10))],
+    );
+    let stop = Arc::new(AtomicBool::new(false));
+    let mut response = UreqPost::new()
+        .send(&post(port).with_cancel(Some(&stop)))
+        .unwrap();
+    let mut buf = [0u8; 64];
+    assert!(response.body.read(&mut buf).unwrap() > 0);
+    let flag = Arc::clone(&stop);
+    std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(300));
+        flag.store(true, Ordering::Relaxed);
+    });
+    #[allow(clippy::disallowed_methods)]
+    // Justification: the test bounds how long a real socket wait takes.
+    let started = std::time::Instant::now();
+    let err = response.body.read(&mut buf).unwrap_err();
+    assert_eq!(err.kind(), std::io::ErrorKind::ConnectionAborted);
+    assert!(started.elapsed() < Duration::from_secs(2));
+}

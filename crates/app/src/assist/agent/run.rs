@@ -62,6 +62,8 @@ pub struct StartRequest {
     /// The click that started it, when it came from the song and not from the pane: its words
     /// replace `text`, its lines join the context, and the request is read-only when it explains.
     pub inline: Option<InlineRequest>,
+    /// The provider runs on this computer: the request has no wall-time limit.
+    pub local: bool,
 }
 
 struct Call {
@@ -276,6 +278,11 @@ impl AssistAgent {
         }
         let now = self.clock.now_ms();
         let request = core.assist_begin_request(&req.created, now)?;
+        if req.local {
+            // A model on this computer may think for as long as it needs: the server is watched
+            // by the transport, and Stop ends the request.
+            core.assist_untime_request();
+        }
         if let Some(inline) = &req.inline {
             core.assist_inline_begin(&request, inline);
         }
@@ -334,7 +341,7 @@ impl AssistAgent {
             prices: req.prices,
             cancel: Arc::clone(&cancel),
             tool_calls: limits.tool_calls,
-            wall_ms: limits.wall_ms,
+            wall_ms: if req.local { u64::MAX } else { limits.wall_ms },
             clock: self.clock,
         };
         self.chat.push(Entry::User(text));

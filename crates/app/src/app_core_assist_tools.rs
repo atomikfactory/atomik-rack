@@ -70,6 +70,13 @@ impl<S: EngineSink> AppCore<S> {
         Ok(id)
     }
 
+    /// Lifts the wall-time limit of the running request (its provider runs on this computer).
+    pub fn assist_untime_request(&mut self) {
+        if let Some(run) = self.assist.run.as_mut() {
+            run.limits.wall_ms = u64::MAX;
+        }
+    }
+
     /// Ends the running request (answered, stopped or failed): the next may begin.
     pub fn assist_end_request(&mut self) {
         // An analysis (a measurement too) the request asked for and did not wait for has no one

@@ -36,6 +36,7 @@ pub fn request(text: &str, provider: FakeProvider) -> StartRequest {
         language: "en".into(),
         attachment: None,
         inline: None,
+        local: false,
     }
 }
 
@@ -201,6 +202,55 @@ fn one_call_runs_each_frame_when_the_budget_is_spent() {
         std::thread::sleep(Duration::from_millis(2));
     }
     assert!(!agent.busy());
+    agent.shutdown(&mut c);
+}
+
+#[test]
+fn a_request_to_a_model_on_this_computer_has_no_wall_time_limit() {
+    let mut c = song();
+    let mut limits = c.assist_limits().clone();
+    limits.wall_ms = 0;
+    c.set_assist_limits(limits);
+    // A provider elsewhere keeps the limit.
+    let mut agent = AssistAgent::new(None);
+    let provider = FakeProvider::new().then(Reply::text("done"));
+    agent.start(&mut c, request("hello", provider)).unwrap();
+    assert_eq!(c.assist_run().map(|r| r.limits.wall_ms), Some(0));
+    pump(&mut agent, &mut c);
+    agent.shutdown(&mut c);
+    // One on this computer is watched, not timed: a tool call long after the limit still runs.
+    let mut agent = AssistAgent::new(None);
+    let provider = FakeProvider::new()
+        .then(Reply::tool_call("song_summary", json!({})))
+        .then(Reply::text("done"));
+    let mut req = request("hello", provider);
+    req.local = true;
+    agent.start(&mut c, req).unwrap();
+    assert_eq!(c.assist_run().map(|r| r.limits.wall_ms), Some(u64::MAX));
+    pump(&mut agent, &mut c);
+    assert!(
+        !matches!(
+            agent.chat().entries.last(),
+            Some(Entry::End(EndKind::Limit(_)))
+        ),
+        "{:?}",
+        agent.chat().entries.last()
+    );
+    let results: Vec<String> = agent
+        .chat()
+        .messages
+        .iter()
+        .flat_map(|m| m.parts.iter())
+        .filter_map(|p| match p {
+            atomik_ai::Part::ToolResult { content, .. } => Some(format!("{content:?}")),
+            _ => None,
+        })
+        .collect();
+    assert!(!results.is_empty());
+    assert!(
+        results.iter().all(|r| !r.contains("time limit")),
+        "{results:?}"
+    );
     agent.shutdown(&mut c);
 }
 

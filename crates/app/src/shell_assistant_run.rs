@@ -751,6 +751,7 @@ impl<B: AudioBackend> Shell<B> {
             created: crate::logging::utc_stamp(crate::logging::unix_seconds()),
             attachment,
             inline,
+            local: setup.local,
         };
         let started = match self.agent.start(&mut self.core, request) {
             Ok(id) => {

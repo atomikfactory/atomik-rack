@@ -37,6 +37,17 @@ may break APIs and the patch and project formats.
   Don't Save / Cancel question behind the main window (when closed from the taskbar, or with the window minimized), so
   you had to Alt-Tab to it. The window is brought to the front first, for quit, closing a song and opening another.
   Closing with Alt+F4 now asks once the key press is over, so the question comes up in front there too.
+- **A slow model on this computer is no longer cut off.** A request to a model running on this computer (Ollama, LM
+  Studio, a llama.cpp server) had a 5-minute limit and stopped with "a limit was reached". It now has no time limit:
+  while the model is silent the program checks every 15 seconds that the server still accepts connections, and the
+  request fails only when the server has gone. **Stop** ends a request within a fraction of a second, even while the
+  model is still thinking. Providers elsewhere keep their limits.
+- **Proposals from small models.** A model that writes an op's fields inside `args` (`{"op": "set_tempo", "args":
+  {"bpm": 174}}`) had its proposal refused; it is now read as if the fields were next to `op`. A proposal refused for
+  its shape tells the model what a whole call looks like, so its next try can copy it.
+- **A clip on a new track.** A proposal may name a track as the lane of a clip (`t3`, or the `$ref` of the instrument it
+  creates): the clip goes on the track's first note lane. A lane the assistant cannot read, or notes from a generator it
+  never called, are refused with the forms that work.
 
 ## [0.5.0-rc.11] - 2026-12-12
 
