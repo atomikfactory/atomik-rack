@@ -6,7 +6,9 @@
 
 use crate::error::ProviderError;
 use std::io::{self, Read};
-use std::sync::mpsc;
+use std::net::{SocketAddr, TcpStream, ToSocketAddrs};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, mpsc};
 use std::time::Duration;
 
 /// The largest request body, in bytes.
@@ -21,9 +23,14 @@ pub const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 /// How long the answer may be silent between two chunks of bytes: a slow stream finishes, a
 /// dead one fails.
 pub const IDLE_TIMEOUT: Duration = Duration::from_secs(60);
-/// The idle time for a server on this computer: a model that runs partly on the processor can
-/// think for minutes over a long prompt, and Ollama holds a tool call back until it is whole.
-pub const LOCAL_IDLE_TIMEOUT: Duration = Duration::from_secs(300);
+/// How often a silent server on this computer is checked: it has no idle time (a model that
+/// runs partly on the processor can think for many minutes, and Ollama holds a tool call back
+/// until it is whole); instead it must keep accepting connections, or the request fails.
+pub const LOCAL_WATCH_EVERY: Duration = Duration::from_secs(15);
+/// How long the check of a silent server on this computer may take to connect.
+const LOCAL_WATCH_CONNECT: Duration = Duration::from_secs(3);
+/// How often a wait looks at the request's stop flag.
+const WAIT_SLICE: Duration = Duration::from_millis(200);
 /// How long the head of the answer may take. Longer than the idle time because a server that
 /// does not stream (a local model answering a tool turn in one piece) says nothing until done.
 pub const HEAD_TIMEOUT: Duration = Duration::from_secs(300);
@@ -66,7 +73,32 @@ pub struct HttpRequest {
     /// The largest body the client sends: [`MAX_REQUEST`], or [`MAX_REQUEST_ATTACHMENT`] for a
     /// request with an attachment ([`HttpRequest::with_attachment_cap`]).
     pub max_body: usize,
+    /// The user's Stop: a wait for the answer gives up within a fraction of a second once set.
+    pub cancel: CancelFlag,
 }
+
+/// The stop flag of a request, compared by identity.
+#[derive(Debug, Clone, Default)]
+pub struct CancelFlag(pub Option<Arc<AtomicBool>>);
+
+impl CancelFlag {
+    /// Whether the user stopped the request.
+    pub fn is_set(&self) -> bool {
+        self.0.as_ref().is_some_and(|f| f.load(Ordering::Relaxed))
+    }
+}
+
+impl PartialEq for CancelFlag {
+    fn eq(&self, other: &Self) -> bool {
+        match (&self.0, &other.0) {
+            (Some(a), Some(b)) => Arc::ptr_eq(a, b),
+            (None, None) => true,
+            _ => false,
+        }
+    }
+}
+
+impl Eq for CancelFlag {}
 
 impl HttpRequest {
     /// A POST.
@@ -77,7 +109,15 @@ impl HttpRequest {
             headers,
             body,
             max_body: MAX_REQUEST,
+            cancel: CancelFlag::default(),
         }
+    }
+
+    /// Ties the request to the user's Stop.
+    #[must_use]
+    pub fn with_cancel(mut self, cancel: Option<&Arc<AtomicBool>>) -> Self {
+        self.cancel = CancelFlag(cancel.cloned());
+        self
     }
 
     /// Raises the body cap to [`MAX_REQUEST_ATTACHMENT`] when `attached` (the request carries
@@ -98,6 +138,7 @@ impl HttpRequest {
             headers,
             body: Vec::new(),
             max_body: MAX_REQUEST,
+            cancel: CancelFlag::default(),
         }
     }
 }
@@ -151,6 +192,9 @@ pub enum HttpError {
     /// The request is over its size limit.
     #[error("request too large: {0}")]
     TooLarge(String),
+    /// The user stopped the request while it waited.
+    #[error("stopped")]
+    Cancelled,
 }
 
 impl From<HttpError> for ProviderError {
@@ -159,6 +203,7 @@ impl From<HttpError> for ProviderError {
             HttpError::Network(m) | HttpError::TimedOut(m) => Self::Network(m),
             HttpError::Insecure(m) => Self::InsecureAddress(m),
             HttpError::TooLarge(m) => Self::TooLarge(m),
+            HttpError::Cancelled => Self::Cancelled,
         }
     }
 }
@@ -251,12 +296,17 @@ pub fn join_url(base: &str, path: &str) -> String {
 
 /// The real client: rustls with the bundled roots, HTTPS only (except this computer), no
 /// redirect, no cookie store, a generic User-Agent, a connect time of 10 s and an idle time of
-/// 60 s between bytes of the answer (5 min for this computer), an answer cap of 8 MiB and a request cap of 4 MiB. It
-/// follows the proxy settings of the environment, except for this computer.
+/// 60 s between bytes of the answer, an answer cap of 8 MiB and a request cap of 4 MiB. It
+/// follows the proxy settings of the environment, except for this computer. A server on this
+/// computer has no time limit: while it is silent it is checked every [`LOCAL_WATCH_EVERY`] and
+/// the request fails only when it stops accepting connections. Every wait gives up within a
+/// fraction of a second of the user's Stop.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct UreqPost {
     /// Another idle time than the standard one (tests).
     idle: Option<Duration>,
+    /// Another check interval for a server on this computer (tests).
+    watch: Option<Duration>,
 }
 
 impl UreqPost {
@@ -265,9 +315,123 @@ impl UreqPost {
         Self::default()
     }
 
-    /// A client with another idle time (tests).
+    /// A client with an idle time, for this computer too (tests).
     pub fn with_idle(idle: Duration) -> Self {
-        Self { idle: Some(idle) }
+        Self {
+            idle: Some(idle),
+            watch: None,
+        }
+    }
+
+    /// A client that checks a silent server on this computer every `every` (tests).
+    pub fn with_watch(every: Duration) -> Self {
+        Self {
+            idle: None,
+            watch: Some(every),
+        }
+    }
+
+    /// How a wait for the answer of `url` ends when nothing comes.
+    fn wait_rule(&self, url: &str, local: bool) -> Wait {
+        match (self.idle, local) {
+            (Some(idle), _) => Wait::Idle(idle),
+            (None, false) => Wait::Idle(IDLE_TIMEOUT),
+            (None, true) => Wait::Watch {
+                server: server_addr(url),
+                every: self.watch.unwrap_or(LOCAL_WATCH_EVERY),
+            },
+        }
+    }
+}
+
+/// How a wait for the answer ends when nothing comes.
+#[derive(Debug, Clone, Copy)]
+enum Wait {
+    /// After this long without a byte.
+    Idle(Duration),
+    /// Never by time: the server is checked this often and the wait fails when it is gone.
+    Watch {
+        server: Option<SocketAddr>,
+        every: Duration,
+    },
+}
+
+/// Why a wait ended without a value.
+enum WaitEnd {
+    Stopped,
+    Silent(String),
+    Gone,
+}
+
+/// The socket address of `url`'s host and port (80 or 443 when none is given).
+fn server_addr(url: &str) -> Option<SocketAddr> {
+    let (scheme, rest) = url.split_once("://")?;
+    let authority = rest.split(['/', '?', '#']).next()?;
+    let default = if scheme.eq_ignore_ascii_case("https") {
+        443
+    } else {
+        80
+    };
+    let with_port = if authority.starts_with('[') {
+        if authority.contains("]:") {
+            authority.to_owned()
+        } else {
+            format!("{authority}:{default}")
+        }
+    } else if authority.contains(':') {
+        authority.to_owned()
+    } else {
+        format!("{authority}:{default}")
+    };
+    with_port.to_socket_addrs().ok()?.next()
+}
+
+/// Whether the server at `addr` still accepts a connection.
+fn server_alive(addr: Option<SocketAddr>) -> bool {
+    addr.is_none_or(|a| TcpStream::connect_timeout(&a, LOCAL_WATCH_CONNECT).is_ok())
+}
+
+/// Waits for the next value of `rx` under `rule`, looking at `cancel` every [`WAIT_SLICE`].
+/// `Ok(None)`: the sender is gone (the end of the answer).
+fn wait_for<T>(
+    rx: &mpsc::Receiver<T>,
+    rule: Wait,
+    cancel: &CancelFlag,
+) -> Result<Option<T>, WaitEnd> {
+    // Time is counted in slices waited (no clock is read): a slice that ends without a value
+    // took its whole length.
+    let mut silent = Duration::ZERO;
+    let mut since_check = Duration::ZERO;
+    loop {
+        match rx.recv_timeout(WAIT_SLICE) {
+            Ok(v) => return Ok(Some(v)),
+            Err(mpsc::RecvTimeoutError::Disconnected) => return Ok(None),
+            Err(mpsc::RecvTimeoutError::Timeout) => {
+                silent += WAIT_SLICE;
+                since_check += WAIT_SLICE;
+            }
+        }
+        if cancel.is_set() {
+            return Err(WaitEnd::Stopped);
+        }
+        match rule {
+            Wait::Idle(idle) => {
+                if silent >= idle {
+                    return Err(WaitEnd::Silent(format!(
+                        "no data for {} s",
+                        idle.as_secs_f64().round()
+                    )));
+                }
+            }
+            Wait::Watch { server, every } => {
+                if since_check >= every {
+                    since_check = Duration::ZERO;
+                    if !server_alive(server) {
+                        return Err(WaitEnd::Gone);
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -289,11 +453,14 @@ impl HttpPost for UreqPost {
             )));
         }
         let local = is_local_host(&parsed.host);
+        let rule = self.wait_rule(&request.url, local);
+        let watched = matches!(rule, Wait::Watch { .. });
         let mut config = ureq::Agent::config_builder()
             .timeout_connect(Some(CONNECT_TIMEOUT))
-            .timeout_recv_response(Some(HEAD_TIMEOUT))
+            // A watched server has no time limit: the waits below check it instead.
+            .timeout_recv_response((!watched).then_some(HEAD_TIMEOUT))
             .timeout_send_body(Some(IDLE_TIMEOUT))
-            .timeout_recv_body(Some(BODY_TIMEOUT))
+            .timeout_recv_body((!watched).then_some(BODY_TIMEOUT))
             .max_redirects(0)
             .http_status_as_error(false)
             .https_only(!local)
@@ -303,23 +470,50 @@ impl HttpPost for UreqPost {
             config = config.proxy(None);
         }
         let agent: ureq::Agent = config.build().into();
-        let response = match request.method {
-            Method::Get => {
-                let mut r = agent.get(request.url.as_str());
-                for (k, v) in &request.headers {
-                    r = r.header(k.as_str(), v.as_str());
+        let call = {
+            let request = request.clone();
+            move || match request.method {
+                Method::Get => {
+                    let mut r = agent.get(request.url.as_str());
+                    for (k, v) in &request.headers {
+                        r = r.header(k.as_str(), v.as_str());
+                    }
+                    r.call()
                 }
-                r.call()
-            }
-            Method::Post => {
-                let mut r = agent.post(request.url.as_str());
-                for (k, v) in &request.headers {
-                    r = r.header(k.as_str(), v.as_str());
+                Method::Post => {
+                    let mut r = agent.post(request.url.as_str());
+                    for (k, v) in &request.headers {
+                        r = r.header(k.as_str(), v.as_str());
+                    }
+                    r.send(&request.body[..])
                 }
-                r.send(&request.body[..])
             }
-        }
-        .map_err(map_ureq)?;
+        };
+        let response = if watched {
+            // The head of a server on this computer can take as long as the whole answer (a
+            // tool turn it does not stream): wait for it on a thread, watching the server and
+            // the user's Stop. A stopped request leaves that thread to end with the answer.
+            let (tx, rx) = mpsc::sync_channel(1);
+            std::thread::Builder::new()
+                .name("atomik-ai-head".into())
+                .spawn(move || {
+                    let _ = tx.send(call());
+                })
+                .map_err(|e| HttpError::Network(e.to_string()))?;
+            match wait_for(&rx, rule, &request.cancel) {
+                Ok(Some(r)) => r.map_err(map_ureq)?,
+                Ok(None) => {
+                    return Err(HttpError::Network(
+                        "the request ended without an answer".into(),
+                    ));
+                }
+                Err(WaitEnd::Stopped) => return Err(HttpError::Cancelled),
+                Err(WaitEnd::Gone) => return Err(HttpError::Network(GONE.into())),
+                Err(WaitEnd::Silent(m)) => return Err(HttpError::TimedOut(m)),
+            }
+        } else {
+            call().map_err(map_ureq)?
+        };
         let status = response.status().as_u16();
         let headers = response
             .headers()
@@ -334,23 +528,21 @@ impl HttpPost for UreqPost {
         Ok(HttpResponse {
             status,
             headers,
-            body: Box::new(pump(
-                reader,
-                self.idle.unwrap_or(if local {
-                    LOCAL_IDLE_TIMEOUT
-                } else {
-                    IDLE_TIMEOUT
-                }),
-            )?),
+            body: Box::new(pump(reader, rule, request.cancel.clone())?),
         })
     }
 }
 
+/// What a request says when the server on this computer stopped answering during the wait.
+const GONE: &str = "the server on this computer stopped answering";
+
 /// Reads the answer on a thread of its own and hands the chunks over a channel, so the reader
-/// the caller holds can give up after an idle time and enforce the size cap.
+/// the caller holds can give up (after an idle time, when a watched server is gone, or on the
+/// user's Stop) and enforce the size cap.
 fn pump(
     mut source: impl Read + Send + 'static,
-    idle: Duration,
+    rule: Wait,
+    cancel: CancelFlag,
 ) -> Result<ChannelReader, HttpError> {
     let (tx, rx) = mpsc::sync_channel::<io::Result<Vec<u8>>>(16);
     std::thread::Builder::new()
@@ -384,7 +576,8 @@ fn pump(
         .map_err(|e| HttpError::Network(e.to_string()))?;
     Ok(ChannelReader {
         rx,
-        idle,
+        rule,
+        cancel,
         chunk: Vec::new(),
         pos: 0,
     })
@@ -392,10 +585,15 @@ fn pump(
 
 struct ChannelReader {
     rx: mpsc::Receiver<io::Result<Vec<u8>>>,
-    idle: Duration,
+    rule: Wait,
+    cancel: CancelFlag,
     chunk: Vec<u8>,
     pos: usize,
 }
+
+/// The read error of a stopped request ([`map_read_error`] turns it into
+/// [`ProviderError::Cancelled`]).
+const STOPPED: &str = "stopped by the user";
 
 impl Read for ChannelReader {
     fn read(&mut self, out: &mut [u8]) -> io::Result<usize> {
@@ -403,19 +601,20 @@ impl Read for ChannelReader {
             return Ok(0);
         }
         if self.pos >= self.chunk.len() {
-            match self.rx.recv_timeout(self.idle) {
-                Ok(Ok(chunk)) => {
+            match wait_for(&self.rx, self.rule, &self.cancel) {
+                Ok(Some(Ok(chunk))) => {
                     self.chunk = chunk;
                     self.pos = 0;
                 }
-                Ok(Err(e)) => return Err(e),
-                Err(mpsc::RecvTimeoutError::Timeout) => {
-                    return Err(io::Error::new(
-                        io::ErrorKind::TimedOut,
-                        format!("no data for {} s", self.idle.as_secs()),
-                    ));
+                Ok(Some(Err(e))) => return Err(e),
+                Ok(None) => return Ok(0),
+                Err(WaitEnd::Stopped) => {
+                    return Err(io::Error::new(io::ErrorKind::ConnectionAborted, STOPPED));
                 }
-                Err(mpsc::RecvTimeoutError::Disconnected) => return Ok(0),
+                Err(WaitEnd::Silent(m)) => return Err(io::Error::new(io::ErrorKind::TimedOut, m)),
+                Err(WaitEnd::Gone) => {
+                    return Err(io::Error::new(io::ErrorKind::ConnectionReset, GONE));
+                }
             }
         }
         let n = out.len().min(self.chunk.len() - self.pos);
@@ -428,6 +627,7 @@ impl Read for ChannelReader {
 /// Turns a read error of the answer into a [`ProviderError`].
 pub(crate) fn map_read_error(e: &io::Error) -> ProviderError {
     match e.kind() {
+        io::ErrorKind::ConnectionAborted if e.to_string() == STOPPED => ProviderError::Cancelled,
         io::ErrorKind::TimedOut => ProviderError::Network(format!("the answer stalled: {e}")),
         io::ErrorKind::InvalidData if e.to_string().contains("too large") => {
             ProviderError::TooLarge("the answer is over 8 MiB".into())

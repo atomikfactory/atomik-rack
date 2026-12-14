@@ -681,7 +681,8 @@ impl ChatProvider for OpenAiProvider {
         with_retry(&self.retry, cancel, |delivered| {
             check_cancel(cancel)?;
             let request = HttpRequest::post(url.clone(), headers.clone(), body.clone())
-                .with_attachment_cap(req.has_attachment());
+                .with_attachment_cap(req.has_attachment())
+                .with_cancel(cancel);
             let mut state = StreamState::default();
             let mut em = Emitter::new(&mut *on);
             let (request_id, result) = if stream {

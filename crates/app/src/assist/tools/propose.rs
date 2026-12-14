@@ -82,6 +82,12 @@ fn items_schema() -> Value {
 }
 
 /// The proposal tools.
+/// Added to the error when `propose`'s arguments do not fit: what a whole call looks like.
+const HINT_PROPOSE: &str = r#". The shape is {"title": "...", "summary": "...", "items": [{"title": "...", "ops": [{"op": "set_tempo", "bpm": 174}]}]}: a title for the proposal AND one for each item, and each op's fields next to "op" (not inside "args")"#;
+
+/// Added to the error when `revise_proposal`'s arguments do not fit.
+const HINT_REVISE: &str = r#". The shape is {"id": "p1", "items": [{"title": "...", "ops": [{"op": "set_tempo", "bpm": 174}]}]}: each op's fields next to "op" (not inside "args")"#;
+
 pub fn tools() -> Vec<Tool> {
     static DESCRIPTION: OnceLock<String> = OnceLock::new();
     let propose_description = DESCRIPTION.get_or_init(|| {
@@ -107,7 +113,8 @@ pub fn tools() -> Vec<Tool> {
                 "additionalProperties": false
             }),
             propose,
-        ).on_failure("A proposal needs a fix"),
+        ).on_failure("A proposal needs a fix")
+        .repair_hint(HINT_PROPOSE),
         Tool::new(
             "revise_proposal",
             "Change a proposal of this request that the user has not applied: a new title, a new summary, and/or a new list of items (it replaces all of them). The result is checked like a new proposal. Use it to fix an error or to follow the user's feedback instead of drafting another.",
@@ -125,7 +132,8 @@ pub fn tools() -> Vec<Tool> {
                 "additionalProperties": false
             }),
             revise,
-        ).on_failure("A proposal needs a fix"),
+        ).on_failure("A proposal needs a fix")
+        .repair_hint(HINT_REVISE),
     ]
 }
 
@@ -172,6 +180,34 @@ fn notes_of(op: &AssistOp, host: &dyn AssistHost) -> usize {
     }
 }
 
+/// An op as some models write it, `{"op": "set_tempo", "args": {"bpm": 174}}`, made flat as
+/// the op list reads it: `{"op": "set_tempo", "bpm": 174}`. A field written both ways keeps
+/// the outer one; anything else is left as it is.
+pub(crate) fn flatten_op_args(raw: Value) -> Value {
+    let Value::Object(mut map) = raw else {
+        return raw;
+    };
+    if let Some(Value::Object(args)) = map.remove("args") {
+        for (k, v) in args {
+            map.entry(k).or_insert(v);
+        }
+    }
+    Value::Object(map)
+}
+
+/// An op as written; when that is refused and it has an `args` object, the same op with
+/// `args` made flat (an op that really takes `args`, `run_command`, reads the first way). The
+/// error of the op as written is the one reported.
+fn parse_op(raw: Value) -> Result<AssistOp, serde_json::Error> {
+    match serde_json::from_value::<AssistOp>(raw.clone()) {
+        Ok(op) => Ok(op),
+        Err(e) if raw.get("args").is_some_and(Value::is_object) => {
+            serde_json::from_value(flatten_op_args(raw)).map_err(|_| e)
+        }
+        Err(e) => Err(e),
+    }
+}
+
 /// The items as the store takes them (`i1`, `i2`, ...), the ops parsed one by one so an error
 /// names the item and the op, and the request's own limits checked.
 fn build_items(
@@ -184,8 +220,7 @@ fn build_items(
     for (n, item) in items.into_iter().enumerate() {
         let mut ops = Vec::new();
         for (k, raw) in item.ops.into_iter().enumerate() {
-            let op: AssistOp = serde_json::from_value(raw)
-                .map_err(|e| format!("item {} op {}: {e}", n + 1, k + 1))?;
+            let op = parse_op(raw).map_err(|e| format!("item {} op {}: {e}", n + 1, k + 1))?;
             notes_total += notes_of(&op, host);
             ops.push(op);
         }

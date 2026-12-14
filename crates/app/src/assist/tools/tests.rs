@@ -507,6 +507,32 @@ fn propose_returns_the_diff_and_changes_nothing() {
 }
 
 #[test]
+fn propose_takes_op_fields_nested_in_args_and_shows_the_shape_when_it_is_wrong() {
+    let (mut c, t) = started();
+    // Small models put an op's fields inside "args": read as if they were next to "op".
+    let nested = json!([{"title": "Tempo", "ops": [{"op": "set_tempo", "args": {"bpm": 174}}]}]);
+    let r = call(
+        &mut c,
+        &t,
+        "propose",
+        json!({"title": "Faster", "items": nested}),
+    );
+    assert!(ok(&r).starts_with("proposal p"), "{}", r.content);
+    // A missing title says what the whole call looks like.
+    let untitled = json!([{"ops": [{"op": "set_tempo", "bpm": 174}]}]);
+    let r = call(
+        &mut c,
+        &t,
+        "propose",
+        json!({"title": "x", "items": untitled}),
+    );
+    let text = err(&r);
+    assert!(text.contains("`title` is required"), "{text}");
+    assert!(text.contains("The shape is"), "{text}");
+    assert!(text.contains("one for each item"), "{text}");
+}
+
+#[test]
 fn propose_tells_the_model_what_is_wrong() {
     let (mut c, t) = started();
     let bad_alias = json!([{"title": "x", "ops": [{"op": "delete_clip", "clip": "c999"}]}]);

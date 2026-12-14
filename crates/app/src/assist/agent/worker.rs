@@ -261,7 +261,9 @@ fn run_job(
             finish(EndKind::Stopped, messages);
             return Flow::Continue;
         }
-        if job.clock.now_ms().saturating_sub(started) > job.wall_ms.saturating_add(10_000) {
+        if job.wall_ms != u64::MAX
+            && job.clock.now_ms().saturating_sub(started) > job.wall_ms.saturating_add(10_000)
+        {
             messages.truncate(consistent);
             finish(
                 EndKind::Limit(format!("{} seconds", job.wall_ms / 1_000)),

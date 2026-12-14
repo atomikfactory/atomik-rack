@@ -454,15 +454,25 @@ impl Cx<'_, '_> {
         Ok(id)
     }
 
-    /// A lane: `t3.l1` or a `$ref` of an `add_note_lane`; it must exist and play notes.
+    /// A lane: `t3.l1` or a `$ref` of an `add_note_lane`; it must exist and play notes. A
+    /// track (`t3`, or the `$ref` of an instrument) stands for its first note lane.
     fn note_lane(&self, text: &str) -> R<(DeviceKey, usize)> {
         let (key, index) = if text.starts_with('$') {
             match self.ref_target(text)? {
                 RefTarget::Lane(k, i) => (k.clone(), *i),
+                RefTarget::Device(k) if self.rack().song.track(k).is_some() => {
+                    (k.clone(), self.first_note_lane(k, text)?)
+                }
                 _ => return Err(format!("`{text}` is not a lane")),
             }
+        } else if let Ok(k) = self.env.aliases.track(text) {
+            (k.clone(), self.first_note_lane(k, text)?)
         } else {
-            let (k, i) = self.env.aliases.lane(text).map_err(|e| e.to_string())?;
+            let (k, i) = self.env.aliases.lane(text).map_err(|e| {
+                format!(
+                    "{e}: name a lane `t3.l1` (from the song summary), a track `t3` (its first                      note lane), or the `$ref` an earlier op of this proposal gave                      (`create_instrument` with \"ref\": \"$drums\", then \"lane\": \"$drums\")"
+                )
+            })?;
             (k.clone(), i)
         };
         let track = self
@@ -481,6 +491,20 @@ impl Cx<'_, '_> {
             return Err(format!("`{text}` is not a note lane"));
         }
         Ok((key, index))
+    }
+
+    /// The index of the first note lane of `key`'s track (`text` names it in an error).
+    fn first_note_lane(&self, key: &DeviceKey, text: &str) -> R<usize> {
+        let track = self
+            .rack()
+            .song
+            .track(key)
+            .ok_or_else(|| format!("`{text}` has no track in the song now"))?;
+        track
+            .lanes
+            .iter()
+            .position(|l| l.kind.is_notes())
+            .ok_or_else(|| format!("`{text}` has no note lane: add one with `add_note_lane`"))
     }
 
     // ---------------------------------------------------------------- time and notes
@@ -504,7 +528,7 @@ impl Cx<'_, '_> {
                 .draft(id)
                 .map(<[NoteSpec]>::to_vec)
                 .ok_or_else(|| {
-                    format!("`{id}` is not a draft of this conversation (notes are a list, or a draft id)")
+                    format!("`{id}` is not a draft of this conversation: call a generator first (`gen_drums`, `gen_bassline`, `gen_chords`, `gen_arp`, `gen_melody`) and use the draft id it returns, or give the notes as a list")
                 }),
         }
     }

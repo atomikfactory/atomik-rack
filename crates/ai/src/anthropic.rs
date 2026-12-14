@@ -529,7 +529,8 @@ impl ChatProvider for AnthropicProvider {
             let mut sent = transport.send(
                 &meta,
                 HttpRequest::post(url.clone(), headers.clone(), body.clone())
-                    .with_attachment_cap(req.has_attachment()),
+                    .with_attachment_cap(req.has_attachment())
+                    .with_cancel(cancel),
             )?;
             if !(200..300).contains(&sent.status) {
                 let err = read_status_error(&mut sent);
