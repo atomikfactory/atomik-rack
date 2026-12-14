@@ -17,8 +17,17 @@ fn serve(head: &'static str, pieces: Vec<Piece>) -> (u16, mpsc::Receiver<String>
     let port = listener.local_addr().unwrap().port();
     let (tx, rx) = mpsc::channel();
     std::thread::spawn(move || {
-        if let Ok((stream, _)) = listener.accept() {
-            answer(stream, head, &pieces, &tx);
+        let mut pieces = Some(pieces);
+        // Like a real server, it keeps accepting while it answers and after: the later
+        // connections are the watch's checks that the server is still there. A listener that
+        // went away once the answer was written could make a check that runs between the last
+        // bytes and the end of the stream find nobody.
+        for stream in listener.incoming() {
+            let Ok(stream) = stream else { break };
+            if let Some(pieces) = pieces.take() {
+                let tx = tx.clone();
+                std::thread::spawn(move || answer(stream, head, &pieces, &tx));
+            }
         }
     });
     (port, rx)
