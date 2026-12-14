@@ -62,7 +62,7 @@ pub struct StartRequest {
     /// The click that started it, when it came from the song and not from the pane: its words
     /// replace `text`, its lines join the context, and the request is read-only when it explains.
     pub inline: Option<InlineRequest>,
-    /// The provider runs on this computer: the request has no wall-time limit.
+    /// The provider runs on this computer (a local provider): the request has no time limit.
     pub local: bool,
 }
 
@@ -277,12 +277,7 @@ impl AssistAgent {
             return Err("The assistant could not start".to_owned());
         }
         let now = self.clock.now_ms();
-        let request = core.assist_begin_request(&req.created, now)?;
-        if req.local {
-            // A model on this computer may think for as long as it needs: the server is watched
-            // by the transport, and Stop ends the request.
-            core.assist_untime_request();
-        }
+        let request = core.assist_begin_request(&req.created, now, req.local)?;
         if let Some(inline) = &req.inline {
             core.assist_inline_begin(&request, inline);
         }
@@ -321,7 +316,11 @@ impl AssistAgent {
             kinds.push(a.log_kind());
         }
         messages.push(turn);
-        let limits = core.assist_limits().clone();
+        // The worker ends a request on the same budget the tools count against.
+        let budget = core
+            .assist_run()
+            .map(|r| r.budget.clone())
+            .ok_or_else(|| "The request ended before it started".to_owned())?;
         let cancel = Arc::new(AtomicBool::new(false));
         let job = Job {
             request: request.clone(),
@@ -340,8 +339,7 @@ impl AssistAgent {
             },
             prices: req.prices,
             cancel: Arc::clone(&cancel),
-            tool_calls: limits.tool_calls,
-            wall_ms: if req.local { u64::MAX } else { limits.wall_ms },
+            budget,
             clock: self.clock,
         };
         self.chat.push(Entry::User(text));

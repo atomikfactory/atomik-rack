@@ -12,6 +12,7 @@
 use super::clock::AssistClock;
 use super::ends::EndKind;
 use super::trim::trim_history;
+use crate::assist::tools::RequestBudget;
 use atomik_ai::{
     ChatProvider, ChatRequest, Effort, Flow, Message, Part, PriceTable, ProviderError, StopReason,
     StreamEvent, ToolDef, Usage,
@@ -26,9 +27,6 @@ pub type ProviderMaker = Arc<dyn Fn() -> Result<Box<dyn ChatProvider>, String> +
 
 /// How long the worker waits for a tool result before it looks at the cancel flag again.
 const WAIT: Duration = Duration::from_millis(25);
-/// Calls past the limit the loop tolerates (the model is told to stop at the limit; a model that
-/// goes on anyway is ended).
-const GRACE_CALLS: u32 = 3;
 
 /// One request for the worker.
 pub struct Job {
@@ -52,10 +50,9 @@ pub struct Job {
     pub prices: PriceTable,
     /// Set to stop the request.
     pub cancel: Arc<AtomicBool>,
-    /// The request's tool-call limit and wall-time limit.
-    pub tool_calls: u32,
-    /// Wall time in milliseconds.
-    pub wall_ms: u64,
+    /// The request's budget, a copy of the one the tools count against: the worker ends a
+    /// request that goes past it by more than its grace.
+    pub budget: RequestBudget,
     /// The clock the wall time is read on.
     pub clock: AssistClock,
 }
@@ -261,14 +258,12 @@ fn run_job(
             finish(EndKind::Stopped, messages);
             return Flow::Continue;
         }
-        if job.wall_ms != u64::MAX
-            && job.clock.now_ms().saturating_sub(started) > job.wall_ms.saturating_add(10_000)
+        if let Some(limit) = job
+            .budget
+            .time_overrun(job.clock.now_ms().saturating_sub(started))
         {
             messages.truncate(consistent);
-            finish(
-                EndKind::Limit(format!("{} seconds", job.wall_ms / 1_000)),
-                messages,
-            );
+            finish(EndKind::Limit(limit), messages);
             return Flow::Continue;
         }
         let mut req = ChatRequest::new(job.model.clone());
@@ -354,12 +349,9 @@ fn run_job(
             return Flow::Continue;
         }
         calls_made += u32::try_from(wanted.len()).unwrap_or(u32::MAX);
-        if calls_made > job.tool_calls.saturating_add(GRACE_CALLS) {
+        if let Some(limit) = job.budget.calls_overrun(calls_made) {
             messages.pop();
-            finish(
-                EndKind::Limit(format!("{} tool calls", job.tool_calls)),
-                messages,
-            );
+            finish(EndKind::Limit(limit), messages);
             return Flow::Continue;
         }
         let ids: Vec<String> = wanted.iter().map(|w| w.0.clone()).collect();

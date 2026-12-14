@@ -193,7 +193,7 @@ pub fn big_song(tracks: usize, clips: usize) -> AppCore<RecordingSink> {
 
 /// Begins a request on `c` (default limits) and returns its id.
 pub fn begin(c: &mut AppCore<RecordingSink>) -> String {
-    c.assist_begin_request("2026-12-04T10:00:00Z", 0)
+    c.assist_begin_request("2026-12-04T10:00:00Z", 0, false)
         .expect("a request begins")
 }
 

@@ -1,8 +1,11 @@
 //! The limits of one request and the gate that lets one request run at a time.
 //!
-//! A *request* is one thing the user asked the assistant (one message, one inline prompt). While
-//! it runs the tool layer counts what the model does and stops it at the limits of
-//! [`RequestLimits`]: tool calls, analyses, proposals, ops and notes of a proposal, wall time.
+//! A *request* is one thing the user asked the assistant (one message, one inline prompt). It
+//! runs under a [`RequestBudget`], made once when it starts from the settings ([`RequestLimits`])
+//! and from where its provider runs: tool calls, analyses, proposals, the ops and notes of a
+//! proposal, and its time, which a provider on this computer does not have. The tool layer
+//! counts what the model does and refuses a call at the budget; the worker that talks to the
+//! model ends a request that goes on past it by more than a grace.
 //! Across requests the [`RequestGate`] lets one run at a time per project and at most
 //! [`RequestLimits::requests_per_minute`] start in any minute.
 //!
@@ -60,6 +63,134 @@ impl RequestLimits {
     }
 }
 
+/// How long a request may run.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum WallTime {
+    /// So many milliseconds from its start.
+    Limited(u64),
+    /// No time limit: the provider runs on this computer. A slow model is watched by the
+    /// transport, not timed, and the user's Stop ends the request.
+    Untimed,
+}
+
+/// Time past the budget the worker tolerates before it ends a request, in milliseconds.
+const GRACE_MS: u64 = 10_000;
+/// Calls past the budget the worker tolerates (the model is told to stop at the budget; a model
+/// that goes on anyway is ended).
+const GRACE_CALLS: u32 = 3;
+
+/// The limits one request runs under (see the module documentation). A plain value: the tool
+/// layer keeps one in the running request, the worker a copy.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RequestBudget {
+    wall: WallTime,
+    tool_calls: u32,
+    analyses: u32,
+    proposals: u32,
+    ops_per_proposal: u32,
+    notes_per_proposal: u32,
+}
+
+impl RequestBudget {
+    /// The budget of a request under `limits` (clamped to what the proposal store enforces);
+    /// `local`: its provider runs on this computer, so it has no time limit.
+    pub fn new(limits: &RequestLimits, local: bool) -> Self {
+        let limits = limits.clone().clamped();
+        Self {
+            wall: if local {
+                WallTime::Untimed
+            } else {
+                WallTime::Limited(limits.wall_ms)
+            },
+            tool_calls: limits.tool_calls,
+            analyses: limits.analyses,
+            proposals: limits.proposals,
+            ops_per_proposal: limits.ops_per_proposal,
+            notes_per_proposal: limits.notes_per_proposal,
+        }
+    }
+
+    /// How long the request may run.
+    pub fn wall(&self) -> WallTime {
+        self.wall
+    }
+
+    /// Tool calls of the request.
+    pub fn tool_calls(&self) -> u32 {
+        self.tool_calls
+    }
+
+    /// Analyses of the request.
+    pub fn analyses(&self) -> u32 {
+        self.analyses
+    }
+
+    /// Proposals the request may draft.
+    pub fn proposals(&self) -> u32 {
+        self.proposals
+    }
+
+    /// Ops of one proposal (the proposal checks it).
+    pub fn ops_per_proposal(&self) -> u32 {
+        self.ops_per_proposal
+    }
+
+    /// Notes one proposal writes (the proposal and the generators check it).
+    pub fn notes_per_proposal(&self) -> u32 {
+        self.notes_per_proposal
+    }
+
+    /// Why a call of `kind` is refused after `elapsed_ms`, with `calls` and `analyses` already
+    /// made; `None` lets it run.
+    pub fn refuse_call(
+        &self,
+        kind: ToolKind,
+        elapsed_ms: u64,
+        calls: u32,
+        analyses: u32,
+    ) -> Option<String> {
+        if let WallTime::Limited(ms) = self.wall
+            && elapsed_ms > ms
+        {
+            return Some(format!(
+                "this request has run for its time limit ({} seconds): stop and answer with what you have",
+                ms / 1_000
+            ));
+        }
+        if calls >= self.tool_calls {
+            return Some(format!(
+                "this request has used its {} tool calls: stop and answer with what you have",
+                self.tool_calls
+            ));
+        }
+        if kind == ToolKind::Analysis && analyses >= self.analyses {
+            return Some(format!(
+                "this request has used its {} analyses: stop analysing and answer",
+                self.analyses
+            ));
+        }
+        None
+    }
+
+    /// Whether a request that has run `elapsed_ms` is past its time and the grace: the limit it
+    /// went past (`300 seconds`) when the worker should end it.
+    pub fn time_overrun(&self, elapsed_ms: u64) -> Option<String> {
+        match self.wall {
+            WallTime::Limited(ms) if elapsed_ms > ms.saturating_add(GRACE_MS) => {
+                Some(format!("{} seconds", ms / 1_000))
+            }
+            _ => None,
+        }
+    }
+
+    /// Whether a model that asked for `calls` tool calls is past the budget and the grace: the
+    /// limit it went past (`30 tool calls`) when the worker should end the request.
+    pub fn calls_overrun(&self, calls: u32) -> Option<String> {
+        (calls > self.tool_calls.saturating_add(GRACE_CALLS))
+            .then(|| format!("{} tool calls", self.tool_calls))
+    }
+}
+
 /// What a tool costs against the limits.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ToolKind {
@@ -78,8 +209,8 @@ pub struct RequestRun {
     pub id: String,
     /// When it began, as the caller wrote it (a proposal's `created`).
     pub created: String,
-    /// The limits it runs under.
-    pub limits: RequestLimits,
+    /// The budget it runs under.
+    pub budget: RequestBudget,
     /// An explaining request: only the tools that explain may be called.
     pub explaining: bool,
     started_ms: u64,
@@ -89,13 +220,13 @@ pub struct RequestRun {
 }
 
 impl RequestRun {
-    /// A run of request `id` that began at `now_ms` under `limits` (clamped). Normally made by
+    /// A run of request `id` that began at `now_ms` under `budget`. Normally made by
     /// [`RequestGate::begin`].
-    pub fn new(id: &str, created: &str, limits: RequestLimits, now_ms: u64) -> Self {
+    pub fn new(id: &str, created: &str, budget: RequestBudget, now_ms: u64) -> Self {
         Self {
             id: id.to_owned(),
             created: created.to_owned(),
-            limits: limits.clamped(),
+            budget,
             explaining: false,
             started_ms: now_ms,
             calls: 0,
@@ -124,23 +255,12 @@ impl RequestRun {
     /// # Errors
     /// A sentence for the model: the call is not made.
     pub fn begin_call(&mut self, kind: ToolKind, now_ms: u64) -> Result<(), String> {
-        if now_ms.saturating_sub(self.started_ms) > self.limits.wall_ms {
-            return Err(format!(
-                "this request has run for its time limit ({} seconds): stop and answer with what you have",
-                self.limits.wall_ms / 1_000
-            ));
-        }
-        if self.calls >= self.limits.tool_calls {
-            return Err(format!(
-                "this request has used its {} tool calls: stop and answer with what you have",
-                self.limits.tool_calls
-            ));
-        }
-        if kind == ToolKind::Analysis && self.analyses >= self.limits.analyses {
-            return Err(format!(
-                "this request has used its {} analyses: stop analysing and answer",
-                self.limits.analyses
-            ));
+        let elapsed = now_ms.saturating_sub(self.started_ms);
+        if let Some(why) = self
+            .budget
+            .refuse_call(kind, elapsed, self.calls, self.analyses)
+        {
+            return Err(why);
         }
         self.calls += 1;
         if kind == ToolKind::Analysis {
@@ -150,7 +270,7 @@ impl RequestRun {
     }
 
     /// A proposal was drafted (revising one does not count). The proposal tool refuses a new
-    /// draft once [`RequestLimits::proposals`] are drafted.
+    /// draft once [`RequestBudget::proposals`] are drafted.
     pub fn proposal_drafted(&mut self) {
         self.proposals += 1;
     }
@@ -170,13 +290,15 @@ impl RequestGate {
         self.active
     }
 
-    /// Starts a request at `now_ms`.
+    /// Starts a request at `now_ms`, under the budget of `limits`; `local`: its provider runs on
+    /// this computer.
     ///
     /// # Errors
     /// A sentence for the user: a request is running, or the minute's allowance is used up.
     pub fn begin(
         &mut self,
         limits: &RequestLimits,
+        local: bool,
         created: &str,
         now_ms: u64,
     ) -> Result<RequestRun, String> {
@@ -207,7 +329,7 @@ impl RequestGate {
         Ok(RequestRun::new(
             &format!("r{}", self.next),
             created,
-            limits.clone(),
+            RequestBudget::new(limits, local),
             now_ms,
         ))
     }
@@ -248,7 +370,7 @@ mod tests {
             wall_ms: 1_000,
             ..RequestLimits::default()
         };
-        let mut run = RequestRun::new("r1", "t", limits.clone(), 0);
+        let mut run = RequestRun::new("r1", "t", RequestBudget::new(&limits, false), 0);
         assert!(run.begin_call(ToolKind::Analysis, 0).is_ok());
         assert!(
             run.begin_call(ToolKind::Analysis, 0)
@@ -263,7 +385,7 @@ mod tests {
                 .unwrap_err()
                 .contains("3 tool calls")
         );
-        let mut run = RequestRun::new("r2", "t", limits, 100);
+        let mut run = RequestRun::new("r2", "t", RequestBudget::new(&limits, false), 100);
         assert!(
             run.begin_call(ToolKind::Read, 1_200)
                 .unwrap_err()
@@ -292,23 +414,90 @@ mod tests {
     fn the_gate_lets_one_request_run_and_six_start_a_minute() {
         let limits = RequestLimits::default();
         let mut gate = RequestGate::default();
-        let a = gate.begin(&limits, "t", 0).unwrap();
+        let a = gate.begin(&limits, false, "t", 0).unwrap();
         assert_eq!(a.id, "r1");
         assert!(gate.busy());
         assert!(
-            gate.begin(&limits, "t", 1)
+            gate.begin(&limits, false, "t", 1)
                 .unwrap_err()
                 .contains("already running")
         );
         gate.end();
         for i in 1..6 {
-            gate.begin(&limits, "t", i * 1_000).unwrap();
+            gate.begin(&limits, false, "t", i * 1_000).unwrap();
             gate.end();
         }
-        let err = gate.begin(&limits, "t", 7_000).unwrap_err();
+        let err = gate.begin(&limits, false, "t", 7_000).unwrap_err();
         assert!(err.contains("6 requests a minute"), "{err}");
         assert!(err.contains("53 seconds"), "{err}");
         // The first start leaves the window at 60 s.
-        assert!(gate.begin(&limits, "t", 60_000).is_ok());
+        assert!(gate.begin(&limits, false, "t", 60_000).is_ok());
+    }
+
+    #[test]
+    fn the_budget_refuses_at_its_limits_and_ends_past_the_grace() {
+        let limits = RequestLimits {
+            tool_calls: 4,
+            analyses: 1,
+            wall_ms: 1_000,
+            ..RequestLimits::default()
+        };
+        let remote = RequestBudget::new(&limits, false);
+        let local = RequestBudget::new(&limits, true);
+        assert_eq!(remote.wall(), WallTime::Limited(1_000));
+        assert_eq!(local.wall(), WallTime::Untimed);
+        // (budget, kind, elapsed ms, calls made, analyses made) -> the refusal, if any.
+        let cases = [
+            (&remote, ToolKind::Read, 1_000, 3, 0, None),
+            (
+                &remote,
+                ToolKind::Read,
+                1_001,
+                0,
+                0,
+                Some("time limit (1 seconds)"),
+            ),
+            (&local, ToolKind::Read, u64::MAX, 0, 0, None),
+            (&remote, ToolKind::Read, 0, 4, 0, Some("its 4 tool calls")),
+            (&local, ToolKind::Read, 0, 4, 0, Some("its 4 tool calls")),
+            (&remote, ToolKind::Analysis, 0, 1, 0, None),
+            (&remote, ToolKind::Analysis, 0, 1, 1, Some("its 1 analyses")),
+            (&remote, ToolKind::Read, 0, 1, 1, None),
+            (&remote, ToolKind::Proposal, 0, 3, 1, None),
+        ];
+        for (budget, kind, elapsed, calls, analyses, want) in cases {
+            let got = budget.refuse_call(kind, elapsed, calls, analyses);
+            match want {
+                None => assert_eq!(got, None, "{kind:?} {elapsed} {calls} {analyses}"),
+                Some(w) => assert!(
+                    got.as_deref().is_some_and(|g| g.contains(w)),
+                    "{kind:?} {elapsed} {calls} {analyses}: {got:?}"
+                ),
+            }
+        }
+        // The worker ends a request only past the grace: 10 s, 3 calls.
+        assert_eq!(remote.time_overrun(11_000), None);
+        assert_eq!(remote.time_overrun(11_001).as_deref(), Some("1 seconds"));
+        assert_eq!(local.time_overrun(u64::MAX), None);
+        assert_eq!(remote.calls_overrun(7), None);
+        assert_eq!(remote.calls_overrun(8).as_deref(), Some("4 tool calls"));
+        assert_eq!(local.calls_overrun(8).as_deref(), Some("4 tool calls"));
+    }
+
+    #[test]
+    fn the_budget_carries_the_proposal_caps_clamped() {
+        let b = RequestBudget::new(
+            &RequestLimits {
+                proposals: 50,
+                ops_per_proposal: 9_999,
+                notes_per_proposal: 99_999,
+                ..RequestLimits::default()
+            },
+            false,
+        );
+        assert_eq!(
+            (b.proposals(), b.ops_per_proposal(), b.notes_per_proposal()),
+            (5, 200, 4_000)
+        );
     }
 }

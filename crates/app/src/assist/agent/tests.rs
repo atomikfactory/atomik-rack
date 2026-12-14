@@ -4,6 +4,7 @@
 use super::*;
 use crate::app_core::AppCore;
 use crate::assist::test_support::{add_clip, add_track, core};
+use crate::assist::tools::WallTime;
 use crate::sink::RecordingSink;
 use atomik_ai::testing::{FakeHandle, FakeProvider, Reply};
 use atomik_ai::{Effort, PriceTable, ProviderError, StopReason, Usage};
@@ -215,7 +216,10 @@ fn a_request_to_a_model_on_this_computer_has_no_wall_time_limit() {
     let mut agent = AssistAgent::new(None);
     let provider = FakeProvider::new().then(Reply::text("done"));
     agent.start(&mut c, request("hello", provider)).unwrap();
-    assert_eq!(c.assist_run().map(|r| r.limits.wall_ms), Some(0));
+    assert_eq!(
+        c.assist_run().map(|r| r.budget.wall()),
+        Some(WallTime::Limited(0))
+    );
     pump(&mut agent, &mut c);
     agent.shutdown(&mut c);
     // One on this computer is watched, not timed: a tool call long after the limit still runs.
@@ -226,7 +230,10 @@ fn a_request_to_a_model_on_this_computer_has_no_wall_time_limit() {
     let mut req = request("hello", provider);
     req.local = true;
     agent.start(&mut c, req).unwrap();
-    assert_eq!(c.assist_run().map(|r| r.limits.wall_ms), Some(u64::MAX));
+    assert_eq!(
+        c.assist_run().map(|r| r.budget.wall()),
+        Some(WallTime::Untimed)
+    );
     pump(&mut agent, &mut c);
     assert!(
         !matches!(

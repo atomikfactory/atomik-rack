@@ -291,8 +291,7 @@ impl AssistantHub {
             .cloned()
             .ok_or_else(|| "No provider is set up".to_owned())?;
         let config = entry.config();
-        let local = atomik_ai::parse_url(&config.effective_base_url())
-            .is_ok_and(|u| atomik_ai::is_local_host(&u.host));
+        let local = atomik_ai::is_local_url(&config.effective_base_url());
         let transport = self.transport();
         let keys = Arc::clone(&self.keys);
         let prices = self.prefs.price_table();

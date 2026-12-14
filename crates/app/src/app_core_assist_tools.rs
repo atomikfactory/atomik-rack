@@ -57,24 +57,24 @@ impl<S: EngineSink> AppCore<S> {
         self.assist.language = code.to_owned();
     }
 
-    /// Begins a request at `now_ms` (the caller's monotonic clock) and returns its id.
+    /// Begins a request at `now_ms` (the caller's monotonic clock) and returns its id. Its budget
+    /// is made here, once, from the limits; `local`: its provider runs on this computer, so it has
+    /// no time limit.
     ///
     /// # Errors
     /// A sentence for the user: a request is running for this project, or six began in the last
     /// minute.
-    pub fn assist_begin_request(&mut self, created: &str, now_ms: u64) -> Result<String, String> {
+    pub fn assist_begin_request(
+        &mut self,
+        created: &str,
+        now_ms: u64,
+        local: bool,
+    ) -> Result<String, String> {
         let limits = self.assist.limits.clone();
-        let run = self.assist.gate.begin(&limits, created, now_ms)?;
+        let run = self.assist.gate.begin(&limits, local, created, now_ms)?;
         let id = run.id.clone();
         self.assist.run = Some(run);
         Ok(id)
-    }
-
-    /// Lifts the wall-time limit of the running request (its provider runs on this computer).
-    pub fn assist_untime_request(&mut self) {
-        if let Some(run) = self.assist.run.as_mut() {
-            run.limits.wall_ms = u64::MAX;
-        }
     }
 
     /// Ends the running request (answered, stopped or failed): the next may begin.
@@ -100,18 +100,26 @@ impl<S: EngineSink> AppCore<S> {
         args: &str,
         now_ms: u64,
     ) -> ToolResult {
-        let Some(mut run) = self.assist.run.take() else {
-            return ToolResult {
+        self.assist_with_run(|core, run| tools.call(core, run, name, args, now_ms))
+            .unwrap_or_else(|| ToolResult {
                 is_error: true,
                 content: "no request is running".to_owned(),
-            };
-        };
-        let result = tools.call(self, &mut run, name, args, now_ms);
-        // A request the tools ended (the app ended it while the call ran) stays ended.
+            })
+    }
+
+    /// Runs `f` on the running request, taken out of the core while `f` has the core; `None`
+    /// when no request runs. A request that `f` ended (the app ended it while a tool ran) stays
+    /// ended.
+    pub(crate) fn assist_with_run<R>(
+        &mut self,
+        f: impl FnOnce(&mut Self, &mut RequestRun) -> R,
+    ) -> Option<R> {
+        let mut run = self.assist.run.take()?;
+        let out = f(self, &mut run);
         if self.assist.gate.busy() {
             self.assist.run = Some(run);
         }
-        result
+        Some(out)
     }
 }
 

@@ -951,23 +951,23 @@ fn a_request_ends_at_its_time_limit() {
 #[test]
 fn one_request_runs_at_a_time_and_six_start_a_minute() {
     let mut c = small_song();
-    assert!(c.assist_begin_request("t", 0).is_ok());
+    assert!(c.assist_begin_request("t", 0, false).is_ok());
     assert!(
-        c.assist_begin_request("t", 1)
+        c.assist_begin_request("t", 1, false)
             .unwrap_err()
             .contains("already running")
     );
     c.assist_end_request();
     for i in 1..6 {
-        c.assist_begin_request("t", i * 100).unwrap();
+        c.assist_begin_request("t", i * 100, false).unwrap();
         c.assist_end_request();
     }
     assert!(
-        c.assist_begin_request("t", 5_000)
+        c.assist_begin_request("t", 5_000, false)
             .unwrap_err()
             .contains("6 requests a minute")
     );
-    assert!(c.assist_begin_request("t", 60_001).is_ok());
+    assert!(c.assist_begin_request("t", 60_001, false).is_ok());
     // Without a running request there is nothing to call.
     c.assist_end_request();
     let r = c.assist_tool_call(&tools(), "selection", "{}", 0);

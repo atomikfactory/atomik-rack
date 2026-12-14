@@ -216,7 +216,7 @@ pub(super) fn keep_draft(
     call: &Call<'_>,
     notes: Vec<NoteSpec>,
 ) -> Result<String, String> {
-    let max = call.limits.notes_per_proposal as usize;
+    let max = call.budget.notes_per_proposal() as usize;
     if notes.len() > max {
         return Err(format!(
             "that draft would hold {} notes and a proposal writes at most {max}: ask for fewer bars or a lower density",

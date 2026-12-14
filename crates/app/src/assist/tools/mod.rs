@@ -61,7 +61,7 @@ mod theory;
 pub use super::measure::MeasureQuery;
 pub use grid::{find_clip, key_name, to_beats};
 pub use library::{LibraryEntry, LibraryListing, LibraryQuery};
-pub use limits::{RequestGate, RequestLimits, RequestRun, ToolKind};
+pub use limits::{RequestBudget, RequestGate, RequestLimits, RequestRun, ToolKind, WallTime};
 pub use schema::validate;
 
 use super::analysis::{Answer, Measured, Output, Spec};
@@ -179,8 +179,8 @@ pub struct Call<'a> {
     pub request: &'a str,
     /// When it began, as the caller wrote it.
     pub created: &'a str,
-    /// The limits it runs under.
-    pub limits: &'a RequestLimits,
+    /// The budget it runs under.
+    pub budget: &'a RequestBudget,
     /// The proposals the request has drafted so far.
     pub proposals: u32,
     /// Set by a handler that drafted a proposal (it counts against the request's proposals).
@@ -512,7 +512,7 @@ impl ToolRegistry {
         let call = Call {
             request: &run.id,
             created: &run.created,
-            limits: &run.limits,
+            budget: &run.budget,
             proposals: run.proposals(),
             drafted: &drafted,
         };
