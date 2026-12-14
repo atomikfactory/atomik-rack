@@ -77,18 +77,13 @@ impl<S: EngineSink> AppCore<S> {
         args: &str,
         now_ms: u64,
     ) -> Begun {
-        let Some(mut run) = self.assist.run.take() else {
-            return Begun::Done(ToolResult {
-                is_error: true,
-                content: "no request is running".to_owned(),
-            });
-        };
-        let begun = tools.begin(self, &mut run, name, args, now_ms);
-        // A request the tools ended (the app ended it while the call ran) stays ended.
-        if self.assist.gate.busy() {
-            self.assist.run = Some(run);
-        }
-        begun
+        self.assist_with_run(|core, run| tools.begin(core, run, name, args, now_ms))
+            .unwrap_or_else(|| {
+                Begun::Done(ToolResult {
+                    is_error: true,
+                    content: "no request is running".to_owned(),
+                })
+            })
     }
 
     /// The result of a started analysis once its worker has answered; `None` while it runs.

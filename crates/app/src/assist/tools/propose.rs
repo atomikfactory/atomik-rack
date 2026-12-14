@@ -232,13 +232,13 @@ fn build_items(
             ops,
         });
     }
-    let max_ops = call.limits.ops_per_proposal as usize;
+    let max_ops = call.budget.ops_per_proposal() as usize;
     if ops_total > max_ops {
         return Err(format!(
             "a proposal holds at most {max_ops} ops (this one has {ops_total}): split it"
         ));
     }
-    let max_notes = call.limits.notes_per_proposal as usize;
+    let max_notes = call.budget.notes_per_proposal() as usize;
     if notes_total > max_notes {
         return Err(format!(
             "a proposal writes at most {max_notes} notes (this one writes {notes_total}): split it"
@@ -277,10 +277,10 @@ fn report_text(verb: &str, title: &str, report: &AssistReport) -> String {
 fn propose(host: &mut dyn AssistHost, call: &Call<'_>, args: &Value) -> Result<String, String> {
     let a: ProposeArgs =
         serde_json::from_value(args.clone()).map_err(|e| format!("invalid arguments: {e}"))?;
-    if call.proposals >= call.limits.proposals {
+    if call.proposals >= call.budget.proposals() {
         return Err(format!(
             "this request has drafted its {} proposals: revise one instead, or answer",
-            call.limits.proposals
+            call.budget.proposals()
         ));
     }
     host.sync_aliases();

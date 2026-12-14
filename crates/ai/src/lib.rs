@@ -47,7 +47,8 @@ pub use factory::{ProviderConfig, build_provider, key_id};
 pub use http::{
     CONNECT_TIMEOUT, CancelFlag, HEAD_TIMEOUT, HttpError, HttpPost, HttpRequest, HttpResponse,
     IDLE_TIMEOUT, LOCAL_WATCH_EVERY, MAX_REQUEST, MAX_REQUEST_ATTACHMENT, MAX_RESPONSE, Method,
-    ParsedUrl, USER_AGENT, UreqPost, check_url, header_value, is_local_host, join_url, parse_url,
+    ParsedUrl, USER_AGENT, UreqPost, check_url, header_value, is_local_host, is_local_url,
+    join_url, parse_url,
 };
 pub use keys::{KeyError, KeyStore, MemoryKeyStore, Secret};
 pub use message::{

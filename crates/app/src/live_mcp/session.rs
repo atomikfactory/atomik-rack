@@ -344,7 +344,8 @@ impl McpSession {
         if core.assist_run().is_some() {
             return Err("Atomik Rack's assistant is answering a request from its own pane: try again in a moment".to_owned());
         }
-        core.assist_begin_request(created, now_ms)?;
+        // A client of the bridge has no provider here: its requests keep the time limit.
+        core.assist_begin_request(created, now_ms, false)?;
         self.owns_request = true;
         Ok(())
     }

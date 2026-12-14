@@ -273,6 +273,12 @@ pub fn is_local_host(host: &str) -> bool {
     host.eq_ignore_ascii_case("localhost") || host == "127.0.0.1" || host == "::1"
 }
 
+/// Whether the provider at `url` runs on this computer (a local provider): its host is
+/// [`is_local_host`]. An address that does not parse is not.
+pub fn is_local_url(url: &str) -> bool {
+    parse_url(url).is_ok_and(|u| is_local_host(&u.host))
+}
+
 /// The address rule: HTTPS, except `http` to this computer. Returns the parsed address.
 pub fn check_url(url: &str) -> Result<ParsedUrl, HttpError> {
     let parsed = parse_url(url)?;

@@ -6,7 +6,7 @@ use crate::common::{
 };
 use crate::cost::PriceTable;
 use crate::error::ProviderError;
-use crate::http::{HttpRequest, check_url, is_local_host, join_url};
+use crate::http::{HttpRequest, check_url, is_local_url, join_url};
 use crate::keys::KeyStore;
 use crate::message::{
     Capabilities, ChatRequest, ChatTurn, Flow, Message, Part, Role, StopReason, StreamEvent, Usage,
@@ -59,7 +59,7 @@ impl AnthropicProvider {
             info: ProviderInfo {
                 kind: ProviderKind::Anthropic,
                 display_name: ProviderKind::Anthropic.preset().display_name.to_owned(),
-                is_local: is_local_host(&parsed.host),
+                is_local: is_local_url(&base_url),
                 host: parsed.host,
                 model: model.into(),
             },

@@ -8,7 +8,7 @@ use crate::common::{
 };
 use crate::cost::PriceTable;
 use crate::error::ProviderError;
-use crate::http::{HttpRequest, check_url, is_local_host, join_url};
+use crate::http::{HttpRequest, check_url, is_local_url, join_url};
 use crate::keys::KeyStore;
 use crate::message::{
     Capabilities, ChatRequest, ChatTurn, Flow, Message, Part, Role, StopReason, StreamEvent,
@@ -75,7 +75,7 @@ impl OpenAiProvider {
         }
         let base_url = base_url.into();
         let parsed = check_url(&base_url)?;
-        let is_local = is_local_host(&parsed.host);
+        let is_local = is_local_url(&base_url);
         let model: String = model.into();
         Ok(Self {
             info: ProviderInfo {
