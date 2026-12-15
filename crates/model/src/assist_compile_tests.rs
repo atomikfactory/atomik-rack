@@ -671,7 +671,12 @@ fn every_op_name_compiles_to_something() {
             );
         }
     }
-    assert_eq!(names.len(), 33, "one use per op name");
+    // The model is told of exactly these ops: none missing, none that does not exist.
+    let told: BTreeSet<&str> = crate::assist_ops::op_help().map(|h| h.name).collect();
+    assert_eq!(
+        names, told,
+        "one use per op name, and one line per op for the model"
+    );
 }
 
 /// A fake findings store: the fixes by id.
