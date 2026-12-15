@@ -186,7 +186,7 @@ fn hover_and_clicks_use_the_scrolled_rows() {
     bar.handle(&down(p), &model);
     assert_eq!(
         bar.handle(&up(p), &model),
-        MenuBarOutcome::Command(item.command)
+        MenuBarOutcome::Command(item.app_command().unwrap())
     );
     // Where the first row was drawn there is another row now: row 0 cannot be hit.
     let (mut bar, _) = opened(&model, "View", SHORT);
@@ -318,7 +318,7 @@ fn a_command_in_a_flyout_is_chosen_where_it_is_drawn_in_a_short_window() {
         MenuBar::flyout_in(&dd, &model[file].entries, export, window, 0.0).unwrap();
     let patch = entries
         .iter()
-        .position(|e| matches!(e, MenuEntry::Item(i) if i.command == AppCommand::ExportPatch))
+        .position(|e| matches!(e, MenuEntry::Item(i) if i.is(AppCommand::ExportPatch)))
         .unwrap();
     let p = fly.rows[patch].center();
     bar.handle(&mv(p), &model);
@@ -424,7 +424,7 @@ fn a_click_on_a_dimmed_item_is_refused_and_the_menu_stays_open() {
     let row = model[edit]
         .entries
         .iter()
-        .position(|e| matches!(e, MenuEntry::Item(i) if i.command == AppCommand::Combine))
+        .position(|e| matches!(e, MenuEntry::Item(i) if i.is(AppCommand::Combine)))
         .expect("the Combine item");
     let MenuEntry::Item(item) = &model[edit].entries[row] else {
         unreachable!()

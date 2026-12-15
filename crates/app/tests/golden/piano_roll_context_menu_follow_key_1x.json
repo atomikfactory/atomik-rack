@@ -15,7 +15,7 @@
 {"fill":{"rect":[946.00,369.00,1190.00,370.00]},"brush":"#ffffff1c"},
 {"text":"Quantize","at":[968.00,390.50],"size":13.00,"weight":400,"align":"start","color":"#8f96a0ff"},
 {"text":"Ctrl+K","at":[1186.00,390.50],"size":12.00,"weight":400,"align":"end","color":"#8f96a0ff"},
-{"text":"Quantize Options","at":[968.00,414.50],"size":13.00,"weight":400,"align":"start","color":"#ece8e1ff"},
+{"text":"Quantize Options…","at":[968.00,414.50],"size":13.00,"weight":400,"align":"start","color":"#ece8e1ff"},
 {"text":"Mute Notes","at":[968.00,438.50],"size":13.00,"weight":400,"align":"start","color":"#8f96a0ff"},
 {"text":"M","at":[1186.00,438.50],"size":12.00,"weight":400,"align":"end","color":"#8f96a0ff"},
 {"text":"Select All","at":[968.00,462.50],"size":13.00,"weight":400,"align":"start","color":"#ece8e1ff"},

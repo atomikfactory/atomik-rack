@@ -95,7 +95,7 @@ fn shell(dir: &Path) -> Shell<NullBackend> {
 fn item(s: &Shell<NullBackend>, command: AppCommand) -> crate::commands::MenuItem {
     s.menu_model()[0]
         .items()
-        .find(|i| i.command == command)
+        .find(|i| i.is(command))
         .cloned()
         .expect("a File menu item")
 }
@@ -137,11 +137,11 @@ fn the_file_menu_has_both_export_items_and_they_have_remappable_commands() {
     assert_eq!(looped.label, "Export Loop as Audio File\u{2026}");
     assert!(song.enabled && looped.enabled);
     assert_eq!(
-        song.command.command_id(),
+        Some((song.command, song.arg())),
         Some(("file.export_song_audio", None))
     );
     assert_eq!(
-        looped.command.command_id(),
+        Some((looped.command, looped.arg())),
         Some(("file.export_loop_audio", None))
     );
 }
@@ -280,7 +280,7 @@ fn export_stems_asks_for_a_folder_and_writes_a_file_per_strip_with_the_remembere
     assert_eq!(stems.label, "Export Stems as Audio Files\u{2026}");
     assert!(stems.enabled);
     assert_eq!(
-        stems.command.command_id(),
+        Some((stems.command, stems.arg())),
         Some(("file.export_stems", None))
     );
     assert_eq!(
@@ -319,7 +319,7 @@ fn export_selection_waits_for_a_selected_range_and_has_its_own_command_and_name(
     let selection = item(&s, AppCommand::ExportSelectionAudio);
     assert_eq!(selection.label, "Export Selection as Audio File\u{2026}");
     assert_eq!(
-        selection.command.command_id(),
+        Some((selection.command, selection.arg())),
         Some(("file.export_selection_audio", None))
     );
     assert!(!selection.enabled, "no range is selected");
@@ -506,7 +506,7 @@ fn the_file_menu_lists_the_presets_in_an_export_for_submenu() {
     let file = &s.menu_model()[0];
     let rows: Vec<_> = file
         .items()
-        .filter(|i| matches!(i.command, AppCommand::ExportFor(_)))
+        .filter(|i| matches!(i.app_command(), Some(AppCommand::ExportFor(_))))
         .map(|i| (i.label.to_string(), i.enabled))
         .collect();
     // The FFmpeg answer is not in yet: nothing is greyed for it.
@@ -522,7 +522,7 @@ fn the_file_menu_lists_the_presets_in_an_export_for_submenu() {
     );
     let row = item(&s, AppCommand::ExportFor(0));
     assert_eq!(
-        row.command.command_id(),
+        Some((row.command, row.arg())),
         Some(("file.export_for", Some("0")))
     );
 }
@@ -534,7 +534,7 @@ fn without_ffmpeg_the_presets_that_encode_are_disabled_and_say_why() {
     settle(&mut s);
     let rows: Vec<_> = s.menu_model()[0]
         .items()
-        .filter(|i| matches!(i.command, AppCommand::ExportFor(_)))
+        .filter(|i| matches!(i.app_command(), Some(AppCommand::ExportFor(_))))
         .map(|i| (i.label.to_string(), i.enabled))
         .collect();
     assert_eq!(
@@ -720,11 +720,9 @@ fn the_panel_has_the_presets_and_saving_and_deleting_one_writes_the_file() {
     // A new shell on the same settings has it, in the menu too.
     let s2 = shell(&t.0);
     assert_eq!(s2.export_presets().len(), 6);
-    assert!(
-        s2.menu_model()[0]
-            .items()
-            .any(|i| i.label == "Loud one" && matches!(i.command, AppCommand::ExportFor(5)))
-    );
+    assert!(s2.menu_model()[0].items().any(
+        |i| i.label == "Loud one" && matches!(i.app_command(), Some(AppCommand::ExportFor(5)))
+    ));
 
     // Deleting it: only a preset of the user's has the button.
     press(&mut s, "DELETE PRESET");

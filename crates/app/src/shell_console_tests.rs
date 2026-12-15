@@ -321,7 +321,7 @@ fn the_analyze_menu_gathers_the_analysis_tools_and_the_reference_panel_is_one_cl
         analyze
             .entries
             .iter()
-            .any(|e| matches!(e, MenuEntry::Item(i) if i.command == AppCommand::ReferencePanel))
+            .any(|e| matches!(e, MenuEntry::Item(i) if i.is(AppCommand::ReferencePanel)))
     );
 }
 
@@ -368,7 +368,7 @@ fn the_view_toggles_are_registry_commands_with_menu_items() {
         .iter()
         .flat_map(|m| m.items())
         .find(|i| i.label == "Show Console Links")
-        .map(|i| (i.command, i.checked));
+        .map(|i| (i.app_command().unwrap(), i.checked));
     assert_eq!(links, Some((AppCommand::ToggleConsoleLinks, Some(false))));
     assert_eq!(
         AppCommand::ToggleConsoleLinks.command_id(),
@@ -393,7 +393,7 @@ fn the_rack_navigator_toggles_from_the_view_menu_and_persists_in_ui_state() {
         .iter()
         .flat_map(|m| m.items())
         .find(|i| i.label == "Rack Navigator")
-        .map(|i| (i.command, i.checked));
+        .map(|i| (i.app_command().unwrap(), i.checked));
     assert_eq!(item, Some((AppCommand::ToggleRackNavigator, Some(true))));
     assert_eq!(
         AppCommand::ToggleRackNavigator.command_id(),
@@ -899,7 +899,7 @@ fn route_to_new_bus_is_a_mixer_menu_item_with_the_shortcut() {
     let mixer = menus.iter().find(|m| m.title == "Mixer").unwrap();
     let item = mixer
         .items()
-        .find(|i| i.command == AppCommand::RouteToNewBus)
+        .find(|i| i.is(AppCommand::RouteToNewBus))
         .expect("in the Mixer menu");
     assert_eq!(item.label, "Route to New Output Bus");
     assert_eq!(item.shortcut.as_deref(), Some("Ctrl+G"));
@@ -1078,7 +1078,7 @@ fn the_vca_commands_are_mixer_menu_items_without_keys_and_name_a_group_by_id() {
     ] {
         let item = mixer
             .items()
-            .find(|i| i.command == command)
+            .find(|i| i.is(command))
             .unwrap_or_else(|| panic!("{label} is in the Mixer menu"));
         assert_eq!(item.label, label);
         assert_eq!(item.shortcut, None, "no default key");
@@ -1137,7 +1137,7 @@ fn the_vca_menu_items_enable_with_the_selection_and_run_through_the_shell() {
         s.menu_model()
             .iter()
             .flat_map(|m| m.items())
-            .find(|i| i.command == command)
+            .find(|i| i.is(command))
             .map(|i| i.enabled)
     };
     assert_eq!(enabled(&s, AppCommand::CreateVca), Some(true));
@@ -1170,7 +1170,7 @@ fn the_group_routing_items_run_through_the_shell_and_name_the_groups() {
         s.menu_model()
             .iter()
             .flat_map(|m| m.items())
-            .find(|i| i.command == command)
+            .find(|i| i.is(command))
             .map(|i| i.enabled)
     };
     assert_eq!(enabled(&s, AppCommand::RouteVca(None)), Some(false));
@@ -1198,7 +1198,7 @@ fn polarity_and_insert_bypass_are_mixer_menu_items_without_keys_that_enable_with
         s.menu_model()
             .into_iter()
             .find(|m| m.title == "Mixer")
-            .and_then(|m| m.items().find(|i| i.command == command).cloned())
+            .and_then(|m| m.items().find(|i| i.is(command)).cloned())
             .expect("in the Mixer menu")
     };
     for (label, command, id) in [
@@ -1492,7 +1492,7 @@ fn mixer_item(s: &Shell<NullBackend>, command: AppCommand) -> crate::commands::M
     s.menu_model()
         .into_iter()
         .find(|m| m.title == "Mixer")
-        .and_then(|m| m.items().find(|i| i.command == command).cloned())
+        .and_then(|m| m.items().find(|i| i.is(command)).cloned())
         .expect("in the Mixer menu")
 }
 
@@ -1770,7 +1770,7 @@ fn the_track_panel_docks_on_the_right_and_follows_the_view_menu() {
         .iter()
         .flat_map(|m| m.items())
         .find(|i| i.label == "Track Panel")
-        .map(|i| (i.command, i.checked));
+        .map(|i| (i.app_command().unwrap(), i.checked));
     assert_eq!(item, Some((AppCommand::ToggleTrackPanel, Some(false))));
     assert_eq!(
         AppCommand::ToggleTrackPanel.command_id(),
@@ -1833,7 +1833,7 @@ fn menu_row(s: &Shell<NullBackend>, command: AppCommand) -> Option<crate::comman
     s.menu_model()
         .iter()
         .flat_map(|m| m.items())
-        .find(|i| i.command == command)
+        .find(|i| i.is(command))
         .cloned()
 }
 
@@ -2037,7 +2037,7 @@ fn route_folder_plays_the_selected_folder_into_a_bus_and_stop_routing_undoes_it(
         .menu_model()
         .iter()
         .flat_map(|m| m.items())
-        .filter(|i| matches!(i.command, AppCommand::RouteFolder(Some(_))))
+        .filter(|i| matches!(i.app_command(), Some(AppCommand::RouteFolder(Some(_)))))
         .map(|i| i.label.to_string())
         .collect();
     assert_eq!(rows, ["Strings Bus"]);

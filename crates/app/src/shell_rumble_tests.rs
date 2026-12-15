@@ -88,7 +88,7 @@ fn track_items(s: &Shell<NullBackend>) -> Vec<(AppCommand, String, bool)> {
         .find(|m| m.title == "Track")
         .unwrap()
         .items()
-        .map(|i| (i.command, i.label.to_string(), i.enabled))
+        .map(|i| (i.app_command().unwrap(), i.label.to_string(), i.enabled))
         .collect()
 }
 

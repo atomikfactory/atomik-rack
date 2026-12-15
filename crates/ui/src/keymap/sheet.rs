@@ -503,7 +503,7 @@ mod tests {
         let s = markdown(&[Profile::Standard], &Os::ALL, None, Lang::English);
         let row = s
             .lines()
-            .find(|l| l.starts_with("| Import Audio |"))
+            .find(|l| l.starts_with("| Import Audio\u{2026} |"))
             .unwrap();
         assert!(
             row.contains("`Ctrl+Shift+I`") && row.contains("`Cmd+Opt+I`"),
@@ -520,7 +520,7 @@ mod tests {
         assert!(both.contains("## Moved keys: standard keys against the legacy keys (Windows)"));
         let row = both
             .lines()
-            .find(|l| l.starts_with("| Create Instrument |"));
+            .find(|l| l.starts_with("| Create Instrument\u{2026} |"));
         assert!(row.is_some_and(|r| r.contains("`Ctrl+I`")));
         assert!(
             !markdown(&[Profile::Standard], &[Os::Windows], None, Lang::English)
@@ -580,7 +580,7 @@ mod tests {
         // The same table, with the command titles and the key names of the French interface.
         let row = fr
             .lines()
-            .find(|l| l.starts_with("| Importer de l'audio | global |"))
+            .find(|l| l.starts_with("| Importer de l'audio\u{2026} | global |"))
             .unwrap_or_default();
         assert!(
             row.contains("`Ctrl+Maj+I`") && row.contains("`Cmd+Opt+I`"),

@@ -126,14 +126,14 @@ fn the_audio_items_follow_the_selection_and_carry_their_registry_ids() {
     s.core_mut().arrangement_mut().set_selected_clips(&[id]);
     let reverse = item(&s, "Edit", "Reverse Audio");
     assert!(reverse.enabled);
-    assert_eq!(reverse.command, AppCommand::AudioReverse);
+    assert_eq!(reverse.app_command(), Some(AppCommand::AudioReverse));
     assert_eq!(
-        reverse.command.command_id(),
+        Some((reverse.command, reverse.arg())),
         Some(("sequencer.audio_reverse", None))
     );
     assert_eq!(
-        item(&s, "Audio", "Fade Shape: S-curve").command,
-        AppCommand::AudioFadeShape(FadeCurve::SCurve)
+        item(&s, "Audio", "Fade Shape: S-curve").app_command(),
+        Some(AppCommand::AudioFadeShape(FadeCurve::SCurve))
     );
     assert_eq!(
         AppCommand::from_command("sequencer.audio_crossfade", Some("off")),
@@ -307,7 +307,7 @@ fn scale_tempo_has_an_other_item_that_opens_the_percent_panel() {
     };
     assert_eq!(other.label, "Other\u{2026}");
     assert_eq!(
-        other.command.command_id(),
+        Some((other.command, other.arg())),
         Some(("sequencer.scale_tempo", Some("dialog")))
     );
     assert_eq!(
@@ -315,7 +315,7 @@ fn scale_tempo_has_an_other_item_that_opens_the_percent_panel() {
         Some(AppCommand::ScaleTempo(crate::commands::ScaleStep::Other))
     );
     assert!(!s.scale_open());
-    assert!(s.execute(other.command).is_empty());
+    assert!(s.execute(other.app_command().unwrap()).is_empty());
     assert!(s.scale_open());
 }
 
@@ -604,7 +604,8 @@ fn first_note_tick(s: &Shell<NullBackend>) -> i64 {
 fn reverse_clips_follows_the_reverse_mode_preference() {
     use crate::keymap_store::ReverseMode;
     use atomik_core::PPQ;
-    let item_command = |s: &Shell<NullBackend>| item(s, "Edit", "Reverse Clips").command;
+    let item_command =
+        |s: &Shell<NullBackend>| item(s, "Edit", "Reverse Clips").app_command().unwrap();
     let mut s = note_clip_shell();
     let id = s.core().doc().song.tracks[0].lanes[0].clips[0].id;
     s.core_mut().arrangement_mut().set_selected_clips(&[id]);

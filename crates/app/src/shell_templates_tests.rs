@@ -121,7 +121,7 @@ fn template_menu(s: &Shell<NullBackend>) -> Submenu {
 fn template_labels(s: &Shell<NullBackend>) -> Vec<String> {
     template_menu(s)
         .items()
-        .filter(|i| matches!(i.command, AppCommand::NewFromTemplate(_)))
+        .filter(|i| matches!(i.app_command(), Some(AppCommand::NewFromTemplate(_))))
         .map(|i| i.label.to_string())
         .collect()
 }
@@ -130,7 +130,7 @@ fn item(s: &Shell<NullBackend>, command: AppCommand) -> crate::commands::MenuIte
     s.menu_model()
         .iter()
         .flat_map(|m| m.items())
-        .find(|i| i.command == command)
+        .find(|i| i.is(command))
         .unwrap_or_else(|| panic!("{command:?} is in a menu"))
         .clone()
 }

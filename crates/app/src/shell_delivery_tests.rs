@@ -97,7 +97,7 @@ fn row(s: &Shell<NullBackend>, menu: &str, command: AppCommand) -> Option<(Strin
         .iter()
         .find(|m| m.title == menu)?
         .items()
-        .find(|i| i.command == command)
+        .find(|i| i.is(command))
         .map(|i| (i.label.to_string(), i.enabled))
 }
 

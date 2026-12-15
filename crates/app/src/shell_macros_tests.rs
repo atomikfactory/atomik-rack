@@ -52,7 +52,7 @@ fn menu_item(s: &Shell<NullBackend>, menu: &str, command: AppCommand) -> crate::
     s.menu_model()
         .into_iter()
         .find(|m| m.title == menu)
-        .and_then(|m| m.items().find(|i| i.command == command).cloned())
+        .and_then(|m| m.items().find(|i| i.is(command)).cloned())
         .unwrap_or_else(|| panic!("{command:?} in the {menu} menu"))
 }
 

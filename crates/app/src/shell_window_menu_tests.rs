@@ -152,7 +152,7 @@ fn item(menus: &[crate::commands::Menu], command: AppCommand) -> &MenuItem {
     menus
         .iter()
         .flat_map(|m| m.items())
-        .find(|i| i.command == command)
+        .find(|i| i.is(command))
         .unwrap()
 }
 
@@ -412,7 +412,7 @@ fn a_view_toggle_chosen_in_one_window_updates_the_check_mark_in_all() {
         };
         let checked = sub.entries.iter().any(|e| {
             matches!(e, MenuEntry::Item(i)
-                if i.command == AppCommand::ToggleTrackPanel && i.checked == Some(true))
+                if i.is(AppCommand::ToggleTrackPanel) && i.checked == Some(true))
         });
         assert!(checked, "{window:?}");
         assert!(paint(&mut s, window).texts().contains(&"Track Panel"));

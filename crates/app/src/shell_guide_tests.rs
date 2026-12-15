@@ -125,7 +125,7 @@ fn help_has_a_guided_tour_row_and_it_opens_a_new_song_and_the_panel() {
         .expect("a Help menu");
     assert!(
         help.items()
-            .any(|i| i.label == "Guided Tour" && i.command == AppCommand::GuidedTour)
+            .any(|i| i.label == "Guided Tour" && i.is(AppCommand::GuidedTour))
     );
     assert!(!s.guide_open());
     s.execute(AppCommand::GuidedTour);
@@ -371,7 +371,7 @@ fn help_has_a_first_beat_tour_row_and_it_opens_a_new_song_and_the_beat_panel() {
     assert_eq!(labels[at + 1], "First Beat Tour", "next to the other tour");
     assert!(
         help.items()
-            .any(|i| i.label == "First Beat Tour" && i.command == AppCommand::FirstBeatTour)
+            .any(|i| i.label == "First Beat Tour" && i.is(AppCommand::FirstBeatTour))
     );
     s.execute(AppCommand::FirstBeatTour);
     let guide = s.guide().expect("the panel is open");

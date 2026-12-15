@@ -152,7 +152,7 @@ fn the_view_menu_lists_the_slice_editor() {
     let model = s.menu_model();
     let text = format!("{model:?}");
     assert!(text.contains("Slice Editor"), "{text}");
-    assert!(text.contains("ToggleSliceEditor"), "{text}");
+    assert!(text.contains("view.toggle_slice_editor"), "{text}");
 }
 
 #[test]

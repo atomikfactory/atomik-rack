@@ -83,7 +83,7 @@ fn opened(t: &Tmp) -> Shell<NullBackend> {
 fn relink_item(s: &Shell<NullBackend>) -> crate::commands::MenuItem {
     s.menu_model()[0]
         .items()
-        .find(|i| i.command == AppCommand::RelinkAudio)
+        .find(|i| i.is(AppCommand::RelinkAudio))
         .cloned()
         .expect("File > Project Files > Relink Missing Audio")
 }
@@ -109,7 +109,10 @@ fn the_menu_item_is_in_the_file_menu_and_always_available() {
     let item = relink_item(&s);
     assert_eq!(item.label, "Relink Missing Audio\u{2026}");
     assert!(item.enabled, "the command explains when nothing is missing");
-    assert_eq!(item.command.command_id(), Some(("file.relink_audio", None)));
+    assert_eq!(
+        Some((item.command, item.arg())),
+        Some(("file.relink_audio", None))
+    );
 
     let t = Tmp::new();
     let s = opened(&t);

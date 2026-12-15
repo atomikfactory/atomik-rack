@@ -280,7 +280,7 @@ fn view_menu_item(s: &Shell<NullBackend>) -> crate::commands::MenuItem {
     s.menu_model()
         .iter()
         .flat_map(|m| m.items())
-        .find(|i| i.command == AppCommand::ToggleFileBrowser)
+        .find(|i| i.is(AppCommand::ToggleFileBrowser))
         .expect("View > File Browser")
         .clone()
 }

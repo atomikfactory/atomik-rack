@@ -19,7 +19,7 @@ use atomik_ui::keymap::{
     APP_ZOOM_ARGS, ARA_EDIT_ARGS, CLIP_PARAM_MODE_ARGS, EXPORT_FOR_ARGS, INPUT_CHANNEL_ARGS,
     Keymap, MAP_COMMAND_ARGS, MORPH_TIME_ARGS, OUTPUT_CHANNEL_ARGS, PRACTICE_COUNT_IN_ARGS,
     PRACTICE_SPEED_ARGS, RATE_ARGS, RECENT_ARGS, REFERENCE_BAND_ARGS, REFERENCE_CUE_ARGS,
-    REFERENCE_SELECT_ARGS, REFERENCE_SOLO_ARGS, SONG_ARGS, TEMPLATE_ARGS,
+    REFERENCE_SELECT_ARGS, REFERENCE_SOLO_ARGS, Registry, SONG_ARGS, TEMPLATE_ARGS,
 };
 use atomik_ui::{CableVisibility, Flip, ThemeChoice, TrainerValue, TransportAction};
 use std::borrow::Cow;
@@ -2928,26 +2928,6 @@ pub struct ReferenceMenu {
     pub solo: ReferenceSolo,
 }
 
-/// The labels of the Select Reference Track submenu.
-const REFERENCE_LABELS: [&str; 16] = [
-    "Reference 1",
-    "Reference 2",
-    "Reference 3",
-    "Reference 4",
-    "Reference 5",
-    "Reference 6",
-    "Reference 7",
-    "Reference 8",
-    "Reference 9",
-    "Reference 10",
-    "Reference 11",
-    "Reference 12",
-    "Reference 13",
-    "Reference 14",
-    "Reference 15",
-    "Reference 16",
-];
-
 /// What a Copy Channel Settings takes from the strip: everything, or one section.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SettingsSection {
@@ -3079,20 +3059,89 @@ pub struct FreezeMenu {
     pub wheel: bool,
 }
 
-/// One menu item.
+/// One menu item: a registry command (and the argument that picks one of its choices) with the
+/// text it shows.
 #[derive(Debug, Clone, PartialEq)]
 pub struct MenuItem {
-    /// Label (`…` marks items that open a dialog). Most are fixed texts; the recent songs are
-    /// named after their files.
+    /// Label (`\u{2026}` marks items that open a dialog). The fixed texts come from the registry
+    /// (the label of the choice, else the command's menu label, else its label); the recent
+    /// songs, the groups and the like are named after what they are.
     pub label: Cow<'static, str>,
-    /// What it does.
-    pub command: AppCommand,
+    /// The registry id of the command it runs.
+    pub command: &'static str,
+    /// The argument of the command: a choice of the registry, or (for the items that name a
+    /// group, a bus or a snapshot) a number that only exists at run time.
+    pub arg: Option<Cow<'static, str>>,
     /// Shortcut text derived from the keymap and the OS, e.g. `Ctrl+S` (`Cmd+S` on macOS).
     pub shortcut: Option<String>,
     /// `Some(checked)` for check/radio items.
     pub checked: Option<bool>,
     /// Whether it can be chosen.
     pub enabled: bool,
+}
+
+impl MenuItem {
+    /// An item with a fixed text: the registry's menu text of `command` with `arg`.
+    pub fn fixed(
+        keymap: &Keymap,
+        command: &'static str,
+        arg: Option<&'static str>,
+        checked: Option<bool>,
+        enabled: bool,
+    ) -> Self {
+        let label = Registry::bundled()
+            .get(command)
+            .map_or(command, |d| d.menu_text(arg));
+        Self::named(
+            keymap,
+            command,
+            arg.map(Cow::Borrowed),
+            Cow::Borrowed(label),
+            checked,
+            enabled,
+        )
+    }
+
+    /// An item with a text of its own (a song, a template, a group, the step Undo names).
+    pub fn named(
+        keymap: &Keymap,
+        command: &'static str,
+        arg: Option<Cow<'static, str>>,
+        label: Cow<'static, str>,
+        checked: Option<bool>,
+        enabled: bool,
+    ) -> Self {
+        MenuItem {
+            label,
+            command,
+            shortcut: keymap.shortcut_text(command, arg.as_deref()),
+            arg,
+            checked,
+            enabled,
+        }
+    }
+
+    /// The argument as text.
+    pub fn arg(&self) -> Option<&str> {
+        self.arg.as_deref()
+    }
+
+    /// The command to run: what the registry id and argument parse to.
+    pub fn app_command(&self) -> Option<AppCommand> {
+        AppCommand::from_command(self.command, self.arg())
+    }
+
+    /// Whether the item is a command of the registry the keymap and the palette know: its id with
+    /// its argument is valid there (the items that name a group or a bus by a number are not).
+    pub fn is_registry_command(&self) -> bool {
+        Registry::bundled().validate(self.command, self.arg())
+    }
+
+    /// Whether the item runs `command`.
+    #[cfg(test)]
+    pub fn is(&self, command: AppCommand) -> bool {
+        self.app_command() == Some(command)
+    }
 }
 
 /// A menu entry.
@@ -3258,17 +3307,13 @@ fn menus_in_english(
     templates: &[String],
     songs: &SongList<'_>,
 ) -> Vec<Menu> {
-    let make = |label: &'static str, command: AppCommand, checked, enabled| {
-        MenuEntry::Item(MenuItem {
-            label: Cow::Borrowed(label),
-            command,
-            shortcut: command.shortcut_text(keymap),
-            checked,
-            enabled,
-        })
+    // The texts come from the registry: a menu line names the command (and the choice).
+    let make = |id: &'static str, arg: Option<&'static str>, checked, enabled| {
+        MenuEntry::Item(MenuItem::fixed(keymap, id, arg, checked, enabled))
     };
     // Undo and Redo name the step they run ("Undo Move Device").
-    let step = |verb: &'static str, label: Option<&str>, command: AppCommand, enabled| {
+    let step = |id: &'static str, label: Option<&str>, enabled| {
+        let verb = Registry::bundled().get(id).map_or(id, |d| d.label);
         let text = match label {
             Some(l) if enabled => Cow::Owned(format!(
                 "{} {}",
@@ -3277,23 +3322,18 @@ fn menus_in_english(
             )),
             _ => Cow::Borrowed(verb),
         };
-        MenuEntry::Item(MenuItem {
-            label: text,
-            command,
-            shortcut: command.shortcut_text(keymap),
-            checked: None,
-            enabled,
-        })
+        MenuEntry::Item(MenuItem::named(keymap, id, None, text, None, enabled))
     };
-    let item = |label, command| make(label, command, None, true);
-    let check = |label, command, checked| make(label, command, Some(checked), true);
-    let enabled = |label, command, enabled| make(label, command, None, enabled);
-    let cables = |label, v: CableVisibility| check(label, AppCommand::Cables(v), state.cables == v);
+    let item = |id| make(id, None, None, true);
+    let item_a = |id, arg| make(id, Some(arg), None, true);
+    let check = |id, checked| make(id, None, Some(checked), true);
+    let check_a = |id, arg, checked| make(id, Some(arg), Some(checked), true);
+    let enabled = |id, enabled| make(id, None, None, enabled);
+    let enabled_a = |id, arg, enabled| make(id, Some(arg), None, enabled);
+    let cables = |arg, v: CableVisibility| check_a("view.cables", arg, state.cables == v);
     let quantize =
-        |label, q: InputQuantize| check(label, AppCommand::Quantize(q), state.quantize == q);
-    let lock =
-        |label, l: ClockLock| check(label, AppCommand::SetClockLock(l), state.clock_lock == l);
-    let transport = AppCommand::Transport;
+        |arg, q: InputQuantize| check_a("transport.input_quantize", arg, state.quantize == q);
+    let lock = |arg, l: ClockLock| check_a("sync.clock_lock", arg, state.clock_lock == l);
     let open_recent = MenuEntry::Submenu(Submenu {
         label: "Open Recent",
         entries: recent
@@ -3301,17 +3341,18 @@ fn menus_in_english(
             .take(RECENT_ARGS.len())
             .enumerate()
             .map(|(i, name)| {
-                MenuEntry::Item(MenuItem {
-                    label: Cow::Owned(name.clone()),
-                    command: AppCommand::OpenRecent(i),
-                    shortcut: None,
-                    checked: None,
-                    enabled: true,
-                })
+                MenuEntry::Item(MenuItem::named(
+                    keymap,
+                    "file.open_recent",
+                    Some(Cow::Borrowed(RECENT_ARGS[i])),
+                    Cow::Owned(name.clone()),
+                    None,
+                    true,
+                ))
             })
             .chain([
                 MenuEntry::Separator,
-                enabled("Clear Menu", AppCommand::ClearRecent, !recent.is_empty()),
+                enabled("file.clear_recent", !recent.is_empty()),
             ])
             .collect(),
     });
@@ -3322,13 +3363,14 @@ fn menus_in_english(
             .take(TEMPLATE_ARGS.len())
             .enumerate()
             .map(|(i, name)| {
-                MenuEntry::Item(MenuItem {
-                    label: Cow::Owned(name.clone()),
-                    command: AppCommand::NewFromTemplate(i),
-                    shortcut: None,
-                    checked: None,
-                    enabled: true,
-                })
+                MenuEntry::Item(MenuItem::named(
+                    keymap,
+                    "file.new_template",
+                    Some(Cow::Borrowed(TEMPLATE_ARGS[i])),
+                    Cow::Owned(name.clone()),
+                    None,
+                    true,
+                ))
             })
             .chain(if templates.is_empty() {
                 None
@@ -3336,15 +3378,11 @@ fn menus_in_english(
                 Some(MenuEntry::Separator)
             })
             .chain([
-                item("Save as Template", AppCommand::SaveAsTemplate),
-                item("Show Template Folder", AppCommand::ShowTemplateFolder),
+                item("file.save_template"),
+                item("file.show_templates"),
                 MenuEntry::Separator,
-                item("Use Song as Default Song", AppCommand::SetDefaultSong),
-                enabled(
-                    "Reset Default Song",
-                    AppCommand::ResetDefaultSong,
-                    state.default_song,
-                ),
+                item("file.default_song_set"),
+                enabled("file.default_song_reset", state.default_song),
             ])
             .collect(),
     });
@@ -3365,13 +3403,14 @@ fn menus_in_english(
             .take(EXPORT_FOR_ARGS.len())
             .enumerate()
             .map(|(i, (name, usable))| {
-                MenuEntry::Item(MenuItem {
-                    label: Cow::Owned(name.clone()),
-                    command: AppCommand::ExportFor(i),
-                    shortcut: None,
-                    checked: None,
-                    enabled: *usable,
-                })
+                MenuEntry::Item(MenuItem::named(
+                    keymap,
+                    "file.export_for",
+                    Some(Cow::Borrowed(EXPORT_FOR_ARGS[i])),
+                    Cow::Owned(name.clone()),
+                    None,
+                    *usable,
+                ))
             })
             .collect(),
     });
@@ -3379,179 +3418,97 @@ fn menus_in_english(
         Menu {
             title: "File",
             entries: vec![
-                item("New", AppCommand::New),
-                item("Open\u{2026}", AppCommand::Open),
+                item("file.new"),
+                item("file.open"),
                 open_recent,
                 new_template,
-                item("Close", AppCommand::Close),
+                item("file.close"),
                 MenuEntry::Separator,
-                item("Save", AppCommand::Save),
-                item("Save As\u{2026}", AppCommand::SaveAs),
-                item("Save Version\u{2026}", AppCommand::SaveVersion),
-                item("Versions\u{2026}", AppCommand::Versions),
-                item("Restore from Backup\u{2026}", AppCommand::RestoreBackup),
+                item("file.save"),
+                item("file.save_as"),
+                item("file.save_version"),
+                item("file.versions"),
+                item("file.restore_backup"),
                 MenuEntry::Separator,
-                item("Song Information\u{2026}", AppCommand::SongInfo),
+                item("file.song_info"),
                 MenuEntry::Submenu(Submenu {
                     label: "New at Sample Rate",
                     entries: vec![
-                        item("44.1 kHz", AppCommand::NewAtRate(44_100)),
-                        item("48 kHz", AppCommand::NewAtRate(48_000)),
-                        item("88.2 kHz", AppCommand::NewAtRate(88_200)),
-                        item("96 kHz", AppCommand::NewAtRate(96_000)),
-                        item("192 kHz", AppCommand::NewAtRate(192_000)),
+                        item_a("file.new_rate", "44100"),
+                        item_a("file.new_rate", "48000"),
+                        item_a("file.new_rate", "88200"),
+                        item_a("file.new_rate", "96000"),
+                        item_a("file.new_rate", "192000"),
                     ],
                 }),
                 MenuEntry::Submenu(Submenu {
                     label: "Convert Sample Rate",
                     entries: vec![
-                        check(
-                            "44.1 kHz",
-                            AppCommand::ConvertRate(44_100),
-                            state.sample_rate == 44_100,
-                        ),
-                        check(
-                            "48 kHz",
-                            AppCommand::ConvertRate(48_000),
-                            state.sample_rate == 48_000,
-                        ),
-                        check(
-                            "88.2 kHz",
-                            AppCommand::ConvertRate(88_200),
-                            state.sample_rate == 88_200,
-                        ),
-                        check(
-                            "96 kHz",
-                            AppCommand::ConvertRate(96_000),
-                            state.sample_rate == 96_000,
-                        ),
-                        check(
-                            "192 kHz",
-                            AppCommand::ConvertRate(192_000),
-                            state.sample_rate == 192_000,
-                        ),
+                        check_a("file.convert_rate", "44100", state.sample_rate == 44_100),
+                        check_a("file.convert_rate", "48000", state.sample_rate == 48_000),
+                        check_a("file.convert_rate", "88200", state.sample_rate == 88_200),
+                        check_a("file.convert_rate", "96000", state.sample_rate == 96_000),
+                        check_a("file.convert_rate", "192000", state.sample_rate == 192_000),
                     ],
                 }),
-                item("Start Screen\u{2026}", AppCommand::StartScreen),
+                item("file.start_screen"),
                 MenuEntry::Separator,
                 MenuEntry::Submenu(Submenu {
                     label: "Import",
                     entries: vec![
-                        item("Import Audio\u{2026}", AppCommand::ImportAudio),
-                        item("Import MIDI\u{2026}", AppCommand::ImportMidi),
-                        item("Import MIDI as Song\u{2026}", AppCommand::ImportMidiSong),
-                        item(
-                            "Import Song from Another DAW\u{2026}",
-                            AppCommand::ImportDawSong,
-                        ),
+                        item("file.import_audio"),
+                        item("file.import_midi"),
+                        item("file.import_midi_song"),
+                        item("file.import_daw_song"),
                         MenuEntry::Separator,
-                        item("Import Tab or Score File\u{2026}", AppCommand::ImportTab),
-                        item(
-                            "Import Tab or Score as Song\u{2026}",
-                            AppCommand::ImportTabSong,
-                        ),
-                        item("Import Chord Sheet\u{2026}", AppCommand::ImportSheet),
+                        item("file.import_tab"),
+                        item("file.import_tab_song"),
+                        item("file.import_sheet"),
                         MenuEntry::Separator,
-                        check(
-                            "Detect Chords from Notes",
-                            AppCommand::ToggleMidiChords,
-                            state.midi_chords,
-                        ),
+                        check("file.midi_import_chords", state.midi_chords),
                     ],
                 }),
                 MenuEntry::Submenu(Submenu {
                     label: "Export",
                     entries: vec![
-                        enabled(
-                            "Export Song as Audio File\u{2026}",
-                            AppCommand::ExportSongAudio,
-                            state.export_song,
-                        ),
-                        enabled(
-                            "Export Loop as Audio File\u{2026}",
-                            AppCommand::ExportLoopAudio,
-                            state.export_loop,
-                        ),
-                        enabled(
-                            "Export Selection as Audio File\u{2026}",
-                            AppCommand::ExportSelectionAudio,
-                            state.export_selection,
-                        ),
-                        enabled(
-                            "Export Stems as Audio Files\u{2026}",
-                            AppCommand::ExportStems,
-                            state.export_stems,
-                        ),
-                        enabled(
-                            "Film with Mix\u{2026}",
-                            AppCommand::ExportFilm,
-                            state.export_film,
-                        ),
+                        enabled("file.export_song_audio", state.export_song),
+                        enabled("file.export_loop_audio", state.export_loop),
+                        enabled("file.export_selection_audio", state.export_selection),
+                        enabled("file.export_stems", state.export_stems),
+                        enabled("file.export_film", state.export_film),
                         MenuEntry::Separator,
-                        enabled(
-                            "Export MIDI Clip\u{2026}",
-                            AppCommand::ExportMidiClip,
-                            state.midi_clip,
-                        ),
-                        enabled(
-                            "Export MIDI Track\u{2026}",
-                            AppCommand::ExportMidiTrack,
-                            state.midi_track,
-                        ),
-                        enabled(
-                            "Export MIDI Song\u{2026}",
-                            AppCommand::ExportMidiSong,
-                            state.midi_song,
-                        ),
+                        enabled("file.export_midi_clip", state.midi_clip),
+                        enabled("file.export_midi_track", state.midi_track),
+                        enabled("file.export_midi_song", state.midi_song),
                         MenuEntry::Separator,
-                        enabled(
-                            "Export Tab as MusicXML\u{2026}",
-                            AppCommand::ExportTabMusicXml,
-                            state.tab_export,
-                        ),
-                        enabled(
-                            "Export Tab as Text\u{2026}",
-                            AppCommand::ExportTabText,
-                            state.tab_export,
-                        ),
-                        enabled(
-                            "Export Tab as PDF\u{2026}",
-                            AppCommand::ExportTabPdf,
-                            state.tab_export,
-                        ),
-                        enabled(
-                            "Export Chord Sheet as Text\u{2026}",
-                            AppCommand::ExportSheetText,
-                            state.sheet_export,
-                        ),
-                        enabled(
-                            "Export Chord Sheet as PDF\u{2026}",
-                            AppCommand::ExportSheetPdf,
-                            state.sheet_export,
-                        ),
+                        enabled("file.export_tab_musicxml", state.tab_export),
+                        enabled("file.export_tab_text", state.tab_export),
+                        enabled("file.export_tab_pdf", state.tab_export),
+                        enabled("file.export_sheet_text", state.sheet_export),
+                        enabled("file.export_sheet_pdf", state.sheet_export),
                         MenuEntry::Separator,
                         MenuEntry::Submenu(Submenu {
                             label: "MIDI Export Resolution",
                             entries: vec![
-                                check(
-                                    "15360 per quarter (native)",
-                                    AppCommand::SetMidiResolution(MidiResolution::Native),
+                                check_a(
+                                    "file.midi_resolution",
+                                    "native",
                                     state.midi_resolution == MidiResolution::Native,
                                 ),
-                                check(
-                                    "960 per quarter",
-                                    AppCommand::SetMidiResolution(MidiResolution::Ppq960),
+                                check_a(
+                                    "file.midi_resolution",
+                                    "960",
                                     state.midi_resolution == MidiResolution::Ppq960,
                                 ),
-                                check(
-                                    "480 per quarter",
-                                    AppCommand::SetMidiResolution(MidiResolution::Ppq480),
+                                check_a(
+                                    "file.midi_resolution",
+                                    "480",
                                     state.midi_resolution == MidiResolution::Ppq480,
                                 ),
                             ],
                         }),
                         MenuEntry::Separator,
-                        item("Export Patch\u{2026}", AppCommand::ExportPatch),
+                        item("file.export_patch"),
                     ],
                 }),
                 export_for,
@@ -3560,205 +3517,121 @@ fn menus_in_english(
                     entries: vec![
                         // Always available: the command looks at the files again and says so
                         // when nothing is missing (a greyed item could not explain itself).
-                        item("Relink Missing Audio\u{2026}", AppCommand::RelinkAudio),
-                        item("Collect Files\u{2026}", AppCommand::CollectFiles),
-                        item("Preview Collect Files", AppCommand::CollectPreview),
-                        enabled(
-                            "Cancel Collect or Move",
-                            AppCommand::CancelCollect,
-                            state.collect_busy,
-                        ),
-                        item("Move Project\u{2026}", AppCommand::MoveProject),
+                        item("file.relink_audio"),
+                        item("file.collect_files"),
+                        item("file.collect_preview"),
+                        enabled("file.cancel_collect", state.collect_busy),
+                        item("file.move_project"),
                         MenuEntry::Separator,
-                        item("Export Project Archive\u{2026}", AppCommand::ExportArchive),
-                        item("Share Project\u{2026}", AppCommand::ShareProject),
-                        item("Import Project Archive\u{2026}", AppCommand::ImportArchive),
-                        enabled(
-                            "Cancel Project Archive",
-                            AppCommand::CancelArchive,
-                            state.archive_busy,
-                        ),
+                        item("file.export_archive"),
+                        item("file.share_project"),
+                        item("file.import_archive"),
+                        enabled("file.cancel_archive", state.archive_busy),
                     ],
                 }),
                 MenuEntry::Submenu(Submenu {
                     label: "Video",
                     entries: vec![
-                        item("Import Video\u{2026}", AppCommand::ImportVideo),
-                        enabled(
-                            "Import Video Audio",
-                            AppCommand::ImportVideoAudio,
-                            state.video_clip,
-                        ),
-                        check(
-                            "Import Audio with Video",
-                            AppCommand::ImportVideoWithAudio,
-                            state.video_import_audio,
-                        ),
-                        enabled("Remove Video", AppCommand::RemoveVideo, state.video_clip),
-                        enabled(
-                            "Relink Video\u{2026}",
-                            AppCommand::RelinkVideo,
-                            state.video_clip,
-                        ),
+                        item("video.import"),
+                        enabled("video.import_audio", state.video_clip),
+                        check("video.import_with_audio", state.video_import_audio),
+                        enabled("video.remove", state.video_clip),
+                        enabled("video.relink", state.video_clip),
                         MenuEntry::Separator,
                         make(
-                            "Keep Audio with Video",
-                            AppCommand::KeepVideoAudio,
+                            "video.keep_audio",
+                            None,
                             Some(state.video_audio_keep),
                             state.video_audio,
                         ),
-                        enabled(
-                            "Move Video to Playhead",
-                            AppCommand::MoveVideoToPlayhead,
-                            state.video_clip,
-                        ),
-                        enabled(
-                            "Trim Video Start to Playhead",
-                            AppCommand::TrimVideoStart,
-                            state.video_clip,
-                        ),
-                        enabled(
-                            "Trim Video End to Playhead",
-                            AppCommand::TrimVideoEnd,
-                            state.video_clip,
-                        ),
+                        enabled("video.move_to_playhead", state.video_clip),
+                        enabled("video.trim_start", state.video_clip),
+                        enabled("video.trim_end", state.video_clip),
                         MenuEntry::Separator,
-                        check(
-                            "Video Overlay",
-                            AppCommand::ToggleVideoOverlay,
-                            state.video_overlay,
-                        ),
+                        check("video.toggle_overlay", state.video_overlay),
                         MenuEntry::Separator,
-                        item("Prepare Video\u{2026}", AppCommand::PrepareVideo),
-                        item("Check FFmpeg", AppCommand::CheckFfmpeg),
-                        enabled(
-                            "Cancel Video Job",
-                            AppCommand::CancelVideo,
-                            state.video_busy,
-                        ),
+                        item("video.prepare"),
+                        item("video.check_ffmpeg"),
+                        enabled("video.cancel", state.video_busy),
                     ],
                 }),
                 MenuEntry::Separator,
                 MenuEntry::Submenu(Submenu {
                     label: "Stress Test",
-                    entries: vec![
-                        item("Stress Rack", AppCommand::StressRack),
-                        item("Stress Song", AppCommand::StressSong),
-                    ],
+                    entries: vec![item("file.stress_rack"), item("file.stress_song")],
                 }),
                 MenuEntry::Separator,
-                item("Quit", AppCommand::Quit),
+                item("file.quit"),
             ],
         },
         Menu {
             title: "Edit",
             entries: vec![
-                step(
-                    "Undo",
-                    state.undo_label.as_deref(),
-                    AppCommand::Undo,
-                    state.can_undo,
-                ),
-                step(
-                    "Redo",
-                    state.redo_label.as_deref(),
-                    AppCommand::Redo,
-                    state.can_redo,
-                ),
-                check(
-                    "Undo History",
-                    AppCommand::ToggleHistory,
-                    state.history_panel,
-                ),
+                step("edit.undo", state.undo_label.as_deref(), state.can_undo),
+                step("edit.redo", state.redo_label.as_deref(), state.can_redo),
+                check("edit.history", state.history_panel),
                 MenuEntry::Separator,
-                enabled("Cut", AppCommand::Cut, state.can_edit),
-                enabled("Copy", AppCommand::Copy, state.can_edit),
-                enabled("Paste", AppCommand::Paste, state.can_paste),
-                enabled("Duplicate", AppCommand::Duplicate, state.can_edit),
-                enabled("Delete", AppCommand::Delete, state.can_edit),
+                enabled("edit.cut", state.can_edit),
+                enabled("edit.copy", state.can_edit),
+                enabled("edit.paste", state.can_paste),
+                enabled("edit.duplicate", state.can_edit),
+                enabled("edit.delete", state.can_edit),
                 MenuEntry::Separator,
-                item("Select All", AppCommand::SelectAll),
+                item("edit.select_all"),
                 MenuEntry::Separator,
-                item(
-                    "Ask Assistant about the Selection",
-                    AppCommand::AskAssistantSelection,
-                ),
+                item("assist.ask_selection"),
                 MenuEntry::Separator,
-                enabled("Combine", AppCommand::Combine, state.can_combine),
-                enabled("Uncombine", AppCommand::Uncombine, state.can_uncombine),
-                enabled("Split Sub", AppCommand::SplitSub, state.can_split_sub),
+                enabled("rack.combine", state.can_combine),
+                enabled("rack.uncombine", state.can_uncombine),
+                enabled("rack.split_sub", state.can_split_sub),
                 MenuEntry::Separator,
-                enabled("Quantize", AppCommand::QuantizeApply, state.can_edit),
-                item("Quantize Options\u{2026}", AppCommand::QuantizeOptions),
+                enabled("editor.quantize", state.can_edit),
+                item("edit.quantize_options"),
                 MenuEntry::Separator,
                 MenuEntry::Submenu(Submenu {
                     label: "Audio Edits",
                     entries: vec![
-                        enabled(
-                            "Reverse Audio",
-                            AppCommand::AudioReverse,
-                            state.audio.can_edit,
-                        ),
-                        enabled(
-                            "Normalise Audio",
-                            AppCommand::AudioNormalise,
-                            state.audio.can_edit,
-                        ),
+                        enabled("sequencer.audio_reverse", state.audio.can_edit),
+                        enabled("sequencer.audio_normalise", state.audio.can_edit),
                         MenuEntry::Submenu(Submenu {
                             label: "Normalise To",
                             entries: NormaliseTarget::ALL
                                 .into_iter()
                                 .map(|t| {
-                                    enabled(
-                                        t.label(),
-                                        AppCommand::AudioNormaliseTo(t),
+                                    enabled_a(
+                                        "sequencer.audio_normalise_to",
+                                        t.arg(),
                                         state.audio.can_edit,
                                     )
                                 })
                                 .collect(),
                         }),
-                        enabled(
-                            "Peak Surgeon\u{2026}",
-                            AppCommand::PeakSurgeon,
-                            state.audio.can_edit,
-                        ),
-                        enabled(
-                            "Strip Silence\u{2026}",
-                            AppCommand::AudioStripSilence,
-                            state.audio.can_edit,
-                        ),
-                        enabled(
-                            "Quantize Audio",
-                            AppCommand::AudioQuantize,
-                            state.audio.can_warp,
-                        ),
-                        enabled(
-                            "Separate Stems\u{2026}",
-                            AppCommand::SeparateStems,
-                            state.audio.can_edit,
-                        ),
+                        enabled("sequencer.peak_surgeon", state.audio.can_edit),
+                        enabled("sequencer.audio_strip_silence", state.audio.can_edit),
+                        enabled("sequencer.audio_quantize", state.audio.can_warp),
+                        enabled("audio.separate_stems", state.audio.can_edit),
                     ],
                 }),
                 MenuEntry::Submenu(Submenu {
                     label: "Time and Clips",
                     entries: vec![
-                        item("Insert Bars at Locators", AppCommand::InsertBars),
-                        item("Remove Bars at Locators", AppCommand::RemoveBars),
+                        item("sequencer.insert_bars"),
+                        item("sequencer.remove_bars"),
                         MenuEntry::Separator,
-                        item("Reverse Clips", AppCommand::ReverseClipsDefault),
-                        item("Reverse Note Starts", AppCommand::ReverseClips(false)),
+                        item_a("sequencer.reverse_clips", "default"),
+                        item_a("sequencer.reverse_clips", "starts"),
                         MenuEntry::Submenu(Submenu {
                             label: "Scale Tempo",
                             entries: ScaleStep::ALL
                                 .into_iter()
-                                .map(|s| item(s.label(), AppCommand::ScaleTempo(s)))
+                                .map(|s| item_a("sequencer.scale_tempo", s.arg()))
                                 .collect(),
                         }),
                         MenuEntry::Submenu(Submenu {
                             label: "Chop Clips To",
                             entries: ChopStep::ALL
                                 .into_iter()
-                                .map(|s| item(s.label(), AppCommand::ChopClips(s)))
+                                .map(|s| item_a("sequencer.chop_clips", s.arg()))
                                 .collect(),
                         }),
                         MenuEntry::Separator,
@@ -3766,14 +3639,11 @@ fn menus_in_english(
                             label: "Cleanup Automation",
                             entries: ThinLevel::ALL
                                 .into_iter()
-                                .map(|l| item(l.label(), AppCommand::CleanupAutomation(l)))
+                                .map(|l| item_a("sequencer.cleanup_automation", l.id()))
                                 .collect(),
                         }),
-                        item(
-                            "Move Automation into Note Clip",
-                            AppCommand::AutomationIntoClip,
-                        ),
-                        item("Clear Clip Parameter Lanes", AppCommand::ClearParamLanes),
+                        item("sequencer.automation_into_clip"),
+                        item("sequencer.clear_param_lanes"),
                     ],
                 }),
             ],
@@ -3781,40 +3651,29 @@ fn menus_in_english(
         Menu {
             title: "View",
             entries: vec![
-                check(
-                    "Back of Rack",
-                    AppCommand::ToggleFlip,
-                    state.flip == Flip::Back,
-                ),
+                check("view.toggle_flip", state.flip == Flip::Back),
                 MenuEntry::Submenu(Submenu {
                     label: "Cables",
                     entries: vec![
-                        cables("Cables: Show", CableVisibility::Show),
-                        cables("Cables: Hover", CableVisibility::HoverOnly),
-                        cables("Cables: Selected", CableVisibility::SelectedOnly),
-                        cables("Cables: Hide Auto-routed", CableVisibility::HideAutoRouted),
-                        cables("Cables: Hide", CableVisibility::Hide),
+                        cables("show", CableVisibility::Show),
+                        cables("hover", CableVisibility::HoverOnly),
+                        cables("selected", CableVisibility::SelectedOnly),
+                        cables("auto", CableVisibility::HideAutoRouted),
+                        cables("hide", CableVisibility::Hide),
                     ],
                 }),
                 MenuEntry::Separator,
-                item("Zoom In", AppCommand::ZoomIn),
-                item("Zoom Out", AppCommand::ZoomOut),
-                item("Actual Size", AppCommand::ZoomReset),
+                item("view.zoom_in"),
+                item("view.zoom_out"),
+                item("view.zoom_reset"),
                 MenuEntry::Submenu(Submenu {
                     label: "Application Zoom",
                     entries: crate::keymap_store::ZOOM_STEPS
                         .into_iter()
                         .map(|p| {
                             make(
-                                match p {
-                                    75 => "75 %",
-                                    100 => "100 %",
-                                    125 => "125 %",
-                                    150 => "150 %",
-                                    175 => "175 %",
-                                    _ => "200 %",
-                                },
-                                AppCommand::AppZoom(ZoomChange::To(p)),
+                                "view.app_zoom",
+                                ZoomChange::To(p).arg(),
                                 Some(state.app_zoom == p),
                                 true,
                             )
@@ -3825,18 +3684,11 @@ fn menus_in_english(
                     label: "Theme",
                     entries: ThemeChoice::ALL
                         .into_iter()
-                        .map(|t| {
-                            make(
-                                t.label(),
-                                AppCommand::SetTheme(t),
-                                Some(state.theme == t),
-                                true,
-                            )
-                        })
+                        .map(|t| make("view.theme", Some(t.id()), Some(state.theme == t), true))
                         .chain([
                             MenuEntry::Separator,
-                            item("Next Theme", AppCommand::NextTheme),
-                            item("Theme Manager\u{2026}", AppCommand::ThemeManager),
+                            item("view.next_theme"),
+                            item("view.theme_manager"),
                         ])
                         .collect(),
                 }),
@@ -3844,201 +3696,105 @@ fn menus_in_english(
                 MenuEntry::Submenu(Submenu {
                     label: "Panels",
                     entries: vec![
-                        check("Device Browser", AppCommand::ToggleBrowser, state.browser),
-                        check(
-                            "File Browser",
-                            AppCommand::ToggleFileBrowser,
-                            state.file_browser,
-                        ),
-                        check(
-                            "Detach Browser",
-                            AppCommand::DetachBrowser,
-                            state.browser_detached,
-                        ),
-                        check("Assistant", AppCommand::ToggleAssistant, state.assistant),
-                        check(
-                            "Detach Assistant",
-                            AppCommand::DetachAssistant,
-                            state.assistant_detached,
-                        ),
-                        check("Piano Keys", AppCommand::TogglePianoKeys, state.piano_keys),
-                        check(
-                            "Track Panel",
-                            AppCommand::ToggleTrackPanel,
-                            state.track_panel,
-                        ),
-                        check("Rack", AppCommand::ToggleRack, state.rack),
-                        check("Detach Rack", AppCommand::DetachRack, state.rack_detached),
-                        check(
-                            "Detach Mixer",
-                            AppCommand::DetachConsole,
-                            state.console_detached,
-                        ),
-                        check(
-                            "Spectrum EQ",
-                            AppCommand::ToggleSpectrumEq,
-                            state.spectrum_eq,
-                        ),
-                        check("Video", AppCommand::ToggleVideo, state.video_window),
-                        check(
-                            "Recording Meter",
-                            AppCommand::ToggleRecordingMeter,
-                            state.recording_meter,
-                        ),
-                        check("Camera", AppCommand::ToggleCamera, state.camera),
-                        check(
-                            "Camera Preview",
-                            AppCommand::ToggleCameraPreview,
-                            state.camera_preview,
-                        ),
-                        item("Calibrate Camera Twist", AppCommand::CalibrateCamera),
-                        check(
-                            "Rack Navigator",
-                            AppCommand::ToggleRackNavigator,
-                            state.rack_navigator,
-                        ),
+                        check("view.toggle_browser", state.browser),
+                        check("view.toggle_file_browser", state.file_browser),
+                        check("view.detach_browser", state.browser_detached),
+                        check("view.toggle_assistant", state.assistant),
+                        check("view.detach_assistant", state.assistant_detached),
+                        check("view.toggle_piano_keys", state.piano_keys),
+                        check("view.toggle_track_panel", state.track_panel),
+                        check("view.toggle_rack", state.rack),
+                        check("view.detach_rack", state.rack_detached),
+                        check("view.detach_console", state.console_detached),
+                        check("view.toggle_spectrum_eq", state.spectrum_eq),
+                        check("view.toggle_video", state.video_window),
+                        check("view.toggle_recording_meter", state.recording_meter),
+                        check("camera.toggle", state.camera),
+                        check("camera.preview", state.camera_preview),
+                        item("camera.calibrate"),
+                        check("view.toggle_rack_navigator", state.rack_navigator),
                         MenuEntry::Submenu(Submenu {
                             label: "Rack Sorting",
                             entries: [
-                                ("No Grouping", atomik_model::RackSort::Free),
-                                ("Rack per Track", atomik_model::RackSort::PerTrack),
-                                ("Auto-Group", atomik_model::RackSort::AutoGroup),
+                                ("free", atomik_model::RackSort::Free),
+                                ("per_track", atomik_model::RackSort::PerTrack),
+                                ("auto_group", atomik_model::RackSort::AutoGroup),
                             ]
                             .into_iter()
-                            .map(|(label, mode)| {
-                                make(
-                                    label,
-                                    AppCommand::SetRackSort(mode),
-                                    Some(state.rack_sort == mode),
-                                    true,
-                                )
+                            .map(|(arg, mode)| {
+                                check_a("view.rack_sort", arg, state.rack_sort == mode)
                             })
                             .collect(),
                         }),
-                        check(
-                            "Single Column",
-                            AppCommand::ToggleSingleColumn,
-                            state.single_column,
-                        ),
-                        check(
-                            "Sequencer Only",
-                            AppCommand::SequencerOnly,
-                            state.sequencer_only,
-                        ),
-                        check("Clip Editor", AppCommand::ToggleEditor, state.editor),
-                        check("Inspector", AppCommand::ToggleInspector, state.inspector),
+                        check("view.toggle_single_column", state.single_column),
+                        check("view.sequencer_only", state.sequencer_only),
+                        check("view.toggle_editor", state.editor),
+                        check("view.toggle_inspector", state.inspector),
                     ],
                 }),
                 MenuEntry::Submenu(Submenu {
                     label: "Editors",
                     entries: vec![
-                        check("Arrangement", AppCommand::ToggleSong, state.song_visible),
-                        check("Piano Roll", AppCommand::TogglePianoRoll, state.piano_roll),
-                        check(
-                            "Sample Editor",
-                            AppCommand::ToggleSampleEditor,
-                            state.sample_editor,
-                        ),
-                        check(
-                            "Step Editor",
-                            AppCommand::ToggleStepEditor,
-                            state.step_editor,
-                        ),
-                        check(
-                            "Slice Editor",
-                            AppCommand::ToggleSliceEditor,
-                            state.slice_editor,
-                        ),
-                        check("Tab Editor", AppCommand::ToggleTabEditor, state.tab_editor),
-                        check(
-                            "Chord Sheet",
-                            AppCommand::ToggleChordSheet,
-                            state.chord_sheet,
-                        ),
-                        check(
-                            "Chord Trainer",
-                            AppCommand::ToggleChordTrainer,
-                            state.chord_trainer,
-                        ),
-                        check("Fretboard", AppCommand::ToggleFretboard, state.fretboard),
-                        check(
-                            "Detach Fretboard",
-                            AppCommand::DetachFretboard,
-                            state.fretboard_detached,
-                        ),
+                        check("view.toggle_song", state.song_visible),
+                        check("view.toggle_piano_roll", state.piano_roll),
+                        check("view.toggle_sample_editor", state.sample_editor),
+                        check("view.toggle_step_editor", state.step_editor),
+                        check("view.toggle_slice_editor", state.slice_editor),
+                        check("view.toggle_tab_editor", state.tab_editor),
+                        check("view.toggle_chord_sheet", state.chord_sheet),
+                        check("view.toggle_chord_trainer", state.chord_trainer),
+                        check("view.toggle_fretboard", state.fretboard),
+                        check("view.detach_fretboard", state.fretboard_detached),
                         MenuEntry::Submenu(Submenu {
                             label: "Fretboard Options",
                             entries: vec![
-                                check(
-                                    "Left-handed",
-                                    AppCommand::FretboardLeftHanded,
-                                    state.fretboard_left_handed,
-                                ),
-                                check(
-                                    "Chord Voicing",
-                                    AppCommand::FretboardVoicing,
-                                    state.fretboard_voicing,
-                                ),
+                                check("view.fretboard_left_handed", state.fretboard_left_handed),
+                                check("view.fretboard_voicing", state.fretboard_voicing),
                                 MenuEntry::Separator,
-                                check(
-                                    "Note Names",
-                                    AppCommand::SetFretLabels(atomik_ui::FretLabels::Notes),
+                                check_a(
+                                    "view.fretboard_labels",
+                                    "notes",
                                     state.fretboard_labels == atomik_ui::FretLabels::Notes,
                                 ),
-                                check(
-                                    "Fret Numbers",
-                                    AppCommand::SetFretLabels(atomik_ui::FretLabels::Frets),
+                                check_a(
+                                    "view.fretboard_labels",
+                                    "frets",
                                     state.fretboard_labels == atomik_ui::FretLabels::Frets,
                                 ),
-                                check(
-                                    "Intervals",
-                                    AppCommand::SetFretLabels(atomik_ui::FretLabels::Intervals),
+                                check_a(
+                                    "view.fretboard_labels",
+                                    "intervals",
                                     state.fretboard_labels == atomik_ui::FretLabels::Intervals,
                                 ),
                             ],
                         }),
-                        item(
-                            "Switch Piano Roll and Tab",
-                            AppCommand::ToggleTabOrPianoRoll,
-                        ),
+                        item("edit.toggle_tab_or_piano_roll"),
                         MenuEntry::Separator,
-                        item("Back to Piano Roll", AppCommand::ShowPianoRoll),
-                        item("Next Editor", AppCommand::NextEditor),
-                        item("Previous Editor", AppCommand::PreviousEditor),
+                        item("view.piano_roll"),
+                        item("view.next_editor"),
+                        item("view.previous_editor"),
                     ],
                 }),
                 MenuEntry::Submenu(Submenu {
                     label: "Launcher",
                     entries: vec![
-                        check("Launcher", AppCommand::ToggleLauncher, state.launcher.shown),
-                        item("Back to Arrangement", AppCommand::LauncherBack),
-                        item("Stop All Clips", AppCommand::LauncherStopAll),
-                        check(
-                            "Record Launches",
-                            AppCommand::LauncherRecord,
-                            state.launcher.record,
-                        ),
-                        item("New Scene", AppCommand::LauncherNewScene),
-                        check(
-                            "Scene Stops Empty Tracks",
-                            AppCommand::LauncherStopEmpty,
-                            state.launcher.stop_empty,
-                        ),
-                        item("Clip to Launcher", AppCommand::LauncherFromArrangement),
-                        item(
-                            "Launcher Clip to Arrangement",
-                            AppCommand::LauncherToArrangement,
-                        ),
+                        check("view.toggle_launcher", state.launcher.shown),
+                        item("launcher.back_to_arrangement"),
+                        item("launcher.stop_all"),
+                        check("launcher.record", state.launcher.record),
+                        item("launcher.new_scene"),
+                        check("launcher.stop_empty", state.launcher.stop_empty),
+                        item("launcher.from_arrangement"),
+                        item("launcher.to_arrangement"),
                         MenuEntry::Submenu(Submenu {
                             label: "Launch Quantize",
                             entries: atomik_model::LaunchQuantize::ALL
                                 .into_iter()
                                 .map(|q| {
-                                    make(
-                                        q.label(),
-                                        AppCommand::LauncherQuantize(q),
-                                        Some(state.launcher.quantize == q),
-                                        true,
+                                    check_a(
+                                        "launcher.quantize",
+                                        quantize_word(q),
+                                        state.launcher.quantize == q,
                                     )
                                 })
                                 .collect(),
@@ -4048,120 +3804,52 @@ fn menus_in_english(
                 MenuEntry::Submenu(Submenu {
                     label: "Lanes and Markers",
                     entries: vec![
-                        check("Tempo Lane", AppCommand::ToggleTempoLane, state.tempo_lane),
-                        check(
-                            "Energy Lane",
-                            AppCommand::ToggleEnergyLane,
-                            state.energy_lane,
-                        ),
-                        enabled(
-                            "Refresh Energy Lane",
-                            AppCommand::RefreshEnergyLane,
-                            state.energy_lane,
-                        ),
-                        check("Key Lane", AppCommand::ToggleKeyLane, state.key_lane),
-                        check("Chord Lane", AppCommand::ToggleChordLane, state.chord_lane),
-                        check("Video Row", AppCommand::ToggleVideoRow, state.video_row),
-                        check(
-                            "Marker Strip",
-                            AppCommand::ToggleMarkerStrip,
-                            state.marker_strip,
-                        ),
-                        check(
-                            "Song Overview",
-                            AppCommand::ToggleSongOverview,
-                            state.song_overview,
-                        ),
-                        check(
-                            "Split Arrangement",
-                            AppCommand::ToggleSplitArrangement,
-                            state.split_arrangement,
-                        ),
-                        check(
-                            "Marker List",
-                            AppCommand::ToggleMarkerList,
-                            state.marker_list,
-                        ),
+                        check("view.toggle_tempo_lane", state.tempo_lane),
+                        check("view.toggle_energy_lane", state.energy_lane),
+                        enabled("view.refresh_energy_lane", state.energy_lane),
+                        check("view.toggle_key_lane", state.key_lane),
+                        check("view.toggle_chord_lane", state.chord_lane),
+                        check("view.toggle_video_row", state.video_row),
+                        check("view.toggle_marker_strip", state.marker_strip),
+                        check("view.toggle_song_overview", state.song_overview),
+                        check("view.toggle_split_arrangement", state.split_arrangement),
+                        check("view.toggle_marker_list", state.marker_list),
                     ],
                 }),
                 MenuEntry::Submenu(Submenu {
                     label: "Meters and Links",
                     entries: vec![
-                        check(
-                            "Show Console Links",
-                            AppCommand::ToggleConsoleLinks,
-                            state.console_links,
-                        ),
-                        check(
-                            "Show Device CPU",
-                            AppCommand::ToggleCpuMeters,
-                            state.cpu_meters,
-                        ),
-                        check("Big Meter", AppCommand::ToggleBigMeter, state.big_meter),
-                        check(
-                            "Detach Big Meter",
-                            AppCommand::DetachBigMeter,
-                            state.big_meter_detached,
-                        ),
+                        check("view.toggle_console_links", state.console_links),
+                        check("view.toggle_cpu_meters", state.cpu_meters),
+                        check("view.toggle_big_meter", state.big_meter),
+                        check("view.detach_big_meter", state.big_meter_detached),
                     ],
                 }),
                 MenuEntry::Separator,
-                item("Find Parameter\u{2026}", AppCommand::FindParameter),
-                check(
-                    "Automation Follows Selection",
-                    AppCommand::FollowSelection,
-                    state.follow_selection,
-                ),
-                item("Show Automation Lane", AppCommand::ShowParamLane),
+                item("view.find_parameter"),
+                check("view.follow_selection", state.follow_selection),
+                item("view.show_param_lane"),
             ],
         },
         Menu {
             title: "Transport",
             entries: vec![
-                check(
-                    "Play / Stop",
-                    transport(TransportAction::TogglePlay),
-                    state.playing,
-                ),
-                check(
-                    "Record",
-                    transport(TransportAction::ToggleRecord),
-                    state.recording,
-                ),
-                item("Return to Zero", transport(TransportAction::ReturnToZero)),
+                check("transport.play_stop", state.playing),
+                check("transport.record", state.recording),
+                item("transport.go_start"),
                 MenuEntry::Separator,
-                check(
-                    "Loop",
-                    transport(TransportAction::ToggleLoop),
-                    state.loop_enabled,
-                ),
-                check(
-                    "Metronome",
-                    transport(TransportAction::ToggleMetronome),
-                    state.metronome,
-                ),
-                check(
-                    "Auto-create Lanes",
-                    transport(TransportAction::ToggleAutoLanes),
-                    state.auto_lanes,
-                ),
-                check(
-                    "Record Parameters into Clips",
-                    transport(TransportAction::ToggleClipParams),
-                    state.clip_params,
-                ),
+                check("transport.loop", state.loop_enabled),
+                check("transport.metronome", state.metronome),
+                check("transport.auto_create_lanes", state.auto_lanes),
+                check("transport.clip_param_recording", state.clip_params),
                 MenuEntry::Submenu(Submenu {
                     label: "Clip Parameter Recording Mode",
                     entries: atomik_model::WriteMode::ALL
                         .into_iter()
                         .map(|m| {
-                            check(
-                                match m {
-                                    atomik_model::WriteMode::Overwrite => "Overwrite",
-                                    atomik_model::WriteMode::Touch => "Touch",
-                                    atomik_model::WriteMode::Latch => "Latch",
-                                },
-                                transport(TransportAction::ClipParamMode(m)),
+                            check_a(
+                                "transport.clip_param_mode",
+                                m.name(),
                                 state.clip_param_mode == m,
                             )
                         })
@@ -4171,381 +3859,174 @@ fn menus_in_english(
                 MenuEntry::Submenu(Submenu {
                     label: "Practice",
                     entries: vec![
-                        item(
-                            "Loop Selection",
-                            AppCommand::Practice(PracticeAction::LoopSelection),
-                        ),
+                        item("practice.loop_selection"),
                         MenuEntry::Separator,
-                        check(
-                            "Speed 50%",
-                            AppCommand::Practice(PracticeAction::Speed(50)),
-                            state.practice_speed == 50,
-                        ),
-                        check(
-                            "Speed 75%",
-                            AppCommand::Practice(PracticeAction::Speed(75)),
-                            state.practice_speed == 75,
-                        ),
-                        check(
-                            "Full Speed (100%)",
-                            AppCommand::Practice(PracticeAction::Speed(100)),
-                            state.practice_speed == 100,
-                        ),
-                        item("Faster", AppCommand::Practice(PracticeAction::SpeedUp)),
-                        item("Slower", AppCommand::Practice(PracticeAction::SpeedDown)),
+                        check_a("practice.speed", "50", state.practice_speed == 50),
+                        check_a("practice.speed", "75", state.practice_speed == 75),
+                        check_a("practice.speed", "100", state.practice_speed == 100),
+                        item("practice.speed_up"),
+                        item("practice.speed_down"),
                         MenuEntry::Separator,
-                        check(
-                            "Count-in: Off",
-                            AppCommand::Practice(PracticeAction::CountIn(0)),
-                            state.practice_count_in == 0,
-                        ),
-                        check(
-                            "Count-in: 1 Bar",
-                            AppCommand::Practice(PracticeAction::CountIn(1)),
-                            state.practice_count_in == 1,
-                        ),
-                        check(
-                            "Count-in: 2 Bars",
-                            AppCommand::Practice(PracticeAction::CountIn(2)),
-                            state.practice_count_in == 2,
-                        ),
+                        check_a("practice.count_in", "off", state.practice_count_in == 0),
+                        check_a("practice.count_in", "1", state.practice_count_in == 1),
+                        check_a("practice.count_in", "2", state.practice_count_in == 2),
                         MenuEntry::Separator,
-                        check(
-                            "Speed Trainer",
-                            AppCommand::Practice(PracticeAction::ToggleTrainer),
-                            state.practice_trainer,
-                        ),
+                        check("practice.trainer", state.practice_trainer),
                         MenuEntry::Separator,
-                        check(
-                            "Listen and Grade",
-                            AppCommand::Practice(PracticeAction::ToggleListen),
-                            state.practice_listen,
-                        ),
-                        item(
-                            "Next Listening Input",
-                            AppCommand::Practice(PracticeAction::ListenInput),
-                        ),
-                        item(
-                            "Calibrate Listening Latency",
-                            AppCommand::Practice(PracticeAction::ListenCalibrate),
-                        ),
-                        item(
-                            "Clear Results",
-                            AppCommand::Practice(PracticeAction::ListenClear),
-                        ),
+                        check("practice.listen", state.practice_listen),
+                        item("practice.listen_input"),
+                        item("practice.listen_calibrate"),
+                        item("practice.listen_clear"),
                     ],
                 }),
                 MenuEntry::Separator,
-                item("Add Marker", AppCommand::AddMarker),
-                item("Add Range Marker from Loop", AppCommand::AddRangeFromLoop),
-                item("Set End Marker at Playhead", AppCommand::SetEndMarker),
-                item("Set Left Locator at Playhead", AppCommand::SetLeftLocator),
-                item("Set Right Locator at Playhead", AppCommand::SetRightLocator),
-                item("Previous Marker", AppCommand::PreviousMarker),
-                item("Next Marker", AppCommand::NextMarker),
+                item("transport.add_marker"),
+                item("transport.add_range_from_loop"),
+                item("transport.set_end_marker"),
+                item("transport.set_left_locator"),
+                item("transport.set_right_locator"),
+                item("transport.prev_marker"),
+                item("transport.next_marker"),
                 MenuEntry::Separator,
-                quantize("Input Quantize: Off", InputQuantize::OFF),
-                quantize("Input Quantize: 1/8", InputQuantize::EIGHTH),
-                quantize("Input Quantize: 1/16", InputQuantize::SIXTEENTH),
+                quantize("off", InputQuantize::OFF),
+                quantize("eighth", InputQuantize::EIGHTH),
+                quantize("sixteenth", InputQuantize::SIXTEENTH),
                 MenuEntry::Separator,
-                item("Song Key\u{2026}", AppCommand::SetSongKey),
-                item("Detect Song Key", AppCommand::DetectKey),
-                item("Detect Key from Audio", AppCommand::DetectKeyFromAudio),
-                item(
-                    "Detect Chords from Audio\u{2026}",
-                    AppCommand::DetectChordsFromAudio,
-                ),
+                item("transport.set_song_key"),
+                item("transport.detect_key"),
+                item("sequencer.detect_key_from_audio"),
+                item("sequencer.detect_chords_from_audio"),
             ],
         },
         Menu {
             title: "Mixer",
             entries: vec![
-                check("Console", AppCommand::ToggleConsole, state.console),
-                check(
-                    "Maximise Console",
-                    AppCommand::MaximiseConsole,
-                    state.console_maximised,
-                ),
+                check("view.toggle_console", state.console),
+                check("view.maximise_console", state.console_maximised),
                 MenuEntry::Separator,
-                item("Add Channel\u{2026}", AppCommand::AddChannel),
-                item("Route to New Output Bus", AppCommand::RouteToNewBus),
-                item("Create Parallel Channel", AppCommand::CreateParallel),
-                item("Delete Channel", AppCommand::RemoveChannel),
+                item("mixer.add_channel"),
+                item("mixer.route_to_new_bus"),
+                item("mixer.create_parallel"),
+                item("mixer.remove_channel"),
                 MenuEntry::Submenu(Submenu {
                     label: "Sort Selected",
                     entries: vec![
-                        enabled(
-                            "By Name",
-                            AppCommand::SortChannels(SortKey::Name),
-                            state.strip.can_sort,
-                        ),
-                        enabled(
-                            "By Type",
-                            AppCommand::SortChannels(SortKey::Type),
-                            state.strip.can_sort,
-                        ),
-                        enabled(
-                            "By Track Order",
-                            AppCommand::SortChannels(SortKey::TrackOrder),
-                            state.strip.can_sort,
-                        ),
+                        enabled("mixer.sort_by_name", state.strip.can_sort),
+                        enabled("mixer.sort_by_type", state.strip.can_sort),
+                        enabled("mixer.sort_by_track_order", state.strip.can_sort),
                     ],
                 }),
                 MenuEntry::Separator,
                 MenuEntry::Submenu(Submenu {
                     label: "Groups and VCAs",
                     entries: vec![
-                        enabled(
-                            "Create VCA from Selection",
-                            AppCommand::CreateVca,
-                            state.vca.can_create,
-                        ),
-                        enabled(
-                            "Create VCA from Folder",
-                            AppCommand::CreateVcaForFolder,
-                            state.vca.can_folder,
-                        ),
-                        enabled(
-                            "Route Folder to New Bus",
-                            AppCommand::RouteFolder(None),
-                            state.vca.can_route_folder,
-                        ),
-                        enabled(
-                            "Stop Routing Folder",
-                            AppCommand::UnrouteFolder,
-                            state.vca.can_unroute_folder,
-                        ),
-                        enabled("Add to VCA", AppCommand::AddToVca(None), state.vca.can_add),
-                        enabled(
-                            "Remove from VCA",
-                            AppCommand::RemoveFromVca,
-                            state.vca.can_remove,
-                        ),
-                        enabled(
-                            "Delete VCA",
-                            AppCommand::DeleteVca(None),
-                            state.vca.can_delete,
-                        ),
-                        enabled(
-                            "Route Group to New Bus",
-                            AppCommand::RouteVca(None),
-                            state.vca.can_route,
-                        ),
-                        enabled(
-                            "Stop Routing Group",
-                            AppCommand::UnrouteVca(None),
-                            state.vca.can_unroute,
-                        ),
-                        enabled(
-                            "Nest Group in Group",
-                            AppCommand::NestVca(None),
-                            state.vca.can_nest,
-                        ),
-                        enabled(
-                            "Take Group Out of Group",
-                            AppCommand::UnnestVca(None),
-                            state.vca.can_unnest,
-                        ),
-                        check("Link Faders", AppCommand::LinkFaders, state.link_faders),
+                        enabled("mixer.create_vca", state.vca.can_create),
+                        enabled("mixer.create_vca_for_folder", state.vca.can_folder),
+                        enabled("mixer.route_folder", state.vca.can_route_folder),
+                        enabled("mixer.unroute_folder", state.vca.can_unroute_folder),
+                        enabled("mixer.add_to_vca", state.vca.can_add),
+                        enabled("mixer.remove_from_vca", state.vca.can_remove),
+                        enabled("mixer.delete_vca", state.vca.can_delete),
+                        enabled("mixer.route_vca", state.vca.can_route),
+                        enabled("mixer.unroute_vca", state.vca.can_unroute),
+                        enabled("mixer.nest_vca", state.vca.can_nest),
+                        enabled("mixer.unnest_vca", state.vca.can_unnest),
+                        check("mixer.link_faders", state.link_faders),
                     ],
                 }),
                 MenuEntry::Submenu(Submenu {
                     label: "Channel Strip",
                     entries: vec![
-                        enabled(
-                            "Toggle Polarity",
-                            AppCommand::TogglePolarity,
-                            state.strip.can_polarity,
-                        ),
-                        enabled(
-                            "Bypass All Inserts",
-                            AppCommand::BypassAllInserts,
-                            state.strip.can_bypass,
-                        ),
-                        enabled(
-                            "Clear Inserts",
-                            AppCommand::ClearInserts,
-                            state.strip.can_clear_inserts,
-                        ),
+                        enabled("mixer.toggle_polarity", state.strip.can_polarity),
+                        enabled("mixer.bypass_all_inserts", state.strip.can_bypass),
+                        enabled("mixer.clear_inserts", state.strip.can_clear_inserts),
                         MenuEntry::Separator,
-                        enabled(
-                            "Copy Channel Settings",
-                            AppCommand::CopySettings(SettingsSection::All),
-                            state.strip.can_copy_settings,
-                        ),
-                        enabled(
-                            "Paste Channel Settings",
-                            AppCommand::PasteSettings,
-                            state.strip.can_paste_settings,
-                        ),
-                        enabled(
-                            "Reset Channel",
-                            AppCommand::ResetStrip,
-                            state.strip.can_reset,
-                        ),
-                        enabled(
-                            "Lock / Unlock Channel",
-                            AppCommand::LockChannel,
-                            state.strip.can_reset,
-                        ),
+                        enabled("mixer.copy_settings", state.strip.can_copy_settings),
+                        enabled("mixer.paste_settings", state.strip.can_paste_settings),
+                        enabled("mixer.reset_strip", state.strip.can_reset),
+                        enabled("mixer.lock_channel", state.strip.can_reset),
                     ],
                 }),
                 MenuEntry::Submenu(Submenu {
                     label: "Snapshots",
                     entries: vec![
-                        enabled(
-                            "Store Snapshot",
-                            AppCommand::StoreSnapshot,
-                            state.snapshots.can_store,
-                        ),
-                        enabled(
-                            "Update Snapshot",
-                            AppCommand::UpdateSnapshot(None),
-                            state.snapshots.can_update,
-                        ),
-                        enabled(
-                            "Recall Snapshot",
-                            AppCommand::RecallSnapshot(None),
-                            state.snapshots.can_recall,
-                        ),
-                        enabled(
-                            "Recall Next Snapshot",
-                            AppCommand::RecallNextSnapshot,
-                            state.snapshots.can_cycle,
-                        ),
-                        enabled(
-                            "Recall Previous Snapshot",
-                            AppCommand::RecallPreviousSnapshot,
-                            state.snapshots.can_cycle,
-                        ),
-                        enabled(
-                            "Morph to Next Snapshot",
-                            AppCommand::MorphSnapshot(None),
-                            state.snapshots.can_morph,
-                        ),
-                        enabled(
-                            "Morph to Previous Snapshot",
-                            AppCommand::MorphPreviousSnapshot,
-                            state.snapshots.can_morph,
-                        ),
+                        enabled("mixer.store_snapshot", state.snapshots.can_store),
+                        enabled("mixer.update_snapshot", state.snapshots.can_update),
+                        enabled("mixer.recall_snapshot", state.snapshots.can_recall),
+                        enabled("mixer.recall_next_snapshot", state.snapshots.can_cycle),
+                        enabled("mixer.recall_previous_snapshot", state.snapshots.can_cycle),
+                        enabled("mixer.morph_snapshot", state.snapshots.can_morph),
+                        enabled("mixer.morph_previous_snapshot", state.snapshots.can_morph),
                         MenuEntry::Submenu(Submenu {
                             label: "Morph Time",
-                            entries: [
-                                ("1 Second", 1u8),
-                                ("2 Seconds", 2),
-                                ("4 Seconds", 4),
-                                ("8 Seconds", 8),
-                            ]
-                            .into_iter()
-                            .map(|(label, s)| {
-                                check(
-                                    label,
-                                    AppCommand::MorphTime(s),
-                                    state.snapshots.morph_seconds == s,
-                                )
-                            })
-                            .collect(),
+                            entries: [("1", 1u8), ("2", 2), ("4", 4), ("8", 8)]
+                                .into_iter()
+                                .map(|(arg, s)| {
+                                    check_a(
+                                        "mixer.morph_time",
+                                        arg,
+                                        state.snapshots.morph_seconds == s,
+                                    )
+                                })
+                                .collect(),
                         }),
-                        enabled(
-                            "Snapshot Includes Effects",
-                            AppCommand::SnapshotEffects,
-                            state.snapshots.can_effects,
-                        ),
-                        enabled(
-                            "Compare A/B",
-                            AppCommand::CompareSnapshot(None),
-                            state.snapshots.can_compare,
-                        ),
-                        enabled(
-                            "End Compare",
-                            AppCommand::EndCompare,
-                            state.snapshots.comparing,
-                        ),
-                        enabled(
-                            "Delete Snapshot",
-                            AppCommand::DeleteSnapshot(None),
-                            state.snapshots.can_delete,
-                        ),
+                        enabled("mixer.snapshot_effects", state.snapshots.can_effects),
+                        enabled("mixer.compare_snapshot", state.snapshots.can_compare),
+                        enabled("mixer.end_compare", state.snapshots.comparing),
+                        enabled("mixer.delete_snapshot", state.snapshots.can_delete),
                     ],
                 }),
                 MenuEntry::Separator,
-                check(
-                    "Delay Compensation",
-                    AppCommand::ToggleCompensation,
-                    state.compensation,
-                ),
-                check(
-                    "Align Returns",
-                    AppCommand::ToggleReturnAlignment,
-                    state.align_returns,
-                ),
-                check(
-                    "Sends Follow Bus",
-                    AppCommand::ToggleSendFollow,
-                    state.send_follow,
-                ),
+                check("mixer.toggle_compensation", state.compensation),
+                check("mixer.toggle_return_alignment", state.align_returns),
+                check("mixer.toggle_send_follow", state.send_follow),
                 MenuEntry::Submenu(Submenu {
                     label: "Meter Mode",
-                    entries: [
-                        ("Peak Meters", MeterMode::Peak),
-                        ("PPM Meters", MeterMode::Ppm),
-                        ("VU Meters", MeterMode::Vu),
-                    ]
-                    .into_iter()
-                    .map(|(label, mode)| {
-                        check(
-                            label,
-                            AppCommand::MeterMode(mode),
-                            state.strip.meter_mode == mode,
-                        )
-                    })
-                    .collect(),
+                    entries: [MeterMode::Peak, MeterMode::Ppm, MeterMode::Vu]
+                        .into_iter()
+                        .map(|mode| {
+                            check_a(
+                                "mixer.meter_mode",
+                                mode.word(),
+                                state.strip.meter_mode == mode,
+                            )
+                        })
+                        .collect(),
                 }),
                 MenuEntry::Separator,
                 MenuEntry::Submenu(Submenu {
                     label: "Control and Macros",
                     entries: vec![
-                        check("MIDI Learn", AppCommand::MidiLearn, state.midi.learning),
-                        enabled("MIDI Mappings\u{2026}", AppCommand::MidiMappings, true),
+                        check("midi.learn", state.midi.learning),
+                        enabled("midi.mappings", true),
                         MenuEntry::Submenu(Submenu {
                             label: "Map Command",
                             entries: atomik_model::RemoteCommand::ALL
                                 .iter()
-                                .map(|c| {
-                                    MenuEntry::Item(MenuItem {
-                                        label: Cow::Owned(c.label()),
-                                        command: AppCommand::MapCommand(*c),
-                                        shortcut: None,
-                                        checked: None,
-                                        enabled: true,
-                                    })
+                                .filter_map(|c| {
+                                    Some(MenuEntry::Item(MenuItem::named(
+                                        keymap,
+                                        "midi.map_command",
+                                        Some(Cow::Borrowed(map_command_arg(*c)?)),
+                                        Cow::Owned(c.label()),
+                                        None,
+                                        true,
+                                    )))
                                 })
                                 .collect(),
                         }),
                         make(
-                            "Lock Surfaces to Selection",
-                            AppCommand::LockSurfaces,
+                            "midi.lock_surfaces",
+                            None,
                             Some(state.midi.locked),
                             state.midi.surfaces,
                         ),
-                        enabled(
-                            "Export MIDI Mapping Preset\u{2026}",
-                            AppCommand::ExportMidiPreset,
-                            state.midi.has_maps,
-                        ),
-                        enabled(
-                            "Import MIDI Mapping Preset\u{2026}",
-                            AppCommand::ImportMidiPreset,
-                            true,
-                        ),
-                        enabled(
-                            "Clear MIDI Mappings",
-                            AppCommand::ClearMidiMaps,
-                            state.midi.has_maps,
-                        ),
+                        enabled("midi.export_preset", state.midi.has_maps),
+                        enabled("midi.import_preset", true),
+                        enabled("midi.clear_maps", state.midi.has_maps),
                         MenuEntry::Separator,
-                        enabled("Macros\u{2026}", AppCommand::MacroPanel, true),
-                        enabled("New Macro Bank", AppCommand::NewMacroBank, true),
+                        enabled("macro.panel", true),
+                        enabled("macro.new_bank", true),
                     ],
                 }),
             ],
@@ -4553,100 +4034,71 @@ fn menus_in_english(
         Menu {
             title: "Analyze",
             entries: vec![
-                item("Sound Analyst\u{2026}", AppCommand::SoundAnalyst),
-                enabled("Reference Panel\u{2026}", AppCommand::ReferencePanel, true),
+                item("file.sound_analyst"),
+                enabled("mixer.reference_panel", true),
                 MenuEntry::Submenu(Submenu {
                     label: "Reference",
                     entries: vec![
-                        check(
-                            "Listen to Reference",
-                            AppCommand::ToggleReference,
-                            state.reference.listening,
-                        ),
+                        check("mixer.toggle_reference", state.reference.listening),
                         enabled(
-                            "Add Reference Track\u{2026}",
-                            AppCommand::AddReference,
+                            "mixer.add_reference",
                             usize::from(state.reference.count) < atomik_model::MAX_REFERENCES,
                         ),
                         MenuEntry::Submenu(Submenu {
                             label: "Select Reference Track",
                             // Without a reference the first row is there, greyed.
-                            entries: REFERENCE_LABELS
+                            entries: REFERENCE_SELECT_ARGS
                                 .iter()
                                 .take(usize::from(state.reference.count).max(1))
                                 .enumerate()
-                                .map(|(i, label)| {
+                                .map(|(i, arg)| {
                                     if i < usize::from(state.reference.count) {
-                                        check(
-                                            label,
-                                            AppCommand::SelectReference(i as u8),
+                                        check_a(
+                                            "mixer.select_reference",
+                                            arg,
                                             usize::from(state.reference.selected) == i,
                                         )
                                     } else {
-                                        enabled(label, AppCommand::SelectReference(0), false)
+                                        enabled_a("mixer.select_reference", arg, false)
                                     }
                                 })
                                 .collect(),
                         }),
-                        enabled(
-                            "Next Reference Track",
-                            AppCommand::NextReference,
-                            state.reference.count > 1,
-                        ),
-                        enabled(
-                            "Remove Reference Track",
-                            AppCommand::RemoveReference,
-                            state.reference.count > 0,
-                        ),
+                        enabled("mixer.next_reference", state.reference.count > 1),
+                        enabled("mixer.remove_reference", state.reference.count > 0),
                         MenuEntry::Separator,
-                        enabled(
-                            "Start at Playhead Position",
-                            AppCommand::ReferenceCue(true),
-                            state.reference.count > 0,
-                        ),
-                        check(
-                            "Follow Playhead",
-                            AppCommand::ReferenceCue(false),
+                        enabled_a("mixer.reference_cue", "playhead", state.reference.count > 0),
+                        check_a(
+                            "mixer.reference_cue",
+                            "follow",
                             state.reference.count > 0 && !state.reference.has_cue,
                         ),
-                        check(
-                            "Match Reference Level",
-                            AppCommand::ReferenceMatch,
-                            state.reference.level_match,
-                        ),
+                        check("mixer.reference_match", state.reference.level_match),
                         MenuEntry::Submenu(Submenu {
                             label: "Reference Band",
                             entries: [
-                                ("Full Range", ReferenceBand::Full),
-                                ("Sub", ReferenceBand::Sub),
-                                ("Low", ReferenceBand::Low),
-                                ("Mid", ReferenceBand::Mid),
-                                ("High", ReferenceBand::High),
+                                ("full", ReferenceBand::Full),
+                                ("sub", ReferenceBand::Sub),
+                                ("low", ReferenceBand::Low),
+                                ("mid", ReferenceBand::Mid),
+                                ("high", ReferenceBand::High),
                             ]
                             .into_iter()
-                            .map(|(label, band)| {
-                                check(
-                                    label,
-                                    AppCommand::ReferenceBand(band),
-                                    state.reference.band == band,
-                                )
+                            .map(|(arg, band)| {
+                                check_a("mixer.reference_band", arg, state.reference.band == band)
                             })
                             .collect(),
                         }),
                         MenuEntry::Submenu(Submenu {
                             label: "Reference Stereo Solo",
                             entries: [
-                                ("Left and Right", ReferenceSolo::Off),
-                                ("Mid", ReferenceSolo::Mid),
-                                ("Side", ReferenceSolo::Side),
+                                ("off", ReferenceSolo::Off),
+                                ("mid", ReferenceSolo::Mid),
+                                ("side", ReferenceSolo::Side),
                             ]
                             .into_iter()
-                            .map(|(label, solo)| {
-                                check(
-                                    label,
-                                    AppCommand::ReferenceSolo(solo),
-                                    state.reference.solo == solo,
-                                )
+                            .map(|(arg, solo)| {
+                                check_a("mixer.reference_solo", arg, state.reference.solo == solo)
                             })
                             .collect(),
                         }),
@@ -4655,60 +4107,40 @@ fn menus_in_english(
                 MenuEntry::Submenu(Submenu {
                     label: "Translation Lens",
                     entries: vec![
+                        check("mixer.lens_headphones", state.lens.is_neutral()),
                         check(
-                            "Headphones",
-                            AppCommand::LensHeadphones,
-                            state.lens.is_neutral(),
-                        ),
-                        check(
-                            "Small Speaker",
-                            AppCommand::LensSmallSpeaker,
+                            "mixer.lens_small_speaker",
                             state.lens.voicing == atomik_engine::LensVoicing::SmallSpeaker,
                         ),
                         check(
-                            "Club Sub",
-                            AppCommand::LensClubSub,
+                            "mixer.lens_club_sub",
                             state.lens.voicing == atomik_engine::LensVoicing::ClubSub,
                         ),
-                        check("Mono", AppCommand::LensMono, state.lens.mono),
+                        check("mixer.lens_mono", state.lens.mono),
                     ],
                 }),
                 MenuEntry::Separator,
-                enabled("Check Mix\u{2026}", AppCommand::CheckMix, true),
-                enabled("Masking Map\u{2026}", AppCommand::MaskingMap, true),
-                enabled(
-                    "Kick and Bass Check\u{2026}",
-                    AppCommand::KickBassCheck,
-                    true,
-                ),
-                enabled("Will the Bass Read?\u{2026}", AppCommand::BassRead, true),
-                item("Find Repetition\u{2026}", AppCommand::FindRepetition),
+                enabled("mixer.check_mix", true),
+                enabled("mixer.masking_map", true),
+                enabled("mixer.kick_bass_check", true),
+                enabled("mixer.bass_read", true),
+                item("sequencer.find_repetition"),
                 MenuEntry::Separator,
-                item("Delivery Targets\u{2026}", AppCommand::DeliveryTargets),
+                item("file.delivery_targets"),
                 MenuEntry::Submenu(Submenu {
                     label: "Bounce Channels",
                     entries: vec![
+                        enabled("mixer.bounce_channels", state.freeze.can_bounce_channels),
                         enabled(
-                            "Bounce Channels to Tracks",
-                            AppCommand::BounceChannels,
+                            "mixer.bounce_channels_pre_fader",
                             state.freeze.can_bounce_channels,
                         ),
                         enabled(
-                            "Bounce Channels to Tracks (Before Fader)",
-                            AppCommand::BounceChannelsPreFader,
-                            state.freeze.can_bounce_channels,
-                        ),
-                        enabled(
-                            "Bounce Channels to Tracks (Dry)",
-                            AppCommand::BounceChannelsDry,
+                            "mixer.bounce_channels_dry",
                             state.freeze.can_bounce_channels,
                         ),
                         MenuEntry::Separator,
-                        check(
-                            "Mute Originals",
-                            AppCommand::BounceChannelsMute,
-                            state.freeze.mute_channels,
-                        ),
+                        check("mixer.bounce_channels_mute", state.freeze.mute_channels),
                     ],
                 }),
             ],
@@ -4716,254 +4148,122 @@ fn menus_in_english(
         Menu {
             title: "Create",
             entries: vec![
-                item("Create Instrument\u{2026}", AppCommand::CreateInstrument),
-                item("Create Effect\u{2026}", AppCommand::CreateEffect),
-                item("Create Player\u{2026}", AppCommand::CreatePlayer),
-                item("Create Audio Track", AppCommand::CreateAudioTrack),
-                item(
-                    "Create Mixer Channel\u{2026}",
-                    AppCommand::CreateMixerChannel,
-                ),
+                item("create.instrument"),
+                item("create.effect"),
+                item("create.player"),
+                item("create.audio_track"),
+                item("create.mixer_channel"),
             ],
         },
         Menu {
             title: "Track",
             entries: vec![
-                enabled("Group Tracks", AppCommand::GroupTracks, state.org.can_group),
-                enabled("Ungroup", AppCommand::UngroupTracks, state.org.in_folder),
-                enabled(
-                    if state.org.collapsed {
-                        "Expand Folder"
-                    } else {
-                        "Collapse Folder"
-                    },
-                    AppCommand::ToggleFolder,
-                    state.org.in_folder,
-                ),
-                enabled(
-                    "Rename Folder\u{2026}",
-                    AppCommand::RenameFolder,
-                    state.org.folder_selected,
-                ),
+                enabled("sequencer.group_tracks", state.org.can_group),
+                enabled("sequencer.ungroup_tracks", state.org.in_folder),
+                if state.org.collapsed {
+                    // The one text that depends on the state: what the item does now.
+                    MenuEntry::Item(MenuItem::named(
+                        keymap,
+                        "sequencer.toggle_folder",
+                        None,
+                        Cow::Borrowed("Expand Folder"),
+                        None,
+                        state.org.in_folder,
+                    ))
+                } else {
+                    enabled("sequencer.toggle_folder", state.org.in_folder)
+                },
+                enabled("sequencer.rename_folder", state.org.folder_selected),
                 MenuEntry::Separator,
+                enabled("sequencer.move_track_up", state.org.can_move_up),
+                enabled("sequencer.move_track_down", state.org.can_move_down),
+                enabled("sequencer.rename_track", state.org.track_selected),
+                enabled("sequencer.track_comment", state.org.track_selected),
                 enabled(
-                    "Move Track Up",
-                    AppCommand::MoveTrackUp,
-                    state.org.can_move_up,
-                ),
-                enabled(
-                    "Move Track Down",
-                    AppCommand::MoveTrackDown,
-                    state.org.can_move_down,
-                ),
-                enabled(
-                    "Rename Track\u{2026}",
-                    AppCommand::RenameTrack,
-                    state.org.track_selected,
-                ),
-                enabled(
-                    "Track Comment\u{2026}",
-                    AppCommand::TrackComment,
-                    state.org.track_selected,
-                ),
-                enabled(
-                    "Delete Track and Device",
-                    AppCommand::DeleteTrackAndDevice,
+                    "sequencer.delete_track_and_device",
                     state.org.track_selected,
                 ),
                 MenuEntry::Separator,
                 MenuEntry::Submenu(Submenu {
                     label: "Note Lanes",
                     entries: vec![
-                        enabled("Add Note Lane", AppCommand::AddNoteLane, state.lane.can_add),
-                        enabled(
-                            "Rename Note Lane\u{2026}",
-                            AppCommand::RenameNoteLane,
-                            state.lane.can_rename,
-                        ),
-                        enabled(
-                            "Delete Note Lane",
-                            AppCommand::DeleteNoteLane,
-                            state.lane.can_delete,
-                        ),
+                        enabled("sequencer.add_note_lane", state.lane.can_add),
+                        enabled("sequencer.rename_note_lane", state.lane.can_rename),
+                        enabled("sequencer.delete_note_lane", state.lane.can_delete),
                         make(
-                            "Mute Lane",
-                            AppCommand::ToggleLaneMute,
+                            "sequencer.toggle_lane_mute",
+                            None,
                             Some(state.lane.muted),
                             state.lane.can_rename,
                         ),
-                        enabled(
-                            "Merge Note Lanes",
-                            AppCommand::MergeNoteLanes,
-                            state.lane.can_merge,
-                        ),
-                        enabled(
-                            "Explode Notes to Lanes",
-                            AppCommand::ExplodeNotes,
-                            state.lane.can_explode,
-                        ),
+                        enabled("sequencer.merge_note_lanes", state.lane.can_merge),
+                        enabled("sequencer.explode_notes", state.lane.can_explode),
                     ],
                 }),
                 MenuEntry::Submenu(Submenu {
                     label: "Freeze",
                     entries: vec![
-                        enabled(
-                            "Freeze Track",
-                            AppCommand::FreezeTrack,
-                            state.freeze.can_freeze,
-                        ),
-                        enabled(
-                            "Freeze Track up to Selected Device",
-                            AppCommand::FreezeTrackToDevice,
-                            state.freeze.can_freeze,
-                        ),
-                        check(
-                            "Freeze with Tail",
-                            AppCommand::FreezeTail,
-                            state.freeze.tail,
-                        ),
-                        check(
-                            "Freeze with Strip",
-                            AppCommand::FreezeStrip,
-                            state.freeze.strip,
-                        ),
-                        enabled(
-                            "Re-render Frozen Track",
-                            AppCommand::RefreezeTrack,
-                            state.freeze.can_refreeze,
-                        ),
-                        enabled(
-                            "Unfreeze Track",
-                            AppCommand::UnfreezeTrack,
-                            state.freeze.can_unfreeze,
-                        ),
-                        enabled(
-                            "Unfreeze Track and Keep Audio",
-                            AppCommand::UnfreezeTrackKeep,
-                            state.freeze.can_unfreeze,
-                        ),
-                        enabled("Cancel Freeze", AppCommand::FreezeCancel, state.freeze.busy),
+                        enabled("sequencer.freeze_track", state.freeze.can_freeze),
+                        enabled("sequencer.freeze_track_to_device", state.freeze.can_freeze),
+                        check("sequencer.freeze_tail", state.freeze.tail),
+                        check("sequencer.freeze_strip", state.freeze.strip),
+                        enabled("sequencer.refreeze_track", state.freeze.can_refreeze),
+                        enabled("sequencer.unfreeze_track", state.freeze.can_unfreeze),
+                        enabled("sequencer.unfreeze_track_keep", state.freeze.can_unfreeze),
+                        enabled("sequencer.freeze_cancel", state.freeze.busy),
                     ],
                 }),
                 MenuEntry::Submenu(Submenu {
                     label: "Bounce",
                     entries: vec![
-                        enabled(
-                            "Bounce in Place",
-                            AppCommand::BounceInPlace,
-                            state.freeze.can_bounce,
-                        ),
-                        enabled(
-                            "Bounce in Place and Mute Originals",
-                            AppCommand::BounceInPlaceMute,
-                            state.freeze.can_bounce,
-                        ),
-                        enabled(
-                            "Bounce Clips to New Track (Dry)",
-                            AppCommand::BounceClipDry,
-                            state.freeze.can_bounce,
-                        ),
-                        enabled(
-                            "Bounce Range in Place",
-                            AppCommand::BounceRange,
-                            state.freeze.can_bounce_range,
-                        ),
+                        enabled("sequencer.bounce_in_place", state.freeze.can_bounce),
+                        enabled("sequencer.bounce_in_place_mute", state.freeze.can_bounce),
+                        enabled("sequencer.bounce_clip_dry", state.freeze.can_bounce),
+                        enabled("sequencer.bounce_range", state.freeze.can_bounce_range),
                         MenuEntry::Separator,
-                        enabled(
-                            "Bounce Clip to Sampler",
-                            AppCommand::BounceClipToSampler,
-                            state.freeze.can_bounce,
-                        ),
-                        enabled(
-                            "Bounce Clip to WAV File\u{2026}",
-                            AppCommand::BounceClipToFile,
-                            state.freeze.can_bounce,
-                        ),
+                        enabled("sequencer.bounce_clip_to_sampler", state.freeze.can_bounce),
+                        enabled("sequencer.bounce_clip_to_file", state.freeze.can_bounce),
                     ],
                 }),
                 MenuEntry::Submenu(Submenu {
                     label: "Players",
                     entries: vec![
-                        enabled(
-                            "Send Players to Track",
-                            AppCommand::SendPlayersToTrack,
-                            state.freeze.players,
-                        ),
-                        check(
-                            "Direct Record",
-                            AppCommand::DirectRecord,
-                            state.freeze.direct_record,
-                        ),
-                        enabled(
-                            "Fold All Players",
-                            AppCommand::FoldPlayers,
-                            state.freeze.players,
-                        ),
-                        enabled(
-                            "Bypass All Players",
-                            AppCommand::BypassPlayers,
-                            state.freeze.players,
-                        ),
+                        enabled("sequencer.send_players_to_track", state.freeze.players),
+                        check("sequencer.direct_record", state.freeze.direct_record),
+                        enabled("sequencer.fold_players", state.freeze.players),
+                        enabled("sequencer.bypass_players", state.freeze.players),
                         MenuEntry::Separator,
-                        enabled(
-                            "Generate Progression",
-                            AppCommand::WheelGenerate,
-                            state.freeze.wheel,
-                        ),
-                        enabled(
-                            "Send Progression to Chord Lane",
-                            AppCommand::WheelToChordLane,
-                            state.freeze.wheel,
-                        ),
-                        enabled(
-                            "Send Progression to Clip",
-                            AppCommand::WheelToClip,
-                            state.freeze.wheel,
-                        ),
+                        enabled("rack.wheel_generate", state.freeze.wheel),
+                        enabled("rack.wheel_to_chord_lane", state.freeze.wheel),
+                        enabled("rack.wheel_to_clip", state.freeze.wheel),
                     ],
                 }),
                 MenuEntry::Separator,
-                item("Add Pattern Lane", AppCommand::AddPatternLane),
-                item("Pattern Lane to Notes", AppCommand::PatternLaneToNotes),
-                item("Edit Track Controllers", AppCommand::EditTrackControllers),
-                enabled(
-                    "Add Reverb Send\u{2026}",
-                    AppCommand::AddReverbSend,
-                    state.can_reverb_send,
-                ),
+                item("sequencer.add_pattern_lane"),
+                item("sequencer.pattern_lane_to_notes"),
+                item("sequencer.track_controllers"),
+                enabled("sequencer.add_reverb_send", state.can_reverb_send),
                 MenuEntry::Submenu(Submenu {
                     label: "Quick Sidechain",
                     entries: vec![
-                        enabled(
-                            "Duck from\u{2026}",
-                            AppCommand::DuckFrom,
-                            state.duck.can_duck,
-                        ),
-                        enabled(
-                            "Duck from (Pre-Fader)\u{2026}",
-                            AppCommand::DuckFromPre,
-                            state.duck.can_duck,
-                        ),
-                        enabled("Gentle Pump", AppCommand::GentlePump, state.duck.can_pump),
-                        enabled(
-                            "Remove Ducking",
-                            AppCommand::RemoveDucking,
-                            state.duck.has_ducking,
-                        ),
+                        enabled("sequencer.duck_from", state.duck.can_duck),
+                        enabled("sequencer.duck_from_pre", state.duck.can_duck),
+                        enabled("sequencer.gentle_pump", state.duck.can_pump),
+                        enabled("sequencer.remove_ducking", state.duck.has_ducking),
                     ],
                 }),
                 MenuEntry::Submenu(Submenu {
                     label: "Rumble Maker",
                     entries: RumbleChoice::ALL
                         .into_iter()
-                        .map(|c| item(c.label(), AppCommand::RumbleMaker(c)))
+                        .map(|c| item_a("sequencer.rumble_maker", c.arg()))
                         .collect(),
                 }),
                 MenuEntry::Submenu(Submenu {
                     label: "Reverse Reverb Print",
                     entries: SwellLength::ALL
                         .into_iter()
-                        .map(|l| item(l.label(), AppCommand::ReverseReverbPrint(l)))
+                        .map(|l| item_a("sequencer.reverse_reverb_print", l.arg()))
                         .collect(),
                 }),
                 MenuEntry::Submenu(Submenu {
@@ -4974,7 +4274,7 @@ fn menus_in_english(
                             let separator = c.starts_group().then_some(MenuEntry::Separator);
                             separator
                                 .into_iter()
-                                .chain([item(c.label(), AppCommand::AddTransition(c))])
+                                .chain([item_a("sequencer.add_transition", c.arg())])
                         })
                         .collect(),
                 }),
@@ -4982,29 +4282,14 @@ fn menus_in_english(
                 MenuEntry::Submenu(Submenu {
                     label: "Lane Height and Folding",
                     entries: vec![
-                        item("Fold Automation Lanes", AppCommand::FoldLanes(true)),
-                        item("Unfold Automation Lanes", AppCommand::FoldLanes(false)),
+                        item_a("sequencer.fold_lanes", "fold"),
+                        item_a("sequencer.fold_lanes", "unfold"),
                         MenuEntry::Separator,
-                        item(
-                            "Track Height: Small",
-                            AppCommand::TrackHeight(HeightPreset::Small),
-                        ),
-                        item(
-                            "Track Height: Medium",
-                            AppCommand::TrackHeight(HeightPreset::Medium),
-                        ),
-                        item(
-                            "Track Height: Large",
-                            AppCommand::TrackHeight(HeightPreset::Large),
-                        ),
-                        item(
-                            "Track Height: Fit",
-                            AppCommand::TrackHeight(HeightPreset::Fit),
-                        ),
-                        item(
-                            "Track Height: Minimise / Restore",
-                            AppCommand::TrackHeight(HeightPreset::Minimise),
-                        ),
+                        item_a("sequencer.track_height", "small"),
+                        item_a("sequencer.track_height", "medium"),
+                        item_a("sequencer.track_height", "large"),
+                        item_a("sequencer.track_height", "fit"),
+                        item_a("sequencer.track_height", "minimise"),
                     ],
                 }),
             ],
@@ -5012,111 +4297,66 @@ fn menus_in_english(
         Menu {
             title: "Audio",
             entries: vec![
-                item("Settings\u{2026}", AppCommand::AudioSettings),
-                item("Plugins\u{2026}", AppCommand::PluginSettings),
-                item("Restart Audio", AppCommand::RestartAudio),
-                item("Rescan MIDI Ports", AppCommand::RescanMidi),
+                item("audio.settings"),
+                item("audio.plugins"),
+                item("audio.restart"),
+                item("audio.rescan_midi"),
                 MenuEntry::Submenu(Submenu {
                     label: "Input Channels",
-                    entries: [
-                        ("0 (off)", 0u16),
-                        ("1", 1),
-                        ("2", 2),
-                        ("4", 4),
-                        ("8", 8),
-                        ("16", 16),
-                        ("32", 32),
-                        ("64", 64),
-                    ]
-                    .into_iter()
-                    .map(|(label, n)| {
-                        check(
-                            label,
-                            AppCommand::InputChannels(n),
-                            state.input_channels == n,
-                        )
-                    })
-                    .collect(),
+                    entries: INPUT_CHANNEL_ARGS
+                        .iter()
+                        .map(|arg| {
+                            check_a(
+                                "audio.input_channels",
+                                arg,
+                                arg.parse() == Ok(state.input_channels),
+                            )
+                        })
+                        .collect(),
                 }),
                 MenuEntry::Submenu(Submenu {
                     label: "Output Channels",
-                    entries: [
-                        ("1", 1u16),
-                        ("2", 2),
-                        ("4", 4),
-                        ("8", 8),
-                        ("16", 16),
-                        ("32", 32),
-                        ("64", 64),
-                    ]
-                    .into_iter()
-                    .map(|(label, n)| {
-                        check(
-                            label,
-                            AppCommand::OutputChannels(n),
-                            state.output_channels == n,
-                        )
-                    })
-                    .collect(),
+                    entries: OUTPUT_CHANNEL_ARGS
+                        .iter()
+                        .map(|arg| {
+                            check_a(
+                                "audio.output_channels",
+                                arg,
+                                arg.parse() == Ok(state.output_channels),
+                            )
+                        })
+                        .collect(),
                 }),
                 MenuEntry::Separator,
                 MenuEntry::Submenu(Submenu {
                     label: "Clip Gain",
                     entries: vec![
-                        enabled(
-                            "Clip Gain: Up 1 dB",
-                            AppCommand::AudioGain(GainStep::Up),
-                            state.audio.can_edit,
-                        ),
-                        enabled(
-                            "Clip Gain: Down 1 dB",
-                            AppCommand::AudioGain(GainStep::Down),
-                            state.audio.can_edit,
-                        ),
-                        enabled(
-                            "Clip Gain: Reset",
-                            AppCommand::AudioGain(GainStep::Reset),
-                            state.audio.can_edit,
-                        ),
+                        enabled_a("sequencer.audio_gain", "up", state.audio.can_edit),
+                        enabled_a("sequencer.audio_gain", "down", state.audio.can_edit),
+                        enabled_a("sequencer.audio_gain", "reset", state.audio.can_edit),
                     ],
                 }),
                 MenuEntry::Submenu(Submenu {
                     label: "Fades",
                     entries: vec![
-                        enabled(
-                            "Fades: 5 ms Declick",
-                            AppCommand::AudioFades(true),
-                            state.audio.can_edit,
-                        ),
-                        enabled(
-                            "Fades: None",
-                            AppCommand::AudioFades(false),
-                            state.audio.can_edit,
-                        ),
-                        enabled(
-                            "Clear Gain Envelope",
-                            AppCommand::AudioClearEnvelope,
-                            state.audio.envelope,
-                        ),
+                        enabled_a("sequencer.audio_fades", "declick", state.audio.can_edit),
+                        enabled_a("sequencer.audio_fades", "clear", state.audio.can_edit),
+                        enabled("sequencer.audio_envelope_clear", state.audio.envelope),
                         MenuEntry::Separator,
-                        enabled(
-                            "Fade Shape: Linear",
-                            AppCommand::AudioFadeShape(FadeCurve::Linear),
+                        enabled_a("sequencer.audio_fade_shape", "linear", state.audio.can_edit),
+                        enabled_a(
+                            "sequencer.audio_fade_shape",
+                            "equal_power",
                             state.audio.can_edit,
                         ),
-                        enabled(
-                            "Fade Shape: Equal Power",
-                            AppCommand::AudioFadeShape(FadeCurve::EqualPower),
+                        enabled_a(
+                            "sequencer.audio_fade_shape",
+                            "exponential",
                             state.audio.can_edit,
                         ),
-                        enabled(
-                            "Fade Shape: Exponential",
-                            AppCommand::AudioFadeShape(FadeCurve::Exponential),
-                            state.audio.can_edit,
-                        ),
-                        enabled(
-                            "Fade Shape: S-curve",
-                            AppCommand::AudioFadeShape(FadeCurve::SCurve),
+                        enabled_a(
+                            "sequencer.audio_fade_shape",
+                            "s_curve",
                             state.audio.can_edit,
                         ),
                     ],
@@ -5124,143 +4364,63 @@ fn menus_in_english(
                 MenuEntry::Submenu(Submenu {
                     label: "Crossfade",
                     entries: vec![
-                        enabled(
-                            "Crossfade: Off",
-                            AppCommand::AudioCrossfade(None),
+                        enabled_a("sequencer.audio_crossfade", "off", state.audio.can_edit),
+                        enabled_a("sequencer.audio_crossfade", "linear", state.audio.can_edit),
+                        enabled_a(
+                            "sequencer.audio_crossfade",
+                            "equal_power",
                             state.audio.can_edit,
                         ),
-                        enabled(
-                            "Crossfade: Linear",
-                            AppCommand::AudioCrossfade(Some(FadeCurve::Linear)),
+                        enabled_a(
+                            "sequencer.audio_crossfade",
+                            "exponential",
                             state.audio.can_edit,
                         ),
-                        enabled(
-                            "Crossfade: Equal Power",
-                            AppCommand::AudioCrossfade(Some(FadeCurve::EqualPower)),
-                            state.audio.can_edit,
-                        ),
-                        enabled(
-                            "Crossfade: Exponential",
-                            AppCommand::AudioCrossfade(Some(FadeCurve::Exponential)),
-                            state.audio.can_edit,
-                        ),
-                        enabled(
-                            "Crossfade: S-curve",
-                            AppCommand::AudioCrossfade(Some(FadeCurve::SCurve)),
-                            state.audio.can_edit,
-                        ),
+                        enabled_a("sequencer.audio_crossfade", "s_curve", state.audio.can_edit),
                     ],
                 }),
                 MenuEntry::Submenu(Submenu {
                     label: "Warp",
                     entries: vec![
-                        enabled("Warp Audio", AppCommand::AudioWarp, state.audio.can_warp),
-                        enabled(
-                            "Warp to Song Tempo",
-                            AppCommand::AudioWarpTempo,
-                            state.audio.can_warp,
-                        ),
-                        enabled(
-                            "Warp Settings\u{2026}",
-                            AppCommand::AudioWarpPanel,
-                            state.audio.can_edit,
-                        ),
-                        enabled(
-                            "Warp Mode: Beats",
-                            AppCommand::AudioWarpMode(WarpMode::Beats),
-                            state.audio.can_edit,
-                        ),
-                        enabled(
-                            "Warp Mode: Tonal",
-                            AppCommand::AudioWarpMode(WarpMode::Tonal),
-                            state.audio.can_edit,
-                        ),
-                        enabled(
-                            "Warp Mode: Repitch",
-                            AppCommand::AudioWarpMode(WarpMode::Repitch),
-                            state.audio.can_edit,
-                        ),
-                        enabled(
-                            "Warp Loop as 1 Bar",
-                            AppCommand::AudioWarpBars(1),
-                            state.audio.can_warp,
-                        ),
-                        enabled(
-                            "Warp Loop as 2 Bars",
-                            AppCommand::AudioWarpBars(2),
-                            state.audio.can_warp,
-                        ),
-                        enabled(
-                            "Warp Loop as 4 Bars",
-                            AppCommand::AudioWarpBars(4),
-                            state.audio.can_warp,
-                        ),
-                        enabled(
-                            "Warp Loop as 8 Bars",
-                            AppCommand::AudioWarpBars(8),
-                            state.audio.can_warp,
-                        ),
+                        enabled("sequencer.audio_warp", state.audio.can_warp),
+                        enabled("sequencer.audio_warp_tempo", state.audio.can_warp),
+                        enabled("sequencer.audio_warp_panel", state.audio.can_edit),
+                        enabled_a("sequencer.audio_warp_mode", "beats", state.audio.can_edit),
+                        enabled_a("sequencer.audio_warp_mode", "tonal", state.audio.can_edit),
+                        enabled_a("sequencer.audio_warp_mode", "repitch", state.audio.can_edit),
+                        enabled_a("sequencer.audio_warp_bars", "1", state.audio.can_warp),
+                        enabled_a("sequencer.audio_warp_bars", "2", state.audio.can_warp),
+                        enabled_a("sequencer.audio_warp_bars", "4", state.audio.can_warp),
+                        enabled_a("sequencer.audio_warp_bars", "8", state.audio.can_warp),
                     ],
                 }),
                 MenuEntry::Submenu(Submenu {
                     label: "Transpose",
                     entries: vec![
-                        enabled(
-                            "Transpose: Up a Semitone",
-                            AppCommand::AudioTranspose(TransposeStep::Up),
+                        enabled_a("sequencer.audio_transpose", "up", state.audio.can_warp),
+                        enabled_a("sequencer.audio_transpose", "down", state.audio.can_warp),
+                        enabled_a(
+                            "sequencer.audio_transpose",
+                            "octave_up",
                             state.audio.can_warp,
                         ),
-                        enabled(
-                            "Transpose: Down a Semitone",
-                            AppCommand::AudioTranspose(TransposeStep::Down),
+                        enabled_a(
+                            "sequencer.audio_transpose",
+                            "octave_down",
                             state.audio.can_warp,
                         ),
-                        enabled(
-                            "Transpose: Up an Octave",
-                            AppCommand::AudioTranspose(TransposeStep::OctaveUp),
-                            state.audio.can_warp,
-                        ),
-                        enabled(
-                            "Transpose: Down an Octave",
-                            AppCommand::AudioTranspose(TransposeStep::OctaveDown),
-                            state.audio.can_warp,
-                        ),
-                        enabled(
-                            "Transpose: Reset",
-                            AppCommand::AudioTranspose(TransposeStep::Reset),
-                            state.audio.can_warp,
-                        ),
+                        enabled_a("sequencer.audio_transpose", "reset", state.audio.can_warp),
                     ],
                 }),
                 MenuEntry::Separator,
-                enabled(
-                    "Audio to Notes\u{2026}",
-                    AppCommand::AudioToNotes,
-                    state.audio.can_edit,
-                ),
+                enabled("sequencer.audio_to_notes", state.audio.can_edit),
                 MenuEntry::Separator,
-                ara_edit_entry(state, songs.ara_plugins),
-                enabled("Open ARA Editor", AppCommand::AraOpen, state.audio.ara_clip),
-                enabled(
-                    "Detach ARA Edit (Keep the Sound)",
-                    AppCommand::AraRemoveKeep,
-                    state.audio.ara_clip,
-                ),
-                enabled(
-                    "Detach ARA Edit (Restore the Original)",
-                    AppCommand::AraRemove,
-                    state.audio.ara_clip,
-                ),
-                enabled(
-                    "Make ARA Edit Unique",
-                    AppCommand::AraMakeUnique,
-                    state.audio.ara_clip,
-                ),
-                enabled(
-                    "Reload ARA Plugin",
-                    AppCommand::AraReload,
-                    state.audio.ara_clip,
-                ),
+                ara_edit_entry(state, keymap, songs.ara_plugins),
+                enabled("sequencer.ara_open", state.audio.ara_clip),
+                enabled("sequencer.ara_remove_keep", state.audio.ara_clip),
+                enabled("sequencer.ara_remove", state.audio.ara_clip),
+                enabled("sequencer.ara_make_unique", state.audio.ara_clip),
+                enabled("sequencer.ara_reload", state.audio.ara_clip),
             ],
         },
         // The playback and recording settings, gathered: each entry is the command it already
@@ -5268,100 +4428,49 @@ fn menus_in_english(
         Menu {
             title: "Options",
             entries: vec![
-                check(
-                    "Click",
-                    transport(TransportAction::ToggleMetronome),
-                    state.metronome,
-                ),
-                check("Pre-count", AppCommand::TogglePreCount, state.pre_count),
+                check("transport.metronome", state.metronome),
+                check("transport.pre_count", state.pre_count),
                 MenuEntry::Separator,
-                quantize("Input Quantize: Off", InputQuantize::OFF),
-                quantize("Input Quantize: 1/8", InputQuantize::EIGHTH),
-                quantize("Input Quantize: 1/16", InputQuantize::SIXTEENTH),
+                quantize("off", InputQuantize::OFF),
+                quantize("eighth", InputQuantize::EIGHTH),
+                quantize("sixteenth", InputQuantize::SIXTEENTH),
                 MenuEntry::Separator,
-                item("Chase Notes", AppCommand::ToggleChase),
-                check(
-                    "Delay Compensation",
-                    AppCommand::ToggleCompensation,
-                    state.compensation,
-                ),
-                check(
-                    "Align Returns",
-                    AppCommand::ToggleReturnAlignment,
-                    state.align_returns,
-                ),
+                item("sequencer.toggle_chase"),
+                check("mixer.toggle_compensation", state.compensation),
+                check("mixer.toggle_return_alignment", state.align_returns),
                 MenuEntry::Separator,
                 MenuEntry::Submenu(Submenu {
                     label: "Sync",
                     entries: vec![
-                        check(
-                            "MIDI Clock Out",
-                            AppCommand::ToggleClockOut,
-                            state.clock_out,
-                        ),
-                        check(
-                            "Send Clock While Stopped",
-                            AppCommand::ToggleClockWhileStopped,
-                            state.clock_while_stopped,
-                        ),
-                        check(
-                            "Follow MIDI Clock",
-                            AppCommand::ToggleClockIn,
-                            state.follow_clock,
-                        ),
-                        check(
-                            "Follow Tempo Only",
-                            AppCommand::ToggleClockTempoOnly,
-                            state.follow_tempo_only,
-                        ),
+                        check("sync.clock_out", state.clock_out),
+                        check("sync.clock_while_stopped", state.clock_while_stopped),
+                        check("sync.follow_clock", state.follow_clock),
+                        check("sync.follow_tempo_only", state.follow_tempo_only),
                         MenuEntry::Separator,
-                        lock("Clock Lock: Tight", ClockLock::Tight),
-                        lock("Clock Lock: Normal", ClockLock::Normal),
-                        lock("Clock Lock: Loose", ClockLock::Loose),
+                        lock("tight", ClockLock::Tight),
+                        lock("normal", ClockLock::Normal),
+                        lock("loose", ClockLock::Loose),
                     ],
                 }),
                 MenuEntry::Separator,
-                item("Settings\u{2026}", AppCommand::AudioSettings),
-                item("Audio and MIDI Setup\u{2026}", AppCommand::AudioSetup),
-                item("Plugin Manager\u{2026}", AppCommand::PluginManager),
+                item("audio.settings"),
+                item("options.audio_setup"),
+                item("options.plugin_manager"),
             ],
         },
         Menu {
             title: "Window",
             entries: vec![
-                enabled(
-                    "Main Window",
-                    AppCommand::FocusWindow(WindowKind::Main),
-                    true,
-                ),
-                enabled(
-                    "Rack Window",
-                    AppCommand::FocusWindow(WindowKind::Rack),
-                    state.rack_detached,
-                ),
-                enabled(
-                    "Mixer Window",
-                    AppCommand::FocusWindow(WindowKind::Console),
-                    state.console_detached,
-                ),
+                enabled_a("view.focus_window", "main", true),
+                enabled_a("view.focus_window", "rack", state.rack_detached),
+                enabled_a("view.focus_window", "mixer", state.console_detached),
                 MenuEntry::Separator,
-                item("New Song Window", AppCommand::NewSongWindow),
-                item(
-                    "Open Song in New Window\u{2026}",
-                    AppCommand::OpenSongWindow,
-                ),
-                enabled(
-                    "Close Song Window",
-                    AppCommand::CloseSongWindow,
-                    songs.names.len() > 1,
-                ),
+                item("window.new_song"),
+                item("window.open_song"),
+                enabled("window.close_song", songs.names.len() > 1),
                 MenuEntry::Separator,
-                enabled("Next Song", AppCommand::NextSong, songs.names.len() > 1),
-                enabled(
-                    "Previous Song",
-                    AppCommand::PreviousSong,
-                    songs.names.len() > 1,
-                ),
+                enabled("window.next_song", songs.names.len() > 1),
+                enabled("window.previous_song", songs.names.len() > 1),
             ]
             .into_iter()
             .chain(
@@ -5371,13 +4480,14 @@ fn menus_in_english(
                         std::iter::once(MenuEntry::Separator).chain(
                             songs.names.iter().take(SONG_ARGS.len()).enumerate().map(
                                 |(i, name)| {
-                                    MenuEntry::Item(MenuItem {
-                                        label: Cow::Owned(name.clone()),
-                                        command: AppCommand::ActivateSong(i),
-                                        shortcut: None,
-                                        checked: Some(i == songs.current),
-                                        enabled: true,
-                                    })
+                                    MenuEntry::Item(MenuItem::named(
+                                        keymap,
+                                        "window.song",
+                                        Some(Cow::Borrowed(SONG_ARGS[i])),
+                                        Cow::Owned(name.clone()),
+                                        Some(i == songs.current),
+                                        true,
+                                    ))
                                 },
                             ),
                         )
@@ -5390,43 +4500,40 @@ fn menus_in_english(
         Menu {
             title: "Help",
             entries: vec![
-                item("Command Palette\u{2026}", AppCommand::CommandPalette),
-                item("Guided Tour", AppCommand::GuidedTour),
-                item("First Beat Tour", AppCommand::FirstBeatTour),
-                check("Help Mode", AppCommand::HelpMode, state.help_mode),
-                item("Keyboard Shortcuts", AppCommand::KeyboardShortcuts),
-                item("Manual", AppCommand::Manual),
-                item("Documentation", AppCommand::Documentation),
-                item("Report an Issue", AppCommand::ReportIssue),
-                item("Check for Updates", AppCommand::CheckForUpdates),
-                item("Assistant Send Log", AppCommand::AssistantSendLog),
+                item("view.command_palette"),
+                item("help.guided_tour"),
+                item("help.first_beat_tour"),
+                check("help.hover_help", state.help_mode),
+                item("help.keyboard_shortcuts"),
+                item("help.manual"),
+                item("help.documentation"),
+                item("help.report_issue"),
+                item("help.check_for_updates"),
+                item("help.assistant_send_log"),
                 MenuEntry::Separator,
-                item("Export Diagnostics\u{2026}", AppCommand::ExportDiagnostics),
-                item(
-                    "Export Device Parameter List\u{2026}",
-                    AppCommand::ExportDeviceInfo,
-                ),
+                item("help.export_diagnostics"),
+                item("file.export_device_info"),
                 MenuEntry::Separator,
-                item("About Atomik Rack", AppCommand::About),
+                item("help.about"),
             ],
         },
     ];
-    name_vca_items(&mut menus, state, songs.vcas);
-    name_bus_items(&mut menus, state, songs.buses);
+    name_vca_items(&mut menus, state, keymap, songs.vcas);
+    name_bus_items(&mut menus, state, keymap, songs.buses);
     menus
 }
 
 /// The Edit with ARA Plugin entry of the Audio menu: a row per installed ARA plugin, or
 /// one dimmed item when there is none (an audio clip must be selected for a row to work).
-fn ara_edit_entry(state: &MenuState, plugins: &[String]) -> MenuEntry {
+fn ara_edit_entry(state: &MenuState, keymap: &Keymap, plugins: &[String]) -> MenuEntry {
     if plugins.is_empty() {
-        return MenuEntry::Item(MenuItem {
-            label: Cow::Borrowed("Edit with ARA Plugin"),
-            command: AppCommand::AraEdit(0),
-            shortcut: None,
-            checked: None,
-            enabled: false,
-        });
+        return MenuEntry::Item(MenuItem::fixed(
+            keymap,
+            "sequencer.ara_edit",
+            Some(ARA_EDIT_ARGS[0]),
+            None,
+            false,
+        ));
     }
     MenuEntry::Submenu(Submenu {
         label: "Edit with ARA Plugin",
@@ -5435,13 +4542,14 @@ fn ara_edit_entry(state: &MenuState, plugins: &[String]) -> MenuEntry {
             .take(ARA_EDIT_ARGS.len())
             .enumerate()
             .map(|(i, name)| {
-                MenuEntry::Item(MenuItem {
-                    label: Cow::Owned(name.clone()),
-                    command: AppCommand::AraEdit(i),
-                    shortcut: None,
-                    checked: None,
-                    enabled: state.audio.can_edit,
-                })
+                MenuEntry::Item(MenuItem::named(
+                    keymap,
+                    "sequencer.ara_edit",
+                    Some(Cow::Borrowed(ARA_EDIT_ARGS[i])),
+                    Cow::Owned(name.clone()),
+                    None,
+                    state.audio.can_edit,
+                ))
             })
             .collect(),
     })
@@ -5449,7 +4557,7 @@ fn ara_edit_entry(state: &MenuState, plugins: &[String]) -> MenuEntry {
 
 /// The Mixer menu's Route Folder to Bus submenu (in Groups and VCAs), with a row per output bus,
 /// after Stop Routing Folder (nothing when the song has no bus).
-fn name_bus_items(menus: &mut [Menu], state: &MenuState, buses: &[(u32, String)]) {
+fn name_bus_items(menus: &mut [Menu], state: &MenuState, keymap: &Keymap, buses: &[(u32, String)]) {
     if buses.is_empty() {
         return;
     }
@@ -5457,13 +4565,14 @@ fn name_bus_items(menus: &mut [Menu], state: &MenuState, buses: &[(u32, String)]
         .iter()
         .take(MAX_NAMED_VCAS)
         .map(|(n, name)| {
-            MenuEntry::Item(MenuItem {
-                label: Cow::Owned(name.clone()),
-                command: AppCommand::RouteFolder(Some(*n)),
-                shortcut: None,
-                checked: None,
-                enabled: state.vca.can_route_folder,
-            })
+            MenuEntry::Item(MenuItem::named(
+                keymap,
+                "mixer.route_folder",
+                Some(Cow::Owned(n.to_string())),
+                Cow::Owned(name.clone()),
+                None,
+                state.vca.can_route_folder,
+            ))
         })
         .collect();
     let submenu = MenuEntry::Submenu(Submenu {
@@ -5473,7 +4582,7 @@ fn name_bus_items(menus: &mut [Menu], state: &MenuState, buses: &[(u32, String)]
     if let Some(menu) = menus.iter_mut().find(|m| m.title == "Mixer") {
         insert_after(
             &mut menu.entries,
-            &|e| matches!(e, MenuEntry::Item(i) if i.command == AppCommand::UnrouteFolder),
+            &|e| matches!(e, MenuEntry::Item(i) if i.command == "mixer.unroute_folder"),
             &[submenu],
         );
     }
@@ -5498,50 +4607,52 @@ fn insert_after(
 
 /// The Mixer menu's items that name a group: with groups in the song, Add to Group and Delete
 /// Group submenus with a row per group follow Delete VCA (in Groups and VCAs).
-fn name_vca_items(menus: &mut [Menu], state: &MenuState, vcas: &[(u32, String)]) {
+fn name_vca_items(menus: &mut [Menu], state: &MenuState, keymap: &Keymap, vcas: &[(u32, String)]) {
     if vcas.is_empty() {
         return;
     }
-    let rows = |command: fn(u32) -> AppCommand, on: bool| -> Vec<MenuEntry> {
+    // A row per group: the command and the number of the group as its argument.
+    let rows = |command: &'static str, on: bool| -> Vec<MenuEntry> {
         vcas.iter()
             .take(MAX_NAMED_VCAS)
             .map(|(id, name)| {
-                MenuEntry::Item(MenuItem {
-                    label: Cow::Owned(name.clone()),
-                    command: command(*id),
-                    shortcut: None,
-                    checked: None,
-                    enabled: on,
-                })
+                MenuEntry::Item(MenuItem::named(
+                    keymap,
+                    command,
+                    Some(Cow::Owned(id.to_string())),
+                    Cow::Owned(name.clone()),
+                    None,
+                    on,
+                ))
             })
             .collect()
     };
     let named = [
         MenuEntry::Submenu(Submenu {
             label: "Add to Group",
-            entries: rows(|id| AppCommand::AddToVca(Some(id)), state.vca.can_add),
+            entries: rows("mixer.add_to_vca", state.vca.can_add),
         }),
         MenuEntry::Submenu(Submenu {
             label: "Delete Group",
-            entries: rows(|id| AppCommand::DeleteVca(Some(id)), true),
+            entries: rows("mixer.delete_vca", true),
         }),
         MenuEntry::Submenu(Submenu {
             label: "Route Group to Bus",
-            entries: rows(|id| AppCommand::RouteVca(Some(id)), state.vca.can_route),
+            entries: rows("mixer.route_vca", state.vca.can_route),
         }),
         MenuEntry::Submenu(Submenu {
             label: "Stop Routing Group",
-            entries: rows(|id| AppCommand::UnrouteVca(Some(id)), state.vca.can_unroute),
+            entries: rows("mixer.unroute_vca", state.vca.can_unroute),
         }),
         MenuEntry::Submenu(Submenu {
             label: "Nest Group in",
-            entries: rows(|id| AppCommand::NestVca(Some(id)), state.vca.can_nest),
+            entries: rows("mixer.nest_vca", state.vca.can_nest),
         }),
     ];
     if let Some(menu) = menus.iter_mut().find(|m| m.title == "Mixer") {
         insert_after(
             &mut menu.entries,
-            &|e| matches!(e, MenuEntry::Item(i) if i.command == AppCommand::DeleteVca(None)),
+            &|e| matches!(e, MenuEntry::Item(i) if i.command == "mixer.delete_vca" && i.arg.is_none()),
             &named,
         );
     }
@@ -6253,7 +5364,7 @@ mod tests {
         let keymap = legacy(Os::Windows);
         for menu in menus(&state(), &keymap) {
             for item in menu.items() {
-                let (id, _) = item.command.command_id().expect("menu items have ids");
+                let id = item.command;
                 let def = registry.get(id).expect("registered");
                 assert!(def.menu, "{id} is in a menu so the registry says menu");
                 assert!(!def.label.is_empty());
@@ -6276,16 +5387,11 @@ mod tests {
             presets: &[],
         };
         let model = menus_with_songs(&state(), &keymap, &recent, &templates, &list);
-        let in_menu: Vec<AppCommand> = model
-            .iter()
-            .flat_map(Menu::items)
-            .map(|i| i.command)
-            .collect();
         for def in Registry::bundled().commands().iter().filter(|d| d.menu) {
-            let any = all_commands()
-                .into_iter()
-                .filter(|c| c.command_id().is_some_and(|(id, _)| id == def.id))
-                .any(|c| in_menu.contains(&c));
+            let any = model
+                .iter()
+                .flat_map(Menu::items)
+                .any(|i| i.command == def.id);
             assert!(any, "{} is marked menu but has no item", def.id);
         }
     }
@@ -6309,7 +5415,7 @@ mod tests {
             assert!(registry.get(id).is_some_and(|d| d.menu), "{id}");
             assert_eq!(command.command_id(), Some((id, None)));
             assert_eq!(AppCommand::from_command(id, None), Some(command));
-            let item = items.iter().find(|i| i.command == command).unwrap();
+            let item = items.iter().find(|i| i.is(command)).unwrap();
             assert_eq!(item.label, label);
             assert_eq!(
                 item.checked,
@@ -6568,7 +5674,7 @@ mod tests {
         assert_eq!(
             labels(9),
             [
-                "Click",
+                "Metronome",
                 "Pre-count",
                 "Input Quantize: Off",
                 "Input Quantize: 1/8",
@@ -6658,7 +5764,7 @@ mod tests {
         let window = m.iter().find(|m| m.title == "Window").unwrap();
         let rows: Vec<_> = window
             .items()
-            .filter(|i| matches!(i.command, AppCommand::ActivateSong(_)))
+            .filter(|i| matches!(i.app_command(), Some(AppCommand::ActivateSong(_))))
             .collect();
         assert_eq!(rows.len(), 2);
         assert_eq!(rows[0].label.as_ref(), "Untitled");
@@ -6671,11 +5777,7 @@ mod tests {
             AppCommand::PreviousSong,
         ] {
             assert!(
-                window
-                    .items()
-                    .find(|i| i.command == command)
-                    .unwrap()
-                    .enabled,
+                window.items().find(|i| i.is(command)).unwrap().enabled,
                 "{command:?}"
             );
         }
@@ -6693,7 +5795,7 @@ mod tests {
         let window = m.iter().find(|m| m.title == "Window").unwrap();
         let listed = window
             .items()
-            .filter(|i| matches!(i.command, AppCommand::ActivateSong(_)))
+            .filter(|i| matches!(i.app_command(), Some(AppCommand::ActivateSong(_))))
             .count();
         assert_eq!(listed, SONG_ARGS.len());
     }
@@ -6734,7 +5836,10 @@ mod tests {
         let edit = m.iter().find(|m| m.title == "Edit").unwrap();
         let labels: Vec<&str> = edit.items().take(2).map(|i| i.label.as_ref()).collect();
         assert_eq!(labels, ["Undo", "Redo"]);
-        assert_eq!(edit.items().next().unwrap().command, AppCommand::Undo);
+        assert_eq!(
+            edit.items().next().unwrap().app_command(),
+            Some(AppCommand::Undo)
+        );
     }
 
     #[test]
@@ -6812,19 +5917,19 @@ mod tests {
                 .items()
                 .find(|i| i.label.as_ref() == label)
                 .unwrap_or_else(|| panic!("no {label}"))
-                .command
+                .app_command()
         };
         assert_eq!(
-            command("Click"),
-            AppCommand::Transport(TransportAction::ToggleMetronome)
+            command("Metronome"),
+            Some(AppCommand::Transport(TransportAction::ToggleMetronome))
         );
-        assert_eq!(command("Pre-count"), AppCommand::TogglePreCount);
-        assert_eq!(command("Chase Notes"), AppCommand::ToggleChase);
+        assert_eq!(command("Pre-count"), Some(AppCommand::TogglePreCount));
+        assert_eq!(command("Chase Notes"), Some(AppCommand::ToggleChase));
         assert_eq!(
             command("Delay Compensation"),
-            AppCommand::ToggleCompensation
+            Some(AppCommand::ToggleCompensation)
         );
-        assert_eq!(command("Settings\u{2026}"), AppCommand::AudioSettings);
+        assert_eq!(command("Settings\u{2026}"), Some(AppCommand::AudioSettings));
         // Pre-count has a key in the standard profile and shows it.
         let standard = Keymap::bundled(Profile::Standard, Os::Windows);
         let m = menus(&state(), &standard);

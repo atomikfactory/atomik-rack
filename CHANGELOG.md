@@ -23,6 +23,9 @@ may break APIs and the patch and project formats.
 
 ### Changed
 
+- **One name for each command.** A command shows the same name in the menus, the command palette, the right-click
+  menus, the keyboard settings and the shortcut list: commands that open a window end in "…" everywhere, not only in
+  the menu bar. The Options menu's "Click" is now "Metronome", as in the Transport menu.
 - **One Guided tours card on the start screen.** The two tour cards (first song, first beat) are one card with a First
   song and a First beat button, so the strip has four cards again and the example cards show their whole text.
 - **A clip edit recompiles only the tracks it changed.** The engine's song is no longer rebuilt track by track on

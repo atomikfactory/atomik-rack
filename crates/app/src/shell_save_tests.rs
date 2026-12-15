@@ -77,7 +77,7 @@ fn recent_menu(s: &Shell<NullBackend>) -> Submenu {
 fn recent_labels(s: &Shell<NullBackend>) -> Vec<String> {
     recent_menu(s)
         .items()
-        .filter(|i| matches!(i.command, AppCommand::OpenRecent(_)))
+        .filter(|i| matches!(i.app_command(), Some(AppCommand::OpenRecent(_))))
         .map(|i| i.label.to_string())
         .collect()
 }
@@ -278,21 +278,18 @@ fn the_file_menu_lists_the_recent_songs_and_close() {
     assert_eq!(recent_labels(&s), ["second", "first"]);
     let model = s.menu_model();
     let file_items: Vec<_> = model[0].items().collect();
-    let close = file_items
-        .iter()
-        .find(|i| i.command == AppCommand::Close)
-        .unwrap();
+    let close = file_items.iter().find(|i| i.is(AppCommand::Close)).unwrap();
     assert_eq!(close.shortcut.as_deref(), Some("Ctrl+W"));
     let clear = file_items
         .iter()
-        .find(|i| i.command == AppCommand::ClearRecent)
+        .find(|i| i.is(AppCommand::ClearRecent))
         .unwrap();
     assert!(clear.enabled);
     // The list is a submenu entry between Open and Close.
     let at = |f: &dyn Fn(&MenuEntry) -> bool| model[0].entries.iter().position(f).unwrap();
-    let open = at(&|e| matches!(e, MenuEntry::Item(i) if i.command == AppCommand::Open));
+    let open = at(&|e| matches!(e, MenuEntry::Item(i) if i.is(AppCommand::Open)));
     let sub = at(&|e| matches!(e, MenuEntry::Submenu(_)));
-    let shut = at(&|e| matches!(e, MenuEntry::Item(i) if i.command == AppCommand::Close));
+    let shut = at(&|e| matches!(e, MenuEntry::Item(i) if i.is(AppCommand::Close)));
     assert!(open < sub && sub < shut);
 }
 
@@ -302,7 +299,7 @@ fn an_empty_recent_list_has_only_a_disabled_clear_menu() {
     let menu = recent_menu(&s);
     let items: Vec<_> = menu.items().collect();
     assert_eq!(items.len(), 1);
-    assert_eq!(items[0].command, AppCommand::ClearRecent);
+    assert_eq!(items[0].app_command(), Some(AppCommand::ClearRecent));
     assert!(!items[0].enabled);
 }
 

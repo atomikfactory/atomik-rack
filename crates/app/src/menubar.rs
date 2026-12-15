@@ -585,11 +585,13 @@ impl MenuBar {
                 let chain = self.chain(menus, self.window);
                 match &chain[level].entries[row] {
                     MenuEntry::Item(item) if item.enabled => {
-                        let command = item.command;
+                        let command = item.app_command();
                         self.close();
-                        MenuBarOutcome::Command(command)
+                        command.map_or(MenuBarOutcome::Consumed, MenuBarOutcome::Command)
                     }
-                    MenuEntry::Item(item) => MenuBarOutcome::Refused(item.command),
+                    MenuEntry::Item(item) => item
+                        .app_command()
+                        .map_or(MenuBarOutcome::Consumed, MenuBarOutcome::Refused),
                     MenuEntry::Submenu(_) => {
                         // A click opens the submenu again if the pointer had left it.
                         self.open_flyout(level, row);
@@ -707,10 +709,15 @@ impl MenuBar {
             }
             Key::Enter | Key::Space => match lit_entry {
                 Some(MenuEntry::Item(item)) if item.enabled => {
+                    let command = item.app_command();
                     self.close();
-                    return MenuBarOutcome::Command(item.command);
+                    return command.map_or(MenuBarOutcome::Consumed, MenuBarOutcome::Command);
                 }
-                Some(MenuEntry::Item(item)) => return MenuBarOutcome::Refused(item.command),
+                Some(MenuEntry::Item(item)) => {
+                    return item
+                        .app_command()
+                        .map_or(MenuBarOutcome::Consumed, MenuBarOutcome::Refused);
+                }
                 Some(MenuEntry::Submenu(_)) => {
                     if let Some(row) = lit_submenu {
                         self.open_flyout_keyed(menus, level, row);
@@ -1273,7 +1280,7 @@ mod tests {
             };
             assert_eq!(
                 press(&mut bar, &m, k),
-                MenuBarOutcome::Command(item.command)
+                MenuBarOutcome::Command(item.app_command().unwrap())
             );
             assert!(!bar.is_open());
         }

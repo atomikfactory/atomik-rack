@@ -76,9 +76,9 @@ fn the_options_menu_opens_the_manager_and_escape_closes_it() {
     let menu = s.menu_model();
     let options = menu.iter().find(|m| m.title == "Options").expect("Options");
     assert!(
-        options.items().any(
-            |i| i.command == AppCommand::PluginManager && i.label.starts_with("Plugin Manager")
-        ),
+        options
+            .items()
+            .any(|i| i.is(AppCommand::PluginManager) && i.label.starts_with("Plugin Manager")),
         "Options > Plugin Manager"
     );
     assert!(!s.plugin_manager_open());

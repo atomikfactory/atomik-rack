@@ -639,10 +639,12 @@ shortcut, checked state and whether it can be chosen now.",
     )
 }
 
-fn command_text(c: &AppCommand) -> Option<String> {
-    c.command_id().map(|(id, arg)| match arg {
-        Some(a) => format!("{id}:{a}"),
-        None => id.to_string(),
+/// The id a menu item is listed and run by (`id` or `id:arg`); none for the items that name a
+/// group or a bus by a number the registry does not list.
+fn command_text(item: &atomik_app::commands::MenuItem) -> Option<String> {
+    item.is_registry_command().then(|| match item.arg() {
+        Some(a) => format!("{}:{a}", item.command),
+        None => item.command.to_string(),
     })
 }
 
@@ -661,7 +663,7 @@ fn commands(server: &mut Server, args: &Args) -> Result<ToolOutput, String> {
             continue;
         }
         for item in menu.items() {
-            let Some(id) = command_text(&item.command) else {
+            let Some(id) = command_text(item) else {
                 continue;
             };
             if enabled_only && !item.enabled {
@@ -761,7 +763,7 @@ fn command(server: &mut Server, args: &Args) -> Result<ToolOutput, String> {
         .menu_model()
         .iter()
         .flat_map(|m| m.items().cloned().collect::<Vec<_>>())
-        .find(|item| command_text(&item.command).as_deref() == Some(id));
+        .find(|item| command_text(item).as_deref() == Some(id));
     // A command whose argument names a runtime thing (a snapshot) may be run without its own
     // menu item: the argument is what the menu cannot spell.
     let snapshot_arg = arg.is_some() && id.ends_with("_snapshot");
@@ -779,7 +781,7 @@ fn command(server: &mut Server, args: &Args) -> Result<ToolOutput, String> {
     let special = snapshot_special(session.shell().core().doc(), id, arg)?;
     let command = match (&special, arg, &item) {
         (Some(_), _, _) => None,
-        (None, None, Some(item)) => Some(item.command),
+        (None, None, Some(item)) => item.app_command(),
         // A command that takes an argument the menu cannot spell (a group id) is built from it.
         (None, Some(a), _) => {
             let a = snapshot_number(session.shell().core().doc(), id, a)?;

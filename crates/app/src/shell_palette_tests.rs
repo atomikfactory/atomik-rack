@@ -119,7 +119,7 @@ fn the_command_is_in_the_help_menu_with_its_key() {
         .find(|m| m.title == "Help")
         .and_then(|m| {
             m.items()
-                .find(|i| i.command == AppCommand::CommandPalette)
+                .find(|i| i.is(AppCommand::CommandPalette))
                 .cloned()
         })
         .expect("Command Palette in the Help menu");
@@ -130,7 +130,7 @@ fn the_command_is_in_the_help_menu_with_its_key() {
         .menu_model()
         .iter()
         .flat_map(|m| m.items())
-        .filter(|i| i.command == AppCommand::CommandPalette)
+        .filter(|i| i.is(AppCommand::CommandPalette))
         .count();
     assert_eq!(count, 1);
     assert_eq!(

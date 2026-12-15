@@ -309,9 +309,9 @@ fn the_menu_has_the_entry_in_options() {
         .iter()
         .find(|m| m.title == "Options")
         .expect("an Options menu");
-    let found = options.items().any(|i| {
-        i.command == AppCommand::AudioSetup && i.label.starts_with("Audio and MIDI Setup")
-    });
+    let found = options
+        .items()
+        .any(|i| i.is(AppCommand::AudioSetup) && i.label.starts_with("Audio and MIDI Setup"));
     assert!(found, "Options > Audio and MIDI Setup...");
     let _ = std::fs::remove_dir_all(&dir);
 }

@@ -124,7 +124,7 @@ fn menu_row(s: &Shell<NullBackend>, menu: &str, command: AppCommand) -> (String,
         .into_iter()
         .find(|m| m.title == menu)
         .unwrap();
-    let row = m.items().find(|i| i.command == command).expect("the row");
+    let row = m.items().find(|i| i.is(command)).expect("the row");
     (row.label.to_string(), row.enabled)
 }
 

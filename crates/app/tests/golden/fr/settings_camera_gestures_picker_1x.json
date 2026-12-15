@@ -31,7 +31,7 @@
 {"text":"Aucun","at":[236.00,156.00],"size":12.00,"weight":400,"align":"start","color":"#ece8e1ff"},
 {"fill":{"rrect":[228.00,166.00,940.00,190.00,4.00]},"brush":"#ffe08ab0"},
 {"text":"Contourner tous les players","at":[236.00,182.00],"size":12.00,"weight":400,"align":"start","color":"#ece8e1ff"},
-{"text":"Créer un player","at":[236.00,208.00],"size":12.00,"weight":400,"align":"start","color":"#ece8e1ff"},
+{"text":"Créer un player…","at":[236.00,208.00],"size":12.00,"weight":400,"align":"start","color":"#ece8e1ff"},
 {"text":"Changer l'affichage des câbles","at":[236.00,234.00],"size":12.00,"weight":400,"align":"start","color":"#ece8e1ff"},
 {"text":"Replier tous les players","at":[236.00,260.00],"size":12.00,"weight":400,"align":"start","color":"#ece8e1ff"},
 {"text":"Suivre la tête de lecture","at":[236.00,286.00],"size":12.00,"weight":400,"align":"start","color":"#ece8e1ff"},

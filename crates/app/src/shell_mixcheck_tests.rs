@@ -121,7 +121,7 @@ fn the_mixer_menu_has_check_mix() {
         .unwrap();
     let row = mixer
         .items()
-        .find(|i| i.command == AppCommand::CheckMix)
+        .find(|i| i.is(AppCommand::CheckMix))
         .expect("the row");
     assert_eq!(row.label, "Check Mix\u{2026}");
     assert!(row.enabled);
