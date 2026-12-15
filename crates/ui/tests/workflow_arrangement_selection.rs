@@ -591,10 +591,10 @@ fn reverse_scale_and_chop_work_on_the_selected_clips_in_time_order() {
         })
     );
     v.set_reverse_graphical(true);
-    // The percent panel is the application's: the view says where to find it.
+    // The percent panel is the application's: the view passes it on, and the app opens it.
     assert!(matches!(
         v.command("sequencer.scale_tempo", Some("dialog"), &doc, &reg),
-        CommandOutcome::NotApplicable(_)
+        CommandOutcome::Declined
     ));
     assert_eq!(
         v.command("sequencer.scale_tempo", Some("double"), &doc, &reg),
