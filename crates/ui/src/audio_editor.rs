@@ -427,6 +427,36 @@ pub struct AudioEditorView {
     strip: crate::clip_strip::ClipStrip,
 }
 
+/// The command ids `AudioEditorView::command` (`tool.speaker` is also in `viewport::TOOL_COMMAND_IDS`) handles, spelled out one by one (the command coverage
+/// test in `atomik-app` checks them against the registry).
+pub const COMMAND_IDS: &[&str] = &[
+    "edit.delete",
+    "edit.select_all",
+    "editor.audio_add_marker",
+    "editor.audio_add_transients",
+    "editor.audio_mode_overview",
+    "editor.audio_mode_slice",
+    "editor.audio_mode_vocal",
+    "editor.audio_revert",
+    "editor.audio_split_markers",
+    "editor.audio_to_slicer",
+    "editor.nudge_left",
+    "editor.nudge_left_beat",
+    "editor.nudge_left_tick",
+    "editor.nudge_right",
+    "editor.nudge_right_beat",
+    "editor.nudge_right_tick",
+    "editor.select_next_note",
+    "editor.select_prev_note",
+    "editor.vocal_correct",
+    "editor.vocal_flatten",
+    "editor.vocal_reset",
+    "editor.vocal_scale",
+    "sequencer.select_next_track",
+    "sequencer.select_prev_track",
+    "tool.speaker",
+];
+
 impl AudioEditorView {
     /// Switches to `theme`: the colours are derived again and the view repaints (the accent
     /// follows at the next sync).

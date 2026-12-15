@@ -35,3 +35,13 @@ _Avoid_: explain-only request, explain mode
 **Activity line**:
 The short line a tool call leaves in the assistant's conversation, such as "Read the song".
 _Avoid_: activity label, quiet line
+
+## Commands
+
+**Command**:
+Something the user can run by its **Command id** from a key, a menu, the palette or a gesture, such as `edit.duplicate`.
+_Avoid_: action (an assistant **Op** is not a command), shortcut
+
+**Command id**:
+A **Command**'s dotted name, the one name keys, menus, the palette and gestures all use.
+_Avoid_: command name, action id

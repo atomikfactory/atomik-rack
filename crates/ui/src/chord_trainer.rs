@@ -259,6 +259,27 @@ pub struct ChordTrainerView {
     status: Option<String>,
 }
 
+/// The command ids `ChordTrainerView::command` handles, spelled out one by one (the command coverage
+/// test in `atomik-app` checks them against the registry).
+pub const COMMAND_IDS: &[&str] = &[
+    "editor.trainer_beats",
+    "editor.trainer_bpm",
+    "editor.trainer_capo",
+    "editor.trainer_edit_list",
+    "editor.trainer_instrument",
+    "editor.trainer_key",
+    "editor.trainer_mode",
+    "editor.trainer_order",
+    "editor.trainer_pair",
+    "editor.trainer_reset_scores",
+    "editor.trainer_sevenths",
+    "editor.trainer_skip",
+    "editor.trainer_source",
+    "editor.trainer_start",
+    "editor.trainer_tuning",
+    "editor.trainer_voicing",
+];
+
 impl ChordTrainerView {
     /// A view with the key of C major, the guitar and a drill of four beats a chord at 60 BPM.
     pub fn new(theme: Theme) -> Self {

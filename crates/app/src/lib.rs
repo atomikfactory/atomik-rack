@@ -41,6 +41,8 @@ pub mod cli;
 pub mod clicks;
 pub mod clipboard;
 pub mod clipboard_os;
+#[cfg(test)]
+mod command_coverage_tests;
 pub mod commands;
 pub mod consent_dialog;
 pub mod context_menus;

@@ -590,15 +590,21 @@ const COMMANDS: &[CommandDef] = &[
         "Cancel Browser Search",
         G::Browser,
         C::Browser,
-    ),
+    )
+    .decline(),
     cmd(
         "browser.create",
         "Create Selected Device",
         G::Browser,
         C::Browser,
-    ),
-    cmd("browser.move_down", "Browser Down", G::Browser, C::Browser).rep(),
-    cmd("browser.move_up", "Browser Up", G::Browser, C::Browser).rep(),
+    )
+    .decline(),
+    cmd("browser.move_down", "Browser Down", G::Browser, C::Browser)
+        .rep()
+        .decline(),
+    cmd("browser.move_up", "Browser Up", G::Browser, C::Browser)
+        .rep()
+        .decline(),
     cmd(
         "camera.calibrate",
         "Calibrate Camera Twist",

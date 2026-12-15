@@ -270,6 +270,23 @@ pub struct ChordSheetView {
     expect_new: Option<usize>,
 }
 
+/// The command ids `ChordSheetView::command` handles, spelled out one by one (the command coverage
+/// test in `atomik-app` checks them against the registry).
+pub const COMMAND_IDS: &[&str] = &[
+    "editor.sheet_apply_transpose",
+    "editor.sheet_autoscroll",
+    "editor.sheet_capo",
+    "editor.sheet_delete",
+    "editor.sheet_edit_text",
+    "editor.sheet_font",
+    "editor.sheet_new",
+    "editor.sheet_rename",
+    "editor.sheet_select",
+    "editor.sheet_spelling",
+    "editor.sheet_transpose",
+    "practice.loop_selection",
+];
+
 impl ChordSheetView {
     /// A view with no sheet.
     pub fn new(theme: Theme) -> Self {

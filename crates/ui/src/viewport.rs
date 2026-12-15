@@ -31,6 +31,19 @@ pub enum Tool {
     Hand,
 }
 
+/// The command ids [`Tool::from_command`] resolves (the arrangement takes all of them, the note
+/// editors the [`Tool::NOTE`] ones, the audio editor `tool.speaker`), spelled out one by one.
+pub const TOOL_COMMAND_IDS: &[&str] = &[
+    "tool.select",
+    "tool.pencil",
+    "tool.eraser",
+    "tool.razor",
+    "tool.speaker",
+    "tool.mute",
+    "tool.magnifier",
+    "tool.hand",
+];
+
 impl Tool {
     /// Every tool, in palette order.
     pub const ALL: [Tool; 8] = [

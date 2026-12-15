@@ -127,6 +127,18 @@ pub const TEXT_COMMANDS: [&str; 6] = [
     "edit.paste",
 ];
 
+/// The command ids `TextField::command` handles (the [`TEXT_COMMANDS`] and Delete), spelled
+/// out one by one; the rack's search field and the launcher's edit field pass these on.
+pub const COMMAND_IDS: &[&str] = &[
+    "edit.copy",
+    "edit.cut",
+    "edit.delete",
+    "edit.paste",
+    "edit.redo",
+    "edit.select_all",
+    "edit.undo",
+];
+
 /// Whether `id` is one of the [`TEXT_COMMANDS`].
 pub fn is_text_command(id: &str) -> bool {
     TEXT_COMMANDS.contains(&id)
