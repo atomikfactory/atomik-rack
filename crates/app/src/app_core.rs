@@ -5020,6 +5020,7 @@ pub use ara_core::{ARA_QUIET_SECS, AraEditorState, AraEditorTarget, AraSessionSt
 
 #[path = "app_core_workflow.rs"]
 mod workflow;
+pub use workflow::PANE_COMMAND_IDS;
 
 #[path = "app_core_setups.rs"]
 mod setups;
@@ -5055,6 +5056,7 @@ mod settings_ops;
 
 #[path = "app_core_clipboard.rs"]
 mod clipboard_ops;
+pub use clipboard_ops::CLIPBOARD_COMMAND_IDS;
 
 #[path = "app_core_os_clipboard.rs"]
 mod os_clipboard_ops;

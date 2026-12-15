@@ -379,6 +379,16 @@ pub struct StepEditorView {
     repaint: bool,
 }
 
+/// The command ids `StepEditorView::command` handles, spelled out one by one (the command coverage
+/// test in `atomik-app` checks them against the registry).
+pub const COMMAND_IDS: &[&str] = &[
+    "editor.step_alter",
+    "editor.step_invert",
+    "editor.step_randomise",
+    "editor.step_shift",
+    "editor.toggle_note_mute",
+];
+
 impl StepEditorView {
     /// Switches to `theme`: the colours are derived again and the view repaints (the accent
     /// follows at the next sync).

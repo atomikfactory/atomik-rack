@@ -42,12 +42,9 @@ impl ArrangementView {
                 let percent = match arg? {
                     "double" => 200.0,
                     "halve" => 50.0,
-                    // The percent panel is the application's: a view cannot open it.
-                    "dialog" => {
-                        return Some(CommandOutcome::NotApplicable(
-                            "Scale Tempo with a percentage opens from the Edit menu".into(),
-                        ));
-                    }
+                    // The percent panel is the application's: a view cannot open it, the
+                    // shell's command does.
+                    "dialog" => return Some(CommandOutcome::Declined),
                     other => match other.parse::<f64>() {
                         Ok(p) => p,
                         Err(_) => return Some(CommandOutcome::Declined),

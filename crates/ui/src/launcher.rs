@@ -264,6 +264,18 @@ pub struct LauncherView {
     repaint: Cell<bool>,
 }
 
+/// The command ids `LauncherView::command` (its edit field also takes the text commands, see `text_field::COMMAND_IDS`) handles, spelled out one by one (the command coverage
+/// test in `atomik-app` checks them against the registry).
+pub const COMMAND_IDS: &[&str] = &[
+    "edit.copy",
+    "edit.cut",
+    "edit.delete",
+    "edit.duplicate",
+    "edit.paste",
+    "launcher.launch",
+    "launcher.launch_scene",
+];
+
 impl LauncherView {
     /// An empty view.
     pub fn new(theme: Theme) -> Self {

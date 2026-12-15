@@ -993,6 +993,29 @@ pub struct ConsoleView {
     repaint: bool,
 }
 
+/// The command ids `ConsoleView::command` handles, spelled out one by one (the command coverage
+/// test in `atomik-app` checks them against the registry).
+pub const COMMAND_IDS: &[&str] = &[
+    "edit.delete",
+    "edit.select_all",
+    "mixer.extend_left",
+    "mixer.extend_right",
+    "mixer.scroll_end",
+    "mixer.scroll_home",
+    "mixer.scroll_left",
+    "mixer.scroll_right",
+    "mixer.select_left",
+    "mixer.select_right",
+    "mixer.value_down",
+    "mixer.value_down_fine",
+    "mixer.value_page_down",
+    "mixer.value_page_down_fine",
+    "mixer.value_page_up",
+    "mixer.value_page_up_fine",
+    "mixer.value_up",
+    "mixer.value_up_fine",
+];
+
 impl ConsoleView {
     /// Sets how far a knob or fader has to be dragged to sweep its range.
     pub fn set_knob_range(&mut self, range: widget::KnobRange) {

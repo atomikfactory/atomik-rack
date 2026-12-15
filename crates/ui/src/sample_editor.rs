@@ -229,6 +229,10 @@ pub struct SampleEditorView {
     repaint: bool,
 }
 
+/// The command ids `SampleEditorView::command` handles, spelled out one by one (the command coverage
+/// test in `atomik-app` checks them against the registry).
+pub const COMMAND_IDS: &[&str] = &["edit.delete"];
+
 impl SampleEditorView {
     /// Switches to `theme`: the colours are derived again and the view repaints (the accent
     /// follows at the next sync).

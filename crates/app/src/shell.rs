@@ -7672,11 +7672,6 @@ impl<B: AudioBackend> Shell<B> {
     /// The commands the shell itself runs (see [`Self::run_command`]).
     fn run_shell_command(&mut self, id: &str, arg: Option<&str>) -> Option<Vec<ShellRequest>> {
         match (id, arg) {
-            // The quantize key outside an editor: the selected clips of the arrangement.
-            ("editor.quantize", None) => {
-                let pane = self.live_pane(self.focus);
-                self.apply_last_quantize(pane);
-            }
             // Quantize on every note clip of the selected tracks, with the panel's last settings.
             ("sequencer.track_tool", Some("quantize")) => {
                 let params = self.quantize_values().params();
@@ -7793,24 +7788,6 @@ impl<B: AudioBackend> Shell<B> {
             }
             ("create.device", Some(type_id)) => self.core.create_device_of_type(type_id),
             ("rack.replace_device", Some(type_id)) => self.core.replace_selected_device(type_id),
-            ("sequencer.audio_normalise", None) => self.core.normalise_audio(),
-            ("sequencer.audio_strip_silence", None) => self.open_silence(),
-            ("sequencer.add_reverb_send", None) => self.open_reverb_send(),
-            ("sequencer.scale_tempo", Some("dialog")) => self.open_scale(),
-            ("sequencer.audio_to_notes", None) => self.open_notes(),
-            ("sequencer.detect_chords_from_audio", None) => self.open_chords(),
-            ("sequencer.detect_key_from_audio", None) => {
-                self.core.detect_key_from_audio();
-            }
-            ("sequencer.audio_quantize", None) => self.quantize_audio(),
-            ("sequencer.audio_warp_tempo", None) => self.core.warp_to_song_tempo(),
-            ("sequencer.audio_warp_bars", Some(bars)) => {
-                if let Ok(bars) = bars.parse() {
-                    self.core.warp_bars(bars);
-                }
-            }
-            ("sequencer.audio_warp_panel", None) => self.open_warp(),
-            ("transport.stop", None) => self.core.stop_or_rewind(),
             ("transport.rewind_bar" | "transport.bar_back", None) => self.core.locate_bars(-1),
             ("transport.forward_bar" | "transport.bar_forward", None) => self.core.locate_bars(1),
             ("transport.go_locator", Some("left")) => self.core.go_locator(false),
@@ -7869,10 +7846,6 @@ impl<B: AudioBackend> Shell<B> {
                 self.patch_menu = None;
                 self.core.clean_up_bass();
             }
-            ("rack.split_sub", None) => {
-                self.patch_menu = None;
-                self.core.split_sub();
-            }
             ("rack.preview_player", None) => self.core.preview_selected_player(),
             ("mixer.show_spectrum", None) => self.show_meter(atomik_ui::MeterKind::Spectrum),
             ("mixer.show_phase_meter", None) => self.show_meter(atomik_ui::MeterKind::Phase),
@@ -7883,12 +7856,6 @@ impl<B: AudioBackend> Shell<B> {
                 .core
                 .plugin_learn_command(atomik_ui::PluginLearnMode::Midi),
             ("plugin.skip_loading", None) => self.core.skip_selected_plugin(),
-            ("rack.combine", None) => {
-                self.core.combine_selection();
-            }
-            ("rack.uncombine", None) => {
-                self.core.uncombine_selection();
-            }
             ("rack.move_out", None) => {
                 self.core.move_out_selection();
             }
@@ -10020,10 +9987,13 @@ impl<B: AudioBackend> Shell<B> {
             }
             // Edit > Combine and Uncombine work on the rack's selection, whichever pane has the
             // focus; a refusal is the toast the key gives.
-            AppCommand::Combine | AppCommand::Uncombine => {
-                if let Some((id, arg)) = command.command_id() {
-                    self.run_shell_command(id, arg);
-                }
+            AppCommand::Combine => {
+                self.core.combine_selection();
+                self.close_menubars();
+                Vec::new()
+            }
+            AppCommand::Uncombine => {
+                self.core.uncombine_selection();
                 self.close_menubars();
                 Vec::new()
             }
@@ -10462,6 +10432,11 @@ impl<B: AudioBackend> Shell<B> {
                 self.core.practice_action(action);
                 Vec::new()
             }
+            // The Stop command of the keys and the menu: stops, or returns to zero when idle.
+            AppCommand::Transport(atomik_ui::TransportAction::Stop) => {
+                self.core.stop_or_rewind();
+                Vec::new()
+            }
             AppCommand::Transport(action) => {
                 self.core.transport_action(action);
                 Vec::new()
@@ -10635,6 +10610,7 @@ impl<B: AudioBackend> Shell<B> {
                 Vec::new()
             }
             AppCommand::SplitSub => {
+                self.patch_menu = None;
                 self.core.split_sub();
                 self.close_menubars();
                 Vec::new()
@@ -13315,6 +13291,103 @@ fn text_form(event: &UiEvent) -> UiEvent {
     }
 }
 
+/// The command ids the arms of `Shell::run_shell_command` handle themselves, spelled out one by
+/// one: every literal id of every arm (the `files.*` ids are the ones `files_key` maps to a key
+/// of the file browser). An id that is in none of the arms falls to `AppCommand::from_command`.
+pub const SHELL_COMMAND_IDS: &[&str] = &[
+    "automation.clear_control",
+    "automation.edit_control",
+    "automation.static_control",
+    "controller.knob_page_next",
+    "controller.knob_page_prev",
+    "create.device",
+    "device.ab_copy",
+    "device.ab_toggle",
+    "edit.copy_settings",
+    "edit.paste_settings",
+    "files.delete",
+    "files.down",
+    "files.end",
+    "files.favorite",
+    "files.home",
+    "files.left",
+    "files.open",
+    "files.page_down",
+    "files.page_up",
+    "files.parent",
+    "files.rename",
+    "files.right",
+    "files.search",
+    "files.select_all",
+    "files.stop",
+    "files.toggle_preview",
+    "files.up",
+    "macro.assign_control",
+    "macro.assign_control_new",
+    "macro.remove_control",
+    "midi.forget_control",
+    "midi.learn_control",
+    "mixer.show_phase_meter",
+    "mixer.show_spectrum",
+    "plugin.learn_automation",
+    "plugin.learn_midi",
+    "plugin.skip_loading",
+    "rack.blind_ab",
+    "rack.browse_patch",
+    "rack.clean_up_bass",
+    "rack.go_to_track",
+    "rack.headphone_import",
+    "rack.headphone_import_pick",
+    "rack.headphone_remove",
+    "rack.jack",
+    "rack.load_master_chain",
+    "rack.midi_out_pick",
+    "rack.midi_out_port",
+    "rack.mod_matrix",
+    "rack.move_out",
+    "rack.patch_next",
+    "rack.patch_pick",
+    "rack.patch_prev",
+    "rack.preview_player",
+    "rack.replace_device",
+    "rack.reset_device",
+    "rack.save_master_chain",
+    "rack.save_patch",
+    "rack.save_to_library",
+    "rack.toggle_match",
+    "rack.wheel_pick",
+    "sequencer.clear_lane_groove",
+    "sequencer.clear_lane_static",
+    "sequencer.close_clip",
+    "sequencer.delete_automation_lane",
+    "sequencer.duck_from_pick",
+    "sequencer.lane_groove",
+    "sequencer.mute_automation_lane",
+    "sequencer.save_clip_to_library",
+    "sequencer.set_lane_static",
+    "sequencer.track_tool",
+    "transport.all_notes_off",
+    "transport.bar_back",
+    "transport.bar_forward",
+    "transport.forward_bar",
+    "transport.go_locator",
+    "transport.loop_move",
+    "transport.rewind_bar",
+    "transport.tempo_down",
+    "transport.tempo_up",
+    "video.import_audio_pick",
+    "view.cables_cycle",
+    "view.focus_browser_search",
+];
+
+/// The command ids `Shell::keys_command` handles (the Piano Keys strip), spelled out one by one.
+pub const KEYS_COMMAND_IDS: &[&str] = &[
+    "keys.note",
+    "keys.octave_down",
+    "keys.octave_up",
+    "keys.velocity",
+];
+
 /// The key the file browser panel reads for one of its `files.*` commands: the shell hands the
 /// command to the panel as this key (so a user remap of the chord still drives the panel).
 /// `None` for an id that is not a panel command.
@@ -13861,3 +13934,7 @@ mod fretboard_tests;
 #[cfg(test)]
 #[path = "shell_chord_wheel_tests.rs"]
 mod chord_wheel_tests;
+
+#[cfg(test)]
+#[path = "shell_command_paths_tests.rs"]
+mod command_paths_tests;

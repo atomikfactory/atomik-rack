@@ -315,6 +315,37 @@ enum Drag {
     },
 }
 
+/// The command ids `TabEditorView::command` handles, spelled out one by one (the command coverage
+/// test in `atomik-app` checks them against the registry).
+pub const COMMAND_IDS: &[&str] = &[
+    "edit.copy",
+    "edit.cut",
+    "edit.delete",
+    "edit.paste",
+    "edit.select_all",
+    "editor.tab_bar_next",
+    "editor.tab_bar_prev",
+    "editor.tab_bend_amount",
+    "editor.tab_cursor_down",
+    "editor.tab_cursor_left",
+    "editor.tab_cursor_right",
+    "editor.tab_cursor_up",
+    "editor.tab_dotted",
+    "editor.tab_duration",
+    "editor.tab_extend",
+    "editor.tab_refret",
+    "editor.tab_string_down",
+    "editor.tab_string_up",
+    "editor.tab_technique",
+    "editor.tab_transpose",
+    "editor.tab_triplet",
+    "editor.tab_tuning",
+    "editor.tab_zoom_in",
+    "editor.tab_zoom_out",
+    "practice.loop_selection",
+    "sequencer.follow",
+];
+
 impl TabEditorView {
     /// A closed editor.
     pub fn new(theme: Theme) -> Self {

@@ -951,6 +951,30 @@ fn param_cmd(key: &DeviceKey, param: &str, value: f32, merge: Option<u64>) -> Ui
     })
 }
 
+/// The command ids `RackView::command`: the device selection commands (its search field also takes the text commands, see `text_field::COMMAND_IDS`) handles, spelled out one by one (the command coverage
+/// test in `atomik-app` checks them against the registry).
+pub const COMMAND_IDS: &[&str] = &[
+    "browser.cancel",
+    "browser.create",
+    "browser.move_down",
+    "browser.move_up",
+    "edit.delete",
+    "edit.duplicate",
+    "edit.select_all",
+    "rack.add_column",
+    "rack.add_insert_effect",
+    "rack.add_send_effect",
+    "rack.assign_send",
+    "rack.auto_route",
+    "rack.disconnect",
+    "rack.extend_next",
+    "rack.extend_prev",
+    "rack.remove_column",
+    "rack.select_group",
+    "rack.select_next",
+    "rack.select_prev",
+];
+
 impl RackView {
     /// Tells the view the song key (short name) and the chord of the lane at the playhead: the
     /// SONG tags of the Key & Chord and Arpeggiator panels that follow the song name them.
@@ -5538,34 +5562,10 @@ impl RackView {
                 }
             }
             match key {
-                // Create mode: Esc cancels and closes, nothing is removed.
-                Key::Escape if self.browser.create.is_some() || self.inserting() => {
-                    self.set_browser_visible(false)
-                }
-                Key::Escape if self.browser.search.is_empty() => self.browser.focused = false,
-                Key::Escape => {
-                    self.browser.clear_query();
-                    self.browser.query_changed(registry);
-                }
-                Key::Down if !rows.is_empty() => {
-                    self.browser.highlighted =
-                        Browser::next_selectable(&rows, self.browser.highlighted);
-                }
-                Key::Up => {
-                    self.browser.highlighted =
-                        Browser::prev_selectable(&rows, self.browser.highlighted);
-                }
-                Key::Enter => {
-                    if let Some(row) = rows.get(self.browser.highlighted)
-                        && row.selectable()
-                    {
-                        let inserting = self.inserting();
-                        out.extend(self.add_row_action(row, doc, modifiers));
-                        if inserting || (self.browser.create.is_some() && !self.browser.keep_open) {
-                            self.set_browser_visible(false);
-                        }
-                    }
-                }
+                Key::Escape => self.browser_escape(registry),
+                Key::Down => self.browser_step(true, &rows),
+                Key::Up => self.browser_step(false, &rows),
+                Key::Enter => self.browser_add_row(&rows, doc, modifiers, out),
                 _ => {}
             }
             return;
@@ -5676,6 +5676,27 @@ impl RackView {
             self.repaint = true;
             return CommandOutcome::Handled(Vec::new());
         }
+        // The browser keys, while the browser has the keyboard (a rename in progress and a
+        // device dragged out of the browser keep their own Escape: the key goes to them).
+        if matches!(
+            id,
+            "browser.cancel" | "browser.create" | "browser.move_down" | "browser.move_up"
+        ) {
+            let free = self.rename.is_none() && !matches!(self.drag, Drag::Browser { .. });
+            if !(free && self.search_has_focus()) {
+                return CommandOutcome::Declined;
+            }
+            self.repaint = true;
+            let rows = self.browser.list(registry);
+            let mut out = Vec::new();
+            match id {
+                "browser.cancel" => self.browser_escape(registry),
+                "browser.move_down" => self.browser_step(true, &rows),
+                "browser.move_up" => self.browser_step(false, &rows),
+                _ => self.browser_add_row(&rows, doc, Modifiers::default(), &mut out),
+            }
+            return CommandOutcome::Handled(out);
+        }
         // The selection holds keys local to the scope: work on the scope's view of the
         // document and lift the actions out, as `handle` does.
         let view = self.prepare(doc, registry);
@@ -5683,6 +5704,49 @@ impl RackView {
         match self.selection_command(id, &view, registry) {
             Some(outcome) => outcome,
             None => CommandOutcome::Declined,
+        }
+    }
+
+    /// Escape in the focused device browser: Create mode (or an insert) cancels and closes,
+    /// nothing is removed; otherwise the search is cleared, then the focus leaves the field.
+    fn browser_escape(&mut self, registry: &Registry) {
+        if self.browser.create.is_some() || self.inserting() {
+            self.set_browser_visible(false);
+        } else if self.browser.search.is_empty() {
+            self.browser.focused = false;
+        } else {
+            self.browser.clear_query();
+            self.browser.query_changed(registry);
+        }
+    }
+
+    /// Down or Up in the focused device browser: the next or previous selectable row.
+    fn browser_step(&mut self, down: bool, rows: &[crate::browser::BrowserRow]) {
+        if down {
+            if !rows.is_empty() {
+                self.browser.highlighted = Browser::next_selectable(rows, self.browser.highlighted);
+            }
+        } else {
+            self.browser.highlighted = Browser::prev_selectable(rows, self.browser.highlighted);
+        }
+    }
+
+    /// Enter in the focused device browser: adds the highlighted row.
+    fn browser_add_row(
+        &mut self,
+        rows: &[crate::browser::BrowserRow],
+        doc: &RackDoc,
+        modifiers: Modifiers,
+        out: &mut Vec<UiAction>,
+    ) {
+        if let Some(row) = rows.get(self.browser.highlighted)
+            && row.selectable()
+        {
+            let inserting = self.inserting();
+            out.extend(self.add_row_action(row, doc, modifiers));
+            if inserting || (self.browser.create.is_some() && !self.browser.keep_open) {
+                self.set_browser_visible(false);
+            }
         }
     }
 

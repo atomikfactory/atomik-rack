@@ -12,6 +12,10 @@ use atomik_ui::keymap::{CommandOutcome, Roles};
 /// Merge ids of the tempo taps start here (the views use multiples of 2^40 up to 13).
 const TAP_MERGE_BASE: u64 = 14 << 40;
 
+/// The command ids `AppCore::pane_command` handles itself before it offers a command to a view
+/// (Delete while recording throws the take away); spelled out one by one.
+pub const PANE_COMMAND_IDS: &[&str] = &["edit.delete"];
+
 impl<S: EngineSink> AppCore<S> {
     /// Switches every view the core owns to `theme`; what was recorded with the old colours is
     /// dropped and everything repaints.

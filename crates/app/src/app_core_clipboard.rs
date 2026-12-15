@@ -50,6 +50,11 @@ pub(super) struct ClipPasteMemo {
     pub(super) chain: Option<(DeviceKey, i64, i64)>,
 }
 
+/// The command ids `AppCore::clipboard_command` handles (`edit.duplicate` only on the console's
+/// strips), spelled out one by one.
+pub const CLIPBOARD_COMMAND_IDS: &[&str] =
+    &["edit.copy", "edit.cut", "edit.duplicate", "edit.paste"];
+
 impl<S: EngineSink> AppCore<S> {
     /// Pastes clips in the arrangement: onto the track and lane chosen, at a spot the user chose.
     ///
