@@ -33,7 +33,7 @@ may break APIs and the patch and project formats.
 
 - **A menu command and its key do the same thing.** Stop from the Transport menu now goes back to the start when
   nothing is playing, as the key always did. The Scale Tempo dialog opens from its key whatever pane has the keyboard
-  (with the arrangement focused it showed "opens from the Edit menu" instead). Split from the menu closes an open
+  (with the arrangement focused it showed "opens from the Edit menu" instead). Split Sub from the menu closes an open
   patch menu first, as the key did.
 - **The device browser's commands can be rebound.** Create Selected Device, Browser Up, Browser Down and Cancel Browser
   Search now run as commands (from the palette, a gesture, or a key bound with Ctrl or a function key); before,
