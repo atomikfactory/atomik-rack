@@ -35,8 +35,8 @@ may break APIs and the patch and project formats.
   nothing is playing, as the key always did. The Scale Tempo dialog opens from its key whatever pane has the keyboard
   (with the arrangement focused it showed "opens from the Edit menu" instead). Split from the menu closes an open
   patch menu first, as the key did.
-- **The device browser's commands can be rebound.** Create Selected Device, Move Up, Move Down and Cancel in the
-  device browser now run as commands (from the palette, a gesture, or a key bound with Ctrl or a function key); before,
+- **The device browser's commands can be rebound.** Create Selected Device, Browser Up, Browser Down and Cancel Browser
+  Search now run as commands (from the palette, a gesture, or a key bound with Ctrl or a function key); before,
   only the fixed keys worked and a new binding did nothing.
 - **French for the first-song tour.** The steps, buttons and tooltips of the first-song tour panel were English in
   French; they are translated now, and the panel wraps the text after translating it, for both tours.
