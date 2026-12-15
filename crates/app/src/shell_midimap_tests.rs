@@ -46,7 +46,7 @@ fn mixer_item(s: &Shell<NullBackend>, command: AppCommand) -> crate::commands::M
     s.menu_model()
         .into_iter()
         .find(|m| m.title == "Mixer")
-        .and_then(|m| m.items().find(|i| i.command == command).cloned())
+        .and_then(|m| m.items().find(|i| i.is(command)).cloned())
         .expect("in the Mixer menu")
 }
 

@@ -92,8 +92,14 @@ impl ArgKind {
 pub struct CommandDef {
     /// Stable dotted id (`edit.duplicate`).
     pub id: &'static str,
-    /// Menu text (Atomik's own words).
+    /// Menu text (Atomik's own words); a trailing `\u{2026}` marks a command that opens a dialog.
     pub label: &'static str,
+    /// A shorter text for the menu bar when the command sits inside a submenu that already names
+    /// what it is about (`Slower` in a Speed submenu). The palette and the keymap keep `label`.
+    pub menu_label: Option<&'static str>,
+    /// The menu text of each argument choice that appears in a menu, as `(choice, text)`: a
+    /// choice with no entry is shown with the label of the command.
+    pub choice_labels: &'static [(&'static str, &'static str)],
     /// The group it is listed under.
     pub group: Group,
     /// The context it is bound in by default.
@@ -112,6 +118,8 @@ const fn cmd(id: &'static str, label: &'static str, group: Group, context: Conte
     CommandDef {
         id,
         label,
+        menu_label: None,
+        choice_labels: &[],
         group,
         context,
         args: None,
@@ -122,6 +130,29 @@ const fn cmd(id: &'static str, label: &'static str, group: Group, context: Conte
 }
 
 impl CommandDef {
+    /// The text of the menu bar item for this command with `arg`: the label of the choice, else
+    /// the menu label, else the label.
+    pub fn menu_text(&self, arg: Option<&str>) -> &'static str {
+        arg.and_then(|a| self.choice_label(a))
+            .or(self.menu_label)
+            .unwrap_or(self.label)
+    }
+
+    /// The menu text of the choice `arg`, if it has one.
+    pub fn choice_label(&self, arg: &str) -> Option<&'static str> {
+        self.choice_labels
+            .iter()
+            .find_map(|(a, l)| (*a == arg).then_some(*l))
+    }
+
+    const fn menu_label(mut self, label: &'static str) -> Self {
+        self.menu_label = Some(label);
+        self
+    }
+    const fn choice_labels(mut self, labels: &'static [(&'static str, &'static str)]) -> Self {
+        self.choice_labels = labels;
+        self
+    }
     const fn arg(mut self, choices: &'static [&'static str]) -> Self {
         self.args = Some(ArgKind::Choice(choices));
         self
@@ -539,6 +570,16 @@ const COMMANDS: &[CommandDef] = &[
         G::Global,
         C::Global,
     )
+    .choice_labels(&[
+        ("0", "0 (off)"),
+        ("1", "1"),
+        ("16", "16"),
+        ("2", "2"),
+        ("32", "32"),
+        ("4", "4"),
+        ("64", "64"),
+        ("8", "8"),
+    ])
     .arg(INPUT_CHANNEL_ARGS)
     .menu(),
     cmd(
@@ -547,9 +588,18 @@ const COMMANDS: &[CommandDef] = &[
         G::Global,
         C::Global,
     )
+    .choice_labels(&[
+        ("1", "1"),
+        ("16", "16"),
+        ("2", "2"),
+        ("32", "32"),
+        ("4", "4"),
+        ("64", "64"),
+        ("8", "8"),
+    ])
     .arg(OUTPUT_CHANNEL_ARGS)
     .menu(),
-    cmd("audio.plugins", "Plugins", G::Global, C::Global).menu(),
+    cmd("audio.plugins", "Plugins\u{2026}", G::Global, C::Global).menu(),
     cmd(
         "audio.rescan_midi",
         "Rescan MIDI Ports",
@@ -560,13 +610,13 @@ const COMMANDS: &[CommandDef] = &[
     cmd("audio.restart", "Restart Audio", G::Global, C::Global).menu(),
     cmd(
         "audio.separate_stems",
-        "Separate Stems",
+        "Separate Stems\u{2026}",
         G::Global,
         C::Global,
     )
     .menu()
     .decline(),
-    cmd("audio.settings", "Settings", G::Global, C::Global).menu(),
+    cmd("audio.settings", "Settings\u{2026}", G::Global, C::Global).menu(),
     cmd(
         "automation.clear_control",
         "Clear Automation",
@@ -634,22 +684,34 @@ const COMMANDS: &[CommandDef] = &[
     )
     .menu(),
     cmd("create.device", "Create Device", G::Create, C::Global),
-    cmd("create.effect", "Create Effect", G::Create, C::Global).menu(),
+    cmd(
+        "create.effect",
+        "Create Effect\u{2026}",
+        G::Create,
+        C::Global,
+    )
+    .menu(),
     cmd(
         "create.instrument",
-        "Create Instrument",
+        "Create Instrument\u{2026}",
         G::Create,
         C::Global,
     )
     .menu(),
     cmd(
         "create.mixer_channel",
-        "Create Mixer Channel",
+        "Create Mixer Channel\u{2026}",
         G::Create,
         C::Global,
     )
     .menu(),
-    cmd("create.player", "Create Player", G::Create, C::Global).menu(),
+    cmd(
+        "create.player",
+        "Create Player\u{2026}",
+        G::Create,
+        C::Global,
+    )
+    .menu(),
     cmd(
         "device.ab_copy",
         "Copy Device A/B Settings",
@@ -676,7 +738,7 @@ const COMMANDS: &[CommandDef] = &[
     cmd("edit.paste_settings", "Paste Settings", G::Edit, C::Rack),
     cmd(
         "edit.quantize_options",
-        "Quantize Options",
+        "Quantize Options\u{2026}",
         G::Edit,
         C::Global,
     )
@@ -1319,9 +1381,16 @@ const COMMANDS: &[CommandDef] = &[
         G::Global,
         C::Global,
     )
+    .menu_label("Clear Menu")
     .menu(),
     cmd("file.close", "Close", G::Global, C::Global).menu(),
-    cmd("file.collect_files", "Collect Files", G::Global, C::Global).menu(),
+    cmd(
+        "file.collect_files",
+        "Collect Files\u{2026}",
+        G::Global,
+        C::Global,
+    )
+    .menu(),
     cmd(
         "file.collect_preview",
         "Preview Collect Files",
@@ -1335,6 +1404,13 @@ const COMMANDS: &[CommandDef] = &[
         G::Global,
         C::Global,
     )
+    .choice_labels(&[
+        ("192000", "192 kHz"),
+        ("44100", "44.1 kHz"),
+        ("48000", "48 kHz"),
+        ("88200", "88.2 kHz"),
+        ("96000", "96 kHz"),
+    ])
     .arg(RATE_ARGS)
     .menu(),
     cmd(
@@ -1353,21 +1429,21 @@ const COMMANDS: &[CommandDef] = &[
     .menu(),
     cmd(
         "file.delivery_targets",
-        "Delivery Targets",
+        "Delivery Targets\u{2026}",
         G::Global,
         C::Global,
     )
     .menu(),
     cmd(
         "file.export_archive",
-        "Export Project Archive",
+        "Export Project Archive\u{2026}",
         G::Global,
         C::Global,
     )
     .menu(),
     cmd(
         "file.export_device_info",
-        "Export Device Parameter List",
+        "Export Device Parameter List\u{2026}",
         G::Global,
         C::Global,
     )
@@ -1378,6 +1454,7 @@ const COMMANDS: &[CommandDef] = &[
         G::Global,
         C::Global,
     )
+    .menu_label("Film with Mix\u{2026}")
     .menu(),
     cmd(
         "file.export_for",
@@ -1389,129 +1466,147 @@ const COMMANDS: &[CommandDef] = &[
     .menu(),
     cmd(
         "file.export_loop_audio",
-        "Export Loop as Audio File",
+        "Export Loop as Audio File\u{2026}",
         G::Global,
         C::Global,
     )
     .menu(),
     cmd(
         "file.export_midi_clip",
-        "Export MIDI Clip",
+        "Export MIDI Clip\u{2026}",
         G::Global,
         C::Global,
     )
     .menu(),
     cmd(
         "file.export_midi_song",
-        "Export MIDI Song",
+        "Export MIDI Song\u{2026}",
         G::Global,
         C::Global,
     )
     .menu(),
     cmd(
         "file.export_midi_track",
-        "Export MIDI Track",
+        "Export MIDI Track\u{2026}",
         G::Global,
         C::Global,
     )
     .menu(),
-    cmd("file.export_patch", "Export Patch", G::Global, C::Global).menu(),
+    cmd(
+        "file.export_patch",
+        "Export Patch\u{2026}",
+        G::Global,
+        C::Global,
+    )
+    .menu(),
     cmd(
         "file.export_selection_audio",
-        "Export Selection as Audio File",
+        "Export Selection as Audio File\u{2026}",
         G::Global,
         C::Global,
     )
     .menu(),
     cmd(
         "file.export_sheet_pdf",
-        "Export Chord Sheet as PDF",
+        "Export Chord Sheet as PDF\u{2026}",
         G::Global,
         C::Global,
     )
     .menu(),
     cmd(
         "file.export_sheet_text",
-        "Export Chord Sheet as Text",
+        "Export Chord Sheet as Text\u{2026}",
         G::Global,
         C::Global,
     )
     .menu(),
     cmd(
         "file.export_song_audio",
-        "Export Song as Audio File",
+        "Export Song as Audio File\u{2026}",
         G::Global,
         C::Global,
     )
     .menu(),
     cmd(
         "file.export_stems",
-        "Export Stems as Audio Files",
+        "Export Stems as Audio Files\u{2026}",
         G::Global,
         C::Global,
     )
     .menu(),
     cmd(
         "file.export_tab_musicxml",
-        "Export Tab as MusicXML",
+        "Export Tab as MusicXML\u{2026}",
         G::Global,
         C::Global,
     )
     .menu(),
     cmd(
         "file.export_tab_pdf",
-        "Export Tab as PDF",
+        "Export Tab as PDF\u{2026}",
         G::Global,
         C::Global,
     )
     .menu(),
     cmd(
         "file.export_tab_text",
-        "Export Tab as Text",
+        "Export Tab as Text\u{2026}",
         G::Global,
         C::Global,
     )
     .menu(),
     cmd(
         "file.import_archive",
-        "Import Project Archive",
+        "Import Project Archive\u{2026}",
         G::Global,
         C::Global,
     )
     .menu(),
-    cmd("file.import_audio", "Import Audio", G::Global, C::Global).menu(),
+    cmd(
+        "file.import_audio",
+        "Import Audio\u{2026}",
+        G::Global,
+        C::Global,
+    )
+    .menu(),
     cmd(
         "file.import_daw_song",
-        "Import Song from Another DAW",
+        "Import Song from Another DAW\u{2026}",
         G::Global,
         C::Global,
     )
     .menu(),
-    cmd("file.import_midi", "Import MIDI", G::Global, C::Global).menu(),
+    cmd(
+        "file.import_midi",
+        "Import MIDI\u{2026}",
+        G::Global,
+        C::Global,
+    )
+    .menu(),
     cmd(
         "file.import_midi_song",
-        "Import MIDI as Song",
+        "Import MIDI as Song\u{2026}",
         G::Global,
         C::Global,
     )
     .menu(),
     cmd(
         "file.import_sheet",
-        "Import Chord Sheet",
+        "Import Chord Sheet\u{2026}",
         G::Global,
         C::Global,
     )
     .menu(),
     cmd(
         "file.import_tab",
-        "Import Tab or Score File",
+        "Import Tab or Score File\u{2026}",
         G::Global,
         C::Global,
     )
     .menu(),
     cmd(
         "file.import_tab_song",
-        "Import Tab or Score as Song",
+        "Import Tab or Score as Song\u{2026}",
         G::Global,
         C::Global,
     )
@@ -1522,6 +1617,7 @@ const COMMANDS: &[CommandDef] = &[
         G::Global,
         C::Global,
     )
+    .menu_label("Detect Chords from Notes")
     .menu(),
     cmd(
         "file.midi_resolution",
@@ -1529,11 +1625,29 @@ const COMMANDS: &[CommandDef] = &[
         G::Global,
         C::Global,
     )
+    .choice_labels(&[
+        ("480", "480 per quarter"),
+        ("960", "960 per quarter"),
+        ("native", "15360 per quarter (native)"),
+    ])
     .arg(MIDI_RESOLUTION_ARGS)
     .menu(),
-    cmd("file.move_project", "Move Project", G::Global, C::Global).menu(),
+    cmd(
+        "file.move_project",
+        "Move Project\u{2026}",
+        G::Global,
+        C::Global,
+    )
+    .menu(),
     cmd("file.new", "New", G::Global, C::Global).menu(),
     cmd("file.new_rate", "New at Sample Rate", G::Global, C::Global)
+        .choice_labels(&[
+            ("192000", "192 kHz"),
+            ("44100", "44.1 kHz"),
+            ("48000", "48 kHz"),
+            ("88200", "88.2 kHz"),
+            ("96000", "96 kHz"),
+        ])
         .arg(RATE_ARGS)
         .menu(),
     cmd(
@@ -1544,27 +1658,27 @@ const COMMANDS: &[CommandDef] = &[
     )
     .arg(TEMPLATE_ARGS)
     .menu(),
-    cmd("file.open", "Open", G::Global, C::Global).menu(),
+    cmd("file.open", "Open\u{2026}", G::Global, C::Global).menu(),
     cmd("file.open_recent", "Open Recent", G::Global, C::Global)
         .arg(RECENT_ARGS)
         .menu(),
     cmd("file.quit", "Quit", G::Global, C::Global).menu(),
     cmd(
         "file.relink_audio",
-        "Relink Missing Audio",
+        "Relink Missing Audio\u{2026}",
         G::Global,
         C::Global,
     )
     .menu(),
     cmd(
         "file.restore_backup",
-        "Restore from Backup",
+        "Restore from Backup\u{2026}",
         G::Global,
         C::Global,
     )
     .menu(),
     cmd("file.save", "Save", G::Global, C::Global).menu(),
-    cmd("file.save_as", "Save As", G::Global, C::Global).menu(),
+    cmd("file.save_as", "Save As\u{2026}", G::Global, C::Global).menu(),
     cmd(
         "file.save_template",
         "Save as Template",
@@ -1572,8 +1686,20 @@ const COMMANDS: &[CommandDef] = &[
         C::Global,
     )
     .menu(),
-    cmd("file.save_version", "Save Version", G::Global, C::Global).menu(),
-    cmd("file.share_project", "Share Project", G::Global, C::Global).menu(),
+    cmd(
+        "file.save_version",
+        "Save Version\u{2026}",
+        G::Global,
+        C::Global,
+    )
+    .menu(),
+    cmd(
+        "file.share_project",
+        "Share Project\u{2026}",
+        G::Global,
+        C::Global,
+    )
+    .menu(),
     cmd(
         "file.show_templates",
         "Show Template Folder",
@@ -1581,12 +1707,30 @@ const COMMANDS: &[CommandDef] = &[
         C::Global,
     )
     .menu(),
-    cmd("file.song_info", "Song Information", G::Global, C::Global).menu(),
-    cmd("file.sound_analyst", "Sound Analyst", G::Global, C::Global).menu(),
-    cmd("file.start_screen", "Start Screen", G::Global, C::Global).menu(),
+    cmd(
+        "file.song_info",
+        "Song Information\u{2026}",
+        G::Global,
+        C::Global,
+    )
+    .menu(),
+    cmd(
+        "file.sound_analyst",
+        "Sound Analyst\u{2026}",
+        G::Global,
+        C::Global,
+    )
+    .menu(),
+    cmd(
+        "file.start_screen",
+        "Start Screen\u{2026}",
+        G::Global,
+        C::Global,
+    )
+    .menu(),
     cmd("file.stress_rack", "Stress Rack", G::Global, C::Global).menu(),
     cmd("file.stress_song", "Stress Song", G::Global, C::Global).menu(),
-    cmd("file.versions", "Versions", G::Global, C::Global).menu(),
+    cmd("file.versions", "Versions\u{2026}", G::Global, C::Global).menu(),
     cmd("files.delete", "Delete Library Item", G::Files, C::Files),
     cmd("files.down", "Next Item", G::Files, C::Files).rep(),
     cmd("files.end", "Last Item", G::Files, C::Files),
@@ -1627,7 +1771,7 @@ const COMMANDS: &[CommandDef] = &[
     cmd("help.documentation", "Documentation", G::Global, C::Global).menu(),
     cmd(
         "help.export_diagnostics",
-        "Export Diagnostics",
+        "Export Diagnostics\u{2026}",
         G::Global,
         C::Global,
     )
@@ -1682,6 +1826,16 @@ const COMMANDS: &[CommandDef] = &[
         G::Transport,
         C::Global,
     )
+    .choice_labels(&[
+        ("bar", "1 bar"),
+        ("eighth", "1/8"),
+        ("four_bars", "4 bars"),
+        ("half", "1/2"),
+        ("none", "None"),
+        ("quarter", "1/4"),
+        ("sixteenth", "1/16"),
+        ("two_bars", "2 bars"),
+    ])
     .arg(LAUNCH_QUANTIZE_ARGS)
     .menu(),
     cmd(
@@ -1725,7 +1879,7 @@ const COMMANDS: &[CommandDef] = &[
         C::Global,
     ),
     cmd("macro.new_bank", "New Macro Bank", G::Mixer, C::Global).menu(),
-    cmd("macro.panel", "Macros...", G::Mixer, C::Global).menu(),
+    cmd("macro.panel", "Macros\u{2026}", G::Mixer, C::Global).menu(),
     cmd(
         "macro.remove_control",
         "Remove from Macro",
@@ -1741,7 +1895,7 @@ const COMMANDS: &[CommandDef] = &[
     .menu(),
     cmd(
         "midi.export_preset",
-        "Export MIDI Mapping Preset...",
+        "Export MIDI Mapping Preset\u{2026}",
         G::Mixer,
         C::Global,
     )
@@ -1749,7 +1903,7 @@ const COMMANDS: &[CommandDef] = &[
     cmd("midi.forget_control", "Forget MIDI", G::Mixer, C::Global),
     cmd(
         "midi.import_preset",
-        "Import MIDI Mapping Preset...",
+        "Import MIDI Mapping Preset\u{2026}",
         G::Mixer,
         C::Global,
     )
@@ -1766,11 +1920,23 @@ const COMMANDS: &[CommandDef] = &[
     cmd("midi.map_command", "Map Command", G::Mixer, C::Global)
         .arg(MAP_COMMAND_ARGS)
         .menu(),
-    cmd("midi.mappings", "MIDI Mappings...", G::Mixer, C::Global).menu(),
-    cmd("mixer.add_channel", "Add Channel", G::Mixer, C::Global).menu(),
+    cmd(
+        "midi.mappings",
+        "MIDI Mappings\u{2026}",
+        G::Mixer,
+        C::Global,
+    )
+    .menu(),
+    cmd(
+        "mixer.add_channel",
+        "Add Channel\u{2026}",
+        G::Mixer,
+        C::Global,
+    )
+    .menu(),
     cmd(
         "mixer.add_reference",
-        "Add Reference Track...",
+        "Add Reference Track\u{2026}",
         G::Mixer,
         C::Global,
     )
@@ -1778,7 +1944,7 @@ const COMMANDS: &[CommandDef] = &[
     cmd("mixer.add_to_vca", "Add to VCA", G::Mixer, C::Global).menu(),
     cmd(
         "mixer.bass_read",
-        "Will the Bass Read?...",
+        "Will the Bass Read?\u{2026}",
         G::Mixer,
         C::Global,
     )
@@ -1819,7 +1985,7 @@ const COMMANDS: &[CommandDef] = &[
         C::Global,
     )
     .menu(),
-    cmd("mixer.check_mix", "Check Mix...", G::Mixer, C::Global).menu(),
+    cmd("mixer.check_mix", "Check Mix\u{2026}", G::Mixer, C::Global).menu(),
     cmd("mixer.clear_inserts", "Clear Inserts", G::Mixer, C::Global).menu(),
     cmd("mixer.compare_snapshot", "Compare A/B", G::Mixer, C::Global).menu(),
     cmd(
@@ -1897,7 +2063,7 @@ const COMMANDS: &[CommandDef] = &[
     ),
     cmd(
         "mixer.kick_bass_check",
-        "Kick and Bass Check",
+        "Kick and Bass Check\u{2026}",
         G::Mixer,
         C::Global,
     )
@@ -1920,8 +2086,19 @@ const COMMANDS: &[CommandDef] = &[
         C::Global,
     )
     .menu(),
-    cmd("mixer.masking_map", "Masking Map...", G::Mixer, C::Global).menu(),
+    cmd(
+        "mixer.masking_map",
+        "Masking Map\u{2026}",
+        G::Mixer,
+        C::Global,
+    )
+    .menu(),
     cmd("mixer.meter_mode", "Meter Mode", G::Mixer, C::Global)
+        .choice_labels(&[
+            ("peak", "Peak Meters"),
+            ("ppm", "PPM Meters"),
+            ("vu", "VU Meters"),
+        ])
         .arg(METER_MODE_ARGS)
         .menu(),
     cmd(
@@ -1939,6 +2116,12 @@ const COMMANDS: &[CommandDef] = &[
     )
     .menu(),
     cmd("mixer.morph_time", "Morph Time", G::Mixer, C::Global)
+        .choice_labels(&[
+            ("1", "1 Second"),
+            ("2", "2 Seconds"),
+            ("4", "4 Seconds"),
+            ("8", "8 Seconds"),
+        ])
         .arg(MORPH_TIME_ARGS)
         .menu(),
     cmd("mixer.nest_vca", "Nest Group in Group", G::Mixer, C::Global).menu(),
@@ -1983,6 +2166,13 @@ const COMMANDS: &[CommandDef] = &[
         G::Mixer,
         C::Global,
     )
+    .choice_labels(&[
+        ("full", "Full Range"),
+        ("high", "High"),
+        ("low", "Low"),
+        ("mid", "Mid"),
+        ("sub", "Sub"),
+    ])
     .arg(REFERENCE_BAND_ARGS)
     .menu(),
     cmd(
@@ -1991,6 +2181,10 @@ const COMMANDS: &[CommandDef] = &[
         G::Mixer,
         C::Global,
     )
+    .choice_labels(&[
+        ("follow", "Follow Playhead"),
+        ("playhead", "Start at Playhead Position"),
+    ])
     .arg(REFERENCE_CUE_ARGS)
     .menu(),
     cmd(
@@ -2002,7 +2196,7 @@ const COMMANDS: &[CommandDef] = &[
     .menu(),
     cmd(
         "mixer.reference_panel",
-        "Reference Panel...",
+        "Reference Panel\u{2026}",
         G::Mixer,
         C::Global,
     )
@@ -2013,6 +2207,7 @@ const COMMANDS: &[CommandDef] = &[
         G::Mixer,
         C::Global,
     )
+    .choice_labels(&[("mid", "Mid"), ("off", "Left and Right"), ("side", "Side")])
     .arg(REFERENCE_SOLO_ARGS)
     .menu(),
     cmd(
@@ -2097,6 +2292,24 @@ const COMMANDS: &[CommandDef] = &[
         G::Mixer,
         C::Global,
     )
+    .choice_labels(&[
+        ("1", "Reference 1"),
+        ("2", "Reference 2"),
+        ("3", "Reference 3"),
+        ("4", "Reference 4"),
+        ("5", "Reference 5"),
+        ("6", "Reference 6"),
+        ("7", "Reference 7"),
+        ("8", "Reference 8"),
+        ("9", "Reference 9"),
+        ("10", "Reference 10"),
+        ("11", "Reference 11"),
+        ("12", "Reference 12"),
+        ("13", "Reference 13"),
+        ("14", "Reference 14"),
+        ("15", "Reference 15"),
+        ("16", "Reference 16"),
+    ])
     .arg(REFERENCE_SELECT_ARGS)
     .menu(),
     cmd(
@@ -2126,6 +2339,7 @@ const COMMANDS: &[CommandDef] = &[
         G::Mixer,
         C::Global,
     )
+    .menu_label("By Name")
     .menu(),
     cmd(
         "mixer.sort_by_track_order",
@@ -2133,6 +2347,7 @@ const COMMANDS: &[CommandDef] = &[
         G::Mixer,
         C::Global,
     )
+    .menu_label("By Track Order")
     .menu(),
     cmd(
         "mixer.sort_by_type",
@@ -2140,6 +2355,7 @@ const COMMANDS: &[CommandDef] = &[
         G::Mixer,
         C::Global,
     )
+    .menu_label("By Type")
     .menu(),
     cmd(
         "mixer.store_snapshot",
@@ -2269,14 +2485,14 @@ const COMMANDS: &[CommandDef] = &[
     .rep(),
     cmd(
         "options.audio_setup",
-        "Audio and MIDI Setup",
+        "Audio and MIDI Setup\u{2026}",
         G::Global,
         C::Global,
     )
     .menu(),
     cmd(
         "options.plugin_manager",
-        "Plugin Manager",
+        "Plugin Manager\u{2026}",
         G::Global,
         C::Global,
     )
@@ -2305,6 +2521,11 @@ const COMMANDS: &[CommandDef] = &[
         G::Transport,
         C::Global,
     )
+    .choice_labels(&[
+        ("1", "Count-in: 1 Bar"),
+        ("2", "Count-in: 2 Bars"),
+        ("off", "Count-in: Off"),
+    ])
     .arg(PRACTICE_COUNT_IN_ARGS)
     .menu(),
     cmd(
@@ -2313,6 +2534,7 @@ const COMMANDS: &[CommandDef] = &[
         G::Transport,
         C::Global,
     )
+    .menu_label("Listen and Grade")
     .menu(),
     cmd(
         "practice.listen_calibrate",
@@ -2320,6 +2542,7 @@ const COMMANDS: &[CommandDef] = &[
         G::Transport,
         C::Global,
     )
+    .menu_label("Calibrate Listening Latency")
     .menu(),
     cmd(
         "practice.listen_clear",
@@ -2327,6 +2550,7 @@ const COMMANDS: &[CommandDef] = &[
         G::Transport,
         C::Global,
     )
+    .menu_label("Clear Results")
     .menu(),
     cmd(
         "practice.listen_input",
@@ -2334,6 +2558,7 @@ const COMMANDS: &[CommandDef] = &[
         G::Transport,
         C::Global,
     )
+    .menu_label("Next Listening Input")
     .menu(),
     cmd(
         "practice.listen_offset",
@@ -2355,8 +2580,14 @@ const COMMANDS: &[CommandDef] = &[
         G::Transport,
         C::Global,
     )
+    .menu_label("Loop Selection")
     .menu(),
     cmd("practice.speed", "Practice: Speed", G::Transport, C::Global)
+        .choice_labels(&[
+            ("100", "Full Speed (100%)"),
+            ("50", "Speed 50%"),
+            ("75", "Speed 75%"),
+        ])
         .arg(PRACTICE_SPEED_ARGS)
         .menu(),
     cmd(
@@ -2365,6 +2596,7 @@ const COMMANDS: &[CommandDef] = &[
         G::Transport,
         C::Global,
     )
+    .menu_label("Slower")
     .rep()
     .menu(),
     cmd(
@@ -2373,6 +2605,7 @@ const COMMANDS: &[CommandDef] = &[
         G::Transport,
         C::Global,
     )
+    .menu_label("Faster")
     .rep()
     .menu(),
     cmd(
@@ -2381,6 +2614,7 @@ const COMMANDS: &[CommandDef] = &[
         G::Transport,
         C::Global,
     )
+    .menu_label("Speed Trainer")
     .menu(),
     cmd(
         "practice.trainer_after",
@@ -2548,7 +2782,7 @@ const COMMANDS: &[CommandDef] = &[
     .decline(),
     cmd(
         "sequencer.add_reverb_send",
-        "Add Reverb Send...",
+        "Add Reverb Send\u{2026}",
         G::Sequencer,
         C::Sequencer,
     )
@@ -2560,6 +2794,20 @@ const COMMANDS: &[CommandDef] = &[
         G::Sequencer,
         C::Sequencer,
     )
+    .choice_labels(&[
+        ("fill", "Fill"),
+        ("filter-1", "Filter Down, 1 Bar"),
+        ("filter-2", "Filter Down, 2 Bars"),
+        ("filter-4", "Filter Down, 4 Bars"),
+        ("group-1", "Group Filter Down, 1 Bar"),
+        ("group-2", "Group Filter Down, 2 Bars"),
+        ("group-4", "Group Filter Down, 4 Bars"),
+        ("impact", "Impact"),
+        ("riser-1", "Riser, 1 Bar"),
+        ("riser-2", "Riser, 2 Bars"),
+        ("riser-4", "Riser, 4 Bars"),
+        ("silence", "Silence on Beat One"),
+    ])
     .arg(ADD_TRANSITION_ARGS)
     .menu()
     .decline(),
@@ -2618,6 +2866,13 @@ const COMMANDS: &[CommandDef] = &[
         G::Sequencer,
         C::Sequencer,
     )
+    .choice_labels(&[
+        ("equal_power", "Crossfade: Equal Power"),
+        ("exponential", "Crossfade: Exponential"),
+        ("linear", "Crossfade: Linear"),
+        ("off", "Crossfade: Off"),
+        ("s_curve", "Crossfade: S-curve"),
+    ])
     .arg(CROSSFADE_ARGS)
     .menu()
     .decline(),
@@ -2635,6 +2890,12 @@ const COMMANDS: &[CommandDef] = &[
         G::Sequencer,
         C::Sequencer,
     )
+    .choice_labels(&[
+        ("equal_power", "Fade Shape: Equal Power"),
+        ("exponential", "Fade Shape: Exponential"),
+        ("linear", "Fade Shape: Linear"),
+        ("s_curve", "Fade Shape: S-curve"),
+    ])
     .arg(FADE_SHAPE_ARGS)
     .menu()
     .decline(),
@@ -2644,6 +2905,7 @@ const COMMANDS: &[CommandDef] = &[
         G::Sequencer,
         C::Sequencer,
     )
+    .choice_labels(&[("clear", "Fades: None"), ("declick", "Fades: 5 ms Declick")])
     .arg(AUDIO_FADES_ARGS)
     .menu()
     .decline(),
@@ -2653,6 +2915,11 @@ const COMMANDS: &[CommandDef] = &[
         G::Sequencer,
         C::Sequencer,
     )
+    .choice_labels(&[
+        ("down", "Clip Gain: Down 1 dB"),
+        ("reset", "Clip Gain: Reset"),
+        ("up", "Clip Gain: Up 1 dB"),
+    ])
     .arg(AUDIO_GAIN_ARGS)
     .menu()
     .decline(),
@@ -2670,6 +2937,12 @@ const COMMANDS: &[CommandDef] = &[
         G::Sequencer,
         C::Sequencer,
     )
+    .choice_labels(&[
+        ("lufs-14", "Loudness -14 LUFS"),
+        ("lufs-23", "Loudness -23 LUFS"),
+        ("peak-1", "Peak -1 dBFS"),
+        ("rms-18", "RMS -18 dBFS"),
+    ])
     .arg(AUDIO_NORMALISE_ARGS)
     .menu()
     .decline(),
@@ -2691,7 +2964,7 @@ const COMMANDS: &[CommandDef] = &[
     .decline(),
     cmd(
         "sequencer.audio_strip_silence",
-        "Strip Silence",
+        "Strip Silence\u{2026}",
         G::Sequencer,
         C::Sequencer,
     )
@@ -2699,7 +2972,7 @@ const COMMANDS: &[CommandDef] = &[
     .decline(),
     cmd(
         "sequencer.audio_to_notes",
-        "Audio to Notes",
+        "Audio to Notes\u{2026}",
         G::Sequencer,
         C::Sequencer,
     )
@@ -2711,6 +2984,13 @@ const COMMANDS: &[CommandDef] = &[
         G::Sequencer,
         C::Sequencer,
     )
+    .choice_labels(&[
+        ("down", "Transpose: Down a Semitone"),
+        ("octave_down", "Transpose: Down an Octave"),
+        ("octave_up", "Transpose: Up an Octave"),
+        ("reset", "Transpose: Reset"),
+        ("up", "Transpose: Up a Semitone"),
+    ])
     .arg(AUDIO_TRANSPOSE_ARGS)
     .menu()
     .decline()
@@ -2729,6 +3009,12 @@ const COMMANDS: &[CommandDef] = &[
         G::Sequencer,
         C::Sequencer,
     )
+    .choice_labels(&[
+        ("1", "Warp Loop as 1 Bar"),
+        ("2", "Warp Loop as 2 Bars"),
+        ("4", "Warp Loop as 4 Bars"),
+        ("8", "Warp Loop as 8 Bars"),
+    ])
     .arg(AUDIO_WARP_BARS_ARGS)
     .menu()
     .decline(),
@@ -2738,12 +3024,17 @@ const COMMANDS: &[CommandDef] = &[
         G::Sequencer,
         C::Sequencer,
     )
+    .choice_labels(&[
+        ("beats", "Warp Mode: Beats"),
+        ("repitch", "Warp Mode: Repitch"),
+        ("tonal", "Warp Mode: Tonal"),
+    ])
     .arg(AUDIO_WARP_MODE_ARGS)
     .menu()
     .decline(),
     cmd(
         "sequencer.audio_warp_panel",
-        "Warp Settings",
+        "Warp Settings\u{2026}",
         G::Sequencer,
         C::Sequencer,
     )
@@ -2827,6 +3118,13 @@ const COMMANDS: &[CommandDef] = &[
         G::Sequencer,
         C::Sequencer,
     )
+    .choice_labels(&[
+        ("bar", "Bar"),
+        ("beat", "Beat"),
+        ("eighth", "1/8 Note"),
+        ("half_bar", "Half Bar"),
+        ("sixteenth", "1/16 Note"),
+    ])
     .arg(CHOP_ARGS)
     .menu()
     .decline(),
@@ -2836,6 +3134,11 @@ const COMMANDS: &[CommandDef] = &[
         G::Sequencer,
         C::Sequencer,
     )
+    .choice_labels(&[
+        ("heavy", "Heavy"),
+        ("maximum", "Maximum"),
+        ("normal", "Normal"),
+    ])
     .arg(CLEANUP_ARGS)
     .menu()
     .decline(),
@@ -2928,7 +3231,7 @@ const COMMANDS: &[CommandDef] = &[
     .decline(),
     cmd(
         "sequencer.detect_chords_from_audio",
-        "Detect Chords from Audio",
+        "Detect Chords from Audio\u{2026}",
         G::Sequencer,
         C::Sequencer,
     )
@@ -2952,7 +3255,7 @@ const COMMANDS: &[CommandDef] = &[
     .decline(),
     cmd(
         "sequencer.duck_from",
-        "Duck from...",
+        "Duck from\u{2026}",
         G::Sequencer,
         C::Sequencer,
     )
@@ -2965,7 +3268,7 @@ const COMMANDS: &[CommandDef] = &[
     ),
     cmd(
         "sequencer.duck_from_pre",
-        "Duck from (Pre-Fader)...",
+        "Duck from (Pre-Fader)\u{2026}",
         G::Sequencer,
         C::Sequencer,
     )
@@ -3008,7 +3311,7 @@ const COMMANDS: &[CommandDef] = &[
     .rep(),
     cmd(
         "sequencer.find_repetition",
-        "Find Repetition...",
+        "Find Repetition\u{2026}",
         G::Sequencer,
         C::Global,
     )
@@ -3019,6 +3322,10 @@ const COMMANDS: &[CommandDef] = &[
         G::Sequencer,
         C::Sequencer,
     )
+    .choice_labels(&[
+        ("fold", "Fold Automation Lanes"),
+        ("unfold", "Unfold Automation Lanes"),
+    ])
     .arg(LANE_FOLD_ARGS)
     .menu()
     .decline(),
@@ -3335,7 +3642,7 @@ const COMMANDS: &[CommandDef] = &[
     .decline(),
     cmd(
         "sequencer.peak_surgeon",
-        "Peak Surgeon",
+        "Peak Surgeon\u{2026}",
         G::Sequencer,
         C::Sequencer,
     )
@@ -3381,7 +3688,7 @@ const COMMANDS: &[CommandDef] = &[
     .decline(),
     cmd(
         "sequencer.rename_folder",
-        "Rename Folder...",
+        "Rename Folder\u{2026}",
         G::Sequencer,
         C::Sequencer,
     )
@@ -3389,7 +3696,7 @@ const COMMANDS: &[CommandDef] = &[
     .decline(),
     cmd(
         "sequencer.rename_note_lane",
-        "Rename Note Lane...",
+        "Rename Note Lane\u{2026}",
         G::Sequencer,
         C::Sequencer,
     )
@@ -3397,7 +3704,7 @@ const COMMANDS: &[CommandDef] = &[
     .decline(),
     cmd(
         "sequencer.rename_track",
-        "Rename Track...",
+        "Rename Track\u{2026}",
         G::Sequencer,
         C::Sequencer,
     )
@@ -3409,6 +3716,10 @@ const COMMANDS: &[CommandDef] = &[
         G::Sequencer,
         C::Sequencer,
     )
+    .choice_labels(&[
+        ("default", "Reverse Clips"),
+        ("starts", "Reverse Note Starts"),
+    ])
     .arg(REVERSE_ARGS)
     .menu()
     .decline(),
@@ -3418,6 +3729,13 @@ const COMMANDS: &[CommandDef] = &[
         G::Sequencer,
         C::Sequencer,
     )
+    .choice_labels(&[
+        ("0.5", "0.5 s"),
+        ("1", "1 s"),
+        ("2", "2 s"),
+        ("4", "4 s"),
+        ("8", "8 s"),
+    ])
     .arg(REVERSE_REVERB_ARGS)
     .menu()
     .decline(),
@@ -3427,6 +3745,7 @@ const COMMANDS: &[CommandDef] = &[
         G::Sequencer,
         C::Sequencer,
     )
+    .choice_labels(&[("reverb", "Reverb Tail"), ("tail", "Tail Repeat")])
     .arg(RUMBLE_MAKER_ARGS)
     .menu()
     .decline(),
@@ -3442,6 +3761,14 @@ const COMMANDS: &[CommandDef] = &[
         G::Sequencer,
         C::Sequencer,
     )
+    .choice_labels(&[
+        ("125", "125 %"),
+        ("150", "150 %"),
+        ("75", "75 %"),
+        ("dialog", "Other\u{2026}"),
+        ("double", "Double (200 %)"),
+        ("halve", "Halve (50 %)"),
+    ])
     .arg(SCALE_TEMPO_ARGS)
     .menu()
     .decline(),
@@ -3570,6 +3897,7 @@ const COMMANDS: &[CommandDef] = &[
         G::Sequencer,
         C::Sequencer,
     )
+    .menu_label("Collapse Folder")
     .menu()
     .decline(),
     cmd(
@@ -3610,7 +3938,7 @@ const COMMANDS: &[CommandDef] = &[
     .decline(),
     cmd(
         "sequencer.track_comment",
-        "Track Comment...",
+        "Track Comment\u{2026}",
         G::Sequencer,
         C::Sequencer,
     )
@@ -3630,6 +3958,13 @@ const COMMANDS: &[CommandDef] = &[
         G::Sequencer,
         C::Sequencer,
     )
+    .choice_labels(&[
+        ("fit", "Track Height: Fit"),
+        ("large", "Track Height: Large"),
+        ("medium", "Track Height: Medium"),
+        ("minimise", "Track Height: Minimise / Restore"),
+        ("small", "Track Height: Small"),
+    ])
     .arg(TRACK_HEIGHT_ARGS)
     .menu(),
     cmd(
@@ -3691,6 +4026,11 @@ const COMMANDS: &[CommandDef] = &[
         C::Sequencer,
     ),
     cmd("sync.clock_lock", "Clock Lock", G::Transport, C::Global)
+        .choice_labels(&[
+            ("loose", "Clock Lock: Loose"),
+            ("normal", "Clock Lock: Normal"),
+            ("tight", "Clock Lock: Tight"),
+        ])
         .arg(CLOCK_LOCK_ARGS)
         .menu(),
     cmd("sync.clock_out", "MIDI Clock Out", G::Transport, C::Global).menu(),
@@ -3782,6 +4122,11 @@ const COMMANDS: &[CommandDef] = &[
         G::Transport,
         C::Global,
     )
+    .choice_labels(&[
+        ("latch", "Latch"),
+        ("overwrite", "Overwrite"),
+        ("touch", "Touch"),
+    ])
     .arg(CLIP_PARAM_MODE_ARGS)
     .menu(),
     cmd(
@@ -3826,6 +4171,11 @@ const COMMANDS: &[CommandDef] = &[
         G::Transport,
         C::Global,
     )
+    .choice_labels(&[
+        ("eighth", "Input Quantize: 1/8"),
+        ("off", "Input Quantize: Off"),
+        ("sixteenth", "Input Quantize: 1/16"),
+    ])
     .arg(QUANTIZE_ARGS)
     .menu(),
     cmd("transport.loop", "Loop", G::Transport, C::Global).menu(),
@@ -3901,7 +4251,7 @@ const COMMANDS: &[CommandDef] = &[
     .menu(),
     cmd(
         "transport.set_song_key",
-        "Song Key...",
+        "Song Key\u{2026}",
         G::Transport,
         C::Global,
     )
@@ -3918,7 +4268,7 @@ const COMMANDS: &[CommandDef] = &[
     cmd("transport.tempo_up", "Tempo Up", G::Transport, C::Global).rep(),
     cmd("video.cancel", "Cancel Video Job", G::Global, C::Global).menu(),
     cmd("video.check_ffmpeg", "Check FFmpeg", G::Global, C::Global).menu(),
-    cmd("video.import", "Import Video", G::Global, C::Global).menu(),
+    cmd("video.import", "Import Video\u{2026}", G::Global, C::Global).menu(),
     cmd(
         "video.import_audio",
         "Import Video Audio",
@@ -3953,8 +4303,14 @@ const COMMANDS: &[CommandDef] = &[
         C::Global,
     )
     .menu(),
-    cmd("video.prepare", "Prepare Video", G::Global, C::Global).menu(),
-    cmd("video.relink", "Relink Video", G::Global, C::Global).menu(),
+    cmd(
+        "video.prepare",
+        "Prepare Video\u{2026}",
+        G::Global,
+        C::Global,
+    )
+    .menu(),
+    cmd("video.relink", "Relink Video\u{2026}", G::Global, C::Global).menu(),
     cmd("video.remove", "Remove Video", G::Global, C::Global).menu(),
     cmd(
         "video.toggle_overlay",
@@ -3978,9 +4334,24 @@ const COMMANDS: &[CommandDef] = &[
     )
     .menu(),
     cmd("view.app_zoom", "Application Zoom", G::View, C::Global)
+        .choice_labels(&[
+            ("100", "100 %"),
+            ("125", "125 %"),
+            ("150", "150 %"),
+            ("175", "175 %"),
+            ("200", "200 %"),
+            ("75", "75 %"),
+        ])
         .arg(APP_ZOOM_ARGS)
         .menu(),
     cmd("view.cables", "Cables", G::View, C::Global)
+        .choice_labels(&[
+            ("auto", "Cables: Hide Auto-routed"),
+            ("hide", "Cables: Hide"),
+            ("hover", "Cables: Hover"),
+            ("selected", "Cables: Selected"),
+            ("show", "Cables: Show"),
+        ])
         .arg(CABLE_ARGS)
         .menu(),
     cmd(
@@ -3991,7 +4362,7 @@ const COMMANDS: &[CommandDef] = &[
     ),
     cmd(
         "view.command_palette",
-        "Command Palette...",
+        "Command Palette\u{2026}",
         G::View,
         C::Global,
     )
@@ -4022,7 +4393,7 @@ const COMMANDS: &[CommandDef] = &[
     cmd("view.detach_rack", "Detach Rack", G::View, C::Global).menu(),
     cmd(
         "view.find_parameter",
-        "Find Parameter...",
+        "Find Parameter\u{2026}",
         G::View,
         C::Global,
     )
@@ -4034,6 +4405,11 @@ const COMMANDS: &[CommandDef] = &[
         C::Global,
     ),
     cmd("view.focus_window", "Show Window", G::View, C::Global)
+        .choice_labels(&[
+            ("main", "Main Window"),
+            ("mixer", "Mixer Window"),
+            ("rack", "Rack Window"),
+        ])
         .arg(WINDOW_ARGS)
         .menu(),
     cmd(
@@ -4049,6 +4425,11 @@ const COMMANDS: &[CommandDef] = &[
         G::View,
         C::Global,
     )
+    .choice_labels(&[
+        ("frets", "Fret Numbers"),
+        ("intervals", "Intervals"),
+        ("notes", "Note Names"),
+    ])
     .arg(FRETBOARD_LABELS_ARGS)
     .menu(),
     cmd(
@@ -4057,6 +4438,7 @@ const COMMANDS: &[CommandDef] = &[
         G::View,
         C::Global,
     )
+    .menu_label("Left-handed")
     .menu(),
     cmd(
         "view.fretboard_voicing",
@@ -4064,6 +4446,7 @@ const COMMANDS: &[CommandDef] = &[
         G::View,
         C::Global,
     )
+    .menu_label("Chord Voicing")
     .menu(),
     cmd(
         "view.maximise_console",
@@ -4083,6 +4466,11 @@ const COMMANDS: &[CommandDef] = &[
     )
     .menu(),
     cmd("view.rack_sort", "Rack Sorting", G::View, C::Global)
+        .choice_labels(&[
+            ("auto_group", "Auto-Group"),
+            ("free", "No Grouping"),
+            ("per_track", "Rack per Track"),
+        ])
         .arg(RACK_SORT_ARGS)
         .menu(),
     cmd(
@@ -4101,9 +4489,20 @@ const COMMANDS: &[CommandDef] = &[
     )
     .menu(),
     cmd("view.theme", "Theme", G::View, C::Global)
+        .choice_labels(&[
+            ("dark", "Dark"),
+            ("light", "Light"),
+            ("system", "Same as System"),
+        ])
         .arg(THEME_ARGS)
         .menu(),
-    cmd("view.theme_manager", "Theme Manager", G::View, C::Global).menu(),
+    cmd(
+        "view.theme_manager",
+        "Theme Manager\u{2026}",
+        G::View,
+        C::Global,
+    )
+    .menu(),
     cmd("view.toggle_assistant", "Assistant", G::View, C::Global).menu(),
     cmd("view.toggle_big_meter", "Big Meter", G::View, C::Global).menu(),
     cmd("view.toggle_browser", "Device Browser", G::View, C::Global).menu(),
@@ -4225,7 +4624,7 @@ const COMMANDS: &[CommandDef] = &[
     cmd("window.next_song", "Next Song", G::View, C::Global).menu(),
     cmd(
         "window.open_song",
-        "Open Song in New Window",
+        "Open Song in New Window\u{2026}",
         G::View,
         C::Global,
     )

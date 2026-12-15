@@ -1,564 +1,564 @@
-About | About Atomik Rack
-ActivateSong(0) | open song 0
-ActivateSong(1) | open song 1
-ActivateSong(2) | open song 2
-ActivateSong(3) | open song 3
-AddChannel | Add Channel…
-AddMarker | Add Marker
-AddNoteLane | Add Note Lane
-AddPatternLane | Add Pattern Lane
-AddRangeFromLoop | Add Range Marker from Loop
-AddReference | Add Reference Track…
-AddReverbSend | Add Reverb Send…
-AddToVca(None) | Add to VCA
-AddToVca(Some(1)) | Drums
-AddToVca(Some(2)) | Bass
-AddTransition(Fill) | Fill
-AddTransition(FilterDown(1)) | Filter Down, 1 Bar
-AddTransition(FilterDown(2)) | Filter Down, 2 Bars
-AddTransition(FilterDown(4)) | Filter Down, 4 Bars
-AddTransition(GroupFilterDown(1)) | Group Filter Down, 1 Bar
-AddTransition(GroupFilterDown(2)) | Group Filter Down, 2 Bars
-AddTransition(GroupFilterDown(4)) | Group Filter Down, 4 Bars
-AddTransition(Impact) | Impact
-AddTransition(Riser(1)) | Riser, 1 Bar
-AddTransition(Riser(2)) | Riser, 2 Bars
-AddTransition(Riser(4)) | Riser, 4 Bars
-AddTransition(Silence) | Silence on Beat One
-AppZoom(To(100)) | 100 %
-AppZoom(To(125)) | 125 %
-AppZoom(To(150)) | 150 %
-AppZoom(To(175)) | 175 %
-AppZoom(To(200)) | 200 %
-AppZoom(To(75)) | 75 %
-AraEdit(0) | Edit with ARA Plugin
-AraMakeUnique | Make ARA Edit Unique
-AraOpen | Open ARA Editor
-AraReload | Reload ARA Plugin
-AraRemove | Detach ARA Edit (Restore the Original)
-AraRemoveKeep | Detach ARA Edit (Keep the Sound)
-AskAssistantSelection | Ask Assistant about the Selection
-AssistantSendLog | Assistant Send Log
-AudioClearEnvelope | Clear Gain Envelope
-AudioCrossfade(None) | Crossfade: Off
-AudioCrossfade(Some(EqualPower)) | Crossfade: Equal Power
-AudioCrossfade(Some(Exponential)) | Crossfade: Exponential
-AudioCrossfade(Some(Linear)) | Crossfade: Linear
-AudioCrossfade(Some(SCurve)) | Crossfade: S-curve
-AudioFadeShape(EqualPower) | Fade Shape: Equal Power
-AudioFadeShape(Exponential) | Fade Shape: Exponential
-AudioFadeShape(Linear) | Fade Shape: Linear
-AudioFadeShape(SCurve) | Fade Shape: S-curve
-AudioFades(false) | Fades: None
-AudioFades(true) | Fades: 5 ms Declick
-AudioGain(Down) | Clip Gain: Down 1 dB
-AudioGain(Reset) | Clip Gain: Reset
-AudioGain(Up) | Clip Gain: Up 1 dB
-AudioNormalise | Normalise Audio
-AudioNormaliseTo(Broadcast) | Loudness -23 LUFS
-AudioNormaliseTo(Peak) | Peak -1 dBFS
-AudioNormaliseTo(Rms) | RMS -18 dBFS
-AudioNormaliseTo(Streaming) | Loudness -14 LUFS
-AudioQuantize | Quantize Audio
-AudioReverse | Reverse Audio
-AudioSettings | Settings…
-AudioSettings | Settings…
-AudioSetup | Audio and MIDI Setup…
-AudioStripSilence | Strip Silence…
-AudioToNotes | Audio to Notes…
-AudioTranspose(Down) | Transpose: Down a Semitone
-AudioTranspose(OctaveDown) | Transpose: Down an Octave
-AudioTranspose(OctaveUp) | Transpose: Up an Octave
-AudioTranspose(Reset) | Transpose: Reset
-AudioTranspose(Up) | Transpose: Up a Semitone
-AudioWarp | Warp Audio
-AudioWarpBars(1) | Warp Loop as 1 Bar
-AudioWarpBars(2) | Warp Loop as 2 Bars
-AudioWarpBars(4) | Warp Loop as 4 Bars
-AudioWarpBars(8) | Warp Loop as 8 Bars
-AudioWarpMode(Beats) | Warp Mode: Beats
-AudioWarpMode(Repitch) | Warp Mode: Repitch
-AudioWarpMode(Tonal) | Warp Mode: Tonal
-AudioWarpPanel | Warp Settings…
-AudioWarpTempo | Warp to Song Tempo
-AutomationIntoClip | Move Automation into Note Clip
-BassRead | Will the Bass Read?…
-BounceChannels | Bounce Channels to Tracks
-BounceChannelsDry | Bounce Channels to Tracks (Dry)
-BounceChannelsMute | Mute Originals
-BounceChannelsPreFader | Bounce Channels to Tracks (Before Fader)
-BounceClipDry | Bounce Clips to New Track (Dry)
-BounceClipToFile | Bounce Clip to WAV File…
-BounceClipToSampler | Bounce Clip to Sampler
-BounceInPlace | Bounce in Place
-BounceInPlaceMute | Bounce in Place and Mute Originals
-BounceRange | Bounce Range in Place
-BypassAllInserts | Bypass All Inserts
-BypassPlayers | Bypass All Players
-Cables(Hide) | Cables: Hide
-Cables(HideAutoRouted) | Cables: Hide Auto-routed
-Cables(HoverOnly) | Cables: Hover
-Cables(SelectedOnly) | Cables: Selected
-Cables(Show) | Cables: Show
-CalibrateCamera | Calibrate Camera Twist
-CancelArchive | Cancel Project Archive
-CancelCollect | Cancel Collect or Move
-CancelVideo | Cancel Video Job
-CheckFfmpeg | Check FFmpeg
-CheckForUpdates | Check for Updates
-CheckMix | Check Mix…
-ChopClips(Bar) | Bar
-ChopClips(Beat) | Beat
-ChopClips(Eighth) | 1/8 Note
-ChopClips(HalfBar) | Half Bar
-ChopClips(Sixteenth) | 1/16 Note
-CleanupAutomation(Heavy) | Heavy
-CleanupAutomation(Maximum) | Maximum
-CleanupAutomation(Normal) | Normal
-ClearInserts | Clear Inserts
-ClearMidiMaps | Clear MIDI Mappings
-ClearParamLanes | Clear Clip Parameter Lanes
-ClearRecent | Clear Menu
-Close | Close
-CloseSongWindow | Close Song Window
-CollectFiles | Collect Files…
-CollectPreview | Preview Collect Files
-Combine | Combine
-CommandPalette | Command Palette…
-CompareSnapshot(None) | Compare A/B
-ConvertRate(192000) | 192 kHz
-ConvertRate(44100) | 44.1 kHz
-ConvertRate(48000) | 48 kHz
-ConvertRate(88200) | 88.2 kHz
-ConvertRate(96000) | 96 kHz
-Copy | Copy
-CopySettings(All) | Copy Channel Settings
-CreateAudioTrack | Create Audio Track
-CreateEffect | Create Effect…
-CreateInstrument | Create Instrument…
-CreateMixerChannel | Create Mixer Channel…
-CreateParallel | Create Parallel Channel
-CreatePlayer | Create Player…
-CreateVca | Create VCA from Selection
-CreateVcaForFolder | Create VCA from Folder
-Cut | Cut
-Delete | Delete
-DeleteNoteLane | Delete Note Lane
-DeleteSnapshot(None) | Delete Snapshot
-DeleteTrackAndDevice | Delete Track and Device
-DeleteVca(None) | Delete VCA
-DeleteVca(Some(1)) | Drums
-DeleteVca(Some(2)) | Bass
-DeliveryTargets | Delivery Targets…
-DetachAssistant | Detach Assistant
-DetachBigMeter | Detach Big Meter
-DetachBrowser | Detach Browser
-DetachConsole | Detach Mixer
-DetachFretboard | Detach Fretboard
-DetachRack | Detach Rack
-DetectChordsFromAudio | Detect Chords from Audio…
-DetectKey | Detect Song Key
-DetectKeyFromAudio | Detect Key from Audio
-DirectRecord | Direct Record
-Documentation | Documentation
-DuckFrom | Duck from…
-DuckFromPre | Duck from (Pre-Fader)…
-Duplicate | Duplicate
-EditTrackControllers | Edit Track Controllers
-EndCompare | End Compare
-ExplodeNotes | Explode Notes to Lanes
-ExportArchive | Export Project Archive…
-ExportDeviceInfo | Export Device Parameter List…
-ExportDiagnostics | Export Diagnostics…
-ExportFilm | Film with Mix…
-ExportFor(0) | Streaming
-ExportFor(1) | Podcast
-ExportFor(2) | Video
-ExportFor(3) | Stems for mixing
-ExportFor(4) | Club
-ExportLoopAudio | Export Loop as Audio File…
-ExportMidiClip | Export MIDI Clip…
-ExportMidiPreset | Export MIDI Mapping Preset…
-ExportMidiSong | Export MIDI Song…
-ExportMidiTrack | Export MIDI Track…
-ExportPatch | Export Patch…
-ExportSelectionAudio | Export Selection as Audio File…
-ExportSheetPdf | Export Chord Sheet as PDF…
-ExportSheetText | Export Chord Sheet as Text…
-ExportSongAudio | Export Song as Audio File…
-ExportStems | Export Stems as Audio Files…
-ExportTabMusicXml | Export Tab as MusicXML…
-ExportTabPdf | Export Tab as PDF…
-ExportTabText | Export Tab as Text…
-FindParameter | Find Parameter…
-FindRepetition | Find Repetition…
-FirstBeatTour | First Beat Tour
-FocusWindow(Console) | Mixer Window
-FocusWindow(Main) | Main Window
-FocusWindow(Rack) | Rack Window
-FoldLanes(false) | Unfold Automation Lanes
-FoldLanes(true) | Fold Automation Lanes
-FoldPlayers | Fold All Players
-FollowSelection | Automation Follows Selection
-FreezeCancel | Cancel Freeze
-FreezeStrip | Freeze with Strip
-FreezeTail | Freeze with Tail
-FreezeTrack | Freeze Track
-FreezeTrackToDevice | Freeze Track up to Selected Device
-FretboardLeftHanded | Left-handed
-FretboardVoicing | Chord Voicing
-GentlePump | Gentle Pump
-GroupTracks | Group Tracks
-GuidedTour | Guided Tour
-HelpMode | Help Mode
-ImportArchive | Import Project Archive…
-ImportAudio | Import Audio…
-ImportDawSong | Import Song from Another DAW…
-ImportMidi | Import MIDI…
-ImportMidiPreset | Import MIDI Mapping Preset…
-ImportMidiSong | Import MIDI as Song…
-ImportSheet | Import Chord Sheet…
-ImportTab | Import Tab or Score File…
-ImportTabSong | Import Tab or Score as Song…
-ImportVideo | Import Video…
-ImportVideoAudio | Import Video Audio
-ImportVideoWithAudio | Import Audio with Video
-InputChannels(0) | 0 (off)
-InputChannels(1) | 1
-InputChannels(16) | 16
-InputChannels(2) | 2
-InputChannels(32) | 32
-InputChannels(4) | 4
-InputChannels(64) | 64
-InputChannels(8) | 8
-InsertBars | Insert Bars at Locators
-KeepVideoAudio | Keep Audio with Video
-KeyboardShortcuts | Keyboard Shortcuts
-KickBassCheck | Kick and Bass Check…
-LauncherBack | Back to Arrangement
-LauncherFromArrangement | Clip to Launcher
-LauncherNewScene | New Scene
-LauncherQuantize(Bar) | 1 bar
-LauncherQuantize(Eighth) | 1/8
-LauncherQuantize(FourBars) | 4 bars
-LauncherQuantize(Half) | 1/2
-LauncherQuantize(None) | None
-LauncherQuantize(Quarter) | 1/4
-LauncherQuantize(Sixteenth) | 1/16
-LauncherQuantize(TwoBars) | 2 bars
-LauncherRecord | Record Launches
-LauncherStopAll | Stop All Clips
-LauncherStopEmpty | Scene Stops Empty Tracks
-LauncherToArrangement | Launcher Clip to Arrangement
-LensClubSub | Club Sub
-LensHeadphones | Headphones
-LensMono | Mono
-LensSmallSpeaker | Small Speaker
-LinkFaders | Link Faders
-LockChannel | Lock / Unlock Channel
-LockSurfaces | Lock Surfaces to Selection
-MacroPanel | Macros…
-Manual | Manual
-MapCommand(Redo) | Redo
-MapCommand(SelectPreset { delta: -1 }) | Previous preset
-MapCommand(SelectPreset { delta: 1 }) | Next preset
-MapCommand(SelectTrack { delta: -1 }) | Previous track
-MapCommand(SelectTrack { delta: 1 }) | Next track
-MapCommand(Undo) | Undo
-MaskingMap | Masking Map…
-MaximiseConsole | Maximise Console
-MergeNoteLanes | Merge Note Lanes
-MeterMode(Peak) | Peak Meters
-MeterMode(Ppm) | PPM Meters
-MeterMode(Vu) | VU Meters
-MidiLearn | MIDI Learn
-MidiMappings | MIDI Mappings…
-MorphPreviousSnapshot | Morph to Previous Snapshot
-MorphSnapshot(None) | Morph to Next Snapshot
-MorphTime(1) | 1 Second
-MorphTime(2) | 2 Seconds
-MorphTime(4) | 4 Seconds
-MorphTime(8) | 8 Seconds
-MoveProject | Move Project…
-MoveTrackDown | Move Track Down
-MoveTrackUp | Move Track Up
-MoveVideoToPlayhead | Move Video to Playhead
-NestVca(None) | Nest Group in Group
-NestVca(Some(1)) | Drums
-NestVca(Some(2)) | Bass
-New | New
-NewAtRate(192000) | 192 kHz
-NewAtRate(44100) | 44.1 kHz
-NewAtRate(48000) | 48 kHz
-NewAtRate(88200) | 88.2 kHz
-NewAtRate(96000) | 96 kHz
-NewFromTemplate(0) | template 0
-NewFromTemplate(1) | template 1
-NewFromTemplate(10) | template 10
-NewFromTemplate(11) | template 11
-NewFromTemplate(12) | template 12
-NewFromTemplate(13) | template 13
-NewFromTemplate(14) | template 14
-NewFromTemplate(15) | template 15
-NewFromTemplate(2) | template 2
-NewFromTemplate(3) | template 3
-NewFromTemplate(4) | template 4
-NewFromTemplate(5) | template 5
-NewFromTemplate(6) | template 6
-NewFromTemplate(7) | template 7
-NewFromTemplate(8) | template 8
-NewFromTemplate(9) | template 9
-NewMacroBank | New Macro Bank
-NewSongWindow | New Song Window
-NextEditor | Next Editor
-NextMarker | Next Marker
-NextReference | Next Reference Track
-NextSong | Next Song
-NextTheme | Next Theme
-Open | Open…
-OpenRecent(0) | song 0
-OpenRecent(1) | song 1
-OpenRecent(2) | song 2
-OpenRecent(3) | song 3
-OpenRecent(4) | song 4
-OpenRecent(5) | song 5
-OpenRecent(6) | song 6
-OpenRecent(7) | song 7
-OpenSongWindow | Open Song in New Window…
-OutputChannels(1) | 1
-OutputChannels(16) | 16
-OutputChannels(2) | 2
-OutputChannels(32) | 32
-OutputChannels(4) | 4
-OutputChannels(64) | 64
-OutputChannels(8) | 8
-Paste | Paste
-PasteSettings | Paste Channel Settings
-PatternLaneToNotes | Pattern Lane to Notes
-PeakSurgeon | Peak Surgeon…
-PluginManager | Plugin Manager…
-PluginSettings | Plugins…
-Practice(CountIn(0)) | Count-in: Off
-Practice(CountIn(1)) | Count-in: 1 Bar
-Practice(CountIn(2)) | Count-in: 2 Bars
-Practice(ListenCalibrate) | Calibrate Listening Latency
-Practice(ListenClear) | Clear Results
-Practice(ListenInput) | Next Listening Input
-Practice(LoopSelection) | Loop Selection
-Practice(Speed(100)) | Full Speed (100%)
-Practice(Speed(50)) | Speed 50%
-Practice(Speed(75)) | Speed 75%
-Practice(SpeedDown) | Slower
-Practice(SpeedUp) | Faster
-Practice(ToggleListen) | Listen and Grade
-Practice(ToggleTrainer) | Speed Trainer
-PrepareVideo | Prepare Video…
-PreviousEditor | Previous Editor
-PreviousMarker | Previous Marker
-PreviousSong | Previous Song
-Quantize(InputQuantize { grid_ticks: None }) | Input Quantize: Off
-Quantize(InputQuantize { grid_ticks: None }) | Input Quantize: Off
-Quantize(InputQuantize { grid_ticks: Some(3840) }) | Input Quantize: 1/16
-Quantize(InputQuantize { grid_ticks: Some(3840) }) | Input Quantize: 1/16
-Quantize(InputQuantize { grid_ticks: Some(7680) }) | Input Quantize: 1/8
-Quantize(InputQuantize { grid_ticks: Some(7680) }) | Input Quantize: 1/8
-QuantizeApply | Quantize
-QuantizeOptions | Quantize Options…
-Quit | Quit
-RecallNextSnapshot | Recall Next Snapshot
-RecallPreviousSnapshot | Recall Previous Snapshot
-RecallSnapshot(None) | Recall Snapshot
-Redo | Redo
-ReferenceBand(Full) | Full Range
-ReferenceBand(High) | High
-ReferenceBand(Low) | Low
-ReferenceBand(Mid) | Mid
-ReferenceBand(Sub) | Sub
-ReferenceCue(false) | Follow Playhead
-ReferenceCue(true) | Start at Playhead Position
-ReferenceMatch | Match Reference Level
-ReferencePanel | Reference Panel…
-ReferenceSolo(Mid) | Mid
-ReferenceSolo(Off) | Left and Right
-ReferenceSolo(Side) | Side
-RefreezeTrack | Re-render Frozen Track
-RefreshEnergyLane | Refresh Energy Lane
-RelinkAudio | Relink Missing Audio…
-RelinkVideo | Relink Video…
-RemoveBars | Remove Bars at Locators
-RemoveChannel | Delete Channel
-RemoveDucking | Remove Ducking
-RemoveFromVca | Remove from VCA
-RemoveReference | Remove Reference Track
-RemoveVideo | Remove Video
-RenameFolder | Rename Folder…
-RenameNoteLane | Rename Note Lane…
-RenameTrack | Rename Track…
-ReportIssue | Report an Issue
-RescanMidi | Rescan MIDI Ports
-ResetDefaultSong | Reset Default Song
-ResetStrip | Reset Channel
-RestartAudio | Restart Audio
-RestoreBackup | Restore from Backup…
-ReverseClips(false) | Reverse Note Starts
-ReverseClipsDefault | Reverse Clips
-ReverseReverbPrint(Eight) | 8 s
-ReverseReverbPrint(Four) | 4 s
-ReverseReverbPrint(Half) | 0.5 s
-ReverseReverbPrint(One) | 1 s
-ReverseReverbPrint(Two) | 2 s
-RouteFolder(None) | Route Folder to New Bus
-RouteFolder(Some(1)) | Bus A
-RouteFolder(Some(2)) | Bus B
-RouteToNewBus | Route to New Output Bus
-RouteVca(None) | Route Group to New Bus
-RouteVca(Some(1)) | Drums
-RouteVca(Some(2)) | Bass
-RumbleMaker(Reverb) | Reverb Tail
-RumbleMaker(Tail) | Tail Repeat
-Save | Save
-SaveAs | Save As…
-SaveAsTemplate | Save as Template
-SaveVersion | Save Version…
-ScaleTempo(Double) | Double (200 %)
-ScaleTempo(FiveQuarters) | 125 %
-ScaleTempo(Halve) | Halve (50 %)
-ScaleTempo(Other) | Other…
-ScaleTempo(ThreeHalves) | 150 %
-ScaleTempo(ThreeQuarters) | 75 %
-SelectAll | Select All
-SelectReference(0) | Reference 1
-SendPlayersToTrack | Send Players to Track
-SeparateStems | Separate Stems…
-SequencerOnly | Sequencer Only
-SetClockLock(Loose) | Clock Lock: Loose
-SetClockLock(Normal) | Clock Lock: Normal
-SetClockLock(Tight) | Clock Lock: Tight
-SetDefaultSong | Use Song as Default Song
-SetEndMarker | Set End Marker at Playhead
-SetFretLabels(Frets) | Fret Numbers
-SetFretLabels(Intervals) | Intervals
-SetFretLabels(Notes) | Note Names
-SetLeftLocator | Set Left Locator at Playhead
-SetMidiResolution(Native) | 15360 per quarter (native)
-SetMidiResolution(Ppq480) | 480 per quarter
-SetMidiResolution(Ppq960) | 960 per quarter
-SetRackSort(AutoGroup) | Auto-Group
-SetRackSort(Free) | No Grouping
-SetRackSort(PerTrack) | Rack per Track
-SetRightLocator | Set Right Locator at Playhead
-SetSongKey | Song Key…
-SetTheme(Dark) | Dark
-SetTheme(Light) | Light
-SetTheme(System) | Same as System
-ShareProject | Share Project…
-ShowParamLane | Show Automation Lane
-ShowPianoRoll | Back to Piano Roll
-ShowTemplateFolder | Show Template Folder
-SnapshotEffects | Snapshot Includes Effects
-SongInfo | Song Information…
-SortChannels(Name) | By Name
-SortChannels(TrackOrder) | By Track Order
-SortChannels(Type) | By Type
-SoundAnalyst | Sound Analyst…
-SplitSub | Split Sub
-StartScreen | Start Screen…
-StoreSnapshot | Store Snapshot
-StressRack | Stress Rack
-StressSong | Stress Song
-ThemeManager | Theme Manager…
-ToggleAssistant | Assistant
-ToggleBigMeter | Big Meter
-ToggleBrowser | Device Browser
-ToggleCamera | Camera
-ToggleCameraPreview | Camera Preview
-ToggleChase | Chase Notes
-ToggleChordLane | Chord Lane
-ToggleChordSheet | Chord Sheet
-ToggleChordTrainer | Chord Trainer
-ToggleClockIn | Follow MIDI Clock
-ToggleClockOut | MIDI Clock Out
-ToggleClockTempoOnly | Follow Tempo Only
-ToggleClockWhileStopped | Send Clock While Stopped
-ToggleCompensation | Delay Compensation
-ToggleCompensation | Delay Compensation
-ToggleConsole | Console
-ToggleConsoleLinks | Show Console Links
-ToggleCpuMeters | Show Device CPU
-ToggleEditor | Clip Editor
-ToggleEnergyLane | Energy Lane
-ToggleFileBrowser | File Browser
-ToggleFlip | Back of Rack
-ToggleFolder | Collapse Folder
-ToggleFretboard | Fretboard
-ToggleHistory | Undo History
-ToggleInspector | Inspector
-ToggleKeyLane | Key Lane
-ToggleLaneMute | Mute Lane
-ToggleLauncher | Launcher
-ToggleMarkerList | Marker List
-ToggleMarkerStrip | Marker Strip
-ToggleMidiChords | Detect Chords from Notes
-TogglePianoKeys | Piano Keys
-TogglePianoRoll | Piano Roll
-TogglePolarity | Toggle Polarity
-TogglePreCount | Pre-count
-ToggleRack | Rack
-ToggleRackNavigator | Rack Navigator
-ToggleRecordingMeter | Recording Meter
-ToggleReference | Listen to Reference
-ToggleReturnAlignment | Align Returns
-ToggleReturnAlignment | Align Returns
-ToggleSampleEditor | Sample Editor
-ToggleSendFollow | Sends Follow Bus
-ToggleSingleColumn | Single Column
-ToggleSliceEditor | Slice Editor
-ToggleSong | Arrangement
-ToggleSongOverview | Song Overview
-ToggleSpectrumEq | Spectrum EQ
-ToggleSplitArrangement | Split Arrangement
-ToggleStepEditor | Step Editor
-ToggleTabEditor | Tab Editor
-ToggleTabOrPianoRoll | Switch Piano Roll and Tab
-ToggleTempoLane | Tempo Lane
-ToggleTrackPanel | Track Panel
-ToggleVideo | Video
-ToggleVideoOverlay | Video Overlay
-ToggleVideoRow | Video Row
-TrackComment | Track Comment…
-TrackHeight(Fit) | Track Height: Fit
-TrackHeight(Large) | Track Height: Large
-TrackHeight(Medium) | Track Height: Medium
-TrackHeight(Minimise) | Track Height: Minimise / Restore
-TrackHeight(Small) | Track Height: Small
-Transport(ClipParamMode(Latch)) | Latch
-Transport(ClipParamMode(Overwrite)) | Overwrite
-Transport(ClipParamMode(Touch)) | Touch
-Transport(ReturnToZero) | Return to Zero
-Transport(ToggleAutoLanes) | Auto-create Lanes
-Transport(ToggleClipParams) | Record Parameters into Clips
-Transport(ToggleLoop) | Loop
-Transport(ToggleMetronome) | Click
-Transport(ToggleMetronome) | Metronome
-Transport(TogglePlay) | Play / Stop
-Transport(ToggleRecord) | Record
-TrimVideoEnd | Trim Video End to Playhead
-TrimVideoStart | Trim Video Start to Playhead
-Uncombine | Uncombine
-Undo | Undo
-UnfreezeTrack | Unfreeze Track
-UnfreezeTrackKeep | Unfreeze Track and Keep Audio
-UngroupTracks | Ungroup
-UnnestVca(None) | Take Group Out of Group
-UnrouteFolder | Stop Routing Folder
-UnrouteVca(None) | Stop Routing Group
-UnrouteVca(Some(1)) | Drums
-UnrouteVca(Some(2)) | Bass
-UpdateSnapshot(None) | Update Snapshot
-Versions | Versions…
-WheelGenerate | Generate Progression
-WheelToChordLane | Send Progression to Chord Lane
-WheelToClip | Send Progression to Clip
-ZoomIn | Zoom In
-ZoomOut | Zoom Out
-ZoomReset | Actual Size
+assist.ask_selection | Ask Assistant about the Selection
+audio.input_channels:0 | 0 (off)
+audio.input_channels:1 | 1
+audio.input_channels:16 | 16
+audio.input_channels:2 | 2
+audio.input_channels:32 | 32
+audio.input_channels:4 | 4
+audio.input_channels:64 | 64
+audio.input_channels:8 | 8
+audio.output_channels:1 | 1
+audio.output_channels:16 | 16
+audio.output_channels:2 | 2
+audio.output_channels:32 | 32
+audio.output_channels:4 | 4
+audio.output_channels:64 | 64
+audio.output_channels:8 | 8
+audio.plugins | Plugins…
+audio.rescan_midi | Rescan MIDI Ports
+audio.restart | Restart Audio
+audio.separate_stems | Separate Stems…
+audio.settings | Settings…
+audio.settings | Settings…
+camera.calibrate | Calibrate Camera Twist
+camera.preview | Camera Preview
+camera.toggle | Camera
+create.audio_track | Create Audio Track
+create.effect | Create Effect…
+create.instrument | Create Instrument…
+create.mixer_channel | Create Mixer Channel…
+create.player | Create Player…
+edit.copy | Copy
+edit.cut | Cut
+edit.delete | Delete
+edit.duplicate | Duplicate
+edit.history | Undo History
+edit.paste | Paste
+edit.quantize_options | Quantize Options…
+edit.redo | Redo
+edit.select_all | Select All
+edit.toggle_tab_or_piano_roll | Switch Piano Roll and Tab
+edit.undo | Undo
+editor.quantize | Quantize
+file.cancel_archive | Cancel Project Archive
+file.cancel_collect | Cancel Collect or Move
+file.clear_recent | Clear Menu
+file.close | Close
+file.collect_files | Collect Files…
+file.collect_preview | Preview Collect Files
+file.convert_rate:192000 | 192 kHz
+file.convert_rate:44100 | 44.1 kHz
+file.convert_rate:48000 | 48 kHz
+file.convert_rate:88200 | 88.2 kHz
+file.convert_rate:96000 | 96 kHz
+file.default_song_reset | Reset Default Song
+file.default_song_set | Use Song as Default Song
+file.delivery_targets | Delivery Targets…
+file.export_archive | Export Project Archive…
+file.export_device_info | Export Device Parameter List…
+file.export_film | Film with Mix…
+file.export_for:0 | Streaming
+file.export_for:1 | Podcast
+file.export_for:2 | Video
+file.export_for:3 | Stems for mixing
+file.export_for:4 | Club
+file.export_loop_audio | Export Loop as Audio File…
+file.export_midi_clip | Export MIDI Clip…
+file.export_midi_song | Export MIDI Song…
+file.export_midi_track | Export MIDI Track…
+file.export_patch | Export Patch…
+file.export_selection_audio | Export Selection as Audio File…
+file.export_sheet_pdf | Export Chord Sheet as PDF…
+file.export_sheet_text | Export Chord Sheet as Text…
+file.export_song_audio | Export Song as Audio File…
+file.export_stems | Export Stems as Audio Files…
+file.export_tab_musicxml | Export Tab as MusicXML…
+file.export_tab_pdf | Export Tab as PDF…
+file.export_tab_text | Export Tab as Text…
+file.import_archive | Import Project Archive…
+file.import_audio | Import Audio…
+file.import_daw_song | Import Song from Another DAW…
+file.import_midi | Import MIDI…
+file.import_midi_song | Import MIDI as Song…
+file.import_sheet | Import Chord Sheet…
+file.import_tab | Import Tab or Score File…
+file.import_tab_song | Import Tab or Score as Song…
+file.midi_import_chords | Detect Chords from Notes
+file.midi_resolution:480 | 480 per quarter
+file.midi_resolution:960 | 960 per quarter
+file.midi_resolution:native | 15360 per quarter (native)
+file.move_project | Move Project…
+file.new | New
+file.new_rate:192000 | 192 kHz
+file.new_rate:44100 | 44.1 kHz
+file.new_rate:48000 | 48 kHz
+file.new_rate:88200 | 88.2 kHz
+file.new_rate:96000 | 96 kHz
+file.new_template:0 | template 0
+file.new_template:1 | template 1
+file.new_template:10 | template 10
+file.new_template:11 | template 11
+file.new_template:12 | template 12
+file.new_template:13 | template 13
+file.new_template:14 | template 14
+file.new_template:15 | template 15
+file.new_template:2 | template 2
+file.new_template:3 | template 3
+file.new_template:4 | template 4
+file.new_template:5 | template 5
+file.new_template:6 | template 6
+file.new_template:7 | template 7
+file.new_template:8 | template 8
+file.new_template:9 | template 9
+file.open | Open…
+file.open_recent:0 | song 0
+file.open_recent:1 | song 1
+file.open_recent:2 | song 2
+file.open_recent:3 | song 3
+file.open_recent:4 | song 4
+file.open_recent:5 | song 5
+file.open_recent:6 | song 6
+file.open_recent:7 | song 7
+file.quit | Quit
+file.relink_audio | Relink Missing Audio…
+file.restore_backup | Restore from Backup…
+file.save | Save
+file.save_as | Save As…
+file.save_template | Save as Template
+file.save_version | Save Version…
+file.share_project | Share Project…
+file.show_templates | Show Template Folder
+file.song_info | Song Information…
+file.sound_analyst | Sound Analyst…
+file.start_screen | Start Screen…
+file.stress_rack | Stress Rack
+file.stress_song | Stress Song
+file.versions | Versions…
+help.about | About Atomik Rack
+help.assistant_send_log | Assistant Send Log
+help.check_for_updates | Check for Updates
+help.documentation | Documentation
+help.export_diagnostics | Export Diagnostics…
+help.first_beat_tour | First Beat Tour
+help.guided_tour | Guided Tour
+help.hover_help | Help Mode
+help.keyboard_shortcuts | Keyboard Shortcuts
+help.manual | Manual
+help.report_issue | Report an Issue
+launcher.back_to_arrangement | Back to Arrangement
+launcher.from_arrangement | Clip to Launcher
+launcher.new_scene | New Scene
+launcher.quantize:bar | 1 bar
+launcher.quantize:eighth | 1/8
+launcher.quantize:four_bars | 4 bars
+launcher.quantize:half | 1/2
+launcher.quantize:none | None
+launcher.quantize:quarter | 1/4
+launcher.quantize:sixteenth | 1/16
+launcher.quantize:two_bars | 2 bars
+launcher.record | Record Launches
+launcher.stop_all | Stop All Clips
+launcher.stop_empty | Scene Stops Empty Tracks
+launcher.to_arrangement | Launcher Clip to Arrangement
+macro.new_bank | New Macro Bank
+macro.panel | Macros…
+midi.clear_maps | Clear MIDI Mappings
+midi.export_preset | Export MIDI Mapping Preset…
+midi.import_preset | Import MIDI Mapping Preset…
+midi.learn | MIDI Learn
+midi.lock_surfaces | Lock Surfaces to Selection
+midi.map_command:preset_next | Next preset
+midi.map_command:preset_prev | Previous preset
+midi.map_command:redo | Redo
+midi.map_command:track_next | Next track
+midi.map_command:track_prev | Previous track
+midi.map_command:undo | Undo
+midi.mappings | MIDI Mappings…
+mixer.add_channel | Add Channel…
+mixer.add_reference | Add Reference Track…
+mixer.add_to_vca | Add to VCA
+mixer.add_to_vca:1 | Drums
+mixer.add_to_vca:2 | Bass
+mixer.bass_read | Will the Bass Read?…
+mixer.bounce_channels | Bounce Channels to Tracks
+mixer.bounce_channels_dry | Bounce Channels to Tracks (Dry)
+mixer.bounce_channels_mute | Mute Originals
+mixer.bounce_channels_pre_fader | Bounce Channels to Tracks (Before Fader)
+mixer.bypass_all_inserts | Bypass All Inserts
+mixer.check_mix | Check Mix…
+mixer.clear_inserts | Clear Inserts
+mixer.compare_snapshot | Compare A/B
+mixer.copy_settings | Copy Channel Settings
+mixer.create_parallel | Create Parallel Channel
+mixer.create_vca | Create VCA from Selection
+mixer.create_vca_for_folder | Create VCA from Folder
+mixer.delete_snapshot | Delete Snapshot
+mixer.delete_vca | Delete VCA
+mixer.delete_vca:1 | Drums
+mixer.delete_vca:2 | Bass
+mixer.end_compare | End Compare
+mixer.kick_bass_check | Kick and Bass Check…
+mixer.lens_club_sub | Club Sub
+mixer.lens_headphones | Headphones
+mixer.lens_mono | Mono
+mixer.lens_small_speaker | Small Speaker
+mixer.link_faders | Link Faders
+mixer.lock_channel | Lock / Unlock Channel
+mixer.masking_map | Masking Map…
+mixer.meter_mode:peak | Peak Meters
+mixer.meter_mode:ppm | PPM Meters
+mixer.meter_mode:vu | VU Meters
+mixer.morph_previous_snapshot | Morph to Previous Snapshot
+mixer.morph_snapshot | Morph to Next Snapshot
+mixer.morph_time:1 | 1 Second
+mixer.morph_time:2 | 2 Seconds
+mixer.morph_time:4 | 4 Seconds
+mixer.morph_time:8 | 8 Seconds
+mixer.nest_vca | Nest Group in Group
+mixer.nest_vca:1 | Drums
+mixer.nest_vca:2 | Bass
+mixer.next_reference | Next Reference Track
+mixer.paste_settings | Paste Channel Settings
+mixer.recall_next_snapshot | Recall Next Snapshot
+mixer.recall_previous_snapshot | Recall Previous Snapshot
+mixer.recall_snapshot | Recall Snapshot
+mixer.reference_band:full | Full Range
+mixer.reference_band:high | High
+mixer.reference_band:low | Low
+mixer.reference_band:mid | Mid
+mixer.reference_band:sub | Sub
+mixer.reference_cue:follow | Follow Playhead
+mixer.reference_cue:playhead | Start at Playhead Position
+mixer.reference_match | Match Reference Level
+mixer.reference_panel | Reference Panel…
+mixer.reference_solo:mid | Mid
+mixer.reference_solo:off | Left and Right
+mixer.reference_solo:side | Side
+mixer.remove_channel | Delete Channel
+mixer.remove_from_vca | Remove from VCA
+mixer.remove_reference | Remove Reference Track
+mixer.reset_strip | Reset Channel
+mixer.route_folder | Route Folder to New Bus
+mixer.route_folder:1 | Bus A
+mixer.route_folder:2 | Bus B
+mixer.route_to_new_bus | Route to New Output Bus
+mixer.route_vca | Route Group to New Bus
+mixer.route_vca:1 | Drums
+mixer.route_vca:2 | Bass
+mixer.select_reference:1 | Reference 1
+mixer.snapshot_effects | Snapshot Includes Effects
+mixer.sort_by_name | By Name
+mixer.sort_by_track_order | By Track Order
+mixer.sort_by_type | By Type
+mixer.store_snapshot | Store Snapshot
+mixer.toggle_compensation | Delay Compensation
+mixer.toggle_compensation | Delay Compensation
+mixer.toggle_polarity | Toggle Polarity
+mixer.toggle_reference | Listen to Reference
+mixer.toggle_return_alignment | Align Returns
+mixer.toggle_return_alignment | Align Returns
+mixer.toggle_send_follow | Sends Follow Bus
+mixer.unnest_vca | Take Group Out of Group
+mixer.unroute_folder | Stop Routing Folder
+mixer.unroute_vca | Stop Routing Group
+mixer.unroute_vca:1 | Drums
+mixer.unroute_vca:2 | Bass
+mixer.update_snapshot | Update Snapshot
+options.audio_setup | Audio and MIDI Setup…
+options.plugin_manager | Plugin Manager…
+practice.count_in:1 | Count-in: 1 Bar
+practice.count_in:2 | Count-in: 2 Bars
+practice.count_in:off | Count-in: Off
+practice.listen | Listen and Grade
+practice.listen_calibrate | Calibrate Listening Latency
+practice.listen_clear | Clear Results
+practice.listen_input | Next Listening Input
+practice.loop_selection | Loop Selection
+practice.speed:100 | Full Speed (100%)
+practice.speed:50 | Speed 50%
+practice.speed:75 | Speed 75%
+practice.speed_down | Slower
+practice.speed_up | Faster
+practice.trainer | Speed Trainer
+rack.combine | Combine
+rack.split_sub | Split Sub
+rack.uncombine | Uncombine
+rack.wheel_generate | Generate Progression
+rack.wheel_to_chord_lane | Send Progression to Chord Lane
+rack.wheel_to_clip | Send Progression to Clip
+sequencer.add_note_lane | Add Note Lane
+sequencer.add_pattern_lane | Add Pattern Lane
+sequencer.add_reverb_send | Add Reverb Send…
+sequencer.add_transition:fill | Fill
+sequencer.add_transition:filter-1 | Filter Down, 1 Bar
+sequencer.add_transition:filter-2 | Filter Down, 2 Bars
+sequencer.add_transition:filter-4 | Filter Down, 4 Bars
+sequencer.add_transition:group-1 | Group Filter Down, 1 Bar
+sequencer.add_transition:group-2 | Group Filter Down, 2 Bars
+sequencer.add_transition:group-4 | Group Filter Down, 4 Bars
+sequencer.add_transition:impact | Impact
+sequencer.add_transition:riser-1 | Riser, 1 Bar
+sequencer.add_transition:riser-2 | Riser, 2 Bars
+sequencer.add_transition:riser-4 | Riser, 4 Bars
+sequencer.add_transition:silence | Silence on Beat One
+sequencer.ara_edit:0 | Edit with ARA Plugin
+sequencer.ara_make_unique | Make ARA Edit Unique
+sequencer.ara_open | Open ARA Editor
+sequencer.ara_reload | Reload ARA Plugin
+sequencer.ara_remove | Detach ARA Edit (Restore the Original)
+sequencer.ara_remove_keep | Detach ARA Edit (Keep the Sound)
+sequencer.audio_crossfade:equal_power | Crossfade: Equal Power
+sequencer.audio_crossfade:exponential | Crossfade: Exponential
+sequencer.audio_crossfade:linear | Crossfade: Linear
+sequencer.audio_crossfade:off | Crossfade: Off
+sequencer.audio_crossfade:s_curve | Crossfade: S-curve
+sequencer.audio_envelope_clear | Clear Gain Envelope
+sequencer.audio_fade_shape:equal_power | Fade Shape: Equal Power
+sequencer.audio_fade_shape:exponential | Fade Shape: Exponential
+sequencer.audio_fade_shape:linear | Fade Shape: Linear
+sequencer.audio_fade_shape:s_curve | Fade Shape: S-curve
+sequencer.audio_fades:clear | Fades: None
+sequencer.audio_fades:declick | Fades: 5 ms Declick
+sequencer.audio_gain:down | Clip Gain: Down 1 dB
+sequencer.audio_gain:reset | Clip Gain: Reset
+sequencer.audio_gain:up | Clip Gain: Up 1 dB
+sequencer.audio_normalise | Normalise Audio
+sequencer.audio_normalise_to:lufs-14 | Loudness -14 LUFS
+sequencer.audio_normalise_to:lufs-23 | Loudness -23 LUFS
+sequencer.audio_normalise_to:peak-1 | Peak -1 dBFS
+sequencer.audio_normalise_to:rms-18 | RMS -18 dBFS
+sequencer.audio_quantize | Quantize Audio
+sequencer.audio_reverse | Reverse Audio
+sequencer.audio_strip_silence | Strip Silence…
+sequencer.audio_to_notes | Audio to Notes…
+sequencer.audio_transpose:down | Transpose: Down a Semitone
+sequencer.audio_transpose:octave_down | Transpose: Down an Octave
+sequencer.audio_transpose:octave_up | Transpose: Up an Octave
+sequencer.audio_transpose:reset | Transpose: Reset
+sequencer.audio_transpose:up | Transpose: Up a Semitone
+sequencer.audio_warp | Warp Audio
+sequencer.audio_warp_bars:1 | Warp Loop as 1 Bar
+sequencer.audio_warp_bars:2 | Warp Loop as 2 Bars
+sequencer.audio_warp_bars:4 | Warp Loop as 4 Bars
+sequencer.audio_warp_bars:8 | Warp Loop as 8 Bars
+sequencer.audio_warp_mode:beats | Warp Mode: Beats
+sequencer.audio_warp_mode:repitch | Warp Mode: Repitch
+sequencer.audio_warp_mode:tonal | Warp Mode: Tonal
+sequencer.audio_warp_panel | Warp Settings…
+sequencer.audio_warp_tempo | Warp to Song Tempo
+sequencer.automation_into_clip | Move Automation into Note Clip
+sequencer.bounce_clip_dry | Bounce Clips to New Track (Dry)
+sequencer.bounce_clip_to_file | Bounce Clip to WAV File…
+sequencer.bounce_clip_to_sampler | Bounce Clip to Sampler
+sequencer.bounce_in_place | Bounce in Place
+sequencer.bounce_in_place_mute | Bounce in Place and Mute Originals
+sequencer.bounce_range | Bounce Range in Place
+sequencer.bypass_players | Bypass All Players
+sequencer.chop_clips:bar | Bar
+sequencer.chop_clips:beat | Beat
+sequencer.chop_clips:eighth | 1/8 Note
+sequencer.chop_clips:half_bar | Half Bar
+sequencer.chop_clips:sixteenth | 1/16 Note
+sequencer.cleanup_automation:heavy | Heavy
+sequencer.cleanup_automation:maximum | Maximum
+sequencer.cleanup_automation:normal | Normal
+sequencer.clear_param_lanes | Clear Clip Parameter Lanes
+sequencer.delete_note_lane | Delete Note Lane
+sequencer.delete_track_and_device | Delete Track and Device
+sequencer.detect_chords_from_audio | Detect Chords from Audio…
+sequencer.detect_key_from_audio | Detect Key from Audio
+sequencer.direct_record | Direct Record
+sequencer.duck_from | Duck from…
+sequencer.duck_from_pre | Duck from (Pre-Fader)…
+sequencer.explode_notes | Explode Notes to Lanes
+sequencer.find_repetition | Find Repetition…
+sequencer.fold_lanes:fold | Fold Automation Lanes
+sequencer.fold_lanes:unfold | Unfold Automation Lanes
+sequencer.fold_players | Fold All Players
+sequencer.freeze_cancel | Cancel Freeze
+sequencer.freeze_strip | Freeze with Strip
+sequencer.freeze_tail | Freeze with Tail
+sequencer.freeze_track | Freeze Track
+sequencer.freeze_track_to_device | Freeze Track up to Selected Device
+sequencer.gentle_pump | Gentle Pump
+sequencer.group_tracks | Group Tracks
+sequencer.insert_bars | Insert Bars at Locators
+sequencer.merge_note_lanes | Merge Note Lanes
+sequencer.move_track_down | Move Track Down
+sequencer.move_track_up | Move Track Up
+sequencer.pattern_lane_to_notes | Pattern Lane to Notes
+sequencer.peak_surgeon | Peak Surgeon…
+sequencer.refreeze_track | Re-render Frozen Track
+sequencer.remove_bars | Remove Bars at Locators
+sequencer.remove_ducking | Remove Ducking
+sequencer.rename_folder | Rename Folder…
+sequencer.rename_note_lane | Rename Note Lane…
+sequencer.rename_track | Rename Track…
+sequencer.reverse_clips:default | Reverse Clips
+sequencer.reverse_clips:starts | Reverse Note Starts
+sequencer.reverse_reverb_print:0.5 | 0.5 s
+sequencer.reverse_reverb_print:1 | 1 s
+sequencer.reverse_reverb_print:2 | 2 s
+sequencer.reverse_reverb_print:4 | 4 s
+sequencer.reverse_reverb_print:8 | 8 s
+sequencer.rumble_maker:reverb | Reverb Tail
+sequencer.rumble_maker:tail | Tail Repeat
+sequencer.scale_tempo:125 | 125 %
+sequencer.scale_tempo:150 | 150 %
+sequencer.scale_tempo:75 | 75 %
+sequencer.scale_tempo:dialog | Other…
+sequencer.scale_tempo:double | Double (200 %)
+sequencer.scale_tempo:halve | Halve (50 %)
+sequencer.send_players_to_track | Send Players to Track
+sequencer.toggle_chase | Chase Notes
+sequencer.toggle_folder | Collapse Folder
+sequencer.toggle_lane_mute | Mute Lane
+sequencer.track_comment | Track Comment…
+sequencer.track_controllers | Edit Track Controllers
+sequencer.track_height:fit | Track Height: Fit
+sequencer.track_height:large | Track Height: Large
+sequencer.track_height:medium | Track Height: Medium
+sequencer.track_height:minimise | Track Height: Minimise / Restore
+sequencer.track_height:small | Track Height: Small
+sequencer.unfreeze_track | Unfreeze Track
+sequencer.unfreeze_track_keep | Unfreeze Track and Keep Audio
+sequencer.ungroup_tracks | Ungroup
+sync.clock_lock:loose | Clock Lock: Loose
+sync.clock_lock:normal | Clock Lock: Normal
+sync.clock_lock:tight | Clock Lock: Tight
+sync.clock_out | MIDI Clock Out
+sync.clock_while_stopped | Send Clock While Stopped
+sync.follow_clock | Follow MIDI Clock
+sync.follow_tempo_only | Follow Tempo Only
+transport.add_marker | Add Marker
+transport.add_range_from_loop | Add Range Marker from Loop
+transport.auto_create_lanes | Auto-create Lanes
+transport.clip_param_mode:latch | Latch
+transport.clip_param_mode:overwrite | Overwrite
+transport.clip_param_mode:touch | Touch
+transport.clip_param_recording | Record Parameters into Clips
+transport.detect_key | Detect Song Key
+transport.go_start | Return to Zero
+transport.input_quantize:eighth | Input Quantize: 1/8
+transport.input_quantize:eighth | Input Quantize: 1/8
+transport.input_quantize:off | Input Quantize: Off
+transport.input_quantize:off | Input Quantize: Off
+transport.input_quantize:sixteenth | Input Quantize: 1/16
+transport.input_quantize:sixteenth | Input Quantize: 1/16
+transport.loop | Loop
+transport.metronome | Metronome
+transport.metronome | Metronome
+transport.next_marker | Next Marker
+transport.play_stop | Play / Stop
+transport.pre_count | Pre-count
+transport.prev_marker | Previous Marker
+transport.record | Record
+transport.set_end_marker | Set End Marker at Playhead
+transport.set_left_locator | Set Left Locator at Playhead
+transport.set_right_locator | Set Right Locator at Playhead
+transport.set_song_key | Song Key…
+video.cancel | Cancel Video Job
+video.check_ffmpeg | Check FFmpeg
+video.import | Import Video…
+video.import_audio | Import Video Audio
+video.import_with_audio | Import Audio with Video
+video.keep_audio | Keep Audio with Video
+video.move_to_playhead | Move Video to Playhead
+video.prepare | Prepare Video…
+video.relink | Relink Video…
+video.remove | Remove Video
+video.toggle_overlay | Video Overlay
+video.trim_end | Trim Video End to Playhead
+video.trim_start | Trim Video Start to Playhead
+view.app_zoom:100 | 100 %
+view.app_zoom:125 | 125 %
+view.app_zoom:150 | 150 %
+view.app_zoom:175 | 175 %
+view.app_zoom:200 | 200 %
+view.app_zoom:75 | 75 %
+view.cables:auto | Cables: Hide Auto-routed
+view.cables:hide | Cables: Hide
+view.cables:hover | Cables: Hover
+view.cables:selected | Cables: Selected
+view.cables:show | Cables: Show
+view.command_palette | Command Palette…
+view.detach_assistant | Detach Assistant
+view.detach_big_meter | Detach Big Meter
+view.detach_browser | Detach Browser
+view.detach_console | Detach Mixer
+view.detach_fretboard | Detach Fretboard
+view.detach_rack | Detach Rack
+view.find_parameter | Find Parameter…
+view.focus_window:main | Main Window
+view.focus_window:mixer | Mixer Window
+view.focus_window:rack | Rack Window
+view.follow_selection | Automation Follows Selection
+view.fretboard_labels:frets | Fret Numbers
+view.fretboard_labels:intervals | Intervals
+view.fretboard_labels:notes | Note Names
+view.fretboard_left_handed | Left-handed
+view.fretboard_voicing | Chord Voicing
+view.maximise_console | Maximise Console
+view.next_editor | Next Editor
+view.next_theme | Next Theme
+view.piano_roll | Back to Piano Roll
+view.previous_editor | Previous Editor
+view.rack_sort:auto_group | Auto-Group
+view.rack_sort:free | No Grouping
+view.rack_sort:per_track | Rack per Track
+view.refresh_energy_lane | Refresh Energy Lane
+view.sequencer_only | Sequencer Only
+view.show_param_lane | Show Automation Lane
+view.theme:dark | Dark
+view.theme:light | Light
+view.theme:system | Same as System
+view.theme_manager | Theme Manager…
+view.toggle_assistant | Assistant
+view.toggle_big_meter | Big Meter
+view.toggle_browser | Device Browser
+view.toggle_chord_lane | Chord Lane
+view.toggle_chord_sheet | Chord Sheet
+view.toggle_chord_trainer | Chord Trainer
+view.toggle_console | Console
+view.toggle_console_links | Show Console Links
+view.toggle_cpu_meters | Show Device CPU
+view.toggle_editor | Clip Editor
+view.toggle_energy_lane | Energy Lane
+view.toggle_file_browser | File Browser
+view.toggle_flip | Back of Rack
+view.toggle_fretboard | Fretboard
+view.toggle_inspector | Inspector
+view.toggle_key_lane | Key Lane
+view.toggle_launcher | Launcher
+view.toggle_marker_list | Marker List
+view.toggle_marker_strip | Marker Strip
+view.toggle_piano_keys | Piano Keys
+view.toggle_piano_roll | Piano Roll
+view.toggle_rack | Rack
+view.toggle_rack_navigator | Rack Navigator
+view.toggle_recording_meter | Recording Meter
+view.toggle_sample_editor | Sample Editor
+view.toggle_single_column | Single Column
+view.toggle_slice_editor | Slice Editor
+view.toggle_song | Arrangement
+view.toggle_song_overview | Song Overview
+view.toggle_spectrum_eq | Spectrum EQ
+view.toggle_split_arrangement | Split Arrangement
+view.toggle_step_editor | Step Editor
+view.toggle_tab_editor | Tab Editor
+view.toggle_tempo_lane | Tempo Lane
+view.toggle_track_panel | Track Panel
+view.toggle_video | Video
+view.toggle_video_row | Video Row
+view.zoom_in | Zoom In
+view.zoom_out | Zoom Out
+view.zoom_reset | Actual Size
+window.close_song | Close Song Window
+window.new_song | New Song Window
+window.next_song | Next Song
+window.open_song | Open Song in New Window…
+window.previous_song | Previous Song
+window.song:0 | open song 0
+window.song:1 | open song 1
+window.song:2 | open song 2
+window.song:3 | open song 3

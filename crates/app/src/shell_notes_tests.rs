@@ -110,9 +110,9 @@ fn the_menu_item_needs_an_audio_clip_and_has_a_registry_id() {
     s.core_mut().arrangement_mut().set_selected_clips(&[id]);
     let it = item(&s, label);
     assert!(it.enabled);
-    assert_eq!(it.command, AppCommand::AudioToNotes);
+    assert_eq!(it.app_command(), Some(AppCommand::AudioToNotes));
     assert_eq!(
-        it.command.command_id(),
+        Some((it.command, it.arg())),
         Some(("sequencer.audio_to_notes", None))
     );
     assert_eq!(
@@ -245,7 +245,10 @@ fn detect_chords_opens_its_preview_panel_and_esc_closes_it() {
         .find(|i| i.label == "Detect Chords from Audio\u{2026}")
         .cloned()
         .expect("Transport > Detect Chords from Audio");
-    assert_eq!(transport.command, AppCommand::DetectChordsFromAudio);
+    assert_eq!(
+        transport.app_command(),
+        Some(AppCommand::DetectChordsFromAudio)
+    );
     assert_eq!(
         AppCommand::from_command("sequencer.detect_chords_from_audio", None),
         Some(AppCommand::DetectChordsFromAudio)

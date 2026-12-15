@@ -126,9 +126,15 @@ fn walk(
                 runners,
             ),
             MenuEntry::Item(item) => {
-                let Some((id, arg)) = item.command.command_id() else {
+                // The items that name a group or a bus by a number are not commands of the
+                // registry: the palette lists the others.
+                if !item.is_registry_command() {
+                    continue;
+                }
+                let Some(command) = item.app_command() else {
                     continue;
                 };
+                let (id, arg) = (item.command, item.arg());
                 let key = match arg {
                     Some(a) => format!("{id}|{a}"),
                     None => id.to_owned(),
@@ -144,7 +150,7 @@ fn walk(
                     shortcut: item.shortcut.clone(),
                     enabled: item.enabled,
                 });
-                runners.push(Runner::Menu(item.command));
+                runners.push(Runner::Menu(command));
             }
         }
     }

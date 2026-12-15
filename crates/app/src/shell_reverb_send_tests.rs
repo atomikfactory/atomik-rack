@@ -83,7 +83,7 @@ fn row(s: &Shell<NullBackend>) -> (String, bool) {
         .unwrap();
     let r = m
         .items()
-        .find(|i| i.command == AppCommand::AddReverbSend)
+        .find(|i| i.is(AppCommand::AddReverbSend))
         .expect("Add Reverb Send in the Track menu");
     (r.label.to_string(), r.enabled)
 }

@@ -124,7 +124,7 @@ fn the_file_menu_has_restore_from_backup_after_versions() {
     assert_eq!(labels[at + 1], "Restore from Backup\u{2026}");
     let item = file
         .items()
-        .find(|i| i.command == AppCommand::RestoreBackup)
+        .find(|i| i.is(AppCommand::RestoreBackup))
         .unwrap();
     assert!(item.enabled);
 }

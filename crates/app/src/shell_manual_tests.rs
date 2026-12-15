@@ -80,7 +80,7 @@ fn the_command_is_in_the_help_menu_with_its_key() {
         .menu_model()
         .into_iter()
         .find(|m| m.title == "Help")
-        .and_then(|m| m.items().find(|i| i.command == AppCommand::Manual).cloned())
+        .and_then(|m| m.items().find(|i| i.is(AppCommand::Manual)).cloned())
         .expect("Manual in the Help menu");
     assert_eq!(item.label, "Manual");
     assert_eq!(item.shortcut.as_deref(), Some("Ctrl+F1"));
@@ -88,7 +88,7 @@ fn the_command_is_in_the_help_menu_with_its_key() {
         .menu_model()
         .iter()
         .flat_map(|m| m.items())
-        .filter(|i| i.command == AppCommand::Manual)
+        .filter(|i| i.is(AppCommand::Manual))
         .count();
     assert_eq!(count, 1);
     assert_eq!(AppCommand::Manual.command_id(), Some(("help.manual", None)));
@@ -97,7 +97,7 @@ fn the_command_is_in_the_help_menu_with_its_key() {
         s.menu_model()
             .iter()
             .flat_map(|m| m.items())
-            .any(|i| i.command == AppCommand::Documentation)
+            .any(|i| i.is(AppCommand::Documentation))
     );
 }
 

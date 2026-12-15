@@ -62,11 +62,7 @@ fn the_mixer_menu_has_the_check_and_it_opens_the_panel() {
         .menu_model()
         .into_iter()
         .find(|m| m.title == "Analyze")
-        .and_then(|m| {
-            m.items()
-                .find(|i| i.command == AppCommand::KickBassCheck)
-                .cloned()
-        })
+        .and_then(|m| m.items().find(|i| i.is(AppCommand::KickBassCheck)).cloned())
         .expect("Kick and Bass Check in the Mixer menu");
     assert!(item.enabled);
     assert!(!s.kick_bass_open());

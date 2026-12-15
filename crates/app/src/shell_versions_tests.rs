@@ -103,7 +103,7 @@ fn item(s: &Shell<NullBackend>, command: AppCommand) -> crate::commands::MenuIte
     s.menu_model()
         .iter()
         .flat_map(|m| m.items().cloned().collect::<Vec<_>>())
-        .find(|i| i.command == command)
+        .find(|i| i.is(command))
         .unwrap_or_else(|| panic!("{command:?} is in a menu"))
         .clone()
 }

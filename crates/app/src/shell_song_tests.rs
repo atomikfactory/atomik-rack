@@ -566,7 +566,7 @@ fn the_options_menu_gathers_the_playback_settings_under_their_own_commands() {
     let options = model.iter().find(|m| m.title == "Options").unwrap();
     let labels: Vec<_> = options.items().map(|i| i.label.as_ref()).collect();
     for want in [
-        "Click",
+        "Metronome",
         "Pre-count",
         "Input Quantize: 1/16",
         "Chase Notes",

@@ -539,7 +539,7 @@ fn the_window_menu_lists_the_open_songs_and_checks_the_one_with_the_audio() {
     assert!(
         single
             .items()
-            .all(|i| !matches!(i.command, AppCommand::ActivateSong(_))),
+            .all(|i| !matches!(i.app_command(), Some(AppCommand::ActivateSong(_)))),
         "one song needs no list"
     );
     let second = w.new_song();
@@ -547,10 +547,10 @@ fn the_window_menu_lists_the_open_songs_and_checks_the_one_with_the_audio() {
     let menu = menu_of(&w);
     let songs: Vec<_> = menu
         .items()
-        .filter(|i| matches!(i.command, AppCommand::ActivateSong(_)))
+        .filter(|i| matches!(i.app_command(), Some(AppCommand::ActivateSong(_))))
         .collect();
     assert_eq!(songs.len(), 2);
-    assert_eq!(songs[0].command, AppCommand::ActivateSong(0));
+    assert_eq!(songs[0].app_command(), Some(AppCommand::ActivateSong(0)));
     assert_eq!(songs[0].checked, Some(true));
     assert_eq!(songs[1].checked, Some(false));
     assert_eq!(songs[1].label.as_ref(), w.song(second).unwrap().song_name());
@@ -559,7 +559,7 @@ fn the_window_menu_lists_the_open_songs_and_checks_the_one_with_the_audio() {
         AppCommand::NextSong,
         AppCommand::PreviousSong,
     ] {
-        let item = menu.items().find(|i| i.command == command).unwrap();
+        let item = menu.items().find(|i| i.is(command)).unwrap();
         assert!(item.enabled, "{command:?} works with two songs");
     }
     // The menu belongs to the song it is shown in: the second song checks the second entry.
@@ -567,7 +567,7 @@ fn the_window_menu_lists_the_open_songs_and_checks_the_one_with_the_audio() {
     let own = menu_of(&w);
     let checked: Vec<_> = own
         .items()
-        .filter(|i| matches!(i.command, AppCommand::ActivateSong(_)))
+        .filter(|i| matches!(i.app_command(), Some(AppCommand::ActivateSong(_))))
         .map(|i| i.checked)
         .collect();
     assert_eq!(checked, vec![Some(false), Some(true)]);

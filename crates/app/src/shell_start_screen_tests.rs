@@ -153,7 +153,7 @@ fn the_file_menu_opens_it_and_escape_closes_it() {
     assert!(
         s.menu_model()[0]
             .items()
-            .any(|i| i.command == AppCommand::StartScreen)
+            .any(|i| i.is(AppCommand::StartScreen))
     );
     s.execute(AppCommand::StartScreen);
     assert!(s.start_screen_open());

@@ -660,7 +660,7 @@ Audio
   Make ARA Edit Unique
   Reload ARA Plugin
 Options
-  Click
+  Metronome
   Pre-count
   ---
   Input Quantize: Off

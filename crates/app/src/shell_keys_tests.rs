@@ -350,7 +350,7 @@ fn switching_the_keymap_changes_keys_and_menu_text() {
         s.menu_model()
             .iter()
             .flat_map(|m| m.items().cloned().collect::<Vec<_>>())
-            .find(|i| i.command == AppCommand::ImportAudio)
+            .find(|i| i.is(AppCommand::ImportAudio))
             .and_then(|i| i.shortcut)
     };
     assert_eq!(import(&s).as_deref(), Some("Ctrl+I"));
@@ -367,7 +367,7 @@ fn macos_menus_show_cmd_text() {
         .menu_model()
         .iter()
         .flat_map(|m| m.items().cloned().collect::<Vec<_>>())
-        .find(|i| i.command == AppCommand::Save)
+        .find(|i| i.is(AppCommand::Save))
         .and_then(|i| i.shortcut);
     assert_eq!(save.as_deref(), Some("Cmd+S"));
 }

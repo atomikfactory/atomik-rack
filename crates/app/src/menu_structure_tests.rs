@@ -2,7 +2,7 @@
 //! menus were regrouped, and the menu tree as a golden for review.
 
 use super::tests::state;
-use crate::commands::{AppCommand, Menu, MenuEntry, SongList, menus_with_songs};
+use crate::commands::{AppCommand, Menu, MenuEntry, MenuItem, SongList, menus_with_songs};
 use atomik_ui::keymap::{Keymap, Os, Profile};
 
 /// The most rows (separators and submenu entries included) a top-level menu may have: a longer
@@ -28,12 +28,20 @@ fn full_model() -> Vec<Menu> {
     menus_with_songs(&state(), &keymap, &recent, &templates, &list)
 }
 
+/// An item's command as text: `id`, or `id:arg`.
+fn command_text(i: &MenuItem) -> String {
+    match i.arg() {
+        Some(a) => format!("{}:{a}", i.command),
+        None => i.command.to_owned(),
+    }
+}
+
 /// One line per item, `command | label`, sorted: the menus' content without their place.
 fn commands_text(menus: &[Menu]) -> String {
     let mut lines: Vec<String> = menus
         .iter()
         .flat_map(Menu::items)
-        .map(|i| format!("{:?} | {}", i.command, i.label))
+        .map(|i| format!("{} | {}", command_text(i), i.label))
         .collect();
     lines.sort();
     let mut text = lines.join("\n");
@@ -106,7 +114,7 @@ fn a_command_is_in_one_menu_only_apart_from_the_options_menu() {
     let mut seen: Vec<(String, String)> = Vec::new();
     for m in model.iter().filter(|m| m.title != "Options") {
         for i in m.items() {
-            let at = (format!("{:?}", i.command), i.label.to_string());
+            let at = (command_text(i), i.label.to_string());
             assert!(
                 !seen.contains(&at),
                 "{} appears twice (second time in {})",
@@ -173,7 +181,7 @@ fn analyze_follows_mixer_and_holds_what_was_moved_there() {
     ];
     for m in &model {
         for c in moved {
-            let here = m.items().any(|i| i.command == c);
+            let here = m.items().any(|i| i.is(c));
             assert_eq!(here, m.title == "Analyze", "{c:?} in {}", m.title);
         }
     }
@@ -198,5 +206,97 @@ fn submenu_titles_are_plain_words() {
     }
     for m in &full_model() {
         walk(&m.entries, m.title);
+    }
+}
+
+#[test]
+fn every_menu_item_resolves_to_a_command_the_registry_knows() {
+    // A click runs `AppCommand::from_command(id, arg)`: every item of the full model resolves,
+    // the ones that name a group or a bus by a number included.
+    let registry = atomik_ui::keymap::Registry::bundled();
+    for m in full_model() {
+        for i in m.items() {
+            assert!(
+                registry.get(i.command).is_some(),
+                "{} is not registered",
+                i.command
+            );
+            assert!(
+                i.app_command().is_some(),
+                "{} ({}) does not resolve",
+                command_text(i),
+                i.label
+            );
+        }
+    }
+}
+
+#[test]
+fn every_fixed_menu_label_comes_from_the_registry() {
+    // The items with a fixed text show what the registry says (the label of the choice, else the
+    // menu label, else the label); only the items named after a song, a template, a group, a
+    // preset, a plugin or the step Undo and Redo name have texts of their own.
+    let registry = atomik_ui::keymap::Registry::bundled();
+    let named: &[&str] = &[
+        "file.open_recent",
+        "file.new_template",
+        "file.export_for",
+        "window.song",
+        "sequencer.ara_edit",
+        "midi.map_command",
+        "mixer.route_folder",
+        "mixer.add_to_vca",
+        "mixer.delete_vca",
+        "mixer.route_vca",
+        "mixer.unroute_vca",
+        "mixer.nest_vca",
+        "edit.undo",
+        "edit.redo",
+        // The one fixed text that depends on the state.
+        "sequencer.toggle_folder",
+    ];
+    for m in full_model() {
+        for i in m.items() {
+            let def = registry.get(i.command).unwrap();
+            let named_here =
+                named.contains(&i.command) && i.label.as_ref() != def.menu_text(i.arg());
+            if named_here {
+                continue;
+            }
+            assert_eq!(
+                i.label.as_ref(),
+                def.menu_text(i.arg()),
+                "{} is not the registry's text",
+                command_text(i)
+            );
+        }
+    }
+}
+
+#[test]
+fn the_registry_labels_the_choices_the_menus_show() {
+    // Every choice label belongs to a choice of its command.
+    for d in atomik_ui::keymap::Registry::bundled().commands() {
+        for (choice, label) in d.choice_labels {
+            assert!(
+                d.args.is_some_and(|k| k.accepts(choice)),
+                "{}: {choice} is not a choice",
+                d.id
+            );
+            assert!(!label.trim().is_empty(), "{}: {choice}", d.id);
+        }
+    }
+}
+
+#[test]
+fn the_options_menu_shows_the_metronome_under_the_name_of_the_transport_menu() {
+    let model = full_model();
+    for title in ["Transport", "Options"] {
+        let menu = model.iter().find(|m| m.title == title).unwrap();
+        assert!(
+            menu.items()
+                .any(|i| i.command == "transport.metronome" && i.label == "Metronome"),
+            "{title}"
+        );
     }
 }

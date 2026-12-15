@@ -97,7 +97,7 @@ fn the_french_menus_have_the_shape_of_the_english_ones() {
         assert_eq!(shape(&a.entries), shape(&b.entries), "{}", a.title);
         let commands = |m: &Menu| {
             m.items()
-                .map(|i| format!("{:?}", i.command))
+                .map(|i| format!("{}:{:?}", i.command, i.arg()))
                 .collect::<Vec<_>>()
         };
         assert_eq!(commands(a), commands(b), "{}", a.title);

@@ -142,7 +142,7 @@ fn the_mixer_menu_has_the_masking_map() {
         .unwrap();
     let row = mixer
         .items()
-        .find(|i| i.command == AppCommand::MaskingMap)
+        .find(|i| i.is(AppCommand::MaskingMap))
         .expect("the row");
     assert_eq!(row.label, "Masking Map\u{2026}");
     assert!(row.enabled);

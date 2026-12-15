@@ -133,7 +133,7 @@ fn put_film(t: &Tmp, s: &mut Shell<NullBackend>) {
 fn item(s: &Shell<NullBackend>) -> crate::commands::MenuItem {
     s.menu_model()[0]
         .items()
-        .find(|i| i.command == AppCommand::ExportFilm)
+        .find(|i| i.is(AppCommand::ExportFilm))
         .cloned()
         .expect("a File menu item")
 }
@@ -198,7 +198,10 @@ fn the_export_submenu_has_the_film_item_with_a_remappable_command() {
     let film = item(&s);
     assert_eq!(film.label, "Film with Mix\u{2026}");
     assert!(film.enabled);
-    assert_eq!(film.command.command_id(), Some(("file.export_film", None)));
+    assert_eq!(
+        Some((film.command, film.arg())),
+        Some(("file.export_film", None))
+    );
     assert_eq!(
         AppCommand::from_command("file.export_film", None),
         Some(AppCommand::ExportFilm)

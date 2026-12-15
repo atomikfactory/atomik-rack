@@ -126,13 +126,13 @@ fn the_edit_menu_offers_quantize_options() {
         .entries
         .iter()
         .find_map(|e| match e {
-            MenuEntry::Item(i) if i.command == AppCommand::QuantizeOptions => Some(i.clone()),
+            MenuEntry::Item(i) if i.is(AppCommand::QuantizeOptions) => Some(i.clone()),
             _ => None,
         })
         .expect("Edit > Quantize Options");
     assert_eq!(item.label, "Quantize Options\u{2026}");
     assert_eq!(
-        item.command.command_id(),
+        Some((item.command, item.arg())),
         Some(("edit.quantize_options", None))
     );
 }
@@ -423,8 +423,11 @@ fn the_edit_menu_quantize_applies_the_last_settings_to_the_selection() {
             .expect("Edit > Quantize")
     };
     let item = find(&s);
-    assert_eq!(item.command, AppCommand::QuantizeApply);
-    assert_eq!(item.command.command_id(), Some(("editor.quantize", None)));
+    assert_eq!(item.app_command(), Some(AppCommand::QuantizeApply));
+    assert_eq!(
+        Some((item.command, item.arg())),
+        Some(("editor.quantize", None))
+    );
     assert_eq!(item.shortcut.as_deref(), Some("Ctrl+K"));
     // Like Cut and Copy, it needs a selection.
     s.core_mut().arrangement_mut().set_selected_clips(&[]);

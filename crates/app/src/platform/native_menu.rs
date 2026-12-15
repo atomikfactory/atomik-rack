@@ -35,7 +35,7 @@ enum Shown {
     Separator,
     Item {
         label: String,
-        command: AppCommand,
+        command: Option<AppCommand>,
         enabled: bool,
         checked: Option<bool>,
     },
@@ -53,7 +53,7 @@ fn shape(entries: &[MenuEntry]) -> Vec<Shown> {
             MenuEntry::Separator => Shown::Separator,
             MenuEntry::Item(i) => Shown::Item {
                 label: i.label.to_string(),
-                command: i.command,
+                command: i.app_command(),
                 enabled: i.enabled,
                 checked: i.checked,
             },
@@ -87,12 +87,16 @@ fn fill(
                         let c =
                             CheckMenuItem::new(item.label.as_ref(), item.enabled, checked, accel);
                         parent.append(&c).ok()?;
-                        chosen.push((c.id().clone(), item.command));
+                        if let Some(command) = item.app_command() {
+                            chosen.push((c.id().clone(), command));
+                        }
                     }
                     None => {
                         let i = MenuItem::new(item.label.as_ref(), item.enabled, accel);
                         parent.append(&i).ok()?;
-                        chosen.push((i.id().clone(), item.command));
+                        if let Some(command) = item.app_command() {
+                            chosen.push((i.id().clone(), command));
+                        }
                     }
                 }
             }
@@ -168,7 +172,10 @@ impl NativeMenus {
                         dynamic.push(d);
                     }
                     MenuEntry::Item(item) => {
-                        if item.command == AppCommand::Quit {
+                        let Some(command) = item.app_command() else {
+                            continue;
+                        };
+                        if command == AppCommand::Quit {
                             continue; // in the app menu
                         }
                         let accel = accelerator(item.shortcut.as_deref());
@@ -181,12 +188,12 @@ impl NativeMenus {
                                     accel,
                                 );
                                 sub.append(&c).ok()?;
-                                items.push((c.id().clone(), item.command, Item::Check(c)));
+                                items.push((c.id().clone(), command, Item::Check(c)));
                             }
                             None => {
                                 let i = MenuItem::new(item.label.as_ref(), item.enabled, accel);
                                 sub.append(&i).ok()?;
-                                items.push((i.id().clone(), item.command, Item::Plain(i)));
+                                items.push((i.id().clone(), command, Item::Plain(i)));
                             }
                         }
                     }
@@ -224,7 +231,7 @@ impl NativeMenus {
             let Some(m) = model
                 .iter()
                 .flat_map(|m| m.items())
-                .find(|i| i.command == *command)
+                .find(|i| i.app_command() == Some(*command))
             else {
                 continue;
             };

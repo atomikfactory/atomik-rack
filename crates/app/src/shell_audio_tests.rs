@@ -50,13 +50,13 @@ fn import_audio_is_a_file_menu_item_with_ctrl_shift_i() {
     let file = &s.menu_model()[0];
     let item = file
         .items()
-        .find(|i| i.command == AppCommand::ImportAudio)
+        .find(|i| i.is(AppCommand::ImportAudio))
         .expect("File > Import Audio");
     assert_eq!(item.label, "Import Audio\u{2026}");
     assert_eq!(item.shortcut.as_deref(), Some("Ctrl+Shift+I"));
     assert!(item.enabled);
     let import = crate::commands::find_submenu(&file.entries, "Import").expect("File > Import");
-    assert!(import.items().any(|i| i.command == AppCommand::ImportAudio));
+    assert!(import.items().any(|i| i.is(AppCommand::ImportAudio)));
 }
 
 #[test]

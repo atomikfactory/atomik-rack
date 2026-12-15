@@ -168,7 +168,7 @@ fn a_keymap_json_next_to_settings_is_loaded_and_remaps_the_key() {
         s.menu_model()
             .iter()
             .flat_map(Menu::items)
-            .find(|i| i.command == AppCommand::Transport(TransportAction::ToggleLoop))
+            .find(|i| i.is(AppCommand::Transport(TransportAction::ToggleLoop)))
             .and_then(|i| i.shortcut.clone())
             .as_deref(),
         Some("Ctrl+Alt+L"),

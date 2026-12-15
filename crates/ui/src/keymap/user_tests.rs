@@ -537,7 +537,10 @@ fn the_row_chords_are_shown_per_os() {
     let win = editor(Os::Windows, Profile::Standard, "{}");
     let mac = editor(Os::Mac, Profile::Standard, "{}");
     let text = |e: &KeymapEditor| {
-        e.rows("import audio")[0]
+        e.rows("import audio")
+            .iter()
+            .find(|r| r.key.command == "file.import_audio")
+            .unwrap()
             .chords
             .iter()
             .map(|c| c.menu_text(e.os()))

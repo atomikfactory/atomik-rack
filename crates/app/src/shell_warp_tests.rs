@@ -155,7 +155,7 @@ fn the_warp_items_follow_the_selection_and_carry_their_registry_ids() {
     ] {
         let i = item(&s, menu, label);
         assert!(i.enabled, "{label}");
-        assert_eq!(i.command, command);
+        assert_eq!(i.app_command(), Some(command));
         assert_eq!(command.command_id(), Some(ident));
         assert_eq!(AppCommand::from_command(ident.0, ident.1), Some(command));
     }

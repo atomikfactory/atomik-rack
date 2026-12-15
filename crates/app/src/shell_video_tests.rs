@@ -369,7 +369,7 @@ fn import_video_audio_runs_from_the_menu_and_keep_audio_is_a_check_that_follows_
         })
         .unwrap()
         .items()
-        .find(|i| i.command == AppCommand::KeepVideoAudio)
+        .find(|i| i.is(AppCommand::KeepVideoAudio))
         .cloned()
         .unwrap();
     assert!(keep.enabled && keep.checked == Some(true));

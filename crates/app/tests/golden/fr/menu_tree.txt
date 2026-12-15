@@ -660,7 +660,7 @@ Audio
   Rendre l'édition ARA unique
   Recharger le plugin ARA
 Options
-  Clic [C]
+  Métronome [C]
   Décompte [Ctrl+P]
   ---
   Quantification à l'entrée : aucune
