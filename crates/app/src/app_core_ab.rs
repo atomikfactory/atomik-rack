@@ -114,8 +114,9 @@ impl<S: EngineSink> AppCore<S> {
         let inside = format!("{}/", device.0);
         let live: Vec<DeviceKey> = self
             .plugins
-            .instances
-            .keys()
+            .slots
+            .instances()
+            .map(|(k, _)| k)
             .filter(|k| *k == device || k.0.starts_with(&inside))
             .cloned()
             .collect();

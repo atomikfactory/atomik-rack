@@ -16,6 +16,13 @@
 //! A project never carries a path: a plugin device is resolved by `(format, id)` against the
 //! catalog only. After every load and every rescan [`AppCore::refresh_plugin_catalog`] runs.
 //!
+//! # Plugin slots
+//!
+//! Where each plugin device's instance is (queued, starting, live, crashed or a stand-in), the
+//! creation queue and the reload history live in [`crate::plugin_slots::PluginSlots`], the only
+//! writer of that state. The slots never call the plugin host: what a crash or a hang calls
+//! for comes back as a [`crate::plugin_slots::SlotEffect`] that this module carries out.
+//!
 //! # The insert path
 //!
 //! `insert_flat` never builds a plugin itself: for a plugin device it inserts the **stand-in**
@@ -85,6 +92,8 @@
 
 use super::AppCore;
 use crate::plugin_cache_writer::CacheWriter;
+use crate::plugin_slots::PluginSlots;
+use crate::plugin_slots::{Refusal, SlotEffect, SlotStatus, Starting, StatusInputs};
 use crate::plugins_user::PluginsUser;
 use crate::recovery::{RecoveryWriter, SessionMarker};
 use crate::sink::EngineSink;
@@ -97,10 +106,10 @@ use atomik_model::{
 };
 use atomik_plugin_host::ScanReport;
 use atomik_plugin_host::{
-    CrashJournal, CreateTicket, EditorKind, HUNG, InUsePlugin, InstanceId, InstantiateRequest,
-    LOST, LogLevel, ManagerError, ManagerEvent, NativeParent, ParamPhase, PluginCache,
-    PluginCatalog, PluginHandle, PluginSettings, PluginStatus, PresetInfo, RecoveryDir, RescanMode,
-    ScanJob, ScanRunner, SoftAnswer, blacklist_in_use,
+    CrashJournal, EditorKind, HUNG, InUsePlugin, InstanceId, InstantiateRequest, LOST, LogLevel,
+    ManagerError, ManagerEvent, NativeParent, ParamPhase, PluginCache, PluginCatalog, PluginHandle,
+    PluginSettings, PluginStatus, PresetInfo, RecoveryDir, RescanMode, ScanJob, ScanRunner,
+    SoftAnswer, blacklist_in_use,
 };
 use atomik_render::plugins::{PluginHost, PluginIsolation};
 use atomik_ui::plugin_data::{
@@ -145,18 +154,7 @@ const WAIT_PLUGINS_LIMIT: std::time::Duration = std::time::Duration::from_secs(6
 const STATE_MERGE_BASE: u64 = PLUGIN_GESTURE_MERGE_BASE + (1 << 38);
 /// Captures further apart than this are separate undo steps.
 const STATE_STEP_GAP_SECS: f64 = 5.0;
-/// How many times in a row a plugin that stopped answering audio is reloaded without the user.
-const MAX_AUTO_RELOADS: u8 = 2;
-/// How long a plugin must have run, from the moment its instance was ready, for its crash to be
-/// answered by one automatic reload: a plugin that dies while it loads or at once after would
-/// only die again, so it stays CRASHED for the user to decide.
-pub(crate) const CRASH_RELOAD_MIN_ALIVE_SECS: f64 = 10.0;
-/// After an automatic reload because of a crash, a second crash within this long stays CRASHED
-/// until RELOAD. Five minutes: long enough that a plugin that dies on the same material each
-/// time (a bad state, a passage it cannot render) shows the pattern within one attempt and is
-/// not looped, and short enough that a one-off crash earlier in the session does not use up the
-/// allowance of a plugin that has behaved since.
-pub(crate) const CRASH_RELOAD_WINDOW_SECS: f64 = 300.0;
+pub(crate) use crate::plugin_slots::{CRASH_RELOAD_MIN_ALIVE_SECS, CRASH_RELOAD_WINDOW_SECS};
 /// An instance is created again for a port mismatch at most once per this long, per plugin and
 /// port shape (a guard against a recreate loop).
 const RECREATE_WINDOW_SECS: u64 = 30;
@@ -578,15 +576,6 @@ struct PresetLoad {
 /// How many plugin processes load at the same time when a project opens.
 pub(super) const MAX_STARTING: usize = 8;
 
-/// A pending device whose plugin is loading.
-struct Starting {
-    ticket: CreateTicket,
-    plugin: PluginRef,
-    began: std::time::Instant,
-    /// How long `begin_create` took (the process starts).
-    spawn: std::time::Duration,
-}
-
 /// Plugin state of the app core.
 pub(super) struct PluginState {
     pub(super) host: PluginHost,
@@ -601,27 +590,14 @@ pub(super) struct PluginState {
     /// The environment scans read the default folders from (`None`: the process environment).
     scan_env: Option<atomik_plugin_host::ScanEnv>,
     scan_note: Option<String>,
-    /// Flat key to the live instance behind it.
-    pub(super) instances: BTreeMap<DeviceKey, InstanceId>,
-    keys: BTreeMap<InstanceId, DeviceKey>,
-    loaded: BTreeMap<InstanceId, InUsePlugin>,
-    /// Devices whose instance is waiting to be created, in order.
-    pub(super) pending: VecDeque<DeviceKey>,
-    /// The pending devices whose plugin process has been started: every one of them loads, and
-    /// the ones that are ready attach in queue order (see [`AppCore::instantiate_one`]).
-    starting: BTreeMap<DeviceKey, Starting>,
-    /// Devices whose creation the user skipped: stand-ins that keep their saved state, nothing
-    /// queues them again until RELOAD (a skipped device is not crashed and not quarantined).
-    skipped: BTreeSet<DeviceKey>,
+    /// The slot of every plugin device: where its instance is (queued, starting, live, crashed
+    /// or a stand-in), the creation queue and the reload history. Only the slots change it.
+    pub(super) slots: PluginSlots,
     /// How many instances the current batch of creations started with (for "3/8").
     batch_total: usize,
     /// Seconds between autosave snapshots of a changed project (0: off).
     autosave_secs: f64,
     batch_done: usize,
-    /// Why a device is FAILED (an error, a restore that failed, a creation that failed).
-    failed: BTreeMap<DeviceKey, String>,
-    /// Why a device is CRASHED: its plugin process ended (sandbox).
-    crashed: BTreeMap<DeviceKey, String>,
     /// The devices whose plugin was alive but did not hand over its state to a capture since a
     /// save began: what they hold in the document is the last state captured (see
     /// [`AppCore::plugins_capture_for_save`]).
@@ -633,24 +609,9 @@ pub(super) struct PluginState {
     /// The devices whose capture was refused for size since a save began (see
     /// [`AppCore::plugins_capture_for_save`]).
     pub(super) too_large_hit: Vec<DeviceKey>,
-    /// How many times a hung plugin was reloaded by itself since the user last pressed RELOAD.
-    auto_reloads: BTreeMap<DeviceKey, u8>,
-    /// When (frame clock) a device was last reloaded by itself after its plugin process crashed,
-    /// until the user presses RELOAD or the device goes: a second crash within
-    /// [`CRASH_RELOAD_WINDOW_SECS`] of it is not answered.
-    crash_reloads: BTreeMap<DeviceKey, f64>,
-    /// When (frame clock) each live instance became ready: how long it ran before a crash.
-    ready_at: BTreeMap<InstanceId, f64>,
-    /// Devices whose saved state failed to restore: the blob is kept, never captured over.
-    no_capture: BTreeSet<DeviceKey>,
-    /// The descriptor each live device was inserted with.
-    live_desc: BTreeMap<DeviceKey, &'static DeviceDescriptor>,
     /// When each instance was last created again for a port mismatch, by device, plugin and port
     /// shape.
     recreated: BTreeMap<(DeviceKey, String, String), u64>,
-    /// Devices whose instance was created while no engine ran: it lives parked (editor and
-    /// params work) and is attached to the engine as soon as one exists.
-    offline: BTreeSet<DeviceKey>,
     /// A platform loop that paints between frames asks to show LOADING one frame before the
     /// (blocking) creation of an instance starts.
     paint_first: bool,
@@ -726,11 +687,6 @@ pub(super) struct PluginState {
     user_changed: bool,
     /// Plugins whose last failure was a failed load: a load that works ends the streak.
     load_failed: BTreeSet<String>,
-    /// Instances that crashed or failed: their end is not a success.
-    bad: BTreeSet<InstanceId>,
-    /// Devices whose quarantined plugin the user chose to load anyway (until the document is
-    /// replaced).
-    load_anyway: BTreeSet<DeviceKey>,
 }
 
 impl PluginState {
@@ -745,27 +701,14 @@ impl PluginState {
             job: None,
             scan_env: None,
             scan_note: None,
-            instances: BTreeMap::new(),
-            keys: BTreeMap::new(),
-            loaded: BTreeMap::new(),
-            pending: VecDeque::new(),
-            starting: BTreeMap::new(),
-            skipped: BTreeSet::new(),
+            slots: PluginSlots::new(),
             batch_total: 0,
             autosave_secs: DEFAULT_AUTOSAVE_MINUTES * 60.0,
             batch_done: 0,
-            failed: BTreeMap::new(),
-            crashed: BTreeMap::new(),
             not_handed: Vec::new(),
             too_large: BTreeMap::new(),
             too_large_hit: Vec::new(),
-            auto_reloads: BTreeMap::new(),
-            crash_reloads: BTreeMap::new(),
-            ready_at: BTreeMap::new(),
-            no_capture: BTreeSet::new(),
-            live_desc: BTreeMap::new(),
             recreated: BTreeMap::new(),
-            offline: BTreeSet::new(),
             paint_first: false,
             shown: BTreeMap::new(),
             pins_checked: None,
@@ -809,8 +752,6 @@ impl PluginState {
             user: PluginsUser::default(),
             user_changed: false,
             load_failed: BTreeSet::new(),
-            bad: BTreeSet::new(),
-            load_anyway: BTreeSet::new(),
         }
     }
 
@@ -1158,13 +1099,13 @@ impl<S: EngineSink> AppCore<S> {
             .collect();
         for (key, plugin) in devices {
             let installed = self.plugin_usable(&plugin);
-            let live = self.plugins.instances.contains_key(&key);
+            let live = self.plugins.slots.instance_of(&key).is_some();
             if live && !installed {
                 rebuild = true;
             } else if live {
                 // Same plugin, maybe a new descriptor (the plugin changed since the last scan).
                 let now = self.registry.get(&plugin.type_id()).map(|f| f.descriptor);
-                let then = self.plugins.live_desc.get(&key).copied();
+                let then = self.plugins.slots.built(&key);
                 let alike = match (now, then) {
                     (Some(a), Some(b)) => same_shape(a, b),
                     (None, None) => true,
@@ -1174,12 +1115,11 @@ impl<S: EngineSink> AppCore<S> {
                     rebuild = true;
                 }
             } else if installed
-                && !self.plugins.pending.contains(&key)
-                && !self.plugins.skipped.contains(&key)
+                && !self.plugins.slots.is_pending(&key)
+                && !self.plugins.slots.is_skipped(&key)
                 && !self.quarantine_blocks(&plugin, &key)
+                && self.plugins.slots.queue(&key)
             {
-                self.plugins.failed.remove(&key);
-                self.plugins.pending.push_back(key);
                 self.plugins.batch_total += 1;
             }
         }
@@ -1197,8 +1137,7 @@ impl<S: EngineSink> AppCore<S> {
     /// quarantined and the user has not chosen LOAD ANYWAY for this device. The device stays a
     /// stand-in that says QUARANTINED, and the rest of the project opens as usual.
     fn quarantine_blocks(&self, plugin: &PluginRef, key: &DeviceKey) -> bool {
-        self.plugins.user.is_quarantined(&plugin.type_id())
-            && !self.plugins.load_anyway.contains(key)
+        self.plugins.user.is_quarantined(&plugin.type_id()) && !self.plugins.slots.load_anyway(key)
     }
 
     /// Tells the sandbox how instances created from now on share child processes: the setting,
@@ -1229,7 +1168,7 @@ impl<S: EngineSink> AppCore<S> {
         let type_id = plugin.type_id();
         let usable = self.plugin_usable(&plugin);
         let key = &device.key;
-        if let Some(&id) = self.plugins.instances.get(key) {
+        if let Some(id) = self.plugins.slots.instance_of(key) {
             let sample_rate = f64::from(self.document.doc().sample_rate);
             // The parked instance must still be the plugin the device names (a relink changed it).
             // ... and must still have the layout the registry holds: a plugin that changed its
@@ -1247,12 +1186,12 @@ impl<S: EngineSink> AppCore<S> {
             let same = fits
                 && self
                     .plugins
-                    .loaded
-                    .get(&id)
+                    .slots
+                    .in_use(id)
                     .is_some_and(|i| i.plugin == plugin);
             if usable && same && !self.sink.has_engine() {
                 // No engine to take a device: the instance stays parked behind a stand-in.
-                self.plugins.offline.insert(key.clone());
+                self.plugins.slots.park(key);
                 let factory = self.registry.get(&type_id)?;
                 let descriptor = factory.descriptor;
                 let standin = self.registry.create(&type_id)?;
@@ -1261,26 +1200,22 @@ impl<S: EngineSink> AppCore<S> {
             if usable && same {
                 match self.plugins.host.manager().begin_reattach(id, sample_rate) {
                     Ok(Some(handle)) => {
-                        self.plugins.offline.remove(key);
                         self.adopt_descriptor(&type_id, handle.descriptor);
-                        self.plugins
-                            .live_desc
-                            .insert(key.clone(), handle.descriptor);
+                        self.plugins.slots.reattached(key, handle.descriptor);
                         return Some((Box::new(handle.device), handle.descriptor));
                     }
                     Ok(None) => {
                         // The plugin is still deactivating or activating (a busy one: the
                         // restart does not wait for it): the stand-in plays until it is active
                         // again, and `adopt_offline` swaps its device in.
-                        self.plugins.offline.insert(key.clone());
+                        self.plugins.slots.park(key);
                         let factory = self.registry.get(&type_id)?;
                         let descriptor = factory.descriptor;
                         let standin = self.registry.create(&type_id)?;
                         return Some((standin, descriptor));
                     }
                     Err(e) => {
-                        self.plugins.offline.remove(key);
-                        self.plugins.failed.insert(key.clone(), e.to_string());
+                        self.plugins.slots.reattach_failed(key, e.to_string());
                     }
                 }
             }
@@ -1291,14 +1226,13 @@ impl<S: EngineSink> AppCore<S> {
         let factory = self.registry.get(&type_id)?;
         let descriptor = factory.descriptor;
         let standin = self.registry.create(&type_id)?;
-        self.plugins.live_desc.remove(key);
         if usable
-            && !self.plugins.failed.contains_key(key)
-            && !self.plugins.pending.contains(key)
-            && !self.plugins.skipped.contains(key)
+            && self.plugins.slots.failure(key).is_none()
+            && !self.plugins.slots.is_pending(key)
+            && !self.plugins.slots.is_skipped(key)
             && !self.quarantine_blocks(&plugin, key)
+            && self.plugins.slots.queue(key)
         {
-            self.plugins.pending.push_back(key.clone());
             self.plugins.batch_total += 1;
         }
         Some((standin, descriptor))
@@ -1360,16 +1294,12 @@ impl<S: EngineSink> AppCore<S> {
     }
 
     fn release_instance_maps(&mut self, key: &DeviceKey) {
-        if let Some(id) = self.plugins.instances.remove(key) {
-            self.plugins.ready_at.remove(&id);
-            self.plugins.keys.remove(&id);
+        if let Some(id) = self.plugins.slots.release(key) {
             self.plugins.dirty.remove(&id);
             self.plugins.capturing.remove(&id);
         }
         self.plugins.preset_loads.remove(key);
         self.plugins.knob_reads.remove(key);
-        self.plugins.live_desc.remove(key);
-        self.plugins.crashed.remove(key);
         self.plugins.too_large.remove(key);
     }
 
@@ -1382,29 +1312,22 @@ impl<S: EngineSink> AppCore<S> {
         self.plugins.not_handed.clear();
         self.plugins.too_large_hit.clear();
         let keep = !self.plugins.discard;
-        let ids: Vec<InstanceId> = self.plugins.instances.values().copied().collect();
+        let ids: Vec<InstanceId> = self.plugins.slots.instances().map(|(_, id)| id).collect();
         for id in ids {
             self.plugins.host.manager().retain(id, keep);
         }
-        self.plugins.pending.clear();
         self.cancel_starting(None);
+        self.plugins.slots.clear_pending();
         self.plugins.batch_total = 0;
         self.plugins.batch_done = 0;
         self.plugins.shown.clear();
         if !keep {
-            self.plugins.instances.clear();
-            self.plugins.keys.clear();
+            self.plugins.slots.discard_all();
             self.plugins.dirty.clear();
             self.plugins.preset_loads.clear();
             self.plugins.knob_reads.clear();
             self.plugins.capturing.clear();
             self.plugins.snapshot_wait = None;
-            self.plugins.failed.clear();
-            self.plugins.crashed.clear();
-            self.plugins.load_anyway.clear();
-            self.plugins.skipped.clear();
-            self.plugins.no_capture.clear();
-            self.plugins.live_desc.clear();
         }
         // Editors stay open across an audio restart (the instance lives on); a new document
         // closes them before its instances are destroyed.
@@ -1434,13 +1357,14 @@ impl<S: EngineSink> AppCore<S> {
             .collect();
         let stale: Vec<DeviceKey> = self
             .plugins
-            .instances
-            .keys()
+            .slots
+            .instances()
+            .map(|(k, _)| k)
             .filter(|k| !wanted.contains(*k))
             .cloned()
             .collect();
         for key in stale {
-            if let Some(id) = self.plugins.instances.get(&key).copied() {
+            if let Some(id) = self.plugins.slots.instance_of(&key) {
                 let _ = self.plugins.host.manager().remove(id);
             }
             self.release_instance_maps(&key);
@@ -1459,29 +1383,23 @@ impl<S: EngineSink> AppCore<S> {
     /// and the manager reaps it on a later poll).
     pub(super) fn plugins_device_removed(&mut self, flat: &DeviceKey) {
         self.close_plugin_window(flat);
-        let parked = if self.plugins.offline.remove(flat) {
-            self.plugins.instances.get(flat).copied()
+        let parked = if self.plugins.slots.unpark(flat) {
+            self.plugins.slots.instance_of(flat)
         } else {
             None
         };
-        if self.plugins.instances.contains_key(flat) {
+        if self.plugins.slots.instance_of(flat).is_some() {
             self.release_instance_maps(flat);
         }
-        self.plugins.pending.retain(|k| k != flat);
         self.cancel_starting(Some(flat));
+        self.plugins.slots.dequeue(flat);
         if let Some(id) = parked {
             // A parked instance has no engine device to leave with: destroy it.
             self.plugins_poll_events();
             let _ = self.plugins.host.manager().remove(id);
             self.plugins_poll_events();
         }
-        self.plugins.failed.remove(flat);
-        self.plugins.crashed.remove(flat);
-        self.plugins.auto_reloads.remove(flat);
-        self.plugins.crash_reloads.remove(flat);
-        self.plugins.load_anyway.remove(flat);
-        self.plugins.skipped.remove(flat);
-        self.plugins.no_capture.remove(flat);
+        self.plugins.slots.forget(flat);
         self.plugins.shown.remove(flat);
         self.view
             .set_plugin_status(flat, PluginDeviceStatus::default());
@@ -1528,7 +1446,7 @@ impl<S: EngineSink> AppCore<S> {
             .map(|(id, _)| *id)
             .collect();
         for id in due {
-            let key = self.plugins.keys.get(&id).cloned();
+            let key = self.plugins.slots.owner_of(id).cloned();
             // A plugin that is loading a preset is not asked for its state: the load asks for
             // it when it is done, and that is the step.
             if key
@@ -1544,7 +1462,7 @@ impl<S: EngineSink> AppCore<S> {
         }
         // A plugin in this process has answered already.
         self.plugins_poll_captures();
-        let loaded = !self.plugins.instances.is_empty();
+        let loaded = self.plugins.slots.has_instances();
         let revision = self.document.revision();
         // A loaded plugin snapshots on its period whatever happened (its own state moves
         // without a command); otherwise only a project that differs from its saved state and
@@ -1594,7 +1512,7 @@ impl<S: EngineSink> AppCore<S> {
     /// instances wait for the engine, and [`Self::plugin_loading_text`] says so instead of a
     /// progress that never moves.
     pub fn plugin_loading(&self) -> Option<(usize, usize)> {
-        let pending = self.plugins.pending.len();
+        let pending = self.plugins.slots.pending().len();
         (pending > 0).then(|| {
             let total = self
                 .plugins
@@ -1619,12 +1537,12 @@ impl<S: EngineSink> AppCore<S> {
     /// True when no instance is waiting to be created or to be given its device again after an
     /// engine restart.
     pub fn plugins_ready(&self) -> bool {
-        self.plugins.pending.is_empty() && !self.reattaching()
+        self.plugins.slots.pending().is_empty() && !self.reattaching()
     }
 
     /// An engine restart left instances behind stand-ins until their plugins are active again.
     fn reattaching(&self) -> bool {
-        self.sink.has_engine() && !self.plugins.offline.is_empty()
+        self.sink.has_engine() && self.plugins.slots.offline_count() > 0
     }
 
     /// Runs frames until every pending instance is created (tests and scripts), for at most
@@ -1638,7 +1556,7 @@ impl<S: EngineSink> AppCore<S> {
         let started = std::time::Instant::now();
         while !self.plugins_ready() {
             if started.elapsed() >= WAIT_PLUGINS_LIMIT {
-                let left = self.plugins.pending.len() + self.plugins.offline.len();
+                let left = self.plugins.slots.pending().len() + self.plugins.slots.offline_count();
                 log::warn!(
                     "{left} plugin(s) were not created within {} s; loading goes on in the background",
                     WAIT_PLUGINS_LIMIT.as_secs()
@@ -1669,8 +1587,8 @@ impl<S: EngineSink> AppCore<S> {
         for s in self.plugins.host.manager().take_stalls() {
             let name = self
                 .plugins
-                .keys
-                .get(&s.instance)
+                .slots
+                .owner_of(s.instance)
                 .map_or_else(|| "plugin".to_string(), |k| k.0.clone());
             let line = crate::ui_stall::plugin_stall_line(&s.call, s.ms, &name, s.outcome);
             crate::ui_stall::count_plugin_stall(s.ms);
@@ -1697,10 +1615,8 @@ impl<S: EngineSink> AppCore<S> {
             }
             ManagerEvent::Restarted(_) | ManagerEvent::LatencyChanged { .. } => {}
             ManagerEvent::RestartFailed { instance, reason } => {
-                self.plugins.bad.insert(instance);
-                if let Some(key) = self.plugins.keys.get(&instance).cloned() {
+                if let Some(key) = self.plugins.slots.faulted(instance, reason.clone()) {
                     log::warn!("{}", failed_log_line(&key.0, &reason));
-                    self.plugins.failed.insert(key, reason);
                 }
             }
             ManagerEvent::Failed { instance, reason } => {
@@ -1709,27 +1625,24 @@ impl<S: EngineSink> AppCore<S> {
                 if self.plugins.host.manager_ref().is_lost(instance) {
                     return;
                 }
-                self.plugins.bad.insert(instance);
-                if let Some(key) = self.plugins.keys.get(&instance).cloned() {
+                if let Some(key) = self.plugins.slots.faulted(instance, reason.clone()) {
                     log::warn!("{}", failed_log_line(&key.0, &reason));
                     self.plugins.log(format!("[{key}] failed: {reason}"));
-                    self.plugins.failed.insert(key, reason);
                 }
             }
             ManagerEvent::Crashed { instance, reason } => {
                 let name = self
                     .plugins
-                    .keys
-                    .get(&instance)
+                    .slots
+                    .owner_of(instance)
                     .map_or_else(|| "plugin".to_string(), |k| k.0.clone());
                 log::warn!("{}", crash_log_line(&name, &reason));
-                if let Some(key) = self.plugins.keys.get(&instance).cloned() {
+                if let Some(key) = self.plugins.slots.owner_of(instance).cloned() {
                     self.plugins.log(format!("[{key}] crashed: {reason}"));
                     if self.plugins.windows.get(&key) == Some(&EditorWindow::ExternalOpening) {
                         self.plugins.windows.remove(&key);
                     }
                     self.plugin_dock_stopped(&key);
-                    self.plugins.failed.remove(&key);
                     if let Some(type_id) = self
                         .doc()
                         .resolve(&key)
@@ -1739,7 +1652,7 @@ impl<S: EngineSink> AppCore<S> {
                         // Kept in the settings: CRASHED in the plugin list until RETRY.
                         self.plugins.settings.mark_crashed(&type_id, &reason);
                         self.plugins.settings_changed = true;
-                        self.plugins.bad.insert(instance);
+                        self.plugins.slots.mark_bad(instance);
                         // Three real crashes in a row quarantine it (see the plugin manager).
                         // A process the hang guard stopped does not count: it never died by
                         // itself, and a slow machine must not cost the user the plugin.
@@ -1748,12 +1661,12 @@ impl<S: EngineSink> AppCore<S> {
                         }
                     }
                     let hung = reason.starts_with(HUNG);
+                    let now = self.plugins.clock;
                     let ran_for = self
                         .plugins
-                        .ready_at
-                        .remove(&instance)
-                        .map(|at| self.plugins.clock - at);
-                    self.plugins.crashed.insert(key.clone(), reason);
+                        .slots
+                        .crashed(instance, reason, now)
+                        .and_then(|(_, ran_for)| ran_for);
                     if hung {
                         self.reload_hung_plugin(&key);
                     } else {
@@ -1766,22 +1679,22 @@ impl<S: EngineSink> AppCore<S> {
                 // toward the quarantine, and the state stored for it stays as it is.
                 let name = self
                     .plugins
-                    .keys
-                    .get(&instance)
+                    .slots
+                    .owner_of(instance)
                     .map_or_else(|| "plugin".to_string(), |k| k.0.clone());
                 log::warn!("{}", not_responding_log_line(&name, &call));
-                if let Some(key) = self.plugins.keys.get(&instance).cloned() {
+                if let Some(key) = self.plugins.slots.owner_of(instance).cloned() {
                     self.plugins.log(not_responding_log_line(&key.0, &call));
                 }
             }
             ManagerEvent::Responding(instance) => {
                 let name = self
                     .plugins
-                    .keys
-                    .get(&instance)
+                    .slots
+                    .owner_of(instance)
                     .map_or_else(|| "plugin".to_string(), |k| k.0.clone());
                 log::info!("{}", responding_log_line(&name));
-                if let Some(key) = self.plugins.keys.get(&instance).cloned() {
+                if let Some(key) = self.plugins.slots.owner_of(instance).cloned() {
                     self.plugins.log(responding_log_line(&key.0));
                 }
             }
@@ -1792,11 +1705,11 @@ impl<S: EngineSink> AppCore<S> {
                 self.plugin_titles_changed(instance, layout);
             }
             ManagerEvent::GuiResize { instance, w, h } => {
-                if let Some(key) = self.plugins.keys.get(&instance).cloned()
+                if let Some(key) = self.plugins.slots.owner_of(instance).cloned()
                     && self.plugin_editor_docked(&key)
                 {
                     self.plugin_dock_plugin_resized(&key, w, h);
-                } else if let Some(key) = self.plugins.keys.get(&instance).cloned()
+                } else if let Some(key) = self.plugins.slots.owner_of(instance).cloned()
                     && self.plugins.windows.contains_key(&key)
                 {
                     self.plugins
@@ -1818,14 +1731,14 @@ impl<S: EngineSink> AppCore<S> {
                 w,
                 h,
             } => {
-                if let Some(key) = self.plugins.keys.get(&instance).cloned()
+                if let Some(key) = self.plugins.slots.owner_of(instance).cloned()
                     && self.plugins.windows.contains_key(&key)
                 {
                     self.plugins.frames.insert(key, (x, y, w, h));
                 }
             }
             ManagerEvent::EditorOpened(instance) => {
-                if let Some(key) = self.plugins.keys.get(&instance).cloned() {
+                if let Some(key) = self.plugins.slots.owner_of(instance).cloned() {
                     match self.plugins.windows.get(&key) {
                         Some(EditorWindow::ExternalOpening) => {
                             self.plugins
@@ -1849,7 +1762,7 @@ impl<S: EngineSink> AppCore<S> {
                 }
             }
             ManagerEvent::EditorFailed { instance, reason } => {
-                if let Some(key) = self.plugins.keys.get(&instance).cloned()
+                if let Some(key) = self.plugins.slots.owner_of(instance).cloned()
                     && self.plugins.windows.get(&key) == Some(&EditorWindow::ExternalOpening)
                 {
                     self.plugins.windows.remove(&key);
@@ -1861,13 +1774,13 @@ impl<S: EngineSink> AppCore<S> {
                 }
             }
             ManagerEvent::GuiClosed(instance) => {
-                if let Some(key) = self.plugins.keys.get(&instance).cloned() {
+                if let Some(key) = self.plugins.slots.owner_of(instance).cloned() {
                     // An external editor has no host window to destroy: the close path knows.
                     self.close_plugin_gui(&key);
                 }
             }
             ManagerEvent::GuiRequestShow(instance) => {
-                if let Some(key) = self.plugins.keys.get(&instance).cloned()
+                if let Some(key) = self.plugins.slots.owner_of(instance).cloned()
                     && self.plugins.windows.contains_key(&key)
                 {
                     self.plugins
@@ -1876,7 +1789,7 @@ impl<S: EngineSink> AppCore<S> {
                 }
             }
             ManagerEvent::GuiRequestHide(instance) => {
-                if let Some(key) = self.plugins.keys.get(&instance).cloned()
+                if let Some(key) = self.plugins.slots.owner_of(instance).cloned()
                     && self.plugins.windows.contains_key(&key)
                 {
                     self.plugins
@@ -1891,8 +1804,8 @@ impl<S: EngineSink> AppCore<S> {
             } => {
                 let name = self
                     .plugins
-                    .keys
-                    .get(&instance)
+                    .slots
+                    .owner_of(instance)
                     .map_or_else(|| "plugin".to_string(), |k| k.0.clone());
                 if matches!(level, LogLevel::Warning | LogLevel::Error) {
                     log::warn!("{}", plugin_said_line(&name, &text));
@@ -1900,10 +1813,11 @@ impl<S: EngineSink> AppCore<S> {
                 self.plugins.log(format!("[{name}] {level:?}: {text}"));
             }
             ManagerEvent::Destroyed(id) => {
-                self.plugins.ready_at.remove(&id);
-                let ended_well = !self.plugins.bad.remove(&id);
-                if let Some(info) = self.plugins.loaded.remove(&id) {
-                    if ended_well {
+                // Destroyed while the document still lists it (the engine dropped the device, for
+                // example with audio off): the device is a stand-in again.
+                let gone = self.plugins.slots.destroyed(id);
+                if let Some(info) = gone.info {
+                    if gone.ended_well {
                         // An instance that lived and ended without a fault is a success.
                         self.plugin_worked(&info.plugin.type_id());
                     }
@@ -1911,14 +1825,6 @@ impl<S: EngineSink> AppCore<S> {
                         && let Some(journal) = &mut self.plugins.journal
                     {
                         let _ = journal.unloaded(&info);
-                    }
-                }
-                if let Some(key) = self.plugins.keys.remove(&id) {
-                    // Destroyed while the document still lists it (the engine dropped the
-                    // device, for example with audio off): the device is a stand-in again.
-                    if self.plugins.instances.get(&key) == Some(&id) {
-                        self.plugins.instances.remove(&key);
-                        self.plugins.live_desc.remove(&key);
                     }
                 }
                 self.plugins.dirty.remove(&id);
@@ -1936,7 +1842,7 @@ impl<S: EngineSink> AppCore<S> {
     /// devices are keyed do not depend on the order.
     fn instantiate_one(&mut self) {
         if self.plugins.paint_first
-            && let Some(front) = self.plugins.pending.front()
+            && let Some(front) = self.plugins.slots.pending().front()
             && !self.plugins.shown.get(front).is_some_and(|s| s.loading)
         {
             // LOADING is fed (and painted) before the creation blocks the thread.
@@ -1946,12 +1852,12 @@ impl<S: EngineSink> AppCore<S> {
         let Some(key) = self.next_ready_creation() else {
             return;
         };
-        let Some(ticket) = self.plugins.starting.get(&key).map(|s| s.ticket) else {
+        let Some(ticket) = self.plugins.slots.ticket_of(&key) else {
             return;
         };
         let Some(answer) = self.plugins.host.manager().poll_create(ticket) else {
             // The ticket is spent without an answer: start the device over.
-            self.plugins.starting.remove(&key);
+            self.plugins.slots.take_starting(&key);
             return;
         };
         let Some(Starting {
@@ -1959,11 +1865,11 @@ impl<S: EngineSink> AppCore<S> {
             began,
             spawn,
             ..
-        }) = self.plugins.starting.remove(&key)
+        }) = self.plugins.slots.take_starting(&key)
         else {
             return;
         };
-        self.plugins.pending.retain(|k| k != &key);
+        self.plugins.slots.dequeue(&key);
         self.finish_batch_step();
         match answer {
             Ok(handle) => {
@@ -1993,7 +1899,7 @@ impl<S: EngineSink> AppCore<S> {
             Err(e) => {
                 let message = e.to_string();
                 self.plugins.log(format!("[{key}] cannot load: {message}"));
-                self.plugins.failed.insert(key, message.clone());
+                self.plugins.slots.fail_creation(&key, message.clone());
                 // A host process that could not be started is the app's or the machine's
                 // fault, not the plugin's: the device says FAILED (RELOAD retries) but the
                 // quarantine does not count it.
@@ -2009,10 +1915,10 @@ impl<S: EngineSink> AppCore<S> {
     /// Moves every started creation on without installing any, and says which is the oldest one
     /// (in queue order) that is ready to attach.
     fn next_ready_creation(&mut self) -> Option<DeviceKey> {
-        let keys: Vec<DeviceKey> = self.plugins.pending.iter().cloned().collect();
+        let keys: Vec<DeviceKey> = self.plugins.slots.pending().iter().cloned().collect();
         let mut first = None;
         for key in keys {
-            let Some(ticket) = self.plugins.starting.get(&key).map(|s| s.ticket) else {
+            let Some(ticket) = self.plugins.slots.ticket_of(&key) else {
                 continue;
             };
             if self.plugins.host.manager().creation_ready(ticket) != Some(false) && first.is_none()
@@ -2026,7 +1932,7 @@ impl<S: EngineSink> AppCore<S> {
     /// One creation of the batch is over.
     fn finish_batch_step(&mut self) {
         self.plugins.batch_done += 1;
-        if self.plugins.pending.is_empty() {
+        if self.plugins.slots.pending().is_empty() {
             self.plugins.batch_total = 0;
             self.plugins.batch_done = 0;
         }
@@ -2038,19 +1944,19 @@ impl<S: EngineSink> AppCore<S> {
         // A device that came into the document since (a paste, a patch) may use params the host
         // does not know to keep yet.
         self.plugins_pin_document_params();
-        let keys: Vec<DeviceKey> = self.plugins.pending.iter().cloned().collect();
+        let keys: Vec<DeviceKey> = self.plugins.slots.pending().iter().cloned().collect();
         for key in keys {
-            if self.plugins.starting.contains_key(&key) {
+            if self.plugins.slots.ticket_of(&key).is_some() {
                 continue;
             }
-            if self.plugins.starting.len() >= MAX_STARTING {
+            if self.plugins.slots.starting_count() >= MAX_STARTING {
                 break;
             }
             let usable = self
                 .instantiate_request(&key)
                 .filter(|(plugin, _)| self.plugin_usable(plugin));
             let Some((plugin, request)) = usable else {
-                self.plugins.pending.retain(|k| k != &key);
+                self.plugins.slots.dequeue(&key);
                 continue;
             };
             #[allow(
@@ -2061,8 +1967,8 @@ impl<S: EngineSink> AppCore<S> {
             match self.plugins.host.manager().begin_create(&request) {
                 Ok(ticket) => {
                     let spawn = began.elapsed();
-                    self.plugins.starting.insert(
-                        key,
+                    self.plugins.slots.begin_starting(
+                        &key,
                         Starting {
                             ticket,
                             plugin,
@@ -2074,8 +1980,7 @@ impl<S: EngineSink> AppCore<S> {
                 Err(e) => {
                     let message = e.to_string();
                     self.plugins.log(format!("[{key}] cannot load: {message}"));
-                    self.plugins.failed.insert(key.clone(), message);
-                    self.plugins.pending.retain(|k| k != &key);
+                    self.plugins.slots.fail_creation(&key, message);
                     self.finish_batch_step();
                 }
             }
@@ -2085,24 +1990,15 @@ impl<S: EngineSink> AppCore<S> {
     /// Abandons the creations that were started for `key` (all of them with `None`): the plugin
     /// processes that were loading end.
     fn cancel_starting(&mut self, key: Option<&DeviceKey>) {
-        let gone: Vec<DeviceKey> = self
-            .plugins
-            .starting
-            .keys()
-            .filter(|k| key.is_none_or(|only| only == *k))
-            .cloned()
-            .collect();
-        for k in gone {
-            if let Some(s) = self.plugins.starting.remove(&k) {
-                self.plugins.host.manager().cancel_create(s.ticket);
-            }
+        for s in self.plugins.slots.take_all_starting(key) {
+            self.plugins.host.manager().cancel_create(s.ticket);
         }
     }
 
     fn instantiate_request(&self, key: &DeviceKey) -> Option<(PluginRef, InstantiateRequest)> {
         let device = self.doc().resolve(key)?;
         let pd = device.plugin.as_ref()?;
-        if self.plugins.instances.contains_key(key) {
+        if self.plugins.slots.instance_of(key).is_some() {
             return None;
         }
         let plugin = pd.plugin_ref();
@@ -2135,11 +2031,23 @@ impl<S: EngineSink> AppCore<S> {
             restore_error,
             ..
         } = handle;
-        self.plugins.instances.insert(key.clone(), id);
-        self.plugins.ready_at.insert(id, self.plugins.clock);
+        let restore_error =
+            restore_error.map(|reason| format!("its saved state could not be restored: {reason}"));
+        let info = InUsePlugin {
+            plugin: plugin.clone(),
+            path: self.plugins.host.path_of(plugin).unwrap_or_default(),
+        };
+        let now = self.plugins.clock;
+        self.plugins.slots.attach(
+            key,
+            id,
+            descriptor,
+            info.clone(),
+            now,
+            restore_error.clone(),
+        );
         self.plugins.presets.remove(key);
         self.plugins.preset_current.remove(key);
-        self.plugins.keys.insert(id, key.clone());
         // The live plugin has another layout than the scan the registry came from (it changed
         // its buses since, or after a sign-in): the scan cache and the catalog learn it below.
         let scan_is_stale = self
@@ -2164,26 +2072,15 @@ impl<S: EngineSink> AppCore<S> {
         })) {
             self.reject(e.to_string());
         }
-        if let Some(reason) = restore_error {
-            let message = format!("its saved state could not be restored: {reason}");
+        if let Some(message) = restore_error {
             self.plugins.log(format!("[{key}] {message}"));
-            self.plugins.failed.insert(key.clone(), message);
-            self.plugins.no_capture.insert(key.clone());
-        } else {
-            self.plugins.failed.remove(key);
         }
-        let info = InUsePlugin {
-            plugin: plugin.clone(),
-            path: self.plugins.host.path_of(plugin).unwrap_or_default(),
-        };
         // A sandboxed plugin cannot take the app down, so there is nothing to journal for it.
         if !self.plugins.host.is_sandboxed()
             && let Some(journal) = &mut self.plugins.journal
         {
-            let _ = journal.loaded(info.clone());
+            let _ = journal.loaded(info);
         }
-        self.plugins.loaded.insert(id, info);
-        self.plugins.live_desc.insert(key.clone(), descriptor);
         if self.sink.has_engine() {
             self.swap_in_device(key, Box::new(device));
         } else {
@@ -2191,7 +2088,7 @@ impl<S: EngineSink> AppCore<S> {
             // parked instead. Its editor and params work; the engine gets it later.
             self.plugins.host.manager().retain(id, true);
             drop(device);
-            self.plugins.offline.insert(key.clone());
+            self.plugins.slots.park(key);
         }
         self.plugins.log(format!("[{key}] loaded"));
         if scan_is_stale && self.learn_layout(plugin, &live_layout) {
@@ -2202,31 +2099,24 @@ impl<S: EngineSink> AppCore<S> {
     /// Attaches the instances created while no engine ran, now that one exists, and the ones an
     /// engine restart left behind stand-ins while their plugins deactivated and activated.
     fn adopt_offline(&mut self) {
-        if self.plugins.offline.is_empty() || !self.sink.has_engine() {
+        if self.plugins.slots.offline_count() == 0 || !self.sink.has_engine() {
             return;
         }
         let sample_rate = f64::from(self.document.doc().sample_rate);
-        for key in self.plugins.offline.clone() {
-            let Some(id) = self.plugins.instances.get(&key).copied() else {
-                self.plugins.offline.remove(&key);
+        for key in self.plugins.slots.offline_keys() {
+            let Some(id) = self.plugins.slots.instance_of(&key) else {
                 continue;
             };
             match self.plugins.host.manager().begin_reattach(id, sample_rate) {
                 Ok(Some(handle)) => {
-                    self.plugins.offline.remove(&key);
-                    self.plugins
-                        .live_desc
-                        .insert(key.clone(), handle.descriptor);
+                    self.plugins.slots.reattached(&key, handle.descriptor);
                     self.swap_in_device(&key, Box::new(handle.device));
                 }
                 // The plugin is not active yet: next frame.
                 Ok(None) => {}
                 // The reaper has not parked it yet: next frame.
                 Err(atomik_plugin_host::ManagerError::NotParked(_)) => {}
-                Err(e) => {
-                    self.plugins.offline.remove(&key);
-                    self.plugins.failed.insert(key.clone(), e.to_string());
-                }
+                Err(e) => self.plugins.slots.reattach_failed(&key, e.to_string()),
             }
         }
     }
@@ -2277,7 +2167,7 @@ impl<S: EngineSink> AppCore<S> {
     /// its own step). A device with no stored state yet has nothing to go back to and is
     /// stored silently.
     fn capture_instance_as(&mut self, key: &DeviceKey, undoable: bool) -> bool {
-        let Some(id) = self.plugins.instances.get(key).copied() else {
+        let Some(id) = self.plugins.slots.instance_of(key) else {
             return false;
         };
         // This capture waits for the request that is out and takes its place (a preset load
@@ -2287,7 +2177,7 @@ impl<S: EngineSink> AppCore<S> {
         {
             self.plugins.preset_loads.remove(key);
         }
-        if self.plugins.no_capture.contains(key) {
+        if self.plugins.slots.no_capture(key) {
             return false;
         }
         let blob = match self.plugins.host.manager().capture_state(id) {
@@ -2321,10 +2211,10 @@ impl<S: EngineSink> AppCore<S> {
     /// request while one is out only asks again when it lands. False when nothing was asked (no
     /// instance, a state that must not be captured over, a request that failed).
     fn request_capture_for(&mut self, key: &DeviceKey, undoable: bool) -> bool {
-        let Some(id) = self.plugins.instances.get(key).copied() else {
+        let Some(id) = self.plugins.slots.instance_of(key) else {
             return false;
         };
-        if self.plugins.no_capture.contains(key) {
+        if self.plugins.slots.no_capture(key) {
             return false;
         }
         if self.plugins.host.manager_ref().not_responding(id).is_some() {
@@ -2356,7 +2246,7 @@ impl<S: EngineSink> AppCore<S> {
             let Some(wanted) = self.plugins.capturing.remove(&id) else {
                 continue;
             };
-            let Some(key) = self.plugins.keys.get(&id).cloned() else {
+            let Some(key) = self.plugins.slots.owner_of(id).cloned() else {
                 continue;
             };
             if let Some(preset) = wanted.preset {
@@ -2374,7 +2264,7 @@ impl<S: EngineSink> AppCore<S> {
             }
             match landed.result {
                 Ok(blob) => {
-                    if !self.plugins.no_capture.contains(&key) {
+                    if !self.plugins.slots.no_capture(&key) {
                         self.store_captured(&key, blob, wanted.undoable);
                     }
                 }
@@ -2531,7 +2421,7 @@ impl<S: EngineSink> AppCore<S> {
     /// answers when it is free, and the knobs move then ([`Self::apply_soft_answers`]). That
     /// answer still joins the undo step when nothing was done to the document meanwhile.
     fn refresh_knobs(&mut self, key: &DeviceKey) {
-        let Some(id) = self.plugins.instances.get(key).copied() else {
+        let Some(id) = self.plugins.slots.instance_of(key) else {
             return;
         };
         match self.plugins.host.manager().request_params(id) {
@@ -2605,7 +2495,7 @@ impl<S: EngineSink> AppCore<S> {
     /// Asks the plugin behind `device` for its presets: the list is kept when it comes, at
     /// once for a plugin in this process and on a later frame for a plugin in another process.
     fn ask_presets(&mut self, device: &DeviceKey) {
-        let Some(id) = self.plugins.instances.get(device).copied() else {
+        let Some(id) = self.plugins.slots.instance_of(device) else {
             return;
         };
         let now = self.plugins.clock;
@@ -2659,7 +2549,7 @@ impl<S: EngineSink> AppCore<S> {
     /// through or is under way. A plugin in this process answers at once, and so does an
     /// offline render.
     pub fn load_plugin_preset(&mut self, device: &DeviceKey, preset: &str) -> bool {
-        if !self.plugins.instances.contains_key(device) {
+        if !self.plugins.slots.instance_of(device).is_some() {
             self.reject("the plugin is not running".to_string());
             return false;
         }
@@ -2696,7 +2586,7 @@ impl<S: EngineSink> AppCore<S> {
         let Some(load) = self.plugins.preset_loads.get(key).cloned() else {
             return true;
         };
-        let Some(id) = self.plugins.instances.get(key).copied() else {
+        let Some(id) = self.plugins.slots.instance_of(key) else {
             // The instance went (crashed, reloaded, removed): nothing to finish.
             self.plugins.preset_loads.remove(key);
             return false;
@@ -2763,7 +2653,7 @@ impl<S: EngineSink> AppCore<S> {
         preset: String,
     ) {
         self.plugins.dirty.retain(|i, _| *i != id);
-        self.plugins.no_capture.remove(key);
+        self.plugins.slots.set_no_capture(key, false);
         self.plugins.from_plugin = true;
         let done = self.apply_command(Command::Plugin(PluginCommand::SetState {
             device: key.clone(),
@@ -2811,11 +2701,16 @@ impl<S: EngineSink> AppCore<S> {
     /// The requests go to every sandboxed plugin first and the answers are collected after, so
     /// the wait is the slowest plugin's, not the sum.
     pub fn plugins_capture_all(&mut self) {
-        let keys: Vec<DeviceKey> = self.plugins.instances.keys().cloned().collect();
+        let keys: Vec<DeviceKey> = self
+            .plugins
+            .slots
+            .instances()
+            .map(|(key, _)| key.clone())
+            .collect();
         let ids: Vec<InstanceId> = keys
             .iter()
-            .filter(|key| !self.plugins.no_capture.contains(*key))
-            .filter_map(|key| self.plugins.instances.get(key).copied())
+            .filter(|key| !self.plugins.slots.no_capture(key))
+            .filter_map(|key| self.plugins.slots.instance_of(key))
             .collect();
         self.plugins.host.manager().begin_capture(&ids);
         for key in keys {
@@ -2904,7 +2799,7 @@ impl<S: EngineSink> AppCore<S> {
         }
         self.plugins.dirty.clear();
         for (id, undoable) in ids {
-            if let Some(key) = self.plugins.keys.get(&id).cloned() {
+            if let Some(key) = self.plugins.slots.owner_of(id).cloned() {
                 self.capture_instance_as(&key, undoable);
             }
         }
@@ -2940,21 +2835,20 @@ impl<S: EngineSink> AppCore<S> {
             return;
         };
         let (powered, pinned, plugin) = (pd.powered, pd.run_on_audio_thread, pd.plugin_ref());
-        let Some(id) = self.plugins.instances.get(device).copied() else {
+        let Some(id) = self.plugins.slots.instance_of(device) else {
             // A stand-in whose plugin changed (a relink): queue the new one.
             // A relink is a new plugin: the skip belonged to the old one.
-            self.plugins.skipped.remove(device);
+            self.plugins.slots.clear_skip(device);
             if self.plugin_usable(&plugin)
-                && !self.plugins.pending.contains(device)
+                && !self.plugins.slots.is_pending(device)
                 && !self.quarantine_blocks(&plugin, device)
+                && self.plugins.slots.queue(device)
             {
-                self.plugins.failed.remove(device);
-                self.plugins.pending.push_back(device.clone());
                 self.plugins.batch_total += 1;
             }
             return;
         };
-        let live = self.plugins.loaded.get(&id).map(|i| i.plugin.clone());
+        let live = self.plugins.slots.in_use(id).map(|i| i.plugin.clone());
         if live.as_ref() != Some(&plugin) {
             // Another plugin now stands behind this device: start over with the engine.
             self.rebuild_engine();
@@ -2980,17 +2874,17 @@ impl<S: EngineSink> AppCore<S> {
             .resolve(device)
             .and_then(|d| d.plugin.as_deref())
             .and_then(|p| p.state.as_deref().cloned());
-        let (Some(blob), Some(id)) = (blob, self.plugins.instances.get(device).copied()) else {
+        let (Some(blob), Some(id)) = (blob, self.plugins.slots.instance_of(device)) else {
             return;
         };
         match self.plugins.host.manager().restore_state(id, &blob) {
             Ok(()) => {
-                self.plugins.no_capture.remove(device);
+                self.plugins.slots.set_no_capture(device, false);
             }
             Err(e) => {
                 self.plugins
-                    .failed
-                    .insert(device.clone(), format!("restore failed: {e}"));
+                    .slots
+                    .set_fault(device, format!("restore failed: {e}"));
             }
         }
     }
@@ -3009,7 +2903,7 @@ impl<S: EngineSink> AppCore<S> {
         value: f64,
         phase: ParamPhase,
     ) {
-        let Some(key) = self.plugins.keys.get(&instance).cloned() else {
+        let Some(key) = self.plugins.slots.owner_of(instance).cloned() else {
             return;
         };
         let actions = match phase {
@@ -3075,10 +2969,15 @@ impl<S: EngineSink> AppCore<S> {
         instance: InstanceId,
         layout: atomik_device_sdk::PluginLayout,
     ) {
-        let Some(key) = self.plugins.keys.get(&instance).cloned() else {
+        let Some(key) = self.plugins.slots.owner_of(instance).cloned() else {
             return;
         };
-        let Some(plugin) = self.plugins.loaded.get(&instance).map(|i| i.plugin.clone()) else {
+        let Some(plugin) = self
+            .plugins
+            .slots
+            .in_use(instance)
+            .map(|i| i.plugin.clone())
+        else {
             return;
         };
         if self
@@ -3108,10 +3007,15 @@ impl<S: EngineSink> AppCore<S> {
         instance: InstanceId,
         layout: atomik_device_sdk::PluginLayout,
     ) {
-        let Some(key) = self.plugins.keys.get(&instance).cloned() else {
+        let Some(key) = self.plugins.slots.owner_of(instance).cloned() else {
             return;
         };
-        let Some(plugin) = self.plugins.loaded.get(&instance).map(|i| i.plugin.clone()) else {
+        let Some(plugin) = self
+            .plugins
+            .slots
+            .in_use(instance)
+            .map(|i| i.plugin.clone())
+        else {
             return;
         };
         // The document already holds exactly this layout: nothing changed for the engine.
@@ -3154,9 +3058,8 @@ impl<S: EngineSink> AppCore<S> {
         let Some(shape) = self.registry.get(&type_id).map(|f| f.descriptor) else {
             return false;
         };
-        let follows = self.plugins.live_desc.iter().any(|(other, built)| {
+        let follows = self.plugins.slots.built_all().any(|(other, built)| {
             other != key
-                && self.plugins.instances.contains_key(other)
                 && !same_shape(built, shape)
                 && self
                     .doc()
@@ -3167,7 +3070,7 @@ impl<S: EngineSink> AppCore<S> {
         if follows {
             return false;
         }
-        if !self.sink.has_engine() || self.plugins.offline.contains(key) {
+        if !self.sink.has_engine() || self.plugins.slots.is_offline(key) {
             // No device of its own in the engine: the one that is made when the instance is
             // attached again takes the new shape from the registry.
             return true;
@@ -3179,8 +3082,7 @@ impl<S: EngineSink> AppCore<S> {
             return false;
         };
         self.plugins.host.manager().retain(id, true);
-        self.plugins.offline.insert(key.clone());
-        self.plugins.live_desc.insert(key.clone(), shape);
+        self.plugins.slots.park_as(key, shape);
         self.swap_in_device(key, standin);
         true
     }
@@ -3302,10 +3204,9 @@ impl<S: EngineSink> AppCore<S> {
             UiAction::OpenPluginParams { device } => self.open_plugin_params(device),
             UiAction::ClosePluginParams => self.close_plugin_params(),
             UiAction::ReloadPlugin { device } => {
-                self.plugins.auto_reloads.remove(device);
-                self.plugins.crash_reloads.remove(device);
-                // RELOAD on a quarantined plugin is LOAD ANYWAY.
-                self.plugins.load_anyway.insert(device.clone());
+                // RELOAD gives the automatic reloads back, and on a quarantined plugin it is
+                // LOAD ANYWAY.
+                self.plugins.slots.user_reload(device);
                 self.reload_plugin(device);
             }
             UiAction::SkipPlugin { device } => {
@@ -3341,26 +3242,27 @@ impl<S: EngineSink> AppCore<S> {
     }
 
     /// A plugin whose process stopped answering audio was ended: it is reloaded from the
-    /// document's last captured state, as RELOAD does, [`MAX_AUTO_RELOADS`] times in a row; a
-    /// plugin that keeps hanging is left CRASHED for the user to decide.
+    /// document's last captured state, as RELOAD does, a few times in a row (the slot counts
+    /// them); a plugin that keeps hanging is left CRASHED for the user to decide.
     fn reload_hung_plugin(&mut self, device: &DeviceKey) {
-        let tries = self.plugins.auto_reloads.entry(device.clone()).or_insert(0);
-        if *tries >= MAX_AUTO_RELOADS {
-            self.plugins.log(format!(
-                "[{device}] hung again: not reloaded by itself; press RELOAD to try once more"
-            ));
-            return;
+        match self.plugins.slots.hang_reload(device) {
+            SlotEffect::Reload => {
+                self.plugins
+                    .log(format!("[{device}] hung: reloading it from its last state"));
+                self.reload_plugin(device);
+            }
+            SlotEffect::ReloadRefused(_) => {
+                self.plugins.log(format!(
+                    "[{device}] hung again: not reloaded by itself; press RELOAD to try once more"
+                ));
+            }
         }
-        *tries += 1;
-        self.plugins
-            .log(format!("[{device}] hung: reloading it from its last state"));
-        self.reload_plugin(device);
     }
 
     /// Whether the plugin device `key` is CRASHED (its process ended and its reload, if any, is
     /// the plugin path's business).
     pub(super) fn plugin_is_crashed(&self, key: &DeviceKey) -> bool {
-        self.plugins.crashed.contains_key(key)
+        self.plugins.slots.crash(key).is_some()
     }
 
     /// A plugin process crashed (it died by itself; the hang guard's stops are handled by
@@ -3384,42 +3286,50 @@ impl<S: EngineSink> AppCore<S> {
         let now = self.plugins.clock;
         let name = self.device_label(device);
         let not = |why: String| format!("[{device}] not reloaded by itself: {why}");
-        if self.plugins.user.is_quarantined(&type_id) {
-            let line = not("the plugin is quarantined; press RELOAD to load it anyway".into());
-            self.plugins.log(line);
-        } else if ran_for.is_none_or(|secs| secs < CRASH_RELOAD_MIN_ALIVE_SECS) {
-            let line = not(format!(
-                "it had run for less than {CRASH_RELOAD_MIN_ALIVE_SECS:.0} s; press RELOAD to try again"
-            ));
-            self.plugins.log(line);
-        } else if self
+        let quarantined = self.plugins.user.is_quarantined(&type_id);
+        let rendering = self.audio_export_busy() || self.freeze_busy();
+        match self
             .plugins
-            .crash_reloads
-            .get(device)
-            .is_some_and(|at| now - at < CRASH_RELOAD_WINDOW_SECS)
+            .slots
+            .crash_reload(device, ran_for, now, quarantined, rendering)
         {
-            let line = not(format!(
-                "it crashed again within {:.0} minutes of its reload; press RELOAD to try once more",
-                CRASH_RELOAD_WINDOW_SECS / 60.0
-            ));
-            self.plugins.log(line);
-            self.report(format!(
-                "{name} crashed again and stays crashed; press RELOAD to try once more."
-            ));
-        } else if self.audio_export_busy() || self.freeze_busy() {
-            let line =
-                not("an export or a bounce is rendering; press RELOAD when it is done".into());
-            self.plugins.log(line);
-        } else {
-            self.plugins.crash_reloads.insert(device.clone(), now);
-            self.plugins.log(format!(
-                "[{device}] reloading it once from its last state (it had run for {:.0} s)",
-                ran_for.unwrap_or_default()
-            ));
-            self.report(format!(
-                "{name} crashed and was reloaded from its last state."
-            ));
-            self.reload_plugin(device);
+            SlotEffect::ReloadRefused(Refusal::Quarantined) => {
+                let line = not("the plugin is quarantined; press RELOAD to load it anyway".into());
+                self.plugins.log(line);
+            }
+            SlotEffect::ReloadRefused(Refusal::RanTooShort) => {
+                let line = not(format!(
+                    "it had run for less than {CRASH_RELOAD_MIN_ALIVE_SECS:.0} s; press RELOAD to try again"
+                ));
+                self.plugins.log(line);
+            }
+            SlotEffect::ReloadRefused(Refusal::CrashedAgain) => {
+                let line = not(format!(
+                    "it crashed again within {:.0} minutes of its reload; press RELOAD to try once more",
+                    CRASH_RELOAD_WINDOW_SECS / 60.0
+                ));
+                self.plugins.log(line);
+                self.report(format!(
+                    "{name} crashed again and stays crashed; press RELOAD to try once more."
+                ));
+            }
+            SlotEffect::ReloadRefused(Refusal::Rendering) => {
+                let line =
+                    not("an export or a bounce is rendering; press RELOAD when it is done".into());
+                self.plugins.log(line);
+            }
+            // A crash is never refused for hanging (that is the hang rule's).
+            SlotEffect::ReloadRefused(Refusal::HungAgain) => {}
+            SlotEffect::Reload => {
+                self.plugins.log(format!(
+                    "[{device}] reloading it once from its last state (it had run for {:.0} s)",
+                    ran_for.unwrap_or_default()
+                ));
+                self.report(format!(
+                    "{name} crashed and was reloaded from its last state."
+                ));
+                self.reload_plugin(device);
+            }
         }
     }
 
@@ -3432,9 +3342,9 @@ impl<S: EngineSink> AppCore<S> {
         };
         let plugin = pd.plugin_ref();
         let state = pd.state.as_deref().cloned();
-        self.plugins.failed.remove(device);
-        self.plugins.skipped.remove(device);
-        if let Some(id) = self.plugins.instances.get(device).copied()
+        self.plugins.slots.clear_failure(device);
+        self.plugins.slots.clear_skip(device);
+        if let Some(id) = self.plugins.slots.instance_of(device)
             && self.plugins.host.manager().stop_unresponsive(id)
         {
             // The user chose to give up on a plugin that did not respond: its process is
@@ -3443,42 +3353,42 @@ impl<S: EngineSink> AppCore<S> {
                 "[{device}] did not respond: stopped at your request, reloading it from its last state"
             ));
         }
-        match self.plugins.instances.get(device).copied() {
+        match self.plugins.slots.instance_of(device) {
             Some(id) if self.plugins.host.manager_ref().is_lost(id) => {
                 // Its process is gone and nothing can restart it: forget it (the engine keeps
                 // the crashed device until the new one is swapped in; the manager reaps the old
                 // instance then) and create a new one from the document's last captured state
                 // and the rack's params, through the normal path.
-                if self.plugins.offline.remove(device) {
+                if self.plugins.slots.unpark(device) {
                     let _ = self.plugins.host.manager().remove(id);
                 }
-                self.plugins.no_capture.remove(device);
+                self.plugins.slots.set_no_capture(device, false);
                 self.plugins.windows.remove(device);
                 self.release_instance_maps(device);
                 self.queue_instance(device, &plugin);
             }
             Some(id) => {
-                if self.plugins.no_capture.contains(device) {
+                if self.plugins.slots.no_capture(device) {
                     if let Some(blob) = &state {
                         match self.plugins.host.manager().restore_state(id, blob) {
                             Ok(()) => {
-                                self.plugins.no_capture.remove(device);
+                                self.plugins.slots.set_no_capture(device, false);
                             }
                             Err(e) => {
                                 self.plugins
-                                    .failed
-                                    .insert(device.clone(), format!("restore failed: {e}"));
+                                    .slots
+                                    .set_fault(device, format!("restore failed: {e}"));
                                 return;
                             }
                         }
                     } else {
-                        self.plugins.no_capture.remove(device);
+                        self.plugins.slots.set_no_capture(device, false);
                     }
                 } else {
                     self.capture_instance(device);
                 }
                 if let Err(e) = self.plugins.host.manager().reload(id) {
-                    self.plugins.failed.insert(device.clone(), e.to_string());
+                    self.plugins.slots.set_fault(device, e.to_string());
                 }
             }
             None => self.queue_instance(device, &plugin),
@@ -3490,14 +3400,12 @@ impl<S: EngineSink> AppCore<S> {
     /// It is not a crash: nothing is recorded in the crashed settings and no quarantine count
     /// moves. RELOAD tries again. False when the device is not loading.
     pub fn skip_plugin(&mut self, device: &DeviceKey) -> bool {
-        if !self.plugins.pending.contains(device) {
+        if !self.plugins.slots.is_pending(device) {
             return false;
         }
-        self.plugins.pending.retain(|k| k != device);
         self.cancel_starting(Some(device));
+        self.plugins.slots.skip(device);
         self.finish_batch_step();
-        self.plugins.skipped.insert(device.clone());
-        self.plugins.failed.remove(device);
         self.plugins.log(format!(
             "[{device}] skipped: loading stopped at your request"
         ));
@@ -3509,7 +3417,7 @@ impl<S: EngineSink> AppCore<S> {
         let loading = self
             .view
             .primary()
-            .filter(|d| self.plugins.pending.contains(d));
+            .filter(|d| self.plugins.slots.is_pending(d));
         match loading {
             Some(device) => {
                 self.skip_plugin(&device);
@@ -3525,8 +3433,7 @@ impl<S: EngineSink> AppCore<S> {
             return;
         }
         if self.plugin_usable(plugin) {
-            if !self.plugins.pending.contains(device) {
-                self.plugins.pending.push_back(device.clone());
+            if self.plugins.slots.queue(device) {
                 self.plugins.batch_total += 1;
             }
         } else {
@@ -3633,7 +3540,7 @@ impl<S: EngineSink> AppCore<S> {
     fn apply_soft_answers(&mut self) {
         let mut texts: Vec<(u32, f32, String)> = Vec::new();
         for (id, answer) in self.plugins.host.manager().take_soft_answers() {
-            let Some(device) = self.plugins.keys.get(&id).cloned() else {
+            let Some(device) = self.plugins.slots.owner_of(id).cloned() else {
                 continue;
             };
             match answer {
@@ -3696,7 +3603,7 @@ impl<S: EngineSink> AppCore<S> {
         let Some(device) = self.plugin_params.device().cloned() else {
             return;
         };
-        let Some(id) = self.plugins.instances.get(&device).copied() else {
+        let Some(id) = self.plugins.slots.instance_of(&device) else {
             return;
         };
         let texts: Vec<(u32, f32, String)> = requests
@@ -3730,92 +3637,52 @@ impl<S: EngineSink> AppCore<S> {
         }
     }
 
+    /// What the panel of the plugin device `key` shows: the slot says what it knows (loading,
+    /// live, crashed, skipped), and a stand-in nobody is loading falls back to the catalog.
     fn plugin_status_of(&self, key: &DeviceKey, plugin: &PluginRef) -> PluginDeviceStatus {
-        let failed = self.plugins.failed.get(key).cloned();
+        let manager = self.plugins.host.manager_ref();
         let waiting = (!self.sink.has_engine()).then(|| {
             self.sink.engine_error().map_or_else(
                 || "audio is off".to_string(),
                 |e| format!("audio is off: {e}"),
             )
         });
-        match self.plugins.instances.get(key) {
-            Some(id) => PluginDeviceStatus {
-                has_editor: self.plugins.host.manager_ref().has_gui(*id),
-                missing: None,
-                failed,
-                crashed: self.plugins.crashed.get(key).cloned(),
-                not_responding: self.plugins.host.manager_ref().not_responding(*id),
-                skipped: false,
-                quarantined: None,
-                // After an engine restart the device is a stand-in until the plugin is active.
-                loading: self.sink.has_engine() && self.plugins.offline.contains(key),
-                waiting,
-                state_too_large: self.plugins.too_large.get(key).map(|t| (t.bytes, t.limit)),
-            },
-            None if self.plugins.pending.contains(key) => PluginDeviceStatus {
-                has_editor: false,
-                missing: None,
-                failed,
-                crashed: None,
-                not_responding: None,
-                skipped: false,
-                quarantined: None,
-                loading: true,
-                waiting: None,
-                state_too_large: None,
-            },
-            // The user skipped the load: a stand-in with its saved state, RELOAD tries again.
-            None if self.plugins.skipped.contains(key) => PluginDeviceStatus {
-                skipped: true,
-                ..PluginDeviceStatus::default()
-            },
+        let inputs = StatusInputs {
+            waiting,
+            has_editor: &|id| manager.has_gui(id),
+            not_responding: &|id| manager.not_responding(id),
+            state_too_large: self.plugins.too_large.get(key).map(|t| (t.bytes, t.limit)),
+        };
+        let failed = match self.plugins.slots.status(key, &inputs) {
+            SlotStatus::Settled(status) => return status,
+            SlotStatus::Catalog { failed } => failed,
+        };
+        if self.plugin_usable(plugin) && self.quarantine_blocks(plugin, key) {
             // The plugin is installed but quarantined: the project did not load it.
-            None if self.plugin_usable(plugin) && self.quarantine_blocks(plugin, key) => {
-                PluginDeviceStatus {
-                    has_editor: false,
-                    missing: None,
-                    failed,
-                    crashed: None,
-                    not_responding: None,
-                    skipped: false,
-                    quarantined: Some(
-                        self.plugins
-                            .user
-                            .quarantine_reason(&plugin.type_id())
-                            .unwrap_or_default()
-                            .to_owned(),
-                    ),
-                    loading: false,
-                    waiting: None,
-                    state_too_large: None,
-                }
+            PluginDeviceStatus {
+                failed,
+                quarantined: Some(
+                    self.plugins
+                        .user
+                        .quarantine_reason(&plugin.type_id())
+                        .unwrap_or_default()
+                        .to_owned(),
+                ),
+                ..PluginDeviceStatus::default()
             }
+        } else if failed.is_some() && self.plugin_usable(plugin) {
             // The plugin is installed but its instance could not be created: FAILED with the
             // reason (RELOAD tries again), not MISSING.
-            None if failed.is_some() && self.plugin_usable(plugin) => PluginDeviceStatus {
-                has_editor: false,
-                missing: None,
+            PluginDeviceStatus {
                 failed,
-                crashed: None,
-                not_responding: None,
-                skipped: false,
-                quarantined: None,
-                loading: false,
-                waiting: None,
-                state_too_large: None,
-            },
-            None => PluginDeviceStatus {
-                has_editor: false,
+                ..PluginDeviceStatus::default()
+            }
+        } else {
+            PluginDeviceStatus {
                 missing: Some(self.missing_reason(plugin)),
                 failed,
-                crashed: None,
-                not_responding: None,
-                skipped: false,
-                quarantined: None,
-                loading: false,
-                waiting: None,
-                state_too_large: None,
-            },
+                ..PluginDeviceStatus::default()
+            }
         }
     }
 
@@ -3864,15 +3731,15 @@ impl<S: EngineSink> AppCore<S> {
             .enumerate()
         {
             let mut status = self.plugin_status_of(key, plugin);
-            if let Some(id) = self.plugins.instances.get(key)
-                && let Some(slot) = self.plugins.host.manager_ref().slot(*id)
+            if let Some(id) = self.plugins.slots.instance_of(key)
+                && let Some(slot) = self.plugins.host.manager_ref().slot(id)
                 && slot.device_state() == atomik_plugin_host::DeviceState::Failed
                 && status.failed.is_none()
             {
                 status.failed = Some("the plugin failed; press RELOAD".to_string());
             }
-            if let Some(id) = self.plugins.instances.get(key)
-                && let Some(slot) = self.plugins.host.manager_ref().slot(*id)
+            if let Some(id) = self.plugins.slots.instance_of(key)
+                && let Some(slot) = self.plugins.host.manager_ref().slot(id)
                 && slot.device_state() == atomik_plugin_host::DeviceState::Crashed
                 && status.crashed.is_none()
             {
@@ -4360,15 +4227,20 @@ impl<S: EngineSink> AppCore<S> {
     /// with the states stored by then (see [`Self::finish_snapshot_wait`]). A project with no
     /// plugin to ask is written at once.
     fn begin_periodic_snapshot(&mut self, now: f64) {
-        let keys: Vec<DeviceKey> = self.plugins.instances.keys().cloned().collect();
+        let keys: Vec<DeviceKey> = self
+            .plugins
+            .slots
+            .instances()
+            .map(|(key, _)| key.clone())
+            .collect();
         let mut asked = false;
         for key in keys {
             // A plugin flagged dirty is captured as the change it is, as the quiet period would.
             let undoable = self
                 .plugins
-                .instances
-                .get(&key)
-                .is_some_and(|id| self.plugins.dirty.remove(id).is_some());
+                .slots
+                .instance_of(&key)
+                .is_some_and(|id| self.plugins.dirty.remove(&id).is_some());
             asked |= self.request_capture_for(&key, undoable);
         }
         if !asked {
@@ -4516,7 +4388,7 @@ impl<S: EngineSink> AppCore<S> {
     /// OPEN GUI: asks the platform for a window; the editor is embedded when it answers with
     /// [`Self::plugin_window_created`].
     pub fn open_plugin_gui(&mut self, device: &DeviceKey) {
-        let Some(id) = self.plugins.instances.get(device).copied() else {
+        let Some(id) = self.plugins.slots.instance_of(device) else {
             self.reject("the plugin is not loaded".to_string());
             return;
         };
@@ -4819,13 +4691,13 @@ impl<S: EngineSink> AppCore<S> {
         ) {
             log::info!(
                 "{}",
-                editor_closed_line(&device.0, self.plugins.instances.get(device).copied())
+                editor_closed_line(&device.0, self.plugins.slots.instance_of(device))
             );
         }
         if let Some(id) = self.ara.editor_instance_of(device) {
             // An ARA editor has no state of its own to capture: the plugin's window closes.
             let _ = self.plugins.host.manager().close_editor(id);
-        } else if let Some(id) = self.plugins.instances.get(device).copied()
+        } else if let Some(id) = self.plugins.slots.instance_of(device)
             && self.plugins.host.manager().close_editor(id).is_ok()
         {
             // The user closing the window ends a patch change made in it: its own undo step
@@ -4917,18 +4789,18 @@ impl<S: EngineSink> AppCore<S> {
 
     /// The live instance behind a plugin device.
     pub fn plugin_instance(&self, device: &DeviceKey) -> Option<InstanceId> {
-        self.plugins.instances.get(device).copied()
+        self.plugins.slots.instance_of(device)
     }
 
     /// True while the instance behind `device` is parked and its device is not in the engine
     /// (audio is off, or the plugin is being given a device of its new layout).
     pub fn plugin_parked(&self, device: &DeviceKey) -> bool {
-        self.plugins.offline.contains(device)
+        self.plugins.slots.is_offline(device)
     }
 
     /// The descriptor the engine device of `device` was built with.
     pub fn plugin_built_descriptor(&self, device: &DeviceKey) -> Option<&'static DeviceDescriptor> {
-        self.plugins.live_desc.get(device).copied()
+        self.plugins.slots.built(device)
     }
 
     /// How many scan cache writes the writer thread has finished.
@@ -4946,12 +4818,12 @@ impl<S: EngineSink> AppCore<S> {
 
     /// Why a plugin device is FAILED, if it is.
     pub fn plugin_failure(&self, device: &DeviceKey) -> Option<&str> {
-        self.plugins.failed.get(device).map(String::as_str)
+        self.plugins.slots.failure(device)
     }
 
     /// Why a plugin device is CRASHED (its process ended), if it is.
     pub fn plugin_crash(&self, device: &DeviceKey) -> Option<&str> {
-        self.plugins.crashed.get(device).map(String::as_str)
+        self.plugins.slots.crash(device)
     }
 
     /// What the unclean-exit and project banners should show now.

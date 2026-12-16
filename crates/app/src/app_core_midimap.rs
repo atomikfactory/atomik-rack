@@ -793,7 +793,7 @@ impl<S: EngineSink> AppCore<S> {
                     self.report("Select a device to change its preset");
                     return;
                 };
-                if self.plugins.instances.contains_key(&device) {
+                if self.plugins.slots.instance_of(&device).is_some() {
                     self.step_plugin_preset(&device, i32::from(delta));
                     self.feed_preset_bar();
                 } else {
