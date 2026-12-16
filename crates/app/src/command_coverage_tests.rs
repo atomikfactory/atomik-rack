@@ -112,3 +112,49 @@ fn every_command_has_exactly_one_app_level_handler() {
     );
     assert!(orphans.is_empty(), "ids no handler takes: {orphans:?}");
 }
+
+/// Every form of a command the registry accepts: its id with no argument (when it takes none)
+/// and with each of its choices.
+fn command_forms() -> Vec<(&'static str, Option<&'static str>)> {
+    let registry = Registry::bundled();
+    let mut forms = Vec::new();
+    for def in registry.commands() {
+        if registry.validate(def.id, None) {
+            forms.push((def.id, None));
+        }
+        if let Some(ArgKind::Choice(choices)) = def.args {
+            forms.extend(choices.iter().map(|c| (def.id, Some(*c))));
+        }
+    }
+    forms
+}
+
+#[test]
+fn no_two_command_forms_parse_to_the_same_app_command() {
+    let parsed: Vec<_> = command_forms()
+        .into_iter()
+        .filter_map(|(id, arg)| AppCommand::from_command(id, arg).map(|c| (id, arg, c)))
+        .collect();
+    assert!(parsed.len() > 400, "{} commands parse", parsed.len());
+    for (i, (id, arg, command)) in parsed.iter().enumerate() {
+        for (other_id, other_arg, other) in &parsed[i + 1..] {
+            assert!(
+                command != other,
+                "{id} {arg:?} and {other_id} {other_arg:?} both give {command:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn an_id_a_shell_arm_takes_never_parses() {
+    let shell: BTreeSet<&str> = shell_lists()
+        .into_iter()
+        .flat_map(|(_, l)| l.iter().copied())
+        .collect();
+    for (id, arg) in command_forms() {
+        if shell.contains(id) {
+            assert_eq!(AppCommand::from_command(id, arg), None, "{id} {arg:?}");
+        }
+    }
+}

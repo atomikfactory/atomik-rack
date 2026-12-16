@@ -141,8 +141,8 @@ fn the_menus_have_the_lane_and_the_finder() {
     assert_eq!(label, "Find Repetition\u{2026}");
     assert!(enabled);
     assert_eq!(
-        AppCommand::ToggleEnergyLane.command_id(),
-        Some(("view.toggle_energy_lane", None))
+        AppCommand::from_command("view.toggle_energy_lane", None),
+        Some(AppCommand::ToggleEnergyLane)
     );
     assert_eq!(
         AppCommand::from_command("view.refresh_energy_lane", None),

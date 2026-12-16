@@ -122,8 +122,7 @@ fn the_registry_ids_and_their_arguments_round_trip() {
     let registry = atomik_ui::keymap::Registry::bundled();
     for choice in TransitionChoice::ALL {
         let command = AppCommand::AddTransition(choice);
-        let (id, arg) = command.command_id().unwrap();
-        assert_eq!(id, "sequencer.add_transition");
+        let (id, arg) = ("sequencer.add_transition", Some(choice.arg()));
         assert_eq!(AppCommand::from_command(id, arg), Some(command));
         assert!(registry.validate(id, arg), "{arg:?}");
     }

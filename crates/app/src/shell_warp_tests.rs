@@ -4,6 +4,7 @@
 
 use super::*;
 use crate::commands::TransposeStep;
+use crate::commands::registry_command;
 use crate::session::NullBackend;
 use atomik_audio_file::{AudioData, write_wav_f32};
 use atomik_model::{ClipContent, ClipId, WarpMode};
@@ -131,13 +132,13 @@ fn the_warp_items_follow_the_selection_and_carry_their_registry_ids() {
         (
             "Audio",
             "Warp Audio",
-            AppCommand::AudioWarp,
+            registry_command("sequencer.audio_warp", None),
             ("sequencer.audio_warp", None),
         ),
         (
             "Audio",
             "Warp Mode: Repitch",
-            AppCommand::AudioWarpMode(WarpMode::Repitch),
+            registry_command("sequencer.audio_warp_mode", Some(WarpMode::Repitch.id())),
             ("sequencer.audio_warp_mode", Some("repitch")),
         ),
         (
@@ -149,14 +150,16 @@ fn the_warp_items_follow_the_selection_and_carry_their_registry_ids() {
         (
             "Audio",
             "Transpose: Down an Octave",
-            AppCommand::AudioTranspose(TransposeStep::OctaveDown),
+            registry_command(
+                "sequencer.audio_transpose",
+                Some(TransposeStep::OctaveDown.arg()),
+            ),
             ("sequencer.audio_transpose", Some("octave_down")),
         ),
     ] {
         let i = item(&s, menu, label);
         assert!(i.enabled, "{label}");
         assert_eq!(i.app_command(), Some(command));
-        assert_eq!(command.command_id(), Some(ident));
         assert_eq!(AppCommand::from_command(ident.0, ident.1), Some(command));
     }
     assert_eq!(
@@ -172,14 +175,29 @@ fn warp_mode_and_transpose_from_the_menu_edit_the_clip_and_undo() {
     s.core_mut().arrangement_mut().set_selected_clips(&[id]);
     s.set_focus(Pane::Arrangement);
     let before = s.core().doc().clone();
-    assert!(s.execute(AppCommand::AudioWarp).is_empty());
+    assert!(
+        s.execute(registry_command("sequencer.audio_warp", None))
+            .is_empty()
+    );
     assert!(audio(&s, id).warp.enabled);
-    s.execute(AppCommand::AudioWarpMode(WarpMode::Tonal));
+    s.execute(registry_command(
+        "sequencer.audio_warp_mode",
+        Some(WarpMode::Tonal.id()),
+    ));
     assert_eq!(audio(&s, id).warp.mode, WarpMode::Tonal);
-    s.execute(AppCommand::AudioTranspose(TransposeStep::Up));
-    s.execute(AppCommand::AudioTranspose(TransposeStep::Up));
+    s.execute(registry_command(
+        "sequencer.audio_transpose",
+        Some(TransposeStep::Up.arg()),
+    ));
+    s.execute(registry_command(
+        "sequencer.audio_transpose",
+        Some(TransposeStep::Up.arg()),
+    ));
     assert_eq!(audio(&s, id).warp.transpose_cents, 200);
-    s.execute(AppCommand::AudioTranspose(TransposeStep::Reset));
+    s.execute(registry_command(
+        "sequencer.audio_transpose",
+        Some(TransposeStep::Reset.arg()),
+    ));
     assert_eq!(audio(&s, id).warp.transpose_cents, 0);
     s.core_mut().wait_background();
     for _ in 0..5 {
@@ -270,7 +288,7 @@ fn the_warp_panel_scale_applies_once_and_reset_turns_the_warp_off() {
     let mut s = shell();
     let id = imported(&mut s);
     s.core_mut().arrangement_mut().set_selected_clips(&[id]);
-    s.execute(AppCommand::AudioWarp);
+    s.execute(registry_command("sequencer.audio_warp", None));
     assert!(audio(&s, id).warp.enabled);
     s.execute(AppCommand::AudioWarpPanel);
     // Scale up to 125 %, then APPLY: the source tempo falls to 96, and the panel reads 100 again.

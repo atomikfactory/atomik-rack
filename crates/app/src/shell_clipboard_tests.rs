@@ -5,6 +5,7 @@
 
 use super::*;
 use crate::clipboard::ClipboardKind;
+use crate::commands::registry_command;
 use crate::session::NullBackend;
 use atomik_model::{Cable, ClipId, Command, DeviceKey, SocketRef, SongCommand};
 use atomik_ui::PointerButton;
@@ -1113,7 +1114,7 @@ fn the_edit_menu_is_live_and_shows_the_derived_chords() {
     click(&mut s, a, Modifiers::NONE);
     assert!(find(&s, "Copy").enabled && find(&s, "Delete").enabled);
     // Choosing Copy from the menu works on the focused pane.
-    s.execute(AppCommand::Copy);
+    s.execute(registry_command("edit.copy", None));
     assert_eq!(s.core().clipboard().kind(), Some(ClipboardKind::Devices));
     assert!(find(&s, "Paste").enabled);
 }

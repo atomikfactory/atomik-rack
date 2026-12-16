@@ -3,6 +3,7 @@
 //! the height presets and a saved project that keeps it all.
 
 use super::*;
+use crate::commands::registry_command;
 use crate::session::NullBackend;
 use atomik_model::{Command, DeviceKey, SongCommand};
 use atomik_ui::PointerButton;
@@ -221,14 +222,14 @@ fn the_track_menu_follows_the_selection() {
         .arrangement_mut()
         .set_selected_track(Some(key("a")));
     assert!(!enabled(&s, "Move Track Up"), "the first track");
-    s.execute(AppCommand::GroupTracks);
+    s.execute(registry_command("sequencer.group_tracks", None));
     assert!(
         enabled(&s, "Ungroup"),
         "the selected track is in a folder now"
     );
     s.core_mut().arrangement_mut().set_selected_group(Some(1));
     assert!(enabled(&s, "Rename Folder\u{2026}"));
-    s.execute(AppCommand::ToggleFolder);
+    s.execute(registry_command("sequencer.toggle_folder", None));
     assert!(
         track_menu(&s)
             .iter()
@@ -262,7 +263,7 @@ fn group_tracks_in_the_menu_and_by_key_makes_a_folder_in_one_undo_step() {
     assert_eq!(shortcut(&s, "Ungroup"), None, "no default key");
     let undo_depth = |s: &Shell<NullBackend>| s.core().document().can_undo();
     assert!(undo_depth(&s));
-    s.execute(AppCommand::GroupTracks);
+    s.execute(registry_command("sequencer.group_tracks", None));
     assert_eq!(s.core().doc().song.org.groups.len(), 1);
     assert_eq!(s.core().doc().song.org.groups[0].name, "Folder 1");
     assert!(s.core_mut().undo());
@@ -286,11 +287,11 @@ fn the_move_keys_and_menu_items_move_the_track_and_the_folder() {
         .set_selected_track(Some(key("c")));
     tap(&mut s, "Ctrl+Shift+Alt+Up");
     assert_eq!(order(&s), ["a", "c", "b", "d"]);
-    s.execute(AppCommand::MoveTrackDown);
+    s.execute(registry_command("sequencer.move_track_down", None));
     assert_eq!(order(&s), ["a", "b", "c", "d"]);
     // A folder moves with its tracks.
     select_ab(&mut s);
-    s.execute(AppCommand::GroupTracks);
+    s.execute(registry_command("sequencer.group_tracks", None));
     s.core_mut().arrangement_mut().set_selected_group(Some(1));
     tap(&mut s, "Ctrl+Shift+Alt+Down");
     assert_eq!(order(&s), ["c", "a", "b", "d"]);
@@ -300,7 +301,7 @@ fn the_move_keys_and_menu_items_move_the_track_and_the_folder() {
 fn a_folder_row_collapses_and_its_menu_item_says_so() {
     let mut s = shell();
     select_ab(&mut s);
-    s.execute(AppCommand::GroupTracks);
+    s.execute(registry_command("sequencer.group_tracks", None));
     let toggle = s.core().arrangement().folder_toggle_center(1).unwrap();
     press(&mut s, toggle, PointerButton::Primary, Modifiers::NONE);
     assert!(s.core().doc().song.org.collapsed(1));
@@ -329,7 +330,7 @@ fn a_comment_is_typed_in_place_from_the_menu_and_keeps_the_keys() {
         .arrangement_mut()
         .set_selected_track(Some(key("b")));
     s.set_focus(Pane::Rack);
-    s.execute(AppCommand::TrackComment);
+    s.execute(registry_command("sequencer.track_comment", None));
     assert_eq!(s.focus, Pane::Arrangement, "the focus follows the typing");
     assert_eq!(
         s.context_stack(),
@@ -357,9 +358,9 @@ fn a_comment_is_typed_in_place_from_the_menu_and_keeps_the_keys() {
 fn rename_folder_from_the_menu_types_the_name() {
     let mut s = shell();
     select_ab(&mut s);
-    s.execute(AppCommand::GroupTracks);
+    s.execute(registry_command("sequencer.group_tracks", None));
     s.core_mut().arrangement_mut().set_selected_group(Some(1));
-    s.execute(AppCommand::RenameFolder);
+    s.execute(registry_command("sequencer.rename_folder", None));
     assert_eq!(s.core().arrangement().org_edit_text(), Some("Folder 1"));
     for _ in 0..8 {
         tap(&mut s, "Backspace");
@@ -452,7 +453,7 @@ fn choosing_a_colour_and_a_height_from_the_header_menu_changes_the_track() {
 fn the_folder_row_menu_has_the_folder_commands_and_acts_on_the_folder() {
     let mut s = shell();
     select_ab(&mut s);
-    s.execute(AppCommand::GroupTracks);
+    s.execute(registry_command("sequencer.group_tracks", None));
     let at = s.core().arrangement().folder_header_center(1).unwrap();
     let ids = open_menu(&mut s, at);
     assert_eq!(
@@ -487,11 +488,20 @@ fn the_folder_row_menu_has_the_folder_commands_and_acts_on_the_folder() {
 #[test]
 fn the_height_presets_run_from_the_menu_and_fit_shows_every_track() {
     let mut s = shell();
-    s.execute(AppCommand::TrackHeight(HeightPreset::Large));
+    s.execute(registry_command(
+        "sequencer.track_height",
+        Some(HeightPreset::Large.arg()),
+    ));
     assert_eq!(s.core().doc().song.track_heights.len(), 4);
-    s.execute(AppCommand::TrackHeight(HeightPreset::Medium));
+    s.execute(registry_command(
+        "sequencer.track_height",
+        Some(HeightPreset::Medium.arg()),
+    ));
     assert!(s.core().doc().song.track_heights.is_empty());
-    s.execute(AppCommand::TrackHeight(HeightPreset::Fit));
+    s.execute(registry_command(
+        "sequencer.track_height",
+        Some(HeightPreset::Fit.arg()),
+    ));
     let b = s.core().arrangement().lane_rect(&key("d"), 0).unwrap();
     assert!(b.y1 <= s.core().arrangement().bounds().y1, "{b:?}");
 }
@@ -503,9 +513,9 @@ fn folders_colours_comments_and_folds_survive_saving_and_opening() {
     let path = dir.join("organised.atomik");
     let mut s = shell();
     select_ab(&mut s);
-    s.execute(AppCommand::GroupTracks);
+    s.execute(registry_command("sequencer.group_tracks", None));
     s.core_mut().arrangement_mut().set_selected_group(Some(1));
-    s.execute(AppCommand::ToggleFolder);
+    s.execute(registry_command("sequencer.toggle_folder", None));
     s.core_mut()
         .arrangement_mut()
         .set_selected_track(Some(key("c")));
@@ -537,7 +547,7 @@ fn rename_track_from_the_menu_types_the_name_in_one_undo_step() {
         .arrangement_mut()
         .set_selected_track(Some(key("b")));
     s.set_focus(Pane::Rack);
-    s.execute(AppCommand::RenameTrack);
+    s.execute(registry_command("sequencer.rename_track", None));
     assert_eq!(s.focus, Pane::Arrangement, "the focus follows the typing");
     assert!(s.core().arrangement().is_text_owner());
     for _ in 0..40 {
@@ -597,7 +607,7 @@ fn folder_of(s: &mut Shell<NullBackend>, names: &[&str]) {
     for n in &names[1..] {
         arr.toggle_selected_track(&key(n));
     }
-    s.execute(AppCommand::GroupTracks);
+    s.execute(registry_command("sequencer.group_tracks", None));
 }
 
 /// The rows of the arrangement in display order: track names, `[folder]` for a header.
@@ -755,7 +765,7 @@ fn escape_closes_the_picker_without_changing_anything() {
 fn the_picker_colours_a_folder_from_the_folder_menu_item() {
     let mut s = shell();
     select_ab(&mut s);
-    s.execute(AppCommand::GroupTracks);
+    s.execute(registry_command("sequencer.group_tracks", None));
     let at = s.core().arrangement().folder_header_center(1).unwrap();
     press(&mut s, at, PointerButton::Secondary, Modifiers::NONE);
     let sub = s.context_menu().unwrap().submenu_center("Colour").unwrap();

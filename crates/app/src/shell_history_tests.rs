@@ -106,8 +106,8 @@ fn labels(s: &Shell<NullBackend>) -> Vec<String> {
 fn the_edit_menu_has_undo_history_under_redo_and_it_docks_the_panel() {
     let mut s = shell();
     assert_eq!(
-        AppCommand::ToggleHistory.command_id(),
-        Some(("edit.history", None))
+        AppCommand::from_command("edit.history", None),
+        Some(AppCommand::ToggleHistory)
     );
     let edit = s
         .menu_model()

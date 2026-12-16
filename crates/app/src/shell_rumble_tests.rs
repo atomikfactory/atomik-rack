@@ -116,15 +116,19 @@ fn the_track_menu_has_both_submenus_with_a_row_per_choice() {
 fn the_registry_ids_and_their_arguments_round_trip() {
     for choice in RumbleChoice::ALL {
         let command = AppCommand::RumbleMaker(choice);
-        let (id, arg) = command.command_id().unwrap();
-        assert_eq!(id, "sequencer.rumble_maker");
-        assert_eq!(AppCommand::from_command(id, arg), Some(command));
+        let arg = Some(choice.arg());
+        assert_eq!(
+            AppCommand::from_command("sequencer.rumble_maker", arg),
+            Some(command)
+        );
     }
     for length in SwellLength::ALL {
         let command = AppCommand::ReverseReverbPrint(length);
-        let (id, arg) = command.command_id().unwrap();
-        assert_eq!(id, "sequencer.reverse_reverb_print");
-        assert_eq!(AppCommand::from_command(id, arg), Some(command));
+        let arg = Some(length.arg());
+        assert_eq!(
+            AppCommand::from_command("sequencer.reverse_reverb_print", arg),
+            Some(command)
+        );
     }
     assert_eq!(
         AppCommand::from_command("sequencer.rumble_maker", Some("sideways")),

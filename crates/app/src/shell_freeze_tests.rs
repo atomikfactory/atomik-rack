@@ -151,7 +151,6 @@ fn the_freeze_commands_run_from_the_menu_and_the_registry_and_show_their_progres
         ("sequencer.refreeze_track", AppCommand::RefreezeTrack),
     ] {
         assert_eq!(AppCommand::from_command(id, None), Some(command));
-        assert_eq!(command.command_id(), Some((id, None)));
     }
     assert!(item(&s, "Re-render Frozen Track").0);
     s.execute(AppCommand::RefreezeTrack);

@@ -91,7 +91,10 @@ fn the_command_is_in_the_help_menu_with_its_key() {
         .filter(|i| i.is(AppCommand::Manual))
         .count();
     assert_eq!(count, 1);
-    assert_eq!(AppCommand::Manual.command_id(), Some(("help.manual", None)));
+    assert_eq!(
+        AppCommand::from_command("help.manual", None),
+        Some(AppCommand::Manual)
+    );
     // Documentation (the project page) stays.
     assert!(
         s.menu_model()

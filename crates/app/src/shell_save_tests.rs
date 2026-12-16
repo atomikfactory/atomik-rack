@@ -366,10 +366,6 @@ fn clear_menu_forgets_the_recent_songs() {
 #[test]
 fn recent_commands_have_ids_with_the_place_as_the_argument() {
     assert_eq!(
-        AppCommand::OpenRecent(3).command_id(),
-        Some(("file.open_recent", Some("3")))
-    );
-    assert_eq!(
         AppCommand::from_command("file.open_recent", Some("3")),
         Some(AppCommand::OpenRecent(3))
     );
@@ -377,7 +373,6 @@ fn recent_commands_have_ids_with_the_place_as_the_argument() {
         AppCommand::from_command("file.open_recent", Some("8")),
         None
     );
-    assert_eq!(AppCommand::OpenRecent(8).command_id(), None);
     assert_eq!(
         AppCommand::from_command("file.close", None),
         Some(AppCommand::Close)

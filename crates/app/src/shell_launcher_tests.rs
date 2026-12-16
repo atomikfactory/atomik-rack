@@ -95,8 +95,8 @@ fn slot_point(s: &Shell<NullBackend>, col: usize, row: usize) -> Point {
 fn the_view_menu_has_a_launcher_submenu_and_the_command_switches_the_lower_pane() {
     let mut s = with_slots();
     assert_eq!(
-        AppCommand::ToggleLauncher.command_id(),
-        Some(("view.toggle_launcher", None))
+        AppCommand::from_command("view.toggle_launcher", None),
+        Some(AppCommand::ToggleLauncher)
     );
     let view = s
         .menu_model()

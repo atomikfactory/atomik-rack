@@ -4,6 +4,7 @@
 
 use super::*;
 use crate::commands::menus;
+use crate::commands::registry_command;
 use crate::session::NullBackend;
 use atomik_model::{Marker, RangeMarker, SongCommand};
 use atomik_ui::ContextTarget;
@@ -81,19 +82,8 @@ fn the_strip_is_on_and_the_list_off_by_default_and_the_commands_toggle_and_save_
     for (id, command) in [
         ("view.toggle_marker_strip", AppCommand::ToggleMarkerStrip),
         ("view.toggle_marker_list", AppCommand::ToggleMarkerList),
-        ("transport.add_marker", AppCommand::AddMarker),
-        (
-            "transport.add_range_from_loop",
-            AppCommand::AddRangeFromLoop,
-        ),
-        ("transport.prev_marker", AppCommand::PreviousMarker),
-        ("transport.next_marker", AppCommand::NextMarker),
-        ("transport.set_end_marker", AppCommand::SetEndMarker),
-        ("transport.set_left_locator", AppCommand::SetLeftLocator),
-        ("transport.set_right_locator", AppCommand::SetRightLocator),
     ] {
         assert_eq!(AppCommand::from_command(id, None), Some(command), "{id}");
-        assert_eq!(command.command_id(), Some((id, None)));
     }
     s.execute(AppCommand::ToggleMarkerList);
     assert!(s.core().arrangement().marker_list_visible());
@@ -170,7 +160,7 @@ fn the_legacy_profile_keeps_its_keys_and_the_marker_commands_stay_in_the_menus()
         markers(&s).is_empty(),
         "the legacy profile binds no marker key"
     );
-    s.execute(AppCommand::AddMarker);
+    s.execute(registry_command("transport.add_marker", None));
     assert_eq!(markers(&s).len(), 1);
 }
 
@@ -213,19 +203,19 @@ fn the_menu_commands_work_from_any_focus() {
             enabled: true,
         }))
         .unwrap();
-    s.execute(AppCommand::AddRangeFromLoop);
+    s.execute(registry_command("transport.add_range_from_loop", None));
     let r = &s.core().doc().song.ranges;
     assert_eq!(
         (r[0].start, r[0].end, r[0].name.as_str()),
         (BAR, 5 * BAR, "Range 1")
     );
     locate(&mut s, 2 * BAR);
-    s.execute(AppCommand::AddMarker);
+    s.execute(registry_command("transport.add_marker", None));
     assert_eq!(markers(&s), vec![(2 * BAR, "Marker 1".to_string())]);
     locate(&mut s, 0);
-    s.execute(AppCommand::NextMarker);
+    s.execute(registry_command("transport.next_marker", None));
     assert_eq!(s.core().position(), 2 * BAR);
-    s.execute(AppCommand::PreviousMarker);
+    s.execute(registry_command("transport.prev_marker", None));
     assert_eq!(s.core().position(), 2 * BAR, "none before: it stays");
     // A marker edit is a document change, not an engine restart.
     assert!(s.core().is_dirty());
@@ -236,7 +226,7 @@ fn the_end_marker_menu_command_sets_the_end_at_the_playhead_and_undoes() {
     let mut s = shell();
     let before = s.core().doc().song.end_tick();
     locate(&mut s, 3 * BAR + 7);
-    s.execute(AppCommand::SetEndMarker);
+    s.execute(registry_command("transport.set_end_marker", None));
     assert_eq!(s.core().doc().song.end_tick(), 3 * BAR + 7);
     s.core_mut().undo();
     assert_eq!(s.core().doc().song.end_tick(), before);
@@ -248,10 +238,10 @@ fn the_locator_menu_commands_set_each_locator_at_the_playhead_one_undo_step_each
     let before = s.core().doc().song.loop_range;
     let enabled = s.core().doc().song.loop_enabled;
     locate(&mut s, 5 * BAR + 7);
-    s.execute(AppCommand::SetRightLocator);
+    s.execute(registry_command("transport.set_right_locator", None));
     assert_eq!(s.core().doc().song.loop_range, (before.0, 5 * BAR + 7));
     locate(&mut s, 2 * BAR + 3);
-    s.execute(AppCommand::SetLeftLocator);
+    s.execute(registry_command("transport.set_left_locator", None));
     assert_eq!(s.core().doc().song.loop_range, (2 * BAR + 3, 5 * BAR + 7));
     assert_eq!(s.core().doc().song.loop_enabled, enabled);
     s.core_mut().undo();
@@ -299,7 +289,7 @@ fn the_menus_list_the_marker_items() {
 fn typing_a_name_in_place_owns_the_keys_and_commits_with_enter() {
     let mut s = shell();
     locate(&mut s, BAR);
-    s.execute(AppCommand::AddMarker);
+    s.execute(registry_command("transport.add_marker", None));
     s.set_focus(Pane::Arrangement);
     assert_eq!(s.context_stack(), ContextStack::new(&[Context::Sequencer]));
     assert!(
@@ -330,7 +320,7 @@ fn typing_a_name_in_place_owns_the_keys_and_commits_with_enter() {
 #[test]
 fn escape_cancels_the_edit_and_the_name_stays() {
     let mut s = shell();
-    s.execute(AppCommand::AddMarker);
+    s.execute(registry_command("transport.add_marker", None));
     s.set_focus(Pane::Arrangement);
     s.core_mut()
         .arrangement_mut()

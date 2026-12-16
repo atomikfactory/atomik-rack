@@ -115,7 +115,6 @@ fn the_mixer_menu_has_the_midi_items_and_they_enable_with_the_mappings() {
         (AppCommand::ImportMidiPreset, "midi.import_preset"),
         (AppCommand::ClearMidiMaps, "midi.clear_maps"),
     ] {
-        assert_eq!(c.command_id(), Some((id, None)));
         assert_eq!(AppCommand::from_command(id, None), Some(c));
     }
     add_synth(&mut s, "a");

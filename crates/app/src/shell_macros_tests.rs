@@ -157,7 +157,6 @@ fn the_menus_have_the_macro_items_and_the_search_has_its_key() {
         let item = menu_item(&s, menu, command);
         assert_eq!(item.label, label);
         assert!(item.enabled, "{label}");
-        assert_eq!(command.command_id(), Some((id, None)));
         assert_eq!(AppCommand::from_command(id, None), Some(command));
     }
     let find = menu_item(&s, "View", AppCommand::FindParameter);

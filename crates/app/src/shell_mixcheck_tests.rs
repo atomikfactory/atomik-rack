@@ -126,8 +126,8 @@ fn the_mixer_menu_has_check_mix() {
     assert_eq!(row.label, "Check Mix\u{2026}");
     assert!(row.enabled);
     assert_eq!(
-        AppCommand::CheckMix.command_id(),
-        Some(("mixer.check_mix", None))
+        AppCommand::from_command("mixer.check_mix", None),
+        Some(AppCommand::CheckMix)
     );
 }
 

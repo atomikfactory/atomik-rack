@@ -378,8 +378,10 @@ fn the_export_resolution_is_a_checked_submenu_that_changes_the_files_written() {
     // The command round-trips through its id and argument.
     for r in MidiResolution::ALL {
         let c = AppCommand::SetMidiResolution(r);
-        let (id, arg) = c.command_id().unwrap();
-        assert_eq!(AppCommand::from_command(id, arg), Some(c));
+        assert_eq!(
+            AppCommand::from_command("file.midi_resolution", Some(r.id())),
+            Some(c)
+        );
     }
     let _ = std::fs::remove_dir_all(path.parent().unwrap());
 }
@@ -408,9 +410,8 @@ fn detect_chords_from_notes_is_a_check_in_the_import_menu_that_the_import_follow
     s.execute(AppCommand::ToggleMidiChords);
     assert_eq!(entry(&s).checked, Some(false));
     // The command round-trips through its id.
-    let (id, arg) = AppCommand::ToggleMidiChords.command_id().unwrap();
     assert_eq!(
-        AppCommand::from_command(id, arg),
+        AppCommand::from_command("file.midi_import_chords", None),
         Some(AppCommand::ToggleMidiChords)
     );
 }

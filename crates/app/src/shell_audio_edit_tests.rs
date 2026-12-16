@@ -3,6 +3,7 @@
 //! APPLY as one undo step, Esc).
 
 use super::*;
+use crate::commands::registry_command;
 use crate::commands::{GainStep, MenuEntry};
 use crate::session::NullBackend;
 use atomik_audio_file::{AudioData, write_wav_f32};
@@ -126,22 +127,31 @@ fn the_audio_items_follow_the_selection_and_carry_their_registry_ids() {
     s.core_mut().arrangement_mut().set_selected_clips(&[id]);
     let reverse = item(&s, "Edit", "Reverse Audio");
     assert!(reverse.enabled);
-    assert_eq!(reverse.app_command(), Some(AppCommand::AudioReverse));
+    assert_eq!(
+        reverse.app_command(),
+        Some(registry_command("sequencer.audio_reverse", None))
+    );
     assert_eq!(
         Some((reverse.command, reverse.arg())),
         Some(("sequencer.audio_reverse", None))
     );
     assert_eq!(
         item(&s, "Audio", "Fade Shape: S-curve").app_command(),
-        Some(AppCommand::AudioFadeShape(FadeCurve::SCurve))
+        Some(registry_command(
+            "sequencer.audio_fade_shape",
+            Some(FadeCurve::SCurve.id())
+        ))
     );
     assert_eq!(
         AppCommand::from_command("sequencer.audio_crossfade", Some("off")),
-        Some(AppCommand::AudioCrossfade(None))
+        Some(registry_command("sequencer.audio_crossfade", Some("off")))
     );
     assert_eq!(
         AppCommand::from_command("sequencer.audio_gain", Some("down")),
-        Some(AppCommand::AudioGain(GainStep::Down))
+        Some(registry_command(
+            "sequencer.audio_gain",
+            Some(GainStep::Down.arg())
+        ))
     );
     assert!(
         !item(&s, "Audio", "Clear Gain Envelope").enabled,
@@ -156,21 +166,33 @@ fn reverse_and_the_gain_steps_edit_the_selected_clip_and_undo() {
     s.core_mut().arrangement_mut().set_selected_clips(&[id]);
     s.set_focus(Pane::Arrangement);
     let before = s.core().doc().clone();
-    assert!(s.execute(AppCommand::AudioReverse).is_empty());
+    assert!(
+        s.execute(registry_command("sequencer.audio_reverse", None))
+            .is_empty()
+    );
     assert!(audio(&s, id).reverse);
-    assert!(s.execute(AppCommand::AudioGain(GainStep::Up)).is_empty());
+    assert!(
+        s.execute(registry_command(
+            "sequencer.audio_gain",
+            Some(GainStep::Up.arg())
+        ))
+        .is_empty()
+    );
     assert!((audio(&s, id).gain_db - 1.0).abs() < 1e-6);
-    s.execute(AppCommand::AudioFadeShape(FadeCurve::Exponential));
+    s.execute(registry_command(
+        "sequencer.audio_fade_shape",
+        Some(FadeCurve::Exponential.id()),
+    ));
     assert_eq!(audio(&s, id).fade_curve, FadeCurve::Exponential);
-    s.execute(AppCommand::AudioCrossfade(None));
+    s.execute(registry_command("sequencer.audio_crossfade", Some("off")));
     assert_eq!(audio(&s, id).xfade, None);
     for _ in 0..4 {
         s.core_mut().undo();
     }
     assert_eq!(s.core().doc(), &before);
     // The menu item is checked by the selection: reversing again turns it back.
-    s.execute(AppCommand::AudioReverse);
-    s.execute(AppCommand::AudioReverse);
+    s.execute(registry_command("sequencer.audio_reverse", None));
+    s.execute(registry_command("sequencer.audio_reverse", None));
     assert!(!audio(&s, id).reverse);
 }
 
@@ -251,9 +273,9 @@ fn reverse_on_a_warped_clip_keeps_the_warp_and_reverses() {
     let id = imported(&mut s);
     s.core_mut().arrangement_mut().set_selected_clips(&[id]);
     s.set_focus(Pane::Arrangement);
-    s.execute(AppCommand::AudioWarp);
+    s.execute(registry_command("sequencer.audio_warp", None));
     assert!(audio(&s, id).warp.enabled, "warp is on");
-    s.execute(AppCommand::AudioReverse);
+    s.execute(registry_command("sequencer.audio_reverse", None));
     let a = audio(&s, id);
     assert!(a.reverse, "the clip is reversed");
     assert!(a.warp.enabled, "and still warped");
@@ -312,7 +334,7 @@ fn scale_tempo_has_an_other_item_that_opens_the_percent_panel() {
     );
     assert_eq!(
         AppCommand::from_command("sequencer.scale_tempo", Some("dialog")),
-        Some(AppCommand::ScaleTempo(crate::commands::ScaleStep::Other))
+        Some(AppCommand::ScaleTempoDialog)
     );
     assert!(!s.scale_open());
     assert!(s.execute(other.app_command().unwrap()).is_empty());
@@ -326,7 +348,7 @@ fn the_percent_panel_previews_while_typing_and_applies_in_one_undo_step() {
     s.core_mut().arrangement_mut().set_selected_clips(&[id]);
     let original = clip_length(&s, id);
     let depth = s.core().document().undo_depth();
-    s.execute(AppCommand::ScaleTempo(crate::commands::ScaleStep::Other));
+    s.execute(AppCommand::ScaleTempoDialog);
     assert!(s.scale_open());
     assert!(s.wants_text_input());
     // The panel opens on 150 % and the clip already shows it, without an undo step.
@@ -350,7 +372,7 @@ fn the_percent_panel_previews_while_typing_and_applies_in_one_undo_step() {
     s.core_mut().undo();
     assert_eq!(clip_length(&s, id), original);
     // The panel opens on the percentage of the last time.
-    s.execute(AppCommand::ScaleTempo(crate::commands::ScaleStep::Other));
+    s.execute(AppCommand::ScaleTempoDialog);
     assert_eq!(s.scale_view().unwrap().text(), "200");
 }
 
@@ -361,19 +383,19 @@ fn escape_and_close_put_the_clips_back_and_apply_waits_for_a_usable_value() {
     s.core_mut().arrangement_mut().set_selected_clips(&[id]);
     let original = clip_length(&s, id);
     let before = s.core().doc().clone();
-    s.execute(AppCommand::ScaleTempo(crate::commands::ScaleStep::Other));
+    s.execute(AppCommand::ScaleTempoDialog);
     assert_ne!(clip_length(&s, id), original);
     press_key(&mut s, Key::Escape);
     assert!(!s.scale_open());
     assert_eq!(s.core().doc(), &before);
     // CLOSE does the same.
-    s.execute(AppCommand::ScaleTempo(crate::commands::ScaleStep::Other));
+    s.execute(AppCommand::ScaleTempoDialog);
     let close = s.scale_view().unwrap().close_rect().center();
     click(&mut s, close);
     assert!(!s.scale_open());
     assert_eq!(s.core().doc(), &before);
     // 100 changes nothing: APPLY and Enter do nothing and the panel stays.
-    s.execute(AppCommand::ScaleTempo(crate::commands::ScaleStep::Other));
+    s.execute(AppCommand::ScaleTempoDialog);
     type_chars(&mut s, "100");
     press_key(&mut s, Key::Enter);
     assert!(s.scale_open());
@@ -384,7 +406,7 @@ fn escape_and_close_put_the_clips_back_and_apply_waits_for_a_usable_value() {
     press_key(&mut s, Key::Escape);
     // Nothing selected: the panel says so and applies nothing.
     s.core_mut().arrangement_mut().set_selected_clips(&[]);
-    s.execute(AppCommand::ScaleTempo(crate::commands::ScaleStep::Other));
+    s.execute(AppCommand::ScaleTempoDialog);
     press_key(&mut s, Key::Enter);
     assert!(s.scale_open());
     assert_eq!(s.core().doc(), &before);
@@ -609,17 +631,16 @@ fn reverse_clips_follows_the_reverse_mode_preference() {
     let mut s = note_clip_shell();
     let id = s.core().doc().song.tracks[0].lanes[0].clips[0].id;
     s.core_mut().arrangement_mut().set_selected_clips(&[id]);
-    assert_eq!(item_command(&s), AppCommand::ReverseClipsDefault);
     assert_eq!(
-        item_command(&s).command_id(),
-        Some(("sequencer.reverse_clips", Some("default")))
+        item_command(&s),
+        registry_command("sequencer.reverse_clips", None)
     );
     assert_eq!(
         AppCommand::from_command("sequencer.reverse_clips", None),
-        Some(AppCommand::ReverseClipsDefault)
+        Some(registry_command("sequencer.reverse_clips", None))
     );
     // By default notes mirror as bars: the half-beat note at beat 1 now starts at beat 2.5.
-    s.execute(AppCommand::ReverseClipsDefault);
+    s.execute(registry_command("sequencer.reverse_clips", None));
     assert_eq!(first_note_tick(&s), PPQ * 5 / 2);
     s.core_mut().undo();
     // The preference makes the same command mirror only the starts: the first stays first.
@@ -627,10 +648,10 @@ fn reverse_clips_follows_the_reverse_mode_preference() {
     prefs.reverse_mode = ReverseMode::Starts;
     let user = s.user_keymap.clone();
     s.apply_preferences(Some((user, prefs)));
-    s.execute(AppCommand::ReverseClipsDefault);
+    s.execute(registry_command("sequencer.reverse_clips", None));
     assert_eq!(first_note_tick(&s), 0);
     s.core_mut().undo();
     // The explicit items do not follow it.
-    s.execute(AppCommand::ReverseClips(true));
+    s.execute(registry_command("sequencer.reverse_clips", Some("bars")));
     assert_eq!(first_note_tick(&s), PPQ * 5 / 2);
 }

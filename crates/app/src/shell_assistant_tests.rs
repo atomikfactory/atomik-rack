@@ -329,10 +329,6 @@ fn the_help_menu_lists_the_send_log() {
     let s = cfg.shell(&Arc::new(FakeHttp::new()));
     let _ = s;
     assert_eq!(
-        AppCommand::AssistantSendLog.command_id(),
-        Some(("help.assistant_send_log", None))
-    );
-    assert_eq!(
         AppCommand::from_command("help.assistant_send_log", None),
         Some(AppCommand::AssistantSendLog)
     );

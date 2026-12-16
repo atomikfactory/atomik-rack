@@ -3,6 +3,7 @@
 
 use super::*;
 use crate::commands::MenuEntry;
+use crate::commands::registry_command;
 use crate::session::NullBackend;
 use atomik_model::{Command, ConsoleCommand, DeviceKey};
 use atomik_ui::{ConsoleButton, Key, Modifiers, PointerButton};
@@ -371,8 +372,8 @@ fn the_view_toggles_are_registry_commands_with_menu_items() {
         .map(|i| (i.app_command().unwrap(), i.checked));
     assert_eq!(links, Some((AppCommand::ToggleConsoleLinks, Some(false))));
     assert_eq!(
-        AppCommand::ToggleConsoleLinks.command_id(),
-        Some(("view.toggle_console_links", None))
+        AppCommand::from_command("view.toggle_console_links", None),
+        Some(AppCommand::ToggleConsoleLinks)
     );
     // The command runs through the key and menu path (no default key, so by id).
     s.execute(AppCommand::ToggleConsoleLinks);
@@ -396,8 +397,8 @@ fn the_rack_navigator_toggles_from_the_view_menu_and_persists_in_ui_state() {
         .map(|i| (i.app_command().unwrap(), i.checked));
     assert_eq!(item, Some((AppCommand::ToggleRackNavigator, Some(true))));
     assert_eq!(
-        AppCommand::ToggleRackNavigator.command_id(),
-        Some(("view.toggle_rack_navigator", None))
+        AppCommand::from_command("view.toggle_rack_navigator", None),
+        Some(AppCommand::ToggleRackNavigator)
     );
     s.execute(AppCommand::ToggleRackNavigator);
     assert!(!s.core().view().navigator_visible());
@@ -428,7 +429,7 @@ fn deleting_the_master_says_why_and_changes_nothing() {
     let master = s.core().doc().console.master.clone().unwrap();
     let before = s.core().doc().clone();
     s.core_mut().view_mut().set_selected(Some(master));
-    s.execute(AppCommand::Delete);
+    s.execute(registry_command("edit.delete", None));
     assert_eq!(
         s.core().last_rejection(),
         Some("The Master Section cannot be deleted")
@@ -824,7 +825,7 @@ fn the_arrows_select_strips_and_select_all_and_a_ganged_fader_is_one_undo_step()
     assert_eq!(s.core().console().selected_strips(), [strips[0].clone()]);
     tap(&mut s, Key::Right, Modifiers::SHIFT);
     assert_eq!(s.core().console().selected_strips(), strips[..2]);
-    s.execute(AppCommand::SelectAll);
+    s.execute(registry_command("edit.select_all", None));
     assert_eq!(s.core().console().selected_strips().len(), strips.len());
     // Drag the first fader: every selected fader follows, and one undo puts them all back.
     let before: Vec<f32> = strips.iter().map(|k| param(&s, k, "fader")).collect();
@@ -903,10 +904,6 @@ fn route_to_new_bus_is_a_mixer_menu_item_with_the_shortcut() {
         .expect("in the Mixer menu");
     assert_eq!(item.label, "Route to New Output Bus");
     assert_eq!(item.shortcut.as_deref(), Some("Ctrl+G"));
-    assert_eq!(
-        AppCommand::RouteToNewBus.command_id(),
-        Some(("mixer.route_to_new_bus", None))
-    );
     assert_eq!(
         AppCommand::from_command("mixer.route_to_new_bus", None),
         Some(AppCommand::RouteToNewBus)
@@ -1083,7 +1080,6 @@ fn the_vca_commands_are_mixer_menu_items_without_keys_and_name_a_group_by_id() {
         assert_eq!(item.label, label);
         assert_eq!(item.shortcut, None, "no default key");
         assert!(!item.enabled, "nothing is selected, and there is no group");
-        assert_eq!(command.command_id(), Some((id, None)));
         assert_eq!(AppCommand::from_command(id, None), Some(command));
     }
     // The group is the argument; a command that names one has no static id.
@@ -1103,7 +1099,6 @@ fn the_vca_commands_are_mixer_menu_items_without_keys_and_name_a_group_by_id() {
         AppCommand::from_command("mixer.unroute_vca", Some("2")),
         Some(AppCommand::UnrouteVca(Some(2)))
     );
-    assert_eq!(AppCommand::RouteVca(Some(2)).command_id(), None);
     assert_eq!(
         AppCommand::from_command("mixer.nest_vca", Some("2")),
         Some(AppCommand::NestVca(Some(2)))
@@ -1112,12 +1107,10 @@ fn the_vca_commands_are_mixer_menu_items_without_keys_and_name_a_group_by_id() {
         AppCommand::from_command("mixer.unnest_vca", Some("2")),
         Some(AppCommand::UnnestVca(Some(2)))
     );
-    assert_eq!(AppCommand::NestVca(Some(2)).command_id(), None);
     assert_eq!(
         AppCommand::from_command("mixer.add_to_vca", Some("x")),
         None
     );
-    assert_eq!(AppCommand::AddToVca(Some(3)).command_id(), None);
 }
 
 #[test]
@@ -1217,7 +1210,6 @@ fn polarity_and_insert_bypass_are_mixer_menu_items_without_keys_that_enable_with
         assert_eq!(item.label, label);
         assert_eq!(item.shortcut, None, "no default key");
         assert!(!item.enabled, "nothing is selected");
-        assert_eq!(command.command_id(), Some((id, None)));
         assert_eq!(AppCommand::from_command(id, None), Some(command));
     }
     add_synth(&mut s, "a");
@@ -1323,7 +1315,6 @@ fn the_snapshot_menu_items_run_through_the_shell_and_enable_with_the_snapshots()
         assert_eq!(item.label, label);
         assert_eq!(item.shortcut.as_deref(), key, "{label}");
         assert_eq!(item.enabled, id == "mixer.store_snapshot", "{label}");
-        assert_eq!(command.command_id(), Some((id, None)));
         assert_eq!(AppCommand::from_command(id, None), Some(command));
     }
     // A snapshot is the argument; a command that names one has no static id.
@@ -1335,7 +1326,6 @@ fn the_snapshot_menu_items_run_through_the_shell_and_enable_with_the_snapshots()
         AppCommand::from_command("mixer.delete_snapshot", Some("x")),
         None
     );
-    assert_eq!(AppCommand::RecallSnapshot(Some(3)).command_id(), None);
 
     add_synth(&mut s, "a");
     s.execute(AppCommand::StoreSnapshot);
@@ -1465,10 +1455,9 @@ fn the_morph_commands_run_through_the_shell_and_the_frames_play_the_morph() {
         None
     );
     assert_eq!(
-        AppCommand::MorphTime(8).command_id(),
-        Some(("mixer.morph_time", Some("8")))
+        AppCommand::from_command("mixer.morph_time", Some("8")),
+        Some(AppCommand::MorphTime(8))
     );
-    assert_eq!(AppCommand::MorphSnapshot(Some(1)).command_id(), None);
     assert!(mixer_item(&s, AppCommand::MorphSnapshot(None)).enabled);
     // Morph time 1 second from the second snapshot to the next (the first, wrapping round).
     s.execute(AppCommand::MorphTime(1));
@@ -1545,8 +1534,8 @@ fn the_view_menu_switches_the_cpu_meters_on_and_off() {
     // Off at start; the command id is the one the menu, the keymap and the QA server share.
     assert!(!s.menu_state().cpu_meters);
     assert_eq!(
-        AppCommand::ToggleCpuMeters.command_id(),
-        Some(("view.toggle_cpu_meters", None))
+        AppCommand::from_command("view.toggle_cpu_meters", None),
+        Some(AppCommand::ToggleCpuMeters)
     );
     s.execute(AppCommand::ToggleCpuMeters);
     assert!(s.menu_state().cpu_meters && s.core().cpu_meters_on());
@@ -1564,8 +1553,8 @@ fn the_view_menu_shows_and_hides_the_big_meter() {
     assert!(view.contains(&"Big Meter".to_string()), "{view:?}");
     assert!(!s.menu_state().big_meter && !s.core().view().big_meter_visible());
     assert_eq!(
-        AppCommand::ToggleBigMeter.command_id(),
-        Some(("view.toggle_big_meter", None))
+        AppCommand::from_command("view.toggle_big_meter", None),
+        Some(AppCommand::ToggleBigMeter)
     );
     s.execute(AppCommand::ToggleBigMeter);
     assert!(s.menu_state().big_meter && s.core().view().big_meter_visible());
@@ -1773,8 +1762,8 @@ fn the_track_panel_docks_on_the_right_and_follows_the_view_menu() {
         .map(|i| (i.app_command().unwrap(), i.checked));
     assert_eq!(item, Some((AppCommand::ToggleTrackPanel, Some(false))));
     assert_eq!(
-        AppCommand::ToggleTrackPanel.command_id(),
-        Some(("view.toggle_track_panel", None))
+        AppCommand::from_command("view.toggle_track_panel", None),
+        Some(AppCommand::ToggleTrackPanel)
     );
     s.execute(AppCommand::ToggleTrackPanel);
     assert!(s.menu_state().track_panel);
@@ -1810,8 +1799,8 @@ fn sorting_the_rack_from_the_view_menu_is_one_undo_step_and_the_menu_follows() {
     };
     assert_eq!(checked(&s, "No Grouping"), Some(true));
     assert_eq!(
-        AppCommand::SetRackSort(atomik_model::RackSort::AutoGroup).command_id(),
-        Some(("view.rack_sort", Some("auto_group")))
+        AppCommand::from_command("view.rack_sort", Some("auto_group")),
+        Some(AppCommand::SetRackSort(atomik_model::RackSort::AutoGroup))
     );
     let steps = s.core().document().undo_depth();
     s.execute(AppCommand::SetRackSort(atomik_model::RackSort::PerTrack));
@@ -1872,8 +1861,8 @@ fn link_faders_is_a_mixer_menu_check_that_persists_in_ui_state() {
     );
     assert_eq!(item.shortcut, None, "no default key");
     assert_eq!(
-        AppCommand::LinkFaders.command_id(),
-        Some(("mixer.link_faders", None))
+        AppCommand::from_command("mixer.link_faders", None),
+        Some(AppCommand::LinkFaders)
     );
     s.execute(AppCommand::LinkFaders);
     assert!(s.core().console().link_faders() && s.menu_state().link_faders);
@@ -1937,10 +1926,6 @@ fn meter_mode_is_a_mixer_submenu_that_persists_in_ui_state() {
         |s: &Shell<NullBackend>, m| menu_row(s, AppCommand::MeterMode(m)).unwrap().checked;
     assert_eq!(checked(&s, MeterMode::Peak), Some(true));
     assert_eq!(checked(&s, MeterMode::Vu), Some(false));
-    assert_eq!(
-        AppCommand::MeterMode(MeterMode::Ppm).command_id(),
-        Some(("mixer.meter_mode", Some("ppm")))
-    );
     assert_eq!(
         AppCommand::from_command("mixer.meter_mode", Some("vu")),
         Some(AppCommand::MeterMode(MeterMode::Vu))
@@ -2059,10 +2044,9 @@ fn route_folder_plays_the_selected_folder_into_a_bus_and_stop_routing_undoes_it(
         AppCommand::from_command("mixer.route_folder", Some("0")),
         None
     );
-    assert_eq!(AppCommand::RouteFolder(Some(2)).command_id(), None);
     assert_eq!(
-        AppCommand::UnrouteFolder.command_id(),
-        Some(("mixer.unroute_folder", None))
+        AppCommand::from_command("mixer.unroute_folder", None),
+        Some(AppCommand::UnrouteFolder)
     );
     s.execute(AppCommand::RouteFolder(Some(1)));
     assert_eq!(
@@ -2185,23 +2169,37 @@ fn the_reference_commands_reach_the_core_and_the_menu_state_follows() {
     s.execute(AppCommand::RemoveReference);
     assert_eq!(s.menu_state().reference.count, 0);
     // The ids the keymap and the MCP use round-trip.
-    for command in [
-        AppCommand::ToggleReference,
-        AppCommand::SelectReference(15),
-        AppCommand::ReferenceBand(ReferenceBand::High),
-        AppCommand::ReferenceSolo(ReferenceSolo::Mid),
-        AppCommand::ReferenceCue(true),
+    for (id, arg, command) in [
+        ("mixer.toggle_reference", None, AppCommand::ToggleReference),
+        (
+            "mixer.select_reference",
+            Some("16"),
+            AppCommand::SelectReference(15),
+        ),
+        (
+            "mixer.reference_band",
+            Some("high"),
+            AppCommand::ReferenceBand(ReferenceBand::High),
+        ),
+        (
+            "mixer.reference_solo",
+            Some("mid"),
+            AppCommand::ReferenceSolo(ReferenceSolo::Mid),
+        ),
+        (
+            "mixer.reference_cue",
+            Some(atomik_ui::keymap::REFERENCE_CUE_ARGS[0]),
+            AppCommand::ReferenceCue(true),
+        ),
     ] {
-        let (id, arg) = command.command_id().expect("has an id");
         assert_eq!(AppCommand::from_command(id, arg), Some(command));
     }
 }
 
 #[test]
 fn the_reference_panel_opens_from_the_menu_and_the_ids_round_trip() {
-    let (id, arg) = AppCommand::ReferencePanel.command_id().expect("has an id");
     assert_eq!(
-        AppCommand::from_command(id, arg),
+        AppCommand::from_command("mixer.reference_panel", None),
         Some(AppCommand::ReferencePanel)
     );
     let mut s = shell();
@@ -2316,8 +2314,8 @@ fn the_recording_meter_window_opens_and_closes_from_the_view_menu_and_is_remembe
         .collect();
     assert!(view.contains(&"Recording Meter".to_string()), "{view:?}");
     assert_eq!(
-        AppCommand::ToggleRecordingMeter.command_id(),
-        Some(("view.toggle_recording_meter", None))
+        AppCommand::from_command("view.toggle_recording_meter", None),
+        Some(AppCommand::ToggleRecordingMeter)
     );
     assert!(!s.detached(WindowKind::RecordingMeter) && !s.menu_state().recording_meter);
     s.execute(AppCommand::ToggleRecordingMeter);
@@ -2367,8 +2365,8 @@ fn detaching_the_big_meter_opens_a_window_and_docking_returns_the_overlay() {
     let mut s = shell();
     s.handle(&UiEvent::Resize(Size::new(1400.0, 900.0)));
     assert_eq!(
-        AppCommand::DetachBigMeter.command_id(),
-        Some(("view.detach_big_meter", None))
+        AppCommand::from_command("view.detach_big_meter", None),
+        Some(AppCommand::DetachBigMeter)
     );
     let view: Vec<_> = s.menu_model()[2]
         .items()
