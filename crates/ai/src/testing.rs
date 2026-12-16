@@ -327,6 +327,22 @@ struct Step {
     reply: Reply,
 }
 
+/// A provider maker (what the assistant's worker calls to get its provider) that hands out
+/// `provider` once, then fails with "the provider was already used". The one place a scripted
+/// model is wrapped for the worker: the application's tests and the QA server share it.
+pub fn maker_of(
+    provider: FakeProvider,
+) -> Arc<dyn Fn() -> Result<Box<dyn ChatProvider>, String> + Send + Sync> {
+    let slot = Mutex::new(Some(provider));
+    Arc::new(move || {
+        slot.lock()
+            .ok()
+            .and_then(|mut s| s.take())
+            .map(|p| Box::new(p) as Box<dyn ChatProvider>)
+            .ok_or_else(|| "the provider was already used".to_owned())
+    })
+}
+
 /// What a test can see of a [`FakeProvider`] after it has moved into a worker.
 #[derive(Debug, Clone, Default)]
 pub struct FakeHandle {

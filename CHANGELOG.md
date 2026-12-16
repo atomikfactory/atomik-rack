@@ -34,6 +34,9 @@ may break APIs and the patch and project formats.
 
 ### Fixed
 
+- **Stopping the assistant keeps what it already did.** The conversation keeps every step the assistant had finished
+  when you pressed Stop, so it remembers the proposals it made before you stopped it; before, Stop rolled the
+  conversation back to your message and the assistant forgot them.
 - **A menu command and its key do the same thing.** Stop from the Transport menu now goes back to the start when
   nothing is playing, as the key always did. The Scale Tempo dialog opens from its key whatever pane has the keyboard
   (with the arrangement focused it showed "opens from the Edit menu" instead). Split Sub from the menu closes an open

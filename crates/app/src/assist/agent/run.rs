@@ -1,23 +1,28 @@
 //! The agent loop on the interface thread: [`AssistAgent`] starts a request, feeds the worker,
 //! runs the tool calls the worker sends, and keeps the conversation.
 //!
-//! The worker (`worker.rs`) does the network. This side does everything that touches the song,
-//! because the tools read it: once a frame, [`AssistAgent::poll`] runs the pending tool calls
-//! inside a time budget ([`FRAME_BUDGET_US`]; a call that does not fit waits for the next frame,
-//! and at least one call runs each frame so a request always moves) and hands the results back.
-//! The interface never waits for the worker.
+//! The conversation policy is the [`super::driver::TurnDriver`]; the worker thread (`worker.rs`)
+//! runs it and does the network, or, with no thread, [`super::runner::Runner::Inline`] steps it
+//! on the spot. This side does everything that touches the song, because the tools read it:
+//! once a frame, [`AssistAgent::poll`] runs the pending tool calls inside a time budget
+//! ([`FRAME_BUDGET_US`]; a call that does not fit waits for the next frame, and at least one call
+//! runs each frame so a request always moves) and hands the results back. The interface never
+//! waits for the worker.
 //!
 //! Each request starts from a user action ([`AssistAgent::start`]): one at a time per project,
 //! six a minute (the [`crate::assist::tools::RequestGate`] of the app core). Stop
-//! ([`AssistAgent::stop`]) takes effect at once on this side: the line is written, the gate is
-//! open again and anything the worker still says about the request is ignored.
+//! ([`AssistAgent::stop`]) takes effect at once on this side: the line is written and the gate is
+//! open again. The history the driver keeps (every finished tool round, like any other ending)
+//! is adopted when its `Finished` lands; until then, or if it never does, the history is what it
+//! was before the request plus the user's message.
 
 use super::chat::{Chat, ChatStore, Entry};
 use super::clock::AssistClock;
 use super::ends::EndKind;
 use super::prompt::{system_prompt, tool_defs, user_turn};
+use super::runner::Runner;
 use super::trim::strip_attachments;
-use super::worker::{FromWorker, Job, ProviderMaker, ToWorker, Worker};
+use super::worker::{FromWorker, Job, ProviderMaker};
 use crate::app_core::AppCore;
 use crate::assist::InlineRequest;
 use crate::assist::audio::Attachment;
@@ -87,7 +92,8 @@ struct Active {
     /// The analyses that run on workers; each is polled once a frame.
     waiting: Vec<Waiting>,
     streaming: bool,
-    /// The conversation as it was when the request began, user turn included.
+    /// The conversation as it was when the request began, user turn included: what is kept when
+    /// Stop is pressed and the driver never answers.
     base: Vec<atomik_ai::Message>,
     input: u64,
     output: u64,
@@ -97,6 +103,12 @@ struct Active {
     local: bool,
 }
 
+/// A request the user stopped, whose history has not come back from the driver yet.
+struct Stopping {
+    /// Its id: the `Finished` that carries the history is matched on it.
+    request: String,
+}
+
 /// The agent loop of one program run.
 pub struct AssistAgent {
     registry: ToolRegistry,
@@ -104,10 +116,12 @@ pub struct AssistAgent {
     store: ChatStore,
     project: Option<PathBuf>,
     keep_history: bool,
-    worker: Option<Worker>,
+    runner: Runner,
     tx: Sender<FromWorker>,
     rx: Receiver<FromWorker>,
     active: Option<Active>,
+    /// The last request Stop ended, until its history is adopted (or given up on).
+    stopping: Option<Stopping>,
     clock: AssistClock,
 }
 
@@ -120,9 +134,19 @@ impl std::fmt::Debug for AssistAgent {
 }
 
 impl AssistAgent {
-    /// An agent with no conversation and no worker. `history` is the folder of the saved
-    /// conversations (`None`: none are kept).
+    /// An agent with no conversation and no worker, whose requests run on the `atomik-assist`
+    /// thread. `history` is the folder of the saved conversations (`None`: none are kept).
     pub fn new(history: Option<PathBuf>) -> Self {
+        Self::with_runner(history, Runner::thread())
+    }
+
+    /// An agent whose requests run on the interface thread, a turn per [`Self::poll`]: for the
+    /// tests and the QA server, where a scripted model needs no thread and no waiting.
+    pub fn inline(history: Option<PathBuf>) -> Self {
+        Self::with_runner(history, Runner::inline())
+    }
+
+    fn with_runner(history: Option<PathBuf>, runner: Runner) -> Self {
         let (tx, rx) = channel();
         Self {
             registry: ToolRegistry::new(),
@@ -130,12 +154,23 @@ impl AssistAgent {
             store: ChatStore::new(history),
             project: None,
             keep_history: true,
-            worker: None,
+            runner,
             tx,
             rx,
             active: None,
+            stopping: None,
             clock: AssistClock::start(),
         }
+    }
+
+    /// Runs the requests from now on on the interface thread (see [`Self::inline`]); a request
+    /// that was running is stopped and the worker thread ends.
+    pub fn use_inline_runner<S: EngineSink>(&mut self, core: &mut AppCore<S>) {
+        if self.runner.is_inline() {
+            return;
+        }
+        self.shutdown(core);
+        self.runner = Runner::inline();
     }
 
     /// Uses another clock (tests).
@@ -156,7 +191,7 @@ impl AssistAgent {
     /// Whether the worker thread exists (it starts with the first request and ends with
     /// [`Self::shutdown`]).
     pub fn worker_running(&self) -> bool {
-        self.worker.as_ref().is_some_and(Worker::alive)
+        self.runner.running()
     }
 
     /// Whether a request is running.
@@ -187,6 +222,7 @@ impl AssistAgent {
             return;
         }
         self.stop(core);
+        self.settle_stopped(core);
         self.save();
         let moved_from_untitled = self.project.is_none() && project.is_some();
         self.project = project;
@@ -239,18 +275,20 @@ impl AssistAgent {
     /// Clears the conversation (and its saved copy).
     pub fn clear_history<S: EngineSink>(&mut self, core: &mut AppCore<S>) {
         self.stop(core);
+        self.settle_stopped(core);
         self.chat.clear();
         if let Some(p) = &self.project {
             let _ = self.store.save(p, &Chat::default());
         }
     }
 
-    fn ensure_worker(&mut self) -> bool {
-        if self.worker_running() {
-            return true;
+    /// Takes what the runner already said and gives up on the history of a stopped request that
+    /// has not come back (the conversation moves on without it).
+    fn settle_stopped<S: EngineSink>(&mut self, core: &mut AppCore<S>) {
+        while let Ok(event) = self.rx.try_recv() {
+            self.on_event(core, event);
         }
-        self.worker = Some(Worker::spawn(self.tx.clone()));
-        self.worker_running()
+        self.stopping = None;
     }
 
     /// Starts a request and returns its id (`r3`).
@@ -273,7 +311,10 @@ impl AssistAgent {
         if text.is_empty() {
             return Err("There is nothing to send".to_owned());
         }
-        if !self.ensure_worker() {
+        // A request stopped just before: its history is adopted now or never, so that it cannot
+        // land in the middle of this one.
+        self.settle_stopped(core);
+        if !self.runner.ensure(&self.tx) {
             return Err("The assistant could not start".to_owned());
         }
         let now = self.clock.now_ms();
@@ -347,11 +388,7 @@ impl AssistAgent {
         let mut kept = messages.clone();
         strip_attachments(&mut kept);
         self.chat.messages = kept.clone();
-        let sent = self
-            .worker
-            .as_ref()
-            .is_some_and(|w| w.send(ToWorker::Start(Box::new(job))));
-        if !sent {
+        if !self.runner.start(job) {
             core.assist_end_request();
             self.chat.push(Entry::End(EndKind::Failed(
                 "the assistant could not start".to_owned(),
@@ -375,26 +412,34 @@ impl AssistAgent {
         Ok(request)
     }
 
-    /// Stops the running request at once. The words already written stay in the conversation;
-    /// what the model had not finished is not kept.
+    /// Stops the running request at once: "Stopped" is written and the request is over for the
+    /// app. The model's side of the conversation keeps every tool round that finished (the
+    /// driver decides, as for any ending): it is adopted when the driver says so, at once for an
+    /// inline runner and a moment later for the thread. Until then, and if it never does, it is
+    /// the conversation as it was plus the user's message.
     pub fn stop<S: EngineSink>(&mut self, core: &mut AppCore<S>) {
         let Some(active) = self.active.take() else {
             return;
         };
         active.cancel.store(true, Ordering::Relaxed);
         self.chat.messages = active.base;
+        self.stopping = Some(Stopping {
+            request: active.request,
+        });
         self.chat.push(Entry::End(EndKind::Stopped));
         core.assist_end_request();
+        self.runner.stop(&self.tx);
+        while let Ok(event) = self.rx.try_recv() {
+            self.on_event(core, event);
+        }
         self.save();
     }
 
     /// Ends the worker (the assistant was turned off): a running request is stopped.
     pub fn shutdown<S: EngineSink>(&mut self, core: &mut AppCore<S>) {
         self.stop(core);
-        if let Some(mut w) = self.worker.take() {
-            w.shutdown();
-        }
-        while self.rx.try_recv().is_ok() {}
+        self.runner.shutdown();
+        self.settle_stopped(core);
     }
 
     /// Once a frame: takes what the worker said and runs the pending tool calls inside the frame
@@ -410,6 +455,7 @@ impl AssistAgent {
         budget_us: u64,
     ) -> bool {
         let mut changed = false;
+        self.runner.drive(&self.tx);
         while let Ok(event) = self.rx.try_recv() {
             changed |= self.on_event(core, event);
         }
@@ -419,7 +465,7 @@ impl AssistAgent {
 
     fn on_event<S: EngineSink>(&mut self, core: &mut AppCore<S>, event: FromWorker) -> bool {
         let Some(active) = self.active.as_mut() else {
-            return false;
+            return self.on_stopped_event(event);
         };
         match event {
             FromWorker::Text { request, text } if request == active.request => {
@@ -470,6 +516,27 @@ impl AssistAgent {
             // Something about a request that was stopped.
             _ => false,
         }
+    }
+
+    /// What the runner says about a request that is no longer active: only the `Finished` of the
+    /// one Stop ended matters, for the history it kept (the line and the cost were written when
+    /// Stop was pressed, and are not written again).
+    fn on_stopped_event(&mut self, event: FromWorker) -> bool {
+        let FromWorker::Finished {
+            request, messages, ..
+        } = event
+        else {
+            return false;
+        };
+        if self.stopping.as_ref().is_none_or(|s| s.request != request) {
+            return false;
+        }
+        self.stopping = None;
+        let mut messages = messages;
+        strip_attachments(&mut messages);
+        self.chat.messages = messages;
+        self.save();
+        false
     }
 
     fn finish<S: EngineSink>(
@@ -570,14 +637,8 @@ impl AssistAgent {
                 title: entry.proposal.title.clone(),
             });
         }
-        if let Some(w) = &self.worker {
-            let _ = w.send(ToWorker::ToolResult {
-                request: request.to_owned(),
-                id: call.id.clone(),
-                content: result.content,
-                is_error: result.is_error,
-            });
-        }
+        self.runner
+            .deliver(request, &call.id, result.content, result.is_error);
     }
 }
 
