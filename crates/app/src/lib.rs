@@ -101,6 +101,7 @@ pub mod palette;
 pub mod platform;
 pub mod plugin_cache_writer;
 pub mod plugin_setup;
+pub(crate) mod plugin_slots;
 #[cfg(test)]
 pub(crate) mod plugin_test_support;
 pub mod plugins_user;

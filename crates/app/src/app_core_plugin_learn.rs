@@ -113,7 +113,7 @@ impl<S: EngineSink> AppCore<S> {
             self.disarm_plugin_learn(device);
             return true;
         }
-        if !self.plugins.instances.contains_key(device) {
+        if !self.plugins.slots.instance_of(device).is_some() {
             self.report("Learn from the plugin window needs a loaded plugin device");
             return false;
         }
@@ -175,9 +175,9 @@ impl<S: EngineSink> AppCore<S> {
             && !self.plugin_gui_open(&device)
             && self
                 .plugins
-                .instances
-                .get(&device)
-                .is_some_and(|id| self.plugins.host.manager_ref().has_gui(*id))
+                .slots
+                .instance_of(&device)
+                .is_some_and(|id| self.plugins.host.manager_ref().has_gui(id))
         {
             self.open_plugin_gui(&device);
         }
@@ -192,7 +192,7 @@ impl<S: EngineSink> AppCore<S> {
             .or_else(|| {
                 self.view
                     .primary()
-                    .filter(|d| self.plugins.instances.contains_key(d))
+                    .filter(|d| self.plugins.slots.instance_of(d).is_some())
             })
     }
 

@@ -87,7 +87,7 @@ fn a_project_with_saved_state_opens_with_the_device_loading_and_then_live() {
     core.plugins_discard_on_next_reset();
     core.rebuild_engine();
     assert!(core.plugin_instance(&dev).is_none());
-    assert!(core.plugins.pending.contains(&dev), "LOADING");
+    assert!(core.plugins.slots.pending().contains(&dev), "LOADING");
     assert!(core.plugin_loading().is_some());
     let frames = frames_until(&mut core, 200, |c| c.plugin_instance(&dev).is_some());
     assert!(
@@ -141,7 +141,9 @@ fn a_plugin_that_cannot_activate_while_loading_fails_the_device_with_its_error()
     stats.fail_next_activation();
     core.plugins_discard_on_next_reset();
     core.rebuild_engine();
-    frames_until(&mut core, 200, |c| !c.plugins.pending.contains(&dev));
+    frames_until(&mut core, 200, |c| {
+        !c.plugins.slots.pending().contains(&dev)
+    });
     assert!(core.plugin_instance(&dev).is_none());
     assert_eq!(core.plugin_failure(&dev), Some("the null plugin refused"));
 }
@@ -156,9 +158,12 @@ fn removing_a_device_that_is_still_loading_works_and_undo_creates_it_afresh() {
     for _ in 0..4 {
         core.frame();
     }
-    assert!(core.plugins.pending.contains(&dev), "still restoring");
+    assert!(
+        core.plugins.slots.pending().contains(&dev),
+        "still restoring"
+    );
     apply(&mut core, Command::RemoveDevice { key: dev.clone() });
-    assert!(core.plugins.pending.is_empty());
+    assert!(core.plugins.slots.pending().is_empty());
     assert_eq!(core.plugin_instance_count(), 0);
     // The plugin that was loading is taken down by the frames, not waited for.
     let before = stats.created();
@@ -256,7 +261,7 @@ fn an_engine_restart_while_a_plugin_loads_activates_it_with_the_current_values()
     for _ in 0..3 {
         core.frame();
     }
-    assert!(core.plugins.pending.contains(&dev), "still loading");
+    assert!(core.plugins.slots.pending().contains(&dev), "still loading");
     // The rebuild drops the creation that started with the old values and queues a new one,
     // which reads the document's rate when it starts.
     stats.set_shutdown_delay(5);
@@ -294,8 +299,8 @@ fn a_plugin_that_never_loads_does_not_hold_the_ones_queued_after_it() {
         c.plugin_instance(&p1).is_some() && c.plugin_instance(&p2).is_some()
     });
     assert!(core.plugin_instance(&p0).is_none(), "the first still loads");
-    assert!(core.plugins.pending.contains(&p0));
-    assert_eq!(core.plugins.pending.len(), 1);
+    assert!(core.plugins.slots.pending().contains(&p0));
+    assert_eq!(core.plugins.slots.pending().len(), 1);
     assert_eq!(loading_word(&core, &p0), (true, false), "LOADING");
     assert!(core.plugin_loading().is_some(), "the status line goes on");
     // Releasing it lets it come up after the others.
@@ -348,7 +353,7 @@ fn skipping_a_loading_plugin_leaves_a_stand_in_with_its_state_and_reload_brings_
     let before = stats.destroyed();
     core.handle_action(UiAction::SkipPlugin { device: p0.clone() });
     core.frame();
-    assert!(!core.plugins.pending.contains(&p0));
+    assert!(!core.plugins.slots.pending().contains(&p0));
     assert!(core.plugin_instance(&p0).is_none());
     assert_eq!(loading_word(&core, &p0), (false, true), "SKIPPED");
     assert_eq!(core.plugin_loading(), None);
@@ -398,7 +403,7 @@ fn skipping_the_front_of_a_full_queue_lets_the_next_plugin_start() {
         core.frame();
     }
     assert_eq!(core.plugin_instance_count(), 0, "every slot is held");
-    assert_eq!(core.plugins.pending.len(), n);
+    assert_eq!(core.plugins.slots.pending().len(), n);
     core.handle_action(UiAction::SkipPlugin { device: dev(0) });
     frames_until(&mut core, 400, |c| {
         c.plugin_instance(&dev(crate::app_core::plugins::MAX_STARTING))
@@ -443,7 +448,9 @@ fn a_host_process_that_cannot_start_is_not_the_plugins_failure_and_reload_retrie
     stats.fail_next_spawns(1);
     core.rebuild_engine();
     for round in 0..3 {
-        frames_until(&mut core, 200, |c| !c.plugins.pending.contains(&dev));
+        frames_until(&mut core, 200, |c| {
+            !c.plugins.slots.pending().contains(&dev)
+        });
         let why = core.plugin_failure(&dev).expect("FAILED").to_string();
         assert!(why.contains("cannot start the plugin host"), "{why}");
         assert_eq!(core.plugins.user.failures(GAIN), 0, "round {round}");
@@ -470,7 +477,9 @@ fn a_creation_that_fails_inside_the_plugin_still_counts_toward_the_quarantine() 
         stats.fail_next_activation();
         core.plugins_discard_on_next_reset();
         core.rebuild_engine();
-        frames_until(&mut core, 200, |c| !c.plugins.pending.contains(&dev));
+        frames_until(&mut core, 200, |c| {
+            !c.plugins.slots.pending().contains(&dev)
+        });
     }
     assert!(core.plugins.user.is_quarantined(GAIN));
 }

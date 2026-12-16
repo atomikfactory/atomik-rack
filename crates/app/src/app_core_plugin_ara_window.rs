@@ -25,9 +25,8 @@ impl<S: EngineSink> AppCore<S> {
     /// The instance behind a window key: a plugin device's, or an ARA editor's.
     pub(super) fn window_instance(&self, device: &DeviceKey) -> Option<InstanceId> {
         self.plugins
-            .instances
-            .get(device)
-            .copied()
+            .slots
+            .instance_of(device)
             .or_else(|| self.ara.editor_instance_of(device))
     }
 

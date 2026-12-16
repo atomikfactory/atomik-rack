@@ -45,3 +45,11 @@ _Avoid_: action (an assistant **Op** is not a command), shortcut
 **Command id**:
 A **Command**'s dotted name, the one name keys, menus, the palette and gestures all use.
 _Avoid_: command name, action id
+
+## Plugins
+
+**Plugin slot**:
+Everything the app knows about one plugin device's instance: whether it is queued, starting, live, crashed or a **Stand-in**, plus its reload history. Only the slot changes that state.
+
+**Stand-in**:
+A plugin device with no running instance. It keeps its saved state and passes audio through or stays silent until the plugin loads.
