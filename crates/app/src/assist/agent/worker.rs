@@ -186,7 +186,9 @@ enum Wait {
     Leave,
 }
 
-/// Waits for the results of `ids`, looking at the cancel flag between messages.
+/// Waits for the results of `ids`, looking at the cancel flag between messages. When the request
+/// is stopped, the results already sent still count: a round whose calls all ran is kept (the
+/// driver then ends the request as stopped after it).
 fn wait_for_results(
     driver: &TurnDriver,
     ids: &[String],
@@ -194,29 +196,47 @@ fn wait_for_results(
     queued: &mut Option<Box<Job>>,
 ) -> Wait {
     let mut got: Vec<(String, String, bool)> = Vec::new();
+    // Takes one message; `Some` when the wait is over because the worker must leave.
+    let mut take = |message: ToWorker, got: &mut Vec<(String, String, bool)>| match message {
+        ToWorker::ToolResult {
+            request,
+            id,
+            content,
+            is_error,
+        } => {
+            if request == driver.request() && ids.contains(&id) && !got.iter().any(|g| g.0 == id) {
+                got.push((id, content, is_error));
+            }
+            None
+        }
+        ToWorker::Start(next) => {
+            // A new request waits for this one to end (it was stopped).
+            *queued = Some(next);
+            None
+        }
+        ToWorker::Shutdown => Some(Wait::Leave),
+    };
     while got.len() < ids.len() {
         if driver.cancelled() {
-            return Wait::Stopped;
-        }
-        match rx.recv_timeout(WAIT) {
-            Ok(ToWorker::ToolResult {
-                request,
-                id,
-                content,
-                is_error,
-            }) => {
-                if request == driver.request()
-                    && ids.contains(&id)
-                    && !got.iter().any(|g| g.0 == id)
-                {
-                    got.push((id, content, is_error));
+            while got.len() < ids.len() {
+                match rx.try_recv() {
+                    Ok(message) => {
+                        if let Some(leave) = take(message, &mut got) {
+                            return leave;
+                        }
+                    }
+                    Err(_) => return Wait::Stopped,
                 }
             }
-            Ok(ToWorker::Start(next)) => {
-                // A new request waits for this one to end (it was stopped).
-                *queued = Some(next);
+            break;
+        }
+        match rx.recv_timeout(WAIT) {
+            Ok(message) => {
+                if let Some(leave) = take(message, &mut got) {
+                    return leave;
+                }
             }
-            Ok(ToWorker::Shutdown) | Err(RecvTimeoutError::Disconnected) => return Wait::Leave,
+            Err(RecvTimeoutError::Disconnected) => return Wait::Leave,
             Err(RecvTimeoutError::Timeout) => {}
         }
     }
@@ -247,5 +267,66 @@ fn run_job(
                 Wait::Leave => return Flow::Stop,
             },
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::assist::agent::AssistClock;
+    use crate::assist::tools::RequestLimits;
+    use atomik_ai::testing::{FakeProvider, maker_of};
+    use atomik_ai::{Effort, Message, PriceTable};
+
+    /// A driver for request "r1" whose request was already stopped.
+    fn stopped_driver() -> TurnDriver {
+        TurnDriver::new(Job {
+            request: "r1".into(),
+            maker: maker_of(FakeProvider::new()),
+            system: String::new(),
+            tools: Vec::new(),
+            model: "fake-model".into(),
+            effort: Effort::Medium,
+            messages: vec![Message::user_text("hello")],
+            content_kinds: Vec::new(),
+            prices: PriceTable::builtin(),
+            cancel: Arc::new(AtomicBool::new(true)),
+            budget: RequestBudget::new(&RequestLimits::default(), false),
+            clock: AssistClock::fixed(0),
+        })
+    }
+
+    fn result(id: &str) -> ToWorker {
+        ToWorker::ToolResult {
+            request: "r1".into(),
+            id: id.into(),
+            content: "done".into(),
+            is_error: false,
+        }
+    }
+
+    #[test]
+    fn a_stopped_wait_keeps_a_round_whose_results_were_all_sent() {
+        let (tx, rx) = std::sync::mpsc::channel();
+        tx.send(result("a")).unwrap();
+        tx.send(result("b")).unwrap();
+        let ids = vec!["a".to_owned(), "b".to_owned()];
+        let mut queued = None;
+        match wait_for_results(&stopped_driver(), &ids, &rx, &mut queued) {
+            Wait::Got(got) => assert_eq!(got.len(), 2),
+            _ => panic!("the answered round was dropped"),
+        }
+    }
+
+    #[test]
+    fn a_stopped_wait_drops_a_round_with_a_call_unanswered() {
+        let (tx, rx) = std::sync::mpsc::channel();
+        tx.send(result("a")).unwrap();
+        let ids = vec!["a".to_owned(), "b".to_owned()];
+        let mut queued = None;
+        assert!(matches!(
+            wait_for_results(&stopped_driver(), &ids, &rx, &mut queued),
+            Wait::Stopped
+        ));
     }
 }
