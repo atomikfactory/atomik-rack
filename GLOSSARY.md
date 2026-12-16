@@ -8,6 +8,9 @@ The words this project uses for its own concepts, one name for each. Code, docs 
 One thing the user asks the assistant: a message in its pane or an inline prompt.
 _Avoid_: turn, query
 
+**Turn**:
+One round trip to the model: the history goes out, and the model answers with text, tool calls, or both. A **Request** is one or more turns.
+
 **Request budget**:
 The limits one **Request** runs under: its time, tool calls, analyses and proposals.
 _Avoid_: limits (alone), quota

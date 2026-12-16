@@ -811,6 +811,13 @@ impl<B: AudioBackend> Shell<B> {
         self.repaint = true;
     }
 
+    /// Runs the assistant's requests on the interface thread, a turn per step, instead of on the
+    /// `atomik-assist` thread: for scripted tests and the QA server, where a scripted model needs
+    /// no waiting. The program itself never calls it.
+    pub fn assistant_qa_inline(&mut self) {
+        self.agent.use_inline_runner(&mut self.core);
+    }
+
     /// The agent loop (the conversation, the worker): for tests and the QA session.
     pub fn assistant_agent(&self) -> &crate::assist::agent::AssistAgent {
         &self.agent

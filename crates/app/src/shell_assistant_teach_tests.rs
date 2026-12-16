@@ -7,22 +7,12 @@
 use super::assistant_tests::{Config, prefs_with_claude};
 use super::*;
 use crate::session::NullBackend;
-use atomik_ai::ChatProvider;
 use atomik_ai::testing::{FakeHttp, FakeProvider, Reply};
 use atomik_ui::{AssistantAction, AssistantLine, AssistantStatus, Lang, TransportButton};
 use serde_json::json;
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 
-fn maker(p: FakeProvider) -> crate::assist::agent::ProviderMaker {
-    let slot = Mutex::new(Some(p));
-    Arc::new(move || {
-        slot.lock()
-            .ok()
-            .and_then(|mut s| s.take())
-            .map(|p| Box::new(p) as Box<dyn ChatProvider>)
-            .ok_or_else(|| "used".to_owned())
-    })
-}
+use atomik_ai::testing::maker_of as maker;
 
 fn shell_with(cfg: &Config) -> Shell<NullBackend> {
     cfg.shell(&Arc::new(FakeHttp::new()))

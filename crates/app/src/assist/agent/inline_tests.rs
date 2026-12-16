@@ -3,7 +3,7 @@
 //! through the real loop, tools and proposals, and what it proposes lands where the preset says.
 //! Every proposal and answer carries the anchor of the click.
 
-use super::tests::{pump, request};
+use super::tests::{pump, pump_waiting, request};
 use super::*;
 use crate::app_core::AppCore;
 use crate::assist::test_support::{add_clip, add_track, core, note_clip};
@@ -76,11 +76,31 @@ fn run_inline(
     ask: InlineAsk,
     script: FakeProvider,
 ) -> (AssistAgent, String) {
+    run_inline_with(c, target, ask, script, pump)
+}
+
+/// [`run_inline`] with the pump that waits on the worker threads of a measurement.
+fn run_inline_waiting(
+    c: &mut Core,
+    target: &InlineTarget,
+    ask: InlineAsk,
+    script: FakeProvider,
+) -> (AssistAgent, String) {
+    run_inline_with(c, target, ask, script, pump_waiting)
+}
+
+fn run_inline_with(
+    c: &mut Core,
+    target: &InlineTarget,
+    ask: InlineAsk,
+    script: FakeProvider,
+    pump: fn(&mut AssistAgent, &mut Core),
+) -> (AssistAgent, String) {
     let inline = c.assist_inline(target, ask, anchor()).unwrap();
     let mut req = request("", script);
     req.include_selection = false;
     req.inline = Some(inline);
-    let mut agent = AssistAgent::new(None);
+    let mut agent = AssistAgent::inline(None);
     let id = agent.start(c, req).unwrap();
     pump(&mut agent, c);
     (agent, id)
@@ -422,7 +442,7 @@ fn darker_and_brighter_propose_device_params_and_are_measured() {
         let bass = track_key(&c, 0);
         let script = tone_script(gain, &format!("A {word} bass: measured."));
         let handle = script.handle();
-        let (mut agent, _) = run_inline(
+        let (mut agent, _) = run_inline_waiting(
             &mut c,
             &InlineTarget::Track(bass),
             InlineAsk::Preset(preset),
@@ -599,7 +619,7 @@ fn the_limits_and_the_one_at_a_time_gate_apply_to_an_inline_request() {
         .unwrap();
     let mut req = request("", script);
     req.inline = Some(inline.clone());
-    let mut agent = AssistAgent::new(None);
+    let mut agent = AssistAgent::inline(None);
     agent.start(&mut c, req).unwrap();
     // A second request while one runs is refused, like a message of the pane.
     let mut second = request("", FakeProvider::new().then(Reply::text("x")));

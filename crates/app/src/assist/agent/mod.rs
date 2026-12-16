@@ -3,8 +3,11 @@
 //! * [`AssistAgent`] (`run.rs`) starts a request, runs the tool calls the worker sends once a
 //!   frame within a time budget, keeps the conversation ([`Chat`]) and ends the request on a
 //!   final answer, a limit, Stop or an error ([`EndKind`]).
-//! * The worker (`worker.rs`) is the `atomik-assist` thread: it talks to the model through the
-//!   provider and the transport (which writes the send log) and never touches the song.
+//! * The [`driver`] holds the conversation policy of one request, a turn at a time: what the
+//!   history is, when it ends and how. The worker (`worker.rs`) is the `atomik-assist` thread
+//!   that steps it, talking to the model through the provider and the transport (which writes the
+//!   send log) and never touching the song; [`runner`] is the seam that lets tests and the QA
+//!   server step it on the interface thread instead.
 //! * [`prompt`] holds the fixed system prompt and the shape of a user turn; [`trim`] keeps the
 //!   history short (old summaries and tool results stubbed, the oldest turns dropped).
 //!
@@ -13,9 +16,11 @@
 
 mod chat;
 mod clock;
+mod driver;
 mod ends;
 pub mod prompt;
 mod run;
+mod runner;
 pub mod trim;
 mod worker;
 

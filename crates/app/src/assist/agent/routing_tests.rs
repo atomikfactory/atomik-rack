@@ -41,7 +41,7 @@ fn song() -> (Core, DeviceKey) {
 }
 
 fn run(c: &mut Core, text: &str, script: FakeProvider) -> AssistAgent {
-    let mut agent = AssistAgent::new(None);
+    let mut agent = AssistAgent::inline(None);
     agent.start(c, request(text, script)).unwrap();
     pump(&mut agent, c);
     agent

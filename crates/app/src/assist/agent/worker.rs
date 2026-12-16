@@ -1,24 +1,21 @@
 //! The `atomik-assist` worker: the network and the conversation.
 //!
 //! One thread, started with the first request of a run and ended when the assistant is turned
-//! off. It owns nothing of the song. A request arrives as a [`Job`]; the worker asks the provider
-//! for a turn, streams the text back, and for each tool call sends a [`FromWorker::ToolCall`] to
-//! the interface thread and waits for the answer ([`ToWorker::ToolResult`]): the tools run there,
-//! once a frame, under a time budget. The interface never blocks on this thread.
+//! off. It owns nothing of the song. A request arrives as a [`Job`] and the worker is only the
+//! thread around its [`TurnDriver`] (`driver.rs`, which holds the conversation policy): it steps
+//! the driver, forwards what it says ([`FromWorker`]) and, for each tool call, waits for the
+//! answer ([`ToWorker::ToolResult`]): the tools run on the interface thread, once a frame, under
+//! a time budget. The interface never blocks on this thread.
 //!
-//! The loop ends on a final answer, a limit, Stop (the `cancel` flag, checked between chunks and
-//! while waiting for a tool), or an error.
+//! While it waits it looks at the cancel flag (Stop), a queued next request and Shutdown.
 
 use super::clock::AssistClock;
+use super::driver::{Step, TurnDriver};
 use super::ends::EndKind;
-use super::trim::trim_history;
 use crate::assist::tools::RequestBudget;
-use atomik_ai::{
-    ChatProvider, ChatRequest, Effort, Flow, Message, Part, PriceTable, ProviderError, StopReason,
-    StreamEvent, ToolDef, Usage,
-};
+use atomik_ai::{ChatProvider, Effort, Flow, Message, PriceTable, ToolDef, Usage};
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::AtomicBool;
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender};
 use std::time::Duration;
 
@@ -50,7 +47,7 @@ pub struct Job {
     pub prices: PriceTable,
     /// Set to stop the request.
     pub cancel: Arc<AtomicBool>,
-    /// The request's budget, a copy of the one the tools count against: the worker ends a
+    /// The request's budget, a copy of the one the tools count against: the driver ends a
     /// request that goes past it by more than its grace.
     pub budget: RequestBudget,
     /// The clock the wall time is read on.
@@ -114,7 +111,7 @@ pub enum FromWorker {
         request: String,
         /// How.
         end: EndKind,
-        /// The conversation as it stands (consistent: no tool call without its result).
+        /// The conversation as it stands (complete: no tool call without its result).
         messages: Vec<Message>,
     },
 }
@@ -175,7 +172,7 @@ fn serve(rx: &Receiver<ToWorker>, out: &Sender<FromWorker>) {
                 Ok(ToWorker::Shutdown) | Err(_) => return,
             },
         };
-        match run_job(&job, rx, out, &mut queued) {
+        match run_job(*job, rx, out, &mut queued) {
             Flow::Continue => {}
             Flow::Stop => return,
         }
@@ -189,205 +186,147 @@ enum Wait {
     Leave,
 }
 
+/// Waits for the results of `ids`, looking at the cancel flag between messages. When the request
+/// is stopped, the results already sent still count: a round whose calls all ran is kept (the
+/// driver then ends the request as stopped after it).
 fn wait_for_results(
-    job: &Job,
+    driver: &TurnDriver,
     ids: &[String],
     rx: &Receiver<ToWorker>,
     queued: &mut Option<Box<Job>>,
 ) -> Wait {
     let mut got: Vec<(String, String, bool)> = Vec::new();
-    while got.len() < ids.len() {
-        if job.cancel.load(Ordering::Relaxed) {
-            return Wait::Stopped;
+    // Takes one message; `Some` when the wait is over because the worker must leave.
+    let mut take = |message: ToWorker, got: &mut Vec<(String, String, bool)>| match message {
+        ToWorker::ToolResult {
+            request,
+            id,
+            content,
+            is_error,
+        } => {
+            if request == driver.request() && ids.contains(&id) && !got.iter().any(|g| g.0 == id) {
+                got.push((id, content, is_error));
+            }
+            None
         }
-        match rx.recv_timeout(WAIT) {
-            Ok(ToWorker::ToolResult {
-                request,
-                id,
-                content,
-                is_error,
-            }) => {
-                if request == job.request && ids.contains(&id) && !got.iter().any(|g| g.0 == id) {
-                    got.push((id, content, is_error));
+        ToWorker::Start(next) => {
+            // A new request waits for this one to end (it was stopped).
+            *queued = Some(next);
+            None
+        }
+        ToWorker::Shutdown => Some(Wait::Leave),
+    };
+    while got.len() < ids.len() {
+        if driver.cancelled() {
+            while got.len() < ids.len() {
+                match rx.try_recv() {
+                    Ok(message) => {
+                        if let Some(leave) = take(message, &mut got) {
+                            return leave;
+                        }
+                    }
+                    Err(_) => return Wait::Stopped,
                 }
             }
-            Ok(ToWorker::Start(next)) => {
-                // A new request waits for this one to end (it was stopped).
-                *queued = Some(next);
+            break;
+        }
+        match rx.recv_timeout(WAIT) {
+            Ok(message) => {
+                if let Some(leave) = take(message, &mut got) {
+                    return leave;
+                }
             }
-            Ok(ToWorker::Shutdown) | Err(RecvTimeoutError::Disconnected) => return Wait::Leave,
+            Err(RecvTimeoutError::Disconnected) => return Wait::Leave,
             Err(RecvTimeoutError::Timeout) => {}
         }
     }
-    // In the order of the calls.
-    got.sort_by_key(|g| ids.iter().position(|i| *i == g.0));
     Wait::Got(got)
 }
 
-/// Runs one request. Returns [`Flow::Stop`] when the worker should leave.
+/// Runs one request: steps its driver, forwards what it says and feeds it the tool results as
+/// they arrive. Returns [`Flow::Stop`] when the worker should leave.
 fn run_job(
-    job: &Job,
+    job: Job,
     rx: &Receiver<ToWorker>,
     out: &Sender<FromWorker>,
     queued: &mut Option<Box<Job>>,
 ) -> Flow {
-    let finish = |end: EndKind, messages: Vec<Message>| {
-        let _ = out.send(FromWorker::Finished {
-            request: job.request.clone(),
-            end,
-            messages,
-        });
+    let mut driver = TurnDriver::new(job);
+    let mut emit = |m: FromWorker| {
+        let _ = out.send(m);
     };
-    let mut messages = job.messages.clone();
-    let mut provider = match (job.maker)() {
-        Ok(p) => p,
-        Err(e) => {
-            finish(EndKind::Failed(e), messages);
-            return Flow::Continue;
-        }
-    };
-    let caps = provider.capabilities();
-    let info = provider.info().clone();
-    let started = job.clock.now_ms();
-    let mut calls_made: u32 = 0;
-    // The conversation up to its last consistent point (a call has its result).
-    let mut consistent = messages.len();
     loop {
-        if job.cancel.load(Ordering::Relaxed) {
-            messages.truncate(consistent);
-            finish(EndKind::Stopped, messages);
-            return Flow::Continue;
-        }
-        if let Some(limit) = job
-            .budget
-            .time_overrun(job.clock.now_ms().saturating_sub(started))
-        {
-            messages.truncate(consistent);
-            finish(EndKind::Limit(limit), messages);
-            return Flow::Continue;
-        }
-        let mut req = ChatRequest::new(job.model.clone());
-        req.system.clone_from(&job.system);
-        req.messages = trim_history(&messages);
-        if caps.tools {
-            req.tools.clone_from(&job.tools);
-        }
-        req.effort = job.effort;
-        req.content_kinds.clone_from(&job.content_kinds);
-        req.cancel = Some(Arc::clone(&job.cancel));
-        let result = provider.send(&req, &mut |event| {
-            if let StreamEvent::TextDelta(text) = event {
-                let _ = out.send(FromWorker::Text {
-                    request: job.request.clone(),
-                    text,
-                });
-            }
-            if job.cancel.load(Ordering::Relaxed) {
-                Flow::Stop
-            } else {
-                Flow::Continue
-            }
-        });
-        let turn = match result {
-            Ok(t) => t,
-            Err(ProviderError::Cancelled) => {
-                messages.truncate(consistent);
-                finish(EndKind::Stopped, messages);
-                return Flow::Continue;
-            }
-            Err(e) => {
-                messages.truncate(consistent);
-                finish(EndKind::from_error(&e), messages);
-                return Flow::Continue;
-            }
-        };
-        let cost = turn.usage.as_ref().and_then(|u| {
-            job.prices
-                .cost(&info.model_or(&job.model), u, info.is_local)
-        });
-        let _ = out.send(FromWorker::Turn {
-            request: job.request.clone(),
-            usage: turn.usage,
-            cost,
-            local: info.is_local,
-        });
-        let wanted: Vec<(String, String, String)> = turn
-            .message
-            .parts
-            .iter()
-            .filter_map(|p| match p {
-                Part::ToolCall { id, name, args } => Some((
-                    id.clone(),
-                    name.clone(),
-                    match args {
-                        serde_json::Value::String(raw) => raw.clone(),
-                        other => other.to_string(),
-                    },
-                )),
-                _ => None,
-            })
-            .collect();
-        messages.push(turn.message);
-        match turn.stop {
-            StopReason::MaxTokens => {
-                if wanted.is_empty() {
-                    finish(EndKind::MaxTokens, messages);
-                } else {
-                    messages.truncate(consistent);
-                    finish(EndKind::MaxTokens, messages);
+        match driver.step(&mut emit) {
+            Step::Ended => return Flow::Continue,
+            Step::NeedResults(ids) => match wait_for_results(&driver, &ids, rx, queued) {
+                Wait::Got(results) => driver.tool_results(results),
+                Wait::Stopped => {
+                    driver.stop(&mut emit);
+                    return Flow::Continue;
                 }
-                return Flow::Continue;
-            }
-            StopReason::Refusal => {
-                finish(EndKind::Refusal, messages);
-                return Flow::Continue;
-            }
-            _ => {}
-        }
-        if wanted.is_empty() {
-            finish(EndKind::Done, messages);
-            return Flow::Continue;
-        }
-        calls_made += u32::try_from(wanted.len()).unwrap_or(u32::MAX);
-        if let Some(limit) = job.budget.calls_overrun(calls_made) {
-            messages.pop();
-            finish(EndKind::Limit(limit), messages);
-            return Flow::Continue;
-        }
-        let ids: Vec<String> = wanted.iter().map(|w| w.0.clone()).collect();
-        for (id, name, args) in wanted {
-            let _ = out.send(FromWorker::ToolCall {
-                request: job.request.clone(),
-                id,
-                name,
-                args,
-            });
-        }
-        match wait_for_results(job, &ids, rx, queued) {
-            Wait::Got(results) => {
-                messages.push(Message::tool_results(results));
-                consistent = messages.len();
-            }
-            Wait::Stopped => {
-                messages.truncate(consistent);
-                finish(EndKind::Stopped, messages);
-                return Flow::Continue;
-            }
-            Wait::Leave => return Flow::Stop,
+                Wait::Leave => return Flow::Stop,
+            },
         }
     }
 }
 
-trait ModelOr {
-    fn model_or(&self, fallback: &str) -> String;
-}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::assist::agent::AssistClock;
+    use crate::assist::tools::RequestLimits;
+    use atomik_ai::testing::{FakeProvider, maker_of};
+    use atomik_ai::{Effort, Message, PriceTable};
 
-impl ModelOr for atomik_ai::ProviderInfo {
-    fn model_or(&self, fallback: &str) -> String {
-        if fallback.is_empty() {
-            self.model.clone()
-        } else {
-            fallback.to_owned()
+    /// A driver for request "r1" whose request was already stopped.
+    fn stopped_driver() -> TurnDriver {
+        TurnDriver::new(Job {
+            request: "r1".into(),
+            maker: maker_of(FakeProvider::new()),
+            system: String::new(),
+            tools: Vec::new(),
+            model: "fake-model".into(),
+            effort: Effort::Medium,
+            messages: vec![Message::user_text("hello")],
+            content_kinds: Vec::new(),
+            prices: PriceTable::builtin(),
+            cancel: Arc::new(AtomicBool::new(true)),
+            budget: RequestBudget::new(&RequestLimits::default(), false),
+            clock: AssistClock::fixed(0),
+        })
+    }
+
+    fn result(id: &str) -> ToWorker {
+        ToWorker::ToolResult {
+            request: "r1".into(),
+            id: id.into(),
+            content: "done".into(),
+            is_error: false,
         }
+    }
+
+    #[test]
+    fn a_stopped_wait_keeps_a_round_whose_results_were_all_sent() {
+        let (tx, rx) = std::sync::mpsc::channel();
+        tx.send(result("a")).unwrap();
+        tx.send(result("b")).unwrap();
+        let ids = vec!["a".to_owned(), "b".to_owned()];
+        let mut queued = None;
+        match wait_for_results(&stopped_driver(), &ids, &rx, &mut queued) {
+            Wait::Got(got) => assert_eq!(got.len(), 2),
+            _ => panic!("the answered round was dropped"),
+        }
+    }
+
+    #[test]
+    fn a_stopped_wait_drops_a_round_with_a_call_unanswered() {
+        let (tx, rx) = std::sync::mpsc::channel();
+        tx.send(result("a")).unwrap();
+        let ids = vec!["a".to_owned(), "b".to_owned()];
+        let mut queued = None;
+        assert!(matches!(
+            wait_for_results(&stopped_driver(), &ids, &rx, &mut queued),
+            Wait::Stopped
+        ));
     }
 }
