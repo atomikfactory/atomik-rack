@@ -112,10 +112,6 @@ fn the_analyze_menu_has_the_row_and_the_command_has_an_id() {
         .map(|i| (i.label.to_string(), i.enabled));
     assert_eq!(row, Some(("Sound Analyst\u{2026}".to_owned(), true)));
     assert_eq!(
-        AppCommand::SoundAnalyst.command_id(),
-        Some(("file.sound_analyst", None))
-    );
-    assert_eq!(
         AppCommand::from_command("file.sound_analyst", None),
         Some(AppCommand::SoundAnalyst)
     );

@@ -147,8 +147,8 @@ fn the_mixer_menu_has_the_masking_map() {
     assert_eq!(row.label, "Masking Map\u{2026}");
     assert!(row.enabled);
     assert_eq!(
-        AppCommand::MaskingMap.command_id(),
-        Some(("mixer.masking_map", None))
+        AppCommand::from_command("mixer.masking_map", None),
+        Some(AppCommand::MaskingMap)
     );
 }
 

@@ -191,9 +191,11 @@ fn the_view_menu_lists_the_theme_commands() {
     let text = format!("{view:?}");
     assert!(text.contains("Next Theme"), "{text}");
     assert!(text.contains("Theme Manager"), "{text}");
-    for c in [AppCommand::NextTheme, AppCommand::ThemeManager] {
-        let (id, arg) = c.command_id().unwrap();
-        assert_eq!(AppCommand::from_command(id, arg), Some(c));
+    for (id, c) in [
+        ("view.next_theme", AppCommand::NextTheme),
+        ("view.theme_manager", AppCommand::ThemeManager),
+    ] {
+        assert_eq!(AppCommand::from_command(id, None), Some(c));
     }
 }
 

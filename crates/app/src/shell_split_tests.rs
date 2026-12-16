@@ -143,8 +143,8 @@ fn the_command_splits_the_arrangement_and_the_state_is_saved() {
         Some(AppCommand::ToggleSplitArrangement)
     );
     assert_eq!(
-        AppCommand::ToggleSplitArrangement.command_id(),
-        Some(("view.toggle_split_arrangement", None))
+        AppCommand::from_command("view.toggle_split_arrangement", None),
+        Some(AppCommand::ToggleSplitArrangement)
     );
     s.execute(AppCommand::ToggleSplitArrangement);
     assert!(s.core().arrangement().split_visible());

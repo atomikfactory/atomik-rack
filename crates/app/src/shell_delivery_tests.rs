@@ -117,7 +117,6 @@ fn the_menu_rows_exist_and_the_commands_have_ids() {
         ("file.delivery_targets", AppCommand::DeliveryTargets),
         ("sequencer.peak_surgeon", AppCommand::PeakSurgeon),
     ] {
-        assert_eq!(command.command_id(), Some((id, None)));
         assert_eq!(AppCommand::from_command(id, None), Some(command));
         assert!(atomik_ui::keymap::Registry::bundled().get(id).is_some());
     }

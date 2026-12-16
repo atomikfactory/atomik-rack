@@ -104,8 +104,8 @@ fn the_view_menu_has_the_camera_and_its_preview_as_check_rows() {
 #[test]
 fn the_command_ids_name_the_two_commands() {
     assert_eq!(
-        AppCommand::ToggleCamera.command_id(),
-        Some(("camera.toggle", None))
+        AppCommand::from_command("camera.toggle", None),
+        Some(AppCommand::ToggleCamera)
     );
     assert_eq!(
         AppCommand::from_command("camera.preview", None),

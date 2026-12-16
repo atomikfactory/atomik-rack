@@ -1,8 +1,8 @@
 //! App commands and the menu model shared by the in-window menu bar and the native (macOS)
 //! menus.
 //!
-//! Keys are not decided here: every [`AppCommand`] maps to a command id of the registry
-//! ([`AppCommand::command_id`]) and the shortcut text of a menu item is derived from the active
+//! Keys are not decided here: every command id of the registry parses to an [`AppCommand`]
+//! ([`AppCommand::from_command`]) and the shortcut text of a menu item is derived from the active
 //! keymap ([`menus`]); the key router lives in `atomik_ui::keymap` and the shell.
 
 use crate::midi_file::MidiResolution;
@@ -12,14 +12,15 @@ use crate::settings::ClockLock;
 pub use crate::transition_choice::TransitionChoice;
 use crate::windows::WindowKind;
 use atomik_engine::{ReferenceBand, ReferenceSolo};
-use atomik_model::{FadeCurve, SortKey, ThinLevel, WarpMode};
-use atomik_ui::arrangement::{AudioMenu, HeightPreset, LaneMenu, OrgMenu};
+use atomik_model::{SortKey, ThinLevel};
+use atomik_ui::arrangement::{AudioMenu, LaneMenu, OrgMenu};
 use atomik_ui::big_meter::MeterMode;
 use atomik_ui::keymap::{
-    APP_ZOOM_ARGS, ARA_EDIT_ARGS, CLIP_PARAM_MODE_ARGS, EXPORT_FOR_ARGS, INPUT_CHANNEL_ARGS,
-    Keymap, MAP_COMMAND_ARGS, MORPH_TIME_ARGS, OUTPUT_CHANNEL_ARGS, PRACTICE_COUNT_IN_ARGS,
-    PRACTICE_SPEED_ARGS, RATE_ARGS, RECENT_ARGS, REFERENCE_BAND_ARGS, REFERENCE_CUE_ARGS,
-    REFERENCE_SELECT_ARGS, REFERENCE_SOLO_ARGS, Registry, SONG_ARGS, TEMPLATE_ARGS,
+    APP_ZOOM_ARGS, ARA_EDIT_ARGS, ArgKind, CLIP_PARAM_MODE_ARGS, EXPORT_FOR_ARGS,
+    INPUT_CHANNEL_ARGS, Keymap, MAP_COMMAND_ARGS, MORPH_TIME_ARGS, OUTPUT_CHANNEL_ARGS,
+    PRACTICE_COUNT_IN_ARGS, PRACTICE_SPEED_ARGS, RATE_ARGS, RECENT_ARGS, REFERENCE_BAND_ARGS,
+    REFERENCE_CUE_ARGS, REFERENCE_SELECT_ARGS, REFERENCE_SOLO_ARGS, Registry, SONG_ARGS,
+    TEMPLATE_ARGS,
 };
 use atomik_ui::{CableVisibility, Flip, ThemeChoice, TrainerValue, TransportAction};
 use std::borrow::Cow;
@@ -199,18 +200,6 @@ pub enum AppCommand {
     Undo,
     /// Edit ▸ Redo.
     Redo,
-    /// Edit ▸ Cut (the focused pane's selection to the clipboard, removed).
-    Cut,
-    /// Edit ▸ Copy.
-    Copy,
-    /// Edit ▸ Paste.
-    Paste,
-    /// Edit ▸ Duplicate.
-    Duplicate,
-    /// Edit ▸ Delete.
-    Delete,
-    /// Edit ▸ Select All.
-    SelectAll,
     /// Edit ▸ Combine: the selected devices of the rack go into a new container.
     Combine,
     /// Edit ▸ Uncombine: the selected container is dissolved, its devices come back to the rack.
@@ -311,8 +300,6 @@ pub enum AppCommand {
     ToggleClockTempoOnly,
     /// Options ▸ Sync ▸ Clock Lock: how tightly the song is held to the followed clock.
     SetClockLock(ClockLock),
-    /// Options ▸ Chase Notes: the selected track's note chase on or off.
-    ToggleChase,
     /// View > Show Console Links: draw the channel to master cables on the back of
     /// the rack (a channel otherwise shows "Output: Master").
     ToggleConsoleLinks,
@@ -402,20 +389,6 @@ pub enum AppCommand {
     /// View > Marker List: the list of markers and ranges docked at the right edge of the
     /// arrangement (saved with the view state).
     ToggleMarkerList,
-    /// Transport > Add Marker: a marker at the playhead.
-    AddMarker,
-    /// Transport > Add Range Marker from Loop.
-    AddRangeFromLoop,
-    /// Transport > Set End Marker at Playhead: the song End moves to the playhead.
-    SetEndMarker,
-    /// Transport > Set Left Locator at Playhead: the loop starts at the playhead.
-    SetLeftLocator,
-    /// Transport > Set Right Locator at Playhead: the loop ends at the playhead.
-    SetRightLocator,
-    /// Transport > Previous Marker: the playhead goes to the marker before it.
-    PreviousMarker,
-    /// Transport > Next Marker: the playhead goes to the marker after it.
-    NextMarker,
     /// Mixer ▸ Console (F5): swap the arrangement and the console in the lower pane.
     ToggleConsole,
     /// Mixer ▸ Maximise Console (Shift+F5): the console over the rack, or back.
@@ -654,42 +627,6 @@ pub enum AppCommand {
     SequencerOnly,
     /// View ▸ Clip Editor (F8): open the editor of the selected clip, or close the open one.
     ToggleEditor,
-    /// Track ▸ Group Tracks: the selected tracks (or the tracks of the selected clips) into a
-    /// new folder.
-    GroupTracks,
-    /// Track ▸ Ungroup: dissolve the selected folder, or the folder of the selected track.
-    UngroupTracks,
-    /// Track ▸ Collapse Folder / Expand Folder.
-    ToggleFolder,
-    /// Track ▸ Rename Folder…: type a new name for the selected folder.
-    RenameFolder,
-    /// Track ▸ Move Track Up (a selected folder moves with its tracks).
-    MoveTrackUp,
-    /// Track ▸ Move Track Down.
-    MoveTrackDown,
-    /// Track ▸ Rename Track…: type the name of the selected track.
-    RenameTrack,
-    /// Track ▸ Track Comment…: type the selected track's comment.
-    TrackComment,
-    /// Track > Delete Track and Device: the selected tracks and the devices that play them.
-    DeleteTrackAndDevice,
-    /// Track > Add Note Lane: one more note lane on the selected track.
-    AddNoteLane,
-    /// Track > Rename Note Lane...: type the name of the selected note lane.
-    RenameNoteLane,
-    /// Track > Delete Note Lane: the selected note lane (a track keeps one).
-    DeleteNoteLane,
-    /// Track > Mute Lane: mute or unmute the selected note lane.
-    ToggleLaneMute,
-    /// Track > Merge Note Lanes: the note lanes of the selected tracks onto their top lane.
-    MergeNoteLanes,
-    /// Track > Explode Notes to Lanes: the selected note clip, one lane per pitch.
-    ExplodeNotes,
-    /// Track ▸ Fold Automation Lanes (`true`) and Unfold Automation Lanes (`false`), of the
-    /// selected tracks or of every track.
-    FoldLanes(bool),
-    /// Track ▸ Track Height: Small, Medium, Large or Fit, for the selected tracks or every track.
-    TrackHeight(HeightPreset),
     /// Track ▸ Freeze Track: render the selected tracks through their instrument and insert chain
     /// and play the render instead.
     FreezeTrack,
@@ -777,9 +714,6 @@ pub enum AppCommand {
     /// Mixer ▸ Bounce Channels ▸ Mute Originals: Bounce Channels to Tracks mutes the bounced
     /// strips in the same undo step (the item is checked).
     BounceChannelsMute,
-    /// Edit ▸ Reverse Audio: the selected audio clips play backwards (forwards again when they
-    /// all do).
-    AudioReverse,
     /// Audio ▸ Edit with ARA Plugin: the selected audio clips get an ARA edit made by
     /// the plugin at this place of the list of installed ARA plugins (sorted by name, 0 the
     /// first), and its editor opens.
@@ -797,30 +731,6 @@ pub enum AppCommand {
     /// Audio ▸ Reload ARA Plugin: starts the plugin of the selected clips again
     /// after it failed or crashed.
     AraReload,
-    /// Edit ▸ Insert Bars at Locators: opens the loop range's length of empty time at the left
-    /// locator, moving everything after it (one undo step).
-    InsertBars,
-    /// Edit ▸ Remove Bars at Locators: cuts the loop range out of the arrangement and closes the
-    /// gap (one undo step).
-    RemoveBars,
-    /// Edit ▸ Reverse Note Starts (`false`) and Reverse Notes as Bars (`true`, a key or a script
-    /// only): the selected note, automation and audio clips run backwards.
-    ReverseClips(bool),
-    /// Edit ▸ Reverse Clips: the same, with the notes mirrored the way the Interface preference
-    /// says (as bars by default).
-    ReverseClipsDefault,
-    /// Edit ▸ Scale Tempo: the selected clips play at a percentage of their tempo.
-    ScaleTempo(ScaleStep),
-    /// Edit ▸ Chop Clips To: the selected clips are cut into pieces of this length.
-    ChopClips(ChopStep),
-    /// Edit, Cleanup Automation: thins the points of the selected automation clips, or of the
-    /// automation lanes of the selected tracks.
-    CleanupAutomation(ThinLevel),
-    /// Edit: moves the selected automation clip into the selected note clip as a device-parameter
-    /// lane that travels with the clip (one undo step).
-    AutomationIntoClip,
-    /// Edit: removes the device-parameter lanes of the selected note clips.
-    ClearParamLanes,
     /// Edit ▸ Normalise Audio: the clip gain that brings the peak of each selected audio clip to
     /// 0 dBFS.
     AudioNormalise,
@@ -832,11 +742,6 @@ pub enum AppCommand {
     /// Edit ▸ Quantize Audio: the transients of the selected audio clips move to the grid (warp
     /// markers), with the strength and grid of the quantize options.
     AudioQuantize,
-    /// Audio ▸ Warp Audio: the selected audio clips follow the song tempo (off again when they
-    /// all do).
-    AudioWarp,
-    /// Audio ▸ Warp Mode: the stretch engine of the selected audio clips.
-    AudioWarpMode(WarpMode),
     /// Audio ▸ Warp to Song Tempo: warp the selected audio clips at the tempo found in their
     /// audio.
     AudioWarpTempo,
@@ -845,22 +750,9 @@ pub enum AppCommand {
     AudioWarpBars(u32),
     /// Audio ▸ Warp Settings…: the panel of warp, mode, source tempo and transposition.
     AudioWarpPanel,
-    /// Audio ▸ Transpose: the pitch of the selected audio clips, without changing their length.
-    AudioTranspose(TransposeStep),
     /// Audio ▸ Audio to Notes…: the panel that extracts the notes of the selected audio clip (a
     /// pitched voice or a drum loop) into a note clip.
     AudioToNotes,
-    /// Audio ▸ Clip Gain: a step up or down in dB, or back to 0 dB.
-    AudioGain(GainStep),
-    /// Audio ▸ Fade Shape: the curve of the fades of the selected audio clips.
-    AudioFadeShape(FadeCurve),
-    /// Audio ▸ Crossfade: the shape of the crossfade where a selected audio clip starts over an
-    /// earlier one (`None`: a hard cut).
-    AudioCrossfade(Option<FadeCurve>),
-    /// Audio ▸ Fades: a 5 ms fade in and out on the selected audio clips (`true`), or no fades.
-    AudioFades(bool),
-    /// Audio ▸ Clear Gain Envelope.
-    AudioClearEnvelope,
     /// Audio ▸ Settings….
     AudioSettings,
     /// Options ▸ Audio and MIDI Setup…: the first-run panel (device, test tone, latency, input
@@ -927,6 +819,27 @@ pub enum AppCommand {
     PreviousSong,
     /// Window ▸ a song: the song at this place of the list of open songs (0 is the first).
     ActivateSong(usize),
+    /// A command the arrangement or the focused pane runs itself (the Track, Edit and Audio
+    /// menus, the marker and locator commands): the registry id and argument go to the pane.
+    PaneCommand {
+        /// The pane that runs it.
+        pane: PaneTarget,
+        /// The registry command id.
+        id: &'static str,
+        /// The registry argument.
+        arg: Option<&'static str>,
+    },
+    /// Edit ▸ Scale Tempo ▸ Other: opens the panel that asks for the percentage.
+    ScaleTempoDialog,
+}
+
+/// The pane a [`AppCommand::PaneCommand`] goes to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PaneTarget {
+    /// The arrangement, whatever pane has the focus.
+    Arrangement,
+    /// The pane that has the focus.
+    Focused,
 }
 
 /// What an entry of the "Ask Assistant" submenu asks (`assist.ask` and its argument).
@@ -1010,23 +923,6 @@ impl ZoomChange {
     }
 }
 
-/// The registry argument of a window.
-fn window_arg(kind: WindowKind) -> &'static str {
-    match kind {
-        WindowKind::Main => "main",
-        WindowKind::Rack => "rack",
-        WindowKind::Console => "mixer",
-        WindowKind::SpectrumEq => "spectrum-eq",
-        WindowKind::Browser => "browser",
-        WindowKind::PianoKeys => "piano-keys",
-        WindowKind::Video => "video",
-        WindowKind::RecordingMeter => "recording-meter",
-        WindowKind::Fretboard => "fretboard",
-        WindowKind::BigMeter => "big-meter",
-        WindowKind::Assistant => "assistant",
-    }
-}
-
 /// The entry of `args` that spells `n`.
 fn arg_of<N: ToString>(args: &'static [&'static str], n: N) -> Option<&'static str> {
     let n = n.to_string();
@@ -1060,525 +956,100 @@ fn num_arg<N: std::str::FromStr>(args: &[&str], a: &str) -> Option<N> {
     args.contains(&a).then(|| a.parse().ok())?
 }
 
-impl AppCommand {
-    /// The registry command id and argument of this command, `None` only for
-    /// `Transport(Locate(_))`, a pointer action that is not a command, and for the VCA and snapshot
-    /// commands that name a group or a snapshot (`AddToVca(Some(_))`, `DeleteVca(Some(_))`,
-    /// `RecallSnapshot(Some(_))` ...: their id is a runtime number, given as the argument of
-    /// `mixer.add_to_vca`, `mixer.delete_vca`, `mixer.recall_snapshot` ...).
-    pub fn command_id(&self) -> Option<(&'static str, Option<&'static str>)> {
-        Some(match self {
-            AppCommand::New => ("file.new", None),
-            AppCommand::NewAtRate(r) => ("file.new_rate", Some(arg_of(RATE_ARGS, *r)?)),
-            AppCommand::ConvertRate(r) => ("file.convert_rate", Some(arg_of(RATE_ARGS, *r)?)),
-            AppCommand::SetMidiResolution(r) => ("file.midi_resolution", Some(r.id())),
-            AppCommand::ToggleMidiChords => ("file.midi_import_chords", None),
-            AppCommand::InputChannels(n) => (
-                "audio.input_channels",
-                Some(arg_of(INPUT_CHANNEL_ARGS, *n)?),
-            ),
-            AppCommand::OutputChannels(n) => (
-                "audio.output_channels",
-                Some(arg_of(OUTPUT_CHANNEL_ARGS, *n)?),
-            ),
-            AppCommand::Open => ("file.open", None),
-            AppCommand::OpenRecent(i) => ("file.open_recent", Some(RECENT_ARGS.get(*i)?)),
-            AppCommand::ClearRecent => ("file.clear_recent", None),
-            AppCommand::NewFromTemplate(i) => ("file.new_template", Some(TEMPLATE_ARGS.get(*i)?)),
-            AppCommand::SaveAsTemplate => ("file.save_template", None),
-            AppCommand::ShowTemplateFolder => ("file.show_templates", None),
-            AppCommand::SetDefaultSong => ("file.default_song_set", None),
-            AppCommand::ResetDefaultSong => ("file.default_song_reset", None),
-            AppCommand::SongInfo => ("file.song_info", None),
-            AppCommand::StartScreen => ("file.start_screen", None),
-            AppCommand::SaveVersion => ("file.save_version", None),
-            AppCommand::Versions => ("file.versions", None),
-            AppCommand::RestoreBackup => ("file.restore_backup", None),
-            AppCommand::ExportArchive => ("file.export_archive", None),
-            AppCommand::ShareProject => ("file.share_project", None),
-            AppCommand::ImportArchive => ("file.import_archive", None),
-            AppCommand::CancelArchive => ("file.cancel_archive", None),
-            AppCommand::CheckFfmpeg => ("video.check_ffmpeg", None),
-            AppCommand::PrepareVideo => ("video.prepare", None),
-            AppCommand::CancelVideo => ("video.cancel", None),
-            AppCommand::ImportVideo => ("video.import", None),
-            AppCommand::ImportVideoAudio => ("video.import_audio", None),
-            AppCommand::ImportVideoWithAudio => ("video.import_with_audio", None),
-            AppCommand::KeepVideoAudio => ("video.keep_audio", None),
-            AppCommand::RemoveVideo => ("video.remove", None),
-            AppCommand::RelinkVideo => ("video.relink", None),
-            AppCommand::MoveVideoToPlayhead => ("video.move_to_playhead", None),
-            AppCommand::TrimVideoStart => ("video.trim_start", None),
-            AppCommand::TrimVideoEnd => ("video.trim_end", None),
-            AppCommand::Close => ("file.close", None),
-            AppCommand::Save => ("file.save", None),
-            AppCommand::SaveAs => ("file.save_as", None),
-            AppCommand::ImportAudio => ("file.import_audio", None),
-            AppCommand::ImportMidi => ("file.import_midi", None),
-            AppCommand::ImportMidiSong => ("file.import_midi_song", None),
-            AppCommand::ImportDawSong => ("file.import_daw_song", None),
-            AppCommand::ImportTab => ("file.import_tab", None),
-            AppCommand::ImportTabSong => ("file.import_tab_song", None),
-            AppCommand::ImportSheet => ("file.import_sheet", None),
-            AppCommand::SoundAnalyst => ("file.sound_analyst", None),
-            AppCommand::DeliveryTargets => ("file.delivery_targets", None),
-            AppCommand::PeakSurgeon => ("sequencer.peak_surgeon", None),
-            AppCommand::RelinkAudio => ("file.relink_audio", None),
-            AppCommand::CollectFiles => ("file.collect_files", None),
-            AppCommand::CollectPreview => ("file.collect_preview", None),
-            AppCommand::CancelCollect => ("file.cancel_collect", None),
-            AppCommand::MoveProject => ("file.move_project", None),
-            AppCommand::ExportPatch => ("file.export_patch", None),
-            AppCommand::ExportMidiClip => ("file.export_midi_clip", None),
-            AppCommand::ExportMidiTrack => ("file.export_midi_track", None),
-            AppCommand::ExportMidiSong => ("file.export_midi_song", None),
-            AppCommand::ExportTabMusicXml => ("file.export_tab_musicxml", None),
-            AppCommand::ExportTabText => ("file.export_tab_text", None),
-            AppCommand::ExportSheetText => ("file.export_sheet_text", None),
-            AppCommand::ExportTabPdf => ("file.export_tab_pdf", None),
-            AppCommand::ExportSheetPdf => ("file.export_sheet_pdf", None),
-            AppCommand::ExportSongAudio => ("file.export_song_audio", None),
-            AppCommand::ExportLoopAudio => ("file.export_loop_audio", None),
-            AppCommand::ExportSelectionAudio => ("file.export_selection_audio", None),
-            AppCommand::ExportStems => ("file.export_stems", None),
-            AppCommand::ExportFilm => ("file.export_film", None),
-            AppCommand::ExportFor(i) => ("file.export_for", Some(EXPORT_FOR_ARGS.get(*i)?)),
-            AppCommand::ExportDeviceInfo => ("file.export_device_info", None),
-            AppCommand::StressRack => ("file.stress_rack", None),
-            AppCommand::StressSong => ("file.stress_song", None),
-            AppCommand::Quit => ("file.quit", None),
-            AppCommand::Undo => ("edit.undo", None),
-            AppCommand::Redo => ("edit.redo", None),
-            AppCommand::ToggleHistory => ("edit.history", None),
-            AppCommand::Cut => ("edit.cut", None),
-            AppCommand::Copy => ("edit.copy", None),
-            AppCommand::Paste => ("edit.paste", None),
-            AppCommand::Duplicate => ("edit.duplicate", None),
-            AppCommand::Delete => ("edit.delete", None),
-            AppCommand::SelectAll => ("edit.select_all", None),
-            AppCommand::Combine => ("rack.combine", None),
-            AppCommand::Uncombine => ("rack.uncombine", None),
-            AppCommand::QuantizeApply => ("editor.quantize", None),
-            AppCommand::QuantizeOptions => ("edit.quantize_options", None),
-            AppCommand::ToggleFlip => ("view.toggle_flip", None),
-            AppCommand::Cables(CableVisibility::Show) => ("view.cables", Some("show")),
-            AppCommand::Cables(CableVisibility::HoverOnly) => ("view.cables", Some("hover")),
-            AppCommand::Cables(CableVisibility::SelectedOnly) => ("view.cables", Some("selected")),
-            AppCommand::Cables(CableVisibility::HideAutoRouted) => ("view.cables", Some("auto")),
-            AppCommand::Cables(CableVisibility::Hide) => ("view.cables", Some("hide")),
-            AppCommand::ZoomIn => ("view.zoom_in", None),
-            AppCommand::ZoomOut => ("view.zoom_out", None),
-            AppCommand::ZoomReset => ("view.zoom_reset", None),
-            AppCommand::ToggleBrowser => ("view.toggle_browser", None),
-            AppCommand::ToggleFileBrowser => ("view.toggle_file_browser", None),
-            AppCommand::TogglePianoKeys => ("view.toggle_piano_keys", None),
-            AppCommand::ToggleTrackPanel => ("view.toggle_track_panel", None),
-            AppCommand::SetRackSort(m) => ("view.rack_sort", Some(m.word())),
-            AppCommand::ToggleSingleColumn => ("view.toggle_single_column", None),
-            AppCommand::ToggleSong => ("view.toggle_song", None),
-            AppCommand::TogglePianoRoll => ("view.toggle_piano_roll", None),
-            AppCommand::ToggleSampleEditor => ("view.toggle_sample_editor", None),
-            AppCommand::ToggleStepEditor => ("view.toggle_step_editor", None),
-            AppCommand::ToggleTabEditor => ("view.toggle_tab_editor", None),
-            AppCommand::ToggleChordSheet => ("view.toggle_chord_sheet", None),
-            AppCommand::ToggleChordTrainer => ("view.toggle_chord_trainer", None),
-            AppCommand::ToggleTabOrPianoRoll => ("edit.toggle_tab_or_piano_roll", None),
-            AppCommand::ToggleFretboard => ("view.toggle_fretboard", None),
-            AppCommand::DetachFretboard => ("view.detach_fretboard", None),
-            AppCommand::DetachBigMeter => ("view.detach_big_meter", None),
-            AppCommand::FretboardLeftHanded => ("view.fretboard_left_handed", None),
-            AppCommand::FretboardVoicing => ("view.fretboard_voicing", None),
-            AppCommand::SetFretLabels(l) => ("view.fretboard_labels", Some(l.arg())),
-            AppCommand::ToggleSliceEditor => ("view.toggle_slice_editor", None),
-            AppCommand::NextEditor => ("view.next_editor", None),
-            AppCommand::PreviousEditor => ("view.previous_editor", None),
-            AppCommand::ShowPianoRoll => ("view.piano_roll", None),
-            AppCommand::Transport(TransportAction::Play) => ("transport.play", None),
-            AppCommand::Transport(TransportAction::Stop) => ("transport.stop", None),
-            AppCommand::Transport(TransportAction::TogglePlay) => ("transport.play_stop", None),
-            AppCommand::Transport(TransportAction::ReturnToZero) => ("transport.go_start", None),
-            AppCommand::Transport(TransportAction::ToggleLoop) => ("transport.loop", None),
-            AppCommand::Transport(TransportAction::ToggleRecord) => ("transport.record", None),
-            AppCommand::Transport(TransportAction::ToggleMetronome) => {
-                ("transport.metronome", None)
-            }
-            AppCommand::Transport(TransportAction::ToggleAutoLanes) => {
-                ("transport.auto_create_lanes", None)
-            }
-            AppCommand::Transport(TransportAction::ClearOverride) => {
-                ("transport.clear_override", None)
-            }
-            AppCommand::Transport(TransportAction::ToggleClipParams) => {
-                ("transport.clip_param_recording", None)
-            }
-            AppCommand::Transport(TransportAction::ClipParamMode(m)) => {
-                ("transport.clip_param_mode", Some(m.name()))
-            }
-            AppCommand::Transport(
-                TransportAction::Locate(_)
-                | TransportAction::Bars(_)
-                | TransportAction::GoLocator(_),
-            ) => return None,
-            AppCommand::Transport(TransportAction::TapTempo) => ("transport.tap_tempo", None),
-            AppCommand::Transport(TransportAction::Dub) => ("transport.dub", None),
-            AppCommand::Transport(TransportAction::Alt) => ("transport.alt", None),
-            AppCommand::Practice(a) => match a {
-                PracticeAction::Speed(p) => {
-                    ("practice.speed", Some(arg_of(PRACTICE_SPEED_ARGS, *p)?))
-                }
-                PracticeAction::SpeedUp => ("practice.speed_up", None),
-                PracticeAction::SpeedDown => ("practice.speed_down", None),
-                PracticeAction::CountIn(0) => ("practice.count_in", Some("off")),
-                PracticeAction::CountIn(1) => ("practice.count_in", Some("1")),
-                PracticeAction::CountIn(_) => ("practice.count_in", Some("2")),
-                PracticeAction::ToggleTrainer => ("practice.trainer", None),
-                PracticeAction::Trainer(v, up) => (
-                    match v {
-                        TrainerValue::Start => "practice.trainer_start",
-                        TrainerValue::Step => "practice.trainer_step",
-                        TrainerValue::After => "practice.trainer_after",
-                        TrainerValue::Target => "practice.trainer_target",
-                    },
-                    Some(if *up { "up" } else { "down" }),
-                ),
-                PracticeAction::ToggleListen => ("practice.listen", None),
-                PracticeAction::ListenInput => ("practice.listen_input", None),
-                PracticeAction::ListenCalibrate => ("practice.listen_calibrate", None),
-                PracticeAction::ListenClear => ("practice.listen_clear", None),
-                PracticeAction::ListenOffset(up) => (
-                    "practice.listen_offset",
-                    Some(if *up { "up" } else { "down" }),
-                ),
-                PracticeAction::ListenThreshold(up) => (
-                    "practice.listen_threshold",
-                    Some(if *up { "up" } else { "down" }),
-                ),
-                PracticeAction::LoopSelection => ("practice.loop_selection", None),
-            },
-            AppCommand::TogglePreCount => ("transport.pre_count", None),
-            AppCommand::ToggleClockOut => ("sync.clock_out", None),
-            AppCommand::ToggleClockWhileStopped => ("sync.clock_while_stopped", None),
-            AppCommand::ToggleClockIn => ("sync.follow_clock", None),
-            AppCommand::ToggleClockTempoOnly => ("sync.follow_tempo_only", None),
-            AppCommand::SetClockLock(ClockLock::Tight) => ("sync.clock_lock", Some("tight")),
-            AppCommand::SetClockLock(ClockLock::Normal) => ("sync.clock_lock", Some("normal")),
-            AppCommand::SetClockLock(ClockLock::Loose) => ("sync.clock_lock", Some("loose")),
-            AppCommand::ToggleChase => ("sequencer.toggle_chase", None),
-            AppCommand::Quantize(InputQuantize::OFF) => ("transport.input_quantize", Some("off")),
-            AppCommand::Quantize(InputQuantize::EIGHTH) => {
-                ("transport.input_quantize", Some("eighth"))
-            }
-            AppCommand::Quantize(InputQuantize::SIXTEENTH) => {
-                ("transport.input_quantize", Some("sixteenth"))
-            }
-            // A grid the bar picked has no menu entry: it names the command without a value.
-            AppCommand::Quantize(_) => ("transport.input_quantize", None),
-            AppCommand::ToggleConsoleLinks => ("view.toggle_console_links", None),
-            AppCommand::ToggleCpuMeters => ("view.toggle_cpu_meters", None),
-            AppCommand::ToggleBigMeter => ("view.toggle_big_meter", None),
-            AppCommand::ToggleCamera => ("camera.toggle", None),
-            AppCommand::ToggleCameraPreview => ("camera.preview", None),
-            AppCommand::CalibrateCamera => ("camera.calibrate", None),
-            AppCommand::ToggleTempoLane => ("view.toggle_tempo_lane", None),
-            AppCommand::ToggleEnergyLane => ("view.toggle_energy_lane", None),
-            AppCommand::ToggleKeyLane => ("view.toggle_key_lane", None),
-            AppCommand::ToggleChordLane => ("view.toggle_chord_lane", None),
-            AppCommand::SetSongKey => ("transport.set_song_key", None),
-            AppCommand::DetectKey => ("transport.detect_key", None),
-            AppCommand::SeparateStems => ("audio.separate_stems", None),
-            AppCommand::DetectKeyFromAudio => ("sequencer.detect_key_from_audio", None),
-            AppCommand::DetectChordsFromAudio => ("sequencer.detect_chords_from_audio", None),
-            AppCommand::RefreshEnergyLane => ("view.refresh_energy_lane", None),
-            AppCommand::ToggleVideoRow => ("view.toggle_video_row", None),
-            AppCommand::FindRepetition => ("sequencer.find_repetition", None),
-            AppCommand::ToggleMarkerStrip => ("view.toggle_marker_strip", None),
-            AppCommand::ToggleSongOverview => ("view.toggle_song_overview", None),
-            AppCommand::ToggleSplitArrangement => ("view.toggle_split_arrangement", None),
-            AppCommand::ToggleInspector => ("view.toggle_inspector", None),
-            AppCommand::ToggleLauncher => ("view.toggle_launcher", None),
-            AppCommand::LauncherBack => ("launcher.back_to_arrangement", None),
-            AppCommand::LauncherStopAll => ("launcher.stop_all", None),
-            AppCommand::LauncherRecord => ("launcher.record", None),
-            AppCommand::LauncherNewScene => ("launcher.new_scene", None),
-            AppCommand::LauncherStopEmpty => ("launcher.stop_empty", None),
-            AppCommand::LauncherQuantize(q) => ("launcher.quantize", Some(quantize_word(*q))),
-            AppCommand::LauncherFromArrangement => ("launcher.from_arrangement", None),
-            AppCommand::LauncherToArrangement => ("launcher.to_arrangement", None),
-            AppCommand::ToggleMarkerList => ("view.toggle_marker_list", None),
-            AppCommand::AddMarker => ("transport.add_marker", None),
-            AppCommand::AddRangeFromLoop => ("transport.add_range_from_loop", None),
-            AppCommand::SetEndMarker => ("transport.set_end_marker", None),
-            AppCommand::SetLeftLocator => ("transport.set_left_locator", None),
-            AppCommand::SetRightLocator => ("transport.set_right_locator", None),
-            AppCommand::PreviousMarker => ("transport.prev_marker", None),
-            AppCommand::NextMarker => ("transport.next_marker", None),
-            AppCommand::ToggleConsole => ("view.toggle_console", None),
-            AppCommand::MaximiseConsole => ("view.maximise_console", None),
-            AppCommand::AddChannel => ("mixer.add_channel", None),
-            AppCommand::RouteToNewBus => ("mixer.route_to_new_bus", None),
-            AppCommand::RemoveChannel => ("mixer.remove_channel", None),
-            AppCommand::CreateParallel => ("mixer.create_parallel", None),
-            AppCommand::SortChannels(SortKey::Name) => ("mixer.sort_by_name", None),
-            AppCommand::SortChannels(SortKey::Type) => ("mixer.sort_by_type", None),
-            AppCommand::SortChannels(SortKey::TrackOrder) => ("mixer.sort_by_track_order", None),
-            AppCommand::ToggleSendFollow => ("mixer.toggle_send_follow", None),
-            AppCommand::LinkFaders => ("mixer.link_faders", None),
-            AppCommand::MaskingMap => ("mixer.masking_map", None),
-            AppCommand::CheckMix => ("mixer.check_mix", None),
-            AppCommand::LensHeadphones => ("mixer.lens_headphones", None),
-            AppCommand::LensSmallSpeaker => ("mixer.lens_small_speaker", None),
-            AppCommand::LensClubSub => ("mixer.lens_club_sub", None),
-            AppCommand::LensMono => ("mixer.lens_mono", None),
-            AppCommand::BassRead => ("mixer.bass_read", None),
-            AppCommand::SplitSub => ("rack.split_sub", None),
-            AppCommand::MeterMode(m) => ("mixer.meter_mode", Some(m.word())),
-            AppCommand::CreateVcaForFolder => ("mixer.create_vca_for_folder", None),
-            AppCommand::RouteFolder(None) => ("mixer.route_folder", None),
-            AppCommand::RouteFolder(Some(_)) => return None,
-            AppCommand::UnrouteFolder => ("mixer.unroute_folder", None),
-            AppCommand::CreateVca => ("mixer.create_vca", None),
-            AppCommand::AddToVca(None) => ("mixer.add_to_vca", None),
-            AppCommand::DeleteVca(None) => ("mixer.delete_vca", None),
-            AppCommand::RouteVca(None) => ("mixer.route_vca", None),
-            AppCommand::UnrouteVca(None) => ("mixer.unroute_vca", None),
-            AppCommand::NestVca(None) => ("mixer.nest_vca", None),
-            AppCommand::UnnestVca(None) => ("mixer.unnest_vca", None),
-            AppCommand::AddToVca(Some(_))
-            | AppCommand::DeleteVca(Some(_))
-            | AppCommand::RouteVca(Some(_))
-            | AppCommand::UnrouteVca(Some(_))
-            | AppCommand::NestVca(Some(_))
-            | AppCommand::UnnestVca(Some(_)) => return None,
-            AppCommand::RemoveFromVca => ("mixer.remove_from_vca", None),
-            AppCommand::KickBassCheck => ("mixer.kick_bass_check", None),
-            AppCommand::StoreSnapshot => ("mixer.store_snapshot", None),
-            AppCommand::UpdateSnapshot(None) => ("mixer.update_snapshot", None),
-            AppCommand::RecallSnapshot(None) => ("mixer.recall_snapshot", None),
-            AppCommand::RecallNextSnapshot => ("mixer.recall_next_snapshot", None),
-            AppCommand::RecallPreviousSnapshot => ("mixer.recall_previous_snapshot", None),
-            AppCommand::MorphSnapshot(None) => ("mixer.morph_snapshot", None),
-            AppCommand::MorphSnapshot(Some(_)) => return None,
-            AppCommand::MorphPreviousSnapshot => ("mixer.morph_previous_snapshot", None),
-            AppCommand::MorphTime(s) => ("mixer.morph_time", Some(arg_of(MORPH_TIME_ARGS, *s)?)),
-            AppCommand::SnapshotEffects => ("mixer.snapshot_effects", None),
-            AppCommand::ToggleReference => ("mixer.toggle_reference", None),
-            AppCommand::AddReference => ("mixer.add_reference", None),
-            AppCommand::SelectReference(n) => (
-                "mixer.select_reference",
-                Some(arg_of(REFERENCE_SELECT_ARGS, u16::from(*n) + 1)?),
-            ),
-            AppCommand::NextReference => ("mixer.next_reference", None),
-            AppCommand::RemoveReference => ("mixer.remove_reference", None),
-            AppCommand::ReferenceCue(on) => (
-                "mixer.reference_cue",
-                Some(REFERENCE_CUE_ARGS[usize::from(!*on)]),
-            ),
-            AppCommand::ReferenceMatch => ("mixer.reference_match", None),
-            AppCommand::ReferencePanel => ("mixer.reference_panel", None),
-            AppCommand::ReferenceBand(b) => (
-                "mixer.reference_band",
-                Some(
-                    *ReferenceBand::ALL
-                        .iter()
-                        .position(|x| x == b)
-                        .and_then(|i| REFERENCE_BAND_ARGS.get(i))?,
-                ),
-            ),
-            AppCommand::ReferenceSolo(s) => (
-                "mixer.reference_solo",
-                Some(
-                    *ReferenceSolo::ALL
-                        .iter()
-                        .position(|x| x == s)
-                        .and_then(|i| REFERENCE_SOLO_ARGS.get(i))?,
-                ),
-            ),
-            AppCommand::CompareSnapshot(None) => ("mixer.compare_snapshot", None),
-            AppCommand::EndCompare => ("mixer.end_compare", None),
-            AppCommand::DeleteSnapshot(None) => ("mixer.delete_snapshot", None),
-            AppCommand::UpdateSnapshot(Some(_))
-            | AppCommand::RecallSnapshot(Some(_))
-            | AppCommand::CompareSnapshot(Some(_))
-            | AppCommand::DeleteSnapshot(Some(_)) => return None,
-            AppCommand::TogglePolarity => ("mixer.toggle_polarity", None),
-            AppCommand::BypassAllInserts => ("mixer.bypass_all_inserts", None),
-            AppCommand::CopySettings(s) => (s.command_id(), None),
-            AppCommand::PasteSettings => ("mixer.paste_settings", None),
-            AppCommand::LockChannel => ("mixer.lock_channel", None),
-            AppCommand::ResetStrip => ("mixer.reset_strip", None),
-            AppCommand::ClearInserts => ("mixer.clear_inserts", None),
-            AppCommand::ToggleCompensation => ("mixer.toggle_compensation", None),
-            AppCommand::ToggleReturnAlignment => ("mixer.toggle_return_alignment", None),
-            AppCommand::MidiLearn => ("midi.learn", None),
-            AppCommand::MidiMappings => ("midi.mappings", None),
-            AppCommand::MapCommand(c) => ("midi.map_command", Some(map_command_arg(*c)?)),
-            AppCommand::LockSurfaces => ("midi.lock_surfaces", None),
-            AppCommand::ExportMidiPreset => ("midi.export_preset", None),
-            AppCommand::ImportMidiPreset => ("midi.import_preset", None),
-            AppCommand::ClearMidiMaps => ("midi.clear_maps", None),
-            AppCommand::MacroPanel => ("macro.panel", None),
-            AppCommand::NewMacroBank => ("macro.new_bank", None),
-            AppCommand::CommandPalette => ("view.command_palette", None),
-            AppCommand::FindParameter => ("view.find_parameter", None),
-            AppCommand::FollowSelection => ("view.follow_selection", None),
-            AppCommand::ShowParamLane => ("view.show_param_lane", None),
-            AppCommand::CreateInstrument => ("create.instrument", None),
-            AppCommand::CreateEffect => ("create.effect", None),
-            AppCommand::CreatePlayer => ("create.player", None),
-            AppCommand::CreateAudioTrack => ("create.audio_track", None),
-            AppCommand::CreateMixerChannel => ("create.mixer_channel", None),
-            AppCommand::ToggleRack => ("view.toggle_rack", None),
-            AppCommand::ToggleRackNavigator => ("view.toggle_rack_navigator", None),
-            AppCommand::SequencerOnly => ("view.sequencer_only", None),
-            AppCommand::DetachRack => ("view.detach_rack", None),
-            AppCommand::DetachConsole => ("view.detach_console", None),
-            AppCommand::DetachBrowser => ("view.detach_browser", None),
-            AppCommand::ToggleAssistant => ("view.toggle_assistant", None),
-            AppCommand::AskAssistantSelection => ("assist.ask_selection", None),
-            AppCommand::AskAssistant(a) => ("assist.ask", Some(a.arg())),
-            AppCommand::DetachAssistant => ("view.detach_assistant", None),
-            AppCommand::ToggleSpectrumEq => ("view.toggle_spectrum_eq", None),
-            AppCommand::ToggleVideo => ("view.toggle_video", None),
-            AppCommand::ToggleRecordingMeter => ("view.toggle_recording_meter", None),
-            AppCommand::ToggleVideoOverlay => ("video.toggle_overlay", None),
-            AppCommand::ToggleEditor => ("view.toggle_editor", None),
-            AppCommand::GroupTracks => ("sequencer.group_tracks", None),
-            AppCommand::UngroupTracks => ("sequencer.ungroup_tracks", None),
-            AppCommand::ToggleFolder => ("sequencer.toggle_folder", None),
-            AppCommand::RenameFolder => ("sequencer.rename_folder", None),
-            AppCommand::MoveTrackUp => ("sequencer.move_track_up", None),
-            AppCommand::MoveTrackDown => ("sequencer.move_track_down", None),
-            AppCommand::RenameTrack => ("sequencer.rename_track", None),
-            AppCommand::TrackComment => ("sequencer.track_comment", None),
-            AppCommand::DeleteTrackAndDevice => ("sequencer.delete_track_and_device", None),
-            AppCommand::AddNoteLane => ("sequencer.add_note_lane", None),
-            AppCommand::RenameNoteLane => ("sequencer.rename_note_lane", None),
-            AppCommand::DeleteNoteLane => ("sequencer.delete_note_lane", None),
-            AppCommand::ToggleLaneMute => ("sequencer.toggle_lane_mute", None),
-            AppCommand::MergeNoteLanes => ("sequencer.merge_note_lanes", None),
-            AppCommand::ExplodeNotes => ("sequencer.explode_notes", None),
-            AppCommand::FreezeTrack => ("sequencer.freeze_track", None),
-            AppCommand::FreezeTrackToDevice => ("sequencer.freeze_track_to_device", None),
-            AppCommand::FreezeTail => ("sequencer.freeze_tail", None),
-            AppCommand::FreezeStrip => ("sequencer.freeze_strip", None),
-            AppCommand::FreezeCancel => ("sequencer.freeze_cancel", None),
-            AppCommand::UnfreezeTrack => ("sequencer.unfreeze_track", None),
-            AppCommand::UnfreezeTrackKeep => ("sequencer.unfreeze_track_keep", None),
-            AppCommand::BounceInPlace => ("sequencer.bounce_in_place", None),
-            AppCommand::BounceInPlaceMute => ("sequencer.bounce_in_place_mute", None),
-            AppCommand::BounceRange => ("sequencer.bounce_range", None),
-            AppCommand::RefreezeTrack => ("sequencer.refreeze_track", None),
-            AppCommand::DirectRecord => ("sequencer.direct_record", None),
-            AppCommand::SendPlayersToTrack => ("sequencer.send_players_to_track", None),
-            AppCommand::FoldPlayers => ("sequencer.fold_players", None),
-            AppCommand::BypassPlayers => ("sequencer.bypass_players", None),
-            AppCommand::WheelGenerate => ("rack.wheel_generate", None),
-            AppCommand::WheelToChordLane => ("rack.wheel_to_chord_lane", None),
-            AppCommand::WheelToClip => ("rack.wheel_to_clip", None),
-            AppCommand::AddPatternLane => ("sequencer.add_pattern_lane", None),
-            AppCommand::AddReverbSend => ("sequencer.add_reverb_send", None),
-            AppCommand::DuckFrom => ("sequencer.duck_from", None),
-            AppCommand::DuckFromPre => ("sequencer.duck_from_pre", None),
-            AppCommand::GentlePump => ("sequencer.gentle_pump", None),
-            AppCommand::RemoveDucking => ("sequencer.remove_ducking", None),
-            AppCommand::RumbleMaker(c) => ("sequencer.rumble_maker", Some(c.arg())),
-            AppCommand::AddTransition(c) => ("sequencer.add_transition", Some(c.arg())),
-            AppCommand::ReverseReverbPrint(l) => ("sequencer.reverse_reverb_print", Some(l.arg())),
-            AppCommand::PatternLaneToNotes => ("sequencer.pattern_lane_to_notes", None),
-            AppCommand::EditTrackControllers => ("sequencer.track_controllers", None),
-            AppCommand::BounceClipDry => ("sequencer.bounce_clip_dry", None),
-            AppCommand::BounceClipToSampler => ("sequencer.bounce_clip_to_sampler", None),
-            AppCommand::BounceClipToFile => ("sequencer.bounce_clip_to_file", None),
-            AppCommand::BounceChannels => ("mixer.bounce_channels", None),
-            AppCommand::BounceChannelsPreFader => ("mixer.bounce_channels_pre_fader", None),
-            AppCommand::BounceChannelsDry => ("mixer.bounce_channels_dry", None),
-            AppCommand::BounceChannelsMute => ("mixer.bounce_channels_mute", None),
-            AppCommand::FoldLanes(true) => ("sequencer.fold_lanes", Some("fold")),
-            AppCommand::FoldLanes(false) => ("sequencer.fold_lanes", Some("unfold")),
-            AppCommand::TrackHeight(p) => ("sequencer.track_height", Some(p.arg())),
-            AppCommand::AudioReverse => ("sequencer.audio_reverse", None),
-            AppCommand::AraEdit(i) => ("sequencer.ara_edit", Some(ARA_EDIT_ARGS.get(*i)?)),
-            AppCommand::AraOpen => ("sequencer.ara_open", None),
-            AppCommand::AraRemoveKeep => ("sequencer.ara_remove_keep", None),
-            AppCommand::AraRemove => ("sequencer.ara_remove", None),
-            AppCommand::AraMakeUnique => ("sequencer.ara_make_unique", None),
-            AppCommand::AraReload => ("sequencer.ara_reload", None),
-            AppCommand::InsertBars => ("sequencer.insert_bars", None),
-            AppCommand::RemoveBars => ("sequencer.remove_bars", None),
-            AppCommand::ReverseClipsDefault => ("sequencer.reverse_clips", Some("default")),
-            AppCommand::ReverseClips(true) => ("sequencer.reverse_clips", Some("bars")),
-            AppCommand::ReverseClips(false) => ("sequencer.reverse_clips", Some("starts")),
-            AppCommand::ScaleTempo(step) => ("sequencer.scale_tempo", Some(step.arg())),
-            AppCommand::ChopClips(step) => ("sequencer.chop_clips", Some(step.arg())),
-            AppCommand::CleanupAutomation(level) => {
-                ("sequencer.cleanup_automation", Some(level.id()))
-            }
-            AppCommand::AutomationIntoClip => ("sequencer.automation_into_clip", None),
-            AppCommand::ClearParamLanes => ("sequencer.clear_param_lanes", None),
-            AppCommand::AudioNormalise => ("sequencer.audio_normalise", None),
-            AppCommand::AudioNormaliseTo(t) => ("sequencer.audio_normalise_to", Some(t.arg())),
-            AppCommand::AudioStripSilence => ("sequencer.audio_strip_silence", None),
-            AppCommand::AudioQuantize => ("sequencer.audio_quantize", None),
-            AppCommand::AudioWarp => ("sequencer.audio_warp", None),
-            AppCommand::AudioWarpMode(mode) => ("sequencer.audio_warp_mode", Some(mode.id())),
-            AppCommand::AudioWarpTempo => ("sequencer.audio_warp_tempo", None),
-            AppCommand::AudioWarpBars(bars) => (
-                "sequencer.audio_warp_bars",
-                Some(match bars {
-                    1 => "1",
-                    2 => "2",
-                    4 => "4",
-                    8 => "8",
-                    _ => "16",
-                }),
-            ),
-            AppCommand::AudioWarpPanel => ("sequencer.audio_warp_panel", None),
-            AppCommand::AudioToNotes => ("sequencer.audio_to_notes", None),
-            AppCommand::AudioTranspose(step) => ("sequencer.audio_transpose", Some(step.arg())),
-            AppCommand::AudioGain(step) => ("sequencer.audio_gain", Some(step.arg())),
-            AppCommand::AudioFadeShape(curve) => ("sequencer.audio_fade_shape", Some(curve.id())),
-            AppCommand::AudioCrossfade(curve) => (
-                "sequencer.audio_crossfade",
-                Some(curve.map_or("off", FadeCurve::id)),
-            ),
-            AppCommand::AudioFades(true) => ("sequencer.audio_fades", Some("declick")),
-            AppCommand::AudioFades(false) => ("sequencer.audio_fades", Some("clear")),
-            AppCommand::AudioClearEnvelope => ("sequencer.audio_envelope_clear", None),
-            AppCommand::AudioSettings => ("audio.settings", None),
-            AppCommand::AudioSetup => ("options.audio_setup", None),
-            AppCommand::PluginManager => ("options.plugin_manager", None),
-            AppCommand::PluginSettings => ("audio.plugins", None),
-            AppCommand::RescanMidi => ("audio.rescan_midi", None),
-            AppCommand::RestartAudio => ("audio.restart", None),
-            AppCommand::ExportDiagnostics => ("help.export_diagnostics", None),
-            AppCommand::GuidedTour => ("help.guided_tour", None),
-            AppCommand::FirstBeatTour => ("help.first_beat_tour", None),
-            AppCommand::OpenExample(_) => return None,
-            AppCommand::HelpMode => ("help.hover_help", None),
-            AppCommand::KeyboardShortcuts => ("help.keyboard_shortcuts", None),
-            AppCommand::Manual => ("help.manual", None),
-            AppCommand::Documentation => ("help.documentation", None),
-            AppCommand::ReportIssue => ("help.report_issue", None),
-            AppCommand::CheckForUpdates => ("help.check_for_updates", None),
-            AppCommand::AssistantSendLog => ("help.assistant_send_log", None),
-            AppCommand::About => ("help.about", None),
-            AppCommand::SetTheme(t) => ("view.theme", Some(t.id())),
-            AppCommand::NextTheme => ("view.next_theme", None),
-            AppCommand::ThemeManager => ("view.theme_manager", None),
-            AppCommand::AppZoom(z) => ("view.app_zoom", Some(z.arg()?)),
-            AppCommand::FocusWindow(k) => ("view.focus_window", Some(window_arg(*k))),
-            AppCommand::NewSongWindow => ("window.new_song", None),
-            AppCommand::OpenSongWindow => ("window.open_song", None),
-            AppCommand::CloseSongWindow => ("window.close_song", None),
-            AppCommand::NextSong => ("window.next_song", None),
-            AppCommand::PreviousSong => ("window.previous_song", None),
-            AppCommand::ActivateSong(i) => ("window.song", Some(SONG_ARGS.get(*i)?)),
-        })
-    }
+/// The commands the arrangement or the focused pane runs itself: the registry id, and the pane
+/// that gets it.
+const PANE_COMMANDS: &[(&str, PaneTarget)] = &[
+    ("sequencer.group_tracks", PaneTarget::Arrangement),
+    ("sequencer.ungroup_tracks", PaneTarget::Arrangement),
+    ("sequencer.toggle_folder", PaneTarget::Arrangement),
+    ("sequencer.rename_folder", PaneTarget::Arrangement),
+    ("sequencer.move_track_up", PaneTarget::Arrangement),
+    ("sequencer.move_track_down", PaneTarget::Arrangement),
+    ("sequencer.rename_track", PaneTarget::Arrangement),
+    ("sequencer.track_comment", PaneTarget::Arrangement),
+    ("sequencer.delete_track_and_device", PaneTarget::Arrangement),
+    ("sequencer.add_note_lane", PaneTarget::Arrangement),
+    ("sequencer.rename_note_lane", PaneTarget::Arrangement),
+    ("sequencer.delete_note_lane", PaneTarget::Arrangement),
+    ("sequencer.toggle_lane_mute", PaneTarget::Arrangement),
+    ("sequencer.merge_note_lanes", PaneTarget::Arrangement),
+    ("sequencer.explode_notes", PaneTarget::Arrangement),
+    ("sequencer.toggle_chase", PaneTarget::Arrangement),
+    ("sequencer.fold_lanes", PaneTarget::Arrangement),
+    ("sequencer.track_height", PaneTarget::Arrangement),
+    ("sequencer.insert_bars", PaneTarget::Arrangement),
+    ("sequencer.remove_bars", PaneTarget::Arrangement),
+    ("sequencer.reverse_clips", PaneTarget::Arrangement),
+    ("sequencer.scale_tempo", PaneTarget::Arrangement),
+    ("sequencer.chop_clips", PaneTarget::Arrangement),
+    ("sequencer.cleanup_automation", PaneTarget::Arrangement),
+    ("sequencer.automation_into_clip", PaneTarget::Arrangement),
+    ("sequencer.clear_param_lanes", PaneTarget::Arrangement),
+    ("sequencer.audio_reverse", PaneTarget::Arrangement),
+    ("sequencer.audio_warp", PaneTarget::Arrangement),
+    ("sequencer.audio_warp_mode", PaneTarget::Arrangement),
+    ("sequencer.audio_transpose", PaneTarget::Arrangement),
+    ("sequencer.audio_gain", PaneTarget::Arrangement),
+    ("sequencer.audio_fade_shape", PaneTarget::Arrangement),
+    ("sequencer.audio_crossfade", PaneTarget::Arrangement),
+    ("sequencer.audio_fades", PaneTarget::Arrangement),
+    ("sequencer.audio_envelope_clear", PaneTarget::Arrangement),
+    ("transport.add_marker", PaneTarget::Arrangement),
+    ("transport.add_range_from_loop", PaneTarget::Arrangement),
+    ("transport.set_end_marker", PaneTarget::Arrangement),
+    ("transport.set_left_locator", PaneTarget::Arrangement),
+    ("transport.set_right_locator", PaneTarget::Arrangement),
+    ("transport.prev_marker", PaneTarget::Arrangement),
+    ("transport.next_marker", PaneTarget::Arrangement),
+    ("edit.cut", PaneTarget::Focused),
+    ("edit.copy", PaneTarget::Focused),
+    ("edit.paste", PaneTarget::Focused),
+    ("edit.duplicate", PaneTarget::Focused),
+    ("edit.delete", PaneTarget::Focused),
+    ("edit.select_all", PaneTarget::Focused),
+];
 
-    /// The command a registry id (and argument) stands for, if the app has one: the inverse
-    /// of [`Self::command_id`]. Ids of commands the shell does not run yet give `None`.
+/// What a pane command id and argument parse to: `None` when `id` is not one of those commands,
+/// `Some(None)` when its argument is refused. The id and the argument are the registry's own
+/// static strings, so the command stays `Copy`.
+fn pane_command(id: &str, arg: Option<&str>) -> Option<Option<AppCommand>> {
+    let (_, pane) = PANE_COMMANDS.iter().find(|(i, _)| *i == id)?;
+    let def = Registry::bundled().get(id)?;
+    // `Scale Tempo ▸ Other…` opens a panel of the shell; its other steps go to the pane.
+    if id == "sequencer.scale_tempo" && arg == Some(ScaleStep::Other.arg()) {
+        return Some(Some(AppCommand::ScaleTempoDialog));
+    }
+    let arg = match (&def.args, arg) {
+        (None, None) => None,
+        // Reverse Clips by default is the same as its `default` choice.
+        (Some(_), None) if id == "sequencer.reverse_clips" => Some("default"),
+        (Some(ArgKind::Choice(choices)), Some(a)) => match choices.iter().find(|c| **c == a) {
+            Some(c) => Some(*c),
+            None => return Some(None),
+        },
+        _ => return Some(None),
+    };
+    Some(Some(AppCommand::PaneCommand {
+        pane: *pane,
+        id: def.id,
+        arg,
+    }))
+}
+
+/// The command a registry id and argument parse to, for the tests that run a menu command by its id.
+#[cfg(test)]
+pub(crate) fn registry_command(id: &str, arg: Option<&str>) -> AppCommand {
+    AppCommand::from_command(id, arg).unwrap_or_else(|| panic!("{id} {arg:?} is not a command"))
+}
+
+impl AppCommand {
+    /// The command a registry id (and argument) stands for, if the app has one: the one parser
+    /// from a command id to what the shell runs. Ids of commands the shell does not run yet give
+    /// `None`.
     pub fn from_command(id: &str, arg: Option<&str>) -> Option<AppCommand> {
+        if let Some(pane) = pane_command(id, arg) {
+            return pane;
+        }
         Some(match (id, arg) {
             ("file.new", None) => AppCommand::New,
             ("file.new_rate", Some(a)) => AppCommand::NewAtRate(num_arg(RATE_ARGS, a)?),
@@ -1668,12 +1139,6 @@ impl AppCommand {
             ("edit.undo", None) => AppCommand::Undo,
             ("edit.redo", None) => AppCommand::Redo,
             ("edit.history", None) => AppCommand::ToggleHistory,
-            ("edit.cut", None) => AppCommand::Cut,
-            ("edit.copy", None) => AppCommand::Copy,
-            ("edit.paste", None) => AppCommand::Paste,
-            ("edit.duplicate", None) => AppCommand::Duplicate,
-            ("edit.delete", None) => AppCommand::Delete,
-            ("edit.select_all", None) => AppCommand::SelectAll,
             ("rack.combine", None) => AppCommand::Combine,
             ("rack.uncombine", None) => AppCommand::Uncombine,
             ("editor.quantize", None) => AppCommand::QuantizeApply,
@@ -1788,7 +1253,6 @@ impl AppCommand {
             ("sync.clock_lock", Some("tight")) => AppCommand::SetClockLock(ClockLock::Tight),
             ("sync.clock_lock", Some("normal")) => AppCommand::SetClockLock(ClockLock::Normal),
             ("sync.clock_lock", Some("loose")) => AppCommand::SetClockLock(ClockLock::Loose),
-            ("sequencer.toggle_chase", None) => AppCommand::ToggleChase,
             ("transport.input_quantize", Some("off")) => AppCommand::Quantize(InputQuantize::OFF),
             ("transport.input_quantize", Some("eighth")) => {
                 AppCommand::Quantize(InputQuantize::EIGHTH)
@@ -1835,13 +1299,6 @@ impl AppCommand {
             ("launcher.from_arrangement", None) => AppCommand::LauncherFromArrangement,
             ("launcher.to_arrangement", None) => AppCommand::LauncherToArrangement,
             ("view.toggle_marker_list", None) => AppCommand::ToggleMarkerList,
-            ("transport.add_marker", None) => AppCommand::AddMarker,
-            ("transport.add_range_from_loop", None) => AppCommand::AddRangeFromLoop,
-            ("transport.set_end_marker", None) => AppCommand::SetEndMarker,
-            ("transport.set_left_locator", None) => AppCommand::SetLeftLocator,
-            ("transport.set_right_locator", None) => AppCommand::SetRightLocator,
-            ("transport.prev_marker", None) => AppCommand::PreviousMarker,
-            ("transport.next_marker", None) => AppCommand::NextMarker,
             ("view.toggle_console", None) => AppCommand::ToggleConsole,
             ("view.maximise_console", None) => AppCommand::MaximiseConsole,
             ("mixer.add_channel", None) => AppCommand::AddChannel,
@@ -2010,21 +1467,6 @@ impl AppCommand {
             ("view.toggle_recording_meter", None) => AppCommand::ToggleRecordingMeter,
             ("video.toggle_overlay", None) => AppCommand::ToggleVideoOverlay,
             ("view.toggle_editor", None) => AppCommand::ToggleEditor,
-            ("sequencer.group_tracks", None) => AppCommand::GroupTracks,
-            ("sequencer.ungroup_tracks", None) => AppCommand::UngroupTracks,
-            ("sequencer.toggle_folder", None) => AppCommand::ToggleFolder,
-            ("sequencer.rename_folder", None) => AppCommand::RenameFolder,
-            ("sequencer.move_track_up", None) => AppCommand::MoveTrackUp,
-            ("sequencer.move_track_down", None) => AppCommand::MoveTrackDown,
-            ("sequencer.rename_track", None) => AppCommand::RenameTrack,
-            ("sequencer.track_comment", None) => AppCommand::TrackComment,
-            ("sequencer.delete_track_and_device", None) => AppCommand::DeleteTrackAndDevice,
-            ("sequencer.add_note_lane", None) => AppCommand::AddNoteLane,
-            ("sequencer.rename_note_lane", None) => AppCommand::RenameNoteLane,
-            ("sequencer.delete_note_lane", None) => AppCommand::DeleteNoteLane,
-            ("sequencer.toggle_lane_mute", None) => AppCommand::ToggleLaneMute,
-            ("sequencer.merge_note_lanes", None) => AppCommand::MergeNoteLanes,
-            ("sequencer.explode_notes", None) => AppCommand::ExplodeNotes,
             ("sequencer.freeze_track", None) => AppCommand::FreezeTrack,
             ("sequencer.freeze_track_to_device", None) => AppCommand::FreezeTrackToDevice,
             ("sequencer.freeze_tail", None) => AppCommand::FreezeTail,
@@ -2067,12 +1509,6 @@ impl AppCommand {
             ("mixer.bounce_channels_pre_fader", None) => AppCommand::BounceChannelsPreFader,
             ("mixer.bounce_channels_dry", None) => AppCommand::BounceChannelsDry,
             ("mixer.bounce_channels_mute", None) => AppCommand::BounceChannelsMute,
-            ("sequencer.fold_lanes", Some("fold")) => AppCommand::FoldLanes(true),
-            ("sequencer.fold_lanes", Some("unfold")) => AppCommand::FoldLanes(false),
-            ("sequencer.track_height", Some(arg)) => {
-                return HeightPreset::from_arg(arg).map(AppCommand::TrackHeight);
-            }
-            ("sequencer.audio_reverse", None) => AppCommand::AudioReverse,
             ("sequencer.ara_edit", None) => AppCommand::AraEdit(0),
             ("sequencer.ara_edit", Some(a)) => {
                 AppCommand::AraEdit(ARA_EDIT_ARGS.iter().position(|x| *x == a)?)
@@ -2082,32 +1518,12 @@ impl AppCommand {
             ("sequencer.ara_remove", None) => AppCommand::AraRemove,
             ("sequencer.ara_make_unique", None) => AppCommand::AraMakeUnique,
             ("sequencer.ara_reload", None) => AppCommand::AraReload,
-            ("sequencer.insert_bars", None) => AppCommand::InsertBars,
-            ("sequencer.remove_bars", None) => AppCommand::RemoveBars,
-            ("sequencer.reverse_clips", None | Some("default")) => AppCommand::ReverseClipsDefault,
-            ("sequencer.reverse_clips", Some("bars")) => AppCommand::ReverseClips(true),
-            ("sequencer.reverse_clips", Some("starts")) => AppCommand::ReverseClips(false),
-            ("sequencer.scale_tempo", Some(arg)) => {
-                return ScaleStep::from_arg(arg).map(AppCommand::ScaleTempo);
-            }
-            ("sequencer.chop_clips", Some(arg)) => {
-                return ChopStep::from_arg(arg).map(AppCommand::ChopClips);
-            }
-            ("sequencer.cleanup_automation", Some(arg)) => {
-                return ThinLevel::from_id(arg).map(AppCommand::CleanupAutomation);
-            }
-            ("sequencer.automation_into_clip", None) => AppCommand::AutomationIntoClip,
-            ("sequencer.clear_param_lanes", None) => AppCommand::ClearParamLanes,
             ("sequencer.audio_normalise", None) => AppCommand::AudioNormalise,
             ("sequencer.audio_normalise_to", Some(arg)) => {
                 return NormaliseTarget::from_arg(arg).map(AppCommand::AudioNormaliseTo);
             }
             ("sequencer.audio_strip_silence", None) => AppCommand::AudioStripSilence,
             ("sequencer.audio_quantize", None) => AppCommand::AudioQuantize,
-            ("sequencer.audio_warp", None) => AppCommand::AudioWarp,
-            ("sequencer.audio_warp_mode", Some(arg)) => {
-                return WarpMode::from_id(arg).map(AppCommand::AudioWarpMode);
-            }
             ("sequencer.audio_warp_tempo", None) => AppCommand::AudioWarpTempo,
             ("sequencer.audio_warp_bars", Some(arg)) => {
                 return arg
@@ -2118,22 +1534,6 @@ impl AppCommand {
             }
             ("sequencer.audio_warp_panel", None) => AppCommand::AudioWarpPanel,
             ("sequencer.audio_to_notes", None) => AppCommand::AudioToNotes,
-            ("sequencer.audio_transpose", Some(arg)) => {
-                return TransposeStep::from_arg(arg).map(AppCommand::AudioTranspose);
-            }
-            ("sequencer.audio_gain", Some(arg)) => {
-                return GainStep::from_arg(arg).map(AppCommand::AudioGain);
-            }
-            ("sequencer.audio_fade_shape", Some(arg)) => {
-                return FadeCurve::from_id(arg).map(AppCommand::AudioFadeShape);
-            }
-            ("sequencer.audio_crossfade", Some("off")) => AppCommand::AudioCrossfade(None),
-            ("sequencer.audio_crossfade", Some(arg)) => {
-                return FadeCurve::from_id(arg).map(|c| AppCommand::AudioCrossfade(Some(c)));
-            }
-            ("sequencer.audio_fades", Some("declick")) => AppCommand::AudioFades(true),
-            ("sequencer.audio_fades", Some("clear")) => AppCommand::AudioFades(false),
-            ("sequencer.audio_envelope_clear", None) => AppCommand::AudioClearEnvelope,
             ("audio.settings", None) => AppCommand::AudioSettings,
             ("options.audio_setup", None) => AppCommand::AudioSetup,
             ("options.plugin_manager", None) => AppCommand::PluginManager,
@@ -2168,12 +1568,6 @@ impl AppCommand {
             }
             _ => return None,
         })
-    }
-
-    /// The shortcut text of this command in `keymap`, if it has a command id and a binding.
-    pub fn shortcut_text(&self, keymap: &Keymap) -> Option<String> {
-        let (id, arg) = self.command_id()?;
-        keymap.shortcut_text(id, arg)
     }
 }
 
@@ -4797,563 +4191,20 @@ mod tests {
         }
     }
 
-    /// Every app command (a variant of each kind), for the bijection tests.
-    fn all_commands() -> Vec<AppCommand> {
-        let mut v = vec![
-            AppCommand::New,
-            AppCommand::Open,
-            AppCommand::OpenRecent(0),
-            AppCommand::OpenRecent(7),
-            AppCommand::ClearRecent,
-            AppCommand::NewFromTemplate(0),
-            AppCommand::NewFromTemplate(15),
-            AppCommand::SaveAsTemplate,
-            AppCommand::ShowTemplateFolder,
-            AppCommand::SetDefaultSong,
-            AppCommand::ResetDefaultSong,
-            AppCommand::SongInfo,
-            AppCommand::StartScreen,
-            AppCommand::SaveVersion,
-            AppCommand::Versions,
-            AppCommand::RestoreBackup,
-            AppCommand::ExportArchive,
-            AppCommand::ShareProject,
-            AppCommand::ImportArchive,
-            AppCommand::CancelArchive,
-            AppCommand::CheckFfmpeg,
-            AppCommand::PrepareVideo,
-            AppCommand::CancelVideo,
-            AppCommand::ImportVideo,
-            AppCommand::ImportVideoAudio,
-            AppCommand::ImportVideoWithAudio,
-            AppCommand::KeepVideoAudio,
-            AppCommand::RemoveVideo,
-            AppCommand::RelinkVideo,
-            AppCommand::MoveVideoToPlayhead,
-            AppCommand::TrimVideoStart,
-            AppCommand::TrimVideoEnd,
-            AppCommand::Close,
-            AppCommand::Save,
-            AppCommand::SaveAs,
-            AppCommand::ImportAudio,
-            AppCommand::ImportMidi,
-            AppCommand::ImportMidiSong,
-            AppCommand::ImportDawSong,
-            AppCommand::ImportTab,
-            AppCommand::ImportTabSong,
-            AppCommand::ImportSheet,
-            AppCommand::SoundAnalyst,
-            AppCommand::RelinkAudio,
-            AppCommand::CollectFiles,
-            AppCommand::CollectPreview,
-            AppCommand::CancelCollect,
-            AppCommand::MoveProject,
-            AppCommand::ExportPatch,
-            AppCommand::ExportMidiClip,
-            AppCommand::ExportMidiTrack,
-            AppCommand::ExportMidiSong,
-            AppCommand::ExportTabMusicXml,
-            AppCommand::ExportTabText,
-            AppCommand::ExportSheetText,
-            AppCommand::ExportTabPdf,
-            AppCommand::ExportSheetPdf,
-            AppCommand::ExportSongAudio,
-            AppCommand::ExportLoopAudio,
-            AppCommand::ExportSelectionAudio,
-            AppCommand::ExportStems,
-            AppCommand::ExportFilm,
-            AppCommand::ExportFor(0),
-            AppCommand::ExportFor(20),
-            AppCommand::DeliveryTargets,
-            AppCommand::StressRack,
-            AppCommand::StressSong,
-            AppCommand::Quit,
-            AppCommand::Undo,
-            AppCommand::Redo,
-            AppCommand::ToggleHistory,
-            AppCommand::Cut,
-            AppCommand::Copy,
-            AppCommand::Paste,
-            AppCommand::Duplicate,
-            AppCommand::Delete,
-            AppCommand::SelectAll,
-            AppCommand::Combine,
-            AppCommand::Uncombine,
-            AppCommand::SplitSub,
-            AppCommand::QuantizeApply,
-            AppCommand::QuantizeOptions,
-            AppCommand::ToggleFlip,
-            AppCommand::ZoomIn,
-            AppCommand::ZoomOut,
-            AppCommand::ZoomReset,
-            AppCommand::ToggleBrowser,
-            AppCommand::ToggleFileBrowser,
-            AppCommand::TogglePianoKeys,
-            AppCommand::ToggleTrackPanel,
-            AppCommand::ToggleSingleColumn,
-            AppCommand::ToggleSong,
-            AppCommand::TogglePianoRoll,
-            AppCommand::ToggleSampleEditor,
-            AppCommand::ToggleStepEditor,
-            AppCommand::ToggleTabEditor,
-            AppCommand::ToggleChordSheet,
-            AppCommand::ToggleChordTrainer,
-            AppCommand::ToggleTabOrPianoRoll,
-            AppCommand::ToggleFretboard,
-            AppCommand::DetachFretboard,
-            AppCommand::DetachBigMeter,
-            AppCommand::FretboardLeftHanded,
-            AppCommand::FretboardVoicing,
-            AppCommand::SetFretLabels(atomik_ui::FretLabels::Notes),
-            AppCommand::SetFretLabels(atomik_ui::FretLabels::Frets),
-            AppCommand::SetFretLabels(atomik_ui::FretLabels::Intervals),
-            AppCommand::ToggleSliceEditor,
-            AppCommand::NextEditor,
-            AppCommand::PreviousEditor,
-            AppCommand::ShowPianoRoll,
-            AppCommand::ToggleConsoleLinks,
-            AppCommand::ToggleCpuMeters,
-            AppCommand::ToggleBigMeter,
-            AppCommand::ToggleCamera,
-            AppCommand::ToggleCameraPreview,
-            AppCommand::CalibrateCamera,
-            AppCommand::ToggleTempoLane,
-            AppCommand::ToggleEnergyLane,
-            AppCommand::RefreshEnergyLane,
-            AppCommand::ToggleKeyLane,
-            AppCommand::ToggleChordLane,
-            AppCommand::SetSongKey,
-            AppCommand::DetectKey,
-            AppCommand::DetectKeyFromAudio,
-            AppCommand::DetectChordsFromAudio,
-            AppCommand::SeparateStems,
-            AppCommand::ToggleVideoRow,
-            AppCommand::ToggleMarkerStrip,
-            AppCommand::ToggleSongOverview,
-            AppCommand::ToggleSplitArrangement,
-            AppCommand::ToggleInspector,
-            AppCommand::ToggleLauncher,
-            AppCommand::LauncherBack,
-            AppCommand::LauncherStopAll,
-            AppCommand::LauncherRecord,
-            AppCommand::LauncherNewScene,
-            AppCommand::LauncherStopEmpty,
-            AppCommand::LauncherQuantize(atomik_model::LaunchQuantize::Bar),
-            AppCommand::LauncherFromArrangement,
-            AppCommand::LauncherToArrangement,
-            AppCommand::ToggleMarkerList,
-            AppCommand::CommandPalette,
-            AppCommand::FindParameter,
-            AppCommand::FollowSelection,
-            AppCommand::ShowParamLane,
-            AppCommand::AddMarker,
-            AppCommand::AddRangeFromLoop,
-            AppCommand::SetEndMarker,
-            AppCommand::SetLeftLocator,
-            AppCommand::SetRightLocator,
-            AppCommand::PreviousMarker,
-            AppCommand::NextMarker,
-            AppCommand::ToggleConsole,
-            AppCommand::MaximiseConsole,
-            AppCommand::AddChannel,
-            AppCommand::RouteToNewBus,
-            AppCommand::RemoveChannel,
-            AppCommand::CreateParallel,
-            AppCommand::SortChannels(SortKey::Name),
-            AppCommand::SortChannels(SortKey::Type),
-            AppCommand::SortChannels(SortKey::TrackOrder),
-            AppCommand::CreateVca,
-            AppCommand::AddToVca(None),
-            AppCommand::RemoveFromVca,
-            AppCommand::DeleteVca(None),
-            AppCommand::TogglePolarity,
-            AppCommand::BypassAllInserts,
-            AppCommand::CopySettings(SettingsSection::All),
-            AppCommand::CopySettings(SettingsSection::Levels),
-            AppCommand::CopySettings(SettingsSection::Mutes),
-            AppCommand::CopySettings(SettingsSection::Sends),
-            AppCommand::CopySettings(SettingsSection::Inserts),
-            AppCommand::PasteSettings,
-            AppCommand::LockChannel,
-            AppCommand::ResetStrip,
-            AppCommand::ClearInserts,
-            AppCommand::StoreSnapshot,
-            AppCommand::UpdateSnapshot(None),
-            AppCommand::RecallSnapshot(None),
-            AppCommand::RecallNextSnapshot,
-            AppCommand::RecallPreviousSnapshot,
-            AppCommand::CompareSnapshot(None),
-            AppCommand::EndCompare,
-            AppCommand::DeleteSnapshot(None),
-            AppCommand::ToggleCompensation,
-            AppCommand::ToggleReturnAlignment,
-            AppCommand::ToggleSendFollow,
-            AppCommand::LinkFaders,
-            AppCommand::MaskingMap,
-            AppCommand::CheckMix,
-            AppCommand::LensHeadphones,
-            AppCommand::LensSmallSpeaker,
-            AppCommand::LensClubSub,
-            AppCommand::LensMono,
-            AppCommand::BassRead,
-            AppCommand::CreateVcaForFolder,
-            AppCommand::RouteFolder(None),
-            AppCommand::UnrouteFolder,
-            AppCommand::RouteVca(None),
-            AppCommand::UnrouteVca(None),
-            AppCommand::NestVca(None),
-            AppCommand::UnnestVca(None),
-            AppCommand::MidiLearn,
-            AppCommand::MidiMappings,
-            AppCommand::LockSurfaces,
-            AppCommand::ExportMidiPreset,
-            AppCommand::ImportMidiPreset,
-            AppCommand::ClearMidiMaps,
-            AppCommand::MacroPanel,
-            AppCommand::NewMacroBank,
-            AppCommand::KickBassCheck,
-            AppCommand::CreateInstrument,
-            AppCommand::CreateEffect,
-            AppCommand::CreatePlayer,
-            AppCommand::CreateAudioTrack,
-            AppCommand::CreateMixerChannel,
-            AppCommand::ToggleRack,
-            AppCommand::ToggleRackNavigator,
-            AppCommand::SequencerOnly,
-            AppCommand::DetachRack,
-            AppCommand::DetachConsole,
-            AppCommand::DetachBrowser,
-            AppCommand::ToggleAssistant,
-            AppCommand::AskAssistantSelection,
-            AppCommand::DetachAssistant,
-            AppCommand::ToggleSpectrumEq,
-            AppCommand::ToggleVideo,
-            AppCommand::ToggleRecordingMeter,
-            AppCommand::ToggleVideoOverlay,
-            AppCommand::ToggleEditor,
-            AppCommand::GroupTracks,
-            AppCommand::UngroupTracks,
-            AppCommand::ToggleFolder,
-            AppCommand::RenameFolder,
-            AppCommand::MoveTrackUp,
-            AppCommand::MoveTrackDown,
-            AppCommand::RenameTrack,
-            AppCommand::TrackComment,
-            AppCommand::DeleteTrackAndDevice,
-            AppCommand::AddNoteLane,
-            AppCommand::RenameNoteLane,
-            AppCommand::DeleteNoteLane,
-            AppCommand::ToggleLaneMute,
-            AppCommand::MergeNoteLanes,
-            AppCommand::ExplodeNotes,
-            AppCommand::FreezeTrack,
-            AppCommand::FreezeTrackToDevice,
-            AppCommand::FreezeTail,
-            AppCommand::FreezeStrip,
-            AppCommand::FreezeCancel,
-            AppCommand::UnfreezeTrack,
-            AppCommand::UnfreezeTrackKeep,
-            AppCommand::BounceInPlace,
-            AppCommand::BounceInPlaceMute,
-            AppCommand::BounceRange,
-            AppCommand::RefreezeTrack,
-            AppCommand::DirectRecord,
-            AppCommand::SendPlayersToTrack,
-            AppCommand::FoldPlayers,
-            AppCommand::BypassPlayers,
-            AppCommand::WheelGenerate,
-            AppCommand::WheelToChordLane,
-            AppCommand::WheelToClip,
-            AppCommand::BounceClipDry,
-            AppCommand::BounceClipToSampler,
-            AppCommand::BounceClipToFile,
-            AppCommand::BounceChannels,
-            AppCommand::BounceChannelsPreFader,
-            AppCommand::BounceChannelsDry,
-            AppCommand::BounceChannelsMute,
-            AppCommand::AddPatternLane,
-            AppCommand::PatternLaneToNotes,
-            AppCommand::EditTrackControllers,
-            AppCommand::AddReverbSend,
-            AppCommand::DuckFrom,
-            AppCommand::DuckFromPre,
-            AppCommand::GentlePump,
-            AppCommand::RemoveDucking,
-            AppCommand::FoldLanes(true),
-            AppCommand::FoldLanes(false),
-            AppCommand::AudioReverse,
-            AppCommand::InsertBars,
-            AppCommand::RemoveBars,
-            AppCommand::AutomationIntoClip,
-            AppCommand::ClearParamLanes,
-            AppCommand::FindRepetition,
-            AppCommand::ReverseClipsDefault,
-            AppCommand::ReverseClips(true),
-            AppCommand::ReverseClips(false),
-            AppCommand::AudioNormalise,
-            AppCommand::PeakSurgeon,
-            AppCommand::AudioStripSilence,
-            AppCommand::AudioQuantize,
-            AppCommand::AudioWarp,
-            AppCommand::AudioWarpTempo,
-            AppCommand::AudioWarpPanel,
-            AppCommand::AudioToNotes,
-            AppCommand::AudioFades(true),
-            AppCommand::AudioFades(false),
-            AppCommand::AudioClearEnvelope,
-            AppCommand::AudioSettings,
-            AppCommand::AudioSetup,
-            AppCommand::PluginManager,
-            AppCommand::PluginSettings,
-            AppCommand::RescanMidi,
-            AppCommand::RestartAudio,
-            AppCommand::ExportDiagnostics,
-            AppCommand::ExportDeviceInfo,
-            AppCommand::GuidedTour,
-            AppCommand::FirstBeatTour,
-            AppCommand::HelpMode,
-            AppCommand::KeyboardShortcuts,
-            AppCommand::Manual,
-            AppCommand::Documentation,
-            AppCommand::ReportIssue,
-            AppCommand::CheckForUpdates,
-            AppCommand::AssistantSendLog,
-            AppCommand::About,
-            AppCommand::AppZoom(ZoomChange::In),
-            AppCommand::AppZoom(ZoomChange::Out),
-            AppCommand::AppZoom(ZoomChange::Reset),
-            AppCommand::FocusWindow(WindowKind::Main),
-            AppCommand::FocusWindow(WindowKind::Rack),
-            AppCommand::FocusWindow(WindowKind::Console),
-            AppCommand::NewSongWindow,
-            AppCommand::OpenSongWindow,
-            AppCommand::CloseSongWindow,
-            AppCommand::NextSong,
-            AppCommand::PreviousSong,
-            AppCommand::ActivateSong(0),
-            AppCommand::ActivateSong(8),
-        ];
-        for t in ThemeChoice::ALL {
-            v.push(AppCommand::SetTheme(t));
-        }
-        v.push(AppCommand::NextTheme);
-        v.push(AppCommand::ThemeManager);
-        for mode in [
-            atomik_model::RackSort::Free,
-            atomik_model::RackSort::PerTrack,
-            atomik_model::RackSort::AutoGroup,
-        ] {
-            v.push(AppCommand::SetRackSort(mode));
-        }
-        for p in crate::keymap_store::ZOOM_STEPS {
-            v.push(AppCommand::AppZoom(ZoomChange::To(p)));
-        }
-        for rate in [44_100, 48_000, 88_200, 96_000, 192_000] {
-            v.push(AppCommand::NewAtRate(rate));
-            v.push(AppCommand::ConvertRate(rate));
-        }
-        for r in MidiResolution::ALL {
-            v.push(AppCommand::SetMidiResolution(r));
-        }
-        v.push(AppCommand::ToggleMidiChords);
-        for n in [0, 1, 2, 4, 8, 16, 32] {
-            v.push(AppCommand::InputChannels(n));
-        }
-        for s in MORPH_TIME_ARGS.iter().filter_map(|a| a.parse().ok()) {
-            v.push(AppCommand::MorphTime(s));
-        }
-        for m in MeterMode::ALL {
-            v.push(AppCommand::MeterMode(m));
-        }
-        v.push(AppCommand::MorphSnapshot(None));
-        v.push(AppCommand::MorphPreviousSnapshot);
-        v.push(AppCommand::SnapshotEffects);
-        v.push(AppCommand::ToggleReference);
-        v.push(AppCommand::AddReference);
-        v.push(AppCommand::NextReference);
-        v.push(AppCommand::RemoveReference);
-        v.push(AppCommand::ReferenceMatch);
-        v.push(AppCommand::ReferencePanel);
-        for n in 0..16 {
-            v.push(AppCommand::SelectReference(n));
-        }
-        v.push(AppCommand::ReferenceCue(true));
-        v.push(AppCommand::ReferenceCue(false));
-        for b in ReferenceBand::ALL {
-            v.push(AppCommand::ReferenceBand(b));
-        }
-        for s in ReferenceSolo::ALL {
-            v.push(AppCommand::ReferenceSolo(s));
-        }
-        for n in [1, 2, 4, 8, 16, 32] {
-            v.push(AppCommand::OutputChannels(n));
-        }
-        for c in atomik_model::RemoteCommand::ALL {
-            v.push(AppCommand::MapCommand(c));
-        }
-        for step in [GainStep::Up, GainStep::Down, GainStep::Reset] {
-            v.push(AppCommand::AudioGain(step));
-        }
-        for i in [0, 1, ARA_EDIT_ARGS.len() - 1] {
-            v.push(AppCommand::AraEdit(i));
-        }
-        v.push(AppCommand::AraOpen);
-        v.push(AppCommand::AraRemoveKeep);
-        v.push(AppCommand::AraRemove);
-        v.push(AppCommand::AraMakeUnique);
-        v.push(AppCommand::AraReload);
-        for mode in WarpMode::ALL {
-            v.push(AppCommand::AudioWarpMode(mode));
-        }
-        for bars in [1, 2, 4, 8, 16] {
-            v.push(AppCommand::AudioWarpBars(bars));
-        }
-        for step in ScaleStep::ALL {
-            v.push(AppCommand::ScaleTempo(step));
-        }
-        for target in NormaliseTarget::ALL {
-            v.push(AppCommand::AudioNormaliseTo(target));
-        }
-        for choice in RumbleChoice::ALL {
-            v.push(AppCommand::RumbleMaker(choice));
-        }
-        for length in SwellLength::ALL {
-            v.push(AppCommand::ReverseReverbPrint(length));
-        }
-        for choice in TransitionChoice::ALL {
-            v.push(AppCommand::AddTransition(choice));
-        }
-        for step in ChopStep::ALL {
-            v.push(AppCommand::ChopClips(step));
-        }
-        for level in ThinLevel::ALL {
-            v.push(AppCommand::CleanupAutomation(level));
-        }
-        for step in [
-            TransposeStep::Up,
-            TransposeStep::Down,
-            TransposeStep::OctaveUp,
-            TransposeStep::OctaveDown,
-            TransposeStep::Reset,
-        ] {
-            v.push(AppCommand::AudioTranspose(step));
-        }
-        for curve in FadeCurve::ALL {
-            v.push(AppCommand::AudioFadeShape(curve));
-            v.push(AppCommand::AudioCrossfade(Some(curve)));
-        }
-        v.push(AppCommand::AudioCrossfade(None));
-        for p in [
-            HeightPreset::Small,
-            HeightPreset::Medium,
-            HeightPreset::Large,
-            HeightPreset::Fit,
-            HeightPreset::Minimise,
-        ] {
-            v.push(AppCommand::TrackHeight(p));
-        }
-        for c in [
-            CableVisibility::Show,
-            CableVisibility::HoverOnly,
-            CableVisibility::SelectedOnly,
-            CableVisibility::HideAutoRouted,
-            CableVisibility::Hide,
-        ] {
-            v.push(AppCommand::Cables(c));
-        }
-        for t in [
-            TransportAction::Play,
-            TransportAction::Stop,
-            TransportAction::TogglePlay,
-            TransportAction::ReturnToZero,
-            TransportAction::TapTempo,
-            TransportAction::Dub,
-            TransportAction::Alt,
-            TransportAction::ToggleLoop,
-            TransportAction::ToggleRecord,
-            TransportAction::ToggleMetronome,
-            TransportAction::ToggleAutoLanes,
-            TransportAction::ToggleClipParams,
-            TransportAction::ClipParamMode(atomik_model::WriteMode::Overwrite),
-            TransportAction::ClipParamMode(atomik_model::WriteMode::Touch),
-            TransportAction::ClipParamMode(atomik_model::WriteMode::Latch),
-            TransportAction::ClearOverride,
-        ] {
-            v.push(AppCommand::Transport(t));
-        }
-        for a in [
-            PracticeAction::Speed(25),
-            PracticeAction::Speed(50),
-            PracticeAction::Speed(75),
-            PracticeAction::Speed(100),
-            PracticeAction::Speed(150),
-            PracticeAction::SpeedUp,
-            PracticeAction::SpeedDown,
-            PracticeAction::CountIn(0),
-            PracticeAction::CountIn(1),
-            PracticeAction::CountIn(2),
-            PracticeAction::ToggleTrainer,
-            PracticeAction::LoopSelection,
-            PracticeAction::ToggleListen,
-            PracticeAction::ListenInput,
-            PracticeAction::ListenCalibrate,
-            PracticeAction::ListenClear,
-            PracticeAction::ListenOffset(false),
-            PracticeAction::ListenOffset(true),
-            PracticeAction::ListenThreshold(false),
-            PracticeAction::ListenThreshold(true),
-        ] {
-            v.push(AppCommand::Practice(a));
-        }
-        for value in [
-            TrainerValue::Start,
-            TrainerValue::Step,
-            TrainerValue::After,
-            TrainerValue::Target,
-        ] {
-            for up in [false, true] {
-                v.push(AppCommand::Practice(PracticeAction::Trainer(value, up)));
-            }
-        }
-        v.push(AppCommand::TogglePreCount);
-        v.push(AppCommand::ToggleClockOut);
-        v.push(AppCommand::ToggleClockWhileStopped);
-        v.push(AppCommand::ToggleClockIn);
-        v.push(AppCommand::ToggleClockTempoOnly);
-        for l in ClockLock::ALL {
-            v.push(AppCommand::SetClockLock(l));
-        }
-        v.push(AppCommand::ToggleChase);
-        for q in [
-            InputQuantize::OFF,
-            InputQuantize::EIGHTH,
-            InputQuantize::SIXTEENTH,
-        ] {
-            v.push(AppCommand::Quantize(q));
-        }
-        v
-    }
-
     #[test]
-    fn command_ids_are_a_bijection_onto_registry_commands() {
-        let registry = Registry::bundled();
-        let mut seen = Vec::new();
-        for c in all_commands() {
-            let (id, arg) = c.command_id().expect("every command has an id");
-            assert!(registry.validate(id, arg), "{c:?} -> {id} {arg:?}");
-            assert_eq!(AppCommand::from_command(id, arg), Some(c), "{id}");
-            assert!(!seen.contains(&(id, arg)), "{id} {arg:?} is used twice");
-            seen.push((id, arg));
-        }
-        assert_eq!(
-            AppCommand::Transport(TransportAction::Locate(4)).command_id(),
-            None,
-            "a locate is a pointer action, not a command"
-        );
+    fn unknown_ids_and_arguments_are_not_commands() {
         assert_eq!(AppCommand::from_command("create.nothing", None), None);
         assert_eq!(AppCommand::from_command("view.cables", None), None);
         assert_eq!(
             AppCommand::from_command("view.cables", Some("sideways")),
+            None
+        );
+        assert_eq!(
+            AppCommand::from_command("sequencer.track_height", Some("sideways")),
+            None
+        );
+        assert_eq!(
+            AppCommand::from_command("sequencer.insert_bars", Some("2")),
             None
         );
     }
@@ -5413,7 +4264,6 @@ mod tests {
             ),
         ] {
             assert!(registry.get(id).is_some_and(|d| d.menu), "{id}");
-            assert_eq!(command.command_id(), Some((id, None)));
             assert_eq!(AppCommand::from_command(id, None), Some(command));
             let item = items.iter().find(|i| i.is(command)).unwrap();
             assert_eq!(item.label, label);
@@ -5803,19 +4653,18 @@ mod tests {
     #[test]
     fn the_song_commands_have_ids() {
         assert_eq!(
-            AppCommand::NewSongWindow.command_id(),
-            Some(("window.new_song", None))
+            AppCommand::from_command("window.new_song", None),
+            Some(AppCommand::NewSongWindow)
         );
         assert_eq!(
-            AppCommand::ActivateSong(2).command_id(),
-            Some(("window.song", Some("2")))
+            AppCommand::from_command("window.song", Some("2")),
+            Some(AppCommand::ActivateSong(2))
         );
         assert_eq!(
             AppCommand::from_command("window.song", Some("8")),
             Some(AppCommand::ActivateSong(8))
         );
         assert_eq!(AppCommand::from_command("window.song", Some("9")), None);
-        assert_eq!(AppCommand::ActivateSong(9).command_id(), None);
     }
 
     #[test]
@@ -5864,8 +4713,8 @@ mod tests {
     #[test]
     fn the_new_commands_have_ids_and_a_standard_key_for_the_shortcut_list() {
         assert_eq!(
-            AppCommand::SetTheme(ThemeChoice::System).command_id(),
-            Some(("view.theme", Some("system")))
+            AppCommand::from_command("view.theme", Some("system")),
+            Some(AppCommand::SetTheme(ThemeChoice::System))
         );
         assert_eq!(
             AppCommand::from_command("view.app_zoom", Some("in")),
@@ -5885,8 +4734,8 @@ mod tests {
             for os in Os::ALL {
                 let keymap = Keymap::bundled(profile, os);
                 assert_eq!(
-                    AppCommand::KeyboardShortcuts
-                        .shortcut_text(&keymap)
+                    keymap
+                        .shortcut_text("help.keyboard_shortcuts", None)
                         .as_deref(),
                     Some("F1"),
                     "{profile:?} {os:?}"
@@ -5924,7 +4773,10 @@ mod tests {
             Some(AppCommand::Transport(TransportAction::ToggleMetronome))
         );
         assert_eq!(command("Pre-count"), Some(AppCommand::TogglePreCount));
-        assert_eq!(command("Chase Notes"), Some(AppCommand::ToggleChase));
+        assert_eq!(
+            command("Chase Notes"),
+            Some(registry_command("sequencer.toggle_chase", None))
+        );
         assert_eq!(
             command("Delay Compensation"),
             Some(AppCommand::ToggleCompensation)
@@ -6141,13 +4993,14 @@ mod tests {
         .unwrap();
         let built = user.build(Profile::Legacy, Os::Windows);
         assert_eq!(
-            AppCommand::Cables(CableVisibility::Hide)
-                .shortcut_text(&built.keymap)
+            built
+                .keymap
+                .shortcut_text("view.cables", Some("hide"))
                 .as_deref(),
             Some("Ctrl+Alt+H")
         );
         assert_eq!(
-            AppCommand::Cables(CableVisibility::Show).shortcut_text(&built.keymap),
+            built.keymap.shortcut_text("view.cables", Some("show")),
             None
         );
     }

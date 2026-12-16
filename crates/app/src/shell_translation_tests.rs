@@ -170,7 +170,6 @@ fn the_commands_have_ids_and_come_back_from_them() {
         ("mixer.bass_read", AppCommand::BassRead),
         ("rack.split_sub", AppCommand::SplitSub),
     ] {
-        assert_eq!(command.command_id(), Some((id, None)));
         assert_eq!(AppCommand::from_command(id, None), Some(command));
         assert!(
             atomik_ui::keymap::Registry::bundled().get(id).is_some(),

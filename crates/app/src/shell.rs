@@ -148,7 +148,7 @@ use crate::about_box::{AboutBox, AboutOutcome};
 use crate::app_core::{
     AppCore, AppError, FaultBypass, FreezeThrough, MidiExport, Pane, Revealed, TabExportFormat,
 };
-use crate::commands::{AppCommand, Menu, MenuState, ScaleStep, SongList, menus_with_songs};
+use crate::commands::{AppCommand, Menu, MenuState, PaneTarget, SongList, menus_with_songs};
 use crate::context_menus::{self, MenuEnable};
 use crate::cpu_hint::CpuHintCard;
 use crate::export_prefs::ExportPrefs;
@@ -1647,32 +1647,34 @@ impl<B: AudioBackend> Shell<B> {
         self.sync_relink();
     }
 
-    /// Runs a Track menu command in the arrangement. Typing a folder name or a comment moves the
+    /// Runs a command the arrangement or the focused pane runs itself (the Track, Edit and Audio
+    /// menus, the marker and locator commands). Typing a folder name or a comment moves the
     /// focus there, so the keys reach it.
-    fn track_command(&mut self, command: AppCommand) {
-        let Some((id, arg)) = command.command_id() else {
-            return;
+    fn pane_menu_command(&mut self, pane: PaneTarget, id: &'static str, arg: Option<&'static str>) {
+        let target = match pane {
+            PaneTarget::Arrangement => Pane::Arrangement,
+            PaneTarget::Focused => self.live_pane(self.focus),
         };
-        if let Some(actions) = self.core.pane_command(Pane::Arrangement, id, arg) {
+        let actions = self.core.pane_command(target, id, arg);
+        if id.starts_with("sequencer.audio_") {
+            // The commands that need no samples, whatever pane has the focus.
+            match actions {
+                Some(actions) => self.pane_actions(&actions),
+                None => self.core.report("Select an audio clip first"),
+            }
+            self.close_menubars();
+        } else if id.starts_with("sequencer.") {
+            if let Some(actions) = actions {
+                self.pane_actions(&actions);
+            }
+            if self.core.arrangement().is_text_owner() {
+                self.set_focus(Pane::Arrangement);
+            }
+            self.close_menubars();
+        } else if let Some(actions) = actions {
+            // The Edit menu and the marker commands: the same commands the keys run.
             self.pane_actions(&actions);
         }
-        if self.core.arrangement().is_text_owner() {
-            self.set_focus(Pane::Arrangement);
-        }
-        self.repaint = true;
-    }
-
-    /// Runs an audio clip command of the Edit and Audio menus in the arrangement (the
-    /// commands that need no samples), whatever pane has the focus.
-    fn audio_command(&mut self, command: AppCommand) {
-        let Some((id, arg)) = command.command_id() else {
-            return;
-        };
-        match self.core.pane_command(Pane::Arrangement, id, arg) {
-            Some(actions) => self.pane_actions(&actions),
-            None => self.core.report("Select an audio clip first"),
-        }
-        self.repaint = true;
     }
 
     /// Whether the reverb send wizard is open.
@@ -9663,40 +9665,13 @@ impl<B: AudioBackend> Shell<B> {
                 self.close_menubars();
                 Vec::new()
             }
-            // The Track menu: the arrangement's commands, whatever pane has the focus.
-            AppCommand::ScaleTempo(ScaleStep::Other) => {
-                self.open_scale();
-                self.close_menubars();
+            // The Track, Edit and Audio menus and the marker commands: the pane runs them.
+            AppCommand::PaneCommand { pane, id, arg } => {
+                self.pane_menu_command(pane, id, arg);
                 Vec::new()
             }
-            AppCommand::GroupTracks
-            | AppCommand::UngroupTracks
-            | AppCommand::ToggleFolder
-            | AppCommand::RenameFolder
-            | AppCommand::MoveTrackUp
-            | AppCommand::MoveTrackDown
-            | AppCommand::RenameTrack
-            | AppCommand::TrackComment
-            | AppCommand::DeleteTrackAndDevice
-            | AppCommand::AddNoteLane
-            | AppCommand::RenameNoteLane
-            | AppCommand::DeleteNoteLane
-            | AppCommand::ToggleLaneMute
-            | AppCommand::MergeNoteLanes
-            | AppCommand::ExplodeNotes
-            | AppCommand::ToggleChase
-            | AppCommand::FoldLanes(_)
-            | AppCommand::TrackHeight(_)
-            | AppCommand::InsertBars
-            | AppCommand::RemoveBars
-            | AppCommand::ReverseClips(_)
-            | AppCommand::ReverseClipsDefault
-            | AppCommand::ScaleTempo(_)
-            | AppCommand::ChopClips(_)
-            | AppCommand::CleanupAutomation(_)
-            | AppCommand::AutomationIntoClip
-            | AppCommand::ClearParamLanes => {
-                self.track_command(command);
+            AppCommand::ScaleTempoDialog => {
+                self.open_scale();
                 self.close_menubars();
                 Vec::new()
             }
@@ -9802,19 +9777,6 @@ impl<B: AudioBackend> Shell<B> {
                         self.core.wheel_to_clip_selected();
                     }
                 }
-                self.close_menubars();
-                Vec::new()
-            }
-            AppCommand::AudioReverse
-            | AppCommand::AudioWarp
-            | AppCommand::AudioWarpMode(_)
-            | AppCommand::AudioTranspose(_)
-            | AppCommand::AudioGain(_)
-            | AppCommand::AudioFadeShape(_)
-            | AppCommand::AudioCrossfade(_)
-            | AppCommand::AudioFades(_)
-            | AppCommand::AudioClearEnvelope => {
-                self.audio_command(command);
                 self.close_menubars();
                 Vec::new()
             }
@@ -9995,21 +9957,6 @@ impl<B: AudioBackend> Shell<B> {
             AppCommand::Uncombine => {
                 self.core.uncombine_selection();
                 self.close_menubars();
-                Vec::new()
-            }
-            // The Edit menu: the same commands the keys run, offered to the focused pane.
-            AppCommand::Cut
-            | AppCommand::Copy
-            | AppCommand::Paste
-            | AppCommand::Duplicate
-            | AppCommand::Delete
-            | AppCommand::SelectAll => {
-                if let Some((id, arg)) = command.command_id() {
-                    let pane = self.live_pane(self.focus);
-                    if let Some(actions) = self.core.pane_command(pane, id, arg) {
-                        self.pane_actions(&actions);
-                    }
-                }
                 Vec::new()
             }
             AppCommand::ToggleFlip => {
@@ -10704,22 +10651,6 @@ impl<B: AudioBackend> Shell<B> {
                 self.core.arrangement_mut().set_marker_list(show);
                 self.ui.show_marker_list = show;
                 self.ui_changed();
-                Vec::new()
-            }
-            // The marker commands live in the arrangement view: the menu runs them there, so
-            // a menu item and a key do the same thing wherever the focus is.
-            AppCommand::AddMarker
-            | AppCommand::AddRangeFromLoop
-            | AppCommand::SetEndMarker
-            | AppCommand::SetLeftLocator
-            | AppCommand::SetRightLocator
-            | AppCommand::PreviousMarker
-            | AppCommand::NextMarker => {
-                if let Some((id, arg)) = command.command_id()
-                    && let Some(actions) = self.core.pane_command(Pane::Arrangement, id, arg)
-                {
-                    self.pane_actions(&actions);
-                }
                 Vec::new()
             }
             AppCommand::ToggleRackNavigator => {

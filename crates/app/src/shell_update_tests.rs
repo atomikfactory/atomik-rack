@@ -564,10 +564,6 @@ fn the_help_menu_has_the_command() {
 #[test]
 fn the_command_is_reachable_by_its_registry_id() {
     assert_eq!(
-        AppCommand::CheckForUpdates.command_id(),
-        Some(("help.check_for_updates", None))
-    );
-    assert_eq!(
         AppCommand::from_command("help.check_for_updates", None),
         Some(AppCommand::CheckForUpdates)
     );

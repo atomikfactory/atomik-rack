@@ -134,8 +134,8 @@ fn the_command_is_in_the_help_menu_with_its_key() {
         .count();
     assert_eq!(count, 1);
     assert_eq!(
-        AppCommand::CommandPalette.command_id(),
-        Some(("view.command_palette", None))
+        AppCommand::from_command("view.command_palette", None),
+        Some(AppCommand::CommandPalette)
     );
 }
 

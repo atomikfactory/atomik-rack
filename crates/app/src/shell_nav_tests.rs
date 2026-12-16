@@ -45,8 +45,8 @@ fn the_song_overview_is_on_by_default_and_the_command_toggles_and_saves_it() {
         Some(AppCommand::ToggleSongOverview)
     );
     assert_eq!(
-        AppCommand::ToggleSongOverview.command_id(),
-        Some(("view.toggle_song_overview", None))
+        AppCommand::from_command("view.toggle_song_overview", None),
+        Some(AppCommand::ToggleSongOverview)
     );
     assert!(s.menu_state().song_overview);
     s.execute(AppCommand::ToggleSongOverview);

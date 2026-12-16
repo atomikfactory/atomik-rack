@@ -379,8 +379,8 @@ fn help_has_a_first_beat_tour_row_and_it_opens_a_new_song_and_the_beat_panel() {
     assert!(!s.modal_open() && s.core().file().is_none());
     assert!(painted(&mut s).contains("Start with the drums"));
     assert_eq!(
-        AppCommand::FirstBeatTour.command_id(),
-        Some(("help.first_beat_tour", None))
+        AppCommand::from_command("help.first_beat_tour", None),
+        Some(AppCommand::FirstBeatTour)
     );
 }
 

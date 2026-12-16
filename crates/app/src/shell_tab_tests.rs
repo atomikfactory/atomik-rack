@@ -118,7 +118,6 @@ fn commands_have_stable_ids_that_round_trip() {
         ("file.export_tab_pdf", AppCommand::ExportTabPdf),
         ("file.export_sheet_pdf", AppCommand::ExportSheetPdf),
     ] {
-        assert_eq!(command.command_id(), Some((id, None)));
         assert_eq!(AppCommand::from_command(id, None), Some(command));
     }
 }

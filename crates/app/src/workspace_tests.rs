@@ -576,17 +576,17 @@ fn the_window_menu_lists_the_open_songs_and_checks_the_one_with_the_audio() {
 #[test]
 fn song_windows_have_keys() {
     let (mut w, _backend) = workspace();
-    let keys = |w: &Workspace<Counting>, c: AppCommand| {
-        w.keymap().shortcut_text(c.command_id().unwrap().0, None)
-    };
-    for command in [
-        AppCommand::NewSongWindow,
-        AppCommand::OpenSongWindow,
-        AppCommand::CloseSongWindow,
-        AppCommand::NextSong,
-        AppCommand::PreviousSong,
+    for id in [
+        "window.new_song",
+        "window.open_song",
+        "window.close_song",
+        "window.next_song",
+        "window.previous_song",
     ] {
-        assert!(keys(&w, command).is_some(), "{command:?} has a key");
+        assert!(
+            w.keymap().shortcut_text(id, None).is_some(),
+            "{id} has a key"
+        );
     }
     // The key of New Song Window does what the menu item does.
     let (key, modifiers) =
