@@ -1036,12 +1036,6 @@ fn pane_command(id: &str, arg: Option<&str>) -> Option<Option<AppCommand>> {
     }))
 }
 
-/// The command a registry id and argument parse to, for the tests that run a menu command by its id.
-#[cfg(test)]
-pub(crate) fn registry_command(id: &str, arg: Option<&str>) -> AppCommand {
-    AppCommand::from_command(id, arg).unwrap_or_else(|| panic!("{id} {arg:?} is not a command"))
-}
-
 impl AppCommand {
     /// The command a registry id (and argument) stands for, if the app has one: the one parser
     /// from a command id to what the shell runs. Ids of commands the shell does not run yet give
@@ -5004,4 +4998,10 @@ mod tests {
             None
         );
     }
+}
+
+/// The command a registry id and argument parse to, for the tests that run a menu command by its id.
+#[cfg(test)]
+pub(crate) fn registry_command(id: &str, arg: Option<&str>) -> AppCommand {
+    AppCommand::from_command(id, arg).unwrap_or_else(|| panic!("{id} {arg:?} is not a command"))
 }
