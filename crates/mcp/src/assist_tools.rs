@@ -21,7 +21,6 @@ use atomik_app::assist::tools::{ToolKind, ToolRegistry};
 use atomik_app::session::SystemBackend;
 use atomik_app::shell::Shell;
 use serde_json::{Value, json};
-use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 /// The assistant tool.
@@ -205,14 +204,8 @@ fn assist(server: &mut Server, args: &Args) -> Result<ToolOutput, String> {
         script = script.then(reply_of(step)?);
     }
     let handle = script.handle();
-    let slot = Mutex::new(Some(script));
-    let maker: ProviderMaker = Arc::new(move || {
-        slot.lock()
-            .ok()
-            .and_then(|mut s| s.take())
-            .map(|p| Box::new(p) as Box<dyn atomik_ai::ChatProvider>)
-            .ok_or_else(|| "the scripted model was already used".to_owned())
-    });
+    let maker: ProviderMaker = atomik_ai::testing::maker_of(script);
+    shell.assistant_qa_inline();
     shell.assistant_qa_start(maker);
     if let Some(action) = action {
         let id = proposal.ok_or("`action` needs `proposal`")?;
@@ -250,12 +243,18 @@ fn assist(server: &mut Server, args: &Args) -> Result<ToolOutput, String> {
     }
     if let Some(text) = message {
         shell.assistant_send(text);
-        for _ in 0..2_000 {
+        // The scripted model runs on this thread, a turn per step: a handful of steps. Only an
+        // analysis or a measurement on its own worker thread is waited for.
+        let mut steps = 0;
+        let mut waits = 0;
+        while shell.assistant_agent().busy() && steps < 2_000 && waits < 4_000 {
             shell.assistant_step();
-            if !shell.assistant_agent().busy() {
-                break;
+            steps += 1;
+            let core = shell.core();
+            if core.assist_analyses_running() > 0 || core.assist_measuring() {
+                waits += 1;
+                std::thread::sleep(Duration::from_millis(5));
             }
-            std::thread::sleep(Duration::from_millis(5));
         }
         if shell.assistant_agent().busy() {
             return Ok(ToolOutput::error("the scripted request did not end"));

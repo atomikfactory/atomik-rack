@@ -47,7 +47,7 @@ fn song() -> Core {
 }
 
 fn run(c: &mut Core, text: &str, script: FakeProvider) -> AssistAgent {
-    let mut agent = AssistAgent::new(None);
+    let mut agent = AssistAgent::inline(None);
     agent.start(c, request(text, script)).unwrap();
     pump(&mut agent, c);
     agent
@@ -195,7 +195,7 @@ fn analyse_then_fix(tool: &str, id: &str) {
         ))
         .then(Reply::text("Preview it, then accept."));
     let handle = script.handle();
-    let mut agent = AssistAgent::new(None);
+    let mut agent = AssistAgent::inline(None);
     agent
         .start(&mut c, request("fix what is wrong with my mix", script))
         .unwrap();

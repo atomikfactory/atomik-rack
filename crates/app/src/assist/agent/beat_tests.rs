@@ -33,7 +33,7 @@ type Core = AppCore<RecordingSink>;
 fn run(c: &mut Core, text: &str, script: FakeProvider) -> AssistAgent {
     let handle = script.handle();
     let before = c.assist().proposals().len();
-    let mut agent = AssistAgent::new(None);
+    let mut agent = AssistAgent::inline(None);
     agent.start(c, request(text, script)).unwrap();
     pump(&mut agent, c);
     assert!(
@@ -643,7 +643,7 @@ fn a_warm_pad_and_a_melody_over_the_chorus_and_a_question_answered_with_a_citati
     let before = c.doc().clone();
     let script = script_c();
     let handle = script.handle();
-    let mut agent = AssistAgent::new(None);
+    let mut agent = AssistAgent::inline(None);
     agent.start(&mut c, request(SENTENCE_C, script)).unwrap();
     pump(&mut agent, &mut c);
     assert!(
@@ -995,7 +995,7 @@ fn a_bass_a_melody_and_an_arp_follow_the_chords_the_request_drafted_without_bein
         ))
         .then(Reply::text("Chords and a bass: preview it, then accept."));
     let handle = script.handle();
-    let mut agent = AssistAgent::new(None);
+    let mut agent = AssistAgent::inline(None);
     agent
         .start(
             &mut c,
@@ -1050,7 +1050,7 @@ fn without_drafted_chords_a_generator_still_reads_the_song_and_says_so() {
         ))
         .then(Reply::text("Drafted a bass."));
     let handle = script.handle();
-    let mut agent = AssistAgent::new(None);
+    let mut agent = AssistAgent::inline(None);
     agent.start(&mut c, request("a bass", script)).unwrap();
     pump(&mut agent, &mut c);
     let told = format!("{:?}", handle.requests().last().unwrap().messages);

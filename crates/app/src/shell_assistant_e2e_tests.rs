@@ -17,7 +17,6 @@ use super::assistant_tests::{Config, FAKE_KEY, claude, click, prefs_with_claude,
 use super::*;
 use crate::assist::agent::{AssistClock, EndKind, Entry};
 use crate::session::NullBackend;
-use atomik_ai::ChatProvider;
 use atomik_ai::testing::{FakeHttp, FakeProvider, FakeReply, Reply};
 use atomik_core::PPQ;
 use atomik_model::{
@@ -25,21 +24,12 @@ use atomik_model::{
     WorkflowCommand,
 };
 use serde_json::{Value, json};
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 
 const SYNTH: &str = "atomik.poly-synth";
 const BAR: i64 = 4 * PPQ;
 
-pub(super) fn maker(p: FakeProvider) -> crate::assist::agent::ProviderMaker {
-    let slot = Mutex::new(Some(p));
-    Arc::new(move || {
-        slot.lock()
-            .ok()
-            .and_then(|mut s| s.take())
-            .map(|p| Box::new(p) as Box<dyn ChatProvider>)
-            .ok_or_else(|| "used".to_owned())
-    })
-}
+pub(super) use atomik_ai::testing::maker_of as maker;
 
 /// A synth track called `name` with a clip of eight notes in bars 1 and 2.
 pub(super) fn song(s: &mut Shell<NullBackend>, name: &str) {
