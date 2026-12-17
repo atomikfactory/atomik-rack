@@ -153,13 +153,14 @@ impl<S: EngineSink> AppCore<S> {
         }
         for (n, (device, zones)) in swaps.into_iter().enumerate() {
             // The devices after the first fold into its undo step. A rejection is reported.
-            self.join_next = n > 0;
-            let _ = self.apply_command(Command::SetZones {
-                device,
-                zones,
-                merge: None,
-            });
-            self.join_next = false;
+            let _ = self.apply_command_as(
+                Command::SetZones {
+                    device,
+                    zones,
+                    merge: None,
+                },
+                EditMode::joined(n > 0),
+            );
         }
         self.document.end_merge();
     }

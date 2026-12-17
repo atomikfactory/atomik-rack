@@ -19,7 +19,8 @@
 //! ```
 //!
 //! Pad 1 is at the **bottom** (GM convention: the kick at the bottom, like a drum-machine
-//! pad block). A row header shows the pad number and the original file name of the first zone
+//! pad block). A row header shows the pad number and the synthesised module the pad plays
+//! ("Kick"), else the original file name of the first zone
 //! of the pad (`RackDoc::assets`), else the note name of the pad key with C4 = 60. Empty pads
 //! are dimmed. Columns are the clip's steps; shading marks beats and bars (from the song
 //! meter). The cell width fits the steps when it can (14 to 44 px); otherwise the grid
@@ -436,7 +437,8 @@ impl StepEditorView {
     pub fn open(&mut self, device: DeviceKey, clip: Option<ClipId>) {
         if self.device.as_ref() != Some(&device) || self.clip_id != clip {
             self.scroll_x = 0.0;
-            self.scroll_y = 0.0;
+            // Pad 1 (the kick) is the bottom row: open scrolled to it, not to pad 16.
+            self.scroll_y = f64::MAX;
             self.clip = None;
         }
         self.device = Some(device);
@@ -445,6 +447,7 @@ impl StepEditorView {
         self.drag = Drag::None;
         self.drop = None;
         self.repaint = true;
+        self.clamp_scrolls();
     }
 
     /// Closes the editor (it then ignores input and paints an empty state).
@@ -608,8 +611,8 @@ impl StepEditorView {
             .count()
     }
 
-    /// The name shown in the header of `pad`: the original file name of its first zone's
-    /// asset, else the note name of its key (C4 = 60).
+    /// The name shown in the header of `pad`: the synthesised module it plays ("Kick"), else the
+    /// original file name of its first zone's asset, else the note name of its key (C4 = 60).
     pub fn pad_name(&self, pad: u8) -> String {
         let pad = pad.clamp(1, PAD_COUNT);
         self.pad_files[usize::from(pad - 1)]
@@ -782,7 +785,11 @@ impl StepEditorView {
         let mut sound = [false; 16];
         for pad in 1..=PAD_COUNT {
             let i = usize::from(pad - 1);
-            if let Some(zi) = pad_zones(&d.zones, pad).next() {
+            if let Some(module) = synth_module(d, pad) {
+                // A module pad plays without any sample: it has a sound and a name.
+                sound[i] = true;
+                files[i] = Some(module);
+            } else if let Some(zi) = pad_zones(&d.zones, pad).next() {
                 sound[i] = true;
                 files[i] = doc
                     .assets
@@ -1055,7 +1062,9 @@ impl StepEditorView {
         })))
     }
 
-    /// One `Batch` that sets `grid` and, when needed, the clip length (`steps * s`).
+    /// One `Batch` that sets `grid` and, when needed, the clip length (`steps * s`). A clip that
+    /// repeats its pattern (its loop is one pattern long) keeps its length and repeats the new
+    /// pattern instead.
     fn grid_batch(&self, grid: StepGrid) -> Option<UiAction> {
         let clip = self.clip.as_ref()?;
         let mut cmds = vec![Command::Song(SongCommand::SetClipGrid {
@@ -1063,14 +1072,22 @@ impl StepEditorView {
             grid: Some(grid),
             merge: None,
         })];
-        let length = i64::from(grid.steps) * grid.resolution.ticks();
-        if length != clip.length {
+        let pattern = i64::from(grid.steps) * grid.resolution.ticks();
+        let old = self.grid();
+        let looping = clip.loop_length == Some(i64::from(old.steps) * old.resolution.ticks());
+        let (length, loop_length) = if looping {
+            let length = clip.length.max(pattern);
+            (length, (length > pattern).then_some(pattern))
+        } else {
+            (pattern, clip.loop_length)
+        };
+        if length != clip.length || loop_length != clip.loop_length {
             cmds.push(Command::Song(SongCommand::SetClipGeometry {
                 id: clip.id,
                 start: clip.start,
                 length,
                 offset: clip.offset,
-                loop_length: clip.loop_length,
+                loop_length,
                 muted: clip.muted,
                 merge: None,
             }));
@@ -1508,6 +1525,21 @@ impl StepEditorView {
             .filter_map(|n| pad_of_key(n.key))
             .collect()
     }
+}
+
+/// The capitalised name of the synthesised module (`padN.module`) `pad` plays, `None` for a
+/// sample pad.
+fn synth_module(d: &atomik_model::RackDevice, pad: u8) -> Option<String> {
+    let v = *d.params.get(&format!("pad{pad}.module"))?;
+    let i = if v.is_nan() {
+        0
+    } else {
+        v.round().clamp(0.0, 6.0) as usize
+    };
+    let name = crate::autolayout::DRUM_MODULES.get(i).filter(|_| i > 0)?;
+    let mut chars = name.chars();
+    let first = chars.next()?;
+    Some(first.to_uppercase().chain(chars).collect())
 }
 
 /// Whether a note starting at `tick` lies in step `step` of length `s`.

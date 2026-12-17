@@ -30,6 +30,8 @@ atomik-dsp.workspace = true
 atomik-audio-file.workspace = true
 # Third-party plugins in a bounce: the shared provider and the CLAP backend.
 atomik-plugin-host.workspace = true
+# How a document of an ARA plugin is opened, per backend.
+atomik-plugin-ara.workspace = true
 atomik-plugin-clap.workspace = true
 atomik-plugin-vst3.workspace = true
 # The sandbox: each plugin instance in its own atomik-plugin-host process (on by default).

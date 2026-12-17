@@ -1056,3 +1056,99 @@ fn the_piano_roll_names_the_pads_of_a_drum_track_and_nothing_else() {
     c.open_piano_roll(synth_clip);
     assert!(c.piano_roll().key_labels().is_none());
 }
+
+// ------------------------------------------------------------------ first beat
+
+/// A rendered project's two channels, from the start of the song.
+fn render_of(doc: &atomik_model::RackDoc) -> Vec<Vec<f32>> {
+    atomik_render::project::render_doc_in(
+        doc,
+        &default_registry(),
+        &atomik_render::project::ProjectOptions::default(),
+        None,
+    )
+    .unwrap()
+    .channels
+}
+
+/// The loudest sample of `channels` between seconds `from` and `to`.
+fn peak_between(channels: &[Vec<f32>], from: f64, to: f64) -> f32 {
+    let (a, b) = ((from * 48_000.0) as usize, (to * 48_000.0) as usize);
+    channels
+        .iter()
+        .flat_map(|ch| ch.iter().skip(a).take(b.saturating_sub(a)))
+        .fold(0.0, |m, x| m.max(x.abs()))
+}
+
+fn created_drum_core() -> AppCore<RecordingSink> {
+    use atomik_model::{CreateOptions, CreateSource, WorkflowCommand};
+    let mut c = AppCore::with_registry(RecordingSink::new(), default_registry(), empty_doc(), None);
+    c.apply_command(Command::Workflow(WorkflowCommand::CreateInstrument {
+        index: usize::MAX,
+        source: CreateSource::Type(DRUMS.into()),
+        key: Some(key("drm")),
+        options: CreateOptions::default(),
+    }))
+    .unwrap();
+    c
+}
+
+#[test]
+fn a_drum_machine_the_user_creates_plays_a_kit_in_the_same_undo_step() {
+    let mut c = created_drum_core();
+    // The kit is part of the creation: one undo removes the device and its kit together.
+    assert!(c.undo());
+    assert!(c.doc().device(&key("drm")).is_none(), "one undo step");
+    assert!(c.redo());
+    let d = c.doc().device(&key("drm")).unwrap();
+    assert_eq!(d.params.get("pad1.module"), Some(&1.0), "kick on pad 1");
+    assert_eq!(d.params.get("pad3.module"), Some(&2.0), "snare on pad 3");
+    assert_eq!(
+        d.params.get("pad7.module"),
+        Some(&3.0),
+        "closed hat on pad 7"
+    );
+    // A kick hit on the first beat sounds.
+    let clip = note_clip(0, BAR, vec![Note::new(0, PPQ, pad_key(1), 0.9)]);
+    c.apply_command(Command::Song(SongCommand::AddClip {
+        device: key("drm"),
+        lane: 0,
+        clip,
+    }))
+    .unwrap();
+    assert!(peak_between(&render_of(c.doc()), 0.0, 1.0) > 0.05, "silent");
+}
+
+#[test]
+fn a_plain_add_and_a_saved_drum_machine_keep_their_pads_as_they_are() {
+    let c = drum_core();
+    let d = c.doc().device(&key("drm")).unwrap();
+    assert!(
+        d.params.keys().all(|k| !k.ends_with(".module")),
+        "AddDevice and a restored song set no module: {:?}",
+        d.params
+    );
+}
+
+#[test]
+fn a_drum_clip_drawn_over_four_bars_repeats_its_one_bar_pattern() {
+    let mut c = drum_core();
+    let notes = vec![Note::new(0, PPQ / 4, pad_key(1), 0.9)];
+    let id = add_track_and_clip(&mut c, "drm", note_clip(0, 4 * BAR, notes));
+    c.open_step_editor(key("drm"), Some(id));
+    assert_eq!(clip_of(&c, id).loop_length, Some(BAR), "one bar repeats");
+    assert_eq!(clip_of(&c, id).length, 4 * BAR);
+    // Opening it again changes nothing more.
+    c.open_step_editor(key("drm"), Some(id));
+    c.undo();
+    assert_eq!(clip_of(&c, id).loop_length, None, "one undo step");
+}
+
+#[test]
+fn a_clip_with_notes_past_the_pattern_is_not_looped() {
+    let mut c = drum_core();
+    let notes = vec![Note::new(2 * BAR, PPQ / 4, pad_key(1), 0.9)];
+    let id = add_track_and_clip(&mut c, "drm", note_clip(0, 4 * BAR, notes));
+    c.open_step_editor(key("drm"), Some(id));
+    assert_eq!(clip_of(&c, id).loop_length, None);
+}

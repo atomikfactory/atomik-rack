@@ -128,7 +128,7 @@ impl<S: EngineSink> AppCore<S> {
     ) -> Result<(), String> {
         // Aimed at this device, a patch is an audition: accepted or cancelled later.
         let trial = self.browsing(device);
-        self.apply_patch_with(path, device, trial)
+        self.apply_patch_with(path, device, EditMode::trial(trial))
     }
 
     /// [`Self::apply_patch_file`], as a trial step (no undo entry) or as an undo step.
@@ -136,7 +136,7 @@ impl<S: EngineSink> AppCore<S> {
         &mut self,
         path: &Path,
         device: &DeviceKey,
-        trial: bool,
+        mode: EditMode,
     ) -> Result<(), String> {
         let name = file_name(path);
         let text = atomik_model::read_document_text(path)
@@ -172,12 +172,13 @@ impl<S: EngineSink> AppCore<S> {
             snapshot.devices[0].patch_name = own;
         }
         let assets = snapshot.assets.clone();
-        self.trial_next = trial;
-        let applied = self.apply_workflow(WorkflowCommand::ApplyPatch {
-            device: device.clone(),
-            snapshot,
-        });
-        self.trial_next = false;
+        let applied = self.apply_workflow_as(
+            WorkflowCommand::ApplyPatch {
+                device: device.clone(),
+                snapshot,
+            },
+            mode,
+        );
         applied?;
         self.adopt_assets(&path.with_extension(""), &assets);
         self.patches.last.insert(device.clone(), path.to_path_buf());
@@ -677,7 +678,7 @@ impl<S: EngineSink> AppCore<S> {
         {
             return;
         }
-        match self.apply_patch_with(path, &device, true) {
+        match self.apply_patch_with(path, &device, EditMode::TRIAL) {
             Ok(()) => self.note_audition(path),
             Err(message) if !message.is_empty() => self.report(message),
             Err(_) => {}

@@ -952,7 +952,9 @@ The folder can be deleted at any time; the pictures are made again.
 
 File > Import > Import Song from Another DAW opens a song made in another program and adds its arrangement to the song
 that is open. It reads songs saved by Reason 12, 13 and 14 (`.reason`, self-contained or not: the audio the song holds
-comes along).
+comes along) and DAWproject files (`.dawproject`), the open exchange format that Bitwig Studio, Studio One and Cubase
+(14 and later) export (each program has a DAWproject export; the name of the menu item varies); the dialog, the choices and the import are the same
+for both.
 
 The song is read first, without changing anything, and the import dialog lists every track that has clips:
 
@@ -970,6 +972,10 @@ Import adds the checked tracks in one undo step: note clips with their notes, au
 recordings (stored in the project like imported audio), tempo ramps and steps, time signature changes and the loop.
 The note under the list and the status line say what does not come along: device sounds and patches (other than a
 VST3's), mixer settings, effects, automation other than tempo and meter, blocks, and plugins that are not installed.
+A DAWproject song plays its audio at the speed it was recorded: audio that the other program stretched to the song's
+tempo plays unstretched here, and the note counts those clips. Audio files that a DAWproject names outside the file are
+looked up next to it (relative paths) or where the file says; one that cannot be found is listed and its clips are left
+out.
 
 ## Share a project
 

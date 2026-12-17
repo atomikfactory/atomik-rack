@@ -59,7 +59,9 @@ pub struct Device {
     /// The name the user gave it (may be empty: an unnamed mixer channel).
     pub name: String,
     /// Its type: a Reason device name (`SubTractor Analog Synth`), a Rack Extension id
-    /// (`se.propellerheads.Europa`) or a plugin (`vst3.<class id>.<name>`, `vst.<id>.<name>`).
+    /// (`se.propellerheads.Europa`) or a plugin (`vst3.<class id>.<name>`, `vst.<id>.<name>`,
+    /// `clap.<id>.<name>`, `au.<id>.<name>`; a dot in an id is written `_`). A DAWproject
+    /// built-in device is just its name.
     pub type_name: String,
     /// A VST3 plugin's saved state: the `.vstpreset` its patch holds (`None` for other devices,
     /// or when the patch holds none).
@@ -67,9 +69,12 @@ pub struct Device {
 }
 
 impl Device {
-    /// True for a VST2 or VST3 plugin.
+    /// True for a plugin: VST2 (`vst.`), VST3 (`vst3.`), CLAP (`clap.`) or Audio Unit (`au.`)
+    /// in the `<format>.<id>.<name>` form of [`Self::type_name`].
     pub fn is_plugin(&self) -> bool {
-        self.type_name.starts_with("vst3.") || self.type_name.starts_with("vst.")
+        ["vst3.", "vst.", "clap.", "au."]
+            .iter()
+            .any(|p| self.type_name.starts_with(p))
     }
 
     /// The VST3 class id of a VST3 plugin device: 32 lowercase hex digits.
@@ -127,6 +132,11 @@ pub struct AudioClip {
     /// Ticks into the recording where the clip starts playing (the recording starts this long
     /// before the clip; negative when it starts after the clip start).
     pub offset: i64,
+    /// Where the clip starts playing the recording as a time, in microseconds, when the song
+    /// says it in seconds (the DAWproject reader does): it then replaces [`Self::offset`]
+    /// (which that reader leaves 0), so no tempo is involved. `None` for a song that says
+    /// ticks.
+    pub offset_micros: Option<i64>,
     /// The recording it plays: an index into [`Track::recordings`], `None` when the song does
     /// not say which.
     pub recording: Option<usize>,
@@ -616,6 +626,7 @@ fn read_clip(
                 start,
                 length,
                 offset: -i64::from(rel),
+                offset_micros: None,
                 // Resolved against the track's recordings once they are read.
                 recording: index.map(|i| i as usize),
                 recording_name,

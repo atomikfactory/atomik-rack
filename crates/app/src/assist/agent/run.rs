@@ -328,7 +328,7 @@ impl AssistAgent {
             tracks: None,
         };
         let summary = AssistHost::summary(core, &opts);
-        let revision = AssistHost::base(core).1;
+        let revision = AssistHost::base(core).revision();
         let mut context: Vec<String> = Vec::new();
         core.set_assist_language(&req.language);
         context.push(format!(

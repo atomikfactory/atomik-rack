@@ -188,7 +188,7 @@ fn get_notes(host: &mut dyn AssistHost, _: &Call<'_>, args: &Value) -> Result<St
     let a: NotesArgs = parse(args)?;
     host.sync_aliases();
     let id = host.aliases().clip(&a.clip).map_err(|e| e.to_string())?;
-    let (rack, _) = host.base();
+    let rack = host.base();
     let aliases = host.aliases();
     let (track, lane, clip) = grid::find_clip(&rack, id)
         .ok_or_else(|| format!("`{}` is no longer in the song", a.clip))?;
@@ -405,7 +405,7 @@ fn get_device(host: &mut dyn AssistHost, _: &Call<'_>, args: &Value) -> Result<S
         .device(&a.device)
         .map_err(|e| e.to_string())?
         .clone();
-    let (rack, _) = host.base();
+    let rack = host.base();
     let registry = host.registry();
     let namer = Namer {
         aliases: host.aliases(),
@@ -497,7 +497,7 @@ struct FindArgs {
 fn find_params(host: &mut dyn AssistHost, _: &Call<'_>, args: &Value) -> Result<String, String> {
     let a: FindArgs = parse(args)?;
     host.sync_aliases();
-    let (rack, _) = host.base();
+    let rack = host.base();
     let registry = host.registry();
     let aliases = host.aliases();
     let namer = Namer {
@@ -606,7 +606,7 @@ fn device_types(host: &mut dyn AssistHost, _: &Call<'_>, args: &Value) -> Result
 fn selection(host: &mut dyn AssistHost, _: &Call<'_>, _: &Value) -> Result<String, String> {
     host.sync_aliases();
     let sel: SelectionInfo = host.selection();
-    let (rack, _) = host.base();
+    let rack = host.base();
     let aliases = host.aliases();
     let table = rack.song.meter_table();
     let map = table.map();

@@ -326,8 +326,10 @@ struct Managed {
     editor_opening: bool,
     /// A restart asked for while the editor was opening.
     deferred_restart: bool,
-    /// The background capture of the plugin state (see [`PluginManager::request_capture`]).
+    /// The capture of the plugin state that was asked for (see [`PluginManager::ask_capture`]).
     capture: CaptureSlot,
+    /// The preset load that was asked for (see [`PluginManager::ask_preset_load`]).
+    load: LoadSlot,
     /// The call the plugin has not answered while its process is alive, as the last poll saw it.
     not_responding: Option<String>,
     /// The plugin's param table changed at the restart that is activating it.
@@ -427,7 +429,17 @@ struct CaptureSlot {
     ready: Option<Result<PluginStateBlob, BackendError>>,
 }
 
-/// A background capture that has come back, from [`PluginManager::poll_capture`].
+/// The one preset load an instance can have outstanding.
+#[derive(Default)]
+struct LoadSlot {
+    /// A load was asked for and has not been collected.
+    out: bool,
+    /// The outcome, when it was there at the request (a plugin in this process, or an offline
+    /// run that waited for it).
+    ready: Option<Result<(), BackendError>>,
+}
+
+/// A capture that has come back, from [`PluginManager::collect_capture`].
 #[derive(Debug)]
 pub struct CaptureLanded {
     /// The state, or why there is none.
@@ -1223,6 +1235,7 @@ impl PluginManager {
                 editor_opening: false,
                 deferred_restart: false,
                 capture: CaptureSlot::default(),
+                load: LoadSlot::default(),
                 not_responding: None,
                 layout_changed: false,
                 again: false,
@@ -1272,16 +1285,16 @@ impl PluginManager {
         }
     }
 
-    /// Asks the instance for its state without waiting for it (the live app's way: a plugin
-    /// whose main thread is busy answers when it is free, and nothing here stands still);
-    /// [`PluginManager::poll_capture`] collects it. At most one request is out per instance: a
+    /// Asks the instance for its state. Live, nothing is waited for (a plugin
+    /// whose main thread is busy answers when it is free); offline the plugin is waited for here,
+    /// and [`PluginManager::collect_capture`] collects the answer. At most one request is out per instance: a
     /// request while one is out only notes that the state may have changed since (the answer
     /// then says `again`). A plugin in this process answers at once.
     ///
     /// # Errors
     /// An unknown instance.
-    pub fn request_capture(&mut self, id: InstanceId) -> Result<(), ManagerError> {
-        assert_main_thread("PluginManager::request_capture");
+    pub fn ask_capture(&mut self, id: InstanceId) -> Result<(), ManagerError> {
+        assert_main_thread("PluginManager::ask_capture");
         let m = self.get(id)?;
         if m.capture.out {
             m.capture.again = true;
@@ -1291,7 +1304,7 @@ impl PluginManager {
             out: true,
             ..CaptureSlot::default()
         };
-        if m.instance.background_capture() {
+        if m.cfg.mode == RunMode::Realtime && m.instance.background_capture() {
             if let Err(e) = m.instance.request_capture() {
                 m.capture.ready = Some(Err(e));
             }
@@ -1301,15 +1314,15 @@ impl PluginManager {
         Ok(())
     }
 
-    /// True while a [`PluginManager::request_capture`] of the instance has not been collected.
+    /// True while a [`PluginManager::ask_capture`] of the instance has not been collected.
     pub fn capture_out(&self, id: InstanceId) -> bool {
         self.instances.get(&id).is_some_and(|m| m.capture.out)
     }
 
-    /// The answer to [`PluginManager::request_capture`] if it has come; never waits. An
+    /// The answer to [`PluginManager::ask_capture`] if it has come; never waits. An
     /// instance that is gone answers at once with a stale error.
-    pub fn poll_capture(&mut self, id: InstanceId) -> Option<CaptureLanded> {
-        assert_main_thread("PluginManager::poll_capture");
+    pub fn collect_capture(&mut self, id: InstanceId) -> Option<CaptureLanded> {
+        assert_main_thread("PluginManager::collect_capture");
         let Some(m) = self.instances.get_mut(&id) else {
             return Some(CaptureLanded {
                 result: Err(ManagerError::UnknownInstance(id)),
@@ -1416,30 +1429,47 @@ impl PluginManager {
         Ok(self.get(id)?.instance.begin_read_params()?)
     }
 
-    /// Starts loading a preset into a living instance without waiting (the live app): true when
-    /// it is loaded, false when [`PluginManager::poll_load_preset`] says when it is. Read the
-    /// new state afterwards.
+    /// Asks the instance to load a preset; [`PluginManager::collect_preset_load`] collects the
+    /// outcome, and the new state is read afterwards. Live, the load goes on without waiting (a
+    /// sampler reading its library does not hold the interface); offline the plugin is waited
+    /// for here and the outcome is there at the first look, so a bounce does not depend on how
+    /// long the plugin takes. A capture that is out describes the state being replaced and is
+    /// marked out of date.
     ///
     /// # Errors
-    /// An unknown instance, or what the plugin said.
-    pub fn begin_load_preset(
-        &mut self,
-        id: InstanceId,
-        preset: &str,
-    ) -> Result<bool, ManagerError> {
-        assert_main_thread("PluginManager::begin_load_preset");
+    /// An unknown instance, or what the plugin said at once.
+    pub fn ask_preset_load(&mut self, id: InstanceId, preset: &str) -> Result<(), ManagerError> {
+        assert_main_thread("PluginManager::ask_preset_load");
         let m = self.get(id)?;
-        // A capture asked for before the load describes the state that is being replaced.
         m.capture.stale |= m.capture.out;
-        Ok(m.instance.begin_load_preset(preset)?)
+        let ready = if m.cfg.mode == RunMode::Offline {
+            Some(m.instance.load_preset(preset))
+        } else if m.instance.begin_load_preset(preset)? {
+            Some(Ok(()))
+        } else {
+            None
+        };
+        if let Some(Err(e)) = ready {
+            return Err(e.into());
+        }
+        m.load = LoadSlot { out: true, ready };
+        Ok(())
     }
 
-    /// The outcome of the preset load [`PluginManager::begin_load_preset`] started, once;
-    /// `None` while the plugin has not answered.
-    pub fn poll_load_preset(&mut self, id: InstanceId) -> Option<Result<(), ManagerError>> {
-        assert_main_thread("PluginManager::poll_load_preset");
+    /// The outcome of the load [`PluginManager::ask_preset_load`] started, once; `None` while
+    /// the plugin has not answered (or none was asked). Never waits.
+    pub fn collect_preset_load(&mut self, id: InstanceId) -> Option<Result<(), ManagerError>> {
+        assert_main_thread("PluginManager::collect_preset_load");
         let m = self.instances.get_mut(&id)?;
-        Some(m.instance.poll_load_preset()?.map_err(ManagerError::from))
+        if !m.load.out {
+            return None;
+        }
+        let got = match m.load.ready.take() {
+            Some(got) => got,
+            None => m.instance.poll_load_preset()?,
+        };
+        m.load = LoadSlot::default();
+        Some(got.map_err(ManagerError::from))
     }
 
     /// The plugin's display text of a param value (never asked on the audio thread). A plugin
@@ -1610,7 +1640,7 @@ impl PluginManager {
     }
 
     /// Closes the editor without capturing: the live app asks for the state afterwards with
-    /// [`PluginManager::request_capture`], so a plugin that is busy does not hold it up.
+    /// [`PluginManager::ask_capture`], so a plugin that is busy does not hold it up.
     ///
     /// # Errors
     /// An unknown instance.

@@ -172,6 +172,43 @@ fn pad_names_are_file_names_else_note_names_with_c4_equals_60() {
 }
 
 #[test]
+fn a_module_pad_shows_its_module_name_and_counts_as_a_sound() {
+    let mut doc = drum_doc();
+    let d = doc
+        .devices
+        .iter_mut()
+        .find(|d| d.key == key("drums"))
+        .unwrap();
+    d.params.insert("pad3.module".into(), 3.0);
+    d.params.insert("pad4.module".into(), 2.0);
+    let (_, _, v) = setup_with(doc, Some(CLIP));
+    assert_eq!(v.pad_name(3), "Hat");
+    assert_eq!(v.pad_name(4), "Snare");
+    assert!(v.pad_has_sound(3) && v.pad_has_sound(4) && !v.pad_has_sound(5));
+    assert_eq!(
+        v.pad_name(1),
+        "kick_808.wav",
+        "a sample pad keeps its file name"
+    );
+}
+
+#[test]
+fn a_short_pane_opens_scrolled_so_pad_1_is_in_view() {
+    let doc = drum_doc();
+    let reg = registry();
+    let mut v = atomik_ui::StepEditorView::new(atomik_ui::Theme::dark());
+    let bounds = atomik_ui::kurbo::Rect::new(0.0, 0.0, 1000.0, 200.0);
+    v.set_bounds(bounds);
+    v.open(key("drums"), Some(CLIP));
+    v.sync(&doc, &reg);
+    let y = v.header_center(1).y;
+    assert!(
+        y > 0.0 && y < bounds.y1,
+        "pad 1 header at {y} inside the pane"
+    );
+}
+
+#[test]
 fn clicking_an_empty_cell_adds_a_one_step_note_at_the_default_level() {
     let (mut d, reg, mut v) = setup();
     assert_eq!(v.default_level(), VelocityLevel::Medium);
@@ -488,6 +525,21 @@ fn a_steps_change_is_one_batch_and_sets_the_length() {
         resync(&mut v, &d, &reg);
         assert_eq!(v.grid().steps, steps);
     }
+}
+
+#[test]
+fn a_clip_that_repeats_its_pattern_keeps_its_length_when_the_steps_change() {
+    let mut doc = drum_doc();
+    // A four-bar clip whose loop is the one-bar pattern.
+    let clip = doc.song_mut().tracks[0].lanes[0].clips.first_mut().unwrap();
+    clip.length = 4 * 16 * S16;
+    clip.loop_length = Some(16 * S16);
+    let (mut d, reg, mut v) = setup_with(doc, Some(CLIP));
+    let a = ck!(v, d, reg, v.steps_button_center(32));
+    apply_all(&mut d, &reg, &a);
+    let c = clip_of(d.doc());
+    assert_eq!(c.length, 4 * 16 * S16, "the clip keeps its four bars");
+    assert_eq!(c.loop_length, Some(32 * S16), "the new pattern repeats");
 }
 
 #[test]

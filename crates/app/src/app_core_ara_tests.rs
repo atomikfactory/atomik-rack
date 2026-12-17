@@ -14,12 +14,12 @@ use crate::offline_sink::OfflineSink;
 use crate::plugin_test_support::*;
 use atomik_audio_file::{AudioData, write_wav_f32};
 use atomik_core::PPQ;
-use atomik_device_sdk::PluginRef;
+use atomik_device_sdk::{PluginFormat, PluginRef};
 use atomik_model::ara::AraSessionInfo;
 use atomik_model::{AraCommand, ClipContent, ClipId, Command, SongCommand, empty_doc};
 use atomik_plugin_ara::{
-    ApplyOutcome, AraAnswer, AraDocument, AraError, AraEvent, CallId, GraphOp, GraphSpec,
-    ModificationId, RegionId, apply_ops,
+    ApplyOutcome, AraAnswer, AraDocument, AraError, AraEvent, AraOpenConfig, AraOpener, AraOpening,
+    CallId, GraphOp, GraphSpec, ModificationId, RegionId, SourceOpener, apply_ops,
 };
 use atomik_plugin_host::{AraDocumentId, AraInfo, PluginEvent, PluginEventKind};
 use atomik_test_ara_core::instance::params;
@@ -479,6 +479,25 @@ impl AraDocument for Fake {
     }
 }
 
+/// The test adapter of the seam: a backend that opens the scripted document of the next script.
+/// What the fake opens a document with: the plugin asked for gives the document.
+type OpenScript = Box<dyn FnMut(&PluginRef) -> Result<Box<dyn AraDocument>, AraError>>;
+
+struct FakeAraOpener {
+    open: RefCell<OpenScript>,
+}
+
+impl AraOpener for FakeAraOpener {
+    fn begin_open(
+        &self,
+        plugin: &PluginRef,
+        _config: &AraOpenConfig,
+        _files: Arc<dyn SourceOpener>,
+    ) -> Result<AraOpening, AraError> {
+        (self.open.borrow_mut())(plugin).map(AraOpening::Ready)
+    }
+}
+
 /// Makes every document the app opens the scripted one. Each document the app opens gets its own
 /// script from `scripts` (the last is used again when the list runs out).
 fn script_documents(core: &mut AppCore<OfflineSink>, scripts: Vec<Shared>) {
@@ -494,13 +513,18 @@ fn script_documents(core: &mut AppCore<OfflineSink>, scripts: Vec<Shared>) {
         .clone()
     };
     let opened = Rc::new(RefCell::new(0usize));
-    core.ara.open_with = Some(Box::new(move |_| {
-        let mut n = opened.borrow_mut();
-        let script = scripts[(*n).min(scripts.len() - 1)].clone();
-        *n += 1;
-        let doc: Box<dyn AraDocument> = Box::new(Fake::new(&script, info.clone()));
-        Some(Ok(doc))
-    }));
+    let opener = Rc::new(FakeAraOpener {
+        open: RefCell::new(Box::new(move |_| {
+            let mut n = opened.borrow_mut();
+            let script = scripts[(*n).min(scripts.len() - 1)].clone();
+            *n += 1;
+            let doc: Box<dyn AraDocument> = Box::new(Fake::new(&script, info.clone()));
+            Ok(doc)
+        })),
+    });
+    for format in [PluginFormat::Clap, PluginFormat::Vst3] {
+        core.plugin_host().set_ara_opener(format, opener.clone());
+    }
 }
 
 fn script() -> Shared {

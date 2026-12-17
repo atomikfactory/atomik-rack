@@ -55,8 +55,8 @@ impl<S: EngineSink> AppCore<S> {
     /// A sentence for the model: no such proposal, it is in the song already, it no longer
     /// applies, the range is too long, or two measurements already run.
     pub fn assist_start_measure(&mut self, query: MeasureQuery) -> Result<u64, String> {
-        let (base, _) = self.assist_base();
-        self.assist.aliases.sync(base.doc());
+        let base = self.assist_base();
+        self.assist.aliases.sync(base.rack());
         let id = &query.proposal;
         let entry = self
             .assist
@@ -93,13 +93,13 @@ impl<S: EngineSink> AppCore<S> {
             .filter(|i| todo.contains(&i.id))
             .collect();
         let built = self
-            .assist_compile(&base, &list, entry.refs.clone())
+            .assist_compile(base.document(), &list, entry.refs.clone())
             .map_err(|e| {
                 format!(
                     "`{id}` no longer applies to the song as it is ({e}): revise it or draft it again"
                 )
             })?;
-        let before = base.doc();
+        let before = base.rack();
         let after = built.after.doc();
         // The range, in ticks of the song as it is.
         let table = before.song.meter_table();

@@ -28,9 +28,9 @@
 //! it. A result is cached by asset, span and sensitivity (a few at most) and never saved: it is
 //! found again when the clip opens. The edits themselves are the clip's saved `pitch_edits`.
 
-use super::AppCore;
 use super::audio_edit_ops::for_each_chunk;
 use super::slicer::LOOP_SLICER;
+use super::{AppCore, EditMode};
 use crate::audio_import::{VocalFound, spawn_clip_onsets, spawn_vocal};
 use crate::sink::EngineSink;
 use atomik_model::slice_edit;
@@ -616,20 +616,21 @@ impl<S: EngineSink> AppCore<S> {
         else {
             return;
         };
-        self.join_next = true;
-        let _ = self.apply_command(Command::Batch(vec![
-            Command::SetParam {
-                key: key.clone(),
-                param: BEATS_PARAM.to_owned(),
-                value: beats as f32,
-                merge: None,
-            },
-            Command::SetZones {
-                device: key,
-                zones,
-                merge: None,
-            },
-        ]));
-        self.join_next = false;
+        let _ = self.apply_command_as(
+            Command::Batch(vec![
+                Command::SetParam {
+                    key: key.clone(),
+                    param: BEATS_PARAM.to_owned(),
+                    value: beats as f32,
+                    merge: None,
+                },
+                Command::SetZones {
+                    device: key,
+                    zones,
+                    merge: None,
+                },
+            ]),
+            EditMode::JOIN,
+        );
     }
 }
