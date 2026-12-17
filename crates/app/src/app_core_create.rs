@@ -106,6 +106,12 @@ impl<S: EngineSink> AppCore<S> {
                 }
             }
         }
+        if matches!(
+            command,
+            WorkflowCommand::CreateInstrument { .. } | WorkflowCommand::CreateInstrumentAt { .. }
+        ) {
+            self.give_starter_kit(&pre.scope_keys);
+        }
         let doc = self.document.doc();
         if let WorkflowCommand::AutoRoute { devices, .. } = command {
             let n = devices.len();
