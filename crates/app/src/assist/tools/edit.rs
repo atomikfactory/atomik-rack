@@ -275,7 +275,7 @@ fn scale_of(
     root: Option<&str>,
     scale: Option<&str>,
 ) -> Result<Scale, String> {
-    let song = host.base().0.song.harmony.key_at(0);
+    let song = host.base().song.harmony.key_at(0);
     let root = match root {
         Some(r) => pc_of(r).ok_or_else(|| format!("`{r}` is not a note name (A, F#, Bb)"))?,
         None => song
@@ -300,7 +300,7 @@ fn note_tool(host: &mut dyn AssistHost, call: &Call<'_>, args: &Value) -> Result
     let targs = a.args.unwrap_or_default();
     let seed = a.seed.unwrap_or(1);
     let before = {
-        let (rack, _) = host.base();
+        let rack = host.base();
         clip_specs(&rack, id).ok_or_else(|| {
             format!(
                 "`{}` is not a note clip in the song (audio and automation clips have no notes)",
@@ -327,8 +327,8 @@ fn note_tool(host: &mut dyn AssistHost, call: &Call<'_>, args: &Value) -> Result
         )
     } else {
         let spec = spec_of(&a.tool, &targs, seed)?;
-        let (rack, _) = host.base();
-        let mut scratch = Document::new(rack.into_owned());
+        let rack = host.base();
+        let mut scratch = Document::new(rack.rack().clone());
         let aliases: &AliasMap = host.aliases();
         let env = CompileEnv {
             registry: host.registry(),

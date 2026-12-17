@@ -258,7 +258,7 @@ fn key_from_notes(host: &mut dyn AssistHost, a: &TheoryArgs) -> Result<String, S
         (Some(alias), None) => {
             host.sync_aliases();
             let id = host.aliases().clip(alias).map_err(|e| e.to_string())?;
-            let (rack, _) = host.base();
+            let rack = host.base();
             let (_, _, clip) = grid::find_clip(&rack, id)
                 .ok_or_else(|| format!("`{alias}` is no longer in the song"))?;
             if !matches!(clip.content, atomik_model::ClipContent::Notes(_)) {

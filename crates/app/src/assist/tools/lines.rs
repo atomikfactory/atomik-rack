@@ -350,7 +350,7 @@ fn lane_chords(harmony: &atomik_model::Harmony) -> Vec<Placed> {
 /// at song ticks.
 fn clip_chords(host: &dyn AssistHost, alias: &str) -> Result<Vec<Placed>, String> {
     let id = host.aliases().clip(alias).map_err(|e| e.to_string())?;
-    let (rack, _) = host.base();
+    let rack = host.base();
     let (_, _, clip) =
         find_clip(&rack, id).ok_or_else(|| format!("`{alias}` is no longer in the song"))?;
     if !matches!(clip.content, ClipContent::Notes(_)) {
@@ -430,7 +430,7 @@ fn resolve_chords(
         }
         return Ok((written_chords(map, specs)?, Source::Written));
     }
-    let (rack, _) = host.base();
+    let rack = host.base();
     // The chord lane to follow: the one the request's open proposal writes, else the song's.
     let (lane_of, lane_source) = match drafted {
         Some((id, h)) => (h, Source::Drafted(id.clone())),
@@ -596,7 +596,7 @@ struct BassArgs {
 /// The steps the kick of the drum clip `alias` plays on inside `frame`.
 fn kick_steps(host: &dyn AssistHost, alias: &str, frame: &Frame) -> Result<Vec<u32>, String> {
     let id = host.aliases().clip(alias).map_err(|e| e.to_string())?;
-    let (rack, _) = host.base();
+    let rack = host.base();
     let (_, _, clip) =
         find_clip(&rack, id).ok_or_else(|| format!("`{alias}` is no longer in the song"))?;
     if !matches!(clip.content, ClipContent::Notes(_)) {
@@ -654,7 +654,7 @@ fn gen_bassline(
     host.sync_aliases();
     let drafted = host.drafted_harmony(call.request);
     let (chords, source, frame, kick) = {
-        let (rack, _) = host.base();
+        let rack = host.base();
         let table = rack.song.meter_table();
         let map = table.map();
         let (chords, source) = resolve_chords(
@@ -799,7 +799,7 @@ fn gen_melody(host: &mut dyn AssistHost, call: &Call<'_>, args: &Value) -> Resul
     host.sync_aliases();
     let drafted = host.drafted_harmony(call.request);
     let (scale, spans, source, frame, chord_text) = {
-        let (rack, _) = host.base();
+        let rack = host.base();
         let table = rack.song.meter_table();
         let map = table.map();
         let scale = match &a.scale {
