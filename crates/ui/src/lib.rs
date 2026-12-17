@@ -390,6 +390,7 @@ pub mod controller_lane;
 pub mod cpu_canvas;
 pub mod cursor;
 pub mod delivery_panel;
+pub mod device_blurb;
 pub mod display_list;
 pub mod drum_gen_panel;
 pub mod duck_panel;
@@ -606,6 +607,7 @@ pub use mod_matrix_panel::{ModMatrixAction, ModMatrixInfo, ModMatrixView};
 pub use notes_panel::{
     DrumKit, DrumMap, NotesAction, NotesMode, NotesProgress, NotesRow, NotesValues, NotesView,
 };
+pub use paint::NoticeKind;
 pub use palette_rank::{PaletteEntry, Ranked};
 pub use param_search_panel::{ParamSearchAction, ParamSearchRow, ParamSearchView};
 pub use piano_keys::{

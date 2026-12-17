@@ -357,6 +357,10 @@ fn plate_rect(name: Rect) -> Rect {
     name.inset((-2.0, -2.0))
 }
 
+/// The size of the text of the small buttons of a name plate (FFT, RACK, SEQ). It was 5.2, too small
+/// to read; the buttons are tall enough for this.
+const BUTTON_TEXT: f32 = 7.0;
+
 /// The RACK and SEQ jump buttons along the bottom of a name plate, between the caption and the
 /// lamp.
 fn jump_rects(name: Rect) -> [(Jump, Rect); 2] {
@@ -980,6 +984,8 @@ pub struct ConsoleView {
     field_drag: bool,
     /// The last rejected command, shown in the toolbar until the next click.
     notice: Option<String>,
+    /// Whether the notice is news or an error.
+    notice_kind: crate::paint::NoticeKind,
     focus: Option<(Target, usize)>,
     next_merge: u64,
     focused: bool,
@@ -1097,6 +1103,7 @@ impl ConsoleView {
             field_off: Cell::new((0.0, 0.0)),
             field_drag: false,
             notice: None,
+            notice_kind: crate::paint::NoticeKind::default(),
             focus: None,
             next_merge: MERGE_BASE,
             focused: false,
@@ -1588,7 +1595,21 @@ impl ConsoleView {
     pub fn notify_rejected(&mut self, message: impl Into<String>) {
         self.synced_rev = None;
         self.notice = Some(message.into());
+        self.notice_kind = crate::paint::NoticeKind::Error;
         self.repaint = true;
+    }
+
+    /// Shows news in the toolbar, in the neutral style, until the next click.
+    pub fn notify_info(&mut self, message: impl Into<String>) {
+        self.synced_rev = None;
+        self.notice = Some(message.into());
+        self.notice_kind = crate::paint::NoticeKind::Info;
+        self.repaint = true;
+    }
+
+    /// Whether the message shown in the toolbar is news rather than an error.
+    pub fn notice_is_info(&self) -> bool {
+        self.notice_kind == crate::paint::NoticeKind::Info
     }
 
     /// The message shown in the toolbar, if any.
@@ -3194,6 +3215,7 @@ impl ConsoleView {
             && let Some(v) = self.view_of(*t).filter(|v| v.locked)
         {
             self.notice = Some(format!("Channel {} is locked", v.name));
+            self.notice_kind = crate::paint::NoticeKind::Error;
             return;
         }
         match (hit, button) {
@@ -4592,6 +4614,7 @@ impl ConsoleView {
         if let Some(m) = self.driven_by(t, param)
             && button != PointerButton::Secondary
         {
+            self.notice_kind = crate::paint::NoticeKind::Error;
             self.notice = Some(format!(
                 "Driven by macro {}: right-click to remove it from the macro first",
                 u16::from(m) + 1
@@ -5943,12 +5966,13 @@ impl ConsoleView {
                 let right = arrange.x0.min(max.x0) - 8.0;
                 if right - free_x > 40.0 {
                     let wr = Rect::new(free_x, r.y0, right, r.y1);
-                    c.fill_with(RoundedRect::from_rect(wr, 3.0), t.error_bg);
+                    let (fill, ink) = paint::notice_colors(t, self.notice_kind);
+                    c.fill_with(RoundedRect::from_rect(wr, 3.0), fill);
                     c.text(&TextRun::new(
                         fit_label(n, wr.width() - 12.0, 8.0),
                         pt(wr.x0 + 6.0, wr.center().y + 3.0),
                         8.0,
-                        t.text,
+                        ink,
                     ));
                 }
             }
@@ -6803,19 +6827,17 @@ fn name_plate(
     c.fill_with(RoundedRect::from_rect(r, 3.0), t.plate);
     c.fill_with(RoundedRect::new(r.x0, r.y0, r.x1, r.y0 + 3.0, 1.5), accent);
     let col = if dim { t.text_muted } else { t.text };
-    c.text(
-        &TextRun::new(
-            crate::paint::fit_label_raw(
-                name,
-                r.width() - 8.0 - if meter.is_some() { 34.0 } else { 0.0 },
-                10.0,
-            ),
-            pt(r.x0 + 5.0, r.y0 + 15.0),
-            10.0,
-            col,
-        )
-        .weight(700),
+    // The name takes the room the lock and FFT buttons leave. A long one is set smaller (down to
+    // 8) before it is cut, so "Drum machine" reads whole where "Drum ma." used to show.
+    let (shown, size) = crate::paint::fit_label_shrink(
+        c,
+        name,
+        r.width() - 8.0 - if meter.is_some() { 34.0 } else { 0.0 },
+        10.0,
+        8.0,
+        700,
     );
+    c.text(&TextRun::verbatim(&shown, pt(r.x0 + 5.0, r.y0 + 15.0), size, col).weight(700));
     c.text(
         &TextRun::new(caption, pt(r.x0 + 5.0, r.y1 - 3.5), 6.0, t.text_muted)
             .weight(600)
@@ -6832,13 +6854,13 @@ fn name_plate(
             "FFT",
             lit.then_some(t.highlight),
             true,
-            5.2,
+            BUTTON_TEXT,
         );
     }
     if jumps {
         for (jump, rect) in jump_rects(name_rect) {
             let label = if jump == Jump::Rack { "RACK" } else { "SEQ" };
-            small_button(c, st, rect, label, None, true, 5.2);
+            small_button(c, st, rect, label, None, true, BUTTON_TEXT);
         }
     }
 }

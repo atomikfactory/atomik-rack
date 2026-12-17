@@ -268,7 +268,7 @@ impl<S: EngineSink> AppCore<S> {
         }
         let count = keys.len();
         match self.commit_wavetable(device, &keys, true) {
-            Ok(()) => self.reject(format!(
+            Ok(()) => self.inform(format!(
                 "Cut {count} frame(s) at {:.1} samples per cycle",
                 cycle.length
             )),

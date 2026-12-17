@@ -42,6 +42,16 @@ pub fn is_modulator(type_id: &str) -> bool {
     MODULATOR_TYPE_IDS.contains(&type_id)
 }
 
+/// Type ids of the control-voltage utilities: devices that work on control signals, not on sound.
+/// The browser lists them after the sound devices, next to the modulators, and labels them CV
+/// (they used to sit between Crusher and Delay among the effects).
+pub const CV_UTILITY_TYPE_IDS: [&str; 2] = ["atomik.cv-math", "atomik.cv-quantizer"];
+
+/// Whether `type_id` is a control-voltage utility (see [`CV_UTILITY_TYPE_IDS`]).
+pub fn is_cv_utility(type_id: &str) -> bool {
+    CV_UTILITY_TYPE_IDS.contains(&type_id)
+}
+
 /// Type ids of the internal devices (created by the container expansion, never offered by the
 /// browser or an add menu). Mirrors `atomik_devices::INTERNAL_TYPE_IDS` (a test pins the two).
 pub const INTERNAL_TYPE_IDS: [&str; 1] = ["atomik.note-split"];
@@ -254,6 +264,9 @@ fn kind_label(desc: &DeviceDescriptor) -> &'static str {
     if is_modulator(desc.type_id) {
         return "MODULATOR";
     }
+    if is_cv_utility(desc.type_id) {
+        return "CV UTILITY";
+    }
     if is_player(desc.type_id) {
         return "PLAYER";
     }
@@ -332,7 +345,7 @@ fn group_of(type_id: &str) -> u8 {
     } else if is_player(type_id) {
         2
     } else {
-        u8::from(is_modulator(type_id))
+        u8::from(is_modulator(type_id) || is_cv_utility(type_id))
     }
 }
 
@@ -918,12 +931,16 @@ impl Browser {
                         &TextRun::new(d.name, pt(r.x0 + 26.0, r.y0 + 14.0), 11.0, theme.text)
                             .weight(600),
                     );
-                    c.text(&TextRun::new(
-                        d.type_id,
-                        pt(r.x0 + 26.0, r.y0 + 26.0),
-                        8.0,
-                        theme.text_muted,
-                    ));
+                    // What the device does, in a line; nothing for a device without one (never the
+                    // type id: that is for developers).
+                    if let Some(line) = crate::device_blurb::blurb(d.type_id) {
+                        c.text(&TextRun::new(
+                            crate::paint::fit_label(line, r.width() - 34.0, 8.0),
+                            pt(r.x0 + 26.0, r.y0 + 26.0),
+                            8.0,
+                            theme.text_muted,
+                        ));
+                    }
                     c.text(
                         &TextRun::new(
                             kind_label(d),
@@ -1105,7 +1122,7 @@ mod tests {
         let before: Vec<&str> = all[..first]
             .iter()
             .copied()
-            .filter(|t| !is_modulator(t))
+            .filter(|t| !is_modulator(t) && !is_cv_utility(t))
             .collect();
         assert!(before.windows(2).all(|w| w[0] < w[1]));
         browser.set_query("player");
@@ -1352,6 +1369,52 @@ mod tests {
             ],
             ..Browser::default()
         }
+    }
+
+    #[test]
+    fn every_device_the_browser_offers_has_a_line_and_the_rows_show_it_not_the_type_id() {
+        let reg = registry();
+        for d in Browser::default().rows(&reg) {
+            assert!(
+                crate::device_blurb::blurb(d.type_id).is_some(),
+                "{} has no one-line description",
+                d.type_id
+            );
+        }
+        let mut canvas = crate::DisplayList::default();
+        let browser = Browser::default();
+        browser.paint(&mut canvas, &Theme::default(), &reg, 600.0, None);
+        let texts = canvas.texts();
+        assert!(
+            !texts.iter().any(|t| t.starts_with("atomik.")),
+            "a type id is drawn: {texts:?}"
+        );
+    }
+
+    #[test]
+    fn the_cv_utilities_sit_after_the_sound_devices_with_their_own_label() {
+        let reg = registry();
+        let create = Browser {
+            create: Some(CreateKind::Effect),
+            ..Browser::default()
+        };
+        let names: Vec<&str> = create.rows(&reg).iter().map(|d| d.name).collect();
+        assert!(names.contains(&"CV Math") && names.contains(&"CV Quantizer"));
+        let last_sound = create
+            .rows(&reg)
+            .iter()
+            .rposition(|d| {
+                !is_cv_utility(d.type_id) && !is_modulator(d.type_id) && !is_player(d.type_id)
+            })
+            .unwrap();
+        let first_cv = create
+            .rows(&reg)
+            .iter()
+            .position(|d| is_cv_utility(d.type_id))
+            .unwrap();
+        assert!(first_cv > last_sound, "{names:?}");
+        let math = reg.get("atomik.cv-math").unwrap().descriptor;
+        assert_eq!(kind_label(math), "CV UTILITY");
     }
 
     #[test]

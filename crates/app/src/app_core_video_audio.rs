@@ -201,7 +201,7 @@ impl<S: EngineSink> AppCore<S> {
             .filter(|s| !s.trim().is_empty());
         let placed = self.add_video_audio_clip(stem, &info.hash, at, got.lead_us);
         match placed {
-            Ok(()) => self.reject(format!(
+            Ok(()) => self.inform(format!(
                 "Imported the audio of {film} ({}) on a new track, lined up with the first frame",
                 got.stream.describe()
             )),

@@ -94,7 +94,7 @@ impl Group {
             Group::Meters => "Meters",
             Group::Arrangement => "Arrangement",
             Group::Rack => "Rack",
-            Group::Console => "Console",
+            Group::Console => "Mixer",
         }
     }
 }

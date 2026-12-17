@@ -100,7 +100,7 @@ impl<S: EngineSink> AppCore<S> {
             })
             .is_ok();
         if ok {
-            self.report(format!("Imported {kind} {shown}"));
+            self.inform(format!("Imported {kind} {shown}"));
         }
         ok
     }
@@ -118,7 +118,7 @@ impl<S: EngineSink> AppCore<S> {
                     })
                     .is_ok()
                 {
-                    self.report("Removed the headphone data");
+                    self.inform("Removed the headphone data");
                 }
             }
         }

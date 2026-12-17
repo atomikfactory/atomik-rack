@@ -1840,7 +1840,7 @@ impl<S: EngineSink> AppCore<S> {
                 |s| s.to_string_lossy().into_owned(),
             );
             self.open_template(&file)?;
-            self.report(format!(
+            self.inform(format!(
                 "Opened {name} as a new song: Save asks where to keep your copy"
             ));
             return Ok(());

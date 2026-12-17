@@ -217,7 +217,10 @@ fn the_status_message_names_what_was_made() {
     let delay = c.view().selected().unwrap().clone();
     let delay_name = c.doc().device(&delay).unwrap().name.clone();
     let channel = c.doc().console.channel_of(&synth).unwrap().channel.clone();
-    let channel_name = c.doc().device(&channel).unwrap().name.clone();
+    // The channel is named after what feeds it (the name the user sees on the track), not
+    // after the strip's own device ("Console Channel 3").
+    let channel_name = name.clone();
+    assert_ne!(channel_name, c.doc().device(&channel).unwrap().name);
     assert_eq!(
         c.last_rejection(),
         Some(format!("Created {delay_name} on insert 1 of {channel_name}").as_str())
@@ -709,4 +712,21 @@ fn creating_an_effect_with_only_the_master_strip_selected_inserts_on_the_master(
         send.and_then(|d| c.doc().console.return_slot(&d.key))
             .is_some()
     );
+}
+
+#[test]
+fn a_creation_message_is_news_and_a_refusal_is_an_error() {
+    let mut c = core();
+    instrument(&mut c, SYNTH).unwrap();
+    assert!(
+        c.last_rejection()
+            .is_some_and(|m| m.starts_with("Created "))
+    );
+    assert!(c.last_message_is_info(), "a success is not an error");
+    assert!(c.view().toast_is_info());
+    assert!(c.console().notice_is_info());
+    c.report("The patch folder does not exist yet");
+    assert!(!c.last_message_is_info(), "a refusal stays an error");
+    assert!(!c.view().toast_is_info());
+    assert!(!c.console().notice_is_info());
 }

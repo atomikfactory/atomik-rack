@@ -389,9 +389,9 @@ pub enum AppCommand {
     /// View > Marker List: the list of markers and ranges docked at the right edge of the
     /// arrangement (saved with the view state).
     ToggleMarkerList,
-    /// Mixer ▸ Console (F5): swap the arrangement and the console in the lower pane.
+    /// Mixer ▸ Mixer (F5): swap the arrangement and the console in the lower pane.
     ToggleConsole,
-    /// Mixer ▸ Maximise Console (Shift+F5): the console over the rack, or back.
+    /// Mixer ▸ Maximise Mixer (Shift+F5): the console over the rack, or back.
     MaximiseConsole,
     /// Mixer > Delete Channel (Delete in the console): removes the selected strips; a strip an
     /// instrument feeds goes with the instrument and its track.
@@ -1973,6 +1973,9 @@ pub fn quantize_from_word(word: &str) -> Option<atomik_model::LaunchQuantize> {
 /// What the menus show as checked or enabled.
 #[derive(Debug, Clone, PartialEq)]
 pub struct MenuState {
+    /// Show the items that are for developers (File > Stress Test). On in a debug build or when
+    /// the `ATOMIK_DEV` environment variable is set; off for the people who install a release.
+    pub developer: bool,
     /// Visible side.
     pub flip: Flip,
     /// Cable visibility.
@@ -3908,7 +3911,33 @@ fn menus_in_english(
     ];
     name_vca_items(&mut menus, state, keymap, songs.vcas);
     name_bus_items(&mut menus, state, keymap, songs.buses);
+    if !state.developer {
+        hide_developer_items(&mut menus);
+    }
     menus
+}
+
+/// The label of the File submenu that builds huge projects to load-test the program.
+const STRESS_MENU: &str = "Stress Test";
+
+/// Takes the items only a developer wants out of the menus: the File > Stress Test submenu (and
+/// the separator that set it apart). The commands stay: the palette and the keymap still run
+/// them.
+fn hide_developer_items(menus: &mut [Menu]) {
+    for menu in menus {
+        let Some(at) = menu
+            .entries
+            .iter()
+            .position(|e| matches!(e, MenuEntry::Submenu(s) if s.label == STRESS_MENU))
+        else {
+            continue;
+        };
+        menu.entries.remove(at);
+        // The separator before it would now sit before another separator or at the end.
+        if at > 0 && matches!(menu.entries.get(at - 1), Some(MenuEntry::Separator)) {
+            menu.entries.remove(at - 1);
+        }
+    }
 }
 
 /// The Edit with ARA Plugin entry of the Audio menu: a row per installed ARA plugin, or
@@ -4063,6 +4092,7 @@ mod tests {
 
     fn state() -> MenuState {
         MenuState {
+            developer: true,
             flip: Flip::Front,
             cables: CableVisibility::Show,
             browser: false,
@@ -4431,7 +4461,7 @@ mod tests {
         assert_eq!(find(&win, "Zoom In").as_deref(), Some("Ctrl+="));
         assert_eq!(find(&win, "Return to Zero").as_deref(), Some("Enter"));
         assert_eq!(find(&win, "Back of Rack").as_deref(), Some("Tab"));
-        assert_eq!(find(&win, "Maximise Console").as_deref(), Some("Shift+F5"));
+        assert_eq!(find(&win, "Maximise Mixer").as_deref(), Some("Shift+F5"));
         assert_eq!(find(&win, "Cables: Hide"), None);
         // The standard profile shows its own keys, so a remap changes the menu.
         let reference = Keymap::bundled(Profile::Standard, Os::Mac);
@@ -4576,6 +4606,35 @@ mod tests {
                 "About Atomik Rack"
             ]
         );
+    }
+
+    #[test]
+    fn the_stress_test_submenu_is_for_developers() {
+        let file = |s: &MenuState| {
+            let m = menus(s, &legacy(Os::Windows));
+            let file = m.iter().find(|m| m.title == "File").unwrap();
+            file.entries.clone()
+        };
+        let has_stress = |entries: &[MenuEntry]| {
+            entries
+                .iter()
+                .any(|e| matches!(e, MenuEntry::Submenu(s) if s.label == "Stress Test"))
+        };
+        assert!(has_stress(&file(&state())), "a developer sees it");
+        let user = MenuState {
+            developer: false,
+            ..state()
+        };
+        let entries = file(&user);
+        assert!(!has_stress(&entries), "a user does not");
+        // No separator is left next to another one, or at the end.
+        for pair in entries.windows(2) {
+            assert!(
+                !matches!(pair, [MenuEntry::Separator, MenuEntry::Separator]),
+                "two separators in a row"
+            );
+        }
+        assert!(!matches!(entries.last(), Some(MenuEntry::Separator)));
     }
 
     #[test]
@@ -4821,6 +4880,7 @@ mod tests {
         let keymap = legacy(Os::Windows);
         let m = menus(
             &MenuState {
+                developer: true,
                 flip: Flip::Back,
                 cables: CableVisibility::HoverOnly,
                 browser: true,
@@ -4975,8 +5035,8 @@ mod tests {
         assert!(!find("Undo").enabled);
         assert!(find("Redo").enabled);
         assert_eq!(find("Save").checked, None);
-        assert_eq!(find("Console").checked, Some(true));
-        assert_eq!(find("Maximise Console").checked, Some(false));
+        assert_eq!(find("Mixer").checked, Some(true));
+        assert_eq!(find("Maximise Mixer").checked, Some(false));
         assert_eq!(find("Delay Compensation").checked, Some(false));
         let front = menus(&state(), &keymap);
         let back = front[2].items().next().unwrap();

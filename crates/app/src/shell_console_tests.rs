@@ -196,8 +196,8 @@ fn the_mixer_menu_and_the_view_menu_without_a_console_devices_switch() {
     assert_eq!(
         mixer,
         [
-            ("Console", Some("F5")),
-            ("Maximise Console", Some("Shift+F5")),
+            ("Mixer", Some("F5")),
+            ("Maximise Mixer", Some("Shift+F5")),
             ("Add Channel\u{2026}", None),
             ("Route to New Output Bus", Some("Ctrl+G")),
             ("Create Parallel Channel", None),
@@ -264,10 +264,10 @@ fn the_mixer_menu_and_the_view_menu_without_a_console_devices_switch() {
     assert!(model[4].entries.contains(&MenuEntry::Separator));
     let view: Vec<_> = model[2].items().map(|i| i.label.as_ref()).collect();
     assert!(
-        !view.contains(&"Show Console Devices in Rack"),
+        !view.contains(&"Show Mixer Devices in Rack"),
         "the console devices are always in the rack: {view:?}"
     );
-    assert!(view.contains(&"Show Console Links"), "{view:?}");
+    assert!(view.contains(&"Show Mixer Links"), "{view:?}");
 }
 
 #[test]
@@ -368,7 +368,7 @@ fn the_view_toggles_are_registry_commands_with_menu_items() {
         .menu_model()
         .iter()
         .flat_map(|m| m.items())
-        .find(|i| i.label == "Show Console Links")
+        .find(|i| i.label == "Show Mixer Links")
         .map(|i| (i.app_command().unwrap(), i.checked));
     assert_eq!(links, Some((AppCommand::ToggleConsoleLinks, Some(false))));
     assert_eq!(

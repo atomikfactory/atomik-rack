@@ -2650,18 +2650,57 @@ pub fn tooltip<C: Canvas + ?Sized>(c: &mut C, theme: &Theme, at: Point, text: &s
     c.text(&TextRun::new(text, pt(r.x0 + 7.0, r.y1 - 6.5), 10.0, theme.text).weight(600));
 }
 
-/// An error toast centred at the bottom of a `width` × `height` view.
-pub fn toast<C: Canvas + ?Sized>(c: &mut C, theme: &Theme, width: f64, height: f64, text: &str) {
-    let w = estimate_width(text, 11.0) + 28.0;
+/// What a message the app shows (a toast, the toolbar notice of the mixer) says: news that went
+/// well, or a refusal or a failure.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum NoticeKind {
+    /// Something happened ("Created Reverb on insert 1"): drawn in a neutral style.
+    Info,
+    /// Something was refused or failed: drawn in the error colours. The default, so a message
+    /// that was never classified stays red.
+    #[default]
+    Error,
+}
+
+/// The colours of a notice: the fill and the text on it.
+pub fn notice_colors(theme: &Theme, kind: NoticeKind) -> (Color, Color) {
+    match kind {
+        NoticeKind::Info => (theme.tooltip_bg, theme.text),
+        NoticeKind::Error => (theme.error_bg, theme.on_error),
+    }
+}
+
+/// A toast centred at the bottom of a `width` × `height` view: red for an error, neutral for
+/// news. A message wider than the view is cut at its end (with a closing `.`), never at both
+/// ends.
+pub fn toast<C: Canvas + ?Sized>(
+    c: &mut C,
+    theme: &Theme,
+    width: f64,
+    height: f64,
+    text: &str,
+    kind: NoticeKind,
+) {
+    let room = (width - 28.0 - 24.0).max(40.0);
+    let text = fit_label_weight_raw(c, text, room, 11.0, 600);
+    let w = measure_raw(c, &text, 11.0, 600) + 28.0;
     let r = Rect::new(
         (width - w) / 2.0,
         height - 52.0,
         (width + w) / 2.0,
         height - 22.0,
     );
-    c.fill_with(RoundedRect::from_rect(r, 6.0), theme.error_bg);
+    let (fill, ink) = notice_colors(theme, kind);
+    c.fill_with(RoundedRect::from_rect(r, 6.0), fill);
+    if kind == NoticeKind::Info {
+        c.stroke_with(
+            RoundedRect::from_rect(r, 6.0),
+            1.0,
+            with_alpha(theme.ink, 0.15),
+        );
+    }
     c.text(
-        &TextRun::new(text, pt(r.center().x, r.y1 - 10.5), 11.0, theme.on_error)
+        &TextRun::verbatim(&text, pt(r.center().x, r.y1 - 10.5), 11.0, ink)
             .weight(600)
             .align(Align::Center),
     );
@@ -2737,5 +2776,41 @@ mod fit_tests {
         assert!(cut.ends_with('.') && cut.len() < "four on the floor".len());
         let (same, size) = fit_label_shrink(&mut c, "Saw", 62.0, 8.5, 6.0, 600);
         assert_eq!((same.as_str(), size), ("Saw", 8.5));
+    }
+}
+
+#[cfg(test)]
+mod toast_tests {
+    use super::*;
+    use crate::display_list::DisplayList;
+
+    #[test]
+    fn a_long_message_is_cut_at_its_end_and_stays_inside_the_view() {
+        let theme = Theme::default();
+        let long = "The patch folder does not exist yet: save a patch first, and then try loading one \
+                    from it again, because there is nothing to browse in a folder that is not there";
+        let mut list = DisplayList::new();
+        toast(&mut list, &theme, 400.0, 300.0, long, NoticeKind::Error);
+        let texts = list.texts();
+        assert_eq!(texts.len(), 1);
+        let shown = texts[0];
+        assert!(shown.starts_with("The patch folder"), "{shown}");
+        assert!(shown.ends_with('.') && shown.len() < long.len(), "{shown}");
+        let w = estimate_width(shown, 11.0) + 28.0;
+        assert!(w <= 400.0, "{w} wide in a view 400 wide");
+    }
+
+    #[test]
+    fn news_is_drawn_neutral_and_an_error_red() {
+        let theme = Theme::default();
+        assert_eq!(
+            notice_colors(&theme, NoticeKind::Error),
+            (theme.error_bg, theme.on_error)
+        );
+        assert_eq!(
+            notice_colors(&theme, NoticeKind::Info),
+            (theme.tooltip_bg, theme.text)
+        );
+        assert_eq!(NoticeKind::default(), NoticeKind::Error);
     }
 }

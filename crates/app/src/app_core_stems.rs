@@ -417,7 +417,7 @@ impl<S: EngineSink> AppCore<S> {
             mute_original: d.mute_original,
         }));
         if applied.is_ok() {
-            self.reject(format!(
+            self.inform(format!(
                 "Separated {} into {count} track{}",
                 d.name,
                 if count == 1 { "" } else { "s" }

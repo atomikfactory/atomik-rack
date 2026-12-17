@@ -498,7 +498,7 @@ view.fretboard_labels:intervals | Intervals
 view.fretboard_labels:notes | Note Names
 view.fretboard_left_handed | Left-handed
 view.fretboard_voicing | Chord Voicing
-view.maximise_console | Maximise Console
+view.maximise_console | Maximise Mixer
 view.next_editor | Next Editor
 view.next_theme | Next Theme
 view.piano_roll | Back to Piano Roll
@@ -519,8 +519,8 @@ view.toggle_browser | Device Browser
 view.toggle_chord_lane | Chord Lane
 view.toggle_chord_sheet | Chord Sheet
 view.toggle_chord_trainer | Chord Trainer
-view.toggle_console | Console
-view.toggle_console_links | Show Console Links
+view.toggle_console | Mixer
+view.toggle_console_links | Show Mixer Links
 view.toggle_cpu_meters | Show Device CPU
 view.toggle_editor | Clip Editor
 view.toggle_energy_lane | Energy Lane

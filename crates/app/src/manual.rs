@@ -103,8 +103,12 @@ macro_rules! repo {
     };
 }
 
+/// The online step-by-step tutorials, which First steps links to.
+const TUTORIALS: &str = "https://atomikcircus.com/atomik-rack/tutorials/";
+
 /// The files the documents link to, with where each opens in the browser.
-const ONLINE: [(&str, &str); 19] = [
+const ONLINE: [(&str, &str); 20] = [
+    (TUTORIALS, TUTORIALS),
     ("ARCHITECTURE.md", repo!("docs/ARCHITECTURE.md")),
     ("DEVICES.md", repo!("docs/DEVICES.md")),
     ("EXTENDING.md", repo!("docs/EXTENDING.md")),
@@ -148,6 +152,10 @@ mod tests {
         assert_eq!(m.docs()[0].file, "README.md");
         assert!(m.find_heading("The main window").is_some());
         assert!(m.find_heading("Help Mode").is_some());
+        assert!(m.find_heading("First steps").is_some());
+        assert!(m.find_heading("For developers").is_some());
+        // It opens on the producers page, not on the table of developer documents.
+        assert_eq!(m.pages()[0].title, "First steps");
         assert!(m.find_heading("Standard keys").is_some());
         // One shared copy.
         assert!(Arc::ptr_eq(&m, &manual()));

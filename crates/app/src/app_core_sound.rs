@@ -524,7 +524,7 @@ impl<S: EngineSink> AppCore<S> {
                 distances,
             })) if running.kind == Kind::Match => {
                 let params = running.params;
-                self.reject(format!(
+                self.inform(format!(
                     "Patch matched: {:.0} % (level {:.1} dB, brightness {:.2} octaves)",
                     distances.overall() * 100.0,
                     distances.envelope_db,

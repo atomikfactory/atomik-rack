@@ -90,7 +90,7 @@ fn the_session_lists_its_templates_and_opens_one_untitled_without_touching_it() 
     ok(
         &mut s,
         "session_open",
-        json!({"library": text(&dir.join("Library"))}),
+        json!({"library": text(&dir.join("Library")), "factory": false}),
     );
     let status = ok(&mut s, "session_status", json!({}));
     assert!(
@@ -144,7 +144,7 @@ fn the_session_lists_its_templates_and_opens_one_untitled_without_touching_it() 
 #[test]
 fn a_session_without_a_library_has_no_templates_folder() {
     let mut s = server();
-    ok(&mut s, "session_open", json!({}));
+    ok(&mut s, "session_open", json!({"factory": false}));
     let status = ok(&mut s, "session_status", json!({}));
     assert_eq!(status["templates_folder"], Value::Null);
     assert!(status["templates"].as_array().unwrap().is_empty());
@@ -164,7 +164,7 @@ fn save_as_template_adds_to_the_list_of_the_session() {
     ok(
         &mut s,
         "session_open",
-        json!({"library": text(&dir.join("Library"))}),
+        json!({"library": text(&dir.join("Library")), "factory": false}),
     );
     ok(
         &mut s,
