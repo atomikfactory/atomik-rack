@@ -39,7 +39,7 @@ impl<S: EngineSink> AppCore<S> {
             Ok(snapshot) => {
                 let n = snapshot.takes.len();
                 self.set_clipboard(ClipboardData::Takes(snapshot));
-                self.report(format!("Copied {n} take{}", if n == 1 { "" } else { "s" }));
+                self.inform(format!("Copied {n} take{}", if n == 1 { "" } else { "s" }));
             }
             Err(e) => self.report(e.to_string()),
         }

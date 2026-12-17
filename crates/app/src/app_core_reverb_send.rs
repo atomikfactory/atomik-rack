@@ -80,7 +80,7 @@ impl<S: EngineSink> AppCore<S> {
                 .set_selection(std::slice::from_ref(&reverb), Some(&reverb));
             self.after_view_change();
         }
-        self.reject(format!(
+        self.inform(format!(
             "Reverb send: {name} sends {} to return {}, {}decay {decay:.1} s{}",
             if pre { "pre-fader" } else { "post-fader" },
             slot + 1,

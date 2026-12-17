@@ -717,6 +717,8 @@ pub struct RackView {
     roles: Roles,
     browser: Browser,
     toast: Option<String>,
+    /// Whether the toast is news or an error.
+    toast_kind: crate::paint::NoticeKind,
     /// The mapped controls and the learn state (see [`crate::MidiMarks`]).
     midi: crate::MidiMarks,
     /// The scale of the clip open in the piano roll, for the FROM CLIP button of a Key & Chord
@@ -1248,6 +1250,7 @@ impl RackView {
                 ..Browser::default()
             },
             toast: None,
+            toast_kind: crate::paint::NoticeKind::default(),
             sampling: None,
             previewing: None,
             midi: crate::MidiMarks::default(),
@@ -3473,6 +3476,19 @@ impl RackView {
     /// Shows an error (e.g. a rejected command) until the next click.
     pub fn notify_rejected(&mut self, message: impl Into<String>) {
         self.toast = Some(message.into());
+        self.toast_kind = crate::paint::NoticeKind::Error;
+        self.repaint = true;
+    }
+
+    /// Whether the message on show is news ([`Self::notify_info`]) rather than an error.
+    pub fn toast_is_info(&self) -> bool {
+        self.toast.is_some() && self.toast_kind == crate::paint::NoticeKind::Info
+    }
+
+    /// Shows news (something was created or done) in the neutral style until the next click.
+    pub fn notify_info(&mut self, message: impl Into<String>) {
+        self.toast = Some(message.into());
+        self.toast_kind = crate::paint::NoticeKind::Info;
         self.repaint = true;
     }
 
@@ -4632,8 +4648,8 @@ impl RackView {
                 self.select(i, out);
                 let d = &self.devices[i];
                 if !self.scope.is_empty() || inline::is_inner(&d.key) {
-                    self.toast = Some(
-                        "Devices inside a container reach the console through the container".into(),
+                    self.notify_info(
+                        "Devices inside a container reach the console through the container",
                     );
                 } else if !d.pad_cabled[usize::from(d.pad - 1)] {
                     out.push(UiAction::Command(Command::Console(
@@ -5849,7 +5865,7 @@ impl RackView {
             paint::tooltip(canvas, &self.theme, self.pointer, &t);
         }
         if let Some(t) = &self.toast {
-            paint::toast(canvas, &self.theme, w, h, t);
+            paint::toast(canvas, &self.theme, w, h, t, self.toast_kind);
         }
         if self.browser.visible {
             let send = self.browser_send_entry(doc);

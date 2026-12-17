@@ -389,7 +389,7 @@ impl<S: EngineSink> AppCore<S> {
                 ));
             }
             (Ok(Done::Unpacked(done)), _) => {
-                self.reject(format!("Unpacked {file} to {}", display_name(&done.root)));
+                self.inform(format!("Unpacked {file} to {}", display_name(&done.root)));
                 // A share has its credits beside the project: the shell shows them once the
                 // project is open.
                 if let Some(credits) = read_credits(&done.root) {

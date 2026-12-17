@@ -199,7 +199,7 @@ impl<S: EngineSink> AppCore<S> {
             match_on,
             held: true,
         });
-        self.report(format!(
+        self.inform(format!(
             "Blind A/B started: play the project, listen to X and Y, then pick one ({trials} trials)"
         ));
         Ok(())
@@ -233,7 +233,7 @@ impl<S: EngineSink> AppCore<S> {
         if s.test.finished() {
             self.blind_restore();
             if let Some(score) = self.blind.session.as_ref().and_then(|s| s.test.score()) {
-                self.report(format!(
+                self.inform(format!(
                     "Blind A/B done: effect on picked {} of {} (chance {:.1} %)",
                     score.processed,
                     score.trials,

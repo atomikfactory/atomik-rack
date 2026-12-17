@@ -462,7 +462,7 @@ impl<S: EngineSink> AppCore<S> {
         let count = found.len();
         self.adopt_assets(&root, &found);
         let plural = if count == 1 { "" } else { "s" };
-        self.reject(format!(
+        self.inform(format!(
             "Relinking {count} audio file{plural} from {}; {left} still missing",
             crate::audio_import::display_name(&root)
         ));

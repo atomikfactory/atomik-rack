@@ -538,7 +538,7 @@ impl<S: EngineSink> AppCore<S> {
             Ok(new) => {
                 self.library_moved(path, &new);
                 self.show_renamed(new.clone());
-                self.report(format!(
+                self.inform(format!(
                     "Renamed '{}' to '{}'",
                     stem_name(path),
                     stem_name(&new)
@@ -865,7 +865,7 @@ impl<S: EngineSink> AppCore<S> {
         let shown = self.show_saved(section, path);
         match warning {
             Some(warning) => self.report(warning),
-            None if !shown => self.report(format!("Saved '{name}' to the library")),
+            None if !shown => self.inform(format!("Saved '{name}' to the library")),
             None => {}
         }
     }

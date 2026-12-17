@@ -295,7 +295,7 @@ impl<S: EngineSink> AppCore<S> {
                     done.tail_frames as f64 / f64::from(self.doc().sample_rate)
                 )
             });
-            self.reject(format!(
+            self.inform(format!(
                 "Bounced {added} channel{} to new tracks{}{}",
                 if added == 1 { "" } else { "s" },
                 tail.unwrap_or_default(),

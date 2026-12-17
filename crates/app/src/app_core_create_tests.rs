@@ -710,3 +710,20 @@ fn creating_an_effect_with_only_the_master_strip_selected_inserts_on_the_master(
             .is_some()
     );
 }
+
+#[test]
+fn a_creation_message_is_news_and_a_refusal_is_an_error() {
+    let mut c = core();
+    instrument(&mut c, SYNTH).unwrap();
+    assert!(
+        c.last_rejection()
+            .is_some_and(|m| m.starts_with("Created "))
+    );
+    assert!(c.last_message_is_info(), "a success is not an error");
+    assert!(c.view().toast_is_info());
+    assert!(c.console().notice_is_info());
+    c.report("The patch folder does not exist yet");
+    assert!(!c.last_message_is_info(), "a refusal stays an error");
+    assert!(!c.view().toast_is_info());
+    assert!(!c.console().notice_is_info());
+}

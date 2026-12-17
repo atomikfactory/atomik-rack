@@ -436,7 +436,7 @@ impl<S: EngineSink> AppCore<S> {
             Some(target) => {
                 self.tonal.pending = Some(target);
                 self.set_tonal_target(&f.device, TARGET_LEARNED);
-                self.report(format!(
+                self.inform(format!(
                     "Learned a target from {:.0} s of the live signal: save it from the target list",
                     f.seconds
                 ));
@@ -548,7 +548,7 @@ impl<S: EngineSink> AppCore<S> {
             .get(id)
             .map_or_else(String::new, |s| s.name.clone());
         self.set_tonal_target(device, TARGET_USER_BASE + id as f32);
-        self.report(format!("Saved the target {saved}"));
+        self.inform(format!("Saved the target {saved}"));
     }
 
     /// Learns a target from the audio files `paths` for the device `device` on a worker thread
@@ -602,7 +602,7 @@ impl<S: EngineSink> AppCore<S> {
                 } else {
                     String::new()
                 };
-                self.report(format!(
+                self.inform(format!(
                     "Learned a target from {} file{}{skipped}: save it from the target list",
                     done.files,
                     if done.files == 1 { "" } else { "s" }

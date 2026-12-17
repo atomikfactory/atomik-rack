@@ -606,6 +606,7 @@ pub use mod_matrix_panel::{ModMatrixAction, ModMatrixInfo, ModMatrixView};
 pub use notes_panel::{
     DrumKit, DrumMap, NotesAction, NotesMode, NotesProgress, NotesRow, NotesValues, NotesView,
 };
+pub use paint::NoticeKind;
 pub use palette_rank::{PaletteEntry, Ranked};
 pub use param_search_panel::{ParamSearchAction, ParamSearchRow, ParamSearchView};
 pub use piano_keys::{

@@ -980,6 +980,8 @@ pub struct ConsoleView {
     field_drag: bool,
     /// The last rejected command, shown in the toolbar until the next click.
     notice: Option<String>,
+    /// Whether the notice is news or an error.
+    notice_kind: crate::paint::NoticeKind,
     focus: Option<(Target, usize)>,
     next_merge: u64,
     focused: bool,
@@ -1097,6 +1099,7 @@ impl ConsoleView {
             field_off: Cell::new((0.0, 0.0)),
             field_drag: false,
             notice: None,
+            notice_kind: crate::paint::NoticeKind::default(),
             focus: None,
             next_merge: MERGE_BASE,
             focused: false,
@@ -1588,7 +1591,21 @@ impl ConsoleView {
     pub fn notify_rejected(&mut self, message: impl Into<String>) {
         self.synced_rev = None;
         self.notice = Some(message.into());
+        self.notice_kind = crate::paint::NoticeKind::Error;
         self.repaint = true;
+    }
+
+    /// Shows news in the toolbar, in the neutral style, until the next click.
+    pub fn notify_info(&mut self, message: impl Into<String>) {
+        self.synced_rev = None;
+        self.notice = Some(message.into());
+        self.notice_kind = crate::paint::NoticeKind::Info;
+        self.repaint = true;
+    }
+
+    /// Whether the message shown in the toolbar is news rather than an error.
+    pub fn notice_is_info(&self) -> bool {
+        self.notice_kind == crate::paint::NoticeKind::Info
     }
 
     /// The message shown in the toolbar, if any.
@@ -3194,6 +3211,7 @@ impl ConsoleView {
             && let Some(v) = self.view_of(*t).filter(|v| v.locked)
         {
             self.notice = Some(format!("Channel {} is locked", v.name));
+            self.notice_kind = crate::paint::NoticeKind::Error;
             return;
         }
         match (hit, button) {
@@ -4592,6 +4610,7 @@ impl ConsoleView {
         if let Some(m) = self.driven_by(t, param)
             && button != PointerButton::Secondary
         {
+            self.notice_kind = crate::paint::NoticeKind::Error;
             self.notice = Some(format!(
                 "Driven by macro {}: right-click to remove it from the macro first",
                 u16::from(m) + 1
@@ -5943,12 +5962,13 @@ impl ConsoleView {
                 let right = arrange.x0.min(max.x0) - 8.0;
                 if right - free_x > 40.0 {
                     let wr = Rect::new(free_x, r.y0, right, r.y1);
-                    c.fill_with(RoundedRect::from_rect(wr, 3.0), t.error_bg);
+                    let (fill, ink) = paint::notice_colors(t, self.notice_kind);
+                    c.fill_with(RoundedRect::from_rect(wr, 3.0), fill);
                     c.text(&TextRun::new(
                         fit_label(n, wr.width() - 12.0, 8.0),
                         pt(wr.x0 + 6.0, wr.center().y + 3.0),
                         8.0,
-                        t.text,
+                        ink,
                     ));
                 }
             }

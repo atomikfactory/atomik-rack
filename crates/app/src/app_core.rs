@@ -354,6 +354,8 @@ pub struct AppCore<S: EngineSink> {
     open_stages: Stages,
     target: Arc<NoteTarget>,
     rejection: Option<String>,
+    /// The last message was news ([`AppCore::inform`]), not an error.
+    rejection_is_info: bool,
     /// The last "channel is locked" message shown: not shown again until a gesture ends or a command
     /// goes through, so a drag on a locked fader reports once.
     lock_notice: Option<String>,
@@ -780,6 +782,7 @@ impl<S: EngineSink> AppCore<S> {
             recent_path: None,
             target,
             rejection: None,
+            rejection_is_info: false,
             lock_notice: None,
             safe_mode: false,
             arrangement: ArrangementView::new(theme.clone()),
@@ -3293,10 +3296,27 @@ impl<S: EngineSink> AppCore<S> {
         }
     }
 
-    /// Shows an error in the view (until the next click) and records it as the last
-    /// rejection.
+    /// Shows an error in the view (until the next click) in the red style and records it as the
+    /// last rejection. A message that is news, not a refusal, goes through [`Self::inform`].
     pub fn report(&mut self, message: impl Into<String>) {
         self.reject(message.into());
+    }
+
+    /// Tells the user something that went well ("Created Reverb on insert 1 of Mono Bass"): the
+    /// view shows it until the next click in a neutral style, not in the error colours. It is
+    /// recorded as the last message like an error is ([`Self::last_rejection`]).
+    pub fn inform(&mut self, message: impl Into<String>) {
+        let message = message.into();
+        self.view.notify_info(message.clone());
+        self.console.notify_info(message.clone());
+        self.rejection = Some(message);
+        self.rejection_is_info = true;
+    }
+
+    /// Whether the last message ([`Self::last_rejection`]) was news ([`Self::inform`]) rather
+    /// than an error.
+    pub fn last_message_is_info(&self) -> bool {
+        self.rejection.is_some() && self.rejection_is_info
     }
 
     /// Tells the user, once per gesture, that locked strips were left out of an edit.
@@ -3324,6 +3344,7 @@ impl<S: EngineSink> AppCore<S> {
         // The console shows it too: it may be maximised over the rack.
         self.console.notify_rejected(message.clone());
         self.rejection = Some(message);
+        self.rejection_is_info = false;
     }
 
     // ------------------------------------------------------------------ output buses

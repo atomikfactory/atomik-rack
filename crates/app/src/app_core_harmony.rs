@@ -103,7 +103,7 @@ impl<S: EngineSink> AppCore<S> {
         }
         let harmony = self.harmony().with_key(Some(guess.key)).ok()?;
         self.set_harmony(harmony).ok()?;
-        self.report(format!(
+        self.inform(format!(
             "Song key set to {} ({}); Undo puts the old key back",
             guess.key.name(),
             confidence_word(guess.confidence)

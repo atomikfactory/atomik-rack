@@ -190,7 +190,7 @@ impl<S: EngineSink> AppCore<S> {
         if !store.delete(id)? {
             return Err(Self::no_version(id));
         }
-        self.reject("Version deleted".to_owned());
+        self.inform("Version deleted".to_owned());
         Ok(())
     }
 
@@ -287,7 +287,7 @@ impl<S: EngineSink> AppCore<S> {
         self.open_str(&text, Some(file))?;
         // What the file holds is still the old state: the restored song is an unsaved change.
         self.set_saved(baseline);
-        self.reject(
+        self.inform(
             "Version restored; Save keeps it, restoring the version before undoes it".to_owned(),
         );
         Ok(())

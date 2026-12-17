@@ -113,7 +113,7 @@ impl<S: EngineSink> AppCore<S> {
             let n = devices.len();
             let message = format!("Auto-routed {n} device{}", if n == 1 { "" } else { "s" });
             self.after_view_change();
-            self.report(message);
+            self.inform(message);
             return;
         }
         // "Add the device only" is the plain add: no selection change, no message.
@@ -137,8 +137,9 @@ impl<S: EngineSink> AppCore<S> {
         let Some((key, name)) = new_device else {
             return;
         };
+        // All eight send/return slots used: the effect was added unrouted, which is a warning.
+        let warning = pre.note.is_some();
         let message = match pre.note {
-            // All eight send/return slots are used: the effect was added unrouted.
             Some(note) => Some(note.text().to_string()),
             None => self.created_message(command, &key, &name),
         };
@@ -147,7 +148,11 @@ impl<S: EngineSink> AppCore<S> {
             .set_selection(std::slice::from_ref(&key), Some(&key));
         self.after_view_change();
         if let Some(m) = message {
-            self.report(m);
+            if warning {
+                self.report(m);
+            } else {
+                self.inform(m);
+            }
         }
     }
 
@@ -326,7 +331,7 @@ impl<S: EngineSink> AppCore<S> {
             self.auto_armed.clear();
         }
         self.after_view_change();
-        self.report(if on {
+        self.inform(if on {
             "Manual Rec: selecting a track no longer arms it"
         } else {
             "Manual Rec off: selecting a track arms it"

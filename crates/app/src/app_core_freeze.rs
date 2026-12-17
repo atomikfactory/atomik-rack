@@ -1294,7 +1294,7 @@ impl<S: EngineSink> AppCore<S> {
         self.join_next = false;
         if applied.is_ok() {
             let sampler = self.track_name(&target);
-            self.reject(format!(
+            self.inform(format!(
                 "Bounced {name} to a sample of {sampler}{}",
                 if created { " (a new sampler)" } else { "" }
             ));
@@ -1419,7 +1419,7 @@ impl<S: EngineSink> AppCore<S> {
         let fold = auto && self.audio.freeze.fold == Some(self.document.revision());
         if let Kind::ClipFile { path } = &job.kind {
             // The worker wrote the file.
-            self.reject(format!("Saved {} to {}", job.name, path.display()));
+            self.inform(format!("Saved {} to {}", job.name, path.display()));
             for warning in done.warnings {
                 self.reject(warning);
             }
@@ -1494,7 +1494,7 @@ impl<S: EngineSink> AppCore<S> {
                         (fold && applied.is_ok()).then(|| self.document.revision());
                 }
                 if applied.is_ok() {
-                    self.reject(format!(
+                    self.inform(format!(
                         "Rendered {} again{}",
                         job.name,
                         tail.unwrap_or_default()
@@ -1514,7 +1514,7 @@ impl<S: EngineSink> AppCore<S> {
                 let applied =
                     self.apply_command(Command::Song(SongCommand::FlattenComp { group, audio }));
                 if applied.is_ok() {
-                    self.reject(format!("Rendered the comp of {} to one file", job.name));
+                    self.inform(format!("Rendered the comp of {} to one file", job.name));
                 }
             }
             Kind::Join { clips } => {
@@ -1551,7 +1551,7 @@ impl<S: EngineSink> AppCore<S> {
                             format!("reverb, decay {:.1} s", params.decay)
                         }
                     };
-                    self.reject(format!(
+                    self.inform(format!(
                         "Rumble from {} ({how}) on a new track, ducked by the kick and low-passed",
                         job.name
                     ));
@@ -1570,7 +1570,7 @@ impl<S: EngineSink> AppCore<S> {
                     if let Some(id) = self.document.last_clip_id() {
                         self.arrangement.set_selected_clips(&[id]);
                     }
-                    self.reject(format!(
+                    self.inform(format!(
                         "Printed a reverse reverb of {} ({seconds} s) on a new track,                          ending where the source starts",
                         job.name
                     ));
@@ -1656,7 +1656,7 @@ impl<S: EngineSink> AppCore<S> {
                     if let Some(id) = self.document.last_clip_id() {
                         self.arrangement.set_selected_clips(&[id]);
                     }
-                    self.reject(format!(
+                    self.inform(format!(
                         "Bounced {} to a new track{}",
                         job.name,
                         tail.unwrap_or_default()
