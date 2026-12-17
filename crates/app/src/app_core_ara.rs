@@ -87,11 +87,10 @@ use atomik_device_sdk::PluginRef;
 use atomik_model::ara::{AraBlob, AraEdit, AraEditId};
 use atomik_model::{AraCommand, ClipId, Command};
 use atomik_plugin_ara::{
-    AnalysisState, AraAnswer, AraDocument, AraError, AraEvent, CallId, GraphOp, GraphSpec,
-    LocalAraDocument, SourceId, SourceOpener, SourceRead, SourceSpec, plan,
+    AnalysisState, AraAnswer, AraDocument, AraError, AraEvent, AraOpenConfig, AraOpening, CallId,
+    GraphOp, GraphSpec, PendingAraOpen, SourceId, SourceOpener, SourceRead, SourceSpec, plan,
 };
 use atomik_plugin_host::{AraDocumentId, AraInfo};
-use atomik_plugin_sandbox::{AraOpenConfig, PendingAraDocument};
 use atomik_ui::arrangement::{AraClipState, AraMark};
 pub use editor::{AraEditorState, AraEditorTarget};
 use std::collections::{BTreeMap, BTreeSet};
@@ -223,7 +222,7 @@ struct Session {
     /// The installed plugin that stands in for the song's plugin.
     resolved: Option<PluginRef>,
     doc: Option<Box<dyn AraDocument>>,
-    opening: Option<PendingAraDocument>,
+    opening: Option<Box<dyn PendingAraOpen>>,
     /// The project rate the document was opened at.
     rate: u32,
     /// The folders a plugin in its own process may read audio from (empty in this process).
@@ -353,9 +352,6 @@ pub(super) struct AraSessions {
     /// Requests that moved the transport, and requests the setting turned away.
     pub(super) transport_moves: u64,
     pub(super) transport_refused: u64,
-    /// Opens the document of a plugin in a test.
-    #[cfg(test)]
-    pub(super) open_with: Option<TestOpen>,
 }
 
 impl AraSessions {
@@ -378,11 +374,6 @@ impl AraSessions {
             .map(|(k, _)| k.clone())
     }
 }
-
-/// What a test gives the app instead of a plugin (`None`: open it for real).
-#[cfg(test)]
-pub(super) type TestOpen =
-    Box<dyn FnMut(&PluginRef) -> Option<Result<Box<dyn AraDocument>, AraError>>>;
 
 /// The notice after a save when the plugin of a session did not hand over its archive in time
 /// (`stored`: the project holds an archive of an earlier capture).
@@ -1034,7 +1025,7 @@ impl<S: EngineSink> AppCore<S> {
                 None => false,
                 Some(Ok(doc)) => {
                     s.opening = None;
-                    self.ara_opened(plugin, s, Box::new(doc));
+                    self.ara_opened(plugin, s, doc);
                     true
                 }
                 Some(Err(e)) => {
@@ -1430,9 +1421,9 @@ impl<S: EngineSink> AppCore<S> {
         self.ara_log(plugin, &s.state);
     }
 
-    /// Opens the plugin's document: in a process of its own with the sandbox on, in this one with
-    /// it off. A document in this process is ready at once; one in a process of its own is
-    /// polled by the next steps.
+    /// Opens the plugin's document with the backend of its format, which says whether it is
+    /// ready at once (a plugin in this process) or polled by the next steps (a process of its
+    /// own).
     fn ara_open_document(&mut self, plugin: &PluginRef, s: &mut Session) {
         let Some(resolved) = s.resolved.clone() else {
             s.state = AraSessionState::Missing;
@@ -1449,48 +1440,31 @@ impl<S: EngineSink> AppCore<S> {
         let rate = self.doc().sample_rate;
         s.rate = rate;
         s.stats.starts += 1;
-        #[cfg(test)]
-        if let Some(open) = self.ara.open_with.as_mut()
-            && let Some(result) = open(&resolved)
-        {
-            return match result {
-                Ok(doc) => self.ara_opened(plugin, s, doc),
-                Err(e) => self.ara_failed(plugin, s, e.to_string()),
-            };
-        }
-        if let Some(sandbox) = self.plugins.host.sandbox_backend(resolved.format) {
-            let config = AraOpenConfig {
-                name,
-                rate,
-                folders: self
-                    .bundle_root()
-                    .map(|r| vec![r.to_path_buf()])
-                    .unwrap_or_default(),
-            };
-            match sandbox.begin_open_ara_document(&resolved, &config) {
-                Ok(pending) => {
-                    s.folders = config.folders;
-                    s.opening = Some(pending);
-                }
-                Err(e) => self.ara_failed(plugin, s, e.to_string()),
-            }
-            return;
-        }
-        s.folders.clear();
-        let opened = match self.plugins.host.in_process_backend(resolved.format) {
-            Some(backend) => backend
-                .open_ara_factory(&resolved)
-                .map_err(|e| AraError::Refused(e.to_string()))
-                .and_then(|handle| {
-                    LocalAraDocument::open(handle, &name, rate, Arc::new(FileOpener))
-                }),
-            None => Err(AraError::Refused(
-                "this host cannot run ARA plugins".to_string(),
-            )),
+        let config = AraOpenConfig {
+            name,
+            rate,
+            folders: self
+                .bundle_root()
+                .map(|r| vec![r.to_path_buf()])
+                .unwrap_or_default(),
         };
-        match opened {
-            Ok(doc) => self.ara_opened(plugin, s, Box::new(doc)),
-            Err(e) => self.ara_failed(plugin, s, e.to_string()),
+        match self
+            .plugins
+            .host
+            .begin_open_ara(&resolved, &config, Arc::new(FileOpener))
+        {
+            Ok(AraOpening::Ready(doc)) => {
+                s.folders.clear();
+                self.ara_opened(plugin, s, doc);
+            }
+            Ok(AraOpening::Pending(pending)) => {
+                s.folders = config.folders;
+                s.opening = Some(pending);
+            }
+            Err(e) => {
+                s.folders.clear();
+                self.ara_failed(plugin, s, e.to_string());
+            }
         }
     }
 

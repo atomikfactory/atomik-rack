@@ -384,7 +384,7 @@ impl<S: EngineSink> AppCore<S> {
                 return;
             }
             Slot::Creating(ticket) => {
-                match self.plugins.host.manager().poll_create_detached(ticket) {
+                match self.plugins.host.poll_create_detached(ticket) {
                     None => s.jobs.slot = Slot::Creating(ticket),
                     Some(Ok(handle)) => {
                         s.jobs.slot = Slot::Ready(Inst {
@@ -540,11 +540,11 @@ impl<S: EngineSink> AppCore<S> {
                 match inst.processor.or(processor.take()) {
                     Some(p) => drop(p),
                     None => {
-                        let _ = self.plugins.host.manager().destroy_detached(inst.id);
+                        let _ = self.plugins.host.destroy_detached(inst.id);
                     }
                 }
             }
-            Slot::Creating(ticket) => self.plugins.host.manager().cancel_create_detached(ticket),
+            Slot::Creating(ticket) => self.plugins.host.cancel_create_detached(ticket),
             Slot::None | Slot::Failed(_) => {}
         }
         drop(processor);

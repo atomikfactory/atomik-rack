@@ -12,11 +12,11 @@ publish = false
 [dependencies]
 atomik-ara-api.workspace = true
 atomik-core.workspace = true
+atomik-device-sdk.workspace = true
 atomik-plugin-host.workspace = true
 serde.workspace = true
 
 [dev-dependencies]
-atomik-device-sdk.workspace = true
 atomik-plugin-clap.workspace = true
 atomik-plugin-vst3.workspace = true
 atomik-test-ara-core.workspace = true

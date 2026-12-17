@@ -111,7 +111,7 @@ impl<S: EngineSink> AppCore<S> {
             pinned: false,
             powered: true,
         };
-        match self.plugins.host.manager().begin_create(&request) {
+        match self.plugins.host.begin_create(&request) {
             Ok(ticket) => {
                 self.report(format!("Loading '{name}' to preview its presets..."));
                 self.live_follow.plugin = Some(PluginSession {
@@ -151,7 +151,7 @@ impl<S: EngineSink> AppCore<S> {
             return;
         };
         if let Some(ticket) = session.ticket {
-            let Some(answer) = self.plugins.host.manager().poll_create(ticket) else {
+            let Some(answer) = self.plugins.host.poll_create(ticket) else {
                 return;
             };
             session.ticket = None;
@@ -172,7 +172,7 @@ impl<S: EngineSink> AppCore<S> {
         // has its answer collected in the same pass.
         loop {
             if let Some(loading) = session.loading.clone() {
-                match self.plugins.host.manager().collect_preset_load(id) {
+                match self.plugins.host.collect_preset_load(id) {
                     None => return,
                     Some(Ok(())) => session.loaded = Some(loading),
                     Some(Err(e)) => {
@@ -189,7 +189,7 @@ impl<S: EngineSink> AppCore<S> {
                 return;
             }
             let wanted = session.wanted.clone();
-            match self.plugins.host.manager().ask_preset_load(id, &wanted) {
+            match self.plugins.host.ask_preset_load(id, &wanted) {
                 Ok(()) => session.loading = Some(wanted),
                 Err(e) => {
                     session.loaded = Some(wanted);
@@ -245,7 +245,7 @@ impl<S: EngineSink> AppCore<S> {
         if let Some(session) = self.live_follow.plugin.take()
             && let Some(ticket) = session.ticket
         {
-            self.plugins.host.manager().cancel_create(ticket);
+            self.plugins.host.cancel_create(ticket);
         }
     }
 

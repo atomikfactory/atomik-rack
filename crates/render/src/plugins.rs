@@ -14,6 +14,9 @@
 //! those inputs (the in-repo test plugins are). [`determinism_note`] is the line the CLI prints.
 
 use atomik_device_sdk::{PluginFormat, PluginParamInfo, PluginRef, Registry, RunMode};
+use atomik_plugin_ara::{
+    AraError, AraOpenConfig, AraOpener, AraOpening, LocalAraOpener, SourceOpener,
+};
 use atomik_plugin_clap::ClapBackend;
 use atomik_plugin_host::{
     AraFactoryHandle, BackendError, CachedFile, FileStamp, HostHandle, InstantiateOptions,
@@ -25,7 +28,10 @@ use atomik_plugin_sandbox::{HostCommand, SandboxBackend, SandboxConfig};
 use atomik_plugin_vst3::Vst3Backend;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
+use std::rc::Rc;
 use std::sync::Arc;
+
+mod facade;
 
 /// What a bounce does with a plugin the machine does not have.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -45,6 +51,10 @@ struct Shared<B>(Arc<B>);
 impl<B: PluginBackend> PluginBackend for Shared<B> {
     fn format(&self) -> PluginFormat {
         self.0.format()
+    }
+
+    fn isolates_crashes(&self) -> bool {
+        self.0.isolates_crashes()
     }
 
     fn scan_file(&self, path: &Path) -> Result<Vec<ScannedPlugin>, BackendError> {
@@ -151,6 +161,21 @@ pub fn isolation(sandbox: bool, command: HostCommand, bounce: bool) -> PluginIso
     }
 }
 
+/// The sandbox backend of one format as the opener of its ARA documents (the host keeps its
+/// openers apart from the backends, one per format).
+struct SandboxAra(Arc<SandboxBackend>);
+
+impl AraOpener for SandboxAra {
+    fn begin_open(
+        &self,
+        plugin: &PluginRef,
+        config: &AraOpenConfig,
+        files: Arc<dyn SourceOpener>,
+    ) -> Result<AraOpening, AraError> {
+        self.0.begin_open(plugin, config, files)
+    }
+}
+
 /// The backends of one host: never a mix of in-process and sandboxed.
 enum Backends {
     InProcess {
@@ -162,6 +187,7 @@ enum Backends {
         vst3: Arc<SandboxBackend>,
     },
     /// Backends the caller made (tests of the code around the host); no file is registered.
+    /// `sandboxed` is what the caller says of where they run.
     Custom { sandboxed: bool },
 }
 
@@ -198,6 +224,8 @@ pub struct PluginHost {
     /// The params a project uses that the scanned tables leave out (see
     /// [`PluginHost::set_pinned_params`]).
     pins: BTreeMap<PluginRef, Vec<PluginParamInfo>>,
+    /// Who opens the ARA document of a plugin of each format (see [`PluginHost::begin_open_ara`]).
+    ara: BTreeMap<PluginFormat, Rc<dyn AraOpener>>,
 }
 
 impl std::fmt::Debug for PluginHost {
@@ -229,12 +257,21 @@ impl PluginHost {
     pub fn with_isolation(isolation: PluginIsolation) -> Self {
         mark_main_thread();
         let mut manager = PluginManager::new();
+        let mut ara: BTreeMap<PluginFormat, Rc<dyn AraOpener>> = BTreeMap::new();
         let backends = match isolation {
             PluginIsolation::InProcess => {
                 let clap = Arc::new(ClapBackend::new());
                 let vst3 = Arc::new(Vst3Backend::new());
                 manager.add_backend(Box::new(Shared(Arc::clone(&clap))));
                 manager.add_backend(Box::new(Shared(Arc::clone(&vst3))));
+                ara.insert(
+                    PluginFormat::Clap,
+                    Rc::new(LocalAraOpener::new(Rc::new(Shared(Arc::clone(&clap))))),
+                );
+                ara.insert(
+                    PluginFormat::Vst3,
+                    Rc::new(LocalAraOpener::new(Rc::new(Shared(Arc::clone(&vst3))))),
+                );
                 Backends::InProcess { clap, vst3 }
             }
             PluginIsolation::Sandbox { command, bounce } => {
@@ -243,6 +280,8 @@ impl PluginHost {
                 let vst3 = Arc::new(SandboxBackend::new(PluginFormat::Vst3, config));
                 manager.add_backend(Box::new(Shared(Arc::clone(&clap))));
                 manager.add_backend(Box::new(Shared(Arc::clone(&vst3))));
+                ara.insert(PluginFormat::Clap, Rc::new(SandboxAra(Arc::clone(&clap))));
+                ara.insert(PluginFormat::Vst3, Rc::new(SandboxAra(Arc::clone(&vst3))));
                 Backends::Sandbox { clap, vst3 }
             }
         };
@@ -251,6 +290,7 @@ impl PluginHost {
             backends,
             catalog: PluginCatalog::default(),
             pins: BTreeMap::new(),
+            ara,
         }
     }
 
@@ -273,7 +313,44 @@ impl PluginHost {
             },
             catalog: PluginCatalog::default(),
             pins: BTreeMap::new(),
+            ara: BTreeMap::new(),
         }
+    }
+
+    /// True when a plugin that crashes ends a process of its own and not the app: the backend
+    /// says so, and the app writes no crash journal for such a plugin.
+    pub fn isolates_crashes(&self) -> bool {
+        match &self.backends {
+            Backends::InProcess { clap, .. } => clap.isolates_crashes(),
+            Backends::Sandbox { clap, .. } => clap.isolates_crashes(),
+            Backends::Custom { sandboxed } => *sandboxed,
+        }
+    }
+
+    /// Starts opening the ARA document of `plugin` with the opener of its format: the document
+    /// at once for a plugin in this process, an opening to poll for one in a child of its own
+    /// (see [`AraOpening`]). `files` is how a plugin in this process reads the song's audio.
+    ///
+    /// # Errors
+    /// No opener for the format (this host cannot run ARA plugins), or what the opener said.
+    pub fn begin_open_ara(
+        &self,
+        plugin: &PluginRef,
+        config: &AraOpenConfig,
+        files: Arc<dyn SourceOpener>,
+    ) -> Result<AraOpening, AraError> {
+        match self.ara.get(&plugin.format) {
+            Some(opener) => opener.begin_open(plugin, config, files),
+            None => Err(AraError::Refused(
+                "this host cannot run ARA plugins".to_string(),
+            )),
+        }
+    }
+
+    /// Sets who opens the ARA document of the plugins of `format`: the way a test hands in a
+    /// fake adapter, or a host its own backend.
+    pub fn set_ara_opener(&mut self, format: PluginFormat, opener: Rc<dyn AraOpener>) {
+        self.ara.insert(format, opener);
     }
 
     /// True when instances run in child processes.
@@ -390,27 +467,6 @@ impl PluginHost {
         match &self.backends {
             Backends::InProcess { clap, .. } => Some(clap),
             Backends::Sandbox { .. } | Backends::Custom { .. } => None,
-        }
-    }
-
-    /// The sandbox's backend of `format`, for the code that opens an ARA document in a child of
-    /// its own (see [`SandboxBackend::begin_open_ara_document`]); `None` when the plugins run in
-    /// this process.
-    pub fn sandbox_backend(&self, format: PluginFormat) -> Option<&SandboxBackend> {
-        match (&self.backends, format) {
-            (Backends::Sandbox { clap, .. }, PluginFormat::Clap) => Some(clap),
-            (Backends::Sandbox { vst3, .. }, PluginFormat::Vst3) => Some(vst3),
-            (Backends::InProcess { .. } | Backends::Custom { .. }, _) => None,
-        }
-    }
-
-    /// The in-process backend of `format`, for the code that opens an ARA document in this
-    /// process; `None` when the plugins run sandboxed.
-    pub fn in_process_backend(&self, format: PluginFormat) -> Option<&dyn PluginBackend> {
-        match (&self.backends, format) {
-            (Backends::InProcess { clap, .. }, PluginFormat::Clap) => Some(&**clap),
-            (Backends::InProcess { vst3, .. }, PluginFormat::Vst3) => Some(&**vst3),
-            (Backends::Sandbox { .. } | Backends::Custom { .. }, _) => None,
         }
     }
 }
@@ -758,6 +814,62 @@ mod tests {
         assert!(sandboxed.is_sandboxed());
     }
 
+    /// The test adapter of the ARA seam: its opening answers after one poll, with a refusal.
+    struct FakeAraOpener;
+
+    struct FakeOpening(bool);
+
+    impl atomik_plugin_ara::PendingAraOpen for FakeOpening {
+        fn poll(&mut self) -> Option<Result<Box<dyn atomik_plugin_ara::AraDocument>, AraError>> {
+            let first = !self.0;
+            self.0 = true;
+            (!first).then(|| Err(AraError::Refused("the fake plugin says no".to_string())))
+        }
+    }
+
+    impl AraOpener for FakeAraOpener {
+        fn begin_open(
+            &self,
+            _plugin: &PluginRef,
+            _config: &AraOpenConfig,
+            _files: Arc<dyn SourceOpener>,
+        ) -> Result<AraOpening, AraError> {
+            Ok(AraOpening::Pending(Box::new(FakeOpening(false))))
+        }
+    }
+
+    #[test]
+    fn the_backend_answers_how_an_ara_document_opens_and_whether_a_crash_is_isolated() {
+        let plugin = PluginRef::from_type_id("clap.atomik.test.null").unwrap();
+        let config = AraOpenConfig {
+            name: "song".to_string(),
+            rate: 48_000,
+            folders: Vec::new(),
+        };
+        let files = || Arc::new(atomik_plugin_ara::MemoryOpener::new());
+        let mut host = PluginHost::with_backends(PluginIsolation::InProcess, Vec::new());
+        assert!(!host.isolates_crashes());
+        // No backend that opens ARA: refused, not a branch for the caller.
+        let refused = host.begin_open_ara(&plugin, &config, files()).err();
+        assert!(matches!(refused, Some(AraError::Refused(_))), "{refused:?}");
+        // A fake adapter takes the format over, and its opening is polled, never waited for.
+        host.set_ara_opener(plugin.format, Rc::new(FakeAraOpener));
+        let Ok(AraOpening::Pending(mut opening)) = host.begin_open_ara(&plugin, &config, files())
+        else {
+            panic!("the fake opens in a process of its own");
+        };
+        assert!(opening.poll().is_none());
+        assert!(matches!(opening.poll(), Some(Err(AraError::Refused(_)))));
+        let sandboxed = PluginHost::with_backends(
+            PluginIsolation::Sandbox {
+                command: HostCommand::new("x"),
+                bounce: false,
+            },
+            Vec::new(),
+        );
+        assert!(sandboxed.isolates_crashes());
+    }
+
     #[test]
     fn the_child_program_is_found_beside_the_executable() {
         let dir = std::env::temp_dir().join(format!("atomik-render-host-{}", std::process::id()));
@@ -786,8 +898,10 @@ mod tests {
     fn a_default_host_runs_plugins_in_process() {
         let host = PluginHost::new();
         assert!(!host.is_sandboxed());
+        assert!(host.clap_backend().is_some() && !host.isolates_crashes());
         assert!(
-            host.clap_backend().is_some() && host.in_process_backend(PluginFormat::Vst3).is_some()
+            host.ara.contains_key(&PluginFormat::Clap)
+                && host.ara.contains_key(&PluginFormat::Vst3)
         );
     }
 
@@ -798,8 +912,10 @@ mod tests {
             bounce: false,
         });
         assert!(host.is_sandboxed());
+        assert!(host.clap_backend().is_none() && host.isolates_crashes());
         assert!(
-            host.clap_backend().is_none() && host.in_process_backend(PluginFormat::Vst3).is_none()
+            host.ara.contains_key(&PluginFormat::Clap)
+                && host.ara.contains_key(&PluginFormat::Vst3)
         );
         let clap = atomik_plugin_host::testing::clap_test_plugin("atomik-test-clap").unwrap();
         let vst3 = atomik_plugin_host::testing::vst3_test_plugin("atomik-test-vst3").unwrap();

@@ -831,6 +831,12 @@ pub trait PendingInstance {
 pub trait PluginBackend {
     /// The format this backend loads.
     fn format(&self) -> PluginFormat;
+    /// True when a plugin of this backend that crashes ends a process of its own and not the
+    /// app (the sandbox), so the app writes no crash journal for it. The default is false: the
+    /// plugin runs in this process.
+    fn isolates_crashes(&self) -> bool {
+        false
+    }
     /// Loads one file and describes every plugin in it.
     fn scan_file(&self, path: &Path) -> Result<Vec<ScannedPlugin>, BackendError>;
     /// As [`PluginBackend::scan_file`], but tells `emit` what it finds as it goes: first the

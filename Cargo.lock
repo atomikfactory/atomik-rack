@@ -671,6 +671,7 @@ dependencies = [
  "atomik-dsp",
  "atomik-engine",
  "atomik-model",
+ "atomik-plugin-ara",
  "atomik-plugin-clap",
  "atomik-plugin-host",
  "atomik-plugin-sandbox",
