@@ -515,6 +515,7 @@ mod tests {
             start,
             length,
             offset,
+            offset_micros: None,
             recording: Some(0),
             recording_name: String::new(),
         }

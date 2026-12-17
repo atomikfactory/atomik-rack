@@ -6,10 +6,14 @@
 //! against the file before anything is allocated, and a malformed file is an [`Error`], never a
 //! panic.
 //!
-//! Supported so far: Reason 12 to 14 songs ([`reason`]).
+//! Supported so far: Reason 12 to 14 songs ([`reason`]) and DAWproject files from Bitwig Studio,
+//! Studio One and Cubase ([`dawproject`]). Both readers return a [`reason::Song`] (the shared
+//! description of a song: the name is from the reader that came first).
 
+pub mod dawproject;
 pub mod iff;
 pub mod reason;
+pub mod testing;
 pub mod vstpreset;
 pub mod x15;
 
