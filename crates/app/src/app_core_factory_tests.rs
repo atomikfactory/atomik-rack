@@ -240,7 +240,9 @@ fn an_unreadable_manifest_still_opens_the_folder_without_marks() {
 
 // ------------------------------------------------------------------------------ the shipped content
 
-use super::factory_build::examples::{EXAMPLES, ExampleDef, build_example, project_path};
+use super::factory_build::examples::{
+    EXAMPLES, ExampleDef, Source, build_example, build_example_boosted, project_path,
+};
 use super::factory_build::kits::{Built as KitBuilt, MAX_SECONDS, RATE, key_of, render_hit};
 use super::factory_build::loops::{LoopDef, clip_of, loop_frames, render_loop};
 use super::factory_build::tables::{TableDef, table_audio, table_keys};
@@ -2132,7 +2134,7 @@ fn every_template_has_a_tempo_a_key_sections_tracks_scenes_a_mix_and_song_inform
         assert!(doc.validate().is_ok(), "{name}: {:?}", doc.validate());
         // The tempo, the key and the length.
         assert!((doc.tempo_bpm - def.bpm).abs() < 1e-9, "{name}");
-        assert_eq!(doc.song.end, bar_ticks(BARS + 1), "{name}");
+        assert_eq!(doc.song.end, bar_ticks(BARS + 1 + def.end_bars), "{name}");
         let key = doc
             .song
             .harmony
@@ -2566,6 +2568,7 @@ fn every_tab_instrument_maps_to_a_factory_plucked_patch() {
 
 // ------------------------------------------------------------------------------ the exercises
 
+use super::factory_build::exercises::build_exercise_at;
 use super::factory_build::exercises::{ExerciseDef, build_exercise, exercise_score};
 use super::factory_build::{exercise_path, write_exercises};
 
@@ -2746,4 +2749,539 @@ fn the_exercises_list_in_the_projects_section_and_open_as_projects() {
         EXERCISES.iter().all(|d| !cards.iter().any(|n| n == d.name)),
         "{cards:?}"
     );
+}
+
+// ------------------------------------------------------------------------- loudness of the songs
+
+/// The loudness of bars `from` up to (not including) `to` (the first bar is 1) of a bounce.
+fn bars_loudness(audio: &AudioData, bpm: f64, from: i64, to: i64) -> LoudnessReport {
+    let frames_per_bar = 4.0 * 60.0 / bpm * f64::from(audio.sample_rate);
+    let a = ((from - 1) as f64 * frames_per_bar) as usize;
+    let b = (((to - 1) as f64 * frames_per_bar) as usize).min(audio.frames());
+    let channels = audio.channels.iter().map(|c| c[a..b].to_vec()).collect();
+    measure(&AudioData::new(audio.sample_rate, channels).unwrap())
+}
+
+/// The RMS in dBFS of the last 250 ms of a bounce, both channels together.
+fn tail_db(audio: &AudioData) -> f32 {
+    let n = (audio.sample_rate as usize / 4).min(audio.frames());
+    let from = audio.frames() - n;
+    let power: f64 = audio
+        .channels
+        .iter()
+        .map(|c| c[from..].iter().map(|s| f64::from(*s).powi(2)).sum::<f64>())
+        .sum::<f64>()
+        / (n * audio.channels.len()) as f64;
+    (10.0 * power.max(1e-12).log10()) as f32
+}
+
+/// The bounce of an example built from its table.
+fn bounce_example(def: &ExampleDef) -> (atomik_model::RackDoc, AudioData) {
+    let built = build_example(def, &shipped_kits());
+    let doc = atomik_model::load_project(&built.text, &default_registry()).unwrap();
+    let rendered = render_doc_in(
+        &doc,
+        &default_registry(),
+        &ProjectOptions::default(),
+        Some(&example_root(def)),
+    )
+    .unwrap();
+    let audio = AudioData::new(rendered.sample_rate, rendered.channels).unwrap();
+    (doc, audio)
+}
+
+/// The bounce of a template built from its table.
+fn bounce_template(def: &TemplateDef) -> (atomik_model::RackDoc, AudioData) {
+    let doc = atomik_model::load_project(&build_template(def), &default_registry()).unwrap();
+    let rendered =
+        render_doc_in(&doc, &default_registry(), &ProjectOptions::default(), None).unwrap();
+    let audio = AudioData::new(rendered.sample_rate, rendered.channels).unwrap();
+    (doc, audio)
+}
+
+/// The tick where the last note of a song stops sounding (a looped or repeated clip counts to its
+/// own end).
+fn last_note_end(doc: &atomik_model::RackDoc) -> i64 {
+    all_clips(doc)
+        .iter()
+        .filter_map(|c| match &c.content {
+            ClipContent::Notes(notes) if !notes.is_empty() && c.loop_length.is_some() => {
+                Some(c.start + c.length)
+            }
+            ClipContent::Notes(notes) if !notes.is_empty() => {
+                Some(c.start + c.length.min(notes.iter().map(|n| n.tick + n.length).max()?))
+            }
+            _ => None,
+        })
+        .max()
+        .unwrap_or(0)
+}
+
+/// Prints the loudness, the length, the ending and the level of each stretch of the songs.
+#[test]
+#[ignore = "prints the loudness of the factory songs: ATOMIK_FACTORY_ONLY=<name> to pick one"]
+fn report_the_factory_songs() {
+    let only = std::env::var("ATOMIK_FACTORY_ONLY").ok();
+    let wanted = |name: &str| only.as_deref().is_none_or(|o| name.contains(o));
+    for def in EXAMPLES.iter().filter(|d| wanted(d.name)) {
+        let (doc, audio) = bounce_example(def);
+        eprintln!("{} ends at {:.1} dBFS RMS", def.name, tail_db(&audio));
+        let bars = (audio.frames() as f64 / f64::from(audio.sample_rate) * def.bpm / 240.0).ceil();
+        let r = bars_loudness(&audio, def.bpm, 1, 1000);
+        eprintln!(
+            "EXAMPLE {}: {} | {bars} bars rendered, song end bar {:.2}, last note ends bar {:.2}",
+            def.name,
+            r.summary(),
+            1.0 + doc.song.end as f64 / (4 * PPQ) as f64,
+            1.0 + last_note_end(&doc) as f64 / (4 * PPQ) as f64
+        );
+        let mut at = 1;
+        while at <= bars as i64 {
+            let r = bars_loudness(&audio, def.bpm, at, at + 4);
+            eprintln!("    bars {at}-{}: {}", at + 3, r.summary());
+            at += 4;
+        }
+    }
+    for def in TEMPLATES.iter().filter(|d| wanted(d.name)) {
+        let (doc, audio) = bounce_template(def);
+        eprintln!("{} ends at {:.1} dBFS RMS", def.name, tail_db(&audio));
+        let r = bars_loudness(&audio, def.bpm, 1, 1000);
+        eprintln!(
+            "TEMPLATE {}: {} | song end bar {:.2}, last note ends bar {:.2}",
+            def.name,
+            r.summary(),
+            1.0 + doc.song.end as f64 / (4 * PPQ) as f64,
+            1.0 + last_note_end(&doc) as f64 / (4 * PPQ) as f64
+        );
+        let mut at = 1;
+        while at <= 64 {
+            let r = bars_loudness(&audio, def.bpm, at, at + 4);
+            eprintln!("    bars {at}-{}: {}", at + 3, r.summary());
+            at += 4;
+        }
+    }
+}
+
+/// Tries other input gains on the channels of every example and prints the loudness of each.
+#[test]
+#[ignore = "prints levels: ATOMIK_BOOSTS=0,3,6 ATOMIK_FACTORY_ONLY=<name>"]
+fn calibrate_the_example_levels() {
+    let boosts: Vec<f32> = std::env::var("ATOMIK_BOOSTS")
+        .unwrap_or_else(|_| "0,3,6".to_owned())
+        .split(',')
+        .filter_map(|v| v.parse().ok())
+        .collect();
+    let only = std::env::var("ATOMIK_FACTORY_ONLY").ok();
+    let kits = shipped_kits();
+    for def in EXAMPLES
+        .iter()
+        .filter(|d| only.as_deref().is_none_or(|o| d.name.contains(o)))
+    {
+        for &boost in &boosts {
+            let built = build_example_boosted(def, &kits, boost);
+            let doc = atomik_model::load_project(&built.text, &default_registry()).unwrap();
+            let rendered = render_doc_in(
+                &doc,
+                &default_registry(),
+                &ProjectOptions::default(),
+                Some(&example_root(def)),
+            )
+            .unwrap();
+            let audio = AudioData::new(rendered.sample_rate, rendered.channels).unwrap();
+            let r = bars_loudness(&audio, def.bpm, 1, 1000);
+            eprintln!(
+                "BOOST {} {boost:+.1}: {} (tail {:.1} dBFS)",
+                def.name,
+                r.summary(),
+                tail_db(&audio)
+            );
+        }
+    }
+}
+
+/// Tries kick trims and limiter inputs on the Techno template and prints the loudness of bars
+/// 1-4, 5-8 and the drop (`ATOMIK_TECHNO=trim:input,...`).
+#[test]
+#[ignore = "prints levels: ATOMIK_TECHNO=3.7:1.5,0:1.5"]
+fn calibrate_the_techno_gain_staging() {
+    let tries = std::env::var("ATOMIK_TECHNO").unwrap_or_else(|_| "3.7:1.5".to_owned());
+    let def = TEMPLATES.iter().find(|d| d.name == "Techno").unwrap();
+    for t in tries.split(',') {
+        let (trim, input) = t.split_once(':').unwrap();
+        let (trim, input): (f32, f32) = (trim.parse().unwrap(), input.parse().unwrap());
+        let mut mix: Vec<(f32, f32)> = def.tracks.iter().map(|t| (t.voice.level, t.trim)).collect();
+        mix[0].1 = trim;
+        let doc =
+            atomik_model::load_project(&build_with(def, &mix, input), &default_registry()).unwrap();
+        let rendered =
+            render_doc_in(&doc, &default_registry(), &ProjectOptions::default(), None).unwrap();
+        let audio = AudioData::new(rendered.sample_rate, rendered.channels).unwrap();
+        let l = |a, b| bars_loudness(&audio, def.bpm, a, b).summary();
+        eprintln!(
+            "TECHNO trim {trim} input {input}: bars 1-4 {} | 5-8 {} | 9-16 {} | drop {} | all {}",
+            l(1, 5),
+            l(5, 9),
+            l(9, 17),
+            l(25, 41),
+            l(1, 1000)
+        );
+    }
+}
+
+/// Prints the DC offset (the mean) of every channel strip of a template, whole song.
+#[test]
+#[ignore = "prints levels: ATOMIK_FACTORY_ONLY=House"]
+fn report_the_dc_offset_of_the_template_tracks() {
+    let only = std::env::var("ATOMIK_FACTORY_ONLY").unwrap_or_else(|_| "House".to_owned());
+    for def in TEMPLATES.iter().filter(|d| d.name.contains(&only)) {
+        let doc = load_template(def);
+        let registry = default_registry();
+        let sources: Vec<_> = stem_sources(&doc, &registry)
+            .into_iter()
+            .filter(|s| matches!(s.kind, StemKind::Channel | StemKind::Master))
+            .collect();
+        let request = StemRequest {
+            span: ExportSpan::Range(bar_ticks(1), bar_ticks(33)),
+            tail_seconds: 0.0,
+            strip: StemStrip::Full,
+            sources,
+        };
+        render_stems(
+            &doc,
+            &registry,
+            (&ProjectOptions::default(), None),
+            &mut PluginBounce::default(),
+            &request,
+            (RenderControl::default(), &mut |stem| {
+                let means: Vec<f64> = stem
+                    .audio
+                    .channels
+                    .iter()
+                    .map(|c| c.iter().map(|s| f64::from(*s)).sum::<f64>() / c.len() as f64)
+                    .collect();
+                eprintln!("DC {} {}: {means:.5?}", def.name, stem.source.name);
+                Ok(())
+            }),
+        )
+        .unwrap()
+        .unwrap();
+    }
+}
+
+/// Prints, for every exercise, its loudness, its peak and the input gain that would bring it
+/// near -18 LUFS with the peak at -1.5 dBFS or below.
+#[test]
+#[ignore = "prints levels"]
+fn calibrate_the_exercise_levels() {
+    for def in EXERCISES {
+        let text = build_exercise_at(def, &shipped(), 0.0);
+        let doc = atomik_model::load_project(&text, &default_registry()).unwrap();
+        let rendered =
+            render_doc_in(&doc, &default_registry(), &ProjectOptions::default(), None).unwrap();
+        let audio = AudioData::new(rendered.sample_rate, rendered.channels).unwrap();
+        let r = measure(&audio);
+        let lufs = r.integrated_lufs.unwrap_or(-99.0);
+        let peak = r.sample_peak_dbfs.unwrap_or(0.0);
+        let gain = (-18.0 - lufs).min(-1.5 - peak);
+        eprintln!(
+            "EXERCISE {}: {} gain {gain:.1} ({:.1} s, end bar {})",
+            def.name,
+            r.summary(),
+            audio.frames() as f64 / f64::from(audio.sample_rate),
+            doc.song.end / (4 * PPQ)
+        );
+    }
+}
+
+// ------------------------------------------------------------------------- the factory songs
+
+/// The sound of bars `from` up to `to` of a template or an example, as the master plays it.
+fn render_bars(doc: &atomik_model::RackDoc, from: i64, to: i64, root: Option<&Path>) -> AudioData {
+    let rendered = render_export(
+        doc,
+        &default_registry(),
+        (&ProjectOptions::default(), root),
+        &mut PluginBounce::default(),
+        &ExportRequest {
+            span: ExportSpan::Range(bar_ticks(from), bar_ticks(to)),
+            tail_seconds: 0.0,
+        },
+        RenderControl::default(),
+    )
+    .unwrap()
+    .unwrap();
+    rendered.audio
+}
+
+/// The bars after the last note of a song: where the song ends, counted from the end of the
+/// last clip with notes (a looped clip counts to its own end).
+fn bars_after_the_last_note(doc: &atomik_model::RackDoc) -> f64 {
+    (doc.song.end - last_note_end(doc)) as f64 / (4 * PPQ) as f64
+}
+
+#[test]
+fn the_start_screen_shows_the_best_demo_first_and_never_an_exercise() {
+    let tmp = Tmp::new("card-order");
+    let mut c = core(&tmp);
+    c.set_factory_root(Some(shipped()));
+    let cards: Vec<String> = c.examples().into_iter().map(|e| e.name).collect();
+    assert_eq!(cards, ["Bus Room", "Moonrise Modular", "Basalt Beat"]);
+    assert_eq!(cards.len(), super::MAX_EXAMPLES);
+}
+
+#[test]
+fn every_example_is_about_minus_12_lufs_with_a_true_peak_under_minus_1_and_ends_on_silence() {
+    for def in EXAMPLES {
+        let doc = load_example(def);
+        let end_bar = doc.song.end / (4 * PPQ) + 1;
+        let audio = render_bars(&doc, 1, end_bar, Some(&example_root(def)));
+        let r = measure(&audio);
+        let lufs = r.integrated_lufs.unwrap_or(-99.0);
+        let peak = r.true_peak_dbtp.unwrap_or(0.0);
+        eprintln!("{}: {}", def.name, r.summary());
+        assert!(
+            (-13.0..=-11.0).contains(&lufs),
+            "{}: {lufs:.1} LUFS aimed at -12",
+            def.name
+        );
+        assert!(peak <= -0.9, "{}: {peak:.2} dBTP", def.name);
+        // The song goes on for a bar or more after the last note, and the last quarter of a
+        // second is nearly silent: nothing is cut off.
+        assert!(
+            bars_after_the_last_note(&doc) >= 1.0,
+            "{}: {:.2} bars after the last note",
+            def.name,
+            bars_after_the_last_note(&doc)
+        );
+        assert!(
+            tail_db(&audio) < -50.0,
+            "{}: ends at {:.1} dBFS",
+            def.name,
+            tail_db(&audio)
+        );
+    }
+}
+
+#[test]
+fn every_example_has_its_key_and_its_sections_and_names_what_it_automates() {
+    for def in EXAMPLES {
+        let doc = load_example(def);
+        let key = doc.song.harmony.key_at(0).expect("a song key");
+        assert_eq!((key.root, key.scale), def.key, "{}", def.name);
+        let ranges = &doc.song.ranges;
+        assert_eq!(ranges.len(), def.sections.len(), "{}", def.name);
+        assert_eq!(ranges[0].start, 0, "{}", def.name);
+        assert_eq!(
+            ranges.last().unwrap().end,
+            def.bars * 4 * PPQ,
+            "{}: the sections fill the music",
+            def.name
+        );
+        assert_eq!(def.sections.iter().map(|s| s.1).sum::<i64>(), def.bars);
+        // No two devices share a name, and none keeps the generic channel name.
+        let mut names = std::collections::BTreeSet::new();
+        for d in &doc.devices {
+            assert!(
+                names.insert(d.name.clone()),
+                "{}: {} twice",
+                def.name,
+                d.name
+            );
+            assert!(
+                !d.name.starts_with("Console Channel"),
+                "{}: {}",
+                def.name,
+                d.name
+            );
+        }
+        for bus in &doc.console.buses {
+            assert!(
+                doc.device(&bus.bus).is_some_and(|d| d.name != "Drums"),
+                "{}",
+                def.name
+            );
+        }
+    }
+}
+
+#[test]
+fn every_template_ends_after_its_last_note_and_in_silence_and_none_drops_when_the_hats_come_in() {
+    // One thread for each template: the bounces of whole songs are the slow part.
+    std::thread::scope(|scope| {
+        let runs: Vec<_> = TEMPLATES
+            .iter()
+            .map(|def| scope.spawn(move || check_template_song(def)))
+            .collect();
+        for run in runs {
+            if let Err(e) = run.join() {
+                std::panic::resume_unwind(e);
+            }
+        }
+    });
+}
+
+fn check_template_song(def: &TemplateDef) {
+    let doc = load_template(def);
+    assert!(
+        bars_after_the_last_note(&doc) >= 1.0,
+        "{}: {:.2} bars after the last note",
+        def.name,
+        bars_after_the_last_note(&doc)
+    );
+    let end_bar = doc.song.end / (4 * PPQ) + 1;
+    let tail = render_bars(&doc, end_bar - 3, end_bar, None);
+    assert!(
+        tail_db(&tail) < -45.0,
+        "{}: ends at {:.1} dBFS",
+        def.name,
+        tail_db(&tail)
+    );
+    // The next four bars are not more than 1.5 dB under the first four (Techno: the same to
+    // within 1.5 dB): a kick that already fills the limiter would make the track drop when
+    // the hats come in.
+    let eight = render_bars(&doc, 1, 9, None);
+    let first = bars_loudness(&eight, def.bpm, 1, 5)
+        .integrated_lufs
+        .unwrap();
+    let second = bars_loudness(&eight, def.bpm, 5, 9)
+        .integrated_lufs
+        .unwrap();
+    assert!(
+        second >= first - 1.5,
+        "{}: bars 1-4 at {first:.1} LUFS, bars 5-8 at {second:.1}",
+        def.name
+    );
+    if def.name == "Techno" {
+        assert!(
+            (first - second).abs() <= 1.5,
+            "bars 1-4 at {first:.1} LUFS, bars 5-8 at {second:.1}"
+        );
+    }
+    // No DC offset, whatever the bass does.
+    let dc = eight
+        .channels
+        .iter()
+        .map(|c| c.iter().map(|s| f64::from(*s)).sum::<f64>() / c.len() as f64)
+        .fold(0.0f64, |m, x| m.max(x.abs()));
+    assert!(dc < 0.001, "{}: DC offset {dc:.4}", def.name);
+}
+
+#[test]
+fn the_templates_spread_over_several_keys_and_play_in_the_key_they_name() {
+    let mut roots = std::collections::BTreeSet::new();
+    for def in TEMPLATES {
+        roots.insert(def.key.0);
+        let doc = load_template(def);
+        let key = doc.song.harmony.key_at(0).expect("a song key");
+        assert_eq!((key.root, key.scale), def.key, "{}", def.name);
+        assert!(
+            doc.info
+                .notes
+                .contains(&super::factory_build::templates::key_name(def)),
+            "{}: the note names the key",
+            def.name
+        );
+        // Nearly every pitched note is in the scale of the key (a drum kit plays pads, not
+        // pitches).
+        let scale: Vec<u8> = [0u8, 2, 3, 5, 7, 8, 10]
+            .iter()
+            .map(|d| (def.key.0 + d) % 12)
+            .collect();
+        let (mut inside, mut all) = (0usize, 0usize);
+        for track in def.tracks {
+            if matches!(track.voice.source, Source::Pads(_) | Source::Kit(_)) {
+                continue;
+            }
+            let device = doc
+                .devices
+                .iter()
+                .find(|d| d.name == track.voice.name)
+                .unwrap();
+            let t = doc.song.track(&device.key).unwrap();
+            for clip in t.lanes.iter().flat_map(|l| l.clips.iter()) {
+                if let ClipContent::Notes(notes) = &clip.content {
+                    for n in notes {
+                        all += 1;
+                        inside += usize::from(scale.contains(&(n.key % 12)));
+                    }
+                }
+            }
+        }
+        assert!(all > 30, "{}", def.name);
+        assert!(
+            inside as f64 >= 0.95 * all as f64,
+            "{}: {inside} of {all} notes are in {}",
+            def.name,
+            super::factory_build::templates::key_name(def)
+        );
+    }
+    assert!(roots.len() >= 5, "{roots:?}");
+}
+
+#[test]
+fn the_template_sends_carry_the_names_of_their_patches() {
+    for def in TEMPLATES {
+        let doc = load_template(def);
+        let names: Vec<String> = doc
+            .console
+            .returns
+            .iter()
+            .flatten()
+            .filter_map(|k| doc.device(k))
+            .map(|d| d.name.clone())
+            .collect();
+        assert_eq!(names, [def.sends.0, def.sends.1], "{}", def.name);
+    }
+}
+
+#[test]
+fn the_ambient_intro_and_break_are_quieter_than_the_swells() {
+    let def = TEMPLATES.iter().find(|d| d.name == "Ambient").unwrap();
+    let doc = load_template(def);
+    let audio = render_bars(&doc, 1, 57, None);
+    let level = |a, b| {
+        bars_loudness(&audio, def.bpm, a, b)
+            .integrated_lufs
+            .unwrap()
+    };
+    let swell = level(25, 41).max(level(49, 57));
+    let (intro, brk) = (level(1, 9), level(41, 49));
+    eprintln!("ambient: intro {intro:.1}, swell {swell:.1}, break {brk:.1}");
+    assert!(swell - intro >= 4.0, "intro {intro:.1} vs swell {swell:.1}");
+    assert!(swell - brk >= 4.0, "break {brk:.1} vs swell {swell:.1}");
+}
+
+#[test]
+fn every_exercise_ends_one_bar_after_its_last_note_and_sits_near_minus_18_lufs() {
+    for def in EXERCISES {
+        let doc = load_exercise(def);
+        let last = exercise_score(def).tracks[0]
+            .notes
+            .iter()
+            .map(|n| n.tick + n.len)
+            .max()
+            .unwrap();
+        let bars = (doc.song.end - last) as f64 / (4 * PPQ) as f64;
+        assert!(
+            (1.0..2.0).contains(&bars) || doc.song.end == 16 * 4 * PPQ,
+            "{}: {bars:.2} bars after the last note",
+            def.name
+        );
+        let out = render_doc_in(&doc, &default_registry(), &ProjectOptions::default(), None)
+            .unwrap_or_else(|e| panic!("{}: {e}", def.name));
+        let audio = AudioData::new(out.sample_rate, out.channels).unwrap();
+        let r = measure(&audio);
+        let lufs = r.integrated_lufs.unwrap_or(-99.0);
+        assert!(
+            (-21.5..=-16.5).contains(&lufs),
+            "{}: {lufs:.1} LUFS",
+            def.name
+        );
+        assert!(
+            r.true_peak_dbtp.unwrap_or(0.0) <= -0.9,
+            "{}: {}",
+            def.name,
+            r.summary()
+        );
+    }
 }
