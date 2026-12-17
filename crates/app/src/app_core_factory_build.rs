@@ -65,7 +65,7 @@ pub(super) const PLUCKED: &str = "atomik.plucked";
 pub(super) const WHEEL: &str = "atomik.chord-wheel";
 
 /// The author every factory item carries.
-pub(super) const AUTHOR: &str = "Atomik";
+pub(super) const AUTHOR: &str = "Atomik Rack factory";
 
 /// One factory patch.
 pub(super) struct Def {
