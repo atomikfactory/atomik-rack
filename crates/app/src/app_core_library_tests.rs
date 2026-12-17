@@ -1529,3 +1529,42 @@ fn an_effect_row_dropped_between_two_tracks_makes_no_track() {
     c.load_library_item(&device_uri(DELAY), LoadTarget::NewTrack(place));
     assert_eq!(track_order(&c), before);
 }
+
+#[test]
+fn a_drum_kit_loaded_with_a_drum_machine_selected_fills_it_instead_of_adding_one() {
+    let lib = Tmp::new("kit-fills");
+    let path = one_device_patch(&lib, "atomik.drum-machine", "Rumble Kit");
+    let mut c = core(&lib);
+    add(&mut c, "atomik.drum-machine", "d");
+    select(&mut c, &["d"]);
+    let before = save_project(c.doc());
+    c.load_library_item(&path, LoadTarget::Default);
+    let drums = |c: &AppCore<RecordingSink>| {
+        c.doc()
+            .devices
+            .iter()
+            .filter(|d| d.type_id == "atomik.drum-machine")
+            .map(|d| d.patch_name.clone())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(drums(&c), ["Rumble Kit"], "no second drum machine");
+    assert!(c.undo(), "one undo step");
+    assert_eq!(save_project(c.doc()), before);
+}
+
+#[test]
+fn a_drum_kit_with_no_drum_machine_selected_still_adds_one() {
+    let lib = Tmp::new("kit-adds");
+    let path = one_device_patch(&lib, "atomik.drum-machine", "Rumble Kit");
+    let mut c = core(&lib);
+    add(&mut c, SYNTH, "s");
+    select(&mut c, &["s"]);
+    c.load_library_item(&path, LoadTarget::Default);
+    let drums = c
+        .doc()
+        .devices
+        .iter()
+        .filter(|d| d.type_id == "atomik.drum-machine")
+        .count();
+    assert_eq!(drums, 1, "added beside the synth");
+}

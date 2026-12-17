@@ -223,7 +223,7 @@
 {"stroke":{"path":"M45.00 591.50 L42.00 595.00 L45.00 598.50 "},"width":1.40,"cap":"round","join":"round","brush":"#8f96a0ff"},
 {"stroke":{"path":"M84.00 591.50 L87.00 595.00 L84.00 598.50 "},"width":1.40,"cap":"round","join":"round","brush":"#8f96a0ff"},
 {"fill":{"rrect":[48.00,589.00,81.00,601.00,2.00]},"brush":"#0f1214ff"},
-{"text":"-","at":[51.00,597.20],"size":6.00,"weight":600,"align":"start","color":"#8f96a0ff"},
+{"text":"Kits…","at":[51.00,597.20],"size":6.00,"weight":600,"align":"start","color":"#8f96a0ff"},
 {"stroke":{"rrect":[90.50,591.00,98.50,599.00,1.00]},"width":1.00,"cap":"round","join":"round","brush":"#8f96a0ff"},
 {"fill":{"rect":[92.00,591.00,97.00,594.00]},"brush":"#8f96a0ff"},
 {"fill":{"rect":[92.00,596.00,97.00,599.00]},"brush":"#8f96a099"},

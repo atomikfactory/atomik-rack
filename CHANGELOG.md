@@ -34,6 +34,18 @@ may break APIs and the patch and project formats.
 
 ### Fixed
 
+- **A new Drum machine plays a kit right away.** A Drum machine you create now has kick, rim, snare, clap, toms,
+  closed and open hats and a crash on the usual drum keys, made by the device itself, so the first pattern you draw
+  makes sound with no samples or library. Songs you saved before, and machines you add from a saved patch, keep their
+  pads exactly as they were.
+- **The step editor names the drums.** Each row shows its pad number and the drum it plays (Kick, Snare, Hat, or the
+  sample's name) instead of a note name, and the editor opens with pad 1 in view even in a short window.
+- **A drum kit fills the selected Drum machine.** Double-clicking a drum kit in the browser while a Drum machine is
+  selected loads the kit into it, as one undo step, instead of adding a second Drum machine on a new track. An empty
+  Drum machine's patch strip now reads "Kits..." and its tooltip says it browses drum kits.
+- **A drum pattern repeats across a longer clip.** A drum clip drawn over several bars used to play its one-bar
+  pattern once and then stay silent. The pattern now repeats to the end of the clip, and changing the number of steps
+  keeps it repeating.
 - **Stopping the assistant keeps what it already did.** The conversation keeps every step the assistant had finished
   when you pressed Stop, so it remembers the proposals it made before you stopped it; before, Stop rolled the
   conversation back to your message and the assistant forgot them.
