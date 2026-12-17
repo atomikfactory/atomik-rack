@@ -72,6 +72,8 @@ may break APIs and the patch and project formats.
   closed and open hats and a crash on the usual drum keys, made by the device itself, so the first pattern you draw
   makes sound with no samples or library. Songs you saved before, and machines you add from a saved patch, keep their
   pads exactly as they were.
+- **A Drum machine the assistant adds plays a kit too.** A proposal that adds a Drum machine gives it the same kit,
+  in the same undo step, unless the proposal sets that machine's pads itself.
 - **The step editor names the drums.** Each row shows its pad number and the drum it plays (Kick, Snare, Hat, or the
   sample's name) instead of a note name, and the editor opens with pad 1 in view even in a short window.
 - **A drum kit fills the selected Drum machine.** Double-clicking a drum kit in the browser while a Drum machine is

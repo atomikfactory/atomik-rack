@@ -52,6 +52,7 @@ mod curves_cmd;
 mod delivery;
 mod device_patch;
 mod doc_compare;
+pub mod drum_starter;
 mod drums;
 mod drums_cmd;
 pub mod duck_from;
