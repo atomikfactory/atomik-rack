@@ -289,10 +289,8 @@ impl<S: EngineSink> AppCore<S> {
                     merge: None,
                 })
                 .collect();
-            self.join_next = true;
             // A rejection is reported to the view; the machine keeps its empty pads.
-            let _ = self.apply_command(Command::Batch(batch));
-            self.join_next = false;
+            let _ = self.apply_command_as(Command::Batch(batch), super::EditMode::JOIN);
         }
     }
 
