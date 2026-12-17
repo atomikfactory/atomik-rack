@@ -13,7 +13,9 @@
 //!   plugins were loaded. `DISABLE` blacklists them ([`PluginBannerAction::DisableCrashed`]),
 //!   `KEEP` leaves them ([`PluginBannerAction::KeepCrashed`]), both hide the banner;
 //!   `OPEN RECOVERY` (when a recovery snapshot exists) emits
-//!   [`PluginBannerAction::OpenRecovery`] and leaves the question open.
+//!   [`PluginBannerAction::OpenRecovery`] and leaves the question open; `REPORT` emits
+//!   [`PluginBannerAction::ReportCrash`] (the app opens a prefilled issue form in the browser)
+//!   and leaves the question open too.
 //!
 //! * [`BannerKind::InternalError`]: an error inside the interface was contained and the app kept
 //!   running; a recovery copy was saved. `SAVE` emits [`PluginBannerAction::SaveProject`] (the app
@@ -185,17 +187,24 @@ impl PluginBannerView {
         })
     }
 
-    fn crash_buttons(&self) -> Option<(Rect, Rect, Option<Rect>)> {
+    /// The buttons of the unclean-exit banner, left to right: REPORT, DISABLE, KEEP and, when a
+    /// snapshot exists, OPEN RECOVERY.
+    fn crash_buttons(&self) -> Option<(Rect, Rect, Rect, Option<Rect>)> {
         let Some(BannerKind::UncleanExit { has_recovery, .. }) = &self.kind else {
             return None;
         };
         if *has_recovery {
-            let r = self.right_buttons(&[80.0, 70.0, 130.0]);
-            Some((r[0], r[1], Some(r[2])))
+            let r = self.right_buttons(&[80.0, 80.0, 70.0, 130.0]);
+            Some((r[0], r[1], r[2], Some(r[3])))
         } else {
-            let r = self.right_buttons(&[80.0, 70.0]);
-            Some((r[0], r[1], None))
+            let r = self.right_buttons(&[80.0, 80.0, 70.0]);
+            Some((r[0], r[1], r[2], None))
         }
+    }
+
+    /// The REPORT button of the unclean-exit banner.
+    pub fn report_rect(&self) -> Option<Rect> {
+        self.crash_buttons().map(|b| b.0)
     }
 
     /// The LOAD button.
@@ -210,17 +219,17 @@ impl PluginBannerView {
 
     /// The DISABLE button of the unclean-exit banner.
     pub fn disable_rect(&self) -> Option<Rect> {
-        self.crash_buttons().map(|b| b.0)
+        self.crash_buttons().map(|b| b.1)
     }
 
     /// The KEEP button of the unclean-exit banner.
     pub fn keep_rect(&self) -> Option<Rect> {
-        self.crash_buttons().map(|b| b.1)
+        self.crash_buttons().map(|b| b.2)
     }
 
     /// The OPEN RECOVERY button of the unclean-exit banner (when a snapshot exists).
     pub fn recovery_rect(&self) -> Option<Rect> {
-        self.crash_buttons().and_then(|b| b.2)
+        self.crash_buttons().and_then(|b| b.3)
     }
 
     fn error_buttons(&self) -> Option<(Rect, Option<Rect>)> {
@@ -265,6 +274,9 @@ impl PluginBannerView {
             }
             "DISABLE" => "Disable the plugins that were loaded when Atomik ended",
             "KEEP" => "Keep those plugins enabled",
+            "REPORT" => {
+                "Open a problem report on GitHub in your browser, with the crash reason filled in. You read and edit it first, and nothing is sent unless you submit it"
+            }
             "SAVE" => "Save the project now",
             "SAVE NOW" => {
                 "Save now with the renders as they are: the edits not rendered yet are saved as out of date"
@@ -320,6 +332,8 @@ impl PluginBannerView {
             self.hide();
         } else if self.recovery_rect().is_some_and(|r| r.contains(pos)) {
             emit(out, PluginBannerAction::OpenRecovery);
+        } else if self.report_rect().is_some_and(|r| r.contains(pos)) {
+            emit(out, PluginBannerAction::ReportCrash);
         } else if self.save_now_rect().is_some_and(|r| r.contains(pos)) {
             emit(out, PluginBannerAction::SaveNow);
         } else if self.save_rect().is_some_and(|r| r.contains(pos)) {
@@ -403,7 +417,8 @@ impl PluginBannerView {
             v.push((a, "LOAD", false));
             v.push((b, "OPEN WITHOUT", false));
         }
-        if let Some((a, b, r)) = self.crash_buttons() {
+        if let Some((report, a, b, r)) = self.crash_buttons() {
+            v.push((report, "REPORT", false));
             v.push((a, "DISABLE", false));
             v.push((b, "KEEP", false));
             if let Some(r) = r {
