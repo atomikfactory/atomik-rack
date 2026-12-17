@@ -1285,13 +1285,14 @@ impl<S: EngineSink> AppCore<S> {
         else {
             return;
         };
-        self.join_next = created;
-        let applied = self.apply_command(Command::SetZones {
-            device: target.clone(),
-            zones,
-            merge: None,
-        });
-        self.join_next = false;
+        let applied = self.apply_command_as(
+            Command::SetZones {
+                device: target.clone(),
+                zones,
+                merge: None,
+            },
+            EditMode::joined(created),
+        );
         if applied.is_ok() {
             let sampler = self.track_name(&target);
             self.inform(format!(
@@ -1477,18 +1478,19 @@ impl<S: EngineSink> AppCore<S> {
                     .and_then(|t| t.frozen.as_ref())
                     .map(|f| f.effects.clone())
                     .unwrap_or_default();
-                self.join_next = fold;
-                let applied = self.apply_command(Command::Song(SongCommand::RefreezeTrack {
-                    device,
-                    frozen: Frozen {
-                        start: done.start,
-                        length: done.length,
-                        audio,
-                        effects,
-                        strip: job.request.strip,
-                    },
-                }));
-                self.join_next = false;
+                let applied = self.apply_command_as(
+                    Command::Song(SongCommand::RefreezeTrack {
+                        device,
+                        frozen: Frozen {
+                            start: done.start,
+                            length: done.length,
+                            audio,
+                            effects,
+                            strip: job.request.strip,
+                        },
+                    }),
+                    EditMode::joined(fold),
+                );
                 if auto {
                     self.audio.freeze.fold =
                         (fold && applied.is_ok()).then(|| self.document.revision());

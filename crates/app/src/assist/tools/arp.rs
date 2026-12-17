@@ -398,7 +398,7 @@ fn gen_arp(host: &mut dyn AssistHost, call: &Call<'_>, args: &Value) -> Result<S
             let bars = want_bars("lane")?.unwrap_or(4);
             let from_bar = a.from_bar.unwrap_or(1).max(1);
             let drafted = host.drafted_harmony(call.request);
-            let (rack, _) = host.base();
+            let rack = host.base();
             let map = rack.song.meter_table();
             let map = map.map();
             let from = map.bar_start(from_bar);
@@ -463,7 +463,7 @@ fn gen_arp(host: &mut dyn AssistHost, call: &Call<'_>, args: &Value) -> Result<S
                 .ok_or_else(|| "source `clip` needs the clip alias in `clip`".to_owned())?;
             host.sync_aliases();
             let id = host.aliases().clip(alias).map_err(|e| e.to_string())?;
-            let (rack, _) = host.base();
+            let rack = host.base();
             let (_, _, clip) = grid::find_clip(&rack, id)
                 .ok_or_else(|| format!("clip {alias} is not in the song"))?;
             let notes: Vec<Note> = grid::clip_notes(clip)

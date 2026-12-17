@@ -105,7 +105,7 @@ fn plan_strips(host: &mut dyn AssistHost, _: &Call<'_>, args: &Value) -> Result<
             .track(alias)
             .map_err(|e| e.to_string())?
             .clone();
-        let (rack, _) = host.base();
+        let rack = host.base();
         let channel = rack
             .console
             .channel_of(&track)

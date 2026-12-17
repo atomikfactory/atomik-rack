@@ -218,10 +218,8 @@ impl<S: EngineSink> AppCore<S> {
         lead_us: i64,
     ) -> Result<(), String> {
         let run = |core: &mut Self, command: Command, joined: bool| {
-            core.join_next = joined;
-            let done = core.apply_command(command).map_err(|e| e.to_string());
-            core.join_next = false;
-            done
+            core.apply_command_as(command, EditMode::joined(joined))
+                .map_err(|e| e.to_string())
         };
         run(
             self,

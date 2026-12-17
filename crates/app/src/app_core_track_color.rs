@@ -65,9 +65,7 @@ impl<S: EngineSink> AppCore<S> {
             }));
             commands.push(Command::SetColor { key: device, color });
         }
-        self.join_next = true;
         // A rejection is already reported to the view; the track keeps its device's colour.
-        let _ = self.apply_command(Command::Batch(commands));
-        self.join_next = false;
+        let _ = self.apply_command_as(Command::Batch(commands), EditMode::JOIN);
     }
 }

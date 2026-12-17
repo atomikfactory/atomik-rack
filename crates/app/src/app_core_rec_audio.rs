@@ -800,9 +800,7 @@ impl<S: EngineSink> AppCore<S> {
         };
         for (i, command) in commands.into_iter().enumerate() {
             // The takes after the first fold into its undo step. A rejection is already reported.
-            self.join_next = i > 0;
-            let _ = self.apply_command(Command::Song(command));
-            self.join_next = false;
+            let _ = self.apply_command_as(Command::Song(command), EditMode::joined(i > 0));
         }
         if let Some(warp) = lone_warp {
             self.warp_last_clip(warp);
@@ -832,9 +830,7 @@ impl<S: EngineSink> AppCore<S> {
             content,
             merge: None,
         });
-        self.join_next = true;
-        let _ = self.apply_command(command);
-        self.join_next = false;
+        let _ = self.apply_command_as(command, EditMode::JOIN);
     }
 
     /// Sends `internal.monitor_live` (1 while armed and the transport is stopped or recording) to

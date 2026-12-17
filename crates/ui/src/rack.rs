@@ -3712,6 +3712,14 @@ impl RackView {
                     Some(match op {
                         PatchOp::Previous => "Previous patch of this device type".to_string(),
                         PatchOp::Next => "Next patch of this device type".to_string(),
+                        PatchOp::Browse | PatchOp::Siblings
+                            if name.is_empty()
+                                && self.devices[i].device.as_ref().is_some_and(|d| {
+                                    d.type_id == crate::step_editor::DRUM_MACHINE_TYPE
+                                }) =>
+                        {
+                            "Browse drum kits (right-click: the kits of this folder)".to_string()
+                        }
                         PatchOp::Browse | PatchOp::Siblings if name.is_empty() => {
                             "Browse patches (right-click: the patches of this folder)".to_string()
                         }

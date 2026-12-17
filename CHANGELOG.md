@@ -10,6 +10,13 @@ may break APIs and the patch and project formats.
 
 ### Added
 
+- **Import songs from Bitwig Studio, Studio One and Cubase (14 and later) through their DAWproject export.**
+  File > Import > Import Song from Another DAW now also opens a `.dawproject` file (the export those programs
+  call DAWproject) and shows the same dialog: the tracks with their note clips (loops and offsets worked out)
+  and audio clips (the audio inside the file, or next to it), the tempo with its ramps, the time signatures, and
+  the same plugin when it is installed (a VST3 with the sound the song saved), else the closest built-in
+  instrument. What does not come along (mixer settings, effects, other automation, stretching of warped audio)
+  is listed before and after the import.
 - **Copy a clip, pick another track, paste.** A clip copied in the arrangement and pasted with another track selected
   (or a lane of it clicked) now lands on that track at the time it was copied from; a spot clicked in a lane, or a
   playhead moved after the copy, decides the time instead. Repeated pastes lay the copies end to end, an audio clip on
@@ -56,10 +63,23 @@ may break APIs and the patch and project formats.
 - **Messages are no longer all red.** A message that tells you something went well ("Created Reverb on insert 1 of Mono
   Bass", imports, saves, bounces) now shows in a neutral box; only refusals and failures stay red. A long message is cut
   at its end with a dot and always fits the window, instead of being clipped at both ends.
-- **Exporting a song stops where the music stops.** The first export of a short beat used to carry the empty bars up to the
-  default song End (a 4-bar loop gave a 40-second file that was mostly silence). Export Song as Audio File now ends at
-  the song End or at the end of the last clip, whichever comes first, plus the tail of the effects. Export Loop and
-  Export Selection are as before. (Loudness is not changed: the export does not normalise unless you ask it to.)
+- **Exporting a song stops where the music stops.** The first export of a short beat used to carry the empty
+  bars up to the default song End (a 4-bar loop gave a 40-second file that was mostly silence). Export Song as
+  Audio File now ends at the song End or at the end of the last clip, whichever comes first, plus the tail of
+  the effects. Export Loop and Export Selection are as before. (Loudness is not changed: the export does not
+  normalise unless you ask it to.)
+- **A new Drum machine plays a kit right away.** A Drum machine you create now has kick, rim, snare, clap, toms,
+  closed and open hats and a crash on the usual drum keys, made by the device itself, so the first pattern you draw
+  makes sound with no samples or library. Songs you saved before, and machines you add from a saved patch, keep their
+  pads exactly as they were.
+- **The step editor names the drums.** Each row shows its pad number and the drum it plays (Kick, Snare, Hat, or the
+  sample's name) instead of a note name, and the editor opens with pad 1 in view even in a short window.
+- **A drum kit fills the selected Drum machine.** Double-clicking a drum kit in the browser while a Drum machine is
+  selected loads the kit into it, as one undo step, instead of adding a second Drum machine on a new track. An empty
+  Drum machine's patch strip now reads "Kits..." and its tooltip says it browses drum kits.
+- **A drum pattern repeats across a longer clip.** A drum clip drawn over several bars used to play its one-bar
+  pattern once and then stay silent. The pattern now repeats to the end of the clip, and changing the number of steps
+  keeps it repeating.
 - **Stopping the assistant keeps what it already did.** The conversation keeps every step the assistant had finished
   when you pressed Stop, so it remembers the proposals it made before you stopped it; before, Stop rolled the
   conversation back to your message and the assistant forgot them.

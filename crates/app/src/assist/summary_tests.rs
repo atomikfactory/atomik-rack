@@ -97,7 +97,7 @@ fn a_huge_song_lists_the_first_tracks_and_counts_the_rest() {
     );
     assert!(t.contains("more tracks not listed"), "{t}");
     // `tracks` reads the ones left out, in full.
-    let (_, _) = c.base();
+    let _ = c.base();
     c.sync_aliases();
     let key = c.doc().song.tracks[219].device.clone();
     let one = text(

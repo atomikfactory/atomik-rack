@@ -197,6 +197,62 @@ impl MeterFeed {
     }
 }
 
+/// How one edit sits in the undo history and whether it is a step of an assistant proposal. It
+/// is an argument of [`AppCore::apply_command_as`], so a caller cannot forget to set it or leave
+/// it set for the next edit. Only the combinations the app uses are named constants.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct EditMode {
+    /// The edit folds into the undo step before it (a follow-up of that step).
+    join: bool,
+    /// The edit is a step of the open patch or stretch trial: no undo entry (see
+    /// `Document::apply_trial`).
+    trial: bool,
+    /// The edit is a command of an assistant proposal: the creation chain's app-side extras
+    /// (arming bookkeeping, selecting what was made) stay out of it.
+    assist: bool,
+}
+
+impl EditMode {
+    /// An ordinary edit: its own undo step.
+    pub(crate) const NORMAL: Self = Self {
+        join: false,
+        trial: false,
+        assist: false,
+    };
+    /// A follow-up folded into the undo step before it.
+    pub(crate) const JOIN: Self = Self {
+        join: true,
+        ..Self::NORMAL
+    };
+    /// A step of the open trial: no undo entry.
+    pub(crate) const TRIAL: Self = Self {
+        trial: true,
+        ..Self::NORMAL
+    };
+    /// A command of a proposal being previewed: a trial step that keeps the app-side extras out.
+    pub(crate) const PROPOSAL_STEP: Self = Self {
+        trial: true,
+        assist: true,
+        ..Self::NORMAL
+    };
+
+    /// [`Self::JOIN`] when `join`, else [`Self::NORMAL`].
+    pub(crate) const fn joined(join: bool) -> Self {
+        Self {
+            join,
+            ..Self::NORMAL
+        }
+    }
+
+    /// [`Self::TRIAL`] when `trial`, else [`Self::NORMAL`].
+    pub(crate) const fn trial(trial: bool) -> Self {
+        Self {
+            trial,
+            ..Self::NORMAL
+        }
+    }
+}
+
 /// The app state without a window: document, registry, rack view, the device key ↔ engine id
 /// map, the engine topology and the engine sink.
 ///
@@ -510,8 +566,6 @@ pub struct AppCore<S: EngineSink> {
     import_position: crate::import_warp::ImportPosition,
     /// The note clip an open drag edited, to complete under `keep_events` when the drag ends.
     keep_pending: Option<ClipId>,
-    /// The next applied command is folded into the undo step before it (a follow-up).
-    join_next: bool,
     /// New tracks take the next colour of the palette (Interface > Colour new tracks).
     auto_color: bool,
     /// How many automatic versions a save keeps (Settings; see [`AppCore::set_keep_versions`]).
@@ -529,9 +583,6 @@ pub struct AppCore<S: EngineSink> {
     /// The take group the file the import dialog returns becomes a take of (Import File as
     /// Take), until the dialog answers.
     take_import: Option<u32>,
-    /// The next applied command is a step of the open patch trial: no undo entry (see
-    /// `Document::apply_trial`).
-    trial_next: bool,
     /// The assistant's proposals, drafts and aliases (see `app_core_assist`).
     assist: crate::assist::AssistState,
     /// The Assistant pane (see `app_core_assist_pane`).
@@ -540,9 +591,6 @@ pub struct AppCore<S: EngineSink> {
     assist_requests: Vec<atomik_ui::AssistantAction>,
     /// The items the user left checked on each proposal's card.
     assist_checked: BTreeMap<String, Vec<String>>,
-    /// A command of an assistant proposal is being applied: the creation chain's app-side
-    /// extras (arming bookkeeping, selecting what was made) stay out of it.
-    assist_applying: bool,
     /// A clip-edge stretch drag is open as a trial (`app_core_workflow`).
     stretch_open: bool,
     take: Option<Take>,
@@ -921,7 +969,6 @@ impl<S: EngineSink> AppCore<S> {
             import_destination: crate::import_warp::ImportDestination::default(),
             import_position: crate::import_warp::ImportPosition::default(),
             keep_pending: None,
-            join_next: false,
             auto_color: false,
             keep_versions: crate::keymap_store::DEFAULT_KEEP_VERSIONS,
             backup: backup::BackupState::default(),
@@ -929,12 +976,10 @@ impl<S: EngineSink> AppCore<S> {
             midi_resolution: crate::midi_file::MidiResolution::default(),
             midi_chords_from_notes: false,
             take_import: None,
-            trial_next: false,
             assist: crate::assist::AssistState::default(),
             assistant_view: atomik_ui::AssistantView::new(Theme::dark()),
             assist_requests: Vec::new(),
             assist_checked: BTreeMap::new(),
-            assist_applying: false,
             stretch_open: false,
             take: None,
             autorec: autorec::AutoRec::new(),
@@ -1189,11 +1234,21 @@ impl<S: EngineSink> AppCore<S> {
 
     /// Applies a command and syncs the engine and the view. On rejection nothing changes and
     /// the view shows the error.
-    pub fn apply_command(&mut self, mut command: Command) -> Result<(), ModelError> {
+    pub fn apply_command(&mut self, command: Command) -> Result<(), ModelError> {
+        self.apply_command_as(command, EditMode::NORMAL)
+    }
+
+    /// [`Self::apply_command`] under an [`EditMode`]: how the edit sits in the undo history and
+    /// whether it is a step of a proposal. The mode belongs to this one command.
+    pub(crate) fn apply_command_as(
+        &mut self,
+        mut command: Command,
+        mode: EditMode,
+    ) -> Result<(), ModelError> {
         // A plugin the command names gets the layout the catalog holds now.
         self.refresh_plugin_command(&mut command);
         // Anything but a step of the patch trial accepts the trial first (it is one undo step).
-        let trial = std::mem::take(&mut self.trial_next);
+        let trial = mode.trial;
         if !trial {
             self.commit_patch_browse();
             self.commit_stretch();
@@ -1220,14 +1275,14 @@ impl<S: EngineSink> AppCore<S> {
         // The creation chain tells the model which tracks an earlier auto-route armed.
         // (A proposal's commands carry what they need: it never arms a track or moves the
         // selection.)
-        let command = if self.assist_applying {
+        let command = if mode.assist {
             command
         } else {
             self.prepare_creation(command)
         };
         // A workflow command (paste, duplicate, join) selects what it created once it ran.
         let workflow = match &command {
-            Command::Workflow(w) if !self.assist_applying => {
+            Command::Workflow(w) if !mode.assist => {
                 let w = w.clone();
                 let pre = self.workflow_pre(&w);
                 Some((w, pre))
@@ -1283,7 +1338,7 @@ impl<S: EngineSink> AppCore<S> {
             | Command::RegisterAsset { .. } => None,
             _ => Some(false),
         };
-        let joined = std::mem::take(&mut self.join_next);
+        let joined = mode.join;
         let tracks_before = self.tracks_before_command();
         let note_edit = if joined || self.keep_events == KeepEvents::Keep {
             None
@@ -4365,10 +4420,8 @@ impl<S: EngineSink> AppCore<S> {
     fn complete_note_edit(&mut self, id: ClipId) {
         let commands = keep_events_follow_up(self.doc(), id, self.keep_events);
         for command in commands {
-            self.join_next = true;
             // A rejection is already reported.
-            let _ = self.apply_command(command);
-            self.join_next = false;
+            let _ = self.apply_command_as(command, EditMode::JOIN);
         }
     }
 
@@ -4711,10 +4764,10 @@ impl<S: EngineSink> AppCore<S> {
                 }
                 let command =
                     note_take_command(self.doc(), device.clone(), lane, laps, self.record_mode);
-                self.join_next = written;
                 // A rejection is already reported.
-                written |= self.apply_command(command).is_ok();
-                self.join_next = false;
+                written |= self
+                    .apply_command_as(command, EditMode::joined(written))
+                    .is_ok();
             }
             self.document.end_merge();
         }
@@ -5810,3 +5863,7 @@ mod jobs_tests;
 #[cfg(test)]
 #[path = "app_core_param_select_tests.rs"]
 mod param_select_tests;
+
+#[cfg(test)]
+#[path = "app_core_edit_mode_tests.rs"]
+mod edit_mode_tests;

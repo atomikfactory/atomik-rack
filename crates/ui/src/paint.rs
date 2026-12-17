@@ -718,10 +718,19 @@ fn patch_strip_paint<C: Canvas + ?Sized>(c: &mut C, theme: &Theme, info: &PanelI
         );
     }
     let named = info.device.is_some_and(|d| !d.patch_name.is_empty());
+    // A drum machine with no patch says where its kits are; the others show a dash.
+    let none = if info
+        .device
+        .is_some_and(|d| d.type_id == crate::step_editor::DRUM_MACHINE_TYPE)
+    {
+        "Kits\u{2026}"
+    } else {
+        "-"
+    };
     let label = info
         .device
         .filter(|d| !d.patch_name.is_empty())
-        .map_or("-", |d| d.patch_name.as_str());
+        .map_or(none, |d| d.patch_name.as_str());
     let shown = fit_label_weight(c, label, strip.name.width() - 4.0, 6.0, 600);
     c.text(
         &TextRun::new(

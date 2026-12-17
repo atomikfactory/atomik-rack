@@ -814,16 +814,17 @@ fn a_preset_load_the_plugin_takes_time_for_is_polled_and_a_refusal_ends_it_with_
     let id = handle.id;
     stats.set_presets(true);
     stats.set_preset_delay(3);
-    assert!(!m.begin_load_preset(id, "warm").unwrap(), "not loaded yet");
-    assert!(m.poll_load_preset(id).is_none());
-    assert!(m.poll_load_preset(id).is_none());
-    assert!(matches!(m.poll_load_preset(id), Some(Ok(()))));
+    m.ask_preset_load(id, "warm").unwrap();
+    assert!(m.collect_preset_load(id).is_none(), "not loaded yet");
+    assert!(m.collect_preset_load(id).is_none());
+    assert!(matches!(m.collect_preset_load(id), Some(Ok(()))));
+    assert!(m.collect_preset_load(id).is_none(), "collected once");
     assert_eq!(m.capture_state(id).unwrap().0, b"preset:warm");
     // A preset the plugin does not know ends with the error, after the delay as well.
-    assert!(!m.begin_load_preset(id, "nope").unwrap());
+    m.ask_preset_load(id, "nope").unwrap();
     let mut ended = None;
     for _ in 0..5 {
-        ended = m.poll_load_preset(id);
+        ended = m.collect_preset_load(id);
         if ended.is_some() {
             break;
         }
@@ -831,10 +832,51 @@ fn a_preset_load_the_plugin_takes_time_for_is_polled_and_a_refusal_ends_it_with_
     assert!(matches!(ended, Some(Err(_))), "{ended:?}");
     // Without a delay the load is done when the call returns.
     stats.set_preset_delay(0);
-    assert!(m.begin_load_preset(id, "init").unwrap());
+    m.ask_preset_load(id, "init").unwrap();
+    assert!(matches!(m.collect_preset_load(id), Some(Ok(()))));
+}
+
+#[test]
+fn an_offline_instance_waits_for_a_preset_load_where_a_live_one_does_not() {
+    let (mut m, stats) = manager();
+    stats.set_presets(true);
+    stats.set_preset_delay(3);
+    let live = m.instantiate(&request("null.fx")).unwrap().id;
+    let mut offline = request("null.fx2");
+    offline.mode = RunMode::Offline;
+    let offline = m.instantiate(&offline).unwrap().id;
+    m.ask_preset_load(live, "warm").unwrap();
+    m.ask_preset_load(offline, "warm").unwrap();
+    assert!(m.collect_preset_load(live).is_none(), "live: still loading");
+    assert!(
+        matches!(m.collect_preset_load(offline), Some(Ok(()))),
+        "offline: loaded when asked"
+    );
+    // A refusal is the error of the ask itself when the plugin waited.
+    assert!(m.ask_preset_load(offline, "nope").is_err());
 }
 
 // ----- background capture ----------------------------------------------------------------------------
+
+#[test]
+fn an_offline_capture_waits_for_the_plugin_at_the_ask_where_a_live_one_does_not() {
+    let (mut m, stats) = manager();
+    stats.set_background_capture(true);
+    stats.hold_captures(true);
+    let live = m.instantiate(&request("null.fx")).unwrap().id;
+    let mut offline = request("null.fx2");
+    offline.mode = RunMode::Offline;
+    let offline = m.instantiate(&offline).unwrap().id;
+    m.ask_capture(live).unwrap();
+    assert!(
+        m.collect_capture(live).is_none(),
+        "live: the plugin is busy"
+    );
+    assert_eq!(stats.sync_captures(), 0, "live: nothing was waited for");
+    m.ask_capture(offline).unwrap();
+    assert_eq!(stats.sync_captures(), 1, "offline: waited for at the ask");
+    assert!(m.collect_capture(offline).is_some_and(|l| l.result.is_ok()));
+}
 
 #[test]
 fn a_background_capture_is_requested_without_waiting_and_collected_when_it_lands() {
@@ -844,16 +886,16 @@ fn a_background_capture_is_requested_without_waiting_and_collected_when_it_lands
     let handle = m.instantiate(&request("null.fx")).unwrap();
     let id = handle.id;
     m.restore_state(id, &PluginStateBlob(vec![5])).unwrap();
-    m.request_capture(id).unwrap();
+    m.ask_capture(id).unwrap();
     assert!(m.capture_out(id));
-    assert!(m.poll_capture(id).is_none(), "the plugin is busy");
+    assert!(m.collect_capture(id).is_none(), "the plugin is busy");
     assert_eq!(stats.sync_captures(), 0, "nothing was waited for");
     stats.hold_captures(false);
-    let landed = m.poll_capture(id).expect("it landed");
+    let landed = m.collect_capture(id).expect("it landed");
     assert_eq!(landed.result.unwrap(), PluginStateBlob(vec![5]));
     assert!(!landed.again && !landed.stale);
     assert!(!m.capture_out(id));
-    assert!(m.poll_capture(id).is_none(), "collected once");
+    assert!(m.collect_capture(id).is_none(), "collected once");
 }
 
 #[test]
@@ -863,14 +905,14 @@ fn a_request_while_one_is_out_sends_nothing_and_says_ask_again() {
     stats.hold_captures(true);
     let handle = m.instantiate(&request("null.fx")).unwrap();
     let id = handle.id;
-    m.request_capture(id).unwrap();
-    m.request_capture(id).unwrap();
-    m.request_capture(id).unwrap();
+    m.ask_capture(id).unwrap();
+    m.ask_capture(id).unwrap();
+    m.ask_capture(id).unwrap();
     assert_eq!(stats.capture_requests(), 1);
     stats.hold_captures(false);
-    let landed = m.poll_capture(id).expect("it landed");
+    let landed = m.collect_capture(id).expect("it landed");
     assert!(landed.again, "the state may have changed since the request");
-    m.request_capture(id).unwrap();
+    m.ask_capture(id).unwrap();
     assert_eq!(stats.capture_requests(), 2);
 }
 
@@ -881,14 +923,14 @@ fn a_state_restored_while_a_capture_is_out_makes_its_answer_stale() {
     stats.hold_captures(true);
     let handle = m.instantiate(&request("null.fx")).unwrap();
     let id = handle.id;
-    m.request_capture(id).unwrap();
+    m.ask_capture(id).unwrap();
     m.restore_state(id, &PluginStateBlob(vec![7])).unwrap();
     stats.hold_captures(false);
-    let landed = m.poll_capture(id).expect("it landed");
+    let landed = m.collect_capture(id).expect("it landed");
     assert!(landed.stale);
     // A request after the restore is current.
-    m.request_capture(id).unwrap();
-    let landed = m.poll_capture(id).expect("it landed");
+    m.ask_capture(id).unwrap();
+    let landed = m.collect_capture(id).expect("it landed");
     assert!(!landed.stale);
     assert_eq!(landed.result.unwrap(), PluginStateBlob(vec![7]));
 }
@@ -900,10 +942,10 @@ fn a_synchronous_capture_takes_the_place_of_the_one_that_is_out() {
     stats.hold_captures(true);
     let handle = m.instantiate(&request("null.fx")).unwrap();
     let id = handle.id;
-    m.request_capture(id).unwrap();
+    m.ask_capture(id).unwrap();
     assert_eq!(m.capture_state(id).unwrap(), PluginStateBlob(Vec::new()));
     assert!(!m.capture_out(id));
-    assert!(m.poll_capture(id).is_none());
+    assert!(m.collect_capture(id).is_none());
 }
 
 #[test]
@@ -912,8 +954,8 @@ fn a_plugin_in_this_process_answers_a_background_request_at_once() {
     let handle = m.instantiate(&request("null.fx")).unwrap();
     let id = handle.id;
     m.restore_state(id, &PluginStateBlob(vec![3])).unwrap();
-    m.request_capture(id).unwrap();
-    let landed = m.poll_capture(id).expect("at once");
+    m.ask_capture(id).unwrap();
+    let landed = m.collect_capture(id).expect("at once");
     assert_eq!(landed.result.unwrap(), PluginStateBlob(vec![3]));
     assert_eq!(stats.capture_requests(), 0, "no background request existed");
 }
@@ -922,7 +964,7 @@ fn a_plugin_in_this_process_answers_a_background_request_at_once() {
 fn an_instance_that_is_gone_answers_a_capture_poll_as_stale() {
     let (mut m, _) = manager();
     let landed = m
-        .poll_capture(atomik_plugin_host::InstanceId(99))
+        .collect_capture(atomik_plugin_host::InstanceId(99))
         .expect("an answer");
     assert!(landed.stale && landed.result.is_err());
 }

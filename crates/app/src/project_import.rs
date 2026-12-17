@@ -1,4 +1,5 @@
-//! Song files of other DAWs (Reason 12 to 14 for now) as an arrangement import.
+//! Song files of other DAWs (Reason 12 to 14, and DAWproject from Bitwig Studio, Studio One and
+//! Cubase) as an arrangement import.
 //!
 //! Two steps, each on a worker. [`spawn_plan`] reads the file with [`atomik_interchange`] into
 //! a [`ProjectPlan`]: the tracks that hold clips, each with the closest Atomik instrument for a
@@ -11,9 +12,10 @@
 
 use crate::audio_import::{DoneGuard, Loaded, Msg, load_asset_for};
 use crate::stream_source::StreamRule;
-use atomik_audio_file::{AudioData, Bundle};
+use atomik_audio_file::{AudioData, Bundle, DEFAULT_MAX_SAMPLES};
 use atomik_core::{BEAT_UNITS, MAX_BEATS_PER_BAR, MeterEvent};
 use atomik_device_sdk::{PluginLayout, PluginRef, PluginStateBlob};
+use atomik_interchange::dawproject::{self, AudioSource, DawProjectFile};
 use atomik_interchange::reason::{self, Limits, ReasonFile, TempoChange};
 use atomik_model::song::TempoEvent;
 use atomik_model::{
@@ -25,7 +27,7 @@ use std::path::{Path, PathBuf};
 use std::sync::mpsc::Sender;
 
 /// File extensions of the song files the import reads.
-pub const PROJECT_EXTENSIONS: [&str; 1] = ["reason"];
+pub const PROJECT_EXTENSIONS: [&str; 2] = ["reason", "dawproject"];
 
 /// The instrument of a track whose device has no closer Atomik match.
 const FALLBACK_INSTRUMENT: &str = "atomik.poly-synth";
@@ -162,6 +164,76 @@ pub(crate) fn spawn_project(
         .map(|_| ())
 }
 
+/// An open song file of either kind: what [`read_plan`] and [`read_project`] read from. Both
+/// readers return the same [`reason::Song`]; they differ in where a recording's audio is.
+enum SongFile {
+    Reason(Box<ReasonFile>),
+    DawProject(Box<DawProjectFile>),
+}
+
+impl SongFile {
+    /// Opens `path`: a zip (by its first bytes, or the `.dawproject` extension) is a DAWproject,
+    /// anything else a Reason song.
+    fn open(path: &Path) -> Result<Self, String> {
+        let zip_magic = std::fs::File::open(path)
+            .and_then(|mut f| {
+                use std::io::Read;
+                let mut head = [0u8; 4];
+                f.read_exact(&mut head).map(|()| head == *b"PK\x03\x04")
+            })
+            .unwrap_or(false);
+        let by_name = path
+            .extension()
+            .is_some_and(|e| e.eq_ignore_ascii_case("dawproject"));
+        if zip_magic || by_name {
+            DawProjectFile::open(path, dawproject::Limits::default())
+                .map(|f| Self::DawProject(Box::new(f)))
+                .map_err(|e| e.to_string())
+        } else {
+            ReasonFile::open(path, Limits::default())
+                .map(|f| Self::Reason(Box::new(f)))
+                .map_err(|e| e.to_string())
+        }
+    }
+
+    fn song(&self) -> &reason::Song {
+        match self {
+            Self::Reason(f) => &f.song,
+            Self::DawProject(f) => &f.song,
+        }
+    }
+
+    /// The audio of recording `blob` of the song.
+    fn read_audio(&mut self, blob: usize) -> Result<AudioData, String> {
+        match self {
+            Self::Reason(f) => {
+                let rate = f.song.blobs[blob].sample_rate;
+                let channels = f.read_audio(blob).map_err(|e| e.to_string())?;
+                AudioData::new(rate, channels).map_err(|e| e.to_string())
+            }
+            Self::DawProject(f) => {
+                let decoded = match f.audio(blob).map_err(|e| e.to_string())? {
+                    AudioSource::Bytes { bytes, ext } => {
+                        atomik_audio_file::decode_vec_with(bytes, Some(&ext), DEFAULT_MAX_SAMPLES)
+                    }
+                    AudioSource::File(path) => {
+                        atomik_audio_file::decode_file_with(&path, DEFAULT_MAX_SAMPLES)
+                    }
+                };
+                decoded.map(|d| d.audio).map_err(|e| e.to_string())
+            }
+        }
+    }
+
+    /// What the reader noted that the song held and cannot be brought over.
+    fn static_left_out(&self) -> Vec<String> {
+        match self {
+            Self::Reason(_) => vec!["device sounds, mixer settings and effects".into()],
+            Self::DawProject(f) => f.song.warnings.clone(),
+        }
+    }
+}
+
 fn file_name(path: &Path) -> String {
     path.file_name().map_or_else(
         || path.display().to_string(),
@@ -171,8 +243,12 @@ fn file_name(path: &Path) -> String {
 
 /// Reads the song at `path` into a plan: nothing is stored.
 pub(crate) fn read_plan(path: &Path) -> Result<ProjectPlan, String> {
-    let file = ReasonFile::open(path, Limits::default()).map_err(|e| e.to_string())?;
-    let song = file.song;
+    let file = SongFile::open(path)?;
+    let left_over = file.static_left_out();
+    let song = match file {
+        SongFile::Reason(f) => f.song,
+        SongFile::DawProject(f) => f.song,
+    };
     let mut tracks = Vec::new();
     let (mut automation, mut blocks) = (0usize, 0usize);
     for (index, t) in song.tracks.iter().enumerate() {
@@ -223,7 +299,7 @@ pub(crate) fn read_plan(path: &Path) -> Result<ProjectPlan, String> {
     if blocks > 0 {
         left_out.push(format!("{blocks} block clip(s)"));
     }
-    left_out.push("device sounds, mixer settings and effects".into());
+    left_out.extend(left_over);
     Ok(ProjectPlan {
         path: path.to_path_buf(),
         name: file_name(path),
@@ -242,8 +318,8 @@ pub(crate) fn read_project(
     rate: u32,
     rule: &mut StreamRule,
 ) -> Result<ImportedProject, String> {
-    let mut file = ReasonFile::open(&plan.path, Limits::default()).map_err(|e| e.to_string())?;
-    let song = file.song.clone();
+    let mut file = SongFile::open(&plan.path)?;
+    let song = file.song().clone();
     let mut left_out = plan.left_out.clone();
     // Clip offsets are times in the song's tempo, whether or not its tempo map comes along.
     let tempo = song.tempo_map(TEMPO_MIN, TEMPO_MAX);
@@ -396,16 +472,14 @@ fn meter_map(song: &reason::Song, notes: &mut Vec<String>) -> Vec<MeterEvent> {
 
 /// Stores blob `blob` of `file` in `bundle` at `rate`; the asset and its stored frames.
 fn store_blob(
-    file: &mut ReasonFile,
+    file: &mut SongFile,
     bundle: &mut Bundle,
     blob: usize,
     rate: u32,
     name: &str,
     rule: &mut StreamRule,
 ) -> Result<(Loaded, u64), String> {
-    let source_rate = file.song.blobs[blob].sample_rate;
-    let channels = file.read_audio(blob).map_err(|e| e.to_string())?;
-    let data = AudioData::new(source_rate, channels).map_err(|e| e.to_string())?;
+    let data = file.read_audio(blob)?;
     let (info, _) = bundle
         .add_sample(data, rate, name)
         .map_err(|e| e.to_string())?;
@@ -426,6 +500,20 @@ fn audio_clip(
     rate: u32,
 ) -> Option<ProjectAudioClip> {
     let (mut start, mut length) = (c.start.max(0), c.length.max(1));
+    if let Some(micros) = c.offset_micros {
+        // The song says where in the recording the clip starts as a time: no tempo involved.
+        let source_offset = (micros.max(0) as f64 * f64::from(rate) / 1e6).round() as u64;
+        if source_offset >= frames {
+            return None;
+        }
+        return Some(ProjectAudioClip {
+            start,
+            length,
+            asset: asset.to_owned(),
+            source_offset,
+            gain_db: 0.0,
+        });
+    }
     let mut offset = c.offset;
     if offset < 0 {
         // The recording starts `-offset` ticks after the clip start.
@@ -515,6 +603,7 @@ mod tests {
             start,
             length,
             offset,
+            offset_micros: None,
             recording: Some(0),
             recording_name: String::new(),
         }
@@ -545,6 +634,17 @@ mod tests {
         assert_eq!((c.start, c.length, c.source_offset), (BAR, BAR, 0));
         // Past the end of the recording: nothing to play.
         assert!(audio_clip(&tempo, &clip(8 * BAR, BAR, 4 * BAR), "a", 1000, 48_000).is_none());
+    }
+
+    #[test]
+    fn a_clip_offset_in_seconds_needs_no_tempo() {
+        let mut c = clip(BAR, BAR, 0);
+        c.offset_micros = Some(250_000);
+        // A quarter second into the recording, whatever the tempo map says.
+        let at = audio_clip(&[], &c, "a", 48_000 * 20, 48_000).unwrap();
+        assert_eq!((at.start, at.length, at.source_offset), (BAR, BAR, 12_000));
+        // Past the end of the recording: nothing to play.
+        assert!(audio_clip(&[], &c, "a", 12_000, 48_000).is_none());
     }
 
     #[test]
