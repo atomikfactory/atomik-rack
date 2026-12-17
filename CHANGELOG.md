@@ -38,6 +38,9 @@ may break APIs and the patch and project formats.
 
 ### Fixed
 
+- **The QA server has the factory library.** A headless `session_open` of `atomik-mcp` now finds the factory folder the
+  way the app does, so templates, examples, kits and patches appear in a session; `session_status` reports it as
+  `factory_folder`.
 - **Cleaner device lists and menus.** The Create Instrument and Create Effect lists show a one-line description of each
   device ("16 pads for drum kits and one-shot samples") instead of its `atomik.*` type id, with a French translation,
   and CV Math and CV Quantizer are labelled CV UTILITY and listed after the sound devices instead of between Crusher and

@@ -162,6 +162,10 @@ impl Session {
                 ..ShellOptions::default()
             },
         );
+        // The factory library (templates, examples, kits, patches) is found the way the app finds
+        // it: the `ATOMIK_FACTORY_DIR` variable, or the `factory/` folder beside the program or
+        // at the top of the repository it runs from.
+        shell.set_factory_folder(atomik_app::factory::locate());
         shell.handle(&UiEvent::ScaleChanged(scale));
         shell.handle(&UiEvent::Resize(logical));
         if let Some(file) = file {
@@ -210,6 +214,11 @@ impl Session {
                 .iter()
                 .map(|p| p.to_string_lossy().into_owned())
                 .collect::<Vec<_>>(),
+            "factory_folder": self
+                .shell
+                .core()
+                .factory_root()
+                .map(|p| p.to_string_lossy().into_owned()),
             "templates_folder": self
                 .shell
                 .core()

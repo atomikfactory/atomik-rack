@@ -107,6 +107,25 @@ fn a_session_opens_the_starter_project_and_closes() {
 }
 
 #[test]
+fn a_session_has_the_factory_library_like_the_app() {
+    let mut s = server();
+    ok(&mut s, "session_open", json!({}));
+    let status = ok(&mut s, "session_status", json!({}));
+    let folder = status["factory_folder"]
+        .as_str()
+        .expect("the session found the factory folder");
+    assert!(
+        Path::new(folder).ends_with("factory") && Path::new(folder).join("Patches").is_dir(),
+        "{folder}"
+    );
+    assert!(
+        Path::new(folder).join("Templates").is_dir(),
+        "the templates of the start screen come from there"
+    );
+    ok(&mut s, "session_close", json!({}));
+}
+
+#[test]
 fn a_session_opens_a_file_and_refuses_a_bad_one_keeping_the_old_session() {
     let mut s = server();
     let v = ok(
