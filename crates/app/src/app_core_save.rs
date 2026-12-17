@@ -36,7 +36,7 @@
 //! project. A save that starts while audio is being loaded, recorded, converted or frozen is
 //! not run in the background (it would delete files the worker is about to register).
 
-use super::{AppCore, AppError, ProjectBundle, io_error};
+use super::{AppCore, AppError, EditMode, ProjectBundle, io_error};
 use crate::sink::EngineSink;
 use atomik_audio_file::{
     Bundle, CollectPlan, CollectProgress, CollectReport, ExternalCopy, RetireReport, VersionKind,
@@ -544,13 +544,14 @@ impl<S: EngineSink> AppCore<S> {
             let Some(new) = rewrite_paths(&state, &list) else {
                 continue;
             };
-            self.join_next = !first;
-            let done = self.apply_command(Command::Plugin(PluginCommand::SetState {
-                device,
-                state: PluginStateBlob(new.0),
-                merge: None,
-            }));
-            self.join_next = false;
+            let done = self.apply_command_as(
+                Command::Plugin(PluginCommand::SetState {
+                    device,
+                    state: PluginStateBlob(new.0),
+                    merge: None,
+                }),
+                EditMode::joined(!first),
+            );
             match done {
                 Ok(()) => first = false,
                 Err(e) => log::warn!("collect: cannot point a plugin at its copies: {e}"),

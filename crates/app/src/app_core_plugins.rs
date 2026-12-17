@@ -90,7 +90,7 @@
 //! ([`crate::recovery::RecoveryWriter`]). A session marker in the same folder tells the next start
 //! that a run did not quit cleanly, which shows the banner for any project, plugins or not.
 
-use super::AppCore;
+use super::{AppCore, EditMode};
 use crate::plugin_cache_writer::CacheWriter;
 use crate::plugin_slots::PluginSlots;
 use crate::plugin_slots::{Refusal, SlotEffect, SlotStatus, Starting, StatusInputs};
@@ -2457,14 +2457,15 @@ impl<S: EngineSink> AppCore<S> {
         }
         self.plugins.from_plugin = true;
         for (n, (param, value)) in changes.into_iter().enumerate() {
-            self.join_next = joins || n > 0;
-            let _ = self.apply_command(Command::SetParam {
-                key: key.clone(),
-                param,
-                value,
-                merge: None,
-            });
-            self.join_next = false;
+            let _ = self.apply_command_as(
+                Command::SetParam {
+                    key: key.clone(),
+                    param,
+                    value,
+                    merge: None,
+                },
+                EditMode::joined(joins || n > 0),
+            );
         }
         self.plugins.from_plugin = false;
     }

@@ -1335,10 +1335,11 @@ impl<S: EngineSink> AppCore<S> {
         if map == self.doc().song.tempo {
             return;
         }
-        self.join_next = joinable;
         // A rejection is already reported.
-        let _ = self.apply_command(Command::Song(SongCommand::SetTempoMap(map)));
-        self.join_next = false;
+        let _ = self.apply_command_as(
+            Command::Song(SongCommand::SetTempoMap(map)),
+            EditMode::joined(joinable),
+        );
     }
 
     /// Throws a running automation take away without a clip, and the overrides with it (engine

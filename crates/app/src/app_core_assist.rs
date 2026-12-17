@@ -421,11 +421,7 @@ impl<S: EngineSink> AppCore<S> {
             report: p.report,
         });
         for command in p.built.compiled.commands {
-            self.trial_next = true;
-            self.assist_applying = true;
-            let applied = self.apply_command(command);
-            self.assist_applying = false;
-            self.trial_next = false;
+            let applied = self.apply_command_as(command, EditMode::PROPOSAL_STEP);
             if let Err(e) = applied {
                 self.end_assist_preview();
                 return Err(AssistError::Refused(format!(
