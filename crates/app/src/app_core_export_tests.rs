@@ -95,7 +95,9 @@ fn a_song_export_renders_on_a_worker_and_writes_the_file_without_touching_the_en
     let t = Tmp::new();
     let mut c = core();
     let dirty = c.is_dirty();
-    let end = c.doc().song.end_tick();
+    // The default song End is bar 17 but the one clip stops at bar 3: the export stops there.
+    assert!(c.doc().song.export_end_tick() < c.doc().song.end_tick());
+    let end = c.doc().song.export_end_tick();
     let end_frames = c.doc().song.frame_at(end, c.doc().sample_rate);
     let path = t.file("song.wav");
     assert_eq!(c.exports_finished(), 0);
@@ -123,6 +125,9 @@ fn a_song_export_renders_on_a_worker_and_writes_the_file_without_touching_the_en
     assert_eq!((spec.bits_per_sample, spec.channels), (16, 2));
     let decoded = atomik_audio_file::decode_file(&path).unwrap();
     assert!(decoded.frames() as u64 >= end_frames);
+    // Not the empty bars up to the default End (16 bars is 32 s at 120 BPM).
+    let seconds = decoded.frames() as f64 / f64::from(decoded.sample_rate);
+    assert!(seconds < 12.0, "{seconds} s");
     assert!(decoded.channels[0].iter().any(|x| x.abs() > 1e-3));
     // The project and the live engine are as they were.
     assert_eq!(c.is_dirty(), dirty);
@@ -1737,4 +1742,19 @@ fn a_custom_target_and_ceiling_bring_a_song_export_where_they_say() {
         message.contains("under -3.0 dBTP") || message.contains("turned"),
         "{message}"
     );
+}
+
+#[test]
+fn a_song_export_stops_at_the_last_clip_or_the_song_end_whichever_comes_first() {
+    // No clips: the song End.
+    let empty = new_project_doc();
+    assert_eq!(empty.song.export_end_tick(), empty.song.end_tick());
+    // A clip that ends before the End: the end of the clip.
+    let mut c = core();
+    assert_eq!(c.doc().song.content_end_tick(), Some(2 * BAR));
+    assert_eq!(c.doc().song.export_end_tick(), 2 * BAR);
+    // An End before the clip's end wins.
+    c.apply_command(Command::Song(SongCommand::SetSongEnd(BAR)))
+        .unwrap();
+    assert_eq!(c.doc().song.export_end_tick(), BAR);
 }
