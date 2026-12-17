@@ -1793,7 +1793,6 @@ const COMMANDS: &[CommandDef] = &[
     )
     .menu(),
     cmd("help.manual", "Manual", G::Global, C::Global).menu(),
-    cmd("help.report_issue", "Report an Issue", G::Global, C::Global).menu(),
     cmd(
         "help.report_problem",
         "Report a Problem\u{2026}",

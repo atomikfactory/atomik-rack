@@ -454,7 +454,7 @@ pub enum ShellRequest {
     /// Show an open-file dialog for the audio file of the Sound Analyst (its OPEN FILE button),
     /// then call [`Shell::analyse_sound_file`] with the picked path.
     PickSoundFile,
-    /// Open an address in the default browser (Help > Documentation, Report an Issue and the
+    /// Open an address in the default browser (Help > Documentation and the
     /// link of the About box). Only the project's own addresses are ever asked for.
     OpenUrl(&'static str),
     /// Open a prefilled issue form of the project in the default browser (Help > Send
@@ -11071,7 +11071,6 @@ impl<B: AudioBackend> Shell<B> {
             AppCommand::Documentation => {
                 vec![ShellRequest::OpenUrl(crate::about_box::REPOSITORY_URL)]
             }
-            AppCommand::ReportIssue => vec![ShellRequest::OpenUrl(crate::about_box::ISSUES_URL)],
             AppCommand::SendFeedback => vec![ShellRequest::OpenIssue(
                 crate::feedback::feedback_url(&self.feedback_facts()),
             )],

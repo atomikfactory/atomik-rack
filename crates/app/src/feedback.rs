@@ -4,7 +4,7 @@
 //! The program collects nothing and sends nothing by itself. These two commands only open the
 //! browser on an address of the project's own issue page; the person reads the form, edits or
 //! deletes anything in it, and submits it from the browser, or closes the tab. See DECISIONS.md
-//! (entry DQ).
+//! (entry DR).
 //!
 //! What the address may carry, and nothing else: the version of the build, the name and version
 //! of the operating system, the CPU architecture, the kind of the audio host (WASAPI, ASIO,

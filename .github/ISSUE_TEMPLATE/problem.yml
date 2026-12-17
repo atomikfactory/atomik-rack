@@ -29,6 +29,16 @@ body:
         1.
         2.
         3.
+  - type: input
+    id: plugin
+    attributes:
+      label: Plugin (if one is involved)
+      description: Its name, format (CLAP or VST3) and version.
+  - type: textarea
+    id: more
+    attributes:
+      label: Anything else
+      description: Notes, a log excerpt, or a small project or patch that shows the problem (attach it only if you are happy to share it).
   - type: textarea
     id: crash
     attributes:

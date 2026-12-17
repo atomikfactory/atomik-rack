@@ -1509,7 +1509,7 @@ Feedback is the same: the program sends none and uploads no crash report. Help >
 (and REPORT in the banner after a crash) only open the project's GitHub issue form in the browser, with the version, the
 system, the CPU and the kind of audio host filled in (and after a crash the plugin names and the error message, with
 folders removed). The person reads and edits the form and submits it, or closes it; no device name, file path, user name
-or project name is ever put in. See [DECISIONS.md](DECISIONS.md#dq-the-program-collects-nothing-and-reports-nothing-feedback-and-problems-are-github-issues-the-person-writes-and-sends).
+or project name is ever put in. See [DECISIONS.md](DECISIONS.md#dr-the-program-collects-nothing-and-reports-nothing-feedback-and-problems-are-github-issues-the-person-writes-and-sends).
 
 Other documents:
 

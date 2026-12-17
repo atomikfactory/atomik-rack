@@ -6337,14 +6337,14 @@ creation chain in the **Creation chain** bullet.
     again when the zoom changed.
   - **Help, Window and the divider.** F1 (`help.keyboard_shortcuts`, both profiles) opens the
     settings dialog on the Keyboard tab, the searchable list of every command and its keys.
-    Documentation and Report an Issue are `ShellRequest::OpenUrl` with the project's two public
-    addresses (the platform opens the browser); the About box (`AboutBox`) shows the version of the
+    Documentation is a `ShellRequest::OpenUrl` with the project's public
+    address (the platform opens the browser); the About box (`AboutBox`) shows the version of the
     build, the GPL-3.0-or-later notice, where the third-party notices come from (see
     [RELEASING.md](RELEASING.md)) and the repository, and nothing about a person. Send Feedback…
     and Report a Problem… (and REPORT in the unclean-exit banner) are `ShellRequest::OpenIssue`:
     `feedback` builds the address of the project's issue form with the version, the system, the CPU
     and the kind of audio host filled in by field id, and after a crash the plugin names and the
-    panic message with every path cut down; the program only opens the browser (DECISIONS DQ). The Window menu
+    panic message with every path cut down; the program only opens the browser (DECISIONS DR). The Window menu
     brings the main window and a detached rack or mixer forward (`view.focus_window`). A
     double-click on the divider collapses the rack to its smallest height and the next one restores
     the split; dragging the divider forgets the remembered split.

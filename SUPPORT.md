@@ -7,7 +7,7 @@
 
 ## Bugs and feature requests
 
-Use the [issue forms](https://github.com/atomikfactory/atomik-rack/issues/new/choose). A good bug report includes the operating system, the audio backend, the version or commit, the steps to reproduce and, when possible, a small project or patch that shows the problem.
+Use Help > Send Feedback… or Report a Problem… in the program (they open a GitHub issue you can read and edit before sending), or the [issue forms](https://github.com/atomikfactory/atomik-rack/issues/new/choose). A good bug report includes the operating system, the audio backend, the version or commit, the steps to reproduce and, when possible, a small project or patch that shows the problem.
 
 ## Security problems
 

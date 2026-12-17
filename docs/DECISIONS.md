@@ -3680,7 +3680,7 @@ when the menu opens keeps every menu golden unchanged while the assistant is off
 
 **Status.** Chosen by the implementing agent, for the owner's review; the key, and the eight-bar cap of a gap, are the owner's to change.
 
-## DQ. The program collects nothing and reports nothing; feedback and problems are GitHub issues the person writes and sends
+## DR. The program collects nothing and reports nothing; feedback and problems are GitHub issues the person writes and sends
 
 **Question.** How do users tell the project what is wrong or what they want, without the program collecting anything about them?
 

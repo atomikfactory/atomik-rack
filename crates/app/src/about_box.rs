@@ -10,8 +10,6 @@ use std::sync::{Arc, OnceLock};
 
 /// The project's public repository.
 pub const REPOSITORY_URL: &str = "https://github.com/atomikfactory/atomik-rack";
-/// The project's issue forms.
-pub const ISSUES_URL: &str = "https://github.com/atomikfactory/atomik-rack/issues/new/choose";
 /// The licence of the program, as an SPDX expression.
 pub const LICENCE: &str = "GPL-3.0-or-later";
 /// The version of this build.

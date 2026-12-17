@@ -787,8 +787,6 @@ pub enum AppCommand {
     Manual,
     /// Help ▸ Documentation: the project page with the documentation, in the browser.
     Documentation,
-    /// Help ▸ Report an Issue: the project's issue forms, in the browser.
-    ReportIssue,
     /// Help ▸ Send Feedback…: the feedback form of the project, filled with the version and
     /// system, in the browser. The person reads, edits and submits it; the app sends nothing.
     SendFeedback,
@@ -1547,7 +1545,6 @@ impl AppCommand {
             ("help.keyboard_shortcuts", None) => AppCommand::KeyboardShortcuts,
             ("help.manual", None) => AppCommand::Manual,
             ("help.documentation", None) => AppCommand::Documentation,
-            ("help.report_issue", None) => AppCommand::ReportIssue,
             ("help.send_feedback", None) => AppCommand::SendFeedback,
             ("help.report_problem", None) => AppCommand::ReportProblem,
             ("help.check_for_updates", None) => AppCommand::CheckForUpdates,
@@ -3903,7 +3900,6 @@ fn menus_in_english(
                 item("help.keyboard_shortcuts"),
                 item("help.manual"),
                 item("help.documentation"),
-                item("help.report_issue"),
                 item("help.send_feedback"),
                 item("help.report_problem"),
                 item("help.check_for_updates"),
@@ -4578,7 +4574,6 @@ mod tests {
                 "Keyboard Shortcuts",
                 "Manual",
                 "Documentation",
-                "Report an Issue",
                 "Send Feedback\u{2026}",
                 "Report a Problem\u{2026}",
                 "Check for Updates",
