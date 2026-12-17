@@ -8,6 +8,8 @@ may break APIs and the patch and project formats.
 
 ## [Unreleased]
 
+## [0.5.0-rc.12] - 2026-12-17
+
 ### Added
 
 - **Send feedback and report a problem on GitHub.** Help > Send Feedback… and Report a Problem… open a GitHub
