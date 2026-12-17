@@ -23,6 +23,10 @@ may break APIs and the patch and project formats.
 
 ### Changed
 
+- **Help > Manual opens on First steps.** The manual used to open on a table of developer documents. It now opens on a
+  short page for producers (what the screen shows, a first beat, loading sounds, recording, mixing, exporting, where to
+  get help and the online tutorials), in English and French; the developer documents moved down to a For developers
+  section.
 - **One name for each command.** A command shows the same name in the menus, the command palette, the right-click
   menus, the keyboard settings and the shortcut list: commands that open a window end in "…" everywhere, not only in
   the menu bar. The Options menu's "Click" is now "Metronome", as in the Transport menu.

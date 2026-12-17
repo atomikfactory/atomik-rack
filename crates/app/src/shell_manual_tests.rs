@@ -115,7 +115,11 @@ fn the_key_and_the_menu_open_the_manual_and_close_it_again() {
         "the other windows give way while it is open"
     );
     assert!(s.wants_text_input());
-    assert_eq!(title(&s), "Documentation");
+    assert_eq!(
+        title(&s),
+        "First steps",
+        "the manual opens on the producers' page"
+    );
     tap(&mut s, "Ctrl+F1");
     assert!(!s.manual_open());
     s.execute(AppCommand::Manual);

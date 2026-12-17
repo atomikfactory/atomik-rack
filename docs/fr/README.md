@@ -1,17 +1,43 @@
-# Documentation {#documentation}
+# Premiers pas {#first-steps}
 
-| Document | Contenu |
-|---|---|
-| [BUILDING.md](../BUILDING.md) | Compiler depuis les sources sous Windows, macOS et Linux (et la version ASIO facultative), lancer les projets d'exemple, rendre avec `atomik-render`, les invariants stricts, la carte des crates et les vérifications que lance la CI. |
-| [ARCHITECTURE.md](../ARCHITECTURE.md) | Les crates et leur règle de dépendance, le flux de données (du patch au WAV, ouverture d'un projet et synchronisation en direct, import, lecture, streaming, enregistrement, sauvegarde et rendu), le moteur, le modèle de threads, l'hébergement des plugins, le clavier, l'explorateur de fichiers, et la façon dont chaque invariant strict (sécurité temps réel, déterminisme, validité du graphe, originalité) est garanti. |
-| [DEVICES.md](../DEVICES.md) | Référence de chaque appareil intégré : prises, paramètres, plages, comportement et limites. |
-| [EXTENDING.md](../EXTENDING.md) | Écrire un nouvel appareil avec `atomik-device-sdk` : le contrat, les paramètres, les notes, les tests avec le banc d'essai, et une liste de contrôle. |
-| [TESTING.md](../TESTING.md) | Lancer les contrôles de qualité et les tests, la garde d'allocation, les tests de déterminisme, les fichiers de référence et leur régénération, les tests de plugins, et les tests matériels et manuels. |
-| [MCP.md](../MCP.md) | Le serveur `atomik-mcp` pour l'assurance qualité : comment le compiler et s'y connecter, ses outils (rendu, analyse et comparaison audio, une session d'application sans fenêtre avec commandes, saisie, textes et captures d'écran), les recettes de test qu'une modification doit suivre, et comment ajouter un outil. |
-| [TAB.md](../TAB.md) | Le guide de la tablature de guitare : les 24 instruments et leurs accordages, l'import de Guitar Pro, MusicXML, de tablatures ASCII et de grilles d'accords, l'export en MusicXML, texte et PDF, l'éditeur de tablature, le panneau de grille d'accords, l'entraînement (vitesse, décompte, boucle, entraîneur de vitesse, écoute et notation), le manche, l'entraîneur d'accords, le son Plucked Strings, les exercices, le dépannage et un tableau des commandes. |
-| [DEPENDENCIES.md](../DEPENDENCIES.md) | Les versions volontairement figées et pourquoi, les versions en double ignorées, les avis de sécurité ignorés avec leurs dates de revue, et la mise à jour trimestrielle. |
-| [DECISIONS.md](../DECISIONS.md) | Le journal des décisions : les questions de conception qui touchent plusieurs chantiers (traitement par lots des plugins, licence ASIO, compensation de latence, format des patchs, modulation, nom des notes, cadence des formats et autres), avec les options, les conséquences et l'état de chacune. |
-| [KEYBOARD.md](KEYBOARD.md) | La référence du clavier. Générée par `atomik --print-keymap --lang fr` ; un test la garde identique à la sortie du programme (la régénérer avec `ATOMIK_UPDATE_GOLDEN=1 cargo test -p atomik-app --lib cli::`). |
+Bienvenue dans Atomik Rack. Cette page vous mène d'un écran vide à un beat que vous pouvez exporter. Le reste du manuel (la table des matières à gauche, le champ de recherche en haut) explique chaque partie en détail.
+
+## Ce que montre l'écran {#what-the-screen-shows}
+
+- **L'écran de démarrage** apparaît à l'ouverture du programme. Il propose un nouveau morceau, les modèles (les premières mesures d'un genre, prêtes à être modifiées), vos morceaux récents et les morceaux d'exemple. Les deux boutons de la carte des visites guidées (Aide > Visite guidée et Aide > Visite du premier beat) vous font faire un morceau ou un beat pas à pas.
+- **Le morceau** est une liste de pistes, chacune avec des clips sur une ligne de temps. La règle du haut compte les mesures ; le transport (lecture, arrêt, enregistrement, tempo) est dans la barre du haut.
+- **Le rack** contient les instruments et les effets du morceau, avec leurs boutons et leurs câbles. Le **Mixer** (F5) montre un canal par piste, avec son niveau, son panoramique et ses effets.
+- **L'explorateur** liste les sons, les patchs, les kits et les échantillons. Double-cliquez une ligne, ou glissez-la dans le morceau.
+
+## Faire un premier beat {#make-a-first-beat}
+
+1. Choisissez Créer > Créer un instrument et prenez un instrument (un synthé pour une basse ou des accords, la Drum machine pour la batterie). Il reçoit sa propre piste.
+2. Dessinez un clip sur la piste : avec l'outil crayon, glissez sur les mesures voulues. Double-cliquez le clip pour l'ouvrir.
+3. Ajoutez des notes avec l'outil crayon (ou cliquez les pas d'un motif de batterie), puis appuyez sur Espace pour écouter.
+4. Activez la boucle, réglez le tempo en double-cliquant le nombre de BPM, et ajoutez d'autres pistes de la même façon.
+
+## Charger des sons {#load-sounds}
+
+Les instruments ont des préréglages. Faites un clic droit sur un appareil et choisissez Parcourir les patchs pour en charger un autre, ou ouvrez l'explorateur pour trouver des kits, des patchs et des échantillons. Glissez un fichier audio de votre ordinateur sur le morceau pour l'utiliser comme clip.
+
+## Enregistrer {#record}
+
+Branchez un clavier MIDI ou une entrée audio (Options > Configuration audio et MIDI... les choisit), armez la piste avec le bouton d'enregistrement de son en-tête, puis appuyez sur le bouton d'enregistrement du transport et jouez.
+
+## Mixer {#mix}
+
+Ouvrez le **Mixer** (F5). Glissez un fader pour régler le niveau d'un canal, et utilisez les boutons de panoramique, de sourdine et de solo. Pour ajouter un effet à une piste, appuyez sur Ctrl+E (Cmd+E sous macOS), tapez quelques lettres de son nom et appuyez sur Entrée.
+
+## Sauvegarder et exporter {#save-and-export}
+
+Ctrl+S (Cmd+S) enregistre le morceau. Fichier > Exporter > Exporter le morceau en fichier audio écrit un fichier audio du morceau, de son début jusqu'à la fin du dernier clip et de la queue des effets.
+
+## Où trouver de l'aide {#where-to-get-help}
+
+- **Le mode aide** (Maj+F1) : pointez une commande pour lire ce qu'elle fait.
+- **La palette de commandes** (Ctrl+Maj+K, Cmd+Maj+K sous macOS) : tapez quelques lettres d'une commande et appuyez sur Entrée.
+- **Édition > Historique d'annulation** liste chaque modification ; cliquez une ligne pour revenir au morceau tel qu'il était alors.
+- Les [tutoriels pas à pas](https://atomikcircus.com/atomik-rack/tutorials/) montrent le reste, avec des images.
 
 ## La fenêtre principale {#the-main-window}
 
@@ -1707,6 +1733,23 @@ a pas) et n'est jamais écrite dans un projet, un réglage, un journal ni le pre
 dans le journal des envois, clé masquée, pour que vous lisiez exactement ce qui a quitté l'ordinateur, et chaque demande
 affiche son coût. Ce que le fournisseur fait de la demande relève de ses propres conditions. Rien n'est mis en file d'attente ni
 envoyé en arrière-plan.
+
+## Pour les développeurs {#for-developers}
+
+Les documents ci-dessous s'adressent à ceux qui compilent, étendent ou testent Atomik Rack.
+
+| Document | Contenu |
+|---|---|
+| [BUILDING.md](../BUILDING.md) | Compiler depuis les sources sous Windows, macOS et Linux (et la version ASIO facultative), lancer les projets d'exemple, rendre avec `atomik-render`, les invariants stricts, la carte des crates et les vérifications que lance la CI. |
+| [ARCHITECTURE.md](../ARCHITECTURE.md) | Les crates et leur règle de dépendance, le flux de données (du patch au WAV, ouverture d'un projet et synchronisation en direct, import, lecture, streaming, enregistrement, sauvegarde et rendu), le moteur, le modèle de threads, l'hébergement des plugins, le clavier, l'explorateur de fichiers, et la façon dont chaque invariant strict (sécurité temps réel, déterminisme, validité du graphe, originalité) est garanti. |
+| [DEVICES.md](../DEVICES.md) | Référence de chaque appareil intégré : prises, paramètres, plages, comportement et limites. |
+| [EXTENDING.md](../EXTENDING.md) | Écrire un nouvel appareil avec `atomik-device-sdk` : le contrat, les paramètres, les notes, les tests avec le banc d'essai, et une liste de contrôle. |
+| [TESTING.md](../TESTING.md) | Lancer les contrôles de qualité et les tests, la garde d'allocation, les tests de déterminisme, les fichiers de référence et leur régénération, les tests de plugins, et les tests matériels et manuels. |
+| [MCP.md](../MCP.md) | Le serveur `atomik-mcp` pour l'assurance qualité : comment le compiler et s'y connecter, ses outils (rendu, analyse et comparaison audio, une session d'application sans fenêtre avec commandes, saisie, textes et captures d'écran), les recettes de test qu'une modification doit suivre, et comment ajouter un outil. |
+| [TAB.md](../TAB.md) | Le guide de la tablature de guitare : les 24 instruments et leurs accordages, l'import de Guitar Pro, MusicXML, de tablatures ASCII et de grilles d'accords, l'export en MusicXML, texte et PDF, l'éditeur de tablature, le panneau de grille d'accords, l'entraînement (vitesse, décompte, boucle, entraîneur de vitesse, écoute et notation), le manche, l'entraîneur d'accords, le son Plucked Strings, les exercices, le dépannage et un tableau des commandes. |
+| [DEPENDENCIES.md](../DEPENDENCIES.md) | Les versions volontairement figées et pourquoi, les versions en double ignorées, les avis de sécurité ignorés avec leurs dates de revue, et la mise à jour trimestrielle. |
+| [DECISIONS.md](../DECISIONS.md) | Le journal des décisions : les questions de conception qui touchent plusieurs chantiers (traitement par lots des plugins, licence ASIO, compensation de latence, format des patchs, modulation, nom des notes, cadence des formats et autres), avec les options, les conséquences et l'état de chacune. |
+| [KEYBOARD.md](KEYBOARD.md) | La référence du clavier. Générée par `atomik --print-keymap --lang fr` ; un test la garde identique à la sortie du programme (la régénérer avec `ATOMIK_UPDATE_GOLDEN=1 cargo test -p atomik-app --lib cli::`). |
 
 Autres documents :
 
