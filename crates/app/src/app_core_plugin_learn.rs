@@ -177,7 +177,7 @@ impl<S: EngineSink> AppCore<S> {
                 .plugins
                 .slots
                 .instance_of(&device)
-                .is_some_and(|id| self.plugins.host.manager_ref().has_gui(id))
+                .is_some_and(|id| self.plugins.host.has_gui(id))
         {
             self.open_plugin_gui(&device);
         }

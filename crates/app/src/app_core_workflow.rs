@@ -444,9 +444,7 @@ impl<S: EngineSink> AppCore<S> {
     fn trial_step(&mut self, command: WorkflowCommand) {
         self.end_assist_preview();
         self.rewind_stretch();
-        self.trial_next = true;
-        let _ = self.apply_command(Command::Workflow(command));
-        self.trial_next = false;
+        let _ = self.apply_command_as(Command::Workflow(command), EditMode::TRIAL);
         self.stretch_open = self.document.in_trial();
     }
 

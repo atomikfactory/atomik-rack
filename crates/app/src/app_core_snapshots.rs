@@ -317,13 +317,14 @@ impl<S: EngineSink> AppCore<S> {
             .doc()
             .morph_from_matches(&self.registry, &start, to, at)
         {
-            self.join_next = steps > 0;
-            let applied = self.apply_command(Command::Console(ConsoleCommand::MorphFromMix {
-                start: Box::new(start),
-                to,
-                at,
-            }));
-            self.join_next = false;
+            let applied = self.apply_command_as(
+                Command::Console(ConsoleCommand::MorphFromMix {
+                    start: Box::new(start),
+                    to,
+                    at,
+                }),
+                EditMode::joined(steps > 0),
+            );
             match applied {
                 Ok(()) => {
                     if let Some(m) = self.snapshot_morph.as_mut() {

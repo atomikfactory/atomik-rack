@@ -370,7 +370,7 @@ impl<S: EngineSink> AppCore<S> {
                 }
             }
             Slot::Creating(ticket) => {
-                match self.plugins.host.manager().poll_create_detached(ticket) {
+                match self.plugins.host.poll_create_detached(ticket) {
                     None => s.editor.slot = Slot::Creating(ticket),
                     Some(Ok(handle)) => {
                         let key = window_key(plugin);
@@ -560,7 +560,7 @@ impl<S: EngineSink> AppCore<S> {
     /// window runs its audio side only).
     fn ara_editor_has_window(&self, s: &Session) -> bool {
         match &s.editor.slot {
-            Slot::Ready(inst) => self.plugins.host.manager_ref().has_gui(inst.id),
+            Slot::Ready(inst) => self.plugins.host.has_gui(inst.id),
             _ => false,
         }
     }
@@ -631,7 +631,7 @@ impl<S: EngineSink> AppCore<S> {
         let Slot::Ready(inst) = &s.editor.slot else {
             return None;
         };
-        match self.plugins.host.manager().capture_state(inst.id) {
+        match self.plugins.host.capture_state(inst.id) {
             Ok(blob)
                 if !blob.0.is_empty()
                     && blob.0.len() as u64 <= atomik_model::MAX_INLINE_STATE_BYTES =>
@@ -1034,11 +1034,11 @@ impl<S: EngineSink> AppCore<S> {
                     // Dropping the audio half ends the instance.
                     Some(p) => drop(p),
                     None => {
-                        let _ = self.plugins.host.manager().destroy_detached(inst.id);
+                        let _ = self.plugins.host.destroy_detached(inst.id);
                     }
                 }
             }
-            Slot::Creating(ticket) => self.plugins.host.manager().cancel_create_detached(ticket),
+            Slot::Creating(ticket) => self.plugins.host.cancel_create_detached(ticket),
             Slot::None | Slot::Failed(_) => {}
         }
         s.editor = Editor::default();

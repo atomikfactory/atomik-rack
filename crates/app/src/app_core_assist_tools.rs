@@ -13,9 +13,8 @@ use super::*;
 use crate::assist::tools::{
     AssistHost, RequestLimits, RequestRun, Revision, ToolRegistry, ToolResult,
 };
-use crate::assist::{AssistReport, ProposalDraft, SelectionInfo, SummaryOptions};
+use crate::assist::{AssistReport, BaseSong, ProposalDraft, SelectionInfo, SummaryOptions};
 use atomik_model::assist_alias::AliasMap;
-use std::borrow::Cow;
 
 impl<S: EngineSink> AppCore<S> {
     /// The limits every request runs under.
@@ -124,13 +123,8 @@ impl<S: EngineSink> AppCore<S> {
 }
 
 impl<S: EngineSink> AssistHost for AppCore<S> {
-    fn base(&self) -> (Cow<'_, RackDoc>, u64) {
-        if self.assist.preview.is_some() && self.document.in_trial() {
-            let (base, revision) = self.assist_base();
-            (Cow::Owned(base.doc().clone()), revision)
-        } else {
-            (Cow::Borrowed(self.document.doc()), self.document.revision())
-        }
+    fn base(&self) -> BaseSong<'_> {
+        self.assist_base_view()
     }
 
     fn registry(&self) -> &Registry {
@@ -138,12 +132,8 @@ impl<S: EngineSink> AssistHost for AppCore<S> {
     }
 
     fn sync_aliases(&mut self) {
-        if self.assist.preview.is_some() && self.document.in_trial() {
-            let (base, _) = self.assist_base();
-            self.assist.aliases.sync(base.doc());
-        } else {
-            self.assist.aliases.sync(self.document.doc());
-        }
+        let base = self.assist_base();
+        self.assist.aliases.sync(base.rack());
     }
 
     fn aliases(&self) -> &AliasMap {
@@ -174,19 +164,17 @@ impl<S: EngineSink> AssistHost for AppCore<S> {
 
     fn summary(&mut self, opts: &SummaryOptions) -> String {
         self.sync_aliases();
-        let owned;
-        let (rack, revision): (&RackDoc, u64) =
-            if self.assist.preview.is_some() && self.document.in_trial() {
-                let (base, revision) = self.assist_base();
-                owned = base;
-                (owned.doc(), revision)
-            } else {
-                (self.document.doc(), self.document.revision())
-            };
+        let base = self.assist_base();
         let state = &mut self.assist;
         state
             .summary
-            .get(rack, &self.registry, &state.aliases, revision, opts)
+            .get(
+                base.rack(),
+                &self.registry,
+                &state.aliases,
+                base.revision(),
+                opts,
+            )
             .to_owned()
     }
 

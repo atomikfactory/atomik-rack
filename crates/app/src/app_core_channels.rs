@@ -249,20 +249,21 @@ impl<S: EngineSink> AppCore<S> {
                 .find(|c| c.channel == item.source.key)
                 .and_then(|c| c.source.clone())
                 .filter(|d| self.doc().song.track(d).is_some());
-            self.join_next = added > 0;
-            let applied = self.apply_command(Command::Song(SongCommand::AddRenderedTrack {
-                name: Some(format!("{} ({})", item.source.name, label(run.strip))),
-                after,
-                start: 0,
-                length: item.length,
-                audio: {
-                    let mut audio = AudioClipContent::new(info.hash, 0);
-                    audio.gain_db = CENTRE_PAN_COMPENSATION_DB;
-                    audio
-                },
-                mute: Vec::new(),
-            }));
-            self.join_next = false;
+            let applied = self.apply_command_as(
+                Command::Song(SongCommand::AddRenderedTrack {
+                    name: Some(format!("{} ({})", item.source.name, label(run.strip))),
+                    after,
+                    start: 0,
+                    length: item.length,
+                    audio: {
+                        let mut audio = AudioClipContent::new(info.hash, 0);
+                        audio.gain_db = CENTRE_PAN_COMPENSATION_DB;
+                        audio
+                    },
+                    mute: Vec::new(),
+                }),
+                EditMode::joined(added > 0),
+            );
             if applied.is_err() {
                 return;
             }
@@ -279,9 +280,7 @@ impl<S: EngineSink> AppCore<S> {
                 if self.target_value(&r).is_some_and(|v| v >= 0.5) {
                     continue;
                 }
-                self.join_next = true;
-                self.set_resolved(&r, 1.0, None);
-                self.join_next = false;
+                self.set_resolved_as(&r, 1.0, None, EditMode::JOIN);
                 muted += 1;
             }
         }

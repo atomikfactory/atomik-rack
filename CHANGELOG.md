@@ -10,6 +10,13 @@ may break APIs and the patch and project formats.
 
 ### Added
 
+- **Import songs from Bitwig Studio, Studio One and Cubase (14 and later) through their DAWproject export.**
+  File > Import > Import Song from Another DAW now also opens a `.dawproject` file (the export those programs
+  call DAWproject) and shows the same dialog: the tracks with their note clips (loops and offsets worked out)
+  and audio clips (the audio inside the file, or next to it), the tempo with its ramps, the time signatures, and
+  the same plugin when it is installed (a VST3 with the sound the song saved), else the closest built-in
+  instrument. What does not come along (mixer settings, effects, other automation, stretching of warped audio)
+  is listed before and after the import.
 - **Copy a clip, pick another track, paste.** A clip copied in the arrangement and pasted with another track selected
   (or a lane of it clicked) now lands on that track at the time it was copied from; a spot clicked in a lane, or a
   playhead moved after the copy, decides the time instead. Repeated pastes lay the copies end to end, an audio clip on

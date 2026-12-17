@@ -518,13 +518,13 @@ fn the_state_of_a_busy_plugin_is_asked_for_in_the_background_without_a_stall_or_
     #[allow(clippy::disallowed_methods)]
     // Justification: this measures how long a busy plugin takes, and that the main thread kept polling.
     let began = std::time::Instant::now();
-    sb.manager.request_capture(id).unwrap();
+    sb.manager.ask_capture(id).unwrap();
     let mut events = Vec::new();
     let mut polls = 0;
     let landed = loop {
         events.extend(sb.manager.poll());
         polls += 1;
-        if let Some(landed) = sb.manager.poll_capture(id) {
+        if let Some(landed) = sb.manager.collect_capture(id) {
             break landed;
         }
         assert!(
@@ -584,10 +584,10 @@ fn chunked_state_round_trip(bytes: u64) {
     // Foreground and background captures get the whole state, the same each time.
     let first = sb.manager.capture_state(id).unwrap();
     assert_eq!(first.0.len() as u64, bytes);
-    sb.manager.request_capture(id).unwrap();
+    sb.manager.ask_capture(id).unwrap();
     let landed = loop {
         let _ = sb.manager.poll();
-        if let Some(landed) = sb.manager.poll_capture(id) {
+        if let Some(landed) = sb.manager.collect_capture(id) {
             break landed;
         }
         std::thread::sleep(Duration::from_millis(5));

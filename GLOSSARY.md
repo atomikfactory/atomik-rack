@@ -39,6 +39,10 @@ _Avoid_: explain-only request, explain mode
 The short line a tool call leaves in the assistant's conversation, such as "Read the song".
 _Avoid_: activity label, quiet line
 
+**Base song**:
+The song as it was before a preview: what the assistant reads and proposes against while a preview is showing.
+_Avoid_: original song, pre-preview document
+
 ## Commands
 
 **Command**:
@@ -50,6 +54,12 @@ A **Command**'s dotted name, the one name keys, menus, the palette and gestures 
 _Avoid_: command name, action id
 
 ## Plugins
+
+**ARA opener**:
+What a plugin backend offers to open the ARA document of one of its plugins. It gives the document at once for a plugin in this process, or an opening to poll for a plugin in a child process of its own; callers never ask where plugins run.
+
+**Ask and collect**:
+How the app deals with a plugin that may be slow: it asks (for a state capture or a preset load) and collects the answer on a later frame, and the manager tracks the request once per instance. Live, nothing waits; offline, the ask waits, so a bounce sees the same thing every run.
 
 **Plugin slot**:
 Everything the app knows about one plugin device's instance: whether it is queued, starting, live, crashed or a **Stand-in**, plus its reload history. Only the slot changes that state.

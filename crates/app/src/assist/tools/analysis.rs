@@ -210,7 +210,7 @@ pub(super) fn parse<T: for<'de> Deserialize<'de>>(args: &Value) -> Result<T, Str
 }
 
 pub(super) fn span_of(host: &mut dyn AssistHost, range: Option<RangeArg>) -> Result<Span, String> {
-    let (rack, _) = host.base();
+    let rack = host.base();
     resolve_span(&rack, range.map(|r| (r.from_bar, r.to_bar)))
 }
 
@@ -259,7 +259,7 @@ fn plan_meters(host: &mut dyn AssistHost, _: &Call<'_>, args: &Value) -> Result<
     }
     let span = match a.at_bar {
         Some(bar) => {
-            let (rack, _) = host.base();
+            let rack = host.base();
             span_ending_at(&rack, bar)?
         }
         None => span_of(host, a.range)?,
@@ -272,7 +272,7 @@ fn plan_meters(host: &mut dyn AssistHost, _: &Call<'_>, args: &Value) -> Result<
                 .device(&alias)
                 .map_err(|e| e.to_string())?
                 .clone();
-            let (rack, _) = host.base();
+            let rack = host.base();
             if rack.device(&key).is_none() && rack.console.channel_index(&key).is_none() {
                 return Err(format!("`{alias}` is no longer in the song"));
             }
@@ -317,7 +317,7 @@ fn plan_kick_bass(host: &mut dyn AssistHost, _: &Call<'_>, args: &Value) -> Resu
             .transpose()
     };
     let (kick, bass) = (named(&a.kick)?, named(&a.bass)?);
-    let (rack, _) = host.base();
+    let rack = host.base();
     let tracks = channel_tracks(&rack);
     for (alias, key) in [(&a.kick, &kick), (&a.bass, &bass)] {
         if let (Some(alias), Some(key)) = (alias, key)
@@ -344,7 +344,7 @@ fn plan_kick_bass(host: &mut dyn AssistHost, _: &Call<'_>, args: &Value) -> Resu
 }
 
 fn plan_energy(host: &mut dyn AssistHost, _: &Call<'_>, args: &Value) -> Result<Plan, String> {
-    let (rack, _) = host.base();
+    let rack = host.base();
     if rack.console.master.is_none() {
         return Err("the energy map measures the master: the song has none".to_owned());
     }
@@ -382,7 +382,7 @@ fn plan_resonances(host: &mut dyn AssistHost, _: &Call<'_>, args: &Value) -> Res
                 .track(alias)
                 .map_err(|e| e.to_string())?
                 .clone();
-            let (rack, _) = host.base();
+            let rack = host.base();
             rack.console
                 .channel_of(&track)
                 .map(|c| c.channel.clone())
@@ -430,8 +430,7 @@ pub(super) struct View {
 
 pub(super) fn view(host: &mut dyn AssistHost) -> View {
     host.sync_aliases();
-    let (rack, _) = host.base();
-    let rack = rack.into_owned();
+    let rack = host.base().rack().clone();
     View {
         rack,
         aliases: host.aliases().clone(),
@@ -626,7 +625,7 @@ fn report_check_mix(host: &mut dyn AssistHost, plan: &Plan, out: Output) -> Resu
 }
 
 fn view_revision(host: &mut dyn AssistHost) -> u64 {
-    host.base().1
+    host.base().revision()
 }
 
 /// `lo-hi` of the clash zone of a pair, as band labels.

@@ -28,8 +28,7 @@ impl<S: EngineSink> AppCore<S> {
             // Two renders of a compiled copy on the measure worker, kept as one of these runs.
             return self.assist_start_measure(query.clone());
         }
-        let (base, _) = AssistHost::base(self);
-        let doc = base.into_owned();
+        let doc = AssistHost::base(self).rack().clone();
         let chords = match spec {
             AnalysisSpec::Chords { clip, span } => {
                 Some(self.assist_chords_job(*clip, (span.start, span.end))?)

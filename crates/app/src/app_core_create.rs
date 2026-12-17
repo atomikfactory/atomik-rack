@@ -97,10 +97,8 @@ impl<S: EngineSink> AppCore<S> {
                     }))
                 })
                 .collect();
-            self.join_next = true;
             // A rejection is already reported to the view.
-            let _ = self.apply_command(Command::Batch(batch));
-            self.join_next = false;
+            let _ = self.apply_command_as(Command::Batch(batch), EditMode::JOIN);
         } else {
             for k in new_tracks {
                 if !self.auto_armed.contains(&k) {
@@ -373,6 +371,12 @@ impl<S: EngineSink> AppCore<S> {
     /// Arms the song track of `device` and disarms the tracks an earlier auto-arm armed, then
     /// selects the device in the rack (what the live keyboard plays). One batched undo step.
     pub(super) fn arm_track_device(&mut self, device: &DeviceKey) {
+        self.arm_track_device_as(device, EditMode::NORMAL);
+    }
+
+    /// [`Self::arm_track_device`] under an [`EditMode`]: the arming joins the undo step before it
+    /// under `EditMode::JOIN`.
+    pub(super) fn arm_track_device_as(&mut self, device: &DeviceKey, mode: EditMode) {
         let device = device.clone();
         let doc = self.document.doc();
         // An automation track (a channel strip, an effect) is never armed: nothing to play live.
@@ -417,7 +421,7 @@ impl<S: EngineSink> AppCore<S> {
         }
         if !batch.is_empty() {
             // A rejection is already reported to the view.
-            let _ = self.apply_command(Command::Batch(batch));
+            let _ = self.apply_command_as(Command::Batch(batch), mode);
         }
         self.view
             .set_selection(std::slice::from_ref(&device), Some(&device));

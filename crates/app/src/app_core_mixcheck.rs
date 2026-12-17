@@ -337,9 +337,10 @@ impl<S: EngineSink> AppCore<S> {
     pub(super) fn apply_fix_commands(&mut self, commands: Vec<Command>) -> Result<(), String> {
         let depth = self.document.undo_depth();
         for command in commands {
-            self.join_next = self.document.undo_depth() > depth;
-            let result = self.apply_command(command);
-            self.join_next = false;
+            let result = self.apply_command_as(
+                command,
+                EditMode::joined(self.document.undo_depth() > depth),
+            );
             if let Err(e) = result {
                 if self.document.undo_depth() > depth {
                     self.undo();
