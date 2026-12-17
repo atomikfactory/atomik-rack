@@ -14,6 +14,8 @@
 //!   batch) and is ramped linearly per sample inside the batch.
 //! * Switching the match off ramps the gain back to 1, then the wrapper is exactly as it was
 //!   without the switch (a gain of exactly 1 is not applied at all).
+//! * The matched signal is soft-limited above +-4 (bit for bit unchanged below that), so a gain
+//!   of up to 24 dB on a quiet but peaky effect output cannot run away.
 //! * Fixed arrays only: nothing allocates after construction.
 
 use atomik_core::{BATCH, Batch};
@@ -33,6 +35,23 @@ pub const METER_TAG: f32 = 4242.0;
 const SHORT_SUBS: usize = 30;
 /// Mean square below which a window counts as silence (about -70 LUFS).
 const GATE: f64 = 1e-7;
+
+/// Level (12 dB over full scale) above which the matched signal is soft-limited. The gain can be
+/// up to [`MAX_GAIN_DB`], and a quiet, peaky result (a resonant band) would otherwise come out
+/// at many times full scale.
+const KNEE: f32 = 4.0;
+
+/// `x` unchanged up to [`KNEE`], then a smooth approach to `2 * KNEE`.
+#[inline]
+fn soft_limit(x: f32) -> f32 {
+    let a = x.abs();
+    if a <= KNEE {
+        x
+    } else {
+        let t = (a - KNEE) / KNEE;
+        (KNEE + KNEE * t / (1.0 + t)).copysign(x)
+    }
+}
 
 /// Exactly 1.0 (the gain stage is skipped only then, so off is bit-identical).
 fn is_one(x: f32) -> bool {
@@ -196,8 +215,8 @@ impl Matcher {
         let step = (g1 - g0) / BATCH as f32;
         for i in 0..BATCH {
             let g = g0 + step * (i + 1) as f32;
-            left[i] *= g;
-            right[i] *= g;
+            left[i] = soft_limit(left[i] * g);
+            right[i] = soft_limit(right[i] * g);
         }
     }
 }

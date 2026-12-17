@@ -908,3 +908,24 @@ fn skipping_a_silent_wrapper_leaves_the_state_a_processed_batch_would() {
 fn skipping_a_stopped_bypassed_wrapper_leaves_the_state_a_processed_batch_would() {
     skipping_is_processing(true);
 }
+
+/// Regression (proptest, `atomik.auto-filter` at 88.2 kHz, out_l 16.85): the loudness match
+/// applies up to 24 dB to a quiet, peaky effect output, which came out at many times full scale.
+/// The matched signal is soft-limited above +-4, bit for bit unchanged below.
+#[test]
+fn match_gain_cannot_push_the_output_past_the_soft_limit() {
+    let gain = 10.0f32.powf(MAX_GAIN_DB / 20.0);
+    let mut l = [0.0f32; BATCH];
+    let mut r = [0.0f32; BATCH];
+    for i in 0..BATCH {
+        l[i] = if i % 2 == 0 { 1.0 } else { -1.0 };
+        r[i] = 0.1;
+    }
+    Matcher::apply((gain, gain), &mut l, &mut r);
+    for v in l {
+        assert!(v.abs() < 8.0 && v.abs() > 4.0, "{v}");
+    }
+    for v in r {
+        assert_eq!(v.to_bits(), (0.1 * gain).to_bits());
+    }
+}
