@@ -61,7 +61,12 @@
   "devices": [
     {
       "id": "master", "type": "atomik.master",
-      "name": "Master", "folded": false
+      "name": "Master", "folded": false,
+      "params": {
+        "comp.makeup": 10,
+        "comp.on": 1,
+        "comp.ratio": 1
+      }
     },
     {
       "id": "container-4", "type": "atomik.container",
@@ -264,7 +269,7 @@
     },
     {
       "id": "channel", "type": "atomik.channel",
-      "name": "Console Channel", "folded": false,
+      "name": "Drums Channel", "folded": false,
       "params": {
         "fader": 0.70804566,
         "pan": 0
@@ -362,7 +367,7 @@
     },
     {
       "id": "channel-2", "type": "atomik.channel",
-      "name": "Console Channel 2", "folded": false,
+      "name": "Sub Channel", "folded": false,
       "params": {
         "fader": 0.45540163,
         "pan": 0
@@ -395,7 +400,7 @@
     },
     {
       "id": "channel-3", "type": "atomik.channel",
-      "name": "Console Channel 3", "folded": false,
+      "name": "Keys Channel", "folded": false,
       "params": {
         "fader": 0.6684382,
         "pan": -0.2,
@@ -497,7 +502,7 @@
     },
     {
       "id": "channel-4", "type": "atomik.channel",
-      "name": "Console Channel 4", "folded": false,
+      "name": "Mallet Channel", "folded": false,
       "params": {
         "fader": 0.6684382,
         "pan": 0.25,
@@ -621,7 +626,7 @@
   },
   "info": {
     "title": "Basalt Beat",
-    "author": "Atomik",
+    "author": "Atomik Rack factory",
     "notes": "A slow, broken beat in A minor at 96 BPM: a deep sampled kit with a syncopated kick and ghosted snare, a round walking sub, a dry clavier on four chords and a wooden mallet hook that comes in halfway. Sixteen bars of sparse hats, the full groove and a heavier half-time ending. The drum kits and pattern clips: a sampled kit, drum patterns looped over bars, effect containers as channel inserts and on the master."
   },
   "assets": {
@@ -643,9 +648,15 @@
       {"bar": 1, "num": 4, "den": 4}
     ],
     "loop": {"start": 0, "end": 245760, "enabled": false},
-    "end": 983040,
+    "end": 1044480,
     "next_clip_id": 7,
     "tails": true,
+    "ranges": [
+      {"start": 0, "end": 245760, "name": "Intro", "color": "#607da0"},
+      {"start": 245760, "end": 737280, "name": "Groove", "color": "#c87850"},
+      {"start": 737280, "end": 983040, "name": "Half-Time", "color": "#c87850"}
+    ],
+    "key": {"root": 9, "scale": "natural_minor"},
     "tracks": [
       {
         "device": "drum-machine", "muted": false, "solo": false, "armed": false,

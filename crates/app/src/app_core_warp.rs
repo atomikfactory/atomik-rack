@@ -619,7 +619,7 @@ impl<S: EngineSink> AppCore<S> {
         };
         self.apply_command(Command::Song(SongCommand::SetGroove(groove)))
             .ok()?;
-        self.report(format!(
+        self.inform(format!(
             "Added the groove {name} from {} transients of {stem}",
             ticks.len()
         ));

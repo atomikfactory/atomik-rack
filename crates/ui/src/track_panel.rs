@@ -861,7 +861,7 @@ fn build_items(doc: &RackDoc, registry: &Registry, track: Option<&DeviceKey>) ->
     });
     items.extend(groove_items(doc, track_key));
     let Some(channel) = doc.console.channel_of(track_key).map(|c| c.channel.clone()) else {
-        items.push(Item::Heading("Console".to_owned()));
+        items.push(Item::Heading("Mixer".to_owned()));
         items.push(Item::Note("No console channel".to_owned()));
         return items;
     };

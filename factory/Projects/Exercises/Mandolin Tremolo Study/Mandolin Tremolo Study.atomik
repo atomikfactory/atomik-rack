@@ -80,7 +80,10 @@
     },
     {
       "id": "channel", "type": "atomik.channel",
-      "name": "Console Channel", "folded": true
+      "name": "Console Channel", "folded": true,
+      "params": {
+        "input.gain": 5
+      }
     }
   ],
   "cables": [
@@ -119,7 +122,7 @@
   },
   "info": {
     "title": "Mandolin Tremolo Study",
-    "author": "Atomik",
+    "author": "Atomik Rack factory",
     "notes": "Sixteenth notes on one note a bar with the downbeat accented, then the same notes as long tremolo notes. Pick from the wrist and let the pairs of strings ring. Open the clip in the Tab Editor (View > Editors > Tab Editor), loop a few bars and slow it down with the practice bar."
   },
   "assets": {},

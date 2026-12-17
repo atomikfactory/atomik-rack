@@ -168,7 +168,7 @@ mod tests {
             apply(Command::Song(SongCommand::AddAudioClip {
                 device,
                 start: 0,
-                length: PPQ,
+                length: 6 * PPQ, // to the song End: an export stops at the last clip
                 asset: (*hash).to_owned(),
                 source_offset: 0,
                 gain_db: 0.0,

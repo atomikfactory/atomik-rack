@@ -2105,6 +2105,27 @@ impl Song {
         self.end
     }
 
+    /// The tick where the last clip of a note or audio lane ends, or `None` when no such lane has
+    /// a clip. Automation lanes do not count: they often run to the song End.
+    pub fn content_end_tick(&self) -> Option<i64> {
+        self.tracks
+            .iter()
+            .flat_map(|t| &t.lanes)
+            .filter(|l| !matches!(l.kind, LaneKind::Automation(_)))
+            .flat_map(|l| &l.clips)
+            .map(Clip::end)
+            .max()
+    }
+
+    /// Where an export of the whole song stops: the song End, or the end of the last clip when
+    /// that comes first, so a song of four bars does not export sixteen. At least 1.
+    pub fn export_end_tick(&self) -> i64 {
+        match self.content_end_tick() {
+            Some(content) => self.end.min(content).max(1),
+            None => self.end,
+        }
+    }
+
     /// The first free marker id (above every id in use).
     pub fn next_marker_id(&self) -> u32 {
         self.markers.iter().map(|m| m.id).max().map_or(1, |m| m + 1)

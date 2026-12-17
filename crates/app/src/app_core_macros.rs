@@ -241,7 +241,7 @@ impl<S: EngineSink> AppCore<S> {
         }
         if done && let Some(a) = self.doc().macros.driving(device, param).cloned() {
             let name = self.doc().macro_name(&a.bank, a.index);
-            self.report(format!("Assigned to {name} (macro {})", a.index + 1));
+            self.inform(format!("Assigned to {name} (macro {})", a.index + 1));
         }
         done
     }
@@ -270,7 +270,7 @@ impl<S: EngineSink> AppCore<S> {
             .is_ok();
         if done {
             let name = self.doc().macro_name(bank, index);
-            self.report(format!(
+            self.inform(format!(
                 "Assigned to {name} (macro {})",
                 u16::from(index) + 1
             ));

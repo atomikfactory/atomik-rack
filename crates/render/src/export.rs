@@ -6,12 +6,14 @@
 //! the song played from tick 0 so every device is in the state it has when the song plays. What
 //! differs is the range that is kept and what is done to it afterwards.
 //!
-//! * **Song.** From frame 0 (bar 1, tick 0) to the song End ([`atomik_model::song::Song::end_tick`])
+//! * **Song.** From frame 0 (bar 1, tick 0) to where the song stops ([`atomik_model::song::Song::export_end_tick`]:
+//!   the song End, or the end of the last clip when that comes first, so a short song does not
+//!   export the empty bars up to the default End)
 //!   **plus a tail**: the render goes on for up to [`ExportRequest::tail_seconds`] past the End
 //!   (by default [`DEFAULT_TAIL_SECONDS`]) and the tail is cut where the output has been at or
 //!   below [`TAIL_FLOOR`] (about -90 dBFS) to the end of the render, so a dry song ends at its End
 //!   and a song with a reverb rings out as long as it is audible. The file is never shorter than
-//!   the End. This is the adaptive twin of the fixed two beats of tail the plain bounce
+//!   where the song stops. This is the adaptive twin of the fixed two beats of tail the plain bounce
 //!   ([`crate::project::TAIL_TICKS`], `atomik-render`, `session_bounce`) renders; the first
 //!   End frames of an export are bit for bit those of the bounce.
 //! * **Loop.** From the left to the right locator ([`atomik_model::song::Song::loop_range`]),
@@ -231,7 +233,7 @@ pub fn loop_tag(doc: &RackDoc, start: i64, end: i64) -> Option<LoopTag> {
 /// The first tick and the tick after the last of `span` in the song.
 pub fn span_ticks(doc: &RackDoc, span: ExportSpan) -> (i64, i64) {
     match span {
-        ExportSpan::Song => (0, doc.song.end_tick()),
+        ExportSpan::Song => (0, doc.song.export_end_tick()),
         ExportSpan::Loop => doc.song.loop_range,
         ExportSpan::Range(start, end) => (start, end),
     }

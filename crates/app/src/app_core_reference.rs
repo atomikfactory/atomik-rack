@@ -478,7 +478,7 @@ impl<S: EngineSink> AppCore<S> {
         self.reference.selected = at;
         self.reference_forget_audio();
         self.begin_reference_load();
-        self.report(format!(
+        self.inform(format!(
             "Reference track {name} added ({} of {MAX_REFERENCES})",
             at + 1
         ));
@@ -507,7 +507,7 @@ impl<S: EngineSink> AppCore<S> {
         if count > 0 {
             self.begin_reference_load();
         }
-        self.report(format!(
+        self.inform(format!(
             "Reference track {} removed",
             Reference::name(&gone)
         ));
@@ -901,7 +901,7 @@ impl<S: EngineSink> AppCore<S> {
                 self.reference.section_held = true;
                 self.reference.level_match = true;
                 self.push_reference_settings();
-                self.report(format!(
+                self.inform(format!(
                     "Reference matched over the section: {gain:+.1} dB (mix {mix_lufs:.1}, reference {:.1} LUFS)",
                     job.reference_lufs
                 ));

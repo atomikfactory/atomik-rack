@@ -76,7 +76,10 @@
     },
     {
       "id": "channel", "type": "atomik.channel",
-      "name": "Console Channel", "folded": true
+      "name": "Console Channel", "folded": true,
+      "params": {
+        "input.gain": 1.1
+      }
     }
   ],
   "cables": [
@@ -115,7 +118,7 @@
   },
   "info": {
     "title": "Guitar Chord Changes G C D Em",
-    "author": "Atomik",
+    "author": "Atomik Rack factory",
     "notes": "Four open chords, G, C, D and Em: one strum a bar, then four. Look at the diagram, change on the beat, and loop the bars you miss. Open the clip in the Tab Editor (View > Editors > Tab Editor), loop a few bars and slow it down with the practice bar."
   },
   "assets": {},
@@ -127,7 +130,7 @@
       {"bar": 1, "num": 4, "den": 4}
     ],
     "loop": {"start": 0, "end": 245760, "enabled": false},
-    "end": 983040,
+    "end": 552960,
     "next_clip_id": 2,
     "tails": true,
     "markers": [

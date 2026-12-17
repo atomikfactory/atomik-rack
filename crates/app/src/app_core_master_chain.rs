@@ -149,7 +149,7 @@ impl<S: EngineSink> AppCore<S> {
         })?;
         self.adopt_assets(&path.with_extension(""), &assets);
         self.after_view_change();
-        self.report(format!(
+        self.inform(format!(
             "Loaded master chain '{name}': {effects} effect{}, {sends} send{}",
             if effects == 1 { "" } else { "s" },
             if sends == 1 { "" } else { "s" },

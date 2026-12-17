@@ -351,7 +351,7 @@ impl<S: EngineSink> AppCore<S> {
         });
         match result {
             Ok((name, count)) => {
-                self.report(format!(
+                self.inform(format!(
                     "Added the groove {name} from {count} notes of {file}"
                 ));
                 Some(name)
@@ -419,7 +419,7 @@ impl<S: EngineSink> AppCore<S> {
         let clip = midi.merged().into_clip(start, &self.doc().song);
         self.apply_command(Command::Song(SongCommand::AddTake { group, clip }))
             .map_err(|e| e.to_string())?;
-        self.report(format!("Imported {count} notes from {name} as a take"));
+        self.inform(format!("Imported {count} notes from {name} as a take"));
         Ok(())
     }
 

@@ -5,10 +5,10 @@
 //! Top to bottom: the in-window menu bar (Windows and Linux), the rack view, a draggable
 //! divider, the transport bar ([`TRANSPORT_HEIGHT`]), the lower pane and the status bar. The
 //! lower pane shows the arrangement, the piano roll in its place while a clip is open, or the
-//! console (Mixer ▸ Console / F5 swaps it with the arrangement). View ▸
+//! console (Mixer ▸ Mixer / F5 swaps it with the arrangement). View ▸
 //! Arrangement hides the lower pane (the rack then reaches the transport bar).
 //!
-//! **Maximised console** (Mixer ▸ Maximise Console / Shift+F5, or the console's MAX button):
+//! **Maximised console** (Mixer ▸ Maximise Mixer / Shift+F5, or the console's MAX button):
 //! the console fills everything from the menu bar to the transport bar, which moves to the
 //! bottom; the rack is hidden. The divider position and the pane flags are app state
 //! ([`UiState`], `ui-state.json`), not project data.
@@ -991,6 +991,13 @@ struct SeqOnlyPrev {
 }
 
 /// When and how big `path` is (`None` when it does not exist).
+/// Whether the menus show the items that are for developers (File > Stress Test): in a debug
+/// build, or when the `ATOMIK_DEV` environment variable is set to anything but empty or `0`.
+fn developer_menus() -> bool {
+    cfg!(debug_assertions)
+        || std::env::var_os("ATOMIK_DEV").is_some_and(|v| !v.is_empty() && v != "0")
+}
+
 fn stamp_of(path: &Path) -> Option<(SystemTime, u64)> {
     let meta = std::fs::metadata(path).ok()?;
     Some((meta.modified().ok()?, meta.len()))
@@ -5043,6 +5050,7 @@ impl<B: AudioBackend> Shell<B> {
         let song = &self.core.doc().song;
         let (can_combine, can_uncombine) = self.core.combine_menu();
         MenuState {
+            developer: developer_menus(),
             flip: view.flip(),
             cables: view.cable_visibility(),
             browser: view.browser_visible(),

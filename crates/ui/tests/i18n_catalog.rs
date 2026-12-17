@@ -140,7 +140,6 @@ fn a_short_label_stays_short() {
 
 /// Command labels that read the same in French.
 const SAME: &[&str] = &[
-    "Console",
     "Mono",
     "Rack",
     "Players",

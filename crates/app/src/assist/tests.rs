@@ -874,3 +874,75 @@ proptest! {
         prop_assert_eq!(entry.applied.len(), applied.len());
     }
 }
+
+fn drum_proposal(extra: Vec<Value>) -> Value {
+    let mut ops = vec![
+        json!({"op": "create_instrument", "type_id": "atomik.drum-machine", "ref": "$drums"}),
+        json!({"op": "add_clip", "lane": "$drums", "start_bar": 1, "bars": 1,
+               "notes": [{"start": 0, "len": 1, "key": 36}, {"start": 2, "len": 1, "key": 38}]}),
+    ];
+    ops.extend(extra);
+    json!([{"id": "i1", "title": "Drums", "ops": ops}])
+}
+
+fn drum_device(c: &AppCore<RecordingSink>) -> atomik_model::RackDevice {
+    c.doc()
+        .devices
+        .iter()
+        .find(|d| d.type_id == "atomik.drum-machine")
+        .expect("a drum machine")
+        .clone()
+}
+
+#[test]
+fn a_drum_machine_the_assistant_adds_plays_the_starter_kit_in_one_undo_step() {
+    let mut c = core();
+    let before = c.doc().clone();
+    let depth = c.document().undo_depth();
+    let id = propose(&mut c, drum_proposal(Vec::new()));
+    c.assist_preview(&id, None).unwrap();
+    assert!(
+        drum_device(&c).params.contains_key("pad1.module"),
+        "the preview shows the kit"
+    );
+    c.assist_accept(&id, None).unwrap();
+    assert_eq!(c.document().undo_depth(), depth + 1);
+    let kit = atomik_model::drum_starter::starter_kit_params();
+    let dev = drum_device(&c);
+    for (param, value) in &kit {
+        assert_eq!(dev.params.get(param), Some(value), "{param}");
+    }
+    let out = atomik_render::project::render_doc(
+        c.doc(),
+        &default_registry(),
+        &atomik_render::project::ProjectOptions::default(),
+    )
+    .expect("the song renders");
+    let energy: f64 = out
+        .channels
+        .iter()
+        .flatten()
+        .map(|x| f64::from(*x).powi(2))
+        .sum();
+    assert!(energy > 0.0, "the assistant's drum machine is not silent");
+    assert!(c.undo());
+    assert_eq!(c.doc(), &before);
+}
+
+#[test]
+fn a_proposal_that_sets_the_pads_keeps_its_own_pads() {
+    let mut c = core();
+    let id = propose(
+        &mut c,
+        drum_proposal(vec![
+            json!({"op": "set_param", "device": "$drums", "param": "pad1.module", "value": 3}),
+        ]),
+    );
+    c.assist_accept(&id, None).unwrap();
+    let dev = drum_device(&c);
+    assert_eq!(dev.params.get("pad1.module"), Some(&3.0));
+    assert!(
+        !dev.params.contains_key("pad2.module"),
+        "no kit on top of the proposal's own pads"
+    );
+}

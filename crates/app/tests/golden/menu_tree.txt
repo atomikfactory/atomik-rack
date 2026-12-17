@@ -298,7 +298,7 @@ View
     Split Arrangement
     Marker List
   Meters and Links >
-    Show Console Links
+    Show Mixer Links
     Show Device CPU
     Big Meter
     Detach Big Meter
@@ -357,8 +357,8 @@ Transport
   Detect Key from Audio
   Detect Chords from Audio…
 Mixer
-  Console
-  Maximise Console
+  Mixer
+  Maximise Mixer
   ---
   Add Channel…
   Route to New Output Bus

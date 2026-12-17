@@ -1034,7 +1034,7 @@ impl<S: EngineSink> AppCore<S> {
         } else {
             format!(" ({} left out: {})", notes.len(), notes.join("; "))
         };
-        self.report(format!(
+        self.inform(format!(
             "Exported {} MIDI mapping{}{left_out}",
             preset.maps.len(),
             if preset.maps.len() == 1 { "" } else { "s" }
@@ -1062,7 +1062,7 @@ impl<S: EngineSink> AppCore<S> {
             return false;
         }
         let count = preset.maps.len();
-        self.report(format!(
+        self.inform(format!(
             "Exported {count} MIDI mapping{} of `{device}`",
             if count == 1 { "" } else { "s" }
         ));
@@ -1108,7 +1108,7 @@ impl<S: EngineSink> AppCore<S> {
         } else {
             format!(", {} skipped: {}", notes.len(), notes.join("; "))
         };
-        self.report(format!(
+        self.inform(format!(
             "Added {count} MIDI mapping{} from {}{skipped}",
             if count == 1 { "" } else { "s" },
             if preset.name.is_empty() {

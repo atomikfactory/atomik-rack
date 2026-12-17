@@ -360,7 +360,7 @@ impl<S: EngineSink> AppCore<S> {
         }
         self.settle_save();
         self.open_template(path)?;
-        self.reject("Backup copy opened as a new song; Save asks where to keep it".to_owned());
+        self.inform("Backup copy opened as a new song; Save asks where to keep it".to_owned());
         Ok(())
     }
 }

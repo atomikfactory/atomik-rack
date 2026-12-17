@@ -4463,7 +4463,7 @@ const COMMANDS: &[CommandDef] = &[
     .menu(),
     cmd(
         "view.maximise_console",
-        "Maximise Console",
+        "Maximise Mixer",
         G::View,
         C::Global,
     )
@@ -4528,10 +4528,10 @@ const COMMANDS: &[CommandDef] = &[
         C::Global,
     )
     .menu(),
-    cmd("view.toggle_console", "Console", G::View, C::Global).menu(),
+    cmd("view.toggle_console", "Mixer", G::View, C::Global).menu(),
     cmd(
         "view.toggle_console_links",
-        "Show Console Links",
+        "Show Mixer Links",
         G::View,
         C::Global,
     )

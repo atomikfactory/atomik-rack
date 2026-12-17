@@ -29,7 +29,7 @@ impl<S: EngineSink> AppCore<S> {
             self.console
                 .set_selected_strips(std::slice::from_ref(&channel));
             self.select(Some(channel));
-            self.report(format!("Added {name}"));
+            self.inform(format!("Added {name}"));
         }
         self.after_view_change();
         true
@@ -116,7 +116,7 @@ impl<S: EngineSink> AppCore<S> {
         } else {
             ""
         };
-        self.report(format!("Sorted {moved} channels by {by}{note}"));
+        self.inform(format!("Sorted {moved} channels by {by}{note}"));
         true
     }
 

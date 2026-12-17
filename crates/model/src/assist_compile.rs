@@ -251,6 +251,7 @@ pub fn compile_ops(
         refs,
         out: Compiled::default(),
         made: BTreeSet::new(),
+        drums: Vec::new(),
     };
     for (index, op) in ops.iter().enumerate() {
         cx.op(op).map_err(|message| CompileError {
@@ -263,6 +264,11 @@ pub fn compile_ops(
             cx.out.destructive |= op.is_destructive();
         }
     }
+    cx.give_starter_kits().map_err(|message| CompileError {
+        index: ops.len().saturating_sub(1),
+        op: "create_instrument",
+        message,
+    })?;
     Ok(cx.out)
 }
 
@@ -273,6 +279,8 @@ struct Cx<'a, 'e> {
     out: Compiled,
     /// The cables the ops of this compile made (a `disconnect` of one is not destructive).
     made: BTreeSet<Cable>,
+    /// The Drum machines a `create_instrument` op made, for the starter kit.
+    drums: Vec<DeviceKey>,
 }
 
 type R<T> = Result<T, String>;
@@ -610,9 +618,13 @@ impl Cx<'_, '_> {
                 type_id,
                 name,
                 reference,
-            } => self
-                .create_instrument(type_id, name.as_deref(), reference.as_deref())
-                .map(drop),
+            } => {
+                let key = self.create_instrument(type_id, name.as_deref(), reference.as_deref())?;
+                if type_id == crate::rumble::DRUM_MACHINE_TYPE {
+                    self.drums.push(key);
+                }
+                Ok(())
+            }
             AssistOp::AddDevice {
                 type_id,
                 track,
@@ -815,6 +827,31 @@ impl Cx<'_, '_> {
             self.touch_track(&key);
         }
         Ok(key)
+    }
+
+    /// A Drum machine this proposal made plays the starter kit, as when the user creates one,
+    /// unless the proposal gave it pads of its own (a module on a pad or a sample): those win.
+    /// The kit commands follow the ops, so they are in the same step and the preview shows them.
+    fn give_starter_kits(&mut self) -> R<()> {
+        for key in std::mem::take(&mut self.drums) {
+            let Some(dev) = self.rack().device(&key) else {
+                continue;
+            };
+            if !dev.zones.is_empty() || dev.params.keys().any(|k| k.ends_with(".module")) {
+                continue;
+            }
+            let batch = crate::drum_starter::starter_kit_params()
+                .into_iter()
+                .map(|(param, value)| Command::SetParam {
+                    key: key.clone(),
+                    param,
+                    value,
+                    merge: None,
+                })
+                .collect();
+            self.apply(Command::Batch(batch))?;
+        }
+        Ok(())
     }
 
     fn add_device(

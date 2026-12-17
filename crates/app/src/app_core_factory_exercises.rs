@@ -19,7 +19,9 @@ use super::AUTHOR;
 use crate::app_core::AppCore;
 use crate::sink::RecordingSink;
 use atomik_core::PPQ;
-use atomik_model::{Command, SongCommand, SongInfo, new_project_doc, save_project_checked};
+use atomik_model::{
+    Command, ConsoleCommand, SongCommand, SongInfo, new_project_doc, save_project_checked,
+};
 use atomik_render::default_registry;
 use atomik_tab::instrument::find_instrument;
 use atomik_tab::score::{
@@ -723,6 +725,35 @@ pub(in crate::app_core) fn exercise_score(def: &ExerciseDef) -> TabScore {
 /// # Panics
 /// The exercise cannot be imported or saved (a mistake in the table).
 pub(in crate::app_core) fn build_exercise(def: &ExerciseDef, root: &Path) -> String {
+    build_exercise_at(def, root, gain_of(def.name))
+}
+
+/// The channel input gain in dB that brings each exercise near -18 LUFS (measured, see the
+/// `calibrate_the_exercise_levels` test): the plucked patches are quiet and every exercise
+/// plays another number of strings.
+const GAINS: &[(&str, f32)] = &[
+    ("Guitar C Major Scale", 6.5),
+    ("Guitar Minor Pentatonic Box", 6.8),
+    ("Guitar Fingerpicking Arpeggios", 6.5),
+    ("Guitar Chord Changes G C D Em", 1.1),
+    ("Guitar Technique Sampler", 8.1),
+    ("Bass Root and Fifth Lines", 4.7),
+    ("Banjo Rolls", 7.3),
+    ("Ukulele Strum Patterns", 2.0),
+    ("Ukulele Chord Changes C Am F G", 2.1),
+    ("Mandolin Tremolo Study", 5.0),
+    ("Mandolin G Major Scale", 7.4),
+];
+
+fn gain_of(name: &str) -> f32 {
+    GAINS
+        .iter()
+        .find(|(n, _)| *n == name)
+        .map_or(0.0, |&(_, g)| g)
+}
+
+/// [`build_exercise`] with the channel input gain `gain` in dB (what the calibration tries).
+pub(in crate::app_core) fn build_exercise_at(def: &ExerciseDef, root: &Path, gain: f32) -> String {
     let mut core = AppCore::with_registry(
         RecordingSink::new(),
         default_registry(),
@@ -732,6 +763,42 @@ pub(in crate::app_core) fn build_exercise(def: &ExerciseDef, root: &Path) -> Str
     core.set_factory_root(Some(root.to_path_buf()));
     core.apply_tab(&exercise_score(def), Vec::new(), true, def.name)
         .unwrap_or_else(|e| panic!("{}: {e}", def.name));
+    // The song ends one bar after the last note instead of at the end of the grid, and the level
+    // of the strip is raised.
+    let score = exercise_score(def);
+    let last = score.tracks[0]
+        .notes
+        .iter()
+        .map(|n| n.tick + n.len)
+        .max()
+        .unwrap_or(BAR);
+    let end = (last + BAR - 1) / BAR * BAR + BAR;
+    if end < core.doc().song.end {
+        core.apply_command(Command::Song(SongCommand::SetSongEnd(end)))
+            .unwrap_or_else(|e| panic!("{}: {e}", def.name));
+    }
+    let device = core.doc().song.tracks[0].device.clone();
+    if core.doc().console.channel_of(&device).is_none() {
+        core.apply_command(Command::Console(ConsoleCommand::AddChannel {
+            source: device.clone(),
+        }))
+        .unwrap_or_else(|e| panic!("{}: {e}", def.name));
+    }
+    if gain != 0.0 {
+        let channel = core
+            .doc()
+            .console
+            .channel_of(&device)
+            .map(|c| c.channel.clone())
+            .expect("a channel");
+        core.apply_command(Command::SetParam {
+            key: channel,
+            param: "input.gain".to_owned(),
+            value: gain,
+            merge: None,
+        })
+        .unwrap_or_else(|e| panic!("{}: {e}", def.name));
+    }
     if !def.sheet.is_empty() {
         let parsed = parse_sheet(def.sheet).unwrap_or_else(|e| panic!("{}: {e}", def.name));
         let sheets =

@@ -34,6 +34,12 @@ may break APIs and the patch and project formats.
 
 ### Changed
 
+- **Better example songs and templates.** The example songs are louder and end properly, the templates cover
+  several keys, and the start screen shows the best demo first.
+- **Help > Manual opens on First steps.** The manual used to open on a table of developer documents. It now opens on a
+  short page for producers (what the screen shows, a first beat, loading sounds, recording, mixing, exporting, where to
+  get help and the online tutorials), in English and French; the developer documents moved down to a For developers
+  section.
 - **One name for each command.** A command shows the same name in the menus, the command palette, the right-click
   menus, the keyboard settings and the shortcut list: commands that open a window end in "…" everywhere, not only in
   the menu bar. The Options menu's "Click" is now "Metronome", as in the Transport menu.
@@ -45,10 +51,33 @@ may break APIs and the patch and project formats.
 
 ### Fixed
 
+- **The QA server has the factory library.** A headless `session_open` of `atomik-mcp` now finds the factory folder the
+  way the app does, so templates, examples, kits and patches appear in a session; `session_status` reports it as
+  `factory_folder`.
+- **Cleaner device lists and menus.** The Create Instrument and Create Effect lists show a one-line description of each
+  device ("16 pads for drum kits and one-shot samples") instead of its `atomik.*` type id, with a French translation,
+  and CV Math and CV Quantizer are labelled CV UTILITY and listed after the sound devices instead of between Crusher and
+  Delay. File > Stress Test is hidden unless the program is a debug build or `ATOMIK_DEV=1` is set (its commands stay in
+  the command palette).
+- **One name for the mixer, and names you chose.** The mixer is "Mixer" everywhere: the Mixer menu's Console item and
+  View's Show Console Links are now Mixer, Maximise Mixer and Show Mixer Links (the command ids and shortcuts are
+  unchanged). A message about an effect now names the channel after your track ("on insert 1 of Mono Bass") instead of
+  "Console Channel 3", a long strip name is set a little smaller before it is cut, and the FFT, RACK and SEQ buttons of
+  a mixer strip use readable text.
+- **Messages are no longer all red.** A message that tells you something went well ("Created Reverb on insert 1 of Mono
+  Bass", imports, saves, bounces) now shows in a neutral box; only refusals and failures stay red. A long message is cut
+  at its end with a dot and always fits the window, instead of being clipped at both ends.
+- **Exporting a song stops where the music stops.** The first export of a short beat used to carry the empty
+  bars up to the default song End (a 4-bar loop gave a 40-second file that was mostly silence). Export Song as
+  Audio File now ends at the song End or at the end of the last clip, whichever comes first, plus the tail of
+  the effects. Export Loop and Export Selection are as before. (Loudness is not changed: the export does not
+  normalise unless you ask it to.)
 - **A new Drum machine plays a kit right away.** A Drum machine you create now has kick, rim, snare, clap, toms,
   closed and open hats and a crash on the usual drum keys, made by the device itself, so the first pattern you draw
   makes sound with no samples or library. Songs you saved before, and machines you add from a saved patch, keep their
   pads exactly as they were.
+- **A Drum machine the assistant adds plays a kit too.** A proposal that adds a Drum machine gives it the same kit,
+  in the same undo step, unless the proposal sets that machine's pads itself.
 - **The step editor names the drums.** Each row shows its pad number and the drum it plays (Kick, Snare, Hat, or the
   sample's name) instead of a note name, and the editor opens with pad 1 in view even in a short window.
 - **A drum kit fills the selected Drum machine.** Double-clicking a drum kit in the browser while a Drum machine is

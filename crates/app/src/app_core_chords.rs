@@ -679,7 +679,7 @@ impl<S: EngineSink> AppCore<S> {
             return;
         };
         if self.set_harmony(harmony).is_ok() {
-            self.report(format!(
+            self.inform(format!(
                 "Song key set to {} from the audio ({}); Undo puts the old key back",
                 guess.key.name(),
                 sureness(guess.confidence)
