@@ -1,0 +1,43 @@
+name: Send feedback
+description: An idea, something that is hard to do, or something you would like
+title: "Feedback: "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for taking the time. Atomik Rack sent nothing here by itself: you are reading
+        this form in your browser, and it is only sent if you press **Submit new issue**. Edit or
+        delete anything below first.
+  - type: textarea
+    id: idea
+    attributes:
+      label: Your idea
+      description: Something you would like Atomik Rack to do, or do differently.
+  - type: textarea
+    id: hard
+    attributes:
+      label: What is hard
+      description: Where you got stuck, lost, or slowed down.
+  - type: textarea
+    id: like
+    attributes:
+      label: What you would like
+      description: How you would like it to work, in your own words.
+  - type: input
+    id: version
+    attributes:
+      label: Atomik Rack version
+  - type: input
+    id: os
+    attributes:
+      label: Operating system
+  - type: input
+    id: arch
+    attributes:
+      label: CPU
+  - type: input
+    id: audio-backend
+    attributes:
+      label: Audio host
+      description: The kind of audio system in use (WASAPI, ASIO, CoreAudio, ALSA or JACK).

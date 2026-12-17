@@ -708,7 +708,8 @@ Aide
   Raccourcis clavier [F1]
   Manuel [Ctrl+F1]
   Documentation
-  Signaler un problème
+  Envoyer un commentaire…
+  Signaler un problème…
   Rechercher des mises à jour
   Journal des envois de l'assistant
   ---

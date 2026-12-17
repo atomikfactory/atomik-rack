@@ -6151,7 +6151,7 @@ the context menus in the **Clipboard, selection and context menus** bullet, and 
 creation chain in the **Creation chain** bullet.
 
 - **Registry and keymap data** ([ui/src/keymap](../crates/ui/src/keymap), pure, no window system).
-  `Registry::bundled()` lists every command (710) by a stable dotted id with label, group, default
+  `Registry::bundled()` lists every command (711) by a stable dotted id with label, group, default
   context, an optional choice argument, and the flags `repeatable`, `menu` and `can_decline`.
   `default_keymap.json` (embedded) holds two profiles, `standard` and `legacy` (the keys of earlier
   versions), as `{ command, arg?, context, chords, os? }`. `Cmd` in a chord is the logical primary
@@ -6337,10 +6337,14 @@ creation chain in the **Creation chain** bullet.
     again when the zoom changed.
   - **Help, Window and the divider.** F1 (`help.keyboard_shortcuts`, both profiles) opens the
     settings dialog on the Keyboard tab, the searchable list of every command and its keys.
-    Documentation and Report an Issue are `ShellRequest::OpenUrl` with the project's two public
-    addresses (the platform opens the browser); the About box (`AboutBox`) shows the version of the
+    Documentation is a `ShellRequest::OpenUrl` with the project's public
+    address (the platform opens the browser); the About box (`AboutBox`) shows the version of the
     build, the GPL-3.0-or-later notice, where the third-party notices come from (see
-    [RELEASING.md](RELEASING.md)) and the repository, and nothing about a person. The Window menu
+    [RELEASING.md](RELEASING.md)) and the repository, and nothing about a person. Send Feedback…
+    and Report a Problem… (and REPORT in the unclean-exit banner) are `ShellRequest::OpenIssue`:
+    `feedback` builds the address of the project's issue form with the version, the system, the CPU
+    and the kind of audio host filled in by field id, and after a crash the plugin names and the
+    panic message with every path cut down; the program only opens the browser (DECISIONS DR). The Window menu
     brings the main window and a detached rack or mixer forward (`view.focus_window`). A
     double-click on the divider collapses the rack to its smallest height and the next one restores
     the split; dragging the divider forgets the remembered split.

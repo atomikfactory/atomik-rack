@@ -430,6 +430,9 @@ pub enum PluginBannerAction {
     KeepCrashed,
     /// After an unclean exit: open the newest recovery snapshot.
     OpenRecovery,
+    /// After an unclean exit: REPORT opens the problem form of the project in the browser, filled
+    /// with the crash reason. The person submits it; nothing is sent by the program.
+    ReportCrash,
     /// After a contained internal error: SAVE the project (the shell runs File > Save).
     SaveProject,
     /// After a contained internal error: DISMISS the notice.

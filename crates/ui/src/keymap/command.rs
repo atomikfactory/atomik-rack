@@ -1793,7 +1793,20 @@ const COMMANDS: &[CommandDef] = &[
     )
     .menu(),
     cmd("help.manual", "Manual", G::Global, C::Global).menu(),
-    cmd("help.report_issue", "Report an Issue", G::Global, C::Global).menu(),
+    cmd(
+        "help.report_problem",
+        "Report a Problem\u{2026}",
+        G::Global,
+        C::Global,
+    )
+    .menu(),
+    cmd(
+        "help.send_feedback",
+        "Send Feedback\u{2026}",
+        G::Global,
+        C::Global,
+    )
+    .menu(),
     cmd("keys.note", "Play Note", G::Keys, C::Keys).arg(KEYS_NOTE_ARGS),
     cmd("keys.octave_down", "Octave Down", G::Keys, C::Keys).rep(),
     cmd("keys.octave_up", "Octave Up", G::Keys, C::Keys).rep(),

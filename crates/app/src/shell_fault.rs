@@ -50,6 +50,10 @@ impl<B: AudioBackend> Shell<B> {
                 UiAction::PluginBanner(PluginBannerAction::SaveProject) => {
                     requests.extend(self.execute_command(AppCommand::Save));
                 }
+                // Opens the problem form with the crash reason; the notice stays up.
+                UiAction::PluginBanner(PluginBannerAction::ReportCrash) => {
+                    requests.push(ShellRequest::OpenIssue(self.crash_report_url()));
+                }
                 // The notice hid itself.
                 UiAction::PluginBanner(PluginBannerAction::DismissError) => {}
                 other => self.core.handle_action(other),

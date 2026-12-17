@@ -4171,8 +4171,11 @@ impl<S: EngineSink> AppCore<S> {
                     self.reject("no recovery snapshot found".to_string());
                 }
             }
-            // The internal-error notice belongs to the shell: it saves, and hides its own strip.
-            PluginBannerAction::SaveProject | PluginBannerAction::DismissError => {}
+            // The internal-error notice belongs to the shell: it saves, and hides its own strip; so
+            // does REPORT, which opens the browser.
+            PluginBannerAction::SaveProject
+            | PluginBannerAction::DismissError
+            | PluginBannerAction::ReportCrash => {}
             // The save that waits for ARA renders stops waiting.
             PluginBannerAction::SaveNow => self
                 .ara_skip_render_wait()

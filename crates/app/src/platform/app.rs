@@ -2670,6 +2670,7 @@ impl App {
                 | ShellRequest::TakeInputFocus => {}
                 ShellRequest::OpenUrl(url) => open_url(url),
                 ShellRequest::OpenRelease(url) => open_url(&url),
+                ShellRequest::OpenIssue(url) => open_url(&url),
                 ShellRequest::ToggleMaximise(kind) => {
                     if let Some(w) = self.windows.get(&(self.shell.routed(), kind)) {
                         w.window.set_maximized(!w.window.is_maximized());

@@ -4,7 +4,7 @@
 //! Window menu. Defaults leave the project and the sound alone.
 
 use super::*;
-use crate::about_box::{ISSUES_URL, REPOSITORY_URL};
+use crate::about_box::REPOSITORY_URL;
 use crate::commands::ZoomChange;
 use crate::keymap_store::{WORKFLOW_FILE, WorkflowPrefs, load_workflow};
 use crate::session::NullBackend;
@@ -394,7 +394,8 @@ fn the_help_menu_lists_its_items_and_the_shortcut_list_shows_f1() {
             "Keyboard Shortcuts",
             "Manual",
             "Documentation",
-            "Report an Issue",
+            "Send Feedback\u{2026}",
+            "Report a Problem\u{2026}",
             "Check for Updates",
             "Assistant Send Log",
             "Export Diagnostics\u{2026}",
@@ -428,19 +429,13 @@ fn f1_and_the_menu_item_open_the_shortcut_list() {
 }
 
 #[test]
-fn the_documentation_and_the_issue_links_are_the_projects_own_addresses() {
+fn the_documentation_link_is_the_projects_own_address() {
     let mut s = shell();
     assert_eq!(
         s.execute(AppCommand::Documentation),
         [ShellRequest::OpenUrl(REPOSITORY_URL)]
     );
-    assert_eq!(
-        s.execute(AppCommand::ReportIssue),
-        [ShellRequest::OpenUrl(ISSUES_URL)]
-    );
-    for url in [REPOSITORY_URL, ISSUES_URL] {
-        assert!(url.starts_with("https://github.com/atomikfactory/atomik-rack"));
-    }
+    assert!(REPOSITORY_URL.starts_with("https://github.com/atomikfactory/atomik-rack"));
 }
 
 #[test]
@@ -520,7 +515,8 @@ fn every_new_command_is_reachable_by_its_registry_id() {
             AppCommand::KeyboardShortcuts,
         ),
         ("help.documentation", None, AppCommand::Documentation),
-        ("help.report_issue", None, AppCommand::ReportIssue),
+        ("help.send_feedback", None, AppCommand::SendFeedback),
+        ("help.report_problem", None, AppCommand::ReportProblem),
         ("help.about", None, AppCommand::About),
         (
             "view.theme",

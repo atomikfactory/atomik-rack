@@ -10,6 +10,10 @@ may break APIs and the patch and project formats.
 
 ### Added
 
+- **Send feedback and report a problem on GitHub.** Help > Send Feedback… and Report a Problem… open a GitHub
+  issue you can read and edit before you send it; the app collects nothing. After a crash the banner has a
+  REPORT button that opens the same problem form with the crash reason filled in (folders and your name
+  removed).
 - **Import songs from Bitwig Studio, Studio One and Cubase (14 and later) through their DAWproject export.**
   File > Import > Import Song from Another DAW now also opens a `.dawproject` file (the export those programs
   call DAWproject) and shows the same dialog: the tracks with their note clips (loops and offsets worked out)

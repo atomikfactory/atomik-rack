@@ -144,7 +144,8 @@ help.guided_tour | Guided Tour
 help.hover_help | Help Mode
 help.keyboard_shortcuts | Keyboard Shortcuts
 help.manual | Manual
-help.report_issue | Report an Issue
+help.report_problem | Report a Problem…
+help.send_feedback | Send Feedback…
 launcher.back_to_arrangement | Back to Arrangement
 launcher.from_arrangement | Clip to Launcher
 launcher.new_scene | New Scene
