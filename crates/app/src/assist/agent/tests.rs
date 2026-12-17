@@ -300,8 +300,22 @@ fn stop_ends_the_request_at_once_and_a_new_one_can_start() {
     let mut c = song();
     let mut agent = AssistAgent::new(None);
     let provider = FakeProvider::new().then(Reply::text("a very long answer ").and_text("more"));
-    agent.start(&mut c, request("talk", provider)).unwrap();
+    // The worker waits to make its provider until Stop is pressed, so the answer cannot be
+    // finished before it (on a fast machine it was, and the history then held it).
+    let (release, wait) = mpsc::channel::<()>();
+    let wait = Mutex::new(wait);
+    let inner = maker_of(provider);
+    let gated: ProviderMaker = Arc::new(move || {
+        if let Ok(w) = wait.lock() {
+            let _ = w.recv();
+        }
+        inner()
+    });
+    let mut req = request("talk", FakeProvider::new());
+    req.maker = gated;
+    agent.start(&mut c, req).unwrap();
     agent.stop(&mut c);
+    let _ = release.send(());
     assert!(!agent.busy());
     assert!(c.assist_run().is_none(), "the gate is open again");
     assert_eq!(
