@@ -119,6 +119,15 @@ The MusicXML reader and writer reuse both: the same capped XML tree reads the do
 (through `META-INF/container.xml`), and `flate2` also deflates the two entries of the `.mxl` the writer makes (a 100-line
 zip writer in `crates/tab/src/musicxml/zipw.rs`, the CRC from `flate2::Crc`). No new crate.
 
+The DAWproject reader of `atomik-interchange` (a `.dawproject` file is a zip of `project.xml`, the audio and the plugin
+states) adds no crate: it uses the workspace's `quick-xml` (the same capped element tree, now with its own copy of the
+code in `crates/interchange/src/dawproject/xml.rs`, at most 3 million elements and 64 levels) and `flate2` (raw
+deflate), and a zip reader of about 200 lines in `crates/interchange/src/dawproject/zip.rs` for the same reasons as the
+`.gp` reader: the central directory, stored and deflated entries, no zip64, no encryption, every entry read through a size
+cap and every name checked before use (nothing is extracted to disk). The format is the open DAWproject specification
+(<https://github.com/bitwig/dawproject>, MIT); the reader is written from its documented structure and no code of it is
+copied. `cargo deny check` has nothing new to look at.
+
 The tab and chord sheet printouts (`crates/tab/src/pdf/`) added **`pdf-writer` 0.15** (`MIT OR Apache-2.0`, safe Rust,
 used by that crate only. It pulls `bitflags`, `itoa` and `memchr` (all already built) and `ryu` (`Apache-2.0 OR
 BSL-1.0`, a float formatter, new in `Cargo.lock`). It writes the PDF objects, the cross-reference table and the content

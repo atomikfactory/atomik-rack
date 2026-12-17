@@ -1,6 +1,6 @@
 [package]
 name = "atomik-interchange"
-description = "Atomik Rack project interchange: readers for other DAWs' song files (Reason 12-14 first)."
+description = "Atomik Rack project interchange: readers for other DAWs' song files (Reason 12-14, DAWproject)."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -11,6 +11,8 @@ publish = false
 
 [dependencies]
 thiserror.workspace = true
+quick-xml.workspace = true
+flate2.workspace = true
 
 [dev-dependencies]
 proptest.workspace = true

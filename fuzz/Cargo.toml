@@ -104,6 +104,13 @@ test = false
 doc = false
 bench = false
 
+[[bin]]
+name = "dawproject_project"
+path = "fuzz_targets/dawproject_project.rs"
+test = false
+doc = false
+bench = false
+
 # Overflow checks stay on in the optimised build: they are what finds the arithmetic panics.
 [profile.release]
 debug = 1
