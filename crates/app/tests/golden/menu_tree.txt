@@ -709,6 +709,8 @@ Help
   Manual
   Documentation
   Report an Issue
+  Send Feedback…
+  Report a Problem…
   Check for Updates
   Assistant Send Log
   ---

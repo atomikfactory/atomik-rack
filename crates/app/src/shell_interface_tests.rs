@@ -395,6 +395,8 @@ fn the_help_menu_lists_its_items_and_the_shortcut_list_shows_f1() {
             "Manual",
             "Documentation",
             "Report an Issue",
+            "Send Feedback\u{2026}",
+            "Report a Problem\u{2026}",
             "Check for Updates",
             "Assistant Send Log",
             "Export Diagnostics\u{2026}",
@@ -521,6 +523,8 @@ fn every_new_command_is_reachable_by_its_registry_id() {
         ),
         ("help.documentation", None, AppCommand::Documentation),
         ("help.report_issue", None, AppCommand::ReportIssue),
+        ("help.send_feedback", None, AppCommand::SendFeedback),
+        ("help.report_problem", None, AppCommand::ReportProblem),
         ("help.about", None, AppCommand::About),
         (
             "view.theme",

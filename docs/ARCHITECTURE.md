@@ -6340,7 +6340,11 @@ creation chain in the **Creation chain** bullet.
     Documentation and Report an Issue are `ShellRequest::OpenUrl` with the project's two public
     addresses (the platform opens the browser); the About box (`AboutBox`) shows the version of the
     build, the GPL-3.0-or-later notice, where the third-party notices come from (see
-    [RELEASING.md](RELEASING.md)) and the repository, and nothing about a person. The Window menu
+    [RELEASING.md](RELEASING.md)) and the repository, and nothing about a person. Send Feedback…
+    and Report a Problem… (and REPORT in the unclean-exit banner) are `ShellRequest::OpenIssue`:
+    `feedback` builds the address of the project's issue form with the version, the system, the CPU
+    and the kind of audio host filled in by field id, and after a crash the plugin names and the
+    panic message with every path cut down; the program only opens the browser (DECISIONS DQ). The Window menu
     brings the main window and a detached rack or mixer forward (`view.focus_window`). A
     double-click on the divider collapses the rack to its smallest height and the next one restores
     the split; dragging the divider forgets the remembered split.

@@ -2132,7 +2132,9 @@ Hand checks, on every OS:
   is the same after a restart. On a HiDPI display and with two monitors of different scales the
   zoom multiplies each monitor's own scale.
 - Help > Keyboard Shortcuts and F1 open the shortcut list on its Keyboard tab. Documentation and
-  Report an Issue open the project's pages in the browser. About shows the version of the build and
+  Report an Issue open the project's pages in the browser. Send Feedback… and Report a Problem…
+  open the issue form with the version, the system and the audio host kind filled in, and
+  nothing else (hand check: no folder, user or device name in the address bar). About shows the version of the build and
   the GPL notice, its link opens the repository, and Esc closes it.
 - Window lists the main window, and the Rack and Mixer windows while they are detached; each brings
   its window forward. Double-click the divider between the rack and the song: the rack collapses;

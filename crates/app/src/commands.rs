@@ -789,6 +789,12 @@ pub enum AppCommand {
     Documentation,
     /// Help ▸ Report an Issue: the project's issue forms, in the browser.
     ReportIssue,
+    /// Help ▸ Send Feedback…: the feedback form of the project, filled with the version and
+    /// system, in the browser. The person reads, edits and submits it; the app sends nothing.
+    SendFeedback,
+    /// Help ▸ Report a Problem…: the problem form of the project, filled the same way, in the
+    /// browser.
+    ReportProblem,
     /// Help ▸ Check for Updates: asks the project page for the newest release now (with the
     /// question first while it is unanswered).
     CheckForUpdates,
@@ -1542,6 +1548,8 @@ impl AppCommand {
             ("help.manual", None) => AppCommand::Manual,
             ("help.documentation", None) => AppCommand::Documentation,
             ("help.report_issue", None) => AppCommand::ReportIssue,
+            ("help.send_feedback", None) => AppCommand::SendFeedback,
+            ("help.report_problem", None) => AppCommand::ReportProblem,
             ("help.check_for_updates", None) => AppCommand::CheckForUpdates,
             ("help.assistant_send_log", None) => AppCommand::AssistantSendLog,
             ("help.about", None) => AppCommand::About,
@@ -3896,6 +3904,8 @@ fn menus_in_english(
                 item("help.manual"),
                 item("help.documentation"),
                 item("help.report_issue"),
+                item("help.send_feedback"),
+                item("help.report_problem"),
                 item("help.check_for_updates"),
                 item("help.assistant_send_log"),
                 MenuEntry::Separator,
@@ -4569,6 +4579,8 @@ mod tests {
                 "Manual",
                 "Documentation",
                 "Report an Issue",
+                "Send Feedback\u{2026}",
+                "Report a Problem\u{2026}",
                 "Check for Updates",
                 "Assistant Send Log",
                 "Export Diagnostics\u{2026}",

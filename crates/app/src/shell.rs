@@ -457,6 +457,11 @@ pub enum ShellRequest {
     /// Open an address in the default browser (Help > Documentation, Report an Issue and the
     /// link of the About box). Only the project's own addresses are ever asked for.
     OpenUrl(&'static str),
+    /// Open a prefilled issue form of the project in the default browser (Help > Send
+    /// Feedback and Report a Problem, and the REPORT button after a crash). The address is made
+    /// by `feedback`: only the project's page, the version, the system and a scrubbed crash
+    /// reason. The person submits the form; the program sends nothing.
+    OpenIssue(String),
     /// Open the page of a newer release in the default browser (the update notice's "What's
     /// new"). The address is made from a checked tag by `atomik-update`, never read from the
     /// network answer as it is.
@@ -4089,6 +4094,34 @@ impl<B: AudioBackend> Shell<B> {
     /// The folder of the logs and the crash reports of this run.
     pub fn log_folder(&self) -> PathBuf {
         crate::logging::log_dir(&crate::settings::config_folder(self.settings_path.as_deref()).dir)
+    }
+
+    /// The facts a feedback or problem form starts with: the version, the system and the kind of
+    /// the audio host (never a device name).
+    fn feedback_facts(&self) -> crate::feedback::Facts {
+        let host = self.audio_settings().host;
+        let host = if host == settings::HostChoice::Default {
+            settings::HostChoice::platform_default()
+        } else {
+            host
+        };
+        crate::feedback::Facts::current(host.label())
+    }
+
+    /// The address of the problem form after a crash: the plugins the banner names and the
+    /// message of the newest crash report, every path cut down.
+    pub(super) fn crash_report_url(&self) -> String {
+        let plugins = match self.banner.kind() {
+            Some(atomik_ui::plugin_banner::BannerKind::UncleanExit { plugins, .. }) => {
+                plugins.clone()
+            }
+            _ => Vec::new(),
+        };
+        let report = crate::crash::latest_report(&self.log_folder())
+            .and_then(|path| std::fs::read_to_string(path).ok());
+        let hidden = crate::feedback::Hidden::from_env(&|k| std::env::var_os(k));
+        let reason = crate::feedback::crash_reason(&plugins, report.as_deref(), &hidden);
+        crate::feedback::problem_url(&self.feedback_facts(), Some(&reason))
     }
 
     /// The report Help > Export Diagnostics writes: the status, the counters, the settings, the
@@ -11039,6 +11072,12 @@ impl<B: AudioBackend> Shell<B> {
                 vec![ShellRequest::OpenUrl(crate::about_box::REPOSITORY_URL)]
             }
             AppCommand::ReportIssue => vec![ShellRequest::OpenUrl(crate::about_box::ISSUES_URL)],
+            AppCommand::SendFeedback => vec![ShellRequest::OpenIssue(
+                crate::feedback::feedback_url(&self.feedback_facts()),
+            )],
+            AppCommand::ReportProblem => vec![ShellRequest::OpenIssue(
+                crate::feedback::problem_url(&self.feedback_facts(), None),
+            )],
             AppCommand::CheckForUpdates => {
                 self.check_for_updates_command();
                 Vec::new()

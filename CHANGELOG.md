@@ -10,6 +10,9 @@ may break APIs and the patch and project formats.
 
 ### Added
 
+- **Send feedback and report a problem on GitHub.** Help > Send Feedback… and Report a Problem… open a GitHub issue you
+  can read and edit before you send it; the app collects nothing. After a crash the banner has a REPORT button that opens
+  the same problem form with the crash reason filled in (folders and your name removed).
 - **Copy a clip, pick another track, paste.** A clip copied in the arrangement and pasted with another track selected
   (or a lane of it clicked) now lands on that track at the time it was copied from; a spot clicked in a lane, or a
   playhead moved after the copy, decides the time instead. Repeated pastes lay the copies end to end, an audio clip on

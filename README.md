@@ -155,6 +155,10 @@ network request, and both are optional:
 - **The webcam hand models**, a one-time download that starts only when you press Download in a
   dialog that says what, from where and how big; each file is checked against a checksum.
 
+Atomik Rack never reports anything by itself: no statistics, no crash upload. Help > Send Feedback… and
+Report a Problem… only open a GitHub issue form in your browser, with the version, your system and the kind of audio
+host filled in. You read it, edit it, and send it yourself (or close the tab).
+
 <details>
 <summary>The details</summary>
 

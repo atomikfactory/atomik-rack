@@ -1505,6 +1505,12 @@ none) and is never written to a project, a setting, a log or the clipboard. Ever
 with the key hidden, so you can read exactly what left the computer, and each request shows what it cost. What the
 provider does with the request is governed by that provider's own terms. Nothing is queued or sent in the background.
 
+Feedback is the same: the program sends none and uploads no crash report. Help > Send Feedback… and Report a Problem…
+(and REPORT in the banner after a crash) only open the project's GitHub issue form in the browser, with the version, the
+system, the CPU and the kind of audio host filled in (and after a crash the plugin names and the error message, with
+folders removed). The person reads and edits the form and submits it, or closes it; no device name, file path, user name
+or project name is ever put in. See [DECISIONS.md](DECISIONS.md#dq-the-program-collects-nothing-and-reports-nothing-feedback-and-problems-are-github-issues-the-person-writes-and-sends).
+
 Other documents:
 
 - [../README.md](../README.md): overview, features, build and run instructions.

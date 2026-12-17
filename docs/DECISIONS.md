@@ -3679,3 +3679,15 @@ Ask Assistant row yet.
 when the menu opens keeps every menu golden unchanged while the assistant is off.
 
 **Status.** Chosen by the implementing agent, for the owner's review; the key, and the eight-bar cap of a gap, are the owner's to change.
+
+## DQ. The program collects nothing and reports nothing; feedback and problems are GitHub issues the person writes and sends
+
+**Question.** How do users tell the project what is wrong or what they want, without the program collecting anything about them?
+
+**Decision.** There is no telemetry, no usage statistics, no automatic crash upload and no prompt that asks how it is going. The program never sends feedback or a report by itself. The only ways are Help > Send Feedback… and Help > Report a Problem…, and after a crash the REPORT button of the banner that says Atomik ended unexpectedly. Each one only asks the system to open the browser on the project's own GitHub issue form (`feedback.yml` or `problem.yml`, under `.github/ISSUE_TEMPLATE`), with a few fields already filled. The person reads the form, edits or deletes anything, and submits it from the browser with their own GitHub account, or closes the tab. The program makes no network request for this and keeps no copy of what it filled in. The form is filled by field id (GitHub ignores `body=` for a form template), and the address is kept under 6,000 characters (`feedback::URL_CAP`); a long crash text is cut at the end with a mark.
+
+What the filled form may hold: the version of the build, the name and version of the operating system, the CPU architecture, the kind of audio host (WASAPI, ASIO, CoreAudio, ALSA, JACK), and, after a crash only, the plugin names the banner already shows and the message of the newest crash report, with every absolute path cut down to its file name (the home folder is written `~`) and the user name written `<user>` (`feedback::scrub`). What it must never hold: a file path, a user name, a device name (audio or MIDI), a project, song or file name, a plugin list or plugin paths, a log, a setting, anything from the song, an IP address or any identifier of the person or the computer. A new field that is not on the first list needs a new entry here first.
+
+**Why.** The project promises that nothing about the person or the computer leaves the program (README, Privacy). A public issue the person writes keeps that promise: they see every character before it goes anywhere, and the fixed facts are what a maintainer asks for first.
+
+**Status.** Chosen by the owner on 2026-12-16 ("zero intrusion on privacy and no data collected from the users").
