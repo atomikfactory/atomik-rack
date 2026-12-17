@@ -20,17 +20,19 @@
 
 use super::clips::{Pattern, clip_of};
 use super::kits::{Built as KitBuilt, DRUM, KitDef};
+use super::templates::section_color;
 use super::{
     CLIPS, CONTAINERS, ClipDef, DEFS, Def, KITS, container_text, run, set_mods, set_params,
 };
 use atomik_audio_file::{AudioData, write_wav_f32};
 use atomik_core::PPQ;
+use atomik_core::theory::ScaleKind;
 use atomik_device_sdk::Registry;
-use atomik_model::console::CHANNEL_TYPE;
+use atomik_model::console::{CHANNEL_TYPE, MASTER_TYPE};
 use atomik_model::{
     AutomationPoint, Clip, ClipContent, ClipId, Command, ConsoleCommand, Curve, DeviceKey,
-    Document, InsertEffect, LaneKind, SongCommand, SongInfo, WorkflowCommand, load_device_item,
-    new_project_doc, save_project_checked,
+    Document, Harmony, InsertEffect, Key, LaneKind, RangeMarker, SongCommand, SongInfo,
+    WorkflowCommand, load_device_item, new_project_doc, save_project_checked,
 };
 use atomik_render::default_registry;
 use std::path::Path;
@@ -140,7 +142,19 @@ pub(in crate::app_core) struct ExampleDef {
     /// What it shows of the program, in a line.
     pub shows: &'static str,
     pub bpm: f64,
+    /// The bars the music plays.
     pub bars: i64,
+    /// The bars after the music that the song goes on for, so that the last notes and the
+    /// effect tails ring out before it ends.
+    pub end_bars: i64,
+    /// The song key: the pitch class of the root (A is 9) and its scale.
+    pub key: (u8, ScaleKind),
+    /// The sections in order, `(name, bars)`: they add up to `bars`.
+    pub sections: &'static [(&'static str, i64)],
+    /// How hard the mix drives the master chain in dB, the one number that sets the loudness of
+    /// the song: gain in front of the mix-bus finish when positive, the master fader when
+    /// negative (see [`Build::drive_master`]).
+    pub boost: f32,
     /// The patterns of its own, besides the factory clips.
     pub clips: &'static [ClipDef],
     pub voices: &'static [Voice],
@@ -165,6 +179,10 @@ pub(in crate::app_core) const EXAMPLES: &[ExampleDef] = &[
                 effect containers as channel inserts and on the master.",
         bpm: 96.0,
         bars: 16,
+        end_bars: 1,
+        key: (9, ScaleKind::NaturalMinor),
+        sections: &[("Intro", 4), ("Groove", 8), ("Half-Time", 4)],
+        boost: 10.0,
         clips: &[
             ClipDef {
                 name: "Beat Intro",
@@ -256,6 +274,10 @@ pub(in crate::app_core) const EXAMPLES: &[ExampleDef] = &[
                 automation.",
         bpm: 84.0,
         bars: 16,
+        end_bars: 3,
+        key: (9, ScaleKind::NaturalMinor),
+        sections: &[("Drift", 4), ("Arpeggio", 4), ("Moonrise", 8)],
+        boost: -1.0,
         clips: &[
             ClipDef {
                 name: "Arp Roots",
@@ -365,6 +387,17 @@ pub(in crate::app_core) const EXAMPLES: &[ExampleDef] = &[
                 automation of a filter, a fader and a group level.",
         bpm: 118.0,
         bars: 24,
+        end_bars: 2,
+        key: (9, ScaleKind::NaturalMinor),
+        sections: &[
+            ("Intro", 4),
+            ("Beat", 4),
+            ("Bass", 4),
+            ("Lead", 4),
+            ("Breakdown", 4),
+            ("Return", 4),
+        ],
+        boost: 5.0,
         clips: &[
             ClipDef {
                 name: "Chord Pump",
@@ -462,6 +495,7 @@ fn beat_mix(b: &mut Build) {
 fn modular_mix(b: &mut Build) {
     b.set_return(0, "Shimmer Cathedral");
     b.set_return(1, "Ping Pong Tide");
+    b.master_insert("Bus Glue");
     // The arpeggio's cutoff macro opens over eight bars and settles back.
     let arp = b.key("Arp Stack");
     b.automate(&arp, "macro2", &[(5.0, 0.15), (13.0, 0.9), (17.0, 0.45)]);
@@ -490,7 +524,7 @@ fn room_mix(b: &mut Build) {
     strips.push(main);
     b.run(Command::Console(ConsoleCommand::RouteToNewBus {
         strips,
-        name: "Drums".to_owned(),
+        name: "Drum Bus".to_owned(),
     }));
     let drum_bus = b.last_bus();
     b.insert(&drum_bus, 0, "Drum Punch");
@@ -514,7 +548,7 @@ fn room_mix(b: &mut Build) {
         .expect("the folder");
     b.run(Command::Console(ConsoleCommand::RouteFolderToNewBus {
         folder,
-        name: "Music".to_owned(),
+        name: "Music Bus".to_owned(),
     }));
     let music_bus = b.last_bus();
     b.insert(&music_bus, 0, "Tape Warmth");
@@ -810,6 +844,59 @@ impl Build {
         ));
     }
 
+    /// Sets how hard the mix drives the master chain: a positive `db` is gain in front of the
+    /// master's inserts (the bus compressor stays out of the way at a ratio of 1 and only
+    /// makes up gain), so the glue compressor and the limiter of the mix-bus finish work harder;
+    /// a negative `db` lowers the master fader after them.
+    pub(in crate::app_core) fn drive_master(&mut self, db: f32) {
+        let master = self.master();
+        if db > 0.0 {
+            set_params(
+                &mut self.doc,
+                &self.registry,
+                self.item,
+                &master,
+                MASTER_TYPE,
+                &[("comp.on", 1.0), ("comp.ratio", 1.0), ("comp.makeup", db)],
+            );
+        } else if db < 0.0 {
+            set_params(
+                &mut self.doc,
+                &self.registry,
+                self.item,
+                &master,
+                MASTER_TYPE,
+                &[("fader", atomik_dsp::fader_pos_for_db(db))],
+            );
+        }
+    }
+
+    /// The sections of the song as ranges from the first bar, and the song key.
+    pub(in crate::app_core) fn sections_and_key(
+        &mut self,
+        sections: &[(&str, i64)],
+        key: (u8, ScaleKind),
+        song: &str,
+    ) {
+        let mut ranges = Vec::new();
+        let mut bar = 1.0;
+        for (i, (name, bars)) in sections.iter().enumerate() {
+            ranges.push(RangeMarker {
+                id: i as u32 + 1,
+                start: bar_tick(bar),
+                end: bar_tick(bar + *bars as f64),
+                name: (*name).to_owned(),
+                color: Some(section_color(name)),
+            });
+            bar += *bars as f64;
+        }
+        self.run(Command::Song(SongCommand::SetRanges(ranges)));
+        let harmony = Harmony::default()
+            .with_key(Some(Key::new(key.0, key.1)))
+            .unwrap_or_else(|e| panic!("{song}: {e}"));
+        self.run(Command::Song(SongCommand::SetHarmony(harmony)));
+    }
+
     /// A device of the patch `def` on a new device of its type.
     pub(in crate::app_core) fn patch(&mut self, key: &DeviceKey, def: &Def) {
         self.run(Command::AddDevice {
@@ -875,6 +962,7 @@ impl Build {
         bars: i64,
         voice: &Voice,
         kits: &[(&str, KitBuilt)],
+        shift: i8,
     ) {
         let key = match &voice.source {
             Source::Patch(name) => {
@@ -930,6 +1018,10 @@ impl Build {
             }));
         }
         let channel = self.channel(&key);
+        self.run(Command::Rename {
+            key: channel.clone(),
+            name: format!("{} Channel", voice.name),
+        });
         self.set_channel(&channel, voice.level, voice.pan);
         for (slot, name) in voice.inserts.iter().enumerate() {
             self.insert(&channel, slot, name);
@@ -970,6 +1062,16 @@ impl Build {
                 && let ClipContent::Notes(notes) = &mut clip.content
             {
                 notes.retain(|n| p.keys.takes(n.key));
+            }
+            // The song key moves the notes of a pitched instrument, never the pads of a kit.
+            if shift != 0
+                && !matches!(voice.source, Source::Pads(_) | Source::Kit(_))
+                && let ClipContent::Notes(notes) = &mut clip.content
+            {
+                for n in notes.iter_mut() {
+                    n.key = u8::try_from((i16::from(n.key) + i16::from(shift)).clamp(0, 127))
+                        .expect("a key");
+                }
             }
             clip.length = beats_ticks(p.bars as f64 * 4.0);
             if p.bars > length {
@@ -1030,6 +1132,15 @@ pub(in crate::app_core) struct Built {
 /// # Panics
 /// A name the tables do not have, a value outside a param's range, or an edit the model refuses.
 pub(in crate::app_core) fn build_example(def: &ExampleDef, kits: &[(&str, KitBuilt)]) -> Built {
+    build_example_boosted(def, kits, def.boost)
+}
+
+/// [`build_example`] with another master drive (what the calibration test tries).
+pub(in crate::app_core) fn build_example_boosted(
+    def: &ExampleDef,
+    kits: &[(&str, KitBuilt)],
+    boost: f32,
+) -> Built {
     let registry = default_registry();
     let mut build = Build {
         doc: Document::new(new_project_doc()),
@@ -1039,11 +1150,13 @@ pub(in crate::app_core) fn build_example(def: &ExampleDef, kits: &[(&str, KitBui
     };
     build.run(Command::SetTempo(def.bpm));
     for voice in def.voices {
-        build.voice(def.clips, def.bars, voice, kits);
+        build.voice(def.clips, def.bars, voice, kits, 0);
     }
     (def.mix)(&mut build);
+    build.drive_master(boost);
+    build.sections_and_key(def.sections, def.key, def.name);
     build.run(Command::Song(SongCommand::SetSongEnd(bar_tick(
-        def.bars as f64 + 1.0,
+        (def.bars + def.end_bars) as f64 + 1.0,
     ))));
     build.run(Command::SetSongInfo(SongInfo {
         title: def.name.to_owned(),
