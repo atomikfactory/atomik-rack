@@ -3680,6 +3680,32 @@ when the menu opens keeps every menu golden unchanged while the assistant is off
 
 **Status.** Chosen by the implementing agent, for the owner's review; the key, and the eight-bar cap of a gap, are the owner's to change.
 
+## DQ. DAWproject songs come through the Reason import's description of a song, flattened to plain clips
+
+**Question.** How do Bitwig, Studio One and Cubase songs (DAWproject files) get into the song that is open, without a second
+import path to keep in step with the first?
+
+**Decision.** The DAWproject reader returns the same `reason::Song` the Reason reader does (the type kept its name: moving it
+would touch every use for nothing), so the import dialog, the plugin matching, the model command and its one undo step are
+the same; the app chooses the reader by the file's first bytes (a zip) or the `.dawproject` extension, and the menu item and
+the file dialog just accept both. What does not fit that description is made to: a clip's nested timelines, `playStart`,
+`playStop` and loop are flattened by the reader, so a looped note clip arrives with its notes repeated to fill the clip
+(not as a loop, which the description has no field for) and a looped audio clip as one clip per pass; times in seconds are put
+on the tick grid through the song's own tempo map, and the offset into an audio file stays in seconds (`offset_micros`), so no
+tempo rounds it. Audio that is time-stretched (warped) plays at its original speed from the right place in the file, and the
+report says how many clips were stretched, because Atomik's audio clips have no stretch. Mixer settings (volume, pan, mute,
+solo, sends), track colours, effects, other automation, markers, clip launcher scenes and fades are listed in the report and
+not imported: the import command has no field for them yet. A plugin that is not a VST3 is matched by its name, and only a
+VST3's `.vstpreset` state comes along (CLAP and AU states belong to the plugin's own format). A track that holds both notes
+and audio becomes two tracks. The reader uses no new crate (a small zip reader, `quick-xml`, `flate2`) and treats the file as
+hostile: caps on files, sizes, elements, depth, notes, clips and loop passes, safe entry names, no file written, and a fuzz
+target.
+
+**Why.** One pipeline means a fix or a feature of the import (a new instrument choice, mixer settings one day) helps both
+formats, and the DAWproject spec's flexible timelines are the reader's problem, not the model's.
+
+**Status.** Chosen by the implementing agent, for the owner's review; importing the mixer (volume, pan, mute, solo) is the next
+step the owner may want and needs a field on `ProjectTrack`.
 ## DR. The program collects nothing and reports nothing; feedback and problems are GitHub issues the person writes and sends
 
 **Question.** How do users tell the project what is wrong or what they want, without the program collecting anything about them?

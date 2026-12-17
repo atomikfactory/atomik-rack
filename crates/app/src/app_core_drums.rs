@@ -47,6 +47,131 @@ const NEW_GRID: StepGrid = StepGrid {
     swing: 0,
 };
 
+/// One pad of the starter kit: `(pad, module, [(param without the `padN.` prefix, value)])`.
+/// Modules: 1 kick, 2 snare, 3 hat, 4 tom, 5 tone, 6 noise.
+type StarterPad = (u8, u8, &'static [(&'static str, f32)]);
+
+/// The kit a new drum machine plays with no sample: synthesised pads on the GM keys (kick on
+/// pad 1, rim 2, snare 3, clap 4, low tom 6, closed hat 7, mid tom 10, open hat 11, crash 14),
+/// so a pattern sounds right away and any drum pattern lands on the usual drums. The closed and
+/// the open hat share a choke group, as in the factory kits.
+const STARTER_KIT: &[StarterPad] = &[
+    (
+        1,
+        1,
+        &[
+            ("body", 0.65),
+            ("snap", 0.3),
+            ("sweep", 0.55),
+            ("tune", -2.0),
+            ("decay", 420.0),
+        ],
+    ),
+    (
+        2,
+        5,
+        &[
+            ("body", 0.9),
+            ("snap", 0.95),
+            ("sweep", 0.0),
+            ("tune", 17.0),
+            ("decay", 70.0),
+            ("level", -4.0),
+        ],
+    ),
+    (
+        3,
+        2,
+        &[
+            ("body", 0.65),
+            ("snap", 0.5),
+            ("tune", -3.0),
+            ("decay", 240.0),
+        ],
+    ),
+    (
+        4,
+        6,
+        &[
+            ("body", 0.45),
+            ("snap", 0.35),
+            ("sweep", 0.3),
+            ("decay", 170.0),
+            ("level", -2.0),
+        ],
+    ),
+    (
+        6,
+        4,
+        &[
+            ("body", 0.5),
+            ("snap", 0.3),
+            ("sweep", 0.5),
+            ("tune", -3.0),
+            ("decay", 320.0),
+            ("pan", -0.25),
+        ],
+    ),
+    (
+        7,
+        3,
+        &[
+            ("body", 0.45),
+            ("snap", 0.5),
+            ("decay", 55.0),
+            ("level", -5.0),
+            ("pan", 0.2),
+            ("choke", 1.0),
+        ],
+    ),
+    (
+        10,
+        4,
+        &[
+            ("body", 0.5),
+            ("snap", 0.3),
+            ("sweep", 0.5),
+            ("tune", 4.0),
+            ("decay", 280.0),
+            ("pan", 0.25),
+        ],
+    ),
+    (
+        11,
+        3,
+        &[
+            ("body", 0.45),
+            ("snap", 0.55),
+            ("decay", 300.0),
+            ("level", -6.0),
+            ("pan", 0.2),
+            ("choke", 1.0),
+        ],
+    ),
+    (
+        14,
+        3,
+        &[
+            ("body", 0.6),
+            ("snap", 0.7),
+            ("decay", 900.0),
+            ("level", -8.0),
+        ],
+    ),
+];
+
+/// The params that give a new drum machine the starter kit.
+pub(super) fn starter_kit_params() -> Vec<(String, f32)> {
+    let mut out = Vec::new();
+    for (pad, module, params) in STARTER_KIT {
+        out.push((format!("pad{pad}.module"), f32::from(*module)));
+        for (name, value) in *params {
+            out.push((format!("pad{pad}.{name}"), *value));
+        }
+    }
+    out
+}
+
 /// The zones after importing `files` into `device`, and the names of the files that found no
 /// pad (a drum machine's background drop with more files than empty pads; in the byte order
 /// of the file names, the last ones). A granular sampler's one zone is the first file, replacing
@@ -135,8 +260,74 @@ impl<S: EngineSink> AppCore<S> {
         self.close_audio_editor();
         self.close_seq_editor();
         self.close_container_editor();
+        if let Some(id) = clip {
+            self.loop_short_pattern(id);
+        }
         self.step_editor.open(device, clip);
         self.step_editor.sync(self.document.doc(), &self.registry);
+    }
+
+    /// A drum machine the user just created plays the starter kit instead of 16 empty sample
+    /// pads. It joins the creation's undo step. A machine that already has a module or a sample
+    /// on a pad is left alone (a restored song and a loaded kit set their own pads).
+    pub(super) fn give_starter_kit(&mut self, pre_keys: &std::collections::BTreeSet<DeviceKey>) {
+        let doc = self.doc();
+        let fresh: Vec<DeviceKey> = doc
+            .devices
+            .iter()
+            .filter(|d| d.type_id == DRUM_MACHINE && !pre_keys.contains(&d.key))
+            .filter(|d| d.zones.is_empty() && !d.params.keys().any(|k| k.ends_with(".module")))
+            .map(|d| d.key.clone())
+            .collect();
+        for key in fresh {
+            let batch = starter_kit_params()
+                .into_iter()
+                .map(|(param, value)| Command::SetParam {
+                    key: key.clone(),
+                    param,
+                    value,
+                    merge: None,
+                })
+                .collect();
+            self.join_next = true;
+            // A rejection is reported to the view; the machine keeps its empty pads.
+            let _ = self.apply_command(Command::Batch(batch));
+            self.join_next = false;
+        }
+    }
+
+    /// A drum clip longer than its pattern (drawn over four bars, with a one-bar pattern) repeats
+    /// the pattern: its loop length is set to the pattern length, in one undo step. Only a note
+    /// clip with no loop yet, no offset and no note outside the pattern is changed, so a
+    /// recorded or imported clip that fills its length is left as it is.
+    fn loop_short_pattern(&mut self, id: ClipId) {
+        let Some((_, _, clip)) = self.doc().song.clip(id) else {
+            return;
+        };
+        let ClipContent::Notes(notes) = &clip.content else {
+            return;
+        };
+        let grid = clip.grid.unwrap_or(atomik_ui::step_editor::DEFAULT_GRID);
+        let pattern = grid.resolution.ticks() * i64::from(grid.steps);
+        if clip.loop_length.is_some()
+            || clip.offset != 0
+            || clip.length <= pattern
+            || notes.iter().any(|n| n.tick < 0 || n.tick >= pattern)
+        {
+            return;
+        }
+        let command = Command::Song(SongCommand::SetClipGeometry {
+            id,
+            start: clip.start,
+            length: clip.length,
+            offset: 0,
+            loop_length: Some(pattern),
+            muted: clip.muted,
+            merge: None,
+        });
+        // A clip the model refuses (a pattern too short for the length) stays as it was.
+        let _ = self.apply_command(command);
+        self.document.end_merge();
     }
 
     /// The drum machine the step editor opens on by default: the selected one, else the first one

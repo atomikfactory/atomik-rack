@@ -176,12 +176,13 @@ impl<S: EngineSink> AppCore<S> {
         if made.is_empty() || !self.doc().song.moves_tracks(&made, place) {
             return;
         }
-        self.join_next = true;
         // A rejection is already reported to the view.
-        let _ = self.apply_command(Command::Song(atomik_model::SongCommand::MoveTracks {
-            devices: made,
-            place,
-        }));
-        self.join_next = false;
+        let _ = self.apply_command_as(
+            Command::Song(atomik_model::SongCommand::MoveTracks {
+                devices: made,
+                place,
+            }),
+            EditMode::JOIN,
+        );
     }
 }

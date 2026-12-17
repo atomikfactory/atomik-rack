@@ -91,7 +91,7 @@ pub(super) fn parse_key(text: &str) -> Result<Key, String> {
 /// The song's key as a major or minor key (the modes read as their major or minor side), if it
 /// has one.
 pub(super) fn song_key(host: &dyn AssistHost) -> Option<Key> {
-    let (rack, _) = host.base();
+    let rack = host.base();
     let k = rack.song.harmony.key_at(0)?;
     let mode = match k.scale {
         ScaleKind::Major

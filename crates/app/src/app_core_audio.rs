@@ -80,7 +80,7 @@
 //! all its assets before it loads any ([`crate::stream_source`]).
 
 use super::rec::AudioRecording;
-use super::{AppCore, AppError};
+use super::{AppCore, AppError, EditMode};
 use crate::audio_import::{
     Loaded, Msg, display_name, spawn_adopt, spawn_import, spawn_load, ticks_for_frames,
 };
@@ -1511,11 +1511,13 @@ impl<S: EngineSink> AppCore<S> {
                 b.names.get(from).cloned(),
             )
         };
-        let run = |core: &mut Self, command: Command| {
-            core.apply_command(command).map_err(|e| e.to_string())
+        let run = |core: &mut Self, mode: EditMode, command: Command| {
+            core.apply_command_as(command, mode)
+                .map_err(|e| e.to_string())
         };
         run(
             self,
+            EditMode::NORMAL,
             Command::RegisterAsset {
                 hash: info.hash.clone(),
                 meta: atomik_model::AssetMeta {
@@ -1545,6 +1547,7 @@ impl<S: EngineSink> AppCore<S> {
                 });
                 run(
                     self,
+                    EditMode::NORMAL,
                     Command::Song(SongCommand::AddAudioTrack { name: stem }),
                 )?;
                 let key: DeviceKey = self
@@ -1580,7 +1583,7 @@ impl<S: EngineSink> AppCore<S> {
                 .batches
                 .get(&batch)
                 .is_some_and(|b| b.placed_at == Some(self.document.undo_depth()));
-        self.join_next = one_step || follows;
+        let mode = EditMode::joined(one_step || follows);
         // An import into an existing track lands on its selected audio lane when that is one
         // after the first; lane 0 (and every new track) is added as it always was.
         let lane = if existing {
@@ -1637,8 +1640,7 @@ impl<S: EngineSink> AppCore<S> {
                 },
             }
         };
-        let added = run(self, Command::Song(command));
-        self.join_next = false;
+        let added = run(self, mode, Command::Song(command));
         added?;
         if let Some(w) = warp {
             self.warp_new_clip(w.source_bpm, length);
@@ -1676,9 +1678,7 @@ impl<S: EngineSink> AppCore<S> {
             content,
             merge: None,
         });
-        self.join_next = true;
-        let _ = self.apply_command(command);
-        self.join_next = false;
+        let _ = self.apply_command_as(command, EditMode::JOIN);
     }
 
     // ------------------------------------------------------------------ open and replace

@@ -393,9 +393,7 @@ impl<S: EngineSink> AppCore<S> {
             clip: self.sound_clip(&proposal),
         }));
         // The params and the clip join the creation: one undo step.
-        self.join_next = true;
-        let applied = self.apply_command(Command::Batch(batch));
-        self.join_next = false;
+        let applied = self.apply_command_as(Command::Batch(batch), EditMode::JOIN);
         if let Err(e) = applied {
             self.undo();
             let why = format!("Cannot set the patch: {e}");

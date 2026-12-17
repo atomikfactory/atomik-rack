@@ -150,9 +150,10 @@ impl<S: EngineSink> AppCore<S> {
         let depth = self.document.undo_depth();
         for command in commands {
             // Folded only once a step of this run exists to fold into.
-            self.join_next = self.document.undo_depth() > depth;
-            let result = self.apply_command(command);
-            self.join_next = false;
+            let result = self.apply_command_as(
+                command,
+                EditMode::joined(self.document.undo_depth() > depth),
+            );
             if result.is_err() {
                 return false;
             }

@@ -125,7 +125,7 @@ pub enum AppCommand {
     /// File ▸ Import MIDI as Song…: a MIDI file as new tracks from the start, with its tempo map,
     /// meter and markers.
     ImportMidiSong,
-    /// File ▸ Import Song from Another DAW…: the arrangement of a Reason 12 to 14 song (instrument and
+    /// File ▸ Import Song from Another DAW…: the arrangement of a Reason 12 to 14 or DAWproject song (instrument and
     /// audio tracks with their clips and recordings, the tempo, meter and loop) as new tracks.
     ImportDawSong,
     /// File ▸ Import Tab or Score File…: a Guitar Pro or MusicXML file as new tracks with their

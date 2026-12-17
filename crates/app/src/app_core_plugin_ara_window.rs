@@ -47,10 +47,10 @@ impl<S: EngineSink> AppCore<S> {
         id: InstanceId,
         title: String,
     ) -> bool {
-        if !self.plugins.host.manager_ref().has_gui(id) {
+        if !self.plugins.host.has_gui(id) {
             return false;
         }
-        if self.plugins.host.manager_ref().editor_kind(id) == Some(EditorKind::External) {
+        if self.plugins.host.editor_kind(id) == Some(EditorKind::External) {
             if self.plugin_editor_docked(key)
                 || (self.editor_placement(key) == EditorPlacement::Docked
                     && !self.plugins.windows.contains_key(key))
@@ -139,7 +139,7 @@ impl<S: EngineSink> AppCore<S> {
                 }
                 None => {
                     // The editor was closed while the plugin still opened it.
-                    let _ = self.plugins.host.manager().close_editor(instance);
+                    let _ = self.plugins.host.close_editor(instance);
                 }
                 Some(_) => {}
             },

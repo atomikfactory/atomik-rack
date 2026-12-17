@@ -22,8 +22,8 @@
 //!   manager's drop also covers.
 
 use super::{
-    CaptureSlot, InstantiateRequest, Leave, Leaver, Leaving, Managed, ManagerError, ManagerEvent,
-    PendingInstance, Phase, PluginInstance, PluginManager, Storm,
+    CaptureSlot, InstantiateRequest, Leave, Leaver, Leaving, LoadSlot, Managed, ManagerError,
+    ManagerEvent, PendingInstance, Phase, PluginInstance, PluginManager, Storm,
 };
 use crate::ara::{AraRegionRef, AraSelection, AraSequenceRef, InstantiateOptions};
 use crate::backend::{
@@ -311,6 +311,7 @@ impl PluginManager {
                 editor_opening: false,
                 deferred_restart: false,
                 capture: CaptureSlot::default(),
+                load: LoadSlot::default(),
                 not_responding: None,
                 layout_changed: false,
                 again: false,

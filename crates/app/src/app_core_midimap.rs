@@ -806,6 +806,17 @@ impl<S: EngineSink> AppCore<S> {
     /// Sets a resolved target to `norm` (a fraction of its range) as one ordinary command; a
     /// value the target already has is not a command.
     pub(super) fn set_resolved(&mut self, r: &Resolved, norm: f32, merge: Option<u64>) {
+        self.set_resolved_as(r, norm, merge, EditMode::NORMAL);
+    }
+
+    /// [`Self::set_resolved`] under an [`EditMode`].
+    pub(super) fn set_resolved_as(
+        &mut self,
+        r: &Resolved,
+        norm: f32,
+        merge: Option<u64>,
+        mode: EditMode,
+    ) {
         let command = match r {
             Resolved::Param { key, desc } => {
                 let plain = desc.from_normalized(norm);
@@ -851,7 +862,7 @@ impl<S: EngineSink> AppCore<S> {
             Resolved::Transport(_) | Resolved::Command(_) => return,
         };
         // A rejection (a param a macro drives, a frozen track) is shown like any other.
-        let _ = self.apply_command(command);
+        let _ = self.apply_command_as(command, mode);
     }
 
     /// A new project replaces the old one: no armed target, no held move, no takeover state.

@@ -30,7 +30,10 @@ use crate::link::{LiveGuard, Timeouts};
 pub use crate::remote_ara::{PendingAraDocument, RemoteAraDocument};
 use crate::transport::Transport;
 use atomik_device_sdk::{PluginFormat, PluginRef};
-use atomik_plugin_ara::AraError;
+pub use atomik_plugin_ara::AraOpenConfig;
+use atomik_plugin_ara::{
+    AraDocument, AraError, AraOpener, AraOpening, PendingAraOpen, SourceOpener,
+};
 use atomik_plugin_host::{
     AraBinding, AraDocumentId, BackendError, HostHandle, InstantiateOptions, PendingInstance,
     PluginBackend, PluginInstance, ProcessChoice, ProcessMode, ScannedPlugin,
@@ -150,18 +153,6 @@ pub struct SandboxBackend {
 
 /// The group children by what their instances share.
 type Hubs = Mutex<BTreeMap<String, Vec<Weak<Hub>>>>;
-
-/// What a document of an ARA plugin is opened with.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct AraOpenConfig {
-    /// The document's name.
-    pub name: String,
-    /// The sample rate of the song and of every source, in hertz.
-    pub rate: u32,
-    /// The folders the plugin may read the audio of its sources from. A path outside them is
-    /// refused by the child.
-    pub folders: Vec<PathBuf>,
-}
 
 /// The sharing rule: the setting and what single plugins ask for.
 #[derive(Debug, Default)]
@@ -624,9 +615,33 @@ impl PendingInstance for Spawning {
     }
 }
 
+/// The sandbox opens a document in a child of its own, which the caller polls.
+impl AraOpener for SandboxBackend {
+    fn begin_open(
+        &self,
+        plugin: &PluginRef,
+        config: &AraOpenConfig,
+        _files: Arc<dyn SourceOpener>,
+    ) -> Result<AraOpening, AraError> {
+        let pending = self.begin_open_ara_document(plugin, config)?;
+        Ok(AraOpening::Pending(Box::new(pending)))
+    }
+}
+
+impl PendingAraOpen for PendingAraDocument {
+    fn poll(&mut self) -> Option<Result<Box<dyn AraDocument>, AraError>> {
+        PendingAraDocument::poll(self)
+            .map(|answer| answer.map(|doc| Box::new(doc) as Box<dyn AraDocument>))
+    }
+}
+
 impl PluginBackend for SandboxBackend {
     fn format(&self) -> PluginFormat {
         self.format
+    }
+
+    fn isolates_crashes(&self) -> bool {
+        true
     }
 
     fn instantiate_with(

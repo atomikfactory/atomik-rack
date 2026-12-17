@@ -225,6 +225,13 @@ impl<S: EngineSink> AppCore<S> {
         if let Some(type_id) = device_type_of(path) {
             return self.load_device_row(type_id, target);
         }
+        // A drum kit loaded while a drum machine is selected fills that machine (one undo step)
+        // instead of adding a second one.
+        if matches!(target, LoadTarget::Default)
+            && let Some(device) = self.selected_drum_machine_for_kit(path)
+        {
+            return self.apply_patch_file(path, &device);
+        }
         match classify(path, false) {
             Some(kind @ (FileKind::Patch | FileKind::Container)) => {
                 self.load_devices(path, kind, target)
@@ -247,6 +254,22 @@ impl<S: EngineSink> AppCore<S> {
             }
             _ => Err(format!("'{}' is not a library item", file_name(path))),
         }
+    }
+
+    /// The selected drum machine, when `path` is a patch of one drum machine (a kit): the device
+    /// a double click on the kit fills.
+    fn selected_drum_machine_for_kit(&self, path: &Path) -> Option<DeviceKey> {
+        if classify(path, false) != Some(FileKind::Patch) || !self.view.scope().is_empty() {
+            return None;
+        }
+        let selected = self.view.primary()?;
+        let target = self.doc().resolve(&selected)?;
+        if target.type_id != super::drums::DRUM_MACHINE {
+            return None;
+        }
+        let text = atomik_model::read_document_text(path).ok()?;
+        let snapshot = load_device_item(&text, &self.registry).ok()?;
+        (snapshot.single_device()?.type_id == target.type_id).then_some(selected)
     }
 
     /// Replaces `device` by the device row or the one-device patch `path` (see
@@ -299,9 +322,7 @@ impl<S: EngineSink> AppCore<S> {
             return Ok(());
         }
         // The patch's sound joins the replacement's undo step.
-        self.join_next = true;
-        let applied = self.apply_patch_with(path, device, false);
-        self.join_next = false;
+        let applied = self.apply_patch_with(path, device, EditMode::JOIN);
         if applied.is_err() {
             self.undo();
         }
@@ -487,9 +508,7 @@ impl<S: EngineSink> AppCore<S> {
             .find(|t| !before.contains(&t.device))
             .map(|t| t.device.clone());
         if let Some(device) = made {
-            self.join_next = true;
-            self.arm_track_device(&device);
-            self.join_next = false;
+            self.arm_track_device_as(&device, EditMode::JOIN);
         }
     }
 

@@ -68,19 +68,38 @@ impl<S: EngineSink> AppCore<S> {
 
     /// The song as the proposals see it: the document itself, or, while a proposal is previewed,
     /// the document as it was before the preview. With the revision it had then.
-    pub(super) fn assist_base(&self) -> (Document, u64) {
-        match &self.assist.preview {
-            Some(p) if self.document.in_trial() => {
+    ///
+    /// Built once per document revision while a preview shows (see
+    /// [`crate::assist::BaseSong`]), so reads at one revision share one copy.
+    pub(super) fn assist_base(&self) -> crate::assist::BaseSong<'static> {
+        let preview = self
+            .assist
+            .preview
+            .as_ref()
+            .filter(|_| self.document.in_trial());
+        let key = (self.document.revision(), preview.map(|p| p.revision));
+        self.assist.base.get(key, || match preview {
+            Some(p) => {
                 let mut base = self.document.clone();
                 match base.cancel_trial() {
                     Ok(_) => (base, p.revision),
                     Err(_) => (Document::new(self.document.doc().clone()), p.revision),
                 }
             }
-            _ => (
+            None => (
                 Document::new(self.document.doc().clone()),
                 self.document.revision(),
             ),
+        })
+    }
+
+    /// The song the tools read: [`Self::assist_base`] while a preview shows, else the live
+    /// document, borrowed (no copy).
+    pub(super) fn assist_base_view(&self) -> crate::assist::BaseSong<'_> {
+        if self.assist.preview.is_some() && self.document.in_trial() {
+            self.assist_base()
+        } else {
+            crate::assist::BaseSong::live(&self.document)
         }
     }
 
@@ -92,7 +111,8 @@ impl<S: EngineSink> AppCore<S> {
         &self,
         request: &str,
     ) -> Option<(String, atomik_model::Harmony)> {
-        let (base, revision) = self.assist_base();
+        let base = self.assist_base();
+        let revision = base.revision();
         for entry in self.assist.entries.iter().rev() {
             if entry.proposal.request != request || entry.status != Status::Open {
                 continue;
@@ -108,11 +128,11 @@ impl<S: EngineSink> AppCore<S> {
             } else {
                 RefTable::new()
             };
-            let Ok(built) = self.assist_compile(&base, &list, refs) else {
+            let Ok(built) = self.assist_compile(base.document(), &list, refs) else {
                 continue;
             };
             let harmony = &built.after.doc().song.harmony;
-            if harmony.chords != base.doc().song.harmony.chords {
+            if harmony.chords != base.rack().song.harmony.chords {
                 return Some((entry.proposal.id.clone(), harmony.clone()));
             }
         }
@@ -210,8 +230,9 @@ impl<S: EngineSink> AppCore<S> {
     /// A sentence for the model: the shape of the items is wrong, a limit is passed, or an op is
     /// refused (with the item and the op named).
     pub fn assist_propose(&mut self, draft: ProposalDraft) -> Result<AssistReport, String> {
-        let (base, revision) = self.assist_base();
-        self.assist.aliases.sync(base.doc());
+        let base = self.assist_base();
+        let revision = base.revision();
+        self.assist.aliases.sync(base.rack());
         if draft.title.trim().is_empty() {
             return Err("a proposal needs a title".to_owned());
         }
@@ -220,8 +241,8 @@ impl<S: EngineSink> AppCore<S> {
                 "one request may draft at most {MAX_PER_REQUEST} proposals"
             ));
         }
-        let built = self.assist_check_draft(&base, &draft.items)?;
-        let diff = compare_docs(base.doc(), built.after.doc(), &self.registry)
+        let built = self.assist_check_draft(base.document(), &draft.items)?;
+        let diff = compare_docs(base.rack(), built.after.doc(), &self.registry)
             .without_cable_counts()
             .lines();
         let touches = self.assist_touches(&built.compiled.touches);
@@ -269,8 +290,9 @@ impl<S: EngineSink> AppCore<S> {
     /// A sentence for the model: no such proposal, it is accepted, rejected, partly applied or
     /// previewed, or the new items are refused.
     pub fn assist_revise(&mut self, id: &str, change: Revision) -> Result<AssistReport, String> {
-        let (base, revision) = self.assist_base();
-        self.assist.aliases.sync(base.doc());
+        let base = self.assist_base();
+        let revision = base.revision();
+        self.assist.aliases.sync(base.rack());
         let entry = self
             .assist
             .proposal(id)
@@ -302,8 +324,8 @@ impl<S: EngineSink> AppCore<S> {
             .summary
             .unwrap_or_else(|| entry.proposal.summary.clone());
         let items = change.items.unwrap_or_else(|| entry.proposal.items.clone());
-        let built = self.assist_check_draft(&base, &items)?;
-        let diff = compare_docs(base.doc(), built.after.doc(), &self.registry)
+        let built = self.assist_check_draft(base.document(), &items)?;
+        let diff = compare_docs(base.rack(), built.after.doc(), &self.registry)
             .without_cable_counts()
             .lines();
         let touches = self.assist_touches(&built.compiled.touches);
@@ -342,8 +364,9 @@ impl<S: EngineSink> AppCore<S> {
         id: &str,
         items: Option<&[String]>,
     ) -> Result<Prepared, AssistError> {
-        let (base, revision) = self.assist_base();
-        self.assist.aliases.sync(base.doc());
+        let base = self.assist_base();
+        let revision = base.revision();
+        self.assist.aliases.sync(base.rack());
         let entry = self
             .assist
             .proposal(id)
@@ -369,7 +392,7 @@ impl<S: EngineSink> AppCore<S> {
             .iter()
             .filter(|i| todo.contains(&i.id))
             .collect();
-        let built = self.assist_compile(&base, &list, entry.refs.clone());
+        let built = self.assist_compile(base.document(), &list, entry.refs.clone());
         let built = match built {
             Ok(b) => b,
             Err(reason) => {
@@ -379,7 +402,7 @@ impl<S: EngineSink> AppCore<S> {
                 return Err(AssistError::Stale(reason));
             }
         };
-        let diff = compare_docs(base.doc(), built.after.doc(), &self.registry)
+        let diff = compare_docs(base.rack(), built.after.doc(), &self.registry)
             .without_cable_counts()
             .lines();
         let note = rebased.then_some(Note::Rebased);
@@ -421,11 +444,7 @@ impl<S: EngineSink> AppCore<S> {
             report: p.report,
         });
         for command in p.built.compiled.commands {
-            self.trial_next = true;
-            self.assist_applying = true;
-            let applied = self.apply_command(command);
-            self.assist_applying = false;
-            self.trial_next = false;
+            let applied = self.apply_command_as(command, EditMode::PROPOSAL_STEP);
             if let Err(e) = applied {
                 self.end_assist_preview();
                 return Err(AssistError::Refused(format!(
@@ -574,8 +593,8 @@ impl<S: EngineSink> AppCore<S> {
             entry.proposal.base_revision = self.document.revision();
         }
         // Other proposals were drafted against a song that is no longer this one.
-        let (base, _) = self.assist_base();
-        self.assist.aliases.sync(base.doc());
+        let base = self.assist_base();
+        self.assist.aliases.sync(base.rack());
         Ok(preview.report)
     }
 

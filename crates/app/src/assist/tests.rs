@@ -630,6 +630,41 @@ fn a_proposal_made_while_another_is_previewed_is_drafted_against_the_song_before
     assert_eq!(c.doc().tempo_bpm, 90.0);
 }
 
+#[test]
+fn the_base_song_is_built_once_per_revision_and_reads_as_the_song_before_the_preview() {
+    use crate::assist::tools::AssistHost;
+    let mut c = core();
+    let before_tempo = c.doc().tempo_bpm;
+    let first = propose(&mut c, lane_and_tempo());
+    c.assist_preview(&first, None).unwrap();
+    assert_eq!(c.doc().tempo_bpm, 90.0, "the preview shows");
+    let builds = c.assist().base.builds();
+    // Reads at one revision share one copy, and they see the song as it was before the preview.
+    for _ in 0..3 {
+        let base = c.base();
+        assert_eq!(base.song.tracks[1].lanes.len(), 1);
+        assert_eq!(base.tempo_bpm, before_tempo);
+    }
+    c.sync_aliases();
+    assert!(
+        c.assist().base.builds() <= builds + 1,
+        "the reads built {} snapshots, not one",
+        c.assist().base.builds() - builds
+    );
+    let held = c.assist().base.builds();
+    let _ = c.base();
+    assert_eq!(
+        c.assist().base.builds(),
+        held,
+        "a read after that clones nothing"
+    );
+    // Without a preview the tools borrow the live document: nothing is built.
+    c.end_assist_preview();
+    let held = c.assist().base.builds();
+    let _ = c.base();
+    assert_eq!(c.assist().base.builds(), held);
+}
+
 // ------------------------------------------------------------------ properties
 
 /// A random op over the fixture: every one of them is valid on its own or refused cleanly.

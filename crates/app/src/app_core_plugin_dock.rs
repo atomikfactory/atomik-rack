@@ -288,7 +288,7 @@ impl<S: EngineSink> AppCore<S> {
         let Some(id) = self.window_instance(device) else {
             return;
         };
-        let (aw, ah) = match self.plugins.host.manager().request_resize_gui(id, w, h) {
+        let (aw, ah) = match self.plugins.host.request_resize_gui(id, w, h) {
             Ok(Some(took)) => took,
             // The plugin is busy: the frame follows the drag, and the size the plugin takes is
             // applied when it answers (see `plugin_gui_sized`).
