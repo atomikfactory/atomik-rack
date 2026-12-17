@@ -14,7 +14,7 @@
 //!   driven off the UI thread and off the audio thread like a patch is, and it is dropped there
 //!   when the preview ends; the manager's next poll destroys the instance.
 //! * A preset is loaded into the preview instance with the steps the rack's own presets use
-//!   (`begin_load_preset`, polled), one at a time: the latest row wins and a load in flight is
+//!   (`ask_preset_load`, collected), one at a time: the latest row wins and a load in flight is
 //!   finished first. Notes held when the preset changes are released.
 //! * Selecting a row of another plugin, anything that is not a preset, closing the panel or
 //!   anything the keyboard preview of a patch ends on (see `app_core_live_preview.rs`) ends it:
@@ -111,7 +111,7 @@ impl<S: EngineSink> AppCore<S> {
             pinned: false,
             powered: true,
         };
-        match self.plugins.host.manager().begin_create(&request) {
+        match self.plugins.host.begin_create(&request) {
             Ok(ticket) => {
                 self.report(format!("Loading '{name}' to preview its presets..."));
                 self.live_follow.plugin = Some(PluginSession {
@@ -151,7 +151,7 @@ impl<S: EngineSink> AppCore<S> {
             return;
         };
         if let Some(ticket) = session.ticket {
-            let Some(answer) = self.plugins.host.manager().poll_create(ticket) else {
+            let Some(answer) = self.plugins.host.poll_create(ticket) else {
                 return;
             };
             session.ticket = None;
@@ -168,31 +168,35 @@ impl<S: EngineSink> AppCore<S> {
         let (Some(id), Some(_)) = (session.instance, &self.live_follow.active) else {
             return;
         };
-        if let Some(loading) = session.loading.clone() {
-            match self.plugins.host.manager().poll_load_preset(id) {
-                None => return,
-                Some(Ok(())) => session.loaded = Some(loading),
-                Some(Err(e)) => {
+        // Collect what was asked, then ask for the wanted preset; a plugin that answers at once
+        // has its answer collected in the same pass.
+        loop {
+            if let Some(loading) = session.loading.clone() {
+                match self.plugins.host.collect_preset_load(id) {
+                    None => return,
+                    Some(Ok(())) => session.loaded = Some(loading),
+                    Some(Err(e)) => {
+                        let message = format!("The preset cannot be loaded for the preview: {e}");
+                        session.loaded = Some(loading);
+                        session.loading = None;
+                        self.report(message);
+                        return;
+                    }
+                }
+                session.loading = None;
+            }
+            if session.loaded.as_deref() == Some(session.wanted.as_str()) {
+                return;
+            }
+            let wanted = session.wanted.clone();
+            match self.plugins.host.ask_preset_load(id, &wanted) {
+                Ok(()) => session.loading = Some(wanted),
+                Err(e) => {
+                    session.loaded = Some(wanted);
                     let message = format!("The preset cannot be loaded for the preview: {e}");
-                    session.loaded = Some(loading);
-                    session.loading = None;
                     self.report(message);
                     return;
                 }
-            }
-            session.loading = None;
-        }
-        if session.loaded.as_deref() == Some(session.wanted.as_str()) {
-            return;
-        }
-        let wanted = session.wanted.clone();
-        match self.plugins.host.manager().begin_load_preset(id, &wanted) {
-            Ok(true) => session.loaded = Some(wanted),
-            Ok(false) => session.loading = Some(wanted),
-            Err(e) => {
-                session.loaded = Some(wanted);
-                let message = format!("The preset cannot be loaded for the preview: {e}");
-                self.report(message);
             }
         }
     }
@@ -241,7 +245,7 @@ impl<S: EngineSink> AppCore<S> {
         if let Some(session) = self.live_follow.plugin.take()
             && let Some(ticket) = session.ticket
         {
-            self.plugins.host.manager().cancel_create(ticket);
+            self.plugins.host.cancel_create(ticket);
         }
     }
 

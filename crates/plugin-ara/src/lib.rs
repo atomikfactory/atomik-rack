@@ -37,6 +37,7 @@ mod error;
 mod events;
 pub mod graph;
 mod host;
+mod opener;
 mod props;
 mod render;
 mod state;
@@ -54,4 +55,5 @@ pub use graph::{
     SourceSpec, TempoPoint, apply_op, apply_ops, plan, plan_teardown, valid_persistent,
 };
 pub use host::{AraAssert, AraHost, DocumentConfig, take_asserts};
+pub use opener::{AraOpenConfig, AraOpener, AraOpening, LocalAraOpener, PendingAraOpen};
 pub use render::{MAX_PATCH_FRAMES, Patch, RenderError, RenderJob, render_patch};
