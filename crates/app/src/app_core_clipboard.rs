@@ -690,9 +690,18 @@ impl<S: EngineSink> AppCore<S> {
 
     /// Applies a workflow command, reporting a rejection as the message the refusal needs.
     pub(super) fn apply_workflow(&mut self, command: WorkflowCommand) -> Result<(), String> {
-        // A rejection is already reported by `apply_command`: the empty message tells the
+        self.apply_workflow_as(command, EditMode::NORMAL)
+    }
+
+    /// [`Self::apply_workflow`] under an [`EditMode`].
+    pub(super) fn apply_workflow_as(
+        &mut self,
+        command: WorkflowCommand,
+        mode: EditMode,
+    ) -> Result<(), String> {
+        // A rejection is already reported by `apply_command_as`: the empty message tells the
         // caller not to report it a second time.
-        self.apply_command(Command::Workflow(command))
+        self.apply_command_as(Command::Workflow(command), mode)
             .map_err(|_| String::new())
     }
 

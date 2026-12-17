@@ -121,6 +121,8 @@ pub struct AssistState {
     /// The ids `library_items` handed out in this conversation.
     pub(crate) library: super::LibraryIds,
     pub(crate) preview: Option<Preview>,
+    /// The song before the preview, built once per revision (see [`super::BaseSong`]).
+    pub(crate) base: super::BaseCache,
     /// Undo step stamp -> the proposal title it was made for.
     pub(crate) titles: BTreeMap<u64, String>,
     /// The limits every request runs under (a setting; a new project keeps them).

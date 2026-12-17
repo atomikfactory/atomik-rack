@@ -39,6 +39,10 @@ _Avoid_: explain-only request, explain mode
 The short line a tool call leaves in the assistant's conversation, such as "Read the song".
 _Avoid_: activity label, quiet line
 
+**Base song**:
+The song as it was before a preview: what the assistant reads and proposes against while a preview is showing.
+_Avoid_: original song, pre-preview document
+
 ## Commands
 
 **Command**:

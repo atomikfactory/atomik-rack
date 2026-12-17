@@ -67,9 +67,9 @@ impl<S: EngineSink> AppCore<S> {
     fn apply_as_one_step(&mut self, commands: Vec<Command>) -> bool {
         let mut all = true;
         for (i, command) in commands.into_iter().enumerate() {
-            self.join_next = i > 0;
-            let applied = self.apply_command(command).is_ok();
-            self.join_next = false;
+            let applied = self
+                .apply_command_as(command, EditMode::joined(i > 0))
+                .is_ok();
             if !applied {
                 all = false;
                 break;

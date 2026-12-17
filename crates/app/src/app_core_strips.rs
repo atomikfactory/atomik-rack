@@ -169,9 +169,8 @@ impl<S: EngineSink> AppCore<S> {
                     dest: OutputDest::Master,
                 },
             };
-            self.join_next = started;
-            let result = self.apply_command(Command::Console(command));
-            self.join_next = false;
+            let result =
+                self.apply_command_as(Command::Console(command), EditMode::joined(started));
             if let Err(e) = result {
                 if started {
                     // The strips made so far stay; the refusal is reported.
@@ -246,10 +245,8 @@ impl<S: EngineSink> AppCore<S> {
             }));
         }
         for command in follow {
-            self.join_next = true;
             // A refusal is reported; the paste itself stays.
-            let _ = self.apply_command(command);
-            self.join_next = false;
+            let _ = self.apply_command_as(command, EditMode::JOIN);
         }
         self.after_view_change();
         let selected: Vec<DeviceKey> = new_channels.into_iter().chain(new_buses).collect();

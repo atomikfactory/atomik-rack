@@ -299,9 +299,7 @@ impl<S: EngineSink> AppCore<S> {
             return Ok(());
         }
         // The patch's sound joins the replacement's undo step.
-        self.join_next = true;
-        let applied = self.apply_patch_with(path, device, false);
-        self.join_next = false;
+        let applied = self.apply_patch_with(path, device, EditMode::JOIN);
         if applied.is_err() {
             self.undo();
         }
@@ -487,9 +485,7 @@ impl<S: EngineSink> AppCore<S> {
             .find(|t| !before.contains(&t.device))
             .map(|t| t.device.clone());
         if let Some(device) = made {
-            self.join_next = true;
-            self.arm_track_device(&device);
-            self.join_next = false;
+            self.arm_track_device_as(&device, EditMode::JOIN);
         }
     }
 

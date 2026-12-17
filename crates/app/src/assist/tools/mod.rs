@@ -68,13 +68,11 @@ use super::analysis::{Answer, Measured, Output, Spec};
 use super::findings::Findings;
 use super::summary::{SelectionInfo, SummaryOptions};
 use super::text::looks_like_path;
-use super::{AssistReport, ProposalDraft, ProposalItem};
+use super::{AssistReport, BaseSong, ProposalDraft, ProposalItem};
 use atomik_device_sdk::Registry;
-use atomik_model::RackDoc;
 use atomik_model::assist_alias::AliasMap;
 use atomik_model::assist_ops::NoteSpec;
 use serde_json::Value;
-use std::borrow::Cow;
 use std::cell::Cell;
 
 /// The most bytes a tool result holds; the rest is cut and says so.
@@ -85,8 +83,8 @@ pub const MAX_RESULT_BYTES: usize = 48_000;
 /// tests may implement it for a fake.
 pub trait AssistHost {
     /// The song the model reads: the document itself, or while a proposal is previewed the
-    /// document as it was before the preview. With its [`atomik_model::Document::revision`].
-    fn base(&self) -> (Cow<'_, RackDoc>, u64);
+    /// document as it was before the preview (see [`BaseSong`]).
+    fn base(&self) -> BaseSong<'_>;
     /// The device registry.
     fn registry(&self) -> &Registry;
     /// Gives the things of the song that have no alias one (call before reading aliases).
@@ -99,9 +97,7 @@ pub trait AssistHost {
     fn selection(&self) -> SelectionInfo;
     /// The language of the interface (`en` or `fr`) as the running request carries it: the
     /// default language of the manual tools.
-    fn language(&self) -> &str {
-        "en"
-    }
+    fn language(&self) -> &str;
     /// The song summary text (aliases synced, cached per revision).
     fn summary(&mut self, opts: &SummaryOptions) -> String;
     /// How many notes the draft `id` holds, if there is such a draft.
@@ -109,46 +105,33 @@ pub trait AssistHost {
     /// Keeps notes a generator made until a proposal places them; returns the draft's id
     /// (`draft:g3`), which an op's `notes` names.
     fn add_draft(&mut self, notes: Vec<NoteSpec>) -> String;
-    /// The library items that match `query`, each with its id for this conversation. The default
-    /// has no library.
-    fn library_items(&mut self, _query: &LibraryQuery) -> LibraryListing {
-        LibraryListing::default()
-    }
+    /// The library items that match `query`, each with its id for this conversation.
+    fn library_items(&mut self, query: &LibraryQuery) -> LibraryListing;
     /// The chord lane the newest open proposal of `request` would leave (its id and the
-    /// harmony), when it writes chords that are not in the song yet. The default has none.
-    fn drafted_harmony(&self, _request: &str) -> Option<(String, atomik_model::Harmony)> {
-        None
-    }
+    /// harmony), when it writes chords that are not in the song yet.
+    fn drafted_harmony(&self, request: &str) -> Option<(String, atomik_model::Harmony)>;
     /// The findings of the conversation's analyses, with their ids (`f1`), for the `apply_fix`
     /// op to name.
     fn findings(&mut self) -> &mut Findings;
     /// Starts an analysis on a worker, over a copy of the song as [`Self::base`] reads it, and
-    /// returns its run id. The default has no workers.
+    /// returns its run id.
     ///
     /// # Errors
     /// A sentence for the model.
-    fn analysis_start(&mut self, _spec: &Spec) -> Result<u64, String> {
-        Err("analyses are not available here".to_owned())
-    }
+    fn analysis_start(&mut self, spec: &Spec) -> Result<u64, String>;
     /// The answer of run `id` if it is there; `None` while it runs.
-    fn analysis_poll(&mut self, _id: u64) -> Option<Answer> {
-        Some(Err("analyses are not available here".to_owned()))
-    }
+    fn analysis_poll(&mut self, id: u64) -> Option<Answer>;
     /// Waits for the answer of run `id` (tests and the QA tools; the app polls).
-    fn analysis_wait(&mut self, _id: u64) -> Answer {
-        Err("analyses are not available here".to_owned())
-    }
+    fn analysis_wait(&mut self, id: u64) -> Answer;
     /// The request that drafted proposal `id`.
     fn proposal_request(&self, id: &str) -> Option<String>;
     /// Takes the numbers a `measure_proposal` run brought back: keeps them on the proposal (its
     /// card shows them) and gives the text for the model (see
-    /// [`crate::app_core::AppCore::assist_measured`]). The default cannot measure.
+    /// [`crate::app_core::AppCore::assist_measured`]).
     ///
     /// # Errors
     /// A sentence for the model.
-    fn measured(&mut self, _found: Measured) -> Result<String, String> {
-        Err("measuring is not available here".to_owned())
-    }
+    fn measured(&mut self, found: Measured) -> Result<String, String>;
     /// Drafts a proposal (see [`crate::app_core::AppCore::assist_propose`]).
     ///
     /// # Errors
