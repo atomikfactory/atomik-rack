@@ -2386,7 +2386,7 @@ the clip (`AudioClipContent`) or a split of the clip.
   when that tempo is within 0.1 BPM of a whole number between 70 and 180 (the one nearest the song
   tempo when several fit); All files warps the rest at the song tempo. The clip is added with the
   warp length (the bars it holds, or the beats of the file at its tempo) and `SetAudioClip` turns
-  warp on, folded into the undo step of the add (`join_next`). The mode is `AppCore::warp_imports` /
+  warp on, folded into the undo step of the add (`EditMode::JOIN`). The mode is `AppCore::warp_imports` /
   `WorkflowPrefs::warp_imports` (`"off"`, `"loops"` default, `"all"`); with Off the import is
   exactly the unwarped one. The Warp panel adds **Scale** (the source tempo divided by the percent
   when APPLY runs) and **RESET** (`AppCore::reset_warp`: warp off, markers cleared, a warped clip
@@ -2675,7 +2675,7 @@ the project bounce (2.7) with one tap on the rack; neither changes the engine or
   [freeze_worker.rs](../crates/app/src/freeze_worker.rs)). After every applied command, undo or
   redo and at project load, `auto_rerender` queues a `Refreeze` job for each frozen track that
   `is_stale` (a tempo drag waits for its `EndMerge`); the running job of a tempo that is gone is
-  cancelled; the swap of an automatic job is applied with `join_next` set while the document
+  cancelled; the swap of an automatic job is applied in `EditMode::JOIN` while the document
   revision is still the one the tempo edit left, so it joins that step. The commands in the Track menu
   (`sequencer.freeze_track`, `freeze_track_to_device`, `freeze_tail`, `freeze_strip`, `freeze_cancel`,
   `unfreeze_track`, `unfreeze_track_keep`, `refreeze_track`, `bounce_in_place`,
@@ -3108,7 +3108,7 @@ Without FFmpeg the video features are off and nothing else changes. This section
   WAV to the song's own `import_file` (decode, resample to the song's rate by the existing converter, store in the
   bundle by hash with peaks) and deletes the folder. A cancel set before the import leaves no asset; one that
   comes after the file is stored is too late and the sound is placed. The result reaches the UI thread as
-  `Done::audio`; the track, the clip and the link are added there as one undo step (`join_next` folds the clip and
+  `Done::audio`; the track, the clip and the link are added there as one undo step (`EditMode::JOIN` folds the clip and
   the link into the step of the track), only for the project that started the job and the film that is still the
   song's. File > Video > Import Audio with Video (`ui-state.json`: `video_import_audio`) chains the job after
   Import Video.
@@ -4237,7 +4237,7 @@ or no snapshot lane, are untouched.
   position 0 and 1 are exactly the two snapshots), then planned as a recall with `SnapshotScope::ALL`. It is a
   pure function of the two snapshots and the position, so the app plays it by applying successive positions:
   `AppCore::snapshot_morph_tick` runs from `transport_frame`, skips a step that changes nothing
-  (`RackDoc::morph_matches`), folds every step after the first into the first one's undo step (`join_next`)
+  (`RackDoc::morph_matches`), folds every step after the first into the first one's undo step (`EditMode::JOIN`)
   and ends when the clock reaches the morph time or when any other command is applied (`apply_command` clears
   it). The event loop keeps its frame rate while `snapshot_morphing()`.
 - **Compare** (`Console::compare`, `CompareState { snapshot, other, on_snapshot }`, not saved):
@@ -7063,7 +7063,7 @@ Device::process                              AppCore::feed_device_scopes
   are searched on the signals first (`atomik_dsp::PhaseRotator`, `best_bass_delay`) and proven by the
   render. The fix-asymmetry row (`Headroom`) is `atomik_dsp::best_rotation` on the bass alone, also proven
   by a render, and is offered whether or not anything cancels. Applying runs the steps through
-  `AppCore::apply_command` with `join_next`, so the whole fix is one undo step, and a result that
+  `AppCore::apply_command_as` with `EditMode::JOIN`, so the whole fix is one undo step, and a result that
   belongs to an older revision of the song offers no fix. The strip and the fix rows are drawn from
   `KickBassInfo`, which the app rebuilds every frame while the panel is open.
 - **Panels** ([ui/src/analyser.rs](../crates/ui/src/analyser.rs) the data and the maths,
