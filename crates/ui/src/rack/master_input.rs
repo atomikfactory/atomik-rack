@@ -18,6 +18,9 @@ const MENU_W: f64 = 112.0;
 #[derive(Debug, Clone)]
 pub(super) struct ChoiceMenu {
     dev: usize,
+    /// The key of the device the list was opened on: the device list may change under an open
+    /// list (a delete, a rebuild), and `dev` then names another device.
+    key: DeviceKey,
     param: &'static str,
     names: &'static [&'static str],
     current: usize,
@@ -66,6 +69,7 @@ impl RackView {
         let current = (value.round().max(0.0) as usize).min(names.len() - 1);
         self.choice_menu = Some(ChoiceMenu {
             dev: i,
+            key: d.key.clone(),
             param: p.key,
             names,
             current,
@@ -81,9 +85,15 @@ impl RackView {
         };
         self.repaint = true;
         let rp = self.view_to_rack(pos);
-        if let Some(row) = row_at(&menu, rp) {
-            let key = self.devices[menu.dev].key.clone();
-            out.push(param_cmd(&key, menu.param, row as f32, None));
+        // The list belongs to the device it was opened on: when that device is gone (or the
+        // list moved to another index), the press only closes the list.
+        if let Some(row) = row_at(&menu, rp)
+            && self
+                .devices
+                .get(menu.dev)
+                .is_some_and(|d| d.key == menu.key)
+        {
+            out.push(param_cmd(&menu.key, menu.param, row as f32, None));
         }
         true
     }
