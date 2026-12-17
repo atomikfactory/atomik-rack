@@ -962,6 +962,21 @@ mod property {
         }
     }
 
+    /// Regression (proptest seed 70bbb83d): a click after a drag and Backspace inside the scope
+    /// emitted `SetParam` for a param ("osc2.table") the clicked device does not have.
+    #[test]
+    fn a_click_after_a_drag_and_backspace_emits_no_unknown_param() {
+        replay(vec![
+            G::Drag(
+                Point::new(564.3592396310383, 681.4723704078808),
+                Point::new(0.0, 0.0),
+            ),
+            G::Key(2),
+            G::Click(Point::new(578.0898832733866, 1164.7628216631051), 1, 0),
+        ])
+        .unwrap();
+    }
+
     /// Regression: a cable dragged from a console output onto a channel input closes a loop
     /// (the channel feeds the master); the drop is ignored instead of emitting a cable the
     /// model refuses, alone or in a replace or stereo-pair batch.
