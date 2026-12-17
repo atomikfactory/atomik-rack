@@ -390,6 +390,7 @@ pub mod controller_lane;
 pub mod cpu_canvas;
 pub mod cursor;
 pub mod delivery_panel;
+pub mod device_blurb;
 pub mod display_list;
 pub mod drum_gen_panel;
 pub mod duck_panel;

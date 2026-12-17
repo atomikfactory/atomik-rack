@@ -900,6 +900,7 @@ mod tests {
 
     pub(super) fn state() -> MenuState {
         MenuState {
+            developer: true,
             flip: Flip::Front,
             cables: CableVisibility::Show,
             browser: false,

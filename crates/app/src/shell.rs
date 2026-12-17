@@ -986,6 +986,13 @@ struct SeqOnlyPrev {
 }
 
 /// When and how big `path` is (`None` when it does not exist).
+/// Whether the menus show the items that are for developers (File > Stress Test): in a debug
+/// build, or when the `ATOMIK_DEV` environment variable is set to anything but empty or `0`.
+fn developer_menus() -> bool {
+    cfg!(debug_assertions)
+        || std::env::var_os("ATOMIK_DEV").is_some_and(|v| !v.is_empty() && v != "0")
+}
+
 fn stamp_of(path: &Path) -> Option<(SystemTime, u64)> {
     let meta = std::fs::metadata(path).ok()?;
     Some((meta.modified().ok()?, meta.len()))
@@ -5010,6 +5017,7 @@ impl<B: AudioBackend> Shell<B> {
         let song = &self.core.doc().song;
         let (can_combine, can_uncombine) = self.core.combine_menu();
         MenuState {
+            developer: developer_menus(),
             flip: view.flip(),
             cables: view.cable_visibility(),
             browser: view.browser_visible(),

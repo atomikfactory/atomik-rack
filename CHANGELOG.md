@@ -38,6 +38,11 @@ may break APIs and the patch and project formats.
 
 ### Fixed
 
+- **Cleaner device lists and menus.** The Create Instrument and Create Effect lists show a one-line description of each
+  device ("16 pads for drum kits and one-shot samples") instead of its `atomik.*` type id, with a French translation,
+  and CV Math and CV Quantizer are labelled CV UTILITY and listed after the sound devices instead of between Crusher and
+  Delay. File > Stress Test is hidden unless the program is a debug build or `ATOMIK_DEV=1` is set (its commands stay in
+  the command palette).
 - **One name for the mixer, and names you chose.** The mixer is "Mixer" everywhere: the Mixer menu's Console item and
   View's Show Console Links are now Mixer, Maximise Mixer and Show Mixer Links (the command ids and shortcuts are
   unchanged). A message about an effect now names the channel after your track ("on insert 1 of Mono Bass") instead of
