@@ -209,6 +209,9 @@ fn a_silent_server_on_this_computer_is_watched_not_timed() {
 fn a_head_that_takes_long_on_this_computer_still_arrives() {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let port = listener.local_addr().unwrap().port();
+    // The server lives until the answer has been read: a watch that looks between the write and
+    // the read must still find it.
+    let (read, done) = mpsc::channel::<()>();
     std::thread::spawn(move || {
         if let Ok((mut stream, _)) = listener.accept() {
             swallow_request(&stream);
@@ -216,13 +219,15 @@ fn a_head_that_takes_long_on_this_computer_still_arrives() {
             let _ = stream
                 .write_all(b"HTTP/1.1 200 OK\r\ncontent-length: 2\r\nconnection: close\r\n\r\nok");
         }
-        // The listener lives until here, so the watch finds the server.
+        let _ = done.recv_timeout(Duration::from_secs(10));
+        drop(listener);
     });
     let mut response = UreqPost::with_watch(Duration::from_millis(200))
         .send(&post(port))
         .unwrap();
     let mut text = String::new();
     response.body.read_to_string(&mut text).unwrap();
+    let _ = read.send(());
     assert_eq!(text, "ok");
 }
 
