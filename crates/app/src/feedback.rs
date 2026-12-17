@@ -395,8 +395,11 @@ mod tests {
 
     fn hidden() -> Hidden {
         Hidden {
-            homes: vec!["C:\\Users\\jdoe".into(), "/home/jdoe".into()],
-            users: vec!["jdoe".into()],
+            homes: vec![
+                concat!("C:\\", "Users\\example").into(),
+                "/home/example".into(),
+            ],
+            users: vec!["example".into()],
         }
     }
 
@@ -452,39 +455,49 @@ mod tests {
 
     #[test]
     fn paths_are_cut_down_and_the_home_folder_is_written_as_a_tilde() {
-        let text = "plugin C:\\Users\\jdoe\\AppData\\Roaming\\Atomik\\x.clap failed; \
+        let text = "plugin C:\\Users\\example\\AppData\\Roaming\\Atomik\\x.clap failed; \
                     loaded C:\\Program Files\\Common Files\\VST3\\Serum.vst3 and /usr/lib/x/y.so ok; \
-                    in /home/jdoe/Music/My Song/take.wav, at crates\\app\\src\\a.rs:12:5";
+                    in /home/example/Music/My Song/take.wav, at crates\\app\\src\\a.rs:12:5";
         let out = scrub(text, &hidden());
         assert!(out.contains("~/x.clap failed"), "{out}");
         assert!(out.contains("loaded Serum.vst3 and y.so ok"), "{out}");
         assert!(out.contains("in ~/take.wav,"), "{out}");
         // A relative place is not a secret and stays.
         assert!(out.contains("crates\\app\\src\\a.rs:12:5"), "{out}");
-        for leak in ["jdoe", "Users", "AppData", "Program Files", "/usr", "Music"] {
+        for leak in [
+            "example",
+            "Users",
+            "AppData",
+            "Program Files",
+            "/usr",
+            "Music",
+        ] {
             assert!(!out.contains(leak), "{leak} in {out}");
         }
     }
 
     #[test]
     fn a_user_name_alone_is_hidden_and_words_with_a_slash_are_not_paths() {
-        let out = scrub("JDoe wrote and/or read 3/4 of it, as user jdoe", &hidden());
+        let out = scrub(
+            "Example wrote and/or read 3/4 of it, as user example",
+            &hidden(),
+        );
         assert_eq!(out, "<user> wrote and/or read 3/4 of it, as user <user>");
     }
 
     #[test]
     fn the_hidden_names_come_from_the_environment() {
         let env = |k: &str| match k {
-            "USERPROFILE" => Some("C:\\Users\\someone".into()),
-            "USERNAME" => Some("someone".into()),
+            "USERPROFILE" => Some(concat!("C:\\", "Users\\name").into()),
+            "USERNAME" => Some("name".into()),
             "USER" => Some("ab".into()),
             _ => None,
         };
         let h = Hidden::from_env(&env);
-        assert_eq!(h.homes, ["C:\\Users\\someone"]);
+        assert_eq!(h.homes, [concat!("C:\\", "Users\\name")]);
         // A name of fewer than three letters would erase words.
-        assert_eq!(h.users, ["someone"]);
-        assert_eq!(scrub("C:\\Users\\someone\\x.txt", &h), "~/x.txt");
+        assert_eq!(h.users, ["name"]);
+        assert_eq!(scrub("C:\\Users\\name\\x.txt", &h), "~/x.txt");
     }
 
     #[test]
@@ -536,7 +549,7 @@ mod tests {
 
     #[test]
     fn the_crash_reason_names_the_plugins_and_the_panic_message() {
-        let report = "Atomik Rack crash report\nversion: 1\nmessage: index out of bounds\nin C:\\Users\\jdoe\\x\\lib.rs\nlocation: src\\a.rs:1:1\nbacktrace:\n   0: main\n";
+        let report = "Atomik Rack crash report\nversion: 1\nmessage: index out of bounds\nin C:\\Users\\example\\x\\lib.rs\nlocation: src\\a.rs:1:1\nbacktrace:\n   0: main\n";
         let reason = crash_reason(&["Serum".into(), "Vital".into()], Some(report), &hidden());
         assert_eq!(
             reason,
