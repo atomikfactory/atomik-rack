@@ -79,7 +79,10 @@
     },
     {
       "id": "channel", "type": "atomik.channel",
-      "name": "Console Channel", "folded": true
+      "name": "Console Channel", "folded": true,
+      "params": {
+        "input.gain": 7.3
+      }
     }
   ],
   "cables": [
@@ -118,7 +121,7 @@
   },
   "info": {
     "title": "Banjo Rolls",
-    "author": "Atomik",
+    "author": "Atomik Rack factory",
     "notes": "Three rolls, four bars each, over G, C, D7 and G in open G tuning: the forward roll, the backward roll and the alternating thumb roll. The short fifth string is on the bottom line. Open the clip in the Tab Editor (View > Editors > Tab Editor), loop a few bars and slow it down with the practice bar."
   },
   "assets": {},
@@ -130,7 +133,7 @@
       {"bar": 1, "num": 4, "den": 4}
     ],
     "loop": {"start": 0, "end": 245760, "enabled": false},
-    "end": 983040,
+    "end": 798720,
     "next_clip_id": 2,
     "tails": true,
     "markers": [

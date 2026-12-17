@@ -76,7 +76,10 @@
     },
     {
       "id": "channel", "type": "atomik.channel",
-      "name": "Console Channel", "folded": true
+      "name": "Console Channel", "folded": true,
+      "params": {
+        "input.gain": 8.1
+      }
     }
   ],
   "cables": [
@@ -115,7 +118,7 @@
   },
   "info": {
     "title": "Guitar Technique Sampler",
-    "author": "Atomik",
+    "author": "Atomik Rack factory",
     "notes": "Eight bars, one technique each: palm mutes, dead notes, hammer-ons and pull-offs, slides, a bend and a vibrato, natural harmonics, let ring, and accents against ghost notes. Plucked Strings plays each of them. Open the clip in the Tab Editor (View > Editors > Tab Editor), loop a few bars and slow it down with the practice bar."
   },
   "assets": {},
@@ -127,7 +130,7 @@
       {"bar": 1, "num": 4, "den": 4}
     ],
     "loop": {"start": 0, "end": 245760, "enabled": false},
-    "end": 983040,
+    "end": 552960,
     "next_clip_id": 2,
     "tails": true,
     "markers": [

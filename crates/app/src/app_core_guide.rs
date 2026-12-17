@@ -14,20 +14,21 @@ use atomik_library::LibrarySection;
 /// The most examples the start screen shows as cards.
 pub const MAX_EXAMPLES: usize = 3;
 
-/// What each factory example is about, in a line that fits a card. An example that is not here
+/// What each factory example is about, in a line that fits a card, in the order the start screen
+/// shows them (the best demo first); examples that are not here follow by name. An example that is not here
 /// gets its tempo and track count instead ([`example_line`]).
 const EXAMPLE_LINES: &[(&str, &str)] = &[
     (
-        "Basalt Beat",
-        "A slow broken beat with a sampled kit, a sub and a mallet hook.",
+        "Bus Room",
+        "A small mix: buses, groups, sends and automation to open up.",
     ),
     (
         "Moonrise Modular",
         "Drifting arpeggios and a slow sweep on the semi-modular synth.",
     ),
     (
-        "Bus Room",
-        "A small mix: buses, groups, sends and automation to open up.",
+        "Basalt Beat",
+        "A slow broken beat with a sampled kit, a sub and a mallet hook.",
     ),
 ];
 
@@ -40,6 +41,14 @@ pub struct ExampleEntry {
     pub path: PathBuf,
     /// What it is for, in one line.
     pub line: String,
+}
+
+/// Where example `name` comes on the start screen: its place in the table, or after all of them.
+fn card_rank(name: &str) -> usize {
+    EXAMPLE_LINES
+        .iter()
+        .position(|(n, _)| *n == name)
+        .unwrap_or(EXAMPLE_LINES.len())
 }
 
 /// The line the card of example `name` shows, when the table has one.
@@ -69,7 +78,7 @@ impl<S: EngineSink> AppCore<S> {
                 file.is_file().then_some((name, file))
             })
             .collect();
-        found.sort();
+        found.sort_by_key(|(name, _)| (card_rank(name), name.clone()));
         found.truncate(MAX_EXAMPLES);
         found
             .into_iter()

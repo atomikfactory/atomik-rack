@@ -30,6 +30,8 @@ may break APIs and the patch and project formats.
 
 ### Changed
 
+- **Better example songs and templates.** The example songs are louder and end properly, the templates cover
+  several keys, and the start screen shows the best demo first.
 - **Help > Manual opens on First steps.** The manual used to open on a table of developer documents. It now opens on a
   short page for producers (what the screen shows, a first beat, loading sounds, recording, mixing, exporting, where to
   get help and the online tutorials), in English and French; the developer documents moved down to a For developers

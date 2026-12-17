@@ -34,7 +34,7 @@ use atomik_render::default_registry;
 use std::path::Path;
 
 /// The author of every template.
-pub(in crate::app_core) const TEMPLATE_AUTHOR: &str = "Atomik Rack factory";
+pub(in crate::app_core) const TEMPLATE_AUTHOR: &str = super::AUTHOR;
 
 /// A track of a template: its colour and what plays on it.
 pub(in crate::app_core) struct Track {
@@ -58,6 +58,12 @@ pub(in crate::app_core) struct TemplateDef {
     pub name: &'static str,
     /// The pitch class of the song key (A is 9) and its scale.
     pub key: (u8, ScaleKind),
+    /// The bars the song goes on for after the 64 bars of music, so that the last notes and the
+    /// effect tails ring out before it ends.
+    pub end_bars: i64,
+    /// Level moves of a track over the song: `(track, [(bar, dB from the level of its patch)])`,
+    /// played by automation of the instrument's master level.
+    pub fades: &'static [(&'static str, &'static [(f64, f32)])],
     pub bpm: f64,
     /// The sections in order, `(name, bars)`: they add up to 64 bars.
     pub sections: &'static [(&'static str, i64)],
@@ -83,8 +89,33 @@ pub(in crate::app_core) struct TemplateDef {
 /// The bars of every template.
 pub(in crate::app_core) const BARS: i64 = 64;
 
+/// The names of the twelve pitch classes, for the notes of a song.
+const PITCH_NAMES: [&str; 12] = [
+    "C", "C#", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B",
+];
+
+/// The name of the song key of `def`, as in "F minor".
+pub(in crate::app_core) fn key_name(def: &TemplateDef) -> String {
+    let scale = match def.key.1 {
+        ScaleKind::NaturalMinor => "minor",
+        _ => "major",
+    };
+    format!("{} {scale}", PITCH_NAMES[usize::from(def.key.0 % 12)])
+}
+
+/// How many semitones the notes of `def` are moved from where they are written (A minor): the
+/// shortest way to the song key, so the bass stays low and the lead stays in its range.
+pub(in crate::app_core) fn key_shift(def: &TemplateDef) -> i8 {
+    let up = (i16::from(def.key.0) - 9).rem_euclid(12);
+    i8::try_from(if up > 6 { up - 12 } else { up }).expect("a few semitones")
+}
+
 /// The strip EQ of the bass: a little weight below, less mud and a softer top.
 const BASS_EQ: &[(&str, f32)] = &[
+    // A high-pass at the lowest edge of hearing takes the DC offset of a sub that starts every
+    // note at the same angle.
+    ("hpf.on", 1.0),
+    ("hpf.freq", 20.0),
     ("eq.on", 1.0),
     ("eq.lf.freq", 60.0),
     ("eq.lf.gain", 1.5),
@@ -95,14 +126,49 @@ const BASS_EQ: &[(&str, f32)] = &[
 ];
 
 /// The colour of a section, by its name.
-fn section_color(name: &str) -> [u8; 3] {
+pub(in crate::app_core) fn section_color(name: &str) -> [u8; 3] {
     match name {
         "Intro" | "Outro" => [96, 125, 160],
-        "Verse" | "Build" => [88, 150, 120],
-        "Chorus" | "Drop" | "Swell" => [200, 120, 80],
+        "Verse" | "Build" | "Beat" | "Drift" | "Arpeggio" => [88, 150, 120],
+        "Chorus" | "Drop" | "Swell" | "Groove" | "Moonrise" | "Return" | "Half-Time" => {
+            [200, 120, 80]
+        }
         _ => [150, 110, 170],
     }
 }
+
+/// The arc of the ambient template: the pad and the texture hold back in the intro and the break
+/// and open up for the swells.
+const AMBIENT_FADES: &[(&str, &[(f64, f32)])] = &[
+    (
+        "Pad",
+        &[
+            (1.0, -9.0),
+            (9.0, -9.0),
+            (25.0, 0.0),
+            (40.0, 0.0),
+            (42.0, -9.0),
+            (48.0, -9.0),
+            (50.0, 0.0),
+            (56.0, 0.0),
+            (64.0, -3.0),
+        ],
+    ),
+    (
+        "Tide",
+        &[
+            (1.0, -9.0),
+            (9.0, -9.0),
+            (25.0, 0.0),
+            (40.0, 0.0),
+            (42.0, -9.0),
+            (48.0, -9.0),
+            (50.0, 0.0),
+            (56.0, 0.0),
+            (64.0, -3.0),
+        ],
+    ),
+];
 
 const KICK_COLOR: [u8; 3] = [214, 96, 84];
 const DRUMS_COLOR: [u8; 3] = [226, 150, 70];
@@ -121,7 +187,9 @@ const SCENE_D: [u8; 3] = [150, 110, 170];
 pub(in crate::app_core) const TEMPLATES: &[TemplateDef] = &[
     TemplateDef {
         name: "Hip-Hop Boom Bap",
-        key: (9, ScaleKind::NaturalMinor),
+        key: (0, ScaleKind::NaturalMinor),
+        end_bars: 2,
+        fades: &[],
         bpm: 88.0,
         sections: &[
             ("Intro", 8),
@@ -314,7 +382,9 @@ pub(in crate::app_core) const TEMPLATES: &[TemplateDef] = &[
     },
     TemplateDef {
         name: "House",
-        key: (9, ScaleKind::NaturalMinor),
+        key: (5, ScaleKind::NaturalMinor),
+        end_bars: 2,
+        fades: &[],
         bpm: 124.0,
         sections: &[
             ("Intro", 8),
@@ -491,7 +561,9 @@ pub(in crate::app_core) const TEMPLATES: &[TemplateDef] = &[
     },
     TemplateDef {
         name: "Techno",
-        key: (9, ScaleKind::NaturalMinor),
+        key: (6, ScaleKind::NaturalMinor),
+        end_bars: 2,
+        fades: &[],
         bpm: 132.0,
         sections: &[
             ("Intro", 8),
@@ -556,7 +628,7 @@ pub(in crate::app_core) const TEMPLATES: &[TemplateDef] = &[
         tracks: &[
             Track {
                 color: KICK_COLOR,
-                trim: 3.7,
+                trim: -1.5,
                 voice: Voice {
                     name: "Kick",
                     source: Source::Pads("Circuit Kit"),
@@ -697,7 +769,9 @@ pub(in crate::app_core) const TEMPLATES: &[TemplateDef] = &[
     },
     TemplateDef {
         name: "Synthwave",
-        key: (9, ScaleKind::NaturalMinor),
+        key: (2, ScaleKind::NaturalMinor),
+        end_bars: 2,
+        fades: &[],
         bpm: 108.0,
         sections: &[
             ("Intro", 8),
@@ -918,7 +992,9 @@ pub(in crate::app_core) const TEMPLATES: &[TemplateDef] = &[
     },
     TemplateDef {
         name: "Lo-fi",
-        key: (9, ScaleKind::NaturalMinor),
+        key: (7, ScaleKind::NaturalMinor),
+        end_bars: 2,
+        fades: &[],
         bpm: 82.0,
         sections: &[
             ("Intro", 8),
@@ -1114,6 +1190,8 @@ pub(in crate::app_core) const TEMPLATES: &[TemplateDef] = &[
     TemplateDef {
         name: "Ambient",
         key: (9, ScaleKind::NaturalMinor),
+        end_bars: 4,
+        fades: AMBIENT_FADES,
         bpm: 68.0,
         sections: &[
             ("Intro", 8),
@@ -1277,6 +1355,10 @@ impl Build {
             .unwrap_or_else(|| panic!("{}: no factory patch {name}", self.item));
         let key = DeviceKey(slug(name));
         self.patch(&key, patch);
+        self.run(Command::Rename {
+            key: key.clone(),
+            name: name.to_owned(),
+        });
         self.run(Command::Console(ConsoleCommand::SetReturn {
             slot,
             effect: Some(key),
@@ -1312,12 +1394,26 @@ impl Build {
     }
 }
 
+/// Whether the track `name` plays pitched notes (a kit's pads are not moved to another key).
+fn pitched_track(def: &TemplateDef, name: &str) -> bool {
+    def.tracks
+        .iter()
+        .find(|t| t.voice.name == name)
+        .is_some_and(|t| !matches!(t.voice.source, Source::Pads(_) | Source::Kit(_)))
+}
+
 /// The notes of the clip `name` that `keys` takes, as a clip that starts at tick 0.
-fn slot_clip(def: &TemplateDef, name: &str, keys: Keys) -> atomik_model::Clip {
+fn slot_clip(def: &TemplateDef, name: &str, keys: Keys, pitched: bool) -> atomik_model::Clip {
     let clip_def = clip_named(def.clips, def.name, name);
     let mut clip = clip_of(clip_def, 0);
     if let ClipContent::Notes(notes) = &mut clip.content {
         notes.retain(|n| keys.takes(n.key));
+        if pitched {
+            let shift = i16::from(key_shift(def));
+            for n in notes.iter_mut() {
+                n.key = u8::try_from((i16::from(n.key) + shift).clamp(0, 127)).expect("a key");
+            }
+        }
     }
     clip
 }
@@ -1352,7 +1448,7 @@ pub(in crate::app_core) fn build_with(
     assert_eq!(total, BARS, "{}: the sections fill {total} bars", def.name);
     b.run(Command::SetTempo(def.bpm));
     for (track, &(fader, trim)) in def.tracks.iter().zip(mix) {
-        b.voice(def.clips, BARS, &track.voice, &[]);
+        b.voice(def.clips, BARS, &track.voice, &[], key_shift(def));
         let channel = b.channel(&DeviceKey(slug(track.voice.name)));
         b.set_channel(&channel, fader, track.voice.pan);
         if trim != 0.0 {
@@ -1370,12 +1466,32 @@ pub(in crate::app_core) fn build_with(
             color: Some(track.color),
         }));
     }
+    for &(name, points) in def.fades {
+        let track = b.key(name);
+        let Source::Patch(patch) = def
+            .tracks
+            .iter()
+            .find(|t| t.voice.name == name)
+            .unwrap_or_else(|| panic!("{}: no track {name}", def.name))
+            .voice
+            .source
+        else {
+            panic!("{}: {name} is not a patch", def.name);
+        };
+        let base = DEFS
+            .iter()
+            .find(|d| d.name == patch)
+            .and_then(|d| d.params.iter().find(|p| p.0 == "master.level"))
+            .map_or(0.0, |p| p.1);
+        let points: Vec<(f64, f32)> = points.iter().map(|&(bar, db)| (bar, base + db)).collect();
+        b.automate(&track, "master.level", &points);
+    }
     b.send_patch(0, def.sends.0);
     b.send_patch(1, def.sends.1);
     // The master: a glue compressor and a limiter at -1 dBTP.
     b.master_device(
         COMPRESSOR,
-        "Glue Compressor",
+        "Glue Comp",
         0,
         &[
             ("threshold", -14.0),
@@ -1432,7 +1548,7 @@ pub(in crate::app_core) fn build_with(
         .unwrap_or_else(|e| panic!("{}: {e}", def.name));
     b.run(Command::Song(SongCommand::SetHarmony(harmony)));
     b.run(Command::Song(SongCommand::SetSongEnd(bar_tick(
-        BARS as f64 + 1.0,
+        (BARS + def.end_bars) as f64 + 1.0,
     ))));
     // The launcher: the main loops, a scene each.
     for (row, scene) in def.scenes.iter().enumerate() {
@@ -1443,7 +1559,7 @@ pub(in crate::app_core) fn build_with(
                     device,
                     row,
                     clip: LauncherClip {
-                        clip: slot_clip(def, clip, keys),
+                        clip: slot_clip(def, clip, keys, pitched_track(def, track)),
                         quantize: None,
                     },
                 },
@@ -1465,7 +1581,7 @@ pub(in crate::app_core) fn build_with(
     b.run(Command::SetSongInfo(SongInfo {
         title: def.name.to_owned(),
         author: TEMPLATE_AUTHOR.to_owned(),
-        notes: format!("{} {}", def.built, def.try_it),
+        notes: format!("{} {}", def.built, def.try_it).replace("A minor", &key_name(def)),
         ..SongInfo::default()
     }));
     save_project_checked(b.doc.doc()).unwrap_or_else(|e| panic!("{}: {e}", def.name))

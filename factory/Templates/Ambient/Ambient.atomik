@@ -64,8 +64,8 @@
       "name": "Master", "folded": false
     },
     {
-      "id": "glue-compressor", "type": "atomik.compressor",
-      "name": "Glue Compressor", "folded": false,
+      "id": "glue-comp", "type": "atomik.compressor",
+      "name": "Glue Comp", "folded": false,
       "params": {
         "attack": 30,
         "auto_makeup": 0,
@@ -87,7 +87,7 @@
     },
     {
       "id": "frozen-hall", "type": "atomik.space-reverb",
-      "name": "Space Reverb", "folded": false, "patch": "Frozen Hall",
+      "name": "Frozen Hall", "folded": false, "patch": "Frozen Hall",
       "params": {
         "algorithm": 1,
         "decay": 12,
@@ -98,7 +98,7 @@
     },
     {
       "id": "tape-repeat", "type": "atomik.echo",
-      "name": "Echo", "folded": false, "patch": "Tape Repeat",
+      "name": "Tape Repeat", "folded": false, "patch": "Tape Repeat",
       "params": {
         "color.drive": 0.3,
         "color.high": 4500,
@@ -195,7 +195,7 @@
     },
     {
       "id": "channel", "type": "atomik.channel",
-      "name": "Console Channel", "folded": false,
+      "name": "Pulse Channel", "folded": false,
       "params": {
         "fader": 0.75,
         "input.gain": 3.9,
@@ -330,7 +330,7 @@
     },
     {
       "id": "channel-2", "type": "atomik.channel",
-      "name": "Console Channel 2", "folded": false,
+      "name": "Hush Channel", "folded": false,
       "params": {
         "fader": 0.75,
         "input.gain": 11.8,
@@ -364,7 +364,7 @@
     },
     {
       "id": "channel-3", "type": "atomik.channel",
-      "name": "Console Channel 3", "folded": false,
+      "name": "Drone Channel", "folded": false,
       "params": {
         "eq.hf.freq": 4500,
         "eq.hf.gain": -4,
@@ -374,6 +374,8 @@
         "eq.lmf.gain": -3,
         "eq.on": 1,
         "fader": 0.58442384,
+        "hpf.freq": 20,
+        "hpf.on": 1,
         "pan": 0
       }
     },
@@ -415,7 +417,7 @@
     },
     {
       "id": "channel-4", "type": "atomik.channel",
-      "name": "Console Channel 4", "folded": false,
+      "name": "Pad Channel", "folded": false,
       "params": {
         "fader": 0.75,
         "input.gain": 2.2,
@@ -462,7 +464,7 @@
     },
     {
       "id": "channel-5", "type": "atomik.channel",
-      "name": "Console Channel 5", "folded": false,
+      "name": "Marimba Channel", "folded": false,
       "params": {
         "fader": 0.75,
         "input.gain": 11.5,
@@ -495,7 +497,7 @@
     },
     {
       "id": "channel-6", "type": "atomik.channel",
-      "name": "Console Channel 6", "folded": false,
+      "name": "Tide Channel", "folded": false,
       "params": {
         "fader": 0.6972598,
         "pan": 0,
@@ -623,8 +625,8 @@
     {"from": "drone:out_r", "to": "channel-3:in_r"},
     {"from": "frozen-hall:out_l", "to": "master:return1_l"},
     {"from": "frozen-hall:out_r", "to": "master:return1_r"},
-    {"from": "glue-compressor:out_l", "to": "limiter:in_l"},
-    {"from": "glue-compressor:out_r", "to": "limiter:in_r"},
+    {"from": "glue-comp:out_l", "to": "limiter:in_l"},
+    {"from": "glue-comp:out_r", "to": "limiter:in_r"},
     {"from": "hush:out_l", "to": "channel-2:in_l"},
     {"from": "hush:out_r", "to": "channel-2:in_r"},
     {"from": "limiter:out_l", "to": "master:insert_return_l"},
@@ -635,8 +637,8 @@
     {"from": "master:fx_send1_r", "to": "frozen-hall:in_r"},
     {"from": "master:fx_send2_l", "to": "tape-repeat:in_l"},
     {"from": "master:fx_send2_r", "to": "tape-repeat:in_r"},
-    {"from": "master:insert_send_l", "to": "glue-compressor:in_l"},
-    {"from": "master:insert_send_r", "to": "glue-compressor:in_r"},
+    {"from": "master:insert_send_l", "to": "glue-comp:in_l"},
+    {"from": "master:insert_send_r", "to": "glue-comp:in_r"},
     {"from": "master:main_l", "to": "interface:out_1"},
     {"from": "master:main_r", "to": "interface:out_2"},
     {"from": "pad:out_l", "to": "channel-4:in_l"},
@@ -677,8 +679,8 @@
       {"bar": 1, "num": 4, "den": 4}
     ],
     "loop": {"start": 0, "end": 245760, "enabled": false},
-    "end": 3932160,
-    "next_clip_id": 23,
+    "end": 4177920,
+    "next_clip_id": 25,
     "tails": true,
     "ranges": [
       {"start": 0, "end": 491520, "name": "Intro", "color": "#607da0"},
@@ -698,7 +700,7 @@
       "slots": [
         {"track": "drone", "row": 1, "clip":
               {
-                "id": 15, "start": 0, "length": 245760, "offset": 0, "loop_length": null, "muted": false, "name": "Dub Sub Roots",
+                "id": 17, "start": 0, "length": 245760, "offset": 0, "loop_length": null, "muted": false, "name": "Dub Sub Roots",
                 "notes": [
                   [0, 15360, 33, 1],
                   [30720, 15360, 33, 0.82],
@@ -712,7 +714,7 @@
               }},
         {"track": "drone", "row": 2, "clip":
               {
-                "id": 20, "start": 0, "length": 245760, "offset": 0, "loop_length": null, "muted": false, "name": "Dub Sub Roots",
+                "id": 22, "start": 0, "length": 245760, "offset": 0, "loop_length": null, "muted": false, "name": "Dub Sub Roots",
                 "notes": [
                   [0, 15360, 33, 1],
                   [30720, 15360, 33, 0.82],
@@ -726,7 +728,7 @@
               }},
         {"track": "hush", "row": 2, "clip":
               {
-                "id": 19, "start": 0, "length": 122880, "offset": 0, "loop_length": null, "muted": false, "name": "Dub Steppers",
+                "id": 21, "start": 0, "length": 122880, "offset": 0, "loop_length": null, "muted": false, "name": "Dub Steppers",
                 "notes": [
                   [0, 1728, 42, 0.82],
                   [7680, 1728, 42, 0.82],
@@ -754,7 +756,7 @@
               }},
         {"track": "marimba", "row": 2, "clip":
               {
-                "id": 22, "start": 0, "length": 245760, "offset": 0, "loop_length": null, "muted": false, "name": "Slow Wide Spread",
+                "id": 24, "start": 0, "length": 245760, "offset": 0, "loop_length": null, "muted": false, "name": "Slow Wide Spread",
                 "notes": [
                   [0, 15360, 45, 1],
                   [15360, 15360, 52, 0.82],
@@ -776,7 +778,7 @@
               }},
         {"track": "pad", "row": 0, "clip":
               {
-                "id": 12, "start": 0, "length": 245760, "offset": 0, "loop_length": null, "muted": false, "name": "Suspended Drift",
+                "id": 14, "start": 0, "length": 245760, "offset": 0, "loop_length": null, "muted": false, "name": "Suspended Drift",
                 "notes": [
                   [0, 58368, 57, 0.66],
                   [0, 58368, 62, 0.66],
@@ -794,7 +796,7 @@
               }},
         {"track": "pad", "row": 1, "clip":
               {
-                "id": 16, "start": 0, "length": 245760, "offset": 0, "loop_length": null, "muted": false, "name": "Suspended Drift",
+                "id": 18, "start": 0, "length": 245760, "offset": 0, "loop_length": null, "muted": false, "name": "Suspended Drift",
                 "notes": [
                   [0, 58368, 57, 0.66],
                   [0, 58368, 62, 0.66],
@@ -812,7 +814,7 @@
               }},
         {"track": "pad", "row": 2, "clip":
               {
-                "id": 21, "start": 0, "length": 245760, "offset": 0, "loop_length": null, "muted": false, "name": "Suspended Drift",
+                "id": 23, "start": 0, "length": 245760, "offset": 0, "loop_length": null, "muted": false, "name": "Suspended Drift",
                 "notes": [
                   [0, 58368, 57, 0.66],
                   [0, 58368, 62, 0.66],
@@ -830,7 +832,7 @@
               }},
         {"track": "pulse", "row": 1, "clip":
               {
-                "id": 14, "start": 0, "length": 122880, "offset": 0, "loop_length": null, "muted": false, "name": "Dub Steppers",
+                "id": 16, "start": 0, "length": 122880, "offset": 0, "loop_length": null, "muted": false, "name": "Dub Steppers",
                 "notes": [
                   [0, 1728, 36, 1],
                   [61440, 1728, 36, 1]
@@ -838,7 +840,7 @@
               }},
         {"track": "pulse", "row": 2, "clip":
               {
-                "id": 18, "start": 0, "length": 122880, "offset": 0, "loop_length": null, "muted": false, "name": "Dub Steppers",
+                "id": 20, "start": 0, "length": 122880, "offset": 0, "loop_length": null, "muted": false, "name": "Dub Steppers",
                 "notes": [
                   [0, 1728, 36, 1],
                   [61440, 1728, 36, 1]
@@ -846,7 +848,7 @@
               }},
         {"track": "tide", "row": 0, "clip":
               {
-                "id": 13, "start": 0, "length": 245760, "offset": 0, "loop_length": null, "muted": false, "name": "Tide Holds",
+                "id": 15, "start": 0, "length": 245760, "offset": 0, "loop_length": null, "muted": false, "name": "Tide Holds",
                 "notes": [
                   [0, 116736, 57, 0.5],
                   [0, 116736, 64, 0.5],
@@ -856,7 +858,7 @@
               }},
         {"track": "tide", "row": 1, "clip":
               {
-                "id": 17, "start": 0, "length": 245760, "offset": 0, "loop_length": null, "muted": false, "name": "Tide Holds",
+                "id": 19, "start": 0, "length": 245760, "offset": 0, "loop_length": null, "muted": false, "name": "Tide Holds",
                 "notes": [
                   [0, 116736, 57, 0.5],
                   [0, 116736, 64, 0.5],
@@ -1028,6 +1030,25 @@
                 ]
               }
             ]
+          },
+          {
+            "kind": "automation", "param": "master.level",
+            "clips": [
+              {
+                "id": 12, "start": 0, "length": 3870720, "offset": 0, "loop_length": null, "muted": false,
+                "points": [
+                  [0, -13, "linear"],
+                  [491520, -13, "linear"],
+                  [1474560, -4, "linear"],
+                  [2396160, -4, "linear"],
+                  [2519040, -13, "linear"],
+                  [2887680, -13, "linear"],
+                  [3010560, -4, "linear"],
+                  [3379200, -4, "linear"],
+                  [3870720, -7, "linear"]
+                ]
+              }
+            ]
           }
         ]
       },
@@ -1096,6 +1117,25 @@
                   [0, 116736, 64, 0.5],
                   [122880, 116736, 55, 0.5],
                   [122880, 116736, 62, 0.5]
+                ]
+              }
+            ]
+          },
+          {
+            "kind": "automation", "param": "master.level",
+            "clips": [
+              {
+                "id": 13, "start": 0, "length": 3870720, "offset": 0, "loop_length": null, "muted": false,
+                "points": [
+                  [0, -3, "linear"],
+                  [491520, -3, "linear"],
+                  [1474560, 6, "linear"],
+                  [2396160, 6, "linear"],
+                  [2519040, -3, "linear"],
+                  [2887680, -3, "linear"],
+                  [3010560, 6, "linear"],
+                  [3379200, 6, "linear"],
+                  [3870720, 3, "linear"]
                 ]
               }
             ]

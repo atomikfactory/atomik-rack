@@ -76,7 +76,10 @@
     },
     {
       "id": "channel", "type": "atomik.channel",
-      "name": "Console Channel", "folded": true
+      "name": "Console Channel", "folded": true,
+      "params": {
+        "input.gain": 6.5
+      }
     }
   ],
   "cables": [
@@ -115,7 +118,7 @@
   },
   "info": {
     "title": "Guitar Fingerpicking Arpeggios",
-    "author": "Atomik",
+    "author": "Atomik Rack factory",
     "notes": "A bass note and the strings above it, eight eighth notes to a bar, over Am, C, G and Em, twice. Thumb on the bass strings, fingers on the three top ones. Open the clip in the Tab Editor (View > Editors > Tab Editor), loop a few bars and slow it down with the practice bar."
   },
   "assets": {},
@@ -127,7 +130,7 @@
       {"bar": 1, "num": 4, "den": 4}
     ],
     "loop": {"start": 0, "end": 245760, "enabled": false},
-    "end": 983040,
+    "end": 552960,
     "next_clip_id": 2,
     "tails": true,
     "markers": [

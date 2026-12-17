@@ -61,115 +61,77 @@
   "devices": [
     {
       "id": "master", "type": "atomik.master",
-      "name": "Master", "folded": false
-    },
-    {
-      "id": "drone", "type": "atomik.semi-modular",
-      "name": "Drone", "folded": false, "patch": "Fold Drone",
+      "name": "Master", "folded": false,
       "params": {
-        "env.amp.attack": 1400,
-        "env.amp.decay": 800,
-        "env.amp.release": 2200,
-        "env.amp.sustain": 1,
-        "filter1.cutoff": 1500,
-        "filter1.env": 0,
-        "filter1.mode": 1,
-        "filter1.resonance": 0.15,
-        "filter1.track": 0.4,
-        "lfo1.rate": 0.09,
-        "lfo1.wave": 0,
-        "lfo2.rate": 0.17,
-        "lfo2.wave": 1,
-        "master.level": 6,
-        "mod1_amount": 0.35,
-        "mod2_amount": 0.2,
-        "mod3_amount": 0.4,
-        "osc1.level": 0.7,
-        "osc1.type": 3,
-        "osc2.fine": 5,
-        "osc2.level": 0.5,
-        "osc2.octave": -1,
-        "osc2.type": 2,
-        "osc3.level": 0.25,
-        "osc3.octave": -2,
-        "osc3.type": 0,
-        "play.glide": 220,
-        "play.mode": 2,
-        "shaper.drive": 12,
-        "shaper.mix": 0.7,
-        "shaper.type": 4
-      },
-      "mods": [
-        { "slot": 0, "source": 3, "target": 13 },
-        { "slot": 1, "source": 4, "target": 4 },
-        { "slot": 2, "source": 7, "target": 13 }
-      ]
-    },
-    {
-      "id": "channel", "type": "atomik.channel",
-      "name": "Console Channel", "folded": false,
-      "params": {
-        "fader": 0.5208683,
-        "pan": 0
+        "fader": 0.72176296
       }
     },
     {
-      "id": "container", "type": "atomik.container",
-      "name": "Sweep Pad", "folded": false, "patch": "Envelope Sweep Pad",
+      "id": "container-6", "type": "atomik.container",
+      "name": "Bus Glue", "folded": false, "patch": "Bus Glue",
       "params": {
-        "macro1": 0.71428573,
-        "macro2": 1
+        "macro1": 0.36363637,
+        "macro2": 0.5555556
       },
       "inner": {
         "devices": [
           {
-            "id": "mod", "type": "atomik.mod-source",
-            "name": "Mod Source", "folded": false,
+            "id": "eq", "type": "atomik.eq",
+            "name": "EQ", "folded": false,
             "params": {
-              "env_attack": 1800,
-              "env_decay": 3000,
-              "env_release": 1500,
-              "env_sustain": 0.6,
-              "lfo1_amount": 0.4,
-              "lfo1_rate": 0.18,
-              "lfo1_shape": 1
+              "band1.freq": 25,
+              "band1.on": 1,
+              "band5.freq": 10000,
+              "band5.gain": 1.5
             }
           },
           {
-            "id": "pad", "type": "atomik.poly-synth",
-            "name": "Poly Synth", "folded": false,
+            "id": "comp", "type": "atomik.compressor",
+            "name": "Compressor", "folded": false,
             "params": {
-              "chorus.mix": 0.3,
-              "cv.cutoff_amount": 3,
-              "env.amp.attack": 900,
-              "env.amp.decay": 600,
-              "env.amp.release": 1600,
-              "env.amp.sustain": 0.9,
-              "filter.cutoff": 350,
-              "filter.env_amount": 0,
-              "filter.resonance": 0.2,
-              "master.level": -4,
-              "osc.mix": 0.5,
-              "osc1.fine": -7,
-              "osc1.wave": 0,
-              "osc2.fine": 9,
-              "osc2.wave": 0,
-              "spread": 0.5
+              "attack": 30,
+              "auto_makeup": 1,
+              "auto_release": 1,
+              "knee": 8,
+              "ratio": 2,
+              "threshold": -12
+            }
+          },
+          {
+            "id": "wide", "type": "atomik.stereo-tool",
+            "name": "Stereo Tool", "folded": false,
+            "params": {
+              "width": 1.1
+            }
+          },
+          {
+            "id": "limit", "type": "atomik.mastering",
+            "name": "Mastering", "folded": false,
+            "params": {
+              "ceiling": -1,
+              "multiband.on": 0,
+              "softclip": 0.2
             }
           }
         ],
         "cables": [
-          {"from": "mod:env_cv_out", "to": "pad:cutoff_cv_in"},
-          {"from": "mod:lfo1_cv_out", "to": "pad:pan_cv_in"},
-          {"from": "pad:out_l", "to": "boundary:out_l"},
-          {"from": "pad:out_r", "to": "boundary:out_r"}
+          {"from": "boundary:in_l", "to": "eq:in_l"},
+          {"from": "boundary:in_r", "to": "eq:in_r"},
+          {"from": "comp:out_l", "to": "wide:in_l"},
+          {"from": "comp:out_r", "to": "wide:in_r"},
+          {"from": "eq:out_l", "to": "comp:in_l"},
+          {"from": "eq:out_r", "to": "comp:in_r"},
+          {"from": "limit:out_l", "to": "boundary:out_l"},
+          {"from": "limit:out_r", "to": "boundary:out_r"},
+          {"from": "wide:out_l", "to": "limit:in_l"},
+          {"from": "wide:out_r", "to": "limit:in_r"}
         ],
         "macros": [
-          {"name": "Sweep", "targets": [
-            {"device": "pad", "param": "cv.cutoff_amount", "min": 0.5, "max": 4}
+          {"name": "Glue", "targets": [
+            {"device": "comp", "param": "threshold", "min": -4, "max": -26}
           ]},
-          {"name": "Drift", "targets": [
-            {"device": "pad", "param": "pan_cv_trim", "min": 0, "max": 1}
+          {"name": "Width", "targets": [
+            {"device": "wide", "param": "width", "min": 0.6, "max": 1.5}
           ]},
           {"name": "", "targets": []},
           {"name": "", "targets": []},
@@ -178,265 +140,7 @@
           {"name": "", "targets": []},
           {"name": "", "targets": []}
         ],
-        "splits": [
-          {"target": "mod", "key_lo": 0, "key_hi": 127, "vel_lo": 1, "vel_hi": 127, "transpose": 0},
-          {"target": "pad", "key_lo": 0, "key_hi": 127, "vel_lo": 1, "vel_hi": 127, "transpose": 0}
-        ]
-      }
-    },
-    {
-      "id": "channel-2", "type": "atomik.channel",
-      "name": "Console Channel 2", "folded": false,
-      "params": {
-        "fader": 0.6813882,
-        "pan": 0,
-        "send1.level": -9,
-        "send1.on": 1
-      }
-    },
-    {
-      "id": "container-2", "type": "atomik.container",
-      "name": "Arp Stack", "folded": false, "patch": "Chord Arp Stack",
-      "params": {
-        "macro1": 0.625,
-        "macro2": 0.2
-      },
-      "inner": {
-        "devices": [
-          {
-            "id": "chord", "type": "atomik.key-chord",
-            "name": "Key & Chord", "folded": false,
-            "params": {
-              "chord": 2
-            }
-          },
-          {
-            "id": "arp", "type": "atomik.arpeggiator",
-            "name": "Arpeggiator", "folded": false,
-            "params": {
-              "gate": 70,
-              "mode": 2,
-              "octaves": 2,
-              "rate": 3,
-              "run": 1
-            }
-          },
-          {
-            "id": "synth", "type": "atomik.poly-synth",
-            "name": "Poly Synth", "folded": false,
-            "params": {
-              "delay.feedback": 0.35,
-              "delay.mix": 0.25,
-              "delay.time": 375,
-              "env.amp.attack": 3,
-              "env.amp.decay": 260,
-              "env.amp.release": 260,
-              "env.amp.sustain": 0.3,
-              "env.filter.decay": 240,
-              "env.filter.sustain": 0.1,
-              "filter.cutoff": 1800,
-              "filter.env_amount": 0.35,
-              "filter.resonance": 0.2,
-              "master.level": -4,
-              "osc.mix": 0.5,
-              "osc1.wave": 0,
-              "osc2.fine": 8,
-              "osc2.wave": 0,
-              "spread": 0.4
-            }
-          }
-        ],
-        "cables": [
-          {"from": "arp:notes_out", "to": "synth:notes_in"},
-          {"from": "chord:notes_out", "to": "arp:notes_in"},
-          {"from": "synth:out_l", "to": "boundary:out_l"},
-          {"from": "synth:out_r", "to": "boundary:out_r"}
-        ],
-        "macros": [
-          {"name": "Gate", "targets": [
-            {"device": "arp", "param": "gate", "min": 20, "max": 100}
-          ]},
-          {"name": "Cutoff", "targets": [
-            {"device": "synth", "param": "filter.cutoff", "min": 500, "max": 7000}
-          ]},
-          {"name": "", "targets": []},
-          {"name": "", "targets": []},
-          {"name": "", "targets": []},
-          {"name": "", "targets": []},
-          {"name": "", "targets": []},
-          {"name": "", "targets": []}
-        ],
-        "splits": [
-          {"target": "chord", "key_lo": 0, "key_hi": 127, "vel_lo": 1, "vel_hi": 127, "transpose": 0}
-        ]
-      }
-    },
-    {
-      "id": "channel-3", "type": "atomik.channel",
-      "name": "Console Channel 3", "folded": false,
-      "params": {
-        "fader": 0.7645302,
-        "pan": -0.25,
-        "send2.level": -7,
-        "send2.on": 1
-      }
-    },
-    {
-      "id": "pulse", "type": "atomik.semi-modular",
-      "name": "Pulse", "folded": false, "patch": "Sequenced Pulse",
-      "params": {
-        "env.amp.attack": 1,
-        "env.amp.decay": 240,
-        "env.amp.release": 110,
-        "env.amp.sustain": 0.3,
-        "env.filter.decay": 220,
-        "env.filter.sustain": 0.1,
-        "filter1.cutoff": 650,
-        "filter1.env": 2.5,
-        "filter1.mode": 5,
-        "filter1.resonance": 0.35,
-        "filter1.track": 0.5,
-        "master.level": 6,
-        "mod1_amount": 0.18,
-        "mod2_amount": 0.25,
-        "osc1.level": 1,
-        "osc1.shape": 0.3,
-        "osc1.type": 1,
-        "osc2.fine": 6,
-        "osc2.level": 0.7,
-        "osc2.octave": -1,
-        "osc2.type": 0,
-        "play.mode": 1,
-        "seq.gate": 55,
-        "seq.on.12": 0,
-        "seq.on.4": 0,
-        "seq.on.8": 0,
-        "seq.pitch.1": 0,
-        "seq.pitch.10": 12,
-        "seq.pitch.11": 0,
-        "seq.pitch.12": 5,
-        "seq.pitch.13": 7,
-        "seq.pitch.14": 3,
-        "seq.pitch.15": 0,
-        "seq.pitch.16": -5,
-        "seq.pitch.2": 0,
-        "seq.pitch.3": 12,
-        "seq.pitch.4": 0,
-        "seq.pitch.5": 7,
-        "seq.pitch.6": 0,
-        "seq.pitch.7": 10,
-        "seq.pitch.8": 0,
-        "seq.pitch.9": 0,
-        "seq.rate": 3,
-        "seq.run": 1
-      },
-      "mods": [
-        { "slot": 0, "source": 9, "target": 7 },
-        { "slot": 1, "source": 10, "target": 4 }
-      ]
-    },
-    {
-      "id": "channel-4", "type": "atomik.channel",
-      "name": "Console Channel 4", "folded": false,
-      "params": {
-        "fader": 0.694589,
-        "pan": 0.2,
-        "send2.level": -10,
-        "send2.on": 1
-      }
-    },
-    {
-      "id": "container-3", "type": "atomik.container",
-      "name": "Wanderer", "folded": false, "patch": "Random Walk Lead",
-      "params": {
-        "macro1": 0.45454544,
-        "macro2": 0.21428572
-      },
-      "inner": {
-        "devices": [
-          {
-            "id": "lfo", "type": "atomik.mod-source",
-            "name": "Mod Source", "folded": false,
-            "params": {
-              "lfo1_rate": 7.3,
-              "lfo1_shape": 2
-            }
-          },
-          {
-            "id": "hold", "type": "atomik.sample-hold",
-            "name": "Sample and Hold", "folded": false,
-            "params": {
-              "clock": 1,
-              "level": 0.3,
-              "rate": 4
-            }
-          },
-          {
-            "id": "scale", "type": "atomik.cv-quantizer",
-            "name": "CV Quantizer", "folded": false,
-            "params": {
-              "root": 9,
-              "scale": 11
-            }
-          },
-          {
-            "id": "lead", "type": "atomik.poly-synth",
-            "name": "Poly Synth", "folded": false,
-            "params": {
-              "delay.feedback": 0.35,
-              "delay.mix": 0.2,
-              "delay.time": 375,
-              "env.amp.attack": 4,
-              "env.amp.decay": 300,
-              "env.amp.release": 200,
-              "env.amp.sustain": 0.7,
-              "filter.cutoff": 1600,
-              "filter.env_amount": 0.4,
-              "filter.resonance": 0.25,
-              "master.level": -7.5,
-              "osc.mix": 0.4,
-              "osc1.wave": 0,
-              "osc2.fine": 6,
-              "osc2.wave": 1
-            }
-          }
-        ],
-        "cables": [
-          {"from": "hold:cv_out", "to": "scale:pitch_cv_in"},
-          {"from": "lead:out_l", "to": "boundary:out_l"},
-          {"from": "lead:out_r", "to": "boundary:out_r"},
-          {"from": "lfo:lfo1_cv_out", "to": "hold:cv_in"},
-          {"from": "scale:pitch_cv_out", "to": "lead:pitch_cv_in"}
-        ],
-        "macros": [
-          {"name": "Range", "targets": [
-            {"device": "hold", "param": "level", "min": 0.05, "max": 0.6}
-          ]},
-          {"name": "Cutoff", "targets": [
-            {"device": "lead", "param": "filter.cutoff", "min": 400, "max": 6000}
-          ]},
-          {"name": "", "targets": []},
-          {"name": "", "targets": []},
-          {"name": "", "targets": []},
-          {"name": "", "targets": []},
-          {"name": "", "targets": []},
-          {"name": "", "targets": []}
-        ],
-        "splits": [
-          {"target": "lead", "key_lo": 0, "key_hi": 127, "vel_lo": 1, "vel_hi": 127, "transpose": 0}
-        ]
-      }
-    },
-    {
-      "id": "channel-5", "type": "atomik.channel",
-      "name": "Console Channel 5", "folded": false,
-      "params": {
-        "fader": 0.72176296,
-        "pan": 0.3,
-        "send1.level": -8,
-        "send1.on": 1,
-        "send2.level": -6,
-        "send2.on": 1
+        "splits": []
       }
     },
     {
@@ -570,6 +274,382 @@
         ],
         "splits": []
       }
+    },
+    {
+      "id": "drone", "type": "atomik.semi-modular",
+      "name": "Drone", "folded": false, "patch": "Fold Drone",
+      "params": {
+        "env.amp.attack": 1400,
+        "env.amp.decay": 800,
+        "env.amp.release": 2200,
+        "env.amp.sustain": 1,
+        "filter1.cutoff": 1500,
+        "filter1.env": 0,
+        "filter1.mode": 1,
+        "filter1.resonance": 0.15,
+        "filter1.track": 0.4,
+        "lfo1.rate": 0.09,
+        "lfo1.wave": 0,
+        "lfo2.rate": 0.17,
+        "lfo2.wave": 1,
+        "master.level": 6,
+        "mod1_amount": 0.35,
+        "mod2_amount": 0.2,
+        "mod3_amount": 0.4,
+        "osc1.level": 0.7,
+        "osc1.type": 3,
+        "osc2.fine": 5,
+        "osc2.level": 0.5,
+        "osc2.octave": -1,
+        "osc2.type": 2,
+        "osc3.level": 0.25,
+        "osc3.octave": -2,
+        "osc3.type": 0,
+        "play.glide": 220,
+        "play.mode": 2,
+        "shaper.drive": 12,
+        "shaper.mix": 0.7,
+        "shaper.type": 4
+      },
+      "mods": [
+        { "slot": 0, "source": 3, "target": 13 },
+        { "slot": 1, "source": 4, "target": 4 },
+        { "slot": 2, "source": 7, "target": 13 }
+      ]
+    },
+    {
+      "id": "channel", "type": "atomik.channel",
+      "name": "Drone Channel", "folded": false,
+      "params": {
+        "fader": 0.5208683,
+        "pan": 0
+      }
+    },
+    {
+      "id": "container", "type": "atomik.container",
+      "name": "Sweep Pad", "folded": false, "patch": "Envelope Sweep Pad",
+      "params": {
+        "macro1": 0.71428573,
+        "macro2": 1
+      },
+      "inner": {
+        "devices": [
+          {
+            "id": "mod", "type": "atomik.mod-source",
+            "name": "Mod Source", "folded": false,
+            "params": {
+              "env_attack": 1800,
+              "env_decay": 3000,
+              "env_release": 1500,
+              "env_sustain": 0.6,
+              "lfo1_amount": 0.4,
+              "lfo1_rate": 0.18,
+              "lfo1_shape": 1
+            }
+          },
+          {
+            "id": "pad", "type": "atomik.poly-synth",
+            "name": "Poly Synth", "folded": false,
+            "params": {
+              "chorus.mix": 0.3,
+              "cv.cutoff_amount": 3,
+              "env.amp.attack": 900,
+              "env.amp.decay": 600,
+              "env.amp.release": 1600,
+              "env.amp.sustain": 0.9,
+              "filter.cutoff": 350,
+              "filter.env_amount": 0,
+              "filter.resonance": 0.2,
+              "master.level": -4,
+              "osc.mix": 0.5,
+              "osc1.fine": -7,
+              "osc1.wave": 0,
+              "osc2.fine": 9,
+              "osc2.wave": 0,
+              "spread": 0.5
+            }
+          }
+        ],
+        "cables": [
+          {"from": "mod:env_cv_out", "to": "pad:cutoff_cv_in"},
+          {"from": "mod:lfo1_cv_out", "to": "pad:pan_cv_in"},
+          {"from": "pad:out_l", "to": "boundary:out_l"},
+          {"from": "pad:out_r", "to": "boundary:out_r"}
+        ],
+        "macros": [
+          {"name": "Sweep", "targets": [
+            {"device": "pad", "param": "cv.cutoff_amount", "min": 0.5, "max": 4}
+          ]},
+          {"name": "Drift", "targets": [
+            {"device": "pad", "param": "pan_cv_trim", "min": 0, "max": 1}
+          ]},
+          {"name": "", "targets": []},
+          {"name": "", "targets": []},
+          {"name": "", "targets": []},
+          {"name": "", "targets": []},
+          {"name": "", "targets": []},
+          {"name": "", "targets": []}
+        ],
+        "splits": [
+          {"target": "mod", "key_lo": 0, "key_hi": 127, "vel_lo": 1, "vel_hi": 127, "transpose": 0},
+          {"target": "pad", "key_lo": 0, "key_hi": 127, "vel_lo": 1, "vel_hi": 127, "transpose": 0}
+        ]
+      }
+    },
+    {
+      "id": "channel-2", "type": "atomik.channel",
+      "name": "Sweep Pad Channel", "folded": false,
+      "params": {
+        "fader": 0.6813882,
+        "pan": 0,
+        "send1.level": -9,
+        "send1.on": 1
+      }
+    },
+    {
+      "id": "container-2", "type": "atomik.container",
+      "name": "Arp Stack", "folded": false, "patch": "Chord Arp Stack",
+      "params": {
+        "macro1": 0.625,
+        "macro2": 0.2
+      },
+      "inner": {
+        "devices": [
+          {
+            "id": "chord", "type": "atomik.key-chord",
+            "name": "Key & Chord", "folded": false,
+            "params": {
+              "chord": 2
+            }
+          },
+          {
+            "id": "arp", "type": "atomik.arpeggiator",
+            "name": "Arpeggiator", "folded": false,
+            "params": {
+              "gate": 70,
+              "mode": 2,
+              "octaves": 2,
+              "rate": 3,
+              "run": 1
+            }
+          },
+          {
+            "id": "synth", "type": "atomik.poly-synth",
+            "name": "Poly Synth", "folded": false,
+            "params": {
+              "delay.feedback": 0.35,
+              "delay.mix": 0.25,
+              "delay.time": 375,
+              "env.amp.attack": 3,
+              "env.amp.decay": 260,
+              "env.amp.release": 260,
+              "env.amp.sustain": 0.3,
+              "env.filter.decay": 240,
+              "env.filter.sustain": 0.1,
+              "filter.cutoff": 1800,
+              "filter.env_amount": 0.35,
+              "filter.resonance": 0.2,
+              "master.level": -4,
+              "osc.mix": 0.5,
+              "osc1.wave": 0,
+              "osc2.fine": 8,
+              "osc2.wave": 0,
+              "spread": 0.4
+            }
+          }
+        ],
+        "cables": [
+          {"from": "arp:notes_out", "to": "synth:notes_in"},
+          {"from": "chord:notes_out", "to": "arp:notes_in"},
+          {"from": "synth:out_l", "to": "boundary:out_l"},
+          {"from": "synth:out_r", "to": "boundary:out_r"}
+        ],
+        "macros": [
+          {"name": "Gate", "targets": [
+            {"device": "arp", "param": "gate", "min": 20, "max": 100}
+          ]},
+          {"name": "Cutoff", "targets": [
+            {"device": "synth", "param": "filter.cutoff", "min": 500, "max": 7000}
+          ]},
+          {"name": "", "targets": []},
+          {"name": "", "targets": []},
+          {"name": "", "targets": []},
+          {"name": "", "targets": []},
+          {"name": "", "targets": []},
+          {"name": "", "targets": []}
+        ],
+        "splits": [
+          {"target": "chord", "key_lo": 0, "key_hi": 127, "vel_lo": 1, "vel_hi": 127, "transpose": 0}
+        ]
+      }
+    },
+    {
+      "id": "channel-3", "type": "atomik.channel",
+      "name": "Arp Stack Channel", "folded": false,
+      "params": {
+        "fader": 0.7645302,
+        "pan": -0.25,
+        "send2.level": -7,
+        "send2.on": 1
+      }
+    },
+    {
+      "id": "pulse", "type": "atomik.semi-modular",
+      "name": "Pulse", "folded": false, "patch": "Sequenced Pulse",
+      "params": {
+        "env.amp.attack": 1,
+        "env.amp.decay": 240,
+        "env.amp.release": 110,
+        "env.amp.sustain": 0.3,
+        "env.filter.decay": 220,
+        "env.filter.sustain": 0.1,
+        "filter1.cutoff": 650,
+        "filter1.env": 2.5,
+        "filter1.mode": 5,
+        "filter1.resonance": 0.35,
+        "filter1.track": 0.5,
+        "master.level": 6,
+        "mod1_amount": 0.18,
+        "mod2_amount": 0.25,
+        "osc1.level": 1,
+        "osc1.shape": 0.3,
+        "osc1.type": 1,
+        "osc2.fine": 6,
+        "osc2.level": 0.7,
+        "osc2.octave": -1,
+        "osc2.type": 0,
+        "play.mode": 1,
+        "seq.gate": 55,
+        "seq.on.12": 0,
+        "seq.on.4": 0,
+        "seq.on.8": 0,
+        "seq.pitch.1": 0,
+        "seq.pitch.10": 12,
+        "seq.pitch.11": 0,
+        "seq.pitch.12": 5,
+        "seq.pitch.13": 7,
+        "seq.pitch.14": 3,
+        "seq.pitch.15": 0,
+        "seq.pitch.16": -5,
+        "seq.pitch.2": 0,
+        "seq.pitch.3": 12,
+        "seq.pitch.4": 0,
+        "seq.pitch.5": 7,
+        "seq.pitch.6": 0,
+        "seq.pitch.7": 10,
+        "seq.pitch.8": 0,
+        "seq.pitch.9": 0,
+        "seq.rate": 3,
+        "seq.run": 1
+      },
+      "mods": [
+        { "slot": 0, "source": 9, "target": 7 },
+        { "slot": 1, "source": 10, "target": 4 }
+      ]
+    },
+    {
+      "id": "channel-4", "type": "atomik.channel",
+      "name": "Pulse Channel", "folded": false,
+      "params": {
+        "fader": 0.694589,
+        "pan": 0.2,
+        "send2.level": -10,
+        "send2.on": 1
+      }
+    },
+    {
+      "id": "container-3", "type": "atomik.container",
+      "name": "Wanderer", "folded": false, "patch": "Random Walk Lead",
+      "params": {
+        "macro1": 0.45454544,
+        "macro2": 0.21428572
+      },
+      "inner": {
+        "devices": [
+          {
+            "id": "lfo", "type": "atomik.mod-source",
+            "name": "Mod Source", "folded": false,
+            "params": {
+              "lfo1_rate": 7.3,
+              "lfo1_shape": 2
+            }
+          },
+          {
+            "id": "hold", "type": "atomik.sample-hold",
+            "name": "Sample and Hold", "folded": false,
+            "params": {
+              "clock": 1,
+              "level": 0.3,
+              "rate": 4
+            }
+          },
+          {
+            "id": "scale", "type": "atomik.cv-quantizer",
+            "name": "CV Quantizer", "folded": false,
+            "params": {
+              "root": 9,
+              "scale": 11
+            }
+          },
+          {
+            "id": "lead", "type": "atomik.poly-synth",
+            "name": "Poly Synth", "folded": false,
+            "params": {
+              "delay.feedback": 0.35,
+              "delay.mix": 0.2,
+              "delay.time": 375,
+              "env.amp.attack": 4,
+              "env.amp.decay": 300,
+              "env.amp.release": 200,
+              "env.amp.sustain": 0.7,
+              "filter.cutoff": 1600,
+              "filter.env_amount": 0.4,
+              "filter.resonance": 0.25,
+              "master.level": -7.5,
+              "osc.mix": 0.4,
+              "osc1.wave": 0,
+              "osc2.fine": 6,
+              "osc2.wave": 1
+            }
+          }
+        ],
+        "cables": [
+          {"from": "hold:cv_out", "to": "scale:pitch_cv_in"},
+          {"from": "lead:out_l", "to": "boundary:out_l"},
+          {"from": "lead:out_r", "to": "boundary:out_r"},
+          {"from": "lfo:lfo1_cv_out", "to": "hold:cv_in"},
+          {"from": "scale:pitch_cv_out", "to": "lead:pitch_cv_in"}
+        ],
+        "macros": [
+          {"name": "Range", "targets": [
+            {"device": "hold", "param": "level", "min": 0.05, "max": 0.6}
+          ]},
+          {"name": "Cutoff", "targets": [
+            {"device": "lead", "param": "filter.cutoff", "min": 400, "max": 6000}
+          ]},
+          {"name": "", "targets": []},
+          {"name": "", "targets": []},
+          {"name": "", "targets": []},
+          {"name": "", "targets": []},
+          {"name": "", "targets": []},
+          {"name": "", "targets": []}
+        ],
+        "splits": [
+          {"target": "lead", "key_lo": 0, "key_hi": 127, "vel_lo": 1, "vel_hi": 127, "transpose": 0}
+        ]
+      }
+    },
+    {
+      "id": "channel-5", "type": "atomik.channel",
+      "name": "Wanderer Channel", "folded": false,
+      "params": {
+        "fader": 0.72176296,
+        "pan": 0.3,
+        "send1.level": -8,
+        "send1.on": 1,
+        "send2.level": -6,
+        "send2.on": 1
+      }
     }
   ],
   "cables": [
@@ -673,12 +753,16 @@
     {"from": "container-4:out_r", "to": "master:return1_r"},
     {"from": "container-5:out_l", "to": "master:return2_l"},
     {"from": "container-5:out_r", "to": "master:return2_r"},
+    {"from": "container-6:out_l", "to": "master:insert_return_l"},
+    {"from": "container-6:out_r", "to": "master:insert_return_r"},
     {"from": "drone:out_l", "to": "channel:in_l"},
     {"from": "drone:out_r", "to": "channel:in_r"},
     {"from": "master:fx_send1_l", "to": "container-4:in_l"},
     {"from": "master:fx_send1_r", "to": "container-4:in_r"},
     {"from": "master:fx_send2_l", "to": "container-5:in_l"},
     {"from": "master:fx_send2_r", "to": "container-5:in_r"},
+    {"from": "master:insert_send_l", "to": "container-6:in_l"},
+    {"from": "master:insert_send_r", "to": "container-6:in_r"},
     {"from": "master:main_l", "to": "interface:out_1"},
     {"from": "master:main_r", "to": "interface:out_2"},
     {"from": "pulse:out_l", "to": "channel-4:in_l"},
@@ -700,7 +784,7 @@
   },
   "info": {
     "title": "Moonrise Modular",
-    "author": "Atomik",
+    "author": "Atomik Rack factory",
     "notes": "A slow, spacious piece in A minor at 84 BPM built from the modular instruments: a pad that swells open on each chord, a deep drone, an arpeggio that climbs the seventh chords by itself, a sequenced pulse and a lead that wanders through the scale on its own, with a shimmering reverb and a ping-pong echo. The modular side: instruments made of containers with CV cables, a semi-modular synth with its sequencer, two send effects and a container macro moved by automation."
   },
   "assets": {},
@@ -712,9 +796,15 @@
       {"bar": 1, "num": 4, "den": 4}
     ],
     "loop": {"start": 0, "end": 245760, "enabled": false},
-    "end": 983040,
+    "end": 1167360,
     "next_clip_id": 7,
     "tails": true,
+    "ranges": [
+      {"start": 0, "end": 245760, "name": "Drift", "color": "#589678"},
+      {"start": 245760, "end": 491520, "name": "Arpeggio", "color": "#589678"},
+      {"start": 491520, "end": 983040, "name": "Moonrise", "color": "#c87850"}
+    ],
+    "key": {"root": 9, "scale": "natural_minor"},
     "tracks": [
       {
         "device": "drone", "muted": false, "solo": false, "armed": false,

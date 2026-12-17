@@ -61,7 +61,12 @@
   "devices": [
     {
       "id": "master", "type": "atomik.master",
-      "name": "Master", "folded": false
+      "name": "Master", "folded": false,
+      "params": {
+        "comp.makeup": 5,
+        "comp.on": 1,
+        "comp.ratio": 1
+      }
     },
     {
       "id": "container-5", "type": "atomik.container",
@@ -382,7 +387,7 @@
     },
     {
       "id": "channel", "type": "atomik.channel",
-      "name": "Console Channel", "folded": false,
+      "name": "Drums Channel", "folded": false,
       "params": {
         "fader": 0.82552063,
         "pan": 0
@@ -411,7 +416,7 @@
     },
     {
       "id": "channel-2", "type": "atomik.channel",
-      "name": "Console Channel 2", "folded": false,
+      "name": "Bass Channel", "folded": false,
       "params": {
         "fader": 0.3758904,
         "pan": 0
@@ -460,7 +465,7 @@
     },
     {
       "id": "channel-3", "type": "atomik.channel",
-      "name": "Console Channel 3", "folded": false,
+      "name": "Tines Channel", "folded": false,
       "params": {
         "fader": 0.36874652,
         "pan": -0.25,
@@ -498,7 +503,7 @@
     },
     {
       "id": "channel-4", "type": "atomik.channel",
-      "name": "Console Channel 4", "folded": false,
+      "name": "Pad Channel", "folded": false,
       "params": {
         "fader": 0.30436492,
         "pan": 0,
@@ -533,7 +538,7 @@
     },
     {
       "id": "channel-5", "type": "atomik.channel",
-      "name": "Console Channel 5", "folded": false,
+      "name": "Reed Channel", "folded": false,
       "params": {
         "fader": 0.27652088,
         "pan": 0.2,
@@ -545,11 +550,11 @@
     },
     {
       "id": "bus", "type": "atomik.bus",
-      "name": "Drums", "folded": true
+      "name": "Drum Bus", "folded": true
     },
     {
       "id": "bus-2", "type": "atomik.bus",
-      "name": "Music", "folded": true
+      "name": "Music Bus", "folded": true
     },
     {
       "id": "container-4", "type": "atomik.container",
@@ -928,8 +933,8 @@
       {"channel": "channel-8", "source": "drums"}
     ],
     "buses": [
-      {"bus": "bus", "name": "Drums"},
-      {"bus": "bus-2", "name": "Music"}
+      {"bus": "bus", "name": "Drum Bus"},
+      {"bus": "bus-2", "name": "Music Bus"}
     ],
     "vcas": [
       {"id": 1, "name": "Beat", "color": "#e05a4f", "members": ["channel-2", "bus"]},
@@ -944,7 +949,7 @@
   },
   "info": {
     "title": "Bus Room",
-    "author": "Atomik",
+    "author": "Atomik Rack factory",
     "notes": "A steady four-on-the-floor tune in A minor at 118 BPM, built to be mixed: synthesised drums, a gritty bass, a soft electric keys arpeggio, a slow pad and a reedy lead. The beat ducks for a breakdown, the pad swells in and the lead opens its filter, all by automation. The mixing side: drum pads on their own channels into a Drums bus, a track folder that plays into a Music bus, group levels, two send effects, a mix-bus finish and automation of a filter, a fader and a group level."
   },
   "assets": {},
@@ -956,12 +961,21 @@
       {"bar": 1, "num": 4, "den": 4}
     ],
     "loop": {"start": 0, "end": 245760, "enabled": false},
-    "end": 1474560,
+    "end": 1597440,
     "next_clip_id": 9,
     "tails": true,
+    "ranges": [
+      {"start": 0, "end": 245760, "name": "Intro", "color": "#607da0"},
+      {"start": 245760, "end": 491520, "name": "Beat", "color": "#589678"},
+      {"start": 491520, "end": 737280, "name": "Bass", "color": "#966eaa"},
+      {"start": 737280, "end": 983040, "name": "Lead", "color": "#966eaa"},
+      {"start": 983040, "end": 1228800, "name": "Breakdown", "color": "#966eaa"},
+      {"start": 1228800, "end": 1474560, "name": "Return", "color": "#c87850"}
+    ],
     "groups": [
       {"id": 1, "name": "Music"}
     ],
+    "key": {"root": 9, "scale": "natural_minor"},
     "tracks": [
       {
         "device": "drums", "muted": false, "solo": false, "armed": false,

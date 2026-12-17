@@ -80,7 +80,10 @@
     },
     {
       "id": "channel", "type": "atomik.channel",
-      "name": "Console Channel", "folded": true
+      "name": "Console Channel", "folded": true,
+      "params": {
+        "input.gain": 7.4
+      }
     }
   ],
   "cables": [
@@ -119,7 +122,7 @@
   },
   "info": {
     "title": "Mandolin G Major Scale",
-    "author": "Atomik",
+    "author": "Atomik Rack factory",
     "notes": "G major from G3 to D5 and back in eighth notes: two notes to a string, down and up strokes alternating. Open the clip in the Tab Editor (View > Editors > Tab Editor), loop a few bars and slow it down with the practice bar."
   },
   "assets": {},
@@ -131,7 +134,7 @@
       {"bar": 1, "num": 4, "den": 4}
     ],
     "loop": {"start": 0, "end": 245760, "enabled": false},
-    "end": 983040,
+    "end": 245760,
     "next_clip_id": 2,
     "tails": true,
     "markers": [
