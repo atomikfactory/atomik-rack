@@ -76,7 +76,10 @@
     },
     {
       "id": "channel", "type": "atomik.channel",
-      "name": "Console Channel", "folded": true
+      "name": "Console Channel", "folded": true,
+      "params": {
+        "input.gain": 6.8
+      }
     }
   ],
   "cables": [
@@ -115,7 +118,7 @@
   },
   "info": {
     "title": "Guitar Minor Pentatonic Box",
-    "author": "Atomik",
+    "author": "Atomik Rack factory",
     "notes": "The first box of the A minor pentatonic scale, frets 5 to 8, up and down in eighth notes. Loop it, then raise the practice speed a step at a time. Open the clip in the Tab Editor (View > Editors > Tab Editor), loop a few bars and slow it down with the practice bar."
   },
   "assets": {},
@@ -127,7 +130,7 @@
       {"bar": 1, "num": 4, "den": 4}
     ],
     "loop": {"start": 0, "end": 245760, "enabled": false},
-    "end": 983040,
+    "end": 245760,
     "next_clip_id": 2,
     "tails": true,
     "markers": [
