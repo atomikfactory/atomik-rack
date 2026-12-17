@@ -51,7 +51,7 @@ fn the_new_commands_are_in_the_registry() {
     let c = r
         .get("view.toggle_console_links")
         .expect("view.toggle_console_links");
-    assert_eq!(c.label, "Show Console Links");
+    assert_eq!(c.label, "Show Mixer Links");
     assert!(c.menu);
     assert!(
         r.get("view.toggle_console_devices").is_none(),

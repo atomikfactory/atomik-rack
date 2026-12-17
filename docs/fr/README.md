@@ -1210,7 +1210,7 @@ Clair ou Sombre.
 ### L'éditeur de thème {#the-theme-editor}
 
 L'éditeur liste chaque couleur du thème par groupes (Arrière-plans, Texte, Accents, Vumètres, Arrangement, Rack et
-Console). Chaque rangée a un échantillon et la couleur sous forme de texte :
+Table de mixage). Chaque rangée a un échantillon et la couleur sous forme de texte :
 
 - Cliquez sur l'**échantillon** pour ouvrir le sélecteur de couleur ; **Appliquer** donne la couleur à cette rangée.
 - Cliquez sur le **texte hexadécimal** et tapez une couleur, `#rrggbb` ou `#rrggbbaa` quand la couleur est
@@ -1232,7 +1232,7 @@ utilisé. Quand l'éditeur se ferme, le programme revient au thème utilisé. Le
 | Vumètres | `meter_low`, `meter_mid`, `meter_high` |
 | Arrangement | `lane`, `lane_alt`, `lane_auto`, `grid_bar`, `grid_beat`, `grid_sub`, `row_black`, `key_white`, `key_black` |
 | Rack | `screw_light`, `screw_dark`, `knob_top`, `knob_bottom`, `knob_track`, `knob_pointer`, `jack_light`, `jack_dark`, `jack_hole`, `led_off`, `cable_audio`, `cable_cv`, `cable_notes`, `cable_insert`, `cable_send`, `cable_sidechain`, `cable_shadow` |
-| Console | `io_connected`, `io_free`, `io_unavailable`, `clip` |
+| Table de mixage | `io_connected`, `io_free`, `io_unavailable`, `clip` |
 
 Outre les couleurs, un fichier de thème peut régler `dark` (texte clair sur surfaces sombres), `accent_saturation` et
 `accent_lightness` (les couleurs que reçoivent les appareils et les pistes quand rien ne nomme les leurs ; celles de

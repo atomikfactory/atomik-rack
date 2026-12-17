@@ -5,10 +5,10 @@
 //! Top to bottom: the in-window menu bar (Windows and Linux), the rack view, a draggable
 //! divider, the transport bar ([`TRANSPORT_HEIGHT`]), the lower pane and the status bar. The
 //! lower pane shows the arrangement, the piano roll in its place while a clip is open, or the
-//! console (Mixer ▸ Console / F5 swaps it with the arrangement). View ▸
+//! console (Mixer ▸ Mixer / F5 swaps it with the arrangement). View ▸
 //! Arrangement hides the lower pane (the rack then reaches the transport bar).
 //!
-//! **Maximised console** (Mixer ▸ Maximise Console / Shift+F5, or the console's MAX button):
+//! **Maximised console** (Mixer ▸ Maximise Mixer / Shift+F5, or the console's MAX button):
 //! the console fills everything from the menu bar to the transport bar, which moves to the
 //! bottom; the rack is hidden. The divider position and the pane flags are app state
 //! ([`UiState`], `ui-state.json`), not project data.

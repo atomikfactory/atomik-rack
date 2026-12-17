@@ -217,7 +217,10 @@ fn the_status_message_names_what_was_made() {
     let delay = c.view().selected().unwrap().clone();
     let delay_name = c.doc().device(&delay).unwrap().name.clone();
     let channel = c.doc().console.channel_of(&synth).unwrap().channel.clone();
-    let channel_name = c.doc().device(&channel).unwrap().name.clone();
+    // The channel is named after what feeds it (the name the user sees on the track), not
+    // after the strip's own device ("Console Channel 3").
+    let channel_name = name.clone();
+    assert_ne!(channel_name, c.doc().device(&channel).unwrap().name);
     assert_eq!(
         c.last_rejection(),
         Some(format!("Created {delay_name} on insert 1 of {channel_name}").as_str())

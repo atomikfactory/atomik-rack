@@ -50,7 +50,7 @@ fn fixed_texts(entries: &[MenuEntry], out: &mut Vec<String>) {
 }
 
 /// Texts that read the same in French (a name or an abbreviation).
-const SAME_IN_FRENCH: &[&str] = &["Console", "Mono", "Rack", "Players", "Plugins", "Transport"];
+const SAME_IN_FRENCH: &[&str] = &["Mono", "Rack", "Players", "Plugins", "Transport"];
 
 #[test]
 fn every_fixed_menu_text_has_a_french_entry() {

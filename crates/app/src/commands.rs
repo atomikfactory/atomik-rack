@@ -389,9 +389,9 @@ pub enum AppCommand {
     /// View > Marker List: the list of markers and ranges docked at the right edge of the
     /// arrangement (saved with the view state).
     ToggleMarkerList,
-    /// Mixer ▸ Console (F5): swap the arrangement and the console in the lower pane.
+    /// Mixer ▸ Mixer (F5): swap the arrangement and the console in the lower pane.
     ToggleConsole,
-    /// Mixer ▸ Maximise Console (Shift+F5): the console over the rack, or back.
+    /// Mixer ▸ Maximise Mixer (Shift+F5): the console over the rack, or back.
     MaximiseConsole,
     /// Mixer > Delete Channel (Delete in the console): removes the selected strips; a strip an
     /// instrument feeds goes with the instrument and its track.
@@ -4431,7 +4431,7 @@ mod tests {
         assert_eq!(find(&win, "Zoom In").as_deref(), Some("Ctrl+="));
         assert_eq!(find(&win, "Return to Zero").as_deref(), Some("Enter"));
         assert_eq!(find(&win, "Back of Rack").as_deref(), Some("Tab"));
-        assert_eq!(find(&win, "Maximise Console").as_deref(), Some("Shift+F5"));
+        assert_eq!(find(&win, "Maximise Mixer").as_deref(), Some("Shift+F5"));
         assert_eq!(find(&win, "Cables: Hide"), None);
         // The standard profile shows its own keys, so a remap changes the menu.
         let reference = Keymap::bundled(Profile::Standard, Os::Mac);
@@ -4975,8 +4975,8 @@ mod tests {
         assert!(!find("Undo").enabled);
         assert!(find("Redo").enabled);
         assert_eq!(find("Save").checked, None);
-        assert_eq!(find("Console").checked, Some(true));
-        assert_eq!(find("Maximise Console").checked, Some(false));
+        assert_eq!(find("Mixer").checked, Some(true));
+        assert_eq!(find("Maximise Mixer").checked, Some(false));
         assert_eq!(find("Delay Compensation").checked, Some(false));
         let front = menus(&state(), &keymap);
         let back = front[2].items().next().unwrap();

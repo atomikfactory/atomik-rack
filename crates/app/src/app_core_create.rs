@@ -200,7 +200,14 @@ impl<S: EngineSink> AppCore<S> {
                 for ch in &doc.console.channels {
                     let chain = insert_chain(doc, &self.registry, &ch.channel);
                     if let Some(slot) = chain.iter().position(|k| k == key) {
-                        let channel = doc.device(&ch.channel).map_or("channel", |d| &d.name);
+                        // The channel is named after what feeds it ("Mono Bass"), the name the
+                        // user chose, not the strip's own device ("Console Channel 3").
+                        let channel = ch
+                            .source
+                            .as_ref()
+                            .and_then(|s| doc.device(s))
+                            .or_else(|| doc.device(&ch.channel))
+                            .map_or("channel", |d| &d.name);
                         return Some(format!(
                             "Created {name} on insert {} of {channel}",
                             slot + 1

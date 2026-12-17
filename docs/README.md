@@ -1061,7 +1061,7 @@ never touched. A theme that leaves a colour out takes it from the built-in theme
 ### The theme editor
 
 The editor lists every colour of the theme in groups (Backgrounds, Text, Accents, Meters, Arrangement, Rack and
-Console). Each row has a swatch and the colour as text:
+Mixer). Each row has a swatch and the colour as text:
 
 - Click the **swatch** to open the colour picker; **Apply** gives the colour to that row.
 - Click the **hex text** and type a colour, `#rrggbb` or `#rrggbbaa` when the colour is see-through. The row changes as
@@ -1082,7 +1082,7 @@ editor closes the program goes back to the theme in use. The colour tokens:
 | Meters | `meter_low`, `meter_mid`, `meter_high` |
 | Arrangement | `lane`, `lane_alt`, `lane_auto`, `grid_bar`, `grid_beat`, `grid_sub`, `row_black`, `key_white`, `key_black` |
 | Rack | `screw_light`, `screw_dark`, `knob_top`, `knob_bottom`, `knob_track`, `knob_pointer`, `jack_light`, `jack_dark`, `jack_hole`, `led_off`, `cable_audio`, `cable_cv`, `cable_notes`, `cable_insert`, `cable_send`, `cable_sidechain`, `cable_shadow` |
-| Console | `io_connected`, `io_free`, `io_unavailable`, `clip` |
+| Mixer | `io_connected`, `io_free`, `io_unavailable`, `clip` |
 
 Besides the colours a theme file can set `dark` (light type on dark surfaces), `accent_saturation` and
 `accent_lightness` (the colours the devices and tracks get when nothing names theirs; Synthwave's are neon),

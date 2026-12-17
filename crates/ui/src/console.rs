@@ -357,6 +357,10 @@ fn plate_rect(name: Rect) -> Rect {
     name.inset((-2.0, -2.0))
 }
 
+/// The size of the text of the small buttons of a name plate (FFT, RACK, SEQ). It was 5.2, too small
+/// to read; the buttons are tall enough for this.
+const BUTTON_TEXT: f32 = 7.0;
+
 /// The RACK and SEQ jump buttons along the bottom of a name plate, between the caption and the
 /// lamp.
 fn jump_rects(name: Rect) -> [(Jump, Rect); 2] {
@@ -6823,19 +6827,17 @@ fn name_plate(
     c.fill_with(RoundedRect::from_rect(r, 3.0), t.plate);
     c.fill_with(RoundedRect::new(r.x0, r.y0, r.x1, r.y0 + 3.0, 1.5), accent);
     let col = if dim { t.text_muted } else { t.text };
-    c.text(
-        &TextRun::new(
-            crate::paint::fit_label_raw(
-                name,
-                r.width() - 8.0 - if meter.is_some() { 34.0 } else { 0.0 },
-                10.0,
-            ),
-            pt(r.x0 + 5.0, r.y0 + 15.0),
-            10.0,
-            col,
-        )
-        .weight(700),
+    // The name takes the room the lock and FFT buttons leave. A long one is set smaller (down to
+    // 8) before it is cut, so "Drum machine" reads whole where "Drum ma." used to show.
+    let (shown, size) = crate::paint::fit_label_shrink(
+        c,
+        name,
+        r.width() - 8.0 - if meter.is_some() { 34.0 } else { 0.0 },
+        10.0,
+        8.0,
+        700,
     );
+    c.text(&TextRun::verbatim(&shown, pt(r.x0 + 5.0, r.y0 + 15.0), size, col).weight(700));
     c.text(
         &TextRun::new(caption, pt(r.x0 + 5.0, r.y1 - 3.5), 6.0, t.text_muted)
             .weight(600)
@@ -6852,13 +6854,13 @@ fn name_plate(
             "FFT",
             lit.then_some(t.highlight),
             true,
-            5.2,
+            BUTTON_TEXT,
         );
     }
     if jumps {
         for (jump, rect) in jump_rects(name_rect) {
             let label = if jump == Jump::Rack { "RACK" } else { "SEQ" };
-            small_button(c, st, rect, label, None, true, 5.2);
+            small_button(c, st, rect, label, None, true, BUTTON_TEXT);
         }
     }
 }

@@ -38,6 +38,11 @@ may break APIs and the patch and project formats.
 
 ### Fixed
 
+- **One name for the mixer, and names you chose.** The mixer is "Mixer" everywhere: the Mixer menu's Console item and
+  View's Show Console Links are now Mixer, Maximise Mixer and Show Mixer Links (the command ids and shortcuts are
+  unchanged). A message about an effect now names the channel after your track ("on insert 1 of Mono Bass") instead of
+  "Console Channel 3", a long strip name is set a little smaller before it is cut, and the FFT, RACK and SEQ buttons of
+  a mixer strip use readable text.
 - **Messages are no longer all red.** A message that tells you something went well ("Created Reverb on insert 1 of Mono
   Bass", imports, saves, bounces) now shows in a neutral box; only refusals and failures stay red. A long message is cut
   at its end with a dot and always fits the window, instead of being clipped at both ends.
