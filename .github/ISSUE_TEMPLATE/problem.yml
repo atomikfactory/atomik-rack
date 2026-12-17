@@ -1,0 +1,54 @@
+name: Report a problem
+description: Something went wrong, or did not work the way you expected
+title: "Problem: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for telling us. Atomik Rack sent nothing here by itself: you are reading this form
+        in your browser, and it is only sent if you press **Submit new issue**. Edit or delete
+        anything below first. Please leave out file paths, your name and anything private.
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened
+      description: In your own words. A screenshot helps.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps
+      description: What you did, one step per line, so we can see it too.
+      placeholder: |
+        1.
+        2.
+        3.
+  - type: textarea
+    id: crash
+    attributes:
+      label: Crash details
+      description: Filled in by the program after a crash (plugin names and the error message, with folders removed). Delete it if you prefer.
+      render: text
+  - type: input
+    id: version
+    attributes:
+      label: Atomik Rack version
+  - type: input
+    id: os
+    attributes:
+      label: Operating system
+  - type: input
+    id: arch
+    attributes:
+      label: CPU
+  - type: input
+    id: audio-backend
+    attributes:
+      label: Audio host
+      description: The kind of audio system in use (WASAPI, ASIO, CoreAudio, ALSA or JACK).
