@@ -557,20 +557,13 @@ pub(super) enum PresetList {
 /// How long a failed list of presets is left alone before the next opening asks again.
 const PRESET_RETRY_SECS: f64 = 5.0;
 
-/// Where a preset load is.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum LoadStage {
-    /// The state the plugin holds is being captured, so that the step goes back to it.
-    Before,
-    /// The plugin is loading the preset.
-    Loading,
-}
-
 /// A preset being loaded into a live plugin without the interface waiting for it.
 #[derive(Debug, Clone)]
 struct PresetLoad {
     preset: String,
-    stage: LoadStage,
+    /// The plugin was asked to load it (before that, the state the step goes back to is being
+    /// captured); `PluginManager::collect_preset_load` says when it is done.
+    asked: bool,
 }
 
 /// How many plugin processes load at the same time when a project opens.
@@ -2222,7 +2215,7 @@ impl<S: EngineSink> AppCore<S> {
             // when it is back (the stored state stays meanwhile).
             return false;
         }
-        if let Err(e) = self.plugins.host.manager().request_capture(id) {
+        if let Err(e) = self.plugins.host.manager().ask_capture(id) {
             self.plugins
                 .log(format!("[{key}] cannot capture state: {e}"));
             return false;
@@ -2240,7 +2233,7 @@ impl<S: EngineSink> AppCore<S> {
         }
         let ids: Vec<InstanceId> = self.plugins.capturing.keys().copied().collect();
         for id in ids {
-            let Some(landed) = self.plugins.host.manager().poll_capture(id) else {
+            let Some(landed) = self.plugins.host.manager().collect_capture(id) else {
                 continue;
             };
             let Some(wanted) = self.plugins.capturing.remove(&id) else {
@@ -2561,7 +2554,7 @@ impl<S: EngineSink> AppCore<S> {
             device.clone(),
             PresetLoad {
                 preset: preset.to_string(),
-                stage: LoadStage::Before,
+                asked: false,
             },
         );
         self.advance_preset_load(device)
@@ -2579,9 +2572,9 @@ impl<S: EngineSink> AppCore<S> {
     }
 
     /// Takes the load of `key` as far as it goes without waiting: capturing the state the step
-    /// goes back to, loading, and asking for the state that results (which
-    /// [`Self::plugins_poll_captures`] turns into the undo step). False when it failed, which
-    /// is told to the user.
+    /// goes back to, asking for the load, collecting it, and asking for the state that results
+    /// (which [`Self::plugins_poll_captures`] turns into the undo step). False when it failed,
+    /// which is told to the user.
     fn advance_preset_load(&mut self, key: &DeviceKey) -> bool {
         let Some(load) = self.plugins.preset_loads.get(key).cloned() else {
             return true;
@@ -2591,7 +2584,7 @@ impl<S: EngineSink> AppCore<S> {
             self.plugins.preset_loads.remove(key);
             return false;
         };
-        if load.stage == LoadStage::Before {
+        if !load.asked {
             // The step must go back to what the plugin holds now, whatever it did since the
             // last capture: the capture is asked for in the background and waited for here.
             if self.plugins.dirty.contains_key(&id) {
@@ -2602,38 +2595,31 @@ impl<S: EngineSink> AppCore<S> {
             if self.plugins.capturing.contains_key(&id) {
                 return true;
             }
-            match self
+            if let Err(e) = self
                 .plugins
                 .host
                 .manager()
-                .begin_load_preset(id, &load.preset)
+                .ask_preset_load(id, &load.preset)
             {
-                Err(e) => {
-                    self.plugins.preset_loads.remove(key);
-                    self.reject(e.to_string());
-                    return false;
-                }
-                Ok(true) => {}
-                Ok(false) => {
-                    if let Some(l) = self.plugins.preset_loads.get_mut(key) {
-                        l.stage = LoadStage::Loading;
-                    }
-                    return true;
-                }
+                self.plugins.preset_loads.remove(key);
+                self.reject(e.to_string());
+                return false;
             }
-        } else {
-            match self.plugins.host.manager().poll_load_preset(id) {
-                None => return true,
-                Some(Err(e)) => {
-                    self.plugins.preset_loads.remove(key);
-                    self.reject(e.to_string());
-                    return false;
-                }
-                Some(Ok(())) => {}
+            if let Some(l) = self.plugins.preset_loads.get_mut(key) {
+                l.asked = true;
             }
         }
+        match self.plugins.host.manager().collect_preset_load(id) {
+            None => return true,
+            Some(Err(e)) => {
+                self.plugins.preset_loads.remove(key);
+                self.reject(e.to_string());
+                return false;
+            }
+            Some(Ok(())) => {}
+        }
         // Loaded: the plugin's new state is asked for, and the step is made when it lands.
-        if let Err(e) = self.plugins.host.manager().request_capture(id) {
+        if let Err(e) = self.plugins.host.manager().ask_capture(id) {
             self.plugins.preset_loads.remove(key);
             self.reject(format!("cannot read the plugin after loading: {e}"));
             return false;
