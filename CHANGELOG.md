@@ -54,10 +54,11 @@ may break APIs and the patch and project formats.
 - **Messages are no longer all red.** A message that tells you something went well ("Created Reverb on insert 1 of Mono
   Bass", imports, saves, bounces) now shows in a neutral box; only refusals and failures stay red. A long message is cut
   at its end with a dot and always fits the window, instead of being clipped at both ends.
-- **Exporting a song stops where the music stops.** The first export of a short beat used to carry the empty bars up to the
-  default song End (a 4-bar loop gave a 40-second file that was mostly silence). Export Song as Audio File now ends at
-  the song End or at the end of the last clip, whichever comes first, plus the tail of the effects. Export Loop and
-  Export Selection are as before. (Loudness is not changed: the export does not normalise unless you ask it to.)
+- **Exporting a song stops where the music stops.** The first export of a short beat used to carry the empty
+  bars up to the default song End (a 4-bar loop gave a 40-second file that was mostly silence). Export Song as
+  Audio File now ends at the song End or at the end of the last clip, whichever comes first, plus the tail of
+  the effects. Export Loop and Export Selection are as before. (Loudness is not changed: the export does not
+  normalise unless you ask it to.)
 - **Stopping the assistant keeps what it already did.** The conversation keeps every step the assistant had finished
   when you pressed Stop, so it remembers the proposals it made before you stopped it; before, Stop rolled the
   conversation back to your message and the assistant forgot them.
