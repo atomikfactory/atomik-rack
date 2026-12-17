@@ -144,9 +144,12 @@ pub struct Session {
 impl Session {
     /// A session on the starter project, or on the file at `file` (already validated), with
     /// `library` as its library folder (`None`: it has none, and Save to Library refuses).
+    /// `factory` loads the factory library the way the app does; without it the session sees
+    /// only its own library.
     pub fn open(
         file: Option<&Path>,
         library: Option<PathBuf>,
+        factory: bool,
         logical: Size,
         scale: f64,
         os: Os,
@@ -165,7 +168,9 @@ impl Session {
         // The factory library (templates, examples, kits, patches) is found the way the app finds
         // it: the `ATOMIK_FACTORY_DIR` variable, or the `factory/` folder beside the program or
         // at the top of the repository it runs from.
-        shell.set_factory_folder(atomik_app::factory::locate());
+        if factory {
+            shell.set_factory_folder(atomik_app::factory::locate());
+        }
         shell.handle(&UiEvent::ScaleChanged(scale));
         shell.handle(&UiEvent::Resize(logical));
         if let Some(file) = file {
@@ -519,6 +524,11 @@ session status.",
                 "string",
                 "The library folder of the session (Save to Library writes there, session_library loads from it); inside the allowed folders, made when missing. Without it the session has no library.",
             ),
+            (
+                "factory",
+                "boolean",
+                "Load the factory library (templates, examples, kits, patches) as the app does (default true); false gives a session that sees only its own `library`.",
+            ),
         ],
         &[],
     )
@@ -558,9 +568,11 @@ fn open(server: &mut Server, args: &Args) -> Result<ToolOutput, String> {
         None => None,
         Some(name) => Some(library_folder(server, name)?),
     };
+    let factory = args.opt_bool("factory")?.unwrap_or(true);
     let mut session = Session::open(
         file.as_deref(),
         library,
+        factory,
         Size::new(width, height),
         scale,
         os,

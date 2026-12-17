@@ -246,7 +246,7 @@ fn the_whole_song_runs_from_the_start_to_the_end_with_black_around_the_film() {
     });
     let plan = film_plan(c.doc(), true).unwrap();
     assert_eq!(plan.request.span, ExportSpan::Song);
-    let end = c.doc().song.end_tick();
+    let end = c.doc().song.export_end_tick();
     let song_us = (u128::from(c.doc().song.frame_at(end, c.doc().sample_rate)) * 1_000_000
         / u128::from(c.doc().sample_rate)) as u64;
     assert_eq!(plan.cut.black_before_us, 2 * S as u64);

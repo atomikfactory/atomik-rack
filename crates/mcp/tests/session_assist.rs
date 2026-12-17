@@ -582,7 +582,7 @@ mod library {
         ok(
             &mut s,
             "session_open",
-            json!({"path": file, "library": lib.to_string_lossy()}),
+            json!({"path": file, "library": lib.to_string_lossy(), "factory": false}),
         );
         ok(
             &mut s,
