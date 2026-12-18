@@ -770,7 +770,7 @@ pub enum AppCommand {
     /// Help ▸ Export Diagnostics…: one report (settings, plugin state, counters, the last crash
     /// and the log) to attach to an issue.
     ExportDiagnostics,
-    /// Help ▸ Guided Tour: a new song and the floating panel that walks through making a first
+    /// Help ▸ First Song Tour: a new song and the floating panel that walks through making a first
     /// song (asks about unsaved changes).
     GuidedTour,
     /// Help ▸ First Beat Tour: a new song and the floating panel that walks through making a first
@@ -4598,7 +4598,7 @@ mod tests {
             labels(11),
             [
                 "Command Palette\u{2026}",
-                "Guided Tour",
+                "First Song Tour",
                 "First Beat Tour",
                 "Help Mode",
                 "Keyboard Shortcuts",

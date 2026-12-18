@@ -2829,7 +2829,7 @@
 {"pop_clip":true},
 {"fill":{"rect":[0.00,0.00,1100.00,28.00]},"brush":"#1c1e23ff"},
 {"stroke":{"line":[0.00,27.50,1100.00,27.50]},"width":1.00,"cap":"round","join":"round","brush":"#0000008c"},
-{"text":"CONSOLE","at":[10.00,18.00],"size":10.00,"weight":700,"align":"start","color":"#ece8e1ff","spacing":1.20},
+{"text":"TABLE DE MIX","at":[10.00,18.00],"size":10.00,"weight":700,"align":"start","color":"#ece8e1ff","spacing":1.20},
 {"fill":{"rrect":[70.00,6.00,156.00,24.00,2.50]},"brush":"#00000073"},
 {"fill":{"rrect":[70.00,5.00,156.00,23.00,2.50]},"brush":"#3b4047ff"},
 {"stroke":{"line":[72.00,5.50,154.00,5.50]},"width":1.00,"cap":"round","join":"round","brush":"#ffffff24"},

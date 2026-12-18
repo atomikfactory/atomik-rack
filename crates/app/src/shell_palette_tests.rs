@@ -168,7 +168,7 @@ fn it_lists_the_menu_items_and_the_other_commands_but_not_the_ones_that_need_a_p
     assert!(v.entries().len() > 400, "{} entries", v.entries().len());
     let named = |name: &str| v.entries().iter().find(|e| e.name == name);
     // A menu item has its menu path; a command only the keys reach has its group.
-    let guided = named("Guided Tour").expect("a Help menu item");
+    let guided = named("First Song Tour").expect("a Help menu item");
     assert_eq!(guided.path, "Help");
     assert_eq!(guided.id, "help.guided_tour");
     let pane = v
@@ -240,7 +240,7 @@ fn typing_guided_and_enter_runs_the_command_and_closes_the_palette() {
     let mut s = shell_in(&d);
     s.execute(AppCommand::CommandPalette);
     type_text(&mut s, "guided");
-    assert_eq!(names(&s)[0], "Guided Tour");
+    assert_eq!(names(&s)[0], "First Song Tour");
     assert!(!s.guide_open());
     press(&mut s, Key::Enter, Modifiers::NONE);
     assert!(!s.palette_open());
@@ -426,7 +426,7 @@ fn the_last_commands_come_first_with_nothing_typed_and_are_kept_in_a_file() {
     let list = names(&s);
     assert_eq!(
         &list[..2],
-        ["Sequencer Only", "Guided Tour"],
+        ["Sequencer Only", "First Song Tour"],
         "{:?}",
         &list[..4]
     );

@@ -948,7 +948,7 @@ fn the_wheel_over_the_matrix_steps_the_preset() {
     let wheel = |d: f64| UiEvent::Wheel {
         delta: Vec2::new(0.0, d),
         pos: c,
-        modifiers: Modifiers::NONE,
+        modifiers: Modifiers::ALT,
     };
     let a = v.handle(&wheel(1.0), document.doc(), &registry());
     assert_eq!(set_params(&a), vec![("preset".to_string(), 5.0, None)]);
@@ -1081,7 +1081,7 @@ fn the_wheel_steps_a_knob_and_shift_is_fine() {
         pos: p,
         modifiers: m,
     };
-    let a = v.handle(&wheel(1.0, Modifiers::NONE), document.doc(), &registry());
+    let a = v.handle(&wheel(1.0, Modifiers::ALT), document.doc(), &registry());
     let s = set_params(&a);
     assert_eq!(s.len(), 1);
     assert!((s[0].1 - 0.77).abs() < 1e-4, "{s:?}");
@@ -1265,7 +1265,7 @@ proptest! {
                 2 => actions.extend(v.handle(&UiEvent::Wheel {
                     delta: Vec2::new(0.0, if fx > 0.5 { 1.0 } else { -1.0 }),
                     pos: p,
-                    modifiers: Modifiers::NONE,
+                    modifiers: Modifiers::ALT,
                 }, document.doc(), &reg)),
                 3 => {
                     actions.extend(v.handle(&down_with(p, PointerButton::Secondary, 1), document.doc(), &reg));

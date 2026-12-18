@@ -11393,7 +11393,7 @@ impl<B: AudioBackend> Shell<B> {
         }
     }
 
-    /// Help > Guided Tour and First Beat Tour: a new starter song and the guide panel of `tour` at
+    /// Help > First Song Tour and First Beat Tour: a new starter song and the guide panel of `tour` at
     /// its first step.
     fn start_guide(&mut self, tour: Tour) {
         self.core.new_document();

@@ -276,7 +276,7 @@ fn the_position_knob_drags_and_takes_the_wheel_with_a_tooltip() {
         &UiEvent::Wheel {
             delta: Vec2::new(0.0, 1.0),
             pos: c,
-            modifiers: Modifiers::NONE,
+            modifiers: Modifiers::ALT,
         },
         &doc,
         &reg,

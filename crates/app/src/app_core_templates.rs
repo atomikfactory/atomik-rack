@@ -68,6 +68,8 @@ pub struct TemplatePreview {
     pub tempo_bpm: f64,
     /// The time signature at the start of the song: beats per bar and the beat unit.
     pub meter: (u8, u8),
+    /// The song key (`A minor`), when the song has one.
+    pub key: Option<String>,
 }
 
 /// What the core remembers about the templates folder.
@@ -246,6 +248,7 @@ impl<S: EngineSink> AppCore<S> {
             tracks,
             tempo_bpm: doc.tempo_bpm,
             meter,
+            key: doc.song.harmony.key.map(|k| k.name()),
         })
     }
 

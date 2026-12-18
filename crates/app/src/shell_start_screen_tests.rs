@@ -409,15 +409,14 @@ fn the_card_reads_a_template_when_the_keys_or_the_pointer_reach_it() {
     maker.core_mut().save_as_template("Drums").unwrap();
     let mut s = started(&d, "{}", &[]);
     s.execute(AppCommand::StartScreen);
-    assert_eq!(s.start_screen().unwrap().preview(0), None);
+    assert!(
+        s.start_screen().unwrap().preview(0).is_some(),
+        "every template is read as the box opens, for the tempo and key on its row"
+    );
     press(&mut s, Key::Down);
     press(&mut s, Key::Down);
     assert_eq!(s.start_screen().unwrap().focus(), Target::Template(0));
-    let preview = s
-        .start_screen()
-        .unwrap()
-        .preview(0)
-        .expect("read on demand");
+    let preview = s.start_screen().unwrap().preview(0).expect("read");
     assert_eq!(
         preview.tracks.len(),
         s.core().doc().song.tracks.len().max(1)

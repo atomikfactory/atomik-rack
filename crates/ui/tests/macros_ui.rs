@@ -152,7 +152,7 @@ fn a_driven_rack_control_edits_through_the_macro_and_keeps_its_menu() {
         &UiEvent::Wheel {
             delta: atomik_ui::kurbo::Vec2::new(0.0, 1.0),
             pos: at,
-            modifiers: Modifiers::NONE,
+            modifiers: Modifiers::ALT,
         },
         &doc,
         &registry(),

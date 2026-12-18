@@ -195,7 +195,7 @@ fn double_click_resets_to_the_default_and_wheel_steps() {
         &UiEvent::Wheel {
             delta: Vec2::new(0.0, 1.0),
             pos: q,
-            modifiers: Modifiers::NONE,
+            modifiers: Modifiers::ALT,
         },
         &doc,
         &reg,
@@ -634,7 +634,7 @@ fn wheel_event(pos: Point, dy: f64, modifiers: Modifiers) -> UiEvent {
 }
 
 #[test]
-fn the_wheel_over_a_knobs_label_scrolls_and_over_the_knob_changes_it() {
+fn the_wheel_scrolls_over_a_knob_unless_alt_or_shift_is_held() {
     let (doc, reg, mut v) = setup();
     v.set_bounds(atomik_ui::kurbo::Rect::new(0.0, 0.0, 560.0, 420.0));
     v.sync(&doc, &reg);
@@ -658,8 +658,13 @@ fn the_wheel_over_a_knobs_label_scrolls_and_over_the_knob_changes_it() {
     assert!(v.scroll_y() > before, "the strip scrolled");
     // Over the knob itself the wheel still changes it, scrolled or not.
     let knob = v.control_center(&key("ch-bass"), "eq.lf.gain").unwrap();
+    let plain = v.handle(&wheel_event(knob, 1.0, Modifiers::NONE), &doc, &reg);
+    assert!(
+        set_params(&plain).is_empty(),
+        "a plain wheel scrolls: {plain:?}"
+    );
     let before = v.scroll_y();
-    let on_knob = v.handle(&wheel_event(knob, 1.0, Modifiers::NONE), &doc, &reg);
+    let on_knob = v.handle(&wheel_event(knob, 1.0, Modifiers::ALT), &doc, &reg);
     assert_eq!(set_params(&on_knob).len(), 1, "{on_knob:?}");
     assert!((v.scroll_y() - before).abs() < 1e-9, "no scrolling");
     // Shift keeps the fine step over the knob, as in the rack.
@@ -668,7 +673,7 @@ fn the_wheel_over_a_knobs_label_scrolls_and_over_the_knob_changes_it() {
     // A button (the whole cell is the button) is still the control under the wheel.
     let b = v.control_center(&key("ch-lead"), "mute");
     if let Some(b) = b {
-        let w = v.handle(&wheel_event(b, 1.0, Modifiers::NONE), &doc, &reg);
+        let w = v.handle(&wheel_event(b, 1.0, Modifiers::ALT), &doc, &reg);
         assert_eq!(set_params(&w).len(), 1, "{w:?}");
     }
 }

@@ -928,23 +928,28 @@ impl Browser {
                         theme.accent_for_type(d.type_id),
                     );
                     c.text(
-                        &TextRun::new(d.name, pt(r.x0 + 26.0, r.y0 + 14.0), 11.0, theme.text)
+                        &TextRun::new(d.name, pt(r.x0 + 26.0, r.y0 + 11.0), 11.0, theme.text)
                             .weight(600),
                     );
-                    // What the device does, in a line; nothing for a device without one (never the
-                    // type id: that is for developers).
+                    // What the device does, in up to two lines that break between words; nothing
+                    // for a device without one (never the type id: that is for developers).
                     if let Some(line) = crate::device_blurb::blurb(d.type_id) {
-                        c.text(&TextRun::new(
-                            crate::paint::fit_label(line, r.width() - 34.0, 8.0),
-                            pt(r.x0 + 26.0, r.y0 + 26.0),
-                            8.0,
-                            theme.text_muted,
-                        ));
+                        for (n, text) in crate::paint::wrap_words(line, r.width() - 34.0, 8.0, 2)
+                            .into_iter()
+                            .enumerate()
+                        {
+                            c.text(&TextRun::new(
+                                text,
+                                pt(r.x0 + 26.0, r.y0 + 20.5 + 9.0 * n as f64),
+                                8.0,
+                                theme.text_muted,
+                            ));
+                        }
                     }
                     c.text(
                         &TextRun::new(
                             kind_label(d),
-                            pt(r.x1 - 8.0, r.y0 + 14.0),
+                            pt(r.x1 - 8.0, r.y0 + 11.0),
                             7.0,
                             theme.text_muted,
                         )

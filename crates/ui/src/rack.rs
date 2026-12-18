@@ -5242,6 +5242,7 @@ impl RackView {
             return;
         }
         if matches!(self.drag, Drag::None)
+            && self.wheel_edits_control(modifiers)
             && let Some(Hit::Control(i, slot)) = self.hit(pos)
         {
             if let Some(a) =

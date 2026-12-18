@@ -12,6 +12,7 @@
 {"text":"Open…","at":[174.00,313.00],"size":13.00,"weight":400,"align":"start","color":"#1b1e23ff"},
 {"stroke":{"rrect":[164.00,353.00,414.00,379.00,6.00]},"width":1.50,"cap":"round","join":"round","brush":"#0a5fc2ff"},
 {"text":"Band Rehearsal","at":[174.00,371.00],"size":13.00,"weight":400,"align":"start","color":"#1b1e23ff"},
+{"text":"120 BPM","at":[404.00,370.50],"size":11.00,"weight":400,"align":"end","color":"#4d545eff"},
 {"text":"Beat Sketch","at":[174.00,397.00],"size":13.00,"weight":400,"align":"start","color":"#1b1e23ff"},
 {"text":"2023-11-14","at":[826.00,283.50],"size":11.00,"weight":400,"align":"end","color":"#4d545eff"},
 {"text":"Night Drive","at":[452.00,284.00],"size":13.00,"weight":400,"align":"start","color":"#1b1e23ff"},

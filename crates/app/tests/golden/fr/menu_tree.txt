@@ -702,7 +702,7 @@ Fenêtre
   open song 3
 Aide
   Palette de commandes… [Ctrl+Maj+K]
-  Visite guidée
+  Visite du premier morceau
   Visite du premier beat
   Mode aide [Maj+F1]
   Raccourcis clavier [F1]

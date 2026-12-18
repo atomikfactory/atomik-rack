@@ -384,7 +384,7 @@ fn doing_each_first_beat_step_in_turn_moves_on_to_its_closing_page() {
     }
     assert!(g.finished());
     let text = g.lines().join("\n");
-    assert!(text.contains("MAKE YOUR FIRST BEAT") && text.contains("That is a first beat"));
+    assert!(text.contains("FIRST BEAT TOUR") && text.contains("That is a first beat"));
     assert!(!text.contains("STEP") && !text.contains("first song"));
 }
 
@@ -394,7 +394,7 @@ fn back_and_skip_walk_the_first_beat_and_the_header_counts_its_steps() {
     assert!(
         g.lines()
             .join("\n")
-            .contains("MAKE YOUR FIRST BEAT   STEP 1 OF 7")
+            .contains("FIRST BEAT TOUR   STEP 1 OF 7")
     );
     g.press(Button::Skip);
     g.press(Button::Skip);
