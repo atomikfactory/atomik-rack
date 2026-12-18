@@ -3285,3 +3285,74 @@ fn every_exercise_ends_one_bar_after_its_last_note_and_sits_near_minus_18_lufs()
         );
     }
 }
+
+// ------------------------------------------------------------------------- browse patches
+
+/// The texts a painted file browser draws.
+fn browser_texts(c: &mut AppCore<RecordingSink>) -> Vec<String> {
+    let mut dl = atomik_ui::DisplayList::new();
+    c.file_browser_mut().paint(&mut dl);
+    dl.texts().iter().map(|t| (*t).to_owned()).collect()
+}
+
+#[test]
+fn browse_patches_on_a_fresh_install_lists_the_factory_kits_for_the_device_and_no_error() {
+    let tmp = Tmp::new("browse-fresh");
+    let mut c = shown(&tmp);
+    for (k, ty) in [
+        ("drums", "atomik.drum-machine"),
+        ("lead", "atomik.poly-synth"),
+    ] {
+        c.apply_command(Command::AddDevice {
+            index: usize::MAX,
+            type_id: ty.into(),
+            key: Some(DeviceKey(k.into())),
+        })
+        .unwrap();
+    }
+    // A factory with a kit, a synth patch and the folder of the kit's samples; the user's
+    // library folder does not exist yet (a fresh install).
+    let factory = tmp.path("Factory");
+    std::fs::create_dir_all(factory.join("Patches/Warm Kit")).unwrap();
+    c.save_device_patch(
+        &DeviceKey("drums".into()),
+        &factory.join("Patches/Warm Kit.atomikpatch"),
+    );
+    c.save_device_patch(
+        &DeviceKey("lead".into()),
+        &factory.join("Patches/Glass Lead.atomikpatch"),
+    );
+    write(&factory.join(MANIFEST), r#"{ "version": 1, "items": {} }"#);
+    c.set_factory_root(Some(factory));
+    assert!(!tmp.path("Library/Patches").exists());
+
+    c.begin_patch_browse(&DeviceKey("drums".into()));
+    wait(&mut c);
+    assert_eq!(c.last_rejection(), None, "an empty user folder is no error");
+    assert_eq!(
+        c.file_browser().location(),
+        Some(&Place::Factory(LibrarySection::Patches))
+    );
+    let t = browser_texts(&mut c);
+    assert!(t.iter().any(|x| x == "Warm Kit"), "the kit, no extension: {t:?}");
+    assert!(
+        !t.iter().any(|x| x.contains("Glass Lead")),
+        "a synth patch is no kit: {t:?}"
+    );
+    assert!(!t.iter().any(|x| x.contains("atomikpatch")), "{t:?}");
+}
+
+#[test]
+fn browse_patches_without_any_folder_says_nothing_red() {
+    let tmp = Tmp::new("browse-none");
+    let mut c = shown(&tmp);
+    c.apply_command(Command::AddDevice {
+        index: usize::MAX,
+        type_id: "atomik.drum-machine".into(),
+        key: Some(DeviceKey("drums".into())),
+    })
+    .unwrap();
+    c.begin_patch_browse(&DeviceKey("drums".into()));
+    wait(&mut c);
+    assert_eq!(c.last_rejection(), None);
+}

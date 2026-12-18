@@ -1265,6 +1265,19 @@ impl FileBrowserView {
                 want.push(r.path.clone());
             }
         }
+        if self.target.is_some() {
+            // The patches of another type are hidden, so the rows to read are not the visible
+            // ones: every patch of the list is read (they are small files).
+            for r in &self.rows {
+                if r.kind == FileKind::Patch
+                    && r.item.is_none()
+                    && !self.requested_info.contains(&r.path)
+                    && !want.contains(&r.path)
+                {
+                    want.push(r.path.clone());
+                }
+            }
+        }
         if !want.is_empty() {
             self.requested_info.extend(want.iter().cloned());
             emit(out, BrowseAction::RequestInfo(want));

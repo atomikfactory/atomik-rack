@@ -376,7 +376,8 @@ impl<S: EngineSink> AppCore<S> {
     // ------------------------------------------------------------------ previous and next
 
     /// The folder of the patches `device` steps through: where its patch came from or was saved
-    /// to, else the folder last browsed for its type, else the library's Patches folder.
+    /// to, else the folder last browsed for its type, else the factory's Patches folder (a new
+    /// user has no patches of their own yet), else the library's Patches folder.
     pub fn patch_folder(&self, device: &DeviceKey) -> Option<PathBuf> {
         if let Some(dir) = self.patches.last.get(device).and_then(|p| p.parent())
             && dir.is_dir()
@@ -388,6 +389,12 @@ impl<S: EngineSink> AppCore<S> {
             && dir.is_dir()
         {
             return Some(dir.clone());
+        }
+        if let Some(dir) = self
+            .factory_folder(LibrarySection::Patches)
+            .filter(|d| d.is_dir())
+        {
+            return Some(dir);
         }
         Some(
             self.library_root()?
@@ -551,14 +558,19 @@ impl<S: EngineSink> AppCore<S> {
     /// visible).
     pub fn browse_patches(&mut self, device: &DeviceKey) {
         match self.patch_folder(device) {
+            Some(folder)
+                if folder.is_dir()
+                    && self.factory_folder(LibrarySection::Patches).as_ref() == Some(&folder) =>
+            {
+                self.show_place(atomik_ui::Place::Factory(LibrarySection::Patches));
+            }
             Some(folder) if folder.is_dir() => self.show_folder(folder),
             _ if self.show_presets_only() => {}
             // The plugin has not listed its presets yet: they show when they come.
             _ if self.plugin_presets_loading(device) => {}
-            Some(folder) => self.report(format!(
-                "The patch folder '{}' does not exist yet: save a patch first",
-                folder.display()
-            )),
+            // The user's folder is made by the first patch saved: until then it is empty, which
+            // is normal and not an error.
+            Some(_) => self.show_place(atomik_ui::Place::Library(LibrarySection::Patches)),
             None => self.report("There is no library folder: choose one in Settings > Workflow"),
         }
     }

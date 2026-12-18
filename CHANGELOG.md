@@ -8,6 +8,13 @@ may break APIs and the patch and project formats.
 
 ## [Unreleased]
 
+### Fixed
+
+- **Browse Patches on a new install lists the kits, not an error.** On a drum machine (the Kits... strip) or any
+  device, Browse Patches now opens the factory patches for that device type, without the file extension and with
+  the full name, and keeps the factory's sample folders out of the list. A missing user patch folder is normal
+  until the first patch is saved and no longer shows a red message.
+
 ## [0.5.0-rc.12] - 2026-12-17
 
 ### Added
