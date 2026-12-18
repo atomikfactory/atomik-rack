@@ -612,3 +612,26 @@ fn the_example_cards_get_their_pictures_from_the_worker_and_the_cache() {
     );
     assert_eq!(cached(&d), first);
 }
+
+#[test]
+fn the_panel_covers_neither_the_lower_pane_nor_the_transport_bar() {
+    let d = Dir::new("placement");
+    let mut s = started(&d, "{}");
+    s.execute(AppCommand::GuidedTour);
+    s.frame();
+    let layout = s.layout();
+    let song = layout.song.expect("the lower pane shows");
+    let bounds = s.guide_bounds();
+    for left in [false, true] {
+        if s.guide().unwrap().on_left() != left {
+            click_button(&mut s, Button::Move);
+        }
+        let panel = s.guide().unwrap().rect(bounds);
+        assert!(panel.y1 <= song.y0, "{panel:?} over the editors {song:?}");
+        assert!(
+            panel.y1 <= layout.transport.y0,
+            "{panel:?} over the transport {:?}",
+            layout.transport
+        );
+    }
+}

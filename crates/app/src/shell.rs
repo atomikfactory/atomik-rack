@@ -11412,7 +11412,8 @@ impl<B: AudioBackend> Shell<B> {
     }
 
     /// The area the guide panel floats in: the window between the menu bar and the status bar,
-    /// without the file browser column and the Track Panel column.
+    /// without the file browser column and the Track Panel column, and above the transport bar
+    /// while the lower pane shows.
     pub fn guide_bounds(&self) -> Rect {
         let size = self.size();
         let layout = self.layout();
@@ -11421,12 +11422,20 @@ impl<B: AudioBackend> Shell<B> {
             .history
             .or(layout.track_panel)
             .map_or(size.width, |r| r.x0);
-        Rect::new(
-            x0,
-            self.bar_height(),
-            x1.max(x0 + 1.0),
-            self.content_bottom().max(self.bar_height() + 1.0),
-        )
+        let mut bottom = self.content_bottom().max(self.bar_height() + 1.0);
+        // With the lower pane showing (arrangement, step editor, piano roll, mixer) the panel
+        // floats over the rack above the transport bar, so it covers no editor; a window too
+        // short for that keeps the whole area.
+        if let Some(song) = layout.song {
+            let above = song
+                .y0
+                .min(layout.transport.y0)
+                .min(layout.divider.map_or(f64::MAX, |d| d.y0));
+            if above - self.bar_height() >= crate::guide::MIN_AREA_HEIGHT {
+                bottom = above;
+            }
+        }
+        Rect::new(x0, self.bar_height(), x1.max(x0 + 1.0), bottom)
     }
 
     /// The rectangle of the control the guide's step talks about, where the interface has one

@@ -4,7 +4,7 @@
 
 mod support;
 
-use atomik_model::{ClipContent, ClipId, Command, Note, SongCommand};
+use atomik_model::{ClipContent, ClipId, Command, Note, RackDoc, SongCommand};
 use atomik_ui::kurbo::{Point, Vec2};
 use atomik_ui::timeline::Snap;
 use atomik_ui::{
@@ -61,6 +61,47 @@ fn assert_valid(notes: &[Note]) {
             "unsorted {w:?}"
         );
     }
+}
+
+/// The song with clip 1 emptied and its instrument of type `type_id`.
+fn empty_clip_on(type_id: &str) -> RackDoc {
+    let mut doc = song_doc();
+    for d in &mut doc.devices {
+        if d.key == key("bass") {
+            d.type_id = type_id.into();
+        }
+    }
+    for t in &mut doc.song_mut().tracks {
+        for lane in &mut t.lanes {
+            for c in &mut lane.clips {
+                if c.id == ClipId(1) {
+                    c.content = ClipContent::Notes(Vec::new().into());
+                }
+            }
+        }
+    }
+    doc
+}
+
+#[test]
+fn an_empty_bass_clip_opens_around_c2_and_another_instrument_around_middle_c() {
+    let reg = registry();
+    let bass = empty_clip_on("atomik.mono-bass");
+    let v = piano_roll(&bass, &reg);
+    let mid = ROLL_BOUNDS.height() / 2.0;
+    let c2 = v.key_center_y(36);
+    assert!(
+        (c2 - mid).abs() < ROLL_BOUNDS.height() / 4.0,
+        "C2 sits at {c2}, the roll is {} high",
+        ROLL_BOUNDS.height()
+    );
+    let keys = empty_clip_on("atomik.poly-synth");
+    let v = piano_roll(&keys, &reg);
+    let c4 = v.key_center_y(60);
+    assert!(
+        (c4 - mid).abs() < ROLL_BOUNDS.height() / 4.0,
+        "C4 sits at {c4}"
+    );
 }
 
 #[test]

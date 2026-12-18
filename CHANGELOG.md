@@ -18,6 +18,9 @@ may break APIs and the patch and project formats.
   as with the Select tool; a double-click on empty space still draws a clip.
 - **The First Beat tour asks for four-bar clips, the length of the default loop.** The Loop step no longer ticks
   for a loop that runs past the end of your clips into bars of silence.
+- **The tour panel no longer covers the editors.** While the lower pane shows, the panel floats over the rack,
+  above the transport bar, so the step editor, piano roll and mixer stay clear. An empty bass clip opens the
+  piano roll around C2 instead of middle C.
 
 ## [0.5.0-rc.12] - 2026-12-17
 
