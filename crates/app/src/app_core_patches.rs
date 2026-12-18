@@ -102,6 +102,17 @@ fn file_name(path: &Path) -> String {
     )
 }
 
+/// Whether `folder` holds a patch file for devices of `type_id`.
+fn has_patch_of_type(folder: &Path, type_id: &str) -> bool {
+    std::fs::read_dir(folder)
+        .into_iter()
+        .flatten()
+        .filter_map(Result::ok)
+        .map(|e| e.path())
+        .filter(|p| p.is_file() && classify(p, false) == Some(FileKind::Patch))
+        .any(|p| item_info(&p, FileKind::Patch).is_some_and(|i| i.device_type == type_id))
+}
+
 impl<S: EngineSink> AppCore<S> {
     /// The name of the device type of `device`, for messages.
     fn type_label(&self, type_id: &str) -> String {
@@ -376,8 +387,9 @@ impl<S: EngineSink> AppCore<S> {
     // ------------------------------------------------------------------ previous and next
 
     /// The folder of the patches `device` steps through: where its patch came from or was saved
-    /// to, else the folder last browsed for its type, else the factory's Patches folder (a new
-    /// user has no patches of their own yet), else the library's Patches folder.
+    /// to, else the folder last browsed for its type, else the library's Patches folder when it
+    /// holds a patch for the type, else the factory's Patches folder (a new user has no patches
+    /// of their own yet), else the library's Patches folder.
     pub fn patch_folder(&self, device: &DeviceKey) -> Option<PathBuf> {
         if let Some(dir) = self.patches.last.get(device).and_then(|p| p.parent())
             && dir.is_dir()
@@ -390,16 +402,18 @@ impl<S: EngineSink> AppCore<S> {
         {
             return Some(dir.clone());
         }
-        if let Some(dir) = self
-            .factory_folder(LibrarySection::Patches)
-            .filter(|d| d.is_dir())
-        {
-            return Some(dir);
+        let user = self
+            .library_root()
+            .zip(LibrarySection::Patches.folder_name())
+            .map(|(root, name)| root.join(name));
+        // The user's own patches for this type first; with none (a new install, or only patches
+        // of other devices) the factory's.
+        if let Some(user) = user.as_ref().filter(|d| has_patch_of_type(d, type_id)) {
+            return Some(user.clone());
         }
-        Some(
-            self.library_root()?
-                .join(LibrarySection::Patches.folder_name()?),
-        )
+        self.factory_folder(LibrarySection::Patches)
+            .filter(|d| d.is_dir())
+            .or(user)
     }
 
     /// The folder the previous and next of `device` walk: the one the file browser shows while

@@ -3359,3 +3359,51 @@ fn browse_patches_without_any_folder_says_nothing_red() {
     wait(&mut c);
     assert_eq!(c.last_rejection(), None);
 }
+
+#[test]
+fn browse_patches_opens_the_users_own_patches_for_the_device_before_the_factory() {
+    let tmp = Tmp::new("browse-own");
+    let mut c = shown(&tmp);
+    for (k, ty) in [
+        ("drums", "atomik.drum-machine"),
+        ("lead", "atomik.poly-synth"),
+    ] {
+        c.apply_command(Command::AddDevice {
+            index: usize::MAX,
+            type_id: ty.into(),
+            key: Some(DeviceKey(k.into())),
+        })
+        .unwrap();
+    }
+    let factory = tmp.path("Factory");
+    std::fs::create_dir_all(factory.join("Patches")).unwrap();
+    c.save_device_patch(
+        &DeviceKey("drums".into()),
+        &factory.join("Patches/Warm Kit.atomikpatch"),
+    );
+    write(&factory.join(MANIFEST), r#"{ "version": 1, "items": {} }"#);
+    c.set_factory_root(Some(factory));
+    // The user has saved a patch of a synth: the drum machine still gets the factory kits.
+    c.save_device_patch(
+        &DeviceKey("lead".into()),
+        &tmp.path("Library/Patches/Mine.atomikpatch"),
+    );
+    c.begin_patch_browse(&DeviceKey("drums".into()));
+    wait(&mut c);
+    assert_eq!(
+        c.file_browser().location(),
+        Some(&Place::Factory(LibrarySection::Patches))
+    );
+    c.cancel_patch_browse();
+    // With a kit of their own they get that folder.
+    c.save_device_patch(
+        &DeviceKey("drums".into()),
+        &tmp.path("Library/Patches/My Kit.atomikpatch"),
+    );
+    c.begin_patch_browse(&DeviceKey("drums".into()));
+    wait(&mut c);
+    assert_eq!(
+        c.file_browser().location(),
+        Some(&Place::Folder(tmp.path("Library/Patches")))
+    );
+}

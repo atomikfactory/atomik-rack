@@ -11,9 +11,10 @@ may break APIs and the patch and project formats.
 ### Fixed
 
 - **Browse Patches on a new install lists the kits, not an error.** On a drum machine (the Kits... strip) or any
-  device, Browse Patches now opens the factory patches for that device type, without the file extension and with
-  the full name, and keeps the factory's sample folders out of the list. A missing user patch folder is normal
-  until the first patch is saved and no longer shows a red message.
+  device, Browse Patches now opens the factory patches for that device type (your own folder when it holds
+  patches for the device), without the file extension and with the full name, and keeps the factory's sample
+  folders out of the list. A missing user patch folder is normal until the first patch is saved and no longer
+  shows a red message.
 - **The step editor opens with the Kick row in view,** and the starter kit's rows have their own names (Closed Hat,
   Open Hat, Crash, Low Tom, Mid Tom, Rim, Clap) instead of three Hat rows and two Tom rows.
 - **A first beat is as loud as finished music.** A new Drum machine and a new Mono Bass play louder (a kick, snare,
