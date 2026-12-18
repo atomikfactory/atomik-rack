@@ -383,7 +383,7 @@ impl<S: EngineSink> AppCore<S> {
     /// Arms the song track of `device` and disarms the tracks an earlier auto-arm armed, then
     /// selects the device in the rack (what the live keyboard plays). One batched undo step.
     pub(super) fn arm_track_device(&mut self, device: &DeviceKey) {
-        self.arm_track_device_as(device, EditMode::NORMAL);
+        self.arm_track_device_as(device, EditMode::SILENT);
     }
 
     /// [`Self::arm_track_device`] under an [`EditMode`]: the arming joins the undo step before it

@@ -150,15 +150,18 @@ fn selecting_a_bus_arms_and_disarms_nothing() {
 }
 
 #[test]
-fn arming_by_selection_is_one_undo_step() {
+fn arming_by_selection_is_not_an_undo_step() {
     let mut c = core();
     let first = instrument(&mut c);
     let second = instrument(&mut c);
+    let label = c.document.undo_label();
     let ch = channel_of(&c, &first);
     click_strip(&mut c, &ch, Modifiers::NONE);
     assert_eq!(armed(&c), vec![first.0.clone()]);
+    assert_eq!(c.document.undo_label(), label, "the arm is not an edit");
+    // Undo reverts the last real edit, not the arm.
     assert!(c.undo());
-    assert_eq!(armed(&c), vec![second.0.clone()]);
+    assert!(c.doc().song.track(&second).is_none());
 }
 
 /// Clicks a track header in the arrangement, as the shell forwards it.
@@ -281,4 +284,48 @@ fn the_rack_scrolls_only_when_the_selection_changes() {
     // The same track clicked again is no new selection: the rack stays where the user left it.
     click_header(&mut c, &keys[0]);
     assert_eq!(c.view().scroll(), before);
+}
+
+#[test]
+fn selecting_a_channel_moves_the_arm_without_an_undo_step_or_an_unsaved_mark() {
+    let mut c = core();
+    let first = instrument(&mut c);
+    let second = instrument(&mut c);
+    c.set_saved(c.doc().clone());
+    assert!(!c.is_dirty());
+    let undo_before = c.document.undo_label();
+    let ch = channel_of(&c, &first);
+    click_strip(&mut c, &ch, Modifiers::NONE);
+    assert_eq!(armed(&c), vec![first.0.clone()], "the arm still follows");
+    assert!(!c.is_dirty(), "only looking does not ask to save");
+    assert_eq!(c.document.undo_label(), undo_before, "no Change Track step");
+    // A real edit afterwards is dirty and undoes on its own.
+    c.apply_command(Command::Song(SongCommand::SetTrackFlags {
+        device: second.clone(),
+        muted: true,
+        solo: false,
+        armed: false,
+    }))
+    .unwrap();
+    assert!(c.is_dirty());
+    c.undo();
+    assert!(!c.is_dirty());
+}
+
+#[test]
+fn clicking_a_track_header_does_not_dirty_the_song_or_add_an_undo_step() {
+    let mut c = core();
+    let first = instrument(&mut c);
+    let second = instrument(&mut c);
+    assert_eq!(armed(&c), vec![second.0.clone()]);
+    c.set_saved(c.doc().clone());
+    let label = c.document.undo_label();
+    click_header(&mut c, &first);
+    assert_eq!(
+        armed(&c),
+        vec![first.0.clone()],
+        "the arm follows the click"
+    );
+    assert!(!c.is_dirty(), "a click that only selects is not a change");
+    assert_eq!(c.document.undo_label(), label, "no Change Track step");
 }

@@ -8,6 +8,11 @@ may break APIs and the patch and project formats.
 
 ## [Unreleased]
 
+### Fixed
+
+- **Clicking a track header no longer marks the song unsaved.** The record arm that follows the selected track moves
+  without an undo step called Change Track, and a song you only looked at is still clean when you close it.
+
 ## [0.5.0-rc.12] - 2026-12-17
 
 ### Added

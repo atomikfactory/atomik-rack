@@ -210,6 +210,9 @@ pub(crate) struct EditMode {
     /// The edit is a command of an assistant proposal: the creation chain's app-side extras
     /// (arming bookkeeping, selecting what was made) stay out of it.
     assist: bool,
+    /// The edit follows the view (the record arm that follows the selection): no undo entry,
+    /// and the saved baseline follows it, so it never marks the song unsaved.
+    silent: bool,
 }
 
 impl EditMode {
@@ -218,10 +221,16 @@ impl EditMode {
         join: false,
         trial: false,
         assist: false,
+        silent: false,
     };
     /// A follow-up folded into the undo step before it.
     pub(crate) const JOIN: Self = Self {
         join: true,
+        ..Self::NORMAL
+    };
+    /// A change that follows the view: no undo entry, never unsaved.
+    pub(crate) const SILENT: Self = Self {
+        silent: true,
         ..Self::NORMAL
     };
     /// A step of the open trial: no undo entry.
@@ -1192,6 +1201,31 @@ impl<S: EngineSink> AppCore<S> {
         dirty
     }
 
+    /// Copies the record arm of every track to the saved baseline: the arm follows the selection
+    fn saved_follow_arming(&mut self) {
+        let doc = self.document.doc();
+        let arms: Vec<(DeviceKey, bool)> = self
+            .saved
+            .song
+            .tracks
+            .iter()
+            .filter_map(|t| {
+                let now = doc.song.track(&t.device)?;
+                (now.armed != t.armed).then(|| (t.device.clone(), now.armed))
+            })
+            .collect();
+        if arms.is_empty() {
+            return;
+        }
+        let song = std::sync::Arc::make_mut(&mut self.saved.song);
+        for (device, armed) in arms {
+            if let Some(t) = song.tracks.iter_mut().find(|t| t.device == device) {
+                t.armed = armed;
+            }
+        }
+        self.saved_gen += 1;
+    }
+
     /// Takes `doc` as the state the rack is compared with (open, save, the plugin layout syncs).
     pub(super) fn set_saved(&mut self, doc: RackDoc) {
         self.saved = doc;
@@ -1357,7 +1391,9 @@ impl<S: EngineSink> AppCore<S> {
         // A MakeUnique tells which edit is the copy of which: the plugin clones the modification.
         let unique = self.ara_unique_before(&command);
         let applied = catch_unwind(AssertUnwindSafe(|| {
-            if trial {
+            if mode.silent {
+                self.document.apply_silent(command, &self.registry)
+            } else if trial {
                 self.document.apply_trial(command, &self.registry)
             } else if joined {
                 self.document.apply_joined(command, &self.registry)
@@ -1370,6 +1406,9 @@ impl<S: EngineSink> AppCore<S> {
         };
         match applied {
             Ok(ops) => {
+                if mode.silent {
+                    self.saved_follow_arming();
+                }
                 match note_edit {
                     // A drag: the clip is completed when it ends.
                     Some((id, true)) => self.keep_pending = Some(id),
