@@ -8,7 +8,7 @@
 //!
 //! Below the title a strip of cards offers more: the factory example songs (each opens as a new
 //! unsaved song, with a line saying what it is for) and one "Guided tours" card with two buttons,
-//! First song and First beat, which start the guided tours (the same commands as Help > Guided
+//! First Song Tour and First Beat Tour, which start the guided tours (the same commands as Help > First Song
 //! Tour and Help > First Beat Tour). A second check box at the foot hides the tours card; the
 //! strip is then all examples.
 //!
@@ -155,9 +155,9 @@ pub enum Target {
     Pin(usize),
     /// The "show at start-up" check box.
     ShowAtStart,
-    /// The "First song" button of the Guided tours card: the guided first song.
+    /// The "First Song Tour" button of the Guided tours card: the guided first song.
     Guide,
-    /// The "First beat" button of the Guided tours card: the guided first beat.
+    /// The "First Beat Tour" button of the Guided tours card: the guided first beat.
     FirstBeat,
     /// The card of the example at this place of the examples list.
     Example(usize),
@@ -332,11 +332,30 @@ impl StartScreen {
         of(self.hover).or_else(|| of(Some(self.focus)))
     }
 
-    /// The template the shell should read the preview of: the one the card is about, when it has
-    /// not been looked at yet.
+    /// The template the shell should read the preview of: the one the card is about, then any
+    /// other not read yet (each row shows its tempo and key), one at a time.
     pub fn preview_wanted(&self) -> Option<usize> {
+        let unread = |i: &usize| self.previews.get(*i).is_some_and(Option::is_none);
         self.shown_template()
-            .filter(|i| self.previews.get(*i).is_some_and(Option::is_none))
+            .filter(unread)
+            .or_else(|| (0..self.templates.len()).find(unread))
+    }
+
+    /// The small line a template row shows at its right: `124 BPM · A minor`; empty until the
+    /// template is read (or when it cannot be).
+    pub fn row_detail(&self, i: usize) -> String {
+        let Some(p) = self.preview(i) else {
+            return String::new();
+        };
+        let tempo = if p.tempo_bpm.fract().abs() < 0.005 {
+            format!("{:.0} BPM", p.tempo_bpm)
+        } else {
+            format!("{:.2} BPM", p.tempo_bpm)
+        };
+        match &p.key {
+            Some(key) => format!("{tempo} \u{b7} {key}"),
+            None => tempo,
+        }
     }
 
     /// Gives the preview of template `i` (`None`: it cannot be read, so the card says so).
@@ -638,7 +657,9 @@ impl StartScreen {
             Target::Guide => "A new song and seven short steps that make a first song",
             Target::FirstBeat => "A new song and seven short steps that make a first beat",
             Target::Example(_) => "Open this example as a new, unsaved song",
-            Target::ShowGuide => "Show the tour cards here (Help > Guided Tour always starts one)",
+            Target::ShowGuide => {
+                "Show the tour cards here (Help > First Song Tour always starts one)"
+            }
             Target::Close => "Close the start screen",
         };
         Some(Help::new(rect, text))
@@ -827,8 +848,8 @@ impl StartScreen {
         ];
         if self.guide_offered && self.show_guide {
             lines.push("Guided tours".to_string());
-            lines.push("First song".to_string());
-            lines.push("First beat".to_string());
+            lines.push("First Song Tour".to_string());
+            lines.push("First Beat Tour".to_string());
         }
         for e in &self.examples {
             lines.push(e.name.clone());
@@ -910,13 +931,33 @@ impl StartScreen {
                 Target::Template(i) => self.templates[i].clone(),
                 _ => String::new(),
             };
-            let text = fit_label_in(canvas, &label, rect.width() - 20.0, 13.0);
+            let detail = match target {
+                Target::Template(i) => self.row_detail(i),
+                _ => String::new(),
+            };
+            let detail_w = if detail.is_empty() {
+                0.0
+            } else {
+                measure(canvas, &detail, 11.0, 400) + 8.0
+            };
+            let text = fit_label_in(canvas, &label, rect.width() - 20.0 - detail_w, 13.0);
             canvas.text(&TextRun::new(
                 text,
                 Point::new(rect.x0 + 10.0, rect.y0 + 18.0),
                 13.0,
                 theme.text,
             ));
+            if !detail.is_empty() {
+                canvas.text(
+                    &TextRun::new(
+                        detail,
+                        Point::new(rect.x1 - 10.0, rect.y0 + 17.5),
+                        11.0,
+                        theme.text_muted,
+                    )
+                    .align(Align::End),
+                );
+            }
         }
         if self.templates.is_empty() && self.left_rows(view).len() >= 2 {
             canvas.text(&TextRun::new(
@@ -1100,8 +1141,12 @@ impl StartScreen {
         } else {
             format!("{:.2}", preview.tempo_bpm)
         };
+        let key = preview
+            .key
+            .as_ref()
+            .map_or_else(String::new, |k| format!(", {k}"));
         let mut lines = vec![format!(
-            "{tempo} BPM, {}/{}, {}",
+            "{tempo} BPM{key}, {}/{}, {}",
             preview.meter.0,
             preview.meter.1,
             match preview.tracks.len() {
@@ -1195,8 +1240,8 @@ impl StartScreen {
             if card.is_none() {
                 let (song, beat) = Self::tour_buttons(rect);
                 for (target, button, label) in [
-                    (Target::Guide, song, "First song"),
-                    (Target::FirstBeat, beat, "First beat"),
+                    (Target::Guide, song, "First Song Tour"),
+                    (Target::FirstBeat, beat, "First Beat Tour"),
                 ] {
                     let shape = RoundedRect::from_rect(button, 6.0);
                     canvas.fill_with(shape, theme.selection);

@@ -3020,12 +3020,12 @@ fn bars_after_the_last_note(doc: &atomik_model::RackDoc) -> f64 {
 }
 
 #[test]
-fn the_start_screen_shows_the_best_demo_first_and_never_an_exercise() {
+fn the_start_screen_shows_the_beat_demo_first_and_never_an_exercise() {
     let tmp = Tmp::new("card-order");
     let mut c = core(&tmp);
     c.set_factory_root(Some(shipped()));
     let cards: Vec<String> = c.examples().into_iter().map(|e| e.name).collect();
-    assert_eq!(cards, ["Bus Room", "Moonrise Modular", "Basalt Beat"]);
+    assert_eq!(cards, ["Basalt Beat", "Bus Room", "Moonrise Modular"]);
     assert_eq!(cards.len(), super::MAX_EXAMPLES);
 }
 

@@ -8,6 +8,11 @@ may break APIs and the patch and project formats.
 
 ## [Unreleased]
 
+### Changed
+
+- **The beat demo comes first on the start screen.** The example cards now go Basalt Beat, Bus Room, Moonrise Modular,
+  and each template row shows its tempo and key ("124 BPM · A minor"); the template card names the key too.
+
 ### Fixed
 
 - **Clicking a track header no longer marks the song unsaved.** The record arm that follows the selected track moves

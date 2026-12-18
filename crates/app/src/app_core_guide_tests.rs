@@ -135,12 +135,14 @@ fn an_example_the_table_does_not_know_says_its_tempo_and_tracks() {
         tracks: vec!["Bass".into(), "Keys".into()],
         tempo_bpm: 96.0,
         meter: (4, 4),
+        key: None,
     };
     assert_eq!(preview_line(&p), "96 BPM, 2 tracks");
     let one = TemplatePreview {
         tracks: vec!["Bass".into()],
         tempo_bpm: 87.5,
         meter: (4, 4),
+        key: None,
     };
     assert_eq!(preview_line(&one), "87.50 BPM, 1 track");
 }
