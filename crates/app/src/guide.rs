@@ -90,8 +90,8 @@ impl Tour {
     /// The first line of the panel (without the step count).
     fn header(self) -> &'static str {
         match self {
-            Tour::FirstSong => "MAKE YOUR FIRST SONG",
-            Tour::FirstBeat => "MAKE YOUR FIRST BEAT",
+            Tour::FirstSong => "FIRST SONG TOUR",
+            Tour::FirstBeat => "FIRST BEAT TOUR",
         }
     }
 

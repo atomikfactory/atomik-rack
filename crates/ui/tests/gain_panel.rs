@@ -330,7 +330,7 @@ fn the_wheel_steps_the_gain_and_a_vca_fader_stops_at_zero() {
     };
     let (mut document, mut v) = rig();
     let (c, _) = fader_track(&v);
-    let a = wheel(&mut v, &document, c, Modifiers::NONE);
+    let a = wheel(&mut v, &document, c, Modifiers::ALT);
     apply(&mut document, &mut v, &a);
     let coarse = param(&document, "gain");
     assert!((coarse - 84.0 * 0.02).abs() < 0.01, "{coarse}");
@@ -341,7 +341,7 @@ fn the_wheel_steps_the_gain_and_a_vca_fader_stops_at_zero() {
 
     let (mut document, mut v) = rig_with(&[("fader_mode", 1.0), ("gain", -0.5)]);
     let (c, _) = fader_track(&v);
-    let a = wheel(&mut v, &document, c, Modifiers::NONE);
+    let a = wheel(&mut v, &document, c, Modifiers::ALT);
     apply(&mut document, &mut v, &a);
     assert_eq!(param(&document, "gain"), 0.0);
 }
@@ -565,7 +565,7 @@ fn only_the_primary_click_pulses_reset_wheel_arrows_and_enter_are_safe() {
         &UiEvent::Wheel {
             delta: Vec2::new(0.0, 1.0),
             pos: at,
-            modifiers: Modifiers::NONE,
+            modifiers: Modifiers::ALT,
         },
         document.doc(),
         &reg,
@@ -607,7 +607,7 @@ fn stepping_up_from_a_vca_boost_leaves_it_and_down_starts_from_zero() {
             &UiEvent::Wheel {
                 delta: Vec2::new(0.0, f64::from(dir)),
                 pos: c,
-                modifiers: Modifiers::NONE,
+                modifiers: Modifiers::ALT,
             },
             document.doc(),
             &reg,

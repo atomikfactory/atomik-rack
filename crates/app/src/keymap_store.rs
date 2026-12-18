@@ -79,7 +79,7 @@ pub struct WorkflowPrefs {
     /// project to open (default on).
     pub show_start_screen: bool,
     /// The "Guided tours" card shows in the strip of the start screen (default on;
-    /// Help > Guided Tour starts the guide either way).
+    /// Help > First Song Tour starts the guide either way).
     pub show_guide_card: bool,
     /// A guided tour was closed or finished: the card is not offered again by itself (default
     /// off; Help starts either tour at any time, and ticking the card's check box offers it again).

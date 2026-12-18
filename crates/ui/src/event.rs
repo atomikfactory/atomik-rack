@@ -54,6 +54,13 @@ impl Modifiers {
         alt: false,
         meta: false,
     };
+    /// Alt only.
+    pub const ALT: Self = Self {
+        shift: false,
+        ctrl: false,
+        alt: true,
+        meta: false,
+    };
 
     /// The shortcut modifier: Ctrl, or Command (meta) on macOS. Either one is accepted.
     pub fn command(self) -> bool {

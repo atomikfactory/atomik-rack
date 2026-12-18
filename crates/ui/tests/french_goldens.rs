@@ -206,7 +206,7 @@ fn the_command_palette_in_french() {
             entry("editor.quantize", "Quantize", "Edit", Some("Ctrl+K")),
             entry("edit.undo", "Undo", "Edit", Some("Ctrl+Z")),
             entry("file.save", "Save", "File", Some("Ctrl+S")),
-            entry("help.guided_tour", "Guided Tour", "Help", None),
+            entry("help.guided_tour", "First Song Tour", "Help", None),
             entry("view.toggle_launcher", "Launcher", "View", Some("F10")),
         ];
         let mut v = CommandPaletteView::new(Theme::dark(), entries, vec!["file.save".into()]);

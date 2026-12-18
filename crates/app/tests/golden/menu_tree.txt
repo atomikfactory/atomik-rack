@@ -702,7 +702,7 @@ Window
   open song 3
 Help
   Command Palette…
-  Guided Tour
+  First Song Tour
   First Beat Tour
   Help Mode
   Keyboard Shortcuts

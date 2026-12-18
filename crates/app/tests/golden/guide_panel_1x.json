@@ -1,7 +1,7 @@
 {"ops":[
 {"fill":{"rrect":[686.00,552.00,986.00,764.00,10.00]},"brush":"#16181bff"},
 {"stroke":{"rrect":[686.00,552.00,986.00,764.00,10.00]},"width":1.00,"cap":"round","join":"round","brush":"#ffffff1c"},
-{"text":"MAKE YOUR FIRST SONG   STEP 5 OF 7","at":[702.00,576.00],"size":10.50,"weight":700,"align":"start","color":"#8f96a0ff"},
+{"text":"FIRST SONG TOUR   STEP 5 OF 7","at":[702.00,576.00],"size":10.50,"weight":700,"align":"start","color":"#8f96a0ff"},
 {"text":"Mix it","at":[702.00,598.00],"size":14.50,"weight":700,"align":"start","color":"#ece8e1ff"},
 {"text":"Move a channel fader to set a level, then","at":[702.00,620.00],"size":11.50,"weight":400,"align":"start","color":"#8f96a0ff"},
 {"text":"add an effect with Ctrl+E (Cmd+E on a Mac),","at":[702.00,635.50],"size":11.50,"weight":400,"align":"start","color":"#8f96a0ff"},

@@ -1,7 +1,7 @@
 {"ops":[
 {"fill":{"rrect":[686.00,552.00,986.00,764.00,10.00]},"brush":"#f2f3f5ff"},
 {"stroke":{"rrect":[686.00,552.00,986.00,764.00,10.00]},"width":1.00,"cap":"round","join":"round","brush":"#0000002e"},
-{"text":"FAITES VOTRE PREMIER MORCEAU   ÉTAPE 5 SUR 7","at":[702.00,576.00],"size":10.50,"weight":700,"align":"start","color":"#4d545eff"},
+{"text":"VISITE DU PREMIER MORCEAU   ÉTAPE 5 SUR 7","at":[702.00,576.00],"size":10.50,"weight":700,"align":"start","color":"#4d545eff"},
 {"text":"Mixer","at":[702.00,598.00],"size":14.50,"weight":700,"align":"start","color":"#1b1e23ff"},
 {"text":"Bougez un fader de canal pour régler un","at":[702.00,620.00],"size":11.50,"weight":400,"align":"start","color":"#4d545eff"},
 {"text":"niveau, puis ajoutez un effet avec Ctrl+E","at":[702.00,635.50],"size":11.50,"weight":400,"align":"start","color":"#4d545eff"},

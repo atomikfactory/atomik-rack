@@ -12,6 +12,13 @@ may break APIs and the patch and project formats.
 
 - **The beat demo comes first on the start screen.** The example cards now go Basalt Beat, Bus Room, Moonrise Modular,
   and each template row shows its tempo and key ("124 BPM · A minor"); the template card names the key too.
+- **One name for each tour.** Help > First Song Tour and First Beat Tour (it used to say Guided Tour), the two buttons
+  of the Guided tours card, and the tour panel header (FIRST SONG TOUR, FIRST BEAT TOUR) all say the same words.
+- **The mixer is called Mixer everywhere.** The mixer pane header read CONSOLE; it now reads MIXER.
+- **The mouse wheel scrolls past knobs.** Over a knob or fader in the rack or the mixer, a plain wheel now scrolls the
+  panel instead of turning the control; hold Alt to step it, or Shift to step it finely.
+- **Device descriptions in the Create lists wrap.** A description that did not fit one line was cut in the middle of
+  a word ("one-shot s."); it now wraps to a second line and, if it still does not fit, ends on a whole word with "…".
 
 ### Fixed
 

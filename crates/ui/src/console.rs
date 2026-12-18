@@ -1141,6 +1141,13 @@ impl ConsoleView {
             .is_active(Role::FineAdjust, modifiers, GestureClass::DragControl)
     }
 
+    /// Whether a wheel notch over a knob or fader changes it. A plain wheel scrolls the strips
+    /// (a user who scrolls past a knob must not turn it); Alt steps the control and Shift (the
+    /// fine-adjust key) steps it finely.
+    fn wheel_edits_control(&self, modifiers: Modifiers) -> bool {
+        modifiers.alt || self.fine_adjust(modifiers)
+    }
+
     /// Places the view in the window (logical pixels).
     pub fn set_bounds(&mut self, bounds: Rect) {
         self.synced_rev = None;
@@ -5023,12 +5030,13 @@ impl ConsoleView {
             return;
         }
         let hit = self.hit(pos);
-        // Over a knob, a fader or a button the wheel changes the control (Shift: finely, as in
-        // the rack); over a knob's label, the strip's background or a scrollbar it scrolls.
+        // Over a knob, a fader or a button Alt+wheel changes the control (Shift: finely, as in the
+        // rack); a plain wheel scrolls the strips, over a control or not.
         let scrollbar = self.over_scrollbar(pos);
         if matches!(self.drag, Drag::None)
             && let Hit::Ctrl(t, c) = hit
             && !modifiers.command()
+            && self.wheel_edits_control(modifiers)
             && !self.view_of(t).is_some_and(|v| v.locked)
             && scrollbar.is_none()
             && !self.on_knob_label(t, c, pos)
@@ -5039,6 +5047,7 @@ impl ConsoleView {
         if matches!(self.drag, Drag::None)
             && let Hit::Vca(i, VcaPart::Fader | VcaPart::Readout) = hit
             && !modifiers.command()
+            && self.wheel_edits_control(modifiers)
             && let Some(v) = self.vcas.get(i)
         {
             let fine = self.fine_adjust(modifiers);
@@ -5895,7 +5904,7 @@ impl ConsoleView {
         sp::rect(c, bar, st.header);
         sp::line(c, b.x0, bar.y1 - 0.5, b.x1, bar.y1 - 0.5, st.separator);
         c.text(
-            &TextRun::new("CONSOLE", pt(b.x0 + 10.0, b.y0 + 18.0), 10.0, t.text)
+            &TextRun::new("MIXER", pt(b.x0 + 10.0, b.y0 + 18.0), 10.0, t.text)
                 .weight(700)
                 .spacing(1.2),
         );

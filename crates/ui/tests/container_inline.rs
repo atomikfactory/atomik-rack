@@ -328,7 +328,7 @@ fn wheel(v: &mut RackView, doc: &RackDoc, p: Point) -> Vec<UiAction> {
         &UiEvent::Wheel {
             delta: Vec2::new(0.0, 1.0),
             pos: p,
-            modifiers: Modifiers::NONE,
+            modifiers: Modifiers::ALT,
         },
         doc,
         &registry(),

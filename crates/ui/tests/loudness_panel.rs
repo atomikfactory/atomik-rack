@@ -85,7 +85,7 @@ fn wheel(document: &mut Document, v: &mut RackView, at: Point, dy: f64) -> Vec<U
         &UiEvent::Wheel {
             delta: Vec2::new(0.0, dy),
             pos: at,
-            modifiers: Modifiers::NONE,
+            modifiers: Modifiers::ALT,
         },
         document.doc(),
         &registry(),

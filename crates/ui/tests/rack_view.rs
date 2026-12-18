@@ -246,13 +246,40 @@ fn wheel_steps_a_knob() {
         &UiEvent::Wheel {
             delta: Vec2::new(0.0, 1.0),
             pos: c,
-            modifiers: Modifiers::NONE,
+            modifiers: Modifiers::ALT,
         },
         &doc,
         &reg,
     );
     let s = set_param(&a);
     assert!((s[0].1 - 0.32).abs() < 1e-4, "{s:?}");
+}
+
+#[test]
+fn a_plain_wheel_over_a_knob_scrolls_and_alt_or_shift_steps_it() {
+    let (doc, reg) = (reference_doc(), registry());
+    let mut v = view(&doc, &reg);
+    let c = v.control_center(&key("delay"), "mix").unwrap();
+    let wheel = |m: Modifiers| UiEvent::Wheel {
+        delta: Vec2::new(0.0, 1.0),
+        pos: c,
+        modifiers: m,
+    };
+    let plain = v.handle(&wheel(Modifiers::NONE), &doc, &reg);
+    assert!(
+        set_param(&plain).is_empty(),
+        "a plain wheel does not turn the knob: {plain:?}"
+    );
+    let alt = v.handle(&wheel(Modifiers::ALT), &doc, &reg);
+    let s = set_param(&alt);
+    assert!((s[0].1 - 0.32).abs() < 1e-4, "{s:?}");
+    let fine = v.handle(&wheel(Modifiers::SHIFT), &doc, &reg);
+    let f = set_param(&fine);
+    assert_eq!(f.len(), 1, "{f:?}");
+    assert!(
+        f[0].1 > 0.30 && f[0].1 < 0.32,
+        "a fine step is smaller: {f:?}"
+    );
 }
 
 #[test]

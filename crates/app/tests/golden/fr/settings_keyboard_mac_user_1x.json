@@ -648,7 +648,7 @@
 {"stroke":{"rrect":[477.20,4098.00,612.48,4122.00,5.00]},"width":1.00,"cap":"round","join":"round","brush":"#ffffff1c"},
 {"text":"Non défini","at":[544.84,4114.50],"size":12.50,"weight":400,"align":"center","color":"#8f96a0ff"},
 {"text":"global","at":[769.12,4114.50],"size":11.50,"weight":400,"align":"start","color":"#8f96a0ff"},
-{"text":"Visite guidée","at":[228.00,4140.50],"size":13.00,"weight":400,"align":"start","color":"#ece8e1ff"},
+{"text":"Visite du premier morceau","at":[228.00,4140.50],"size":13.00,"weight":400,"align":"start","color":"#ece8e1ff"},
 {"stroke":{"rrect":[477.20,4124.00,612.48,4148.00,5.00]},"width":1.00,"cap":"round","join":"round","brush":"#ffffff1c"},
 {"text":"Non défini","at":[544.84,4140.50],"size":12.50,"weight":400,"align":"center","color":"#8f96a0ff"},
 {"text":"global","at":[769.12,4140.50],"size":11.50,"weight":400,"align":"start","color":"#8f96a0ff"},
