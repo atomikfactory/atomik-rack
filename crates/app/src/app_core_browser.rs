@@ -425,6 +425,13 @@ impl<S: EngineSink> AppCore<S> {
         true
     }
 
+    /// Shows `place` in the file browser (which the caller has made visible).
+    pub(super) fn show_place(&mut self, place: Place) {
+        if self.browser.shown {
+            self.show(place);
+        }
+    }
+
     /// Shows the folder `folder` in the file browser (which the caller has made visible).
     pub(super) fn show_folder(&mut self, folder: PathBuf) {
         if self.browser.shown {

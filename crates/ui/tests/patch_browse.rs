@@ -112,7 +112,14 @@ fn a_band_names_the_device_and_the_list_keeps_folders_and_the_patches_for_its_ty
     let t = texts(&mut v);
     assert!(has(&t, "PATCHES FOR LEAD"), "{t:?}");
     assert!(has(&t, "Warm Pad"), "{t:?}");
-    assert!(has(&t, "Unknown"), "a patch not probed yet stays: {t:?}");
+    assert!(
+        !has(&t, "Unknown"),
+        "a patch not read yet waits for its type: {t:?}"
+    );
+    assert!(
+        !has(&t, ".atomikpatch"),
+        "patches show without their extension: {t:?}"
+    );
     assert!(has(&t, "more"), "folders stay: {t:?}");
     assert!(
         !has(&t, "Echo"),
@@ -124,15 +131,21 @@ fn a_band_names_the_device_and_the_list_keeps_folders_and_the_patches_for_its_ty
     );
     assert!(!has(&t, "kick"), "audio is hidden: {t:?}");
 
-    // The probe of the unknown patch says it is for another type: it goes.
-    v.patch_item_info(&[(
-        PathBuf::from("/lib/Unknown.atomikpatch"),
-        ItemInfo {
-            device_type: DELAY.to_string(),
-            ..ItemInfo::default()
-        },
-    )]);
+    // The probe of the unknown patch says it is for another type: it stays hidden; for this
+    // type, it shows.
+    let info = |t: &str| {
+        vec![(
+            PathBuf::from("/lib/Unknown.atomikpatch"),
+            ItemInfo {
+                device_type: t.to_string(),
+                ..ItemInfo::default()
+            },
+        )]
+    };
+    v.patch_item_info(&info(DELAY));
     assert!(!has(&texts(&mut v), "Unknown"));
+    v.patch_item_info(&info(SYNTH));
+    assert!(has(&texts(&mut v), "Unknown"));
 
     // Released, everything is listed again and the band is gone.
     v.set_patch_target(None);
@@ -181,13 +194,11 @@ fn the_arrow_keys_audition_each_patch_they_reach() {
             }
         }
     }
+    heard.dedup();
     assert_eq!(
         heard,
-        vec![
-            PathBuf::from("/lib/Unknown.atomikpatch"),
-            PathBuf::from("/lib/Warm Pad.atomikpatch")
-        ],
-        "each patch row, no folder"
+        vec![PathBuf::from("/lib/Warm Pad.atomikpatch")],
+        "each patch row of the type, no folder"
     );
 }
 
@@ -253,16 +264,16 @@ fn a_plugins_presets_are_listed_next_to_its_patches_and_load_on_double_click_or_
     );
     assert!(has(&t, "Warm Pad"), "the patches stay: {t:?}");
 
-    // The folder comes first, then the rows by name: Init, Unknown, Warm, Warm Pad.
+    // The folder comes first, then the rows by name: Init, Warm, Warm Pad (Unknown waits).
     // A single click only selects: a preset is not auditioned as a patch.
-    let acts = browse(v.handle(&down(row_pt(3), 1)));
+    let acts = browse(v.handle(&down(row_pt(2), 1)));
     assert!(
         !acts.iter().any(|a| matches!(a, BrowseAction::Audition(_))),
         "{acts:?}"
     );
     let uri = atomik_library::preset_uri("lead", "b");
     assert_eq!(
-        browse(v.handle(&down(row_pt(3), 2))),
+        browse(v.handle(&down(row_pt(2), 2))),
         vec![BrowseAction::Load(uri.clone())]
     );
     assert_eq!(
@@ -302,4 +313,45 @@ fn a_preset_row_has_no_drag_no_star_and_a_menu_with_load_only() {
         !has(&t, "Toggle favourite") && !has(&t, "Show in Folder") && !has(&t, "New tag"),
         "{t:?}"
     );
+}
+
+#[test]
+fn every_patch_of_the_list_is_read_so_the_ones_for_other_devices_can_be_hidden() {
+    let mut v = FileBrowserView::new(Theme::default());
+    v.set_bounds(Rect::new(0.0, 0.0, 300.0, 600.0));
+    v.set_tree_fraction(0.4);
+    v.set_location(Place::Folder(PathBuf::from("/lib")));
+    // Far more patches than rows on screen: none of them is read for the list is not aimed yet.
+    v.set_rows(
+        (0..120)
+            .map(|i| row(&format!("P{i:03}.atomikpatch"), FileKind::Patch, None))
+            .collect(),
+    );
+    v.set_patch_target(Some(("Lead".to_string(), SYNTH.to_string())));
+    let asked: Vec<PathBuf> = v
+        .handle(&UiEvent::Resize(Size::new(300.0, 600.0)))
+        .into_iter()
+        .flat_map(|a| match a {
+            UiAction::Browse(BrowseAction::RequestInfo(p)) => p,
+            _ => Vec::new(),
+        })
+        .collect();
+    assert_eq!(
+        asked.len(),
+        120,
+        "all the patches are read, not the visible ones"
+    );
+}
+
+#[test]
+fn the_factory_list_for_a_device_hides_the_sample_folders_and_the_extensions() {
+    let mut v = aimed();
+    v.set_location(Place::Factory(atomik_library::LibrarySection::Patches));
+    let t = texts(&mut v);
+    assert!(has(&t, "Warm Pad"), "{t:?}");
+    assert!(
+        !has(&t, "more"),
+        "the kits' sample folders are noise: {t:?}"
+    );
+    assert!(!has(&t, "atomikpatch"), "{t:?}");
 }

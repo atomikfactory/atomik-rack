@@ -483,6 +483,10 @@ impl FileBrowserView {
             }
         }
         self.location = Some(place);
+        if self.target.is_some() {
+            // The factory lists no folders for a device.
+            self.refilter();
+        }
         self.dirty = true;
     }
 
@@ -924,18 +928,21 @@ impl FileBrowserView {
         self.refilter();
     }
 
-    /// Whether the patch target lets `row` through: folders (to move around) and the patches
-    /// that are not known to be for another device type. Without a target every row passes.
-    fn target_allows(target: Option<&PatchTarget>, row: &FileRow) -> bool {
+    /// Whether the patch target lets `row` through: folders (to move around, except in the
+    /// factory, where they hold the samples of the kits) and the patches known to be for the
+    /// device's type (a patch whose file has not been read yet waits for it). Without a target
+    /// every row passes.
+    fn target_allows(target: Option<&PatchTarget>, in_factory: bool, row: &FileRow) -> bool {
         let Some(target) = target else {
             return true;
         };
         match row.kind {
-            FileKind::Folder | FileKind::Preset => true,
+            FileKind::Folder => !in_factory,
+            FileKind::Preset => true,
             FileKind::Patch => row
                 .item
                 .as_ref()
-                .is_none_or(|i| i.device_type == target.type_id),
+                .is_some_and(|i| i.device_type == target.type_id),
             _ => false,
         }
     }
@@ -949,11 +956,14 @@ impl FileBrowserView {
             let q = &self.query;
             let all = self.query_empty;
             let target = self.target.as_ref();
+            let in_factory = matches!(self.location, Some(Place::Factory(_)));
             self.view.extend(
                 self.rows
                     .iter()
                     .enumerate()
-                    .filter(|(_, r)| (all || q.matches(r)) && Self::target_allows(target, r))
+                    .filter(|(_, r)| {
+                        (all || q.matches(r)) && Self::target_allows(target, in_factory, r)
+                    })
                     .map(|(i, _)| i as u32),
             );
         }

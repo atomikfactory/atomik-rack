@@ -794,14 +794,23 @@ impl FileBrowserView {
             .thumb_of(r)
             .filter(|_| cols.name.1 - name_x > THUMB_W + 140.0);
         let name_w = if item {
-            (right - name_x - 8.0) * 0.5
+            // Browsing patches for a device: the name matters more than the detail.
+            (right - name_x - 8.0) * if self.target.is_some() { 0.7 } else { 0.5 }
         } else if thumb.is_some() {
             cols.name.1 - name_x - 4.0 - THUMB_W - 6.0
         } else {
             cols.name.1 - name_x - 4.0
         };
         let weight = if is_folder { 600 } else { 400 };
-        let name = fit_label_weight_raw(c, &r.name, name_w, ROW_FONT, weight);
+        // Browsing patches for a device lists patches only: the extension says nothing there.
+        let label = if self.target.is_some() && r.kind == FileKind::Patch {
+            r.name
+                .rsplit_once('.')
+                .map_or(r.name.as_str(), |(stem, _)| stem)
+        } else {
+            r.name.as_str()
+        };
+        let name = fit_label_weight_raw(c, label, name_w, ROW_FONT, weight);
         let text_w = measure(c, &name, ROW_FONT, weight);
         let mut run = TextRun::new(name, pt(name_x, baseline(rect, ROW_FONT)), ROW_FONT, t.text);
         if is_folder {

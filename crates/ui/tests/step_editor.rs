@@ -209,6 +209,70 @@ fn a_short_pane_opens_scrolled_so_pad_1_is_in_view() {
 }
 
 #[test]
+fn pad_1_stays_in_view_when_the_pane_gets_shorter_after_the_editor_opened() {
+    // The window lays the pane out after the editor opens: the first bounds are taller than the
+    // pane the user ends up with (the app's lower pane is about 360 px high).
+    let doc = drum_doc();
+    let reg = registry();
+    let mut v = atomik_ui::StepEditorView::new(atomik_ui::Theme::dark());
+    v.set_bounds(atomik_ui::kurbo::Rect::new(0.0, 0.0, 1000.0, 560.0));
+    v.open(key("drums"), Some(CLIP));
+    v.sync(&doc, &reg);
+    let pane = atomik_ui::kurbo::Rect::new(0.0, 0.0, 1000.0, 360.0);
+    v.set_bounds(pane);
+    let r = v.header_rect(1);
+    assert!(
+        r.y0 >= 0.0 && r.y1 <= pane.y1 + 0.5,
+        "pad 1 header {r:?} fully inside {pane:?}"
+    );
+    // Once the user scrolls, the view stays where they put it.
+    let before = v.header_center(1).y;
+    let _ = v.handle(
+        &UiEvent::Wheel {
+            pos: v.header_center(8),
+            delta: Vec2::new(0.0, 1.0),
+            modifiers: Modifiers::NONE,
+        },
+        &doc,
+        &reg,
+    );
+    v.set_bounds(atomik_ui::kurbo::Rect::new(0.0, 0.0, 1000.0, 350.0));
+    assert!(v.header_center(1).y > before - 30.0);
+}
+
+#[test]
+fn the_starter_kit_rows_are_named_apart() {
+    let mut doc = drum_doc();
+    let d = doc
+        .devices
+        .iter_mut()
+        .find(|d| d.key == key("drums"))
+        .unwrap();
+    for (name, value) in atomik_model::drum_starter::starter_kit_params() {
+        d.params.insert(name, value);
+    }
+    let (_, _, v) = setup_with(doc, Some(CLIP));
+    let names: Vec<String> = [1u8, 2, 3, 4, 6, 7, 10, 11, 14]
+        .iter()
+        .map(|p| v.pad_name(*p))
+        .collect();
+    assert_eq!(
+        names,
+        [
+            "Kick",
+            "Rim",
+            "Snare",
+            "Clap",
+            "Low Tom",
+            "Closed Hat",
+            "Mid Tom",
+            "Open Hat",
+            "Crash"
+        ]
+    );
+}
+
+#[test]
 fn clicking_an_empty_cell_adds_a_one_step_note_at_the_default_level() {
     let (mut d, reg, mut v) = setup();
     assert_eq!(v.default_level(), VelocityLevel::Medium);
