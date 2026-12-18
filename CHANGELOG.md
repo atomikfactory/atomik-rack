@@ -14,6 +14,8 @@ may break APIs and the patch and project formats.
   device, Browse Patches now opens the factory patches for that device type, without the file extension and with
   the full name, and keeps the factory's sample folders out of the list. A missing user patch folder is normal
   until the first patch is saved and no longer shows a red message.
+- **The step editor opens with the Kick row in view,** and the starter kit's rows have their own names (Closed Hat,
+  Open Hat, Crash, Low Tom, Mid Tom, Rim, Clap) instead of three Hat rows and two Tom rows.
 
 ## [0.5.0-rc.12] - 2026-12-17
 
