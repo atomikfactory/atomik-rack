@@ -21,7 +21,7 @@
 //! finds its rectangle ([`paint_outline`] draws it).
 
 use atomik_device_sdk::Registry;
-use atomik_model::{ClipContent, NoteList, RackDoc, Track};
+use atomik_model::{Clip, ClipContent, NoteList, RackDoc, Track};
 use atomik_ui::i18n::tr;
 use atomik_ui::kurbo::{Point, Rect, RoundedRect};
 use atomik_ui::{Align, Canvas, CanvasExt, Help, PointerButton, TextRun, Theme, UiEvent};
@@ -35,6 +35,8 @@ const WIDTH: f64 = 300.0;
 const HEIGHT: f64 = 212.0;
 /// The gap between the panel and the edges of the area it floats in.
 const MARGIN: f64 = 14.0;
+/// The least height of an area the panel floats in without being squeezed.
+pub const MIN_AREA_HEIGHT: f64 = HEIGHT + 2.0 * MARGIN;
 const PAD: f64 = 16.0;
 const BUTTON: (f64, f64) = (56.0, 26.0);
 const BUTTON_GAP: f64 = 6.0;
@@ -90,8 +92,8 @@ impl Tour {
     /// The first line of the panel (without the step count).
     fn header(self) -> &'static str {
         match self {
-            Tour::FirstSong => "MAKE YOUR FIRST SONG",
-            Tour::FirstBeat => "MAKE YOUR FIRST BEAT",
+            Tour::FirstSong => "FIRST SONG TOUR",
+            Tour::FirstBeat => "FIRST BEAT TOUR",
         }
     }
 
@@ -225,7 +227,7 @@ impl Step {
                  the Drum Machine from the list."
             }
             Step::BeatPattern => {
-                "Draw a one-bar clip on the drum track and double-click it. In the step editor \
+                "Draw a four-bar clip on the drum track and double-click it. In the step editor \
                  click at least four steps: kick, snare, hats."
             }
             Step::BeatTempo => {
@@ -233,15 +235,15 @@ impl Step {
                  number. Most beats live between 80 and 140 BPM."
             }
             Step::BeatBass => {
-                "Create a second instrument, a synth for the bass, and draw a clip on its track \
-                 with at least four notes low on the keys."
+                "Create a second instrument, a synth for the bass, and draw a four-bar clip on its \
+                 track with at least four notes low on the keys."
             }
             Step::BeatChords => {
                 "Create a third instrument and put a chord in its clip: three notes at the same \
                  time. Or add a Chord Wheel with Create > Create Player."
             }
             Step::BeatLoop => {
-                "Set the loop around your clips in the ruler, at least one bar long, then press \
+                "Set the loop around your clips in the ruler (four bars to start with), then press \
                  L or click Loop in the transport bar."
             }
         }
@@ -381,16 +383,26 @@ impl Progress {
             || (chord_clip && melodic.len() >= 2);
         let bar = song.bar_ticks();
         let (from, to) = song.loop_range;
+        let sounding =
+            |c: &&Clip| !c.muted && matches!(&c.content, ClipContent::Notes(n) if !n.is_empty());
+        // The loop must not run on past the last clip: bars of silence are not a beat.
+        let music_end = song
+            .tracks
+            .iter()
+            .filter(|t| note_track(t))
+            .flat_map(|t| t.note_lanes())
+            .flat_map(|lane| lane.clips.iter().filter(sounding))
+            .map(|c| c.start + c.length)
+            .max()
+            .unwrap_or(0);
         let beat_loop = song.loop_enabled
             && to - from >= bar
+            && to <= music_end
             && song.tracks.iter().filter(|t| note_track(t)).any(|t| {
                 t.note_lanes().any(|lane| {
-                    lane.clips.iter().any(|c| {
-                        !c.muted
-                            && c.start < to
-                            && c.start + c.length > from
-                            && matches!(&c.content, ClipContent::Notes(n) if !n.is_empty())
-                    })
+                    lane.clips
+                        .iter()
+                        .any(|c| sounding(&c) && c.start < to && c.start + c.length > from)
                 })
             });
         Self {

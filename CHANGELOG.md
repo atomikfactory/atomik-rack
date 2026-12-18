@@ -8,6 +8,43 @@ may break APIs and the patch and project formats.
 
 ## [Unreleased]
 
+### Fixed
+
+- **A Chord Wheel made from the First Beat tour no longer takes over the bass.** Creating a Chord Wheel with a
+  bass, a drum machine or nothing selected now makes a Poly Synth with a track of its own for it (one undo step)
+  instead of cabling it into the Mono Bass, where it drowned the bass line. A song export stops the transport at
+  the End, so a Chord Wheel no longer plays on through the tail: the file ends with the music.
+- **Double-click a clip with the Pencil to open its editor.** The step editor, piano roll or audio editor opens
+  as with the Select tool; a double-click on empty space still draws a clip.
+- **The First Beat tour asks for four-bar clips, the length of the default loop.** The Loop step no longer ticks
+  for a loop that runs past the end of your clips into bars of silence.
+- **The tour panel no longer covers the editors.** While the lower pane shows, the panel floats over the rack,
+  above the transport bar, so the step editor, piano roll and mixer stay clear. An empty bass clip opens the
+  piano roll around C2 instead of middle C.
+- **Browse Patches on a new install lists the kits, not an error.** On a drum machine (the Kits... strip) or any
+  device, Browse Patches now opens the factory patches for that device type (your own folder when it holds
+  patches for the device), without the file extension and with the full name, and keeps the factory's sample
+  folders out of the list. A missing user patch folder is normal until the first patch is saved and no longer
+  shows a red message.
+- **The step editor opens with the Kick row in view,** and the starter kit's rows have their own names (Closed Hat,
+  Open Hat, Crash, Low Tom, Mid Tom, Rim, Clap) instead of three Hat rows and two Tom rows.
+- **A first beat is as loud as finished music.** A new Drum machine and a new Mono Bass play louder (a kick, snare,
+  hats and four bass notes now bounce near -16 LUFS with the peak under -1 dBFS, where they were at -26 LUFS).
+- **Clicking a track header no longer marks the song unsaved.** The record arm that follows the selected track moves
+  without an undo step called Change Track, and a song you only looked at is still clean when you close it.
+
+### Changed
+
+- **The beat demo comes first on the start screen.** The example cards now go Basalt Beat, Bus Room, Moonrise Modular,
+  and each template row shows its tempo and key ("124 BPM · A minor"); the template card names the key too.
+- **One name for each tour.** Help > First Song Tour and First Beat Tour (it used to say Guided Tour), the two buttons
+  of the Guided tours card, and the tour panel header (FIRST SONG TOUR, FIRST BEAT TOUR) all say the same words.
+- **The mixer is called Mixer everywhere.** The mixer pane header read CONSOLE; it now reads MIXER.
+- **The mouse wheel scrolls past knobs.** Over a knob or fader in the rack or the mixer, a plain wheel now scrolls the
+  panel instead of turning the control; hold Alt to step it, or Shift to step it finely.
+- **Device descriptions in the Create lists wrap.** A description that did not fit one line was cut in the middle of
+  a word ("one-shot s."); it now wraps to a second line and, if it still does not fit, ends on a whole word with "…".
+
 ## [0.5.0-rc.12] - 2026-12-17
 
 ### Added

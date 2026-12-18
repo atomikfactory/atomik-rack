@@ -4,7 +4,7 @@ Welcome to Atomik Rack. This page gets you from an empty screen to a beat you ca
 
 ## What the screen shows
 
-- **The start screen** appears when the program opens. It offers a new song, the templates (a genre's first bars, ready to change), your recent songs and the example songs. The two buttons of the Guided tours card (Help > Guided Tour and Help > First Beat Tour) walk you through a song or a beat, one step at a time.
+- **The start screen** appears when the program opens. It offers a new song, the templates (a genre's first bars, ready to change), your recent songs and the example songs. The two buttons of the Guided tours card (Help > First Song Tour and Help > First Beat Tour) walk you through a song or a beat, one step at a time.
 - **The song** is a list of tracks, each with clips on a time line. The ruler on top counts bars; the transport (play, stop, record, tempo) is in the bar at the top.
 - **The rack** holds the instruments and effects of the song, with their knobs and cables. The **Mixer** (F5) shows a channel for every track, with its level, pan and effects.
 - **The browser** lists sounds, patches, kits and samples. Double-click a row, or drag it into the song.
@@ -915,8 +915,8 @@ six templates ship with the program: **Ambient**, **Hip-Hop Boom Bap**, **House*
 start a new song from it. File > New from Template lists the same templates, with your own after them (at most sixteen
 in all). A template opens as an untitled song, so Save asks for a place and the template itself is never changed.
 
-Two short tours start from the box (one Guided tours card with a First song and a First beat button) and from the
-Help menu. **Make your first song** (Help > Guided Tour) walks
+Two short tours start from the box (one Guided tours card with a First Song Tour and a First Beat Tour button) and from the
+Help menu. **Make your first song** (Help > First Song Tour) walks
 through an instrument, notes, a loop, drums, a mix, saving and exporting. **Make your first beat** (Help > First Beat
 Tour) is for beatmakers: add a drum machine, program a pattern of at least four hits, set the tempo, add a bass with
 a clip of four notes, add chords (a clip with a three-note chord, or a Chord Wheel from Create > Create Player), loop

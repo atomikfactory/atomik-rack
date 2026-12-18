@@ -29,7 +29,7 @@
 {"text":"Ctrl+K","at":[786.00,272.00],"size":9.50,"weight":400,"align":"end","color":"#8f96a0ff"},
 {"text":"Quantifier","at":[114.00,272.00],"size":11.00,"weight":400,"align":"start","color":"#ece8e1ff"},
 {"text":"Édition","at":[448.56,272.00],"size":11.00,"weight":400,"align":"start","color":"#8f96a0ff"},
-{"text":"Visite guidée","at":[114.00,298.00],"size":11.00,"weight":400,"align":"start","color":"#ece8e1ff"},
+{"text":"Visite du premier morceau","at":[114.00,298.00],"size":11.00,"weight":400,"align":"start","color":"#ece8e1ff"},
 {"text":"Aide","at":[448.56,298.00],"size":11.00,"weight":400,"align":"start","color":"#8f96a0ff"},
 {"pop_clip":true},
 {"stroke":{"line":[100.00,307.50,800.00,307.50]},"width":1.00,"cap":"round","join":"round","brush":"#0000008c"},

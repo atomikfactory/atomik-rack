@@ -1150,6 +1150,10 @@ pub(crate) struct Extra<'a> {
     pub taps: Vec<[atomik_model::SocketRef; 2]>,
     /// Frames to render instead of the song's length and tail.
     pub frames: Option<usize>,
+    /// A song frame at which the transport stops while the render goes on (an export of the whole
+    /// song: what only the transport drives, a Chord Wheel, ends with the music and the tail is
+    /// the release). Ignored with a loop count. A plain bounce never stops.
+    pub stop_at: Option<u64>,
     /// Devices (flat keys) whose latency, as the engine published it when the render ended, is
     /// reported in [`Core::latencies`].
     pub probes: Vec<DeviceKey>,
@@ -1317,6 +1321,15 @@ pub(crate) fn render_core(
     let mut plan = bounce_plan(doc, &snapshot, options.loop_count);
     if let Some(frames) = extra.frames {
         plan.frames = frames;
+    }
+    // An export of the song stops the transport where the music ends: a player that runs on the
+    // transport alone (a Chord Wheel) must not hold the render open; the tail is the release of
+    // what sounded. (A bounce goes on as live playback does, so the two stay the same.)
+    if let Some(stop) = extra
+        .stop_at
+        .filter(|_| options.loop_count.is_none_or(|n| n < 1))
+    {
+        plan.timed.push((stop, TransportCommand::Stop));
     }
     let engine_options = EngineOptions {
         workers: WorkerConfig {

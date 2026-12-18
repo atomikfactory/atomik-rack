@@ -370,6 +370,9 @@ pub struct StepEditorView {
     level: VelocityLevel,
     scroll_x: f64,
     scroll_y: f64,
+    /// Set when the editor opens until the user scrolls: the rows stay scrolled to pad 1 (the
+    /// bottom row) whatever the pane's height turns out to be as the window lays out.
+    stick_to_kick: bool,
     drag: Drag,
     hover: Hit,
     drop: Option<DropHover>,
@@ -420,6 +423,7 @@ impl StepEditorView {
             level: VelocityLevel::Medium,
             scroll_x: 0.0,
             scroll_y: 0.0,
+            stick_to_kick: true,
             drag: Drag::None,
             hover: Hit::None,
             drop: None,
@@ -439,6 +443,7 @@ impl StepEditorView {
             self.scroll_x = 0.0;
             // Pad 1 (the kick) is the bottom row: open scrolled to it, not to pad 16.
             self.scroll_y = f64::MAX;
+            self.stick_to_kick = true;
             self.clip = None;
         }
         self.device = Some(device);
@@ -857,6 +862,9 @@ impl StepEditorView {
         let content_w = f64::from(self.grid().steps) * l.cell_w;
         self.scroll_x = self.scroll_x.clamp(0.0, (content_w - l.avail_w).max(0.0));
         let content_h = f64::from(PAD_COUNT) * ROW_HEIGHT;
+        if self.stick_to_kick {
+            self.scroll_y = f64::MAX;
+        }
         self.scroll_y = self
             .scroll_y
             .clamp(0.0, (content_h - l.rows.height()).max(0.0));
@@ -1438,6 +1446,7 @@ impl StepEditorView {
                 self.scroll_x -= d * SCROLL_STEP;
             } else {
                 self.scroll_y -= dy * SCROLL_STEP;
+                self.stick_to_kick = false;
             }
         }
         self.clamp_scrolls();
@@ -1537,6 +1546,10 @@ fn synth_module(d: &atomik_model::RackDevice, pad: u8) -> Option<String> {
         v.round().clamp(0.0, 6.0) as usize
     };
     let name = crate::autolayout::DRUM_MODULES.get(i).filter(|_| i > 0)?;
+    // The starter kit's pads have names of their own (three hats, two toms).
+    if let Some(own) = atomik_model::drum_starter::starter_pad_name(pad, i as u8) {
+        return Some(own.to_string());
+    }
     let mut chars = name.chars();
     let first = chars.next()?;
     Some(first.to_uppercase().chain(chars).collect())

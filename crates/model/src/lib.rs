@@ -2037,6 +2037,33 @@ impl Document {
         Ok(ops)
     }
 
+    /// Applies `command` without an undo step: the document changes and the sync ops come back,
+    /// but the history (undo, redo, the merge group) stays as it was. For state that follows the
+    /// view rather than an edit of the user's, such as the record arm that follows the track
+    /// selection. The caller keeps the saved baseline in step if the change must not count as
+    /// unsaved.
+    ///
+    /// # Errors
+    /// As [`Document::apply`].
+    pub fn apply_silent(
+        &mut self,
+        command: Command,
+        registry: &Registry,
+    ) -> Result<Vec<SyncOp>, ModelError> {
+        let redo = std::mem::take(&mut self.redo);
+        let redo_labels = std::mem::take(&mut self.labels.redo);
+        let merge = self.merge.take();
+        let depth = self.undo.len();
+        let applied = self.apply(command, registry);
+        if self.undo.len() > depth {
+            let _ = self.pop_undo();
+        }
+        self.redo = redo;
+        self.labels.redo = redo_labels;
+        self.merge = merge;
+        applied
+    }
+
     /// Applies `command` as one more step of a trial: the document changes and the sync ops
     /// come back, but no undo step is recorded and the redo history is kept aside. A trial is
     /// a run of previews (stepping through the patches of a device, say) that the user then

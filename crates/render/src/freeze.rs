@@ -238,6 +238,7 @@ fn render(
         probes: probes.clone(),
         meter_probes: Vec::new(),
         note_taps: Vec::new(),
+        stop_at: None,
         ara_live: crate::ara_live::AraLive::new(),
         control,
     };

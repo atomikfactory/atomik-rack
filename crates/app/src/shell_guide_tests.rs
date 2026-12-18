@@ -125,7 +125,7 @@ fn help_has_a_guided_tour_row_and_it_opens_a_new_song_and_the_panel() {
         .expect("a Help menu");
     assert!(
         help.items()
-            .any(|i| i.label == "Guided Tour" && i.is(AppCommand::GuidedTour))
+            .any(|i| i.label == "First Song Tour" && i.is(AppCommand::GuidedTour))
     );
     assert!(!s.guide_open());
     s.execute(AppCommand::GuidedTour);
@@ -270,7 +270,7 @@ fn the_guide_outlines_the_control_a_step_talks_about() {
 fn the_panel_is_drawn_over_the_song_and_hidden_under_a_modal() {
     let d = Dir::new("paint");
     let mut s = started(&d, "{}");
-    assert!(!painted(&mut s).contains("MAKE YOUR FIRST SONG"));
+    assert!(!painted(&mut s).contains("FIRST SONG TOUR"));
     s.execute(AppCommand::GuidedTour);
     assert!(painted(&mut s).contains("Add an instrument"));
     s.execute(AppCommand::StartScreen);
@@ -319,7 +319,7 @@ fn the_start_screen_offers_the_examples_and_the_guide_as_cards() {
         "Bus Room",
         "Moonrise",
         "Guided tours",
-        "First beat",
+        "First Beat Tour",
     ] {
         assert!(json.contains(name), "{name}");
     }
@@ -367,7 +367,7 @@ fn help_has_a_first_beat_tour_row_and_it_opens_a_new_song_and_the_beat_panel() {
         .find(|m| m.title == "Help")
         .expect("a Help menu");
     let labels: Vec<String> = help.items().map(|i| i.label.to_string()).collect();
-    let at = labels.iter().position(|l| *l == "Guided Tour").unwrap();
+    let at = labels.iter().position(|l| *l == "First Song Tour").unwrap();
     assert_eq!(labels[at + 1], "First Beat Tour", "next to the other tour");
     assert!(
         help.items()
@@ -611,4 +611,27 @@ fn the_example_cards_get_their_pictures_from_the_worker_and_the_cache() {
         "the pictures never came back"
     );
     assert_eq!(cached(&d), first);
+}
+
+#[test]
+fn the_panel_covers_neither_the_lower_pane_nor_the_transport_bar() {
+    let d = Dir::new("placement");
+    let mut s = started(&d, "{}");
+    s.execute(AppCommand::GuidedTour);
+    s.frame();
+    let layout = s.layout();
+    let song = layout.song.expect("the lower pane shows");
+    let bounds = s.guide_bounds();
+    for left in [false, true] {
+        if s.guide().unwrap().on_left() != left {
+            click_button(&mut s, Button::Move);
+        }
+        let panel = s.guide().unwrap().rect(bounds);
+        assert!(panel.y1 <= song.y0, "{panel:?} over the editors {song:?}");
+        assert!(
+            panel.y1 <= layout.transport.y0,
+            "{panel:?} over the transport {:?}",
+            layout.transport
+        );
+    }
 }

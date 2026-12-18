@@ -480,6 +480,9 @@ pub struct PianoRollView {
     /// The grid and ruler of the clip: [`Self::meter`] from bar 1 (content ticks).
     bars: Bars,
     fit_pending: bool,
+    /// The key an empty clip is centred on when the roll fits it (middle C unless the instrument
+    /// plays lower).
+    home_key: f64,
     selection: Selection<usize>,
     /// The notes that were selected before an edit moved them, by what names them (start and
     /// key), kept until they are found again (see [`Self::resolve_selection`]).
@@ -845,6 +848,7 @@ impl PianoRollView {
             meter: Meter::default(),
             bars: Bars::default(),
             fit_pending: false,
+            home_key: 60.0,
             selection: Selection::new(),
             latent: None,
             undo_selections: Vec::new(),
@@ -2046,6 +2050,18 @@ impl PianoRollView {
             }
         }
         if self.fit_pending && self.clip.is_some() {
+            // An empty clip opens where its instrument plays: a bass around C2, not middle C.
+            self.home_key = self
+                .device
+                .as_ref()
+                .and_then(|d| doc.device(d))
+                .map_or(60.0, |d| {
+                    if d.type_id.contains("bass") {
+                        36.0
+                    } else {
+                        60.0
+                    }
+                });
             self.fit();
             self.fit_pending = false;
         }
@@ -2069,7 +2085,7 @@ impl PianoRollView {
         self.axis.scroll = 0.0;
         let notes = self.notes();
         let mid = if notes.is_empty() {
-            60.0
+            self.home_key
         } else {
             let lo = notes.iter().map(|n| n.key).min().unwrap_or(60);
             let hi = notes.iter().map(|n| n.key).max().unwrap_or(60);

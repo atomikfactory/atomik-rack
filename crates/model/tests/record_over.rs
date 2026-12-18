@@ -642,3 +642,34 @@ fn apply_joined_folds_a_follow_up_into_the_step_before_it() {
     d.redo().unwrap();
     assert_eq!(lane_clips(&d)[0].length, 2 * BAR);
 }
+
+// ---- Document::apply_silent -------------------------------------------------------------------
+
+#[test]
+fn apply_silent_changes_the_song_but_not_the_history() {
+    let reg = registry();
+    let mut d = lead(&reg);
+    d.apply(
+        add_clip("lead", 0, notes_clip(0, BAR, vec![note(0, 10, 60, 0.5)])),
+        &reg,
+    )
+    .unwrap();
+    d.undo().unwrap();
+    assert!(d.can_redo());
+    let depth = d.undo_depth();
+    let label = d.undo_label();
+    d.apply_silent(
+        sc(SongCommand::SetTrackFlags {
+            device: key("lead"),
+            muted: false,
+            solo: false,
+            armed: true,
+        }),
+        &reg,
+    )
+    .unwrap();
+    assert!(d.doc().song.tracks[0].armed, "the song changed");
+    assert_eq!(d.undo_depth(), depth, "no undo step");
+    assert_eq!(d.undo_label(), label);
+    assert!(d.can_redo(), "the redo history is kept");
+}

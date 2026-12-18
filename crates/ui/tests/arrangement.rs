@@ -461,6 +461,21 @@ fn double_click_opens_note_clips_in_the_piano_roll() {
     assert!(!a.iter().any(|x| matches!(x, UiAction::OpenPianoRoll(_))));
 }
 
+#[test]
+fn double_click_opens_a_note_clip_with_the_pencil_and_draws_nothing() {
+    let (doc, reg) = (song_doc(), registry());
+    let mut v = arrangement(&doc, &reg);
+    v.set_tool(Tool::Pencil);
+    let r = v.clip_rect(ClipId(2)).unwrap();
+    let p = mid_left(r, 40.0);
+    let a = run(
+        |e| v.handle(e, &doc, &reg),
+        &[down(p), up(p), down_mods(p, Modifiers::NONE, 2), up(p)],
+    );
+    assert!(a.contains(&UiAction::OpenPianoRoll(ClipId(2))), "{a:?}");
+    assert!(commands(&a).is_empty(), "{a:?}");
+}
+
 // ---------------------------------------------------------------- automation
 
 fn points_of(cmds: &[SongCommand]) -> Vec<(Vec<atomik_model::AutomationPoint>, Option<u64>)> {

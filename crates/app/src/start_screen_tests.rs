@@ -367,6 +367,7 @@ fn preview(tracks: usize) -> TemplatePreview {
         tracks: (0..tracks).map(|i| format!("Track {i}")).collect(),
         tempo_bpm: 128.0,
         meter: (3, 4),
+        key: None,
     }
 }
 
@@ -460,7 +461,11 @@ fn new_recent_rows_keep_the_keys_on_the_song_that_moved() {
 fn the_card_follows_the_template_under_the_pointer_or_the_keys_and_asks_once() {
     let mut s = screen();
     assert_eq!(s.shown_template(), None);
-    assert_eq!(s.preview_wanted(), None);
+    assert_eq!(
+        s.preview_wanted(),
+        Some(0),
+        "templates are read in order, for the row details"
+    );
     s.handle(&key(Key::Down), VIEW);
     s.handle(&key(Key::Down), VIEW);
     assert_eq!(s.focus(), Target::Template(0));
@@ -468,7 +473,7 @@ fn the_card_follows_the_template_under_the_pointer_or_the_keys_and_asks_once() {
     assert_eq!(s.preview_wanted(), Some(0));
     assert_eq!(s.card_lines(0), ["Reading the template..."]);
     s.set_preview(0, Some(preview(2)));
-    assert_eq!(s.preview_wanted(), None, "it is read once");
+    assert_ne!(s.preview_wanted(), Some(0), "it is read once");
     // The pointer wins over the keys.
     let over = centre(&s, Target::Template(2));
     s.handle(
@@ -482,7 +487,7 @@ fn the_card_follows_the_template_under_the_pointer_or_the_keys_and_asks_once() {
     assert_eq!(s.preview_wanted(), Some(2));
     s.set_preview(2, None);
     assert_eq!(s.card_lines(2), ["No preview for this template"]);
-    assert_eq!(s.preview_wanted(), None);
+    assert_ne!(s.preview_wanted(), Some(2));
     s.handle(&UiEvent::PointerLeave, VIEW);
     assert_eq!(s.shown_template(), Some(0));
 }
@@ -544,6 +549,7 @@ fn golden_pinned(name: &str, theme: &Theme) {
             tracks: vec!["Drums".into(), "Bass".into(), "Keys".into()],
             tempo_bpm: 120.0,
             meter: (4, 4),
+            key: None,
         }),
     );
     s.handle(&key(Key::Down), VIEW);
@@ -620,7 +626,7 @@ fn the_strip_has_the_guide_card_first_then_the_examples_above_the_lists() {
     assert!(row_rect(&s, Target::Recent(0)).y0 >= strip.y1);
     let lines = s.lines().join("\n");
     assert!(lines.contains("Guided tours") && lines.contains("Moonrise Modular"));
-    assert!(lines.contains("First song") && lines.contains("First beat"));
+    assert!(lines.contains("First Song Tour") && lines.contains("First Beat Tour"));
     assert!(lines.contains("Show the tour cards"));
 }
 
@@ -816,7 +822,7 @@ fn the_cards_and_the_second_check_box_have_tooltips() {
     let help = |t: Target| s.help_at(VIEW, centre(&s, t)).expect("a tooltip").text;
     assert!(help(Target::Guide).contains("seven"));
     assert!(help(Target::Example(1)).contains("example"));
-    assert!(help(Target::ShowGuide).contains("Guided Tour"));
+    assert!(help(Target::ShowGuide).contains("First Song Tour"));
     assert!(help(Target::FirstBeat).contains("first beat"));
     for t in [
         Target::Guide,
@@ -893,6 +899,7 @@ fn golden_genres(name: &str, theme: &Theme) {
                 .to_vec(),
             tempo_bpm: 132.0,
             meter: (4, 4),
+            key: None,
         }),
     );
     for _ in 0..7 {
@@ -1062,4 +1069,24 @@ fn the_picture_follows_the_theme_it_is_drawn_in() {
     };
     // A track with no colour of its own takes the accent of the theme in use.
     assert_ne!(draw(&Theme::dark()), draw(&Theme::synthwave()));
+}
+
+#[test]
+fn every_template_row_shows_its_tempo_and_key_once_it_is_read() {
+    let mut s = StartScreen::new(names(3), songs(1), false, true);
+    assert_eq!(s.row_detail(0), "", "nothing before the template is read");
+    let mut minor = preview(1);
+    minor.key = Some("A minor".to_string());
+    s.set_preview(0, Some(minor.clone()));
+    assert_eq!(s.row_detail(0), "128 BPM \u{b7} A minor");
+    let mut odd = preview(1);
+    odd.tempo_bpm = 93.5;
+    s.set_preview(1, Some(odd));
+    assert_eq!(s.row_detail(1), "93.50 BPM", "no key, no key text");
+    assert_eq!(s.card_lines(0)[0], "128 BPM, A minor, 3/4, 1 track");
+    // The shell reads them one by one, whichever the pointer is over.
+    assert_eq!(s.preview_wanted(), Some(2));
+    s.set_preview(2, None);
+    assert_eq!(s.preview_wanted(), None);
+    assert_eq!(s.row_detail(2), "");
 }

@@ -15,9 +15,14 @@ use atomik_library::LibrarySection;
 pub const MAX_EXAMPLES: usize = 3;
 
 /// What each factory example is about, in a line that fits a card, in the order the start screen
-/// shows them (the best demo first); examples that are not here follow by name. An example that is not here
-/// gets its tempo and track count instead ([`example_line`]).
+/// shows them (the beat first: it is what a new producer comes to make); examples that are not
+/// here follow by name. An example that is not here gets its tempo and track count instead
+/// ([`example_line`]).
 const EXAMPLE_LINES: &[(&str, &str)] = &[
+    (
+        "Basalt Beat",
+        "A slow broken beat with a sampled kit, a sub and a mallet hook.",
+    ),
     (
         "Bus Room",
         "A small mix: buses, groups, sends and automation to open up.",
@@ -25,10 +30,6 @@ const EXAMPLE_LINES: &[(&str, &str)] = &[
     (
         "Moonrise Modular",
         "Drifting arpeggios and a slow sweep on the semi-modular synth.",
-    ),
-    (
-        "Basalt Beat",
-        "A slow broken beat with a sampled kit, a sub and a mallet hook.",
     ),
 ];
 

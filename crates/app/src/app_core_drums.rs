@@ -168,6 +168,30 @@ impl<S: EngineSink> AppCore<S> {
             // A rejection is reported to the view; the machine keeps its empty pads.
             let _ = self.apply_command_as(Command::Batch(batch), super::EditMode::JOIN);
         }
+        self.give_starter_bass_level(pre_keys);
+    }
+
+    /// A Mono Bass the user just created plays at the starter level (see
+    /// `atomik_model::drum_starter::STARTER_BASS_LEVEL_DB`): the device default is quiet next to
+    /// the example songs. One that already has a level or a patch is left alone.
+    fn give_starter_bass_level(&mut self, pre_keys: &std::collections::BTreeSet<DeviceKey>) {
+        let fresh: Vec<DeviceKey> = self
+            .doc()
+            .devices
+            .iter()
+            .filter(|d| d.type_id == "atomik.mono-bass" && !pre_keys.contains(&d.key))
+            .filter(|d| d.patch_name.is_empty() && !d.params.contains_key("master.level"))
+            .map(|d| d.key.clone())
+            .collect();
+        for key in fresh {
+            let command = Command::SetParam {
+                key,
+                param: "master.level".to_owned(),
+                value: atomik_model::drum_starter::STARTER_BASS_LEVEL_DB,
+                merge: None,
+            };
+            let _ = self.apply_command_as(command, super::EditMode::JOIN);
+        }
     }
 
     /// A drum clip longer than its pattern (drawn over four bars, with a one-bar pattern) repeats

@@ -140,7 +140,7 @@ help.check_for_updates | Check for Updates
 help.documentation | Documentation
 help.export_diagnostics | Export Diagnostics…
 help.first_beat_tour | First Beat Tour
-help.guided_tour | Guided Tour
+help.guided_tour | First Song Tour
 help.hover_help | Help Mode
 help.keyboard_shortcuts | Keyboard Shortcuts
 help.manual | Manual

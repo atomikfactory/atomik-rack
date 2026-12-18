@@ -537,3 +537,87 @@ fn send_to_clip_needs_notes_and_a_track() {
     assert!(!c.wheel_to_clip(&key("w")));
     assert!(c.last_rejection().is_some_and(|m| m.contains("track")));
 }
+
+fn wheel_on(c: &mut AppCore<RecordingSink>, selected: &str) {
+    c.apply_command(Command::Workflow(
+        atomik_model::WorkflowCommand::CreatePlayer {
+            type_id: CHORD_WHEEL.into(),
+            target: atomik_model::CreateTarget::Selected(key(selected)),
+            options: atomik_model::CreateOptions::default(),
+        },
+    ))
+    .expect("accepted");
+}
+
+/// The wheel cabled into the device `device`, if any.
+fn wheel_above(c: &AppCore<RecordingSink>, device: &str) -> bool {
+    let doc = c.doc();
+    doc.cables.iter().any(|cable| {
+        cable.to.device == key(device)
+            && doc
+                .device(&cable.from.device)
+                .is_some_and(|d| d.type_id == CHORD_WHEEL)
+    })
+}
+
+#[test]
+fn a_chord_wheel_made_on_a_bass_gets_a_chord_instrument_of_its_own() {
+    let mut c = rack_only_core();
+    for command in [
+        Command::AddDevice {
+            index: usize::MAX,
+            type_id: "atomik.mono-bass".to_string(),
+            key: Some(key("bass")),
+        },
+        Command::Song(SongCommand::AddTrack {
+            device: key("bass"),
+        }),
+    ] {
+        c.apply_command(command).expect("accepted");
+    }
+    let undo_depth_before = c.doc().devices.len();
+    wheel_on(&mut c, "bass");
+    let doc = c.doc();
+    // The bass is left alone: nothing is cabled into it, its track still enters at the bass.
+    assert!(!wheel_above(&c, "bass"));
+    assert_eq!(doc.song.track(&key("bass")).unwrap().notes_to, None);
+    // The wheel plays a Poly Synth with a track of its own.
+    let synth = doc
+        .devices
+        .iter()
+        .find(|d| d.type_id == SYNTH)
+        .expect("a chord instrument was made")
+        .key
+        .clone();
+    assert!(wheel_above(&c, &synth.0));
+    assert!(doc.song.track(&synth).is_some());
+    // One undo step takes the wheel and its instrument away together.
+    assert!(c.undo());
+    assert_eq!(c.doc().devices.len(), undo_depth_before);
+}
+
+#[test]
+fn a_chord_wheel_made_with_nothing_selected_gets_its_own_instrument_and_a_poly_synth_keeps_it() {
+    let mut c = rack_only_core();
+    c.apply_command(Command::AddDevice {
+        index: usize::MAX,
+        type_id: SYNTH.to_string(),
+        key: Some(key("keys")),
+    })
+    .expect("accepted");
+    c.apply_command(Command::Song(SongCommand::AddTrack {
+        device: key("keys"),
+    }))
+    .expect("accepted");
+    // On a chord instrument the wheel goes above it, as before: no second instrument.
+    wheel_on(&mut c, "keys");
+    assert!(wheel_above(&c, "keys"));
+    assert_eq!(
+        c.doc()
+            .devices
+            .iter()
+            .filter(|d| d.type_id == SYNTH)
+            .count(),
+        1
+    );
+}

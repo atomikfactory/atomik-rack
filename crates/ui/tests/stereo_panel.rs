@@ -463,14 +463,14 @@ fn the_wheel_steps_the_knobs_and_the_solo_choice() {
     for p in ["lo_width", "width", "low_bypass", "rotate", "balance"] {
         let at = center(&v, p);
         let before = param(&document, p);
-        let a = wheel(&mut v, &document, at, 1.0, Modifiers::NONE);
+        let a = wheel(&mut v, &document, at, 1.0, Modifiers::ALT);
         apply(&mut document, &mut v, &a);
         assert_ne!(param(&document, p), before, "{p}");
     }
     // Shift steps ten times finer.
     let at = center(&v, "balance");
     let b0 = param(&document, "balance");
-    let a = wheel(&mut v, &document, at, 1.0, Modifiers::NONE);
+    let a = wheel(&mut v, &document, at, 1.0, Modifiers::ALT);
     apply(&mut document, &mut v, &a);
     let b1 = param(&document, "balance");
     let a = wheel(&mut v, &document, at, 1.0, Modifiers::SHIFT);
@@ -479,7 +479,7 @@ fn the_wheel_steps_the_knobs_and_the_solo_choice() {
     assert!((coarse / fine - 10.0).abs() < 0.5, "{coarse} {fine}");
     // The wheel over the solo group steps through the three values.
     let at = solo_button(&v, 2);
-    let a = wheel(&mut v, &document, at, 1.0, Modifiers::NONE);
+    let a = wheel(&mut v, &document, at, 1.0, Modifiers::ALT);
     apply(&mut document, &mut v, &a);
     assert_ne!(param(&document, "solo"), 0.0);
 }
@@ -897,7 +897,7 @@ fn the_solo_radio_stops_at_its_ends_for_the_wheel_and_the_arrows() {
             &UiEvent::Wheel {
                 delta: Vec2::new(0.0, dy),
                 pos: at,
-                modifiers: Modifiers::NONE,
+                modifiers: Modifiers::ALT,
             },
             document.doc(),
             &reg,

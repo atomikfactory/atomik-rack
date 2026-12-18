@@ -193,6 +193,52 @@ pub fn tail_fit<'a, C: Canvas + ?Sized>(
     shown
 }
 
+/// Wraps `text` into at most `lines` lines that fit `width` at `size` (the same width estimate as
+/// [`fit_label_raw`]), breaking at spaces. Text that still does not fit ends its last line with
+/// an ellipsis after a whole word, never in the middle of one (a single word longer than a line is
+/// cut). The text is looked up in the language first, as [`fit_label`] does.
+pub fn wrap_words(text: &str, width: f64, size: f32, lines: usize) -> Vec<String> {
+    let text = crate::i18n::tr(text);
+    let max = ((width / (f64::from(size) * 0.56)).floor() as usize).max(1);
+    let mut out: Vec<String> = Vec::new();
+    let mut words = text.split_whitespace().peekable();
+    while out.len() < lines && words.peek().is_some() {
+        let last = out.len() + 1 == lines;
+        let mut line = String::new();
+        while let Some(word) = words.peek() {
+            let extra = usize::from(!line.is_empty());
+            let used = line.chars().count() + extra + word.chars().count();
+            if used > max {
+                break;
+            }
+            if extra == 1 {
+                line.push(' ');
+            }
+            line.push_str(word);
+            words.next();
+        }
+        if line.is_empty()
+            && let Some(word) = words.next()
+        {
+            // One word wider than the line: cut it.
+            line = fit_label_raw(word, width, size);
+        }
+        if last && words.peek().is_some() {
+            // The rest does not fit: end on a whole word with an ellipsis.
+            while line.chars().count() + 1 > max && line.contains(' ') {
+                line.truncate(line.rfind(' ').unwrap_or(0));
+            }
+            let room = max.saturating_sub(1);
+            if line.chars().count() > room {
+                line = line.chars().take(room).collect();
+            }
+            line.push('\u{2026}');
+        }
+        out.push(line);
+    }
+    out
+}
+
 /// Splits a name into at most two lines that fit `width` (word boundaries first).
 pub fn wrap_name(text: &str, width: f64, size: f32) -> Vec<String> {
     let fits = |t: &str| fit_label_raw(t, width, size) == t;
@@ -2776,6 +2822,23 @@ mod fit_tests {
         assert!(cut.ends_with('.') && cut.len() < "four on the floor".len());
         let (same, size) = fit_label_shrink(&mut c, "Saw", 62.0, 8.5, 6.0, 600);
         assert_eq!((same.as_str(), size), ("Saw", 8.5));
+    }
+
+    #[test]
+    fn a_description_wraps_at_words_and_never_ends_in_half_a_word() {
+        // 8 px: 4.48 px a character, 100 px is 22 characters.
+        let two = wrap_words("16 pads for drum kits and one-shot samples", 100.0, 8.0, 2);
+        assert_eq!(two, ["16 pads for drum kits", "and one-shot samples"]);
+        let cut = wrap_words("16 pads for drum kits and one-shot samples", 100.0, 8.0, 1);
+        assert_eq!(cut, ["16 pads for drum kits\u{2026}"]);
+        let tiny = wrap_words("A cloud of tiny grains played as a swarm", 60.0, 8.0, 2);
+        assert_eq!(tiny.len(), 2);
+        assert!(tiny[1].ends_with('\u{2026}'), "{tiny:?}");
+        for line in &tiny {
+            assert!(line.chars().count() <= 13, "{line}");
+        }
+        assert_eq!(wrap_words("Short", 100.0, 8.0, 2), ["Short"]);
+        assert!(wrap_words("", 100.0, 8.0, 2).is_empty());
     }
 }
 

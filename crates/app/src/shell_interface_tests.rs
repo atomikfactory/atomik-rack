@@ -388,7 +388,7 @@ fn the_help_menu_lists_its_items_and_the_shortcut_list_shows_f1() {
         labels,
         [
             "Command Palette\u{2026}",
-            "Guided Tour",
+            "First Song Tour",
             "First Beat Tour",
             "Help Mode",
             "Keyboard Shortcuts",

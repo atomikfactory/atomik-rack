@@ -41,6 +41,13 @@ impl RackView {
             .is_active(Role::FineAdjust, modifiers, GestureClass::DragControl)
     }
 
+    /// Whether a wheel notch over a knob or fader changes it. A plain wheel scrolls the panel
+    /// (a user who scrolls past a knob must not turn it); Alt steps the control and Shift (the
+    /// fine-adjust key) steps it finely.
+    pub(super) fn wheel_edits_control(&self, modifiers: Modifiers) -> bool {
+        modifiers.alt || self.fine_adjust(modifiers)
+    }
+
     /// The selected devices in rack order, as the document names them (path keys inside a
     /// container).
     pub fn selection(&self) -> Vec<DeviceKey> {

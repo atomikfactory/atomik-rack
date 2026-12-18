@@ -154,6 +154,7 @@ fn render_tap(
     let extra = Extra {
         taps: vec![tap],
         frames: Some(usize::try_from(to_frame).map_err(|e| fail(e.to_string()))?),
+        stop_at: None,
         probes: Vec::new(),
         meter_probes: Vec::new(),
         note_taps: Vec::new(),

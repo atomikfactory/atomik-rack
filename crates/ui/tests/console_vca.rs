@@ -294,7 +294,7 @@ fn a_double_click_resets_the_offset_and_the_wheel_steps_it() {
         &UiEvent::Wheel {
             delta: atomik_ui::kurbo::Vec2::new(0.0, 1.0),
             pos: p,
-            modifiers: Modifiers::NONE,
+            modifiers: Modifiers::ALT,
         },
         &doc,
         &reg,
