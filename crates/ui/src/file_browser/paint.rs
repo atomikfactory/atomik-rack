@@ -804,7 +804,9 @@ impl FileBrowserView {
         let weight = if is_folder { 600 } else { 400 };
         // Browsing patches for a device lists patches only: the extension says nothing there.
         let label = if self.target.is_some() && r.kind == FileKind::Patch {
-            r.name.rsplit_once('.').map_or(r.name.as_str(), |(stem, _)| stem)
+            r.name
+                .rsplit_once('.')
+                .map_or(r.name.as_str(), |(stem, _)| stem)
         } else {
             r.name.as_str()
         };

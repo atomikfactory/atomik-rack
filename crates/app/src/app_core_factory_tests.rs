@@ -3334,7 +3334,10 @@ fn browse_patches_on_a_fresh_install_lists_the_factory_kits_for_the_device_and_n
         Some(&Place::Factory(LibrarySection::Patches))
     );
     let t = browser_texts(&mut c);
-    assert!(t.iter().any(|x| x == "Warm Kit"), "the kit, no extension: {t:?}");
+    assert!(
+        t.iter().any(|x| x == "Warm Kit"),
+        "the kit, no extension: {t:?}"
+    );
     assert!(
         !t.iter().any(|x| x.contains("Glass Lead")),
         "a synth patch is no kit: {t:?}"

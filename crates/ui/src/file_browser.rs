@@ -961,7 +961,9 @@ impl FileBrowserView {
                 self.rows
                     .iter()
                     .enumerate()
-                    .filter(|(_, r)| (all || q.matches(r)) && Self::target_allows(target, in_factory, r))
+                    .filter(|(_, r)| {
+                        (all || q.matches(r)) && Self::target_allows(target, in_factory, r)
+                    })
                     .map(|(i, _)| i as u32),
             );
         }

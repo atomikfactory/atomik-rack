@@ -349,6 +349,9 @@ fn the_factory_list_for_a_device_hides_the_sample_folders_and_the_extensions() {
     v.set_location(Place::Factory(atomik_library::LibrarySection::Patches));
     let t = texts(&mut v);
     assert!(has(&t, "Warm Pad"), "{t:?}");
-    assert!(!has(&t, "more"), "the kits' sample folders are noise: {t:?}");
+    assert!(
+        !has(&t, "more"),
+        "the kits' sample folders are noise: {t:?}"
+    );
     assert!(!has(&t, "atomikpatch"), "{t:?}");
 }
