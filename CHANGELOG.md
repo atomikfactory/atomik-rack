@@ -14,6 +14,8 @@ may break APIs and the patch and project formats.
   bass, a drum machine or nothing selected now makes a Poly Synth with a track of its own for it (one undo step)
   instead of cabling it into the Mono Bass, where it drowned the bass line. A song export stops the transport at
   the End, so a Chord Wheel no longer plays on through the tail: the file ends with the music.
+- **Double-click a clip with the Pencil to open its editor.** The step editor, piano roll or audio editor opens
+  as with the Select tool; a double-click on empty space still draws a clip.
 
 ## [0.5.0-rc.12] - 2026-12-17
 

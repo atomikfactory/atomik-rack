@@ -4371,6 +4371,27 @@ impl ArrangementView {
             return;
         }
         if primary {
+            // A double-click on a clip opens its editor with the pencil too (the tour and the
+            // manual ask for it); the other tools keep their own click.
+            if clicks >= 2
+                && self.vp.effective_tool(modifiers) == Tool::Pencil
+                && id != FROZEN_CLIP
+                && matches!(part, ClipPart::Body | ClipPart::Header)
+            {
+                match clip.content {
+                    ClipContent::Notes(_) => {
+                        self.selection.select_only(id);
+                        out.push(UiAction::OpenPianoRoll(id));
+                        return;
+                    }
+                    ClipContent::Audio(_) => {
+                        self.selection.select_only(id);
+                        out.push(UiAction::OpenAudioEditor(id));
+                        return;
+                    }
+                    _ => {}
+                }
+            }
             match self.vp.effective_tool(modifiers) {
                 Tool::Speaker => {
                     self.start_audition(&clip, pos, out);
