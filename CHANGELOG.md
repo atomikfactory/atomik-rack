@@ -16,6 +16,8 @@ may break APIs and the patch and project formats.
   until the first patch is saved and no longer shows a red message.
 - **The step editor opens with the Kick row in view,** and the starter kit's rows have their own names (Closed Hat,
   Open Hat, Crash, Low Tom, Mid Tom, Rim, Clap) instead of three Hat rows and two Tom rows.
+- **A first beat is as loud as finished music.** A new Drum machine and a new Mono Bass play louder (a kick, snare,
+  hats and four bass notes now bounce near -16 LUFS with the peak under -1 dBFS, where they were at -26 LUFS).
 
 ## [0.5.0-rc.12] - 2026-12-17
 

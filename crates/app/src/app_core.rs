@@ -5657,6 +5657,10 @@ mod samples_tests;
 mod drums_tests;
 
 #[cfg(test)]
+#[path = "app_core_first_beat_tests.rs"]
+mod first_beat_tests;
+
+#[cfg(test)]
 #[path = "app_core_instrument_tests.rs"]
 mod instrument_tests;
 

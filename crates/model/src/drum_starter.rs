@@ -123,9 +123,17 @@ const STARTER_KIT: &[StarterPad] = &[
     ),
 ];
 
+/// The level of a new drum machine's output, in dB (the device default is -6 dB). With the Mono
+/// Bass at [`STARTER_BASS_LEVEL_DB`] a first beat of kick, snare, hats and four bass notes lands
+/// near -16 LUFS with its peak under -1 dBFS, not 14 LU under the example songs.
+pub const STARTER_DRUM_LEVEL_DB: f32 = 0.0;
+
+/// The level of a new Mono Bass's output, in dB (the device default is -6 dB, its top is +6 dB).
+pub const STARTER_BASS_LEVEL_DB: f32 = 6.0;
+
 /// The params that give a new drum machine the starter kit.
 pub fn starter_kit_params() -> Vec<(String, f32)> {
-    let mut out = Vec::new();
+    let mut out = vec![("master.level".to_owned(), STARTER_DRUM_LEVEL_DB)];
     for (pad, module, _, params) in STARTER_KIT {
         out.push((format!("pad{pad}.module"), f32::from(*module)));
         for (name, value) in *params {
@@ -161,6 +169,10 @@ mod tests {
         assert_eq!(starter_pad_name(11, 3), Some("Open Hat"));
         assert_eq!(starter_pad_name(6, 4), Some("Low Tom"));
         assert_eq!(starter_pad_name(10, 4), Some("Mid Tom"));
-        assert_eq!(starter_pad_name(7, 1), None, "another module keeps its own name");
+        assert_eq!(
+            starter_pad_name(7, 1),
+            None,
+            "another module keeps its own name"
+        );
     }
 }
