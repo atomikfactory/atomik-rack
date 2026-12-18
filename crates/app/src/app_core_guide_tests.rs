@@ -407,3 +407,40 @@ fn the_beat_loop_step_wants_a_loop_of_a_bar_or_more_over_a_clip_with_notes() {
     set_loop(&mut c, (0, 4 * PPQ), false);
     assert!(!c.guide_progress().beat_loop, "the loop is off");
 }
+
+#[test]
+fn the_beat_loop_step_does_not_tick_for_a_loop_with_empty_bars_after_the_clips() {
+    // The tour's first beat used to be a one-bar clip under the default four-bar loop: three bars
+    // of silence in every pass. The tour now asks for four-bar clips, which the default loop fits.
+    let mut c = starter();
+    instrument(&mut c, SYNTH, "lead");
+    // `note_clip` is one bar long.
+    add_clip(&mut c, "lead", note_clip(&[(0, 60)]));
+    let (from, to) = c.doc().song.loop_range;
+    assert_eq!(to - from, 4 * 4 * PPQ, "the default loop is four bars");
+    c.apply_command(Command::Song(SongCommand::SetLoop {
+        range: (from, to),
+        enabled: true,
+    }))
+    .unwrap();
+    assert!(
+        !c.guide_progress().beat_loop,
+        "one bar of music, four bars of loop"
+    );
+    c.apply_command(Command::Song(SongCommand::SetLoop {
+        range: (from, 4 * PPQ),
+        enabled: true,
+    }))
+    .unwrap();
+    assert!(c.guide_progress().beat_loop, "the loop fits the clip");
+}
+
+#[test]
+fn the_beat_tour_asks_for_clips_as_long_as_the_default_loop() {
+    for step in [
+        crate::guide::Step::BeatPattern,
+        crate::guide::Step::BeatBass,
+    ] {
+        assert!(step.text().contains("four-bar clip"), "{}", step.text());
+    }
+}

@@ -16,6 +16,8 @@ may break APIs and the patch and project formats.
   the End, so a Chord Wheel no longer plays on through the tail: the file ends with the music.
 - **Double-click a clip with the Pencil to open its editor.** The step editor, piano roll or audio editor opens
   as with the Select tool; a double-click on empty space still draws a clip.
+- **The First Beat tour asks for four-bar clips, the length of the default loop.** The Loop step no longer ticks
+  for a loop that runs past the end of your clips into bars of silence.
 
 ## [0.5.0-rc.12] - 2026-12-17
 
