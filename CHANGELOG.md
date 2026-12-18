@@ -8,6 +8,8 @@ may break APIs and the patch and project formats.
 
 ## [Unreleased]
 
+## [0.5.0-rc.13] - 2026-12-18
+
 ### Fixed
 
 - **A Chord Wheel made from the First Beat tour no longer takes over the bass.** Creating a Chord Wheel with a
