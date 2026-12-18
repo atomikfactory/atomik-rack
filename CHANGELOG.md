@@ -30,6 +30,9 @@ may break APIs and the patch and project formats.
   Open Hat, Crash, Low Tom, Mid Tom, Rim, Clap) instead of three Hat rows and two Tom rows.
 - **A first beat is as loud as finished music.** A new Drum machine and a new Mono Bass play louder (a kick, snare,
   hats and four bass notes now bounce near -16 LUFS with the peak under -1 dBFS, where they were at -26 LUFS).
+- **Clicking a track header no longer marks the song unsaved.** The record arm that follows the selected track moves
+  without an undo step called Change Track, and a song you only looked at is still clean when you close it.
+
 ### Changed
 
 - **The beat demo comes first on the start screen.** The example cards now go Basalt Beat, Bus Room, Moonrise Modular,
@@ -41,11 +44,6 @@ may break APIs and the patch and project formats.
   panel instead of turning the control; hold Alt to step it, or Shift to step it finely.
 - **Device descriptions in the Create lists wrap.** A description that did not fit one line was cut in the middle of
   a word ("one-shot s."); it now wraps to a second line and, if it still does not fit, ends on a whole word with "…".
-
-### Fixed
-
-- **Clicking a track header no longer marks the song unsaved.** The record arm that follows the selected track moves
-  without an undo step called Change Track, and a song you only looked at is still clean when you close it.
 
 ## [0.5.0-rc.12] - 2026-12-17
 
