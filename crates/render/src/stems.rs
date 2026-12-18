@@ -231,6 +231,7 @@ pub fn render_stems(
         let extra = Extra {
             taps: pass.iter().map(|(_, _, tap)| tap.clone()).collect(),
             frames: Some(frames),
+            stop_at: None,
             // The latencies are the same in every pass: read them once.
             probes: if delays.is_none() {
                 probes.clone()

@@ -285,6 +285,7 @@ pub fn render_export(
     let frames = usize::try_from(to + tail).map_err(|e| RenderError::Project(e.to_string()))?;
     let extra = Extra {
         frames: Some(frames),
+        stop_at: matches!(request.span, ExportSpan::Song).then_some(to),
         control,
         ..Extra::default()
     };

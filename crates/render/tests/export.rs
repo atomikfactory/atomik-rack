@@ -561,3 +561,80 @@ fn a_wav_or_aiff_export_carries_the_tempo_and_the_beats_and_a_flac_file_does_not
     let meta = atomik_audio_file::read_file_meta(&path);
     assert_eq!((meta.tempo_bpm, meta.beats), (Some(120.0), Some(32)));
 }
+
+/// A Chord Wheel plays on the transport by itself; the export stops the transport where the music
+/// ends, so the wheel does not hold the file open for the whole tail.
+#[test]
+fn a_chord_wheel_does_not_play_on_into_the_tail_of_a_song_export() {
+    use atomik_model::{
+        Clip, ClipContent, ClipId, Command, CreateOptions, CreateTarget, DeviceKey, Document, Note,
+        SongCommand, WorkflowCommand, empty_doc,
+    };
+    let key = |k: &str| DeviceKey(k.to_string());
+    let reg = default_registry();
+    let mut d = Document::new(empty_doc());
+    let mut apply = |c: Command| {
+        d.apply(c.clone(), &reg)
+            .unwrap_or_else(|e| panic!("{c:?}: {e}"));
+    };
+    for (device, param) in [("lead", 0.0f32), ("chords", 0.0)] {
+        apply(Command::AddDevice {
+            index: usize::MAX,
+            type_id: "atomik.poly-synth".into(),
+            key: Some(key(device)),
+        });
+        apply(Command::SetParam {
+            key: key(device),
+            param: "env.amp.release".into(),
+            value: 40.0 + param,
+            merge: None,
+        });
+        apply(Command::Song(SongCommand::AddTrack {
+            device: key(device),
+        }));
+    }
+    apply(Command::Workflow(WorkflowCommand::CreatePlayer {
+        type_id: "atomik.chord-wheel".into(),
+        target: CreateTarget::Selected(key("chords")),
+        options: CreateOptions::default(),
+    }));
+    let notes = vec![Note::new(0, PPQ, 48, 0.8), Note::new(PPQ, PPQ, 52, 0.8)];
+    apply(Command::Song(SongCommand::AddClip {
+        device: key("lead"),
+        lane: 0,
+        clip: Clip {
+            id: ClipId(0),
+            start: 0,
+            length: 4 * PPQ,
+            offset: 0,
+            loop_length: None,
+            muted: false,
+            scale: None,
+            param_lanes: Vec::new(),
+            midi: Default::default(),
+            groove: None,
+            follow_song_key: true,
+            pattern_offset: 0,
+            controllers: Vec::new(),
+            name: None,
+            color: None,
+            grid: None,
+            content: ClipContent::Notes(notes.into()),
+        },
+    }));
+    apply(Command::Song(SongCommand::SetSongEnd(4 * PPQ)));
+    let doc = d.doc().clone();
+    let export = render(&doc, &song(DEFAULT_TAIL_SECONDS));
+    let end = doc.song.frame_at(doc.song.export_end_tick(), 48_000) as usize;
+    // The wheel sounds up to the End (the song has chords) and is released there: what follows
+    // is a release, well under the ten seconds of tail a free-running wheel would hold open.
+    assert!(
+        export.audio.frames() <= end + 48_000,
+        "{} frames, the End is at {end}",
+        export.audio.frames()
+    );
+    let before_end: f32 = export.audio.channels[0][..end]
+        .iter()
+        .fold(0.0, |m, x| m.max(x.abs()));
+    assert!(before_end > 0.01, "the song is audible");
+}

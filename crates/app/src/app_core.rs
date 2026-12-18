@@ -1275,6 +1275,12 @@ impl<S: EngineSink> AppCore<S> {
         // The creation chain tells the model which tracks an earlier auto-route armed.
         // (A proposal's commands carry what they need: it never arms a track or moves the
         // selection.)
+        let mut command = command;
+        let mut mode = mode;
+        if !mode.assist && !mode.trial && self.give_wheel_an_instrument(&mut command)? {
+            // The wheel and its instrument are one undo step.
+            mode.join = true;
+        }
         let command = if mode.assist {
             command
         } else {

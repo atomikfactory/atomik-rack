@@ -7,6 +7,12 @@ use super::clipboard_ops::WorkflowPre;
 use super::*;
 use atomik_model::{SongCommand, WorkflowCommand, insert_chain};
 
+/// The instrument a Chord Wheel made on its own gets.
+/// The most players a stack is followed through.
+const MAX_STACK: usize = 64;
+
+const WHEEL_INSTRUMENT: &str = "atomik.poly-synth";
+
 impl<S: EngineSink> AppCore<S> {
     /// Fills in what only the app knows before a creation command runs: the tracks to disarm.
     pub(super) fn prepare_creation(&self, command: Command) -> Command {
@@ -64,6 +70,93 @@ impl<S: EngineSink> AppCore<S> {
             }
             other => other,
         }
+    }
+
+    /// A Chord Wheel made with nothing that plays chords selected (nothing, an effect, or a bass
+    /// or drum instrument: a monophonic line or a kit would be hijacked by the progression) gets
+    /// an instrument of its own, a Poly Synth with its channel and armed track, made first; the
+    /// wheel is then created above it. Returns whether the instrument was made, so the wheel
+    /// joins its undo step.
+    pub(super) fn give_wheel_an_instrument(
+        &mut self,
+        command: &mut Command,
+    ) -> Result<bool, ModelError> {
+        let Command::Workflow(WorkflowCommand::CreatePlayer {
+            type_id,
+            target,
+            options,
+        }) = command
+        else {
+            return Ok(false);
+        };
+        if type_id != super::chord_wheel_ops::CHORD_WHEEL || !options.route {
+            return Ok(false);
+        }
+        if let atomik_model::CreateTarget::Selected(selected) = &*target
+            && self.selection_plays_chords(selected)
+        {
+            return Ok(false);
+        }
+        let before: std::collections::BTreeSet<DeviceKey> = self
+            .document
+            .doc()
+            .devices
+            .iter()
+            .map(|d| d.key.clone())
+            .collect();
+        self.apply_command_as(
+            Command::Workflow(WorkflowCommand::CreateInstrument {
+                index: usize::MAX,
+                source: atomik_model::CreateSource::Type(WHEEL_INSTRUMENT.to_owned()),
+                key: None,
+                options: atomik_model::CreateOptions::default(),
+            }),
+            EditMode::NORMAL,
+        )?;
+        let made = self
+            .document
+            .doc()
+            .devices
+            .iter()
+            .find(|d| d.type_id == WHEEL_INSTRUMENT && !before.contains(&d.key))
+            .map(|d| d.key.clone());
+        if let Some(made) = made {
+            *target = atomik_model::CreateTarget::Selected(made);
+        }
+        Ok(true)
+    }
+
+    /// True when the stack `selected` belongs to ends in an instrument that can play chords.
+    fn selection_plays_chords(&self, selected: &DeviceKey) -> bool {
+        let doc = self.document.doc();
+        let mut at = selected.clone();
+        for _ in 0..MAX_STACK {
+            let Some(device) = doc.device(&at) else {
+                return false;
+            };
+            let Some(desc) = self.registry.descriptor(&device.type_id) else {
+                return false;
+            };
+            if desc.kind == atomik_device_sdk::DeviceKind::Instrument {
+                return !matches!(
+                    device.type_id.as_str(),
+                    "atomik.mono-bass" | "atomik.drum-machine"
+                );
+            }
+            if !atomik_model::is_note_player(desc) {
+                return false;
+            }
+            let next = doc
+                .cables
+                .iter()
+                .find(|c| c.from.device == at && c.from.socket == "notes_out")
+                .map(|c| c.to.device.clone());
+            match next {
+                Some(n) => at = n,
+                None => return false,
+            }
+        }
+        false
     }
 
     /// True when `key` is the console master and the master strip is the console's selection.

@@ -8,6 +8,13 @@ may break APIs and the patch and project formats.
 
 ## [Unreleased]
 
+### Fixed
+
+- **A Chord Wheel made from the First Beat tour no longer takes over the bass.** Creating a Chord Wheel with a
+  bass, a drum machine or nothing selected now makes a Poly Synth with a track of its own for it (one undo step)
+  instead of cabling it into the Mono Bass, where it drowned the bass line. A song export stops the transport at
+  the End, so a Chord Wheel no longer plays on through the tail: the file ends with the music.
+
 ## [0.5.0-rc.12] - 2026-12-17
 
 ### Added
