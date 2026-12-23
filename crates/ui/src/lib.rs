@@ -484,6 +484,7 @@ pub mod seq_panel;
 pub mod share_panel;
 pub mod sidechain;
 pub mod silence_panel;
+pub mod skin;
 pub mod slice_editor;
 pub mod song_info_panel;
 pub mod sound_analyst_panel;
