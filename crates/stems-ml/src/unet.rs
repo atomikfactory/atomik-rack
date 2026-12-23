@@ -250,7 +250,7 @@ impl Builder<'_> {
         let b = self.constant("bias", Tensor::from_shape(&[cout], &b.data).map_err(graph)?)?;
         self.wire(
             "conv",
-            Conv::new(spec, KernelFormat::HWIO, 1, None),
+            Conv::with_default_compute(spec, KernelFormat::HWIO, 1, f32::datum_type()),
             &[x, k, b],
         )
     }
@@ -296,7 +296,13 @@ impl Builder<'_> {
         )?;
         self.wire(
             "deconv",
-            Deconv::new(spec, KernelFormat::HWIO, tvec![0, 0], 1),
+            Deconv::with_default_compute(
+                spec,
+                KernelFormat::HWIO,
+                tvec![0, 0],
+                1,
+                f32::datum_type(),
+            ),
             &[x, k, b],
         )
     }

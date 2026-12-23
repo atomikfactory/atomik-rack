@@ -12,7 +12,7 @@ publish = false
 [dependencies]
 atomik-stems.workspace = true
 atomik-download.workspace = true
-tract-core = "0.23.10"
+tract-core = "0.23.12"
 flate2.workspace = true
 rustfft.workspace = true
 thiserror.workspace = true
