@@ -100,7 +100,7 @@ apple-native-keyring-store = { version = "1.0", features = ["keychain"] }
 # Guitar Pro readers (crates/tab): the XML of .gpx/.gp scores, and raw deflate for the zip of a .gp file.
 quick-xml = "0.42"
 flate2 = { version = "1.1.10", default-features = false, features = ["rust_backend"] }
-pdf-writer = "0.15"
+pdf-writer = "0.16"
 
 [workspace.lints.rust]
 unsafe_code = "deny"
