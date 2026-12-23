@@ -604,6 +604,7 @@ pub(crate) fn load_device(
         plugin,
         column,
         patch_name,
+        skin: String::new(),
         midi_out,
         // Attached by the project loader from the root field `headphone`.
         headphone: None,

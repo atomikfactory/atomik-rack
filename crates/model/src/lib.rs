@@ -51,6 +51,7 @@ mod curves;
 mod curves_cmd;
 mod delivery;
 mod device_patch;
+mod device_skin;
 mod doc_compare;
 pub mod drum_starter;
 mod drums;
@@ -453,6 +454,10 @@ pub struct RackDevice {
     pub folded: bool,
     /// Optional user accent colour (sRGB).
     pub color: Option<[u8; 3]>,
+    /// The id of the skin the front panel is drawn with; empty for the standard panel. An id
+    /// this version does not know is kept. Looks only, and stored only when non-empty (project
+    /// format 53). See [`Command::SetSkin`].
+    pub skin: String,
     /// Sampler zones; empty for every device that does not take samples.
     pub zones: Vec<ZoneDoc>,
     /// Step sequencer patterns; `None` for every device that takes no
@@ -654,6 +659,14 @@ pub enum Command {
         key: DeviceKey,
         /// Colour.
         color: Option<[u8; 3]>,
+    },
+    /// Set the skin of a device's front panel (empty is the standard panel). Looks only; setting
+    /// the skin the device already has changes nothing and records no undo step.
+    SetSkin {
+        /// Device.
+        key: DeviceKey,
+        /// Skin id.
+        skin: String,
     },
     /// Connect a cable (validated against descriptors: direction, kind, one cable per input,
     /// no cycles). A summing input (`Direction::SummingInput`) takes any number of cables,
@@ -1658,6 +1671,12 @@ impl Document {
             }
             other => other,
         };
+        // The skin the device already has: no undo step, and the redo history stays.
+        if let Command::SetSkin { key, skin } = &command
+            && rules::resolve(&self.doc, key)?.skin == *skin
+        {
+            return Ok(Vec::new());
+        }
         let merge = match &command {
             Command::SetParam {
                 key,
@@ -2452,6 +2471,7 @@ impl Document {
                                     | ContainerCommand::RenameMacro { .. }
                             )
                             | Command::SetColor { .. }
+                            | Command::SetSkin { .. }
                             | Command::SetDelivery(_)
                             | Command::Console(
                                 ConsoleCommand::SetVcaLevel { .. }
@@ -2486,7 +2506,7 @@ impl Document {
                             )
                     ) {
                         return Err(ModelError::BadBatch(format!(
-                            "only cable commands, SetParam, SetZones, the pattern commands, SetSplits, SetMacro, RemoveMacroTarget, RenameMacro, SetPinned, SetPower, Relink, AddTrack, AddClip, SetClipGrid, SetClipMeta, SetClipControllers, SetClipContent, SetClipMidi, SetClipGeometry, SetAudioClip, SetDelivery, SetWarpMarkers, SetPitchEdits, SplitClip, StripSilence, SetTrackFlags, SetTrackColor, SetColor, SetGroupCollapsed, SetLaneFolded, AddAutomationLane, RemoveAutomationLane, SetLaneMuted, SetLaneColor, SetLaneStatic, SetLaneWriteMode, SetVcaLevel, SetVcaMute and SetVcaSolo can be batched, not {command:?}"
+                            "only cable commands, SetParam, SetZones, the pattern commands, SetSplits, SetMacro, RemoveMacroTarget, RenameMacro, SetPinned, SetPower, Relink, AddTrack, AddClip, SetClipGrid, SetClipMeta, SetClipControllers, SetClipContent, SetClipMidi, SetClipGeometry, SetAudioClip, SetDelivery, SetWarpMarkers, SetPitchEdits, SplitClip, StripSilence, SetTrackFlags, SetTrackColor, SetColor, SetSkin, SetGroupCollapsed, SetLaneFolded, AddAutomationLane, RemoveAutomationLane, SetLaneMuted, SetLaneColor, SetLaneStatic, SetLaneWriteMode, SetVcaLevel, SetVcaMute and SetVcaSolo can be batched, not {command:?}"
                         )));
                     }
                     let (edit, clip) = Self::plan(&scratch, command, registry)?;
@@ -2637,6 +2657,7 @@ impl Document {
                 new: color,
                 key,
             }),
+            Command::SetSkin { key, skin } => device_skin::plan_set(doc, key, skin)?,
             Command::Connect(cable) => {
                 let edit = container_cmd::connect(doc, registry, &cable)?;
                 let edit = if cable.from.device.0.contains('/') || cable.to.device.0.contains('/') {

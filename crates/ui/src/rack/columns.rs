@@ -296,6 +296,7 @@ mod tests {
             plugin: None,
             column,
             patch_name: String::new(),
+            skin: String::new(),
             midi_out: None,
             headphone: None,
             mods: Vec::new(),

@@ -64,6 +64,7 @@ impl Command {
             Command::SetFolded { .. } => "Fold Device",
             Command::Rename { .. } => "Rename",
             Command::SetColor { .. } => "Set Color",
+            Command::SetSkin { .. } => "Set Skin",
             Command::Connect(_) => "Connect Cable",
             Command::Disconnect { .. } => "Disconnect Cable",
             Command::SetParam { .. } => "Change Parameter",

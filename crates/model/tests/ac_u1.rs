@@ -150,6 +150,7 @@ enum Op {
     Fold(usize, bool),
     Rename(usize, u8),
     Color(usize, Option<[u8; 3]>),
+    Skin(usize, &'static str),
     Connect(usize, usize, usize, usize),
     Disconnect(usize),
     Param(usize, usize, f32, Option<u64>),
@@ -168,6 +169,8 @@ fn op() -> impl Strategy<Value = Op> {
         1 => (i(), any::<bool>()).prop_map(|(d, f)| Op::Fold(d, f)),
         1 => (i(), any::<u8>()).prop_map(|(d, n)| Op::Rename(d, n)),
         1 => (i(), proptest::option::of(any::<[u8; 3]>())).prop_map(|(d, c)| Op::Color(d, c)),
+        1 => (i(), prop_oneof![Just(""), Just("hardware"), Just("from-the-future")])
+            .prop_map(|(d, s)| Op::Skin(d, s)),
         5 => (i(), i(), i(), i()).prop_map(|(a, b, c, d)| Op::Connect(a, b, c, d)),
         1 => i().prop_map(Op::Disconnect),
         4 => (i(), i(), -30_000f32..30_000f32, proptest::option::of(0u64..3))
@@ -223,6 +226,10 @@ fn resolve(op: &Op, doc: &RackDoc, reg: &Registry) -> Option<Command> {
         Op::Rename(d, x) => Command::Rename {
             key: dev(*d)?,
             name: format!("Name {x}"),
+        },
+        Op::Skin(d, s) => Command::SetSkin {
+            key: dev(*d)?,
+            skin: (*s).to_owned(),
         },
         Op::Color(d, c) => Command::SetColor {
             key: dev(*d)?,
