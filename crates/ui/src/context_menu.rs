@@ -26,7 +26,7 @@
 //! the window. The geometry is [`crate::menu_layout`], shared with the menu bar.
 //!
 //! The keys work in and between the panels: Up and Down (wrapping) and Home and End move the one
-//! highlight that the pointer moves too, skipping separators and disabled rows; Right or Enter
+//! highlight that the pointer moves too, skipping headings, separators and disabled rows; Right or Enter
 //! opens a submenu on its first row; Left or Escape closes the submenu; Enter or Space chooses.
 
 use crate::canvas::{Align, Canvas, CanvasExt, TextRun};
@@ -183,6 +183,8 @@ pub enum Entry {
     Item(MenuItemDef),
     /// A row that opens a submenu.
     Submenu(SubmenuDef),
+    /// A title over a group of rows: never highlighted or chosen.
+    Heading(String),
     /// A separator line.
     Separator,
 }
@@ -344,6 +346,7 @@ fn panel_width(entries: &[Entry]) -> f64 {
                     + 48.0,
             ),
             Entry::Submenu(s) => Some(text_width(&s.label) + 64.0),
+            Entry::Heading(h) => Some(text_width(h) + 24.0),
             Entry::Separator => None,
         })
         .fold(MIN_WIDTH, f64::max)
@@ -443,13 +446,17 @@ impl ContextMenu {
         if !self.lay.scrolls() {
             return;
         }
-        let top = self.lay.content_top(row);
+        // The heading over the row comes into view with it.
+        let above = row
+            .checked_sub(1)
+            .filter(|r| matches!(self.entries[*r], Entry::Heading(_)));
+        let top = self.lay.content_top(above.unwrap_or(row));
         let to = geo::offset_to_show(
             self.offset,
             self.lay.view.height(),
             self.lay.max_offset,
             top,
-            top + self.entries[row].height(),
+            self.lay.content_top(row) + self.entries[row].height(),
         );
         if (to - self.offset).abs() > 1e-9 {
             self.offset = to;
@@ -523,7 +530,7 @@ impl ContextMenu {
                 match e {
                     Entry::Item(i) => out.push(i),
                     Entry::Submenu(s) => walk(&s.entries, out),
-                    Entry::Separator => {}
+                    Entry::Heading(_) | Entry::Separator => {}
                 }
             }
         }
@@ -606,7 +613,7 @@ impl ContextMenu {
         match &self.entries[row] {
             Entry::Item(i) => i.enabled,
             Entry::Submenu(s) => s.enabled,
-            Entry::Separator => false,
+            Entry::Heading(_) | Entry::Separator => false,
         }
     }
 
@@ -618,7 +625,7 @@ impl ContextMenu {
         match &self.entries[self.hover?] {
             Entry::Item(i) => Some(&i.label),
             Entry::Submenu(s) => Some(&s.label),
-            Entry::Separator => None,
+            Entry::Heading(_) | Entry::Separator => None,
         }
     }
 
@@ -957,6 +964,14 @@ impl ContextMenu {
                 continue;
             }
             match entry {
+                Entry::Heading(label) => {
+                    canvas.text(&TextRun::new(
+                        label,
+                        Point::new(r.x0 + 10.0, r.y0 + 17.0),
+                        11.0,
+                        theme.text_muted,
+                    ));
+                }
                 Entry::Separator => {
                     let y = r.center().y;
                     canvas.fill_with(

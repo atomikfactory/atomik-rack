@@ -2285,6 +2285,30 @@ pub fn control<C: Canvas + ?Sized>(
     );
 }
 
+/// The size a control's label is drawn at in a cell of `width`. The printed lettering of a skin is
+/// bold, and how wide bold runs differs per platform font, so a label that would leave its cell
+/// (and touch its neighbour's) is drawn a little smaller. The standard panel keeps its size.
+fn skinned_label_size<C: Canvas + ?Sized>(
+    c: &mut C,
+    theme: &Theme,
+    label: &str,
+    width: f64,
+) -> f32 {
+    let size = theme.label_size;
+    if theme.skin.is_none() {
+        return size;
+    }
+    let drawn = measure_raw(c, label, size, theme.label_weight());
+    let room = width - 1.0;
+    if drawn <= room {
+        return size;
+    }
+    ((f64::from(size) * room / drawn) as f32).max(MIN_SKIN_LABEL)
+}
+
+/// The smallest size [`skinned_label_size`] goes down to.
+const MIN_SKIN_LABEL: f32 = 6.0;
+
 /// Like [`control`] with an explicit label text.
 pub fn control_labelled<C: Canvas + ?Sized>(
     c: &mut C,
@@ -2298,33 +2322,24 @@ pub fn control_labelled<C: Canvas + ?Sized>(
     let r = pc.rect;
     let cx = r.center().x;
     let label = fit_label(text, r.width() + 6.0, theme.label_size);
+    let label_size = skinned_label_size(c, theme, &label, r.width());
     match pc.kind {
         ControlKind::Knob => {
             let (n, bipolar) = norm_of(p, value);
             knob(c, theme, pt(cx, r.y0 + KNOB_DY), n, bipolar, accent);
             c.text(
-                &TextRun::new(
-                    label,
-                    pt(cx, r.y0 + 52.0),
-                    theme.label_size,
-                    theme.text_muted,
-                )
-                .weight(theme.label_weight())
-                .align(Align::Center),
+                &TextRun::new(label, pt(cx, r.y0 + 52.0), label_size, theme.text_muted)
+                    .weight(theme.label_weight())
+                    .align(Align::Center),
             );
         }
         ControlKind::Fader => {
             let (n, _) = norm_of(p, value);
             fader(c, theme, r, n, accent);
             c.text(
-                &TextRun::new(
-                    label,
-                    pt(cx, r.y1 - 4.0),
-                    theme.label_size,
-                    theme.text_muted,
-                )
-                .weight(theme.label_weight())
-                .align(Align::Center),
+                &TextRun::new(label, pt(cx, r.y1 - 4.0), label_size, theme.text_muted)
+                    .weight(theme.label_weight())
+                    .align(Align::Center),
             );
         }
         ControlKind::Toggle => {
@@ -2341,14 +2356,9 @@ pub fn control_labelled<C: Canvas + ?Sized>(
                 c.fill_with(Circle::new(led, 2.6), theme.led_off);
             }
             c.text(
-                &TextRun::new(
-                    label,
-                    pt(cx, r.y0 + 25.0),
-                    theme.label_size,
-                    theme.text_muted,
-                )
-                .weight(theme.label_weight())
-                .align(Align::Center),
+                &TextRun::new(label, pt(cx, r.y0 + 25.0), label_size, theme.text_muted)
+                    .weight(theme.label_weight())
+                    .align(Align::Center),
             );
         }
         ControlKind::Choice | ControlKind::Display => {
@@ -2403,14 +2413,9 @@ pub fn control_labelled<C: Canvas + ?Sized>(
                 }
             }
             c.text(
-                &TextRun::new(
-                    label,
-                    pt(cx, r.y0 + 31.0),
-                    theme.label_size,
-                    theme.text_muted,
-                )
-                .weight(theme.label_weight())
-                .align(Align::Center),
+                &TextRun::new(label, pt(cx, r.y0 + 31.0), label_size, theme.text_muted)
+                    .weight(theme.label_weight())
+                    .align(Align::Center),
             );
         }
     }

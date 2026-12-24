@@ -225,13 +225,17 @@ fn the_user_colour_of_a_device_shows_on_its_plate() {
 }
 
 /// The narrowest gap between two control labels on one line of a panel, measured with the real
-/// font, and the two labels. Control labels are the centred texts of `size`.
-fn tightest_labels(list: &DisplayList, size: f32) -> (f64, String, String) {
+/// font, and the two labels. Control labels are the centred texts of a size in `sizes` and `weight`.
+fn tightest_labels(
+    list: &DisplayList,
+    sizes: std::ops::RangeInclusive<f32>,
+    weight: u16,
+) -> (f64, String, String) {
     let mut engine = TextEngine::new();
     let mut lines: std::collections::BTreeMap<i64, Vec<(f64, f64, &str)>> = Default::default();
     for op in list.ops() {
         let Op::Text(t) = op else { continue };
-        if t.align == Align::Center && (t.size - size).abs() < 0.01 {
+        if t.align == Align::Center && t.weight == weight && sizes.contains(&t.size) {
             let w = f64::from(engine.measure(t));
             lines.entry(t.pos.y.round() as i64).or_default().push((
                 t.pos.x - w / 2.0,
@@ -253,20 +257,16 @@ fn tightest_labels(list: &DisplayList, size: f32) -> (f64, String, String) {
     tightest
 }
 
-/// Bold labels are wider than the standard ones: two on the same line still keep apart. Fonts
-/// differ per platform, so where the standard panel is already tighter, that is the bound.
+/// Bold labels are wider than the standard ones, and by how much differs per platform font: two on
+/// the same line still keep apart, because a label is shrunk to its cell.
 #[test]
 fn neighbouring_labels_of_a_skin_do_not_touch() {
     for (id, doc, skin) in dressed() {
-        let std = tightest_labels(&paint(&mut skinned(&doc, None), &doc), 8.5);
-        let (theme, _) = panel_theme(skin, &doc.devices[0].type_id, None).expect("skinned");
-        let hw = tightest_labels(
-            &paint(&mut skinned(&doc, Some(skin)), &doc),
-            theme.label_size,
-        );
+        let std = tightest_labels(&paint(&mut skinned(&doc, None), &doc), 8.5..=8.5, 400);
+        let hw = tightest_labels(&paint(&mut skinned(&doc, Some(skin)), &doc), 6.0..=8.0, 600);
         println!("{id}: tightest labels {std:?} standard, {hw:?} skinned");
         assert!(hw.0 < f64::MAX, "{id}");
-        assert!(hw.0 >= std.0.min(2.0), "{id}: {hw:?}");
+        assert!(hw.0 >= 0.9, "{id}: {hw:?}");
     }
 }
 

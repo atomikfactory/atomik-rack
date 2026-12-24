@@ -7669,3 +7669,14 @@ Low Tom => Tom grave
 Mid Tom => Tom médium
 Rim => Cadre
 Clap => Clap
+# The groups of the Create and Replace Device submenus.
+Synths => Synthés
+Samplers and Drums => Échantillonneurs et batteries
+Keys and Strings => Claviers et cordes
+Dynamics => Dynamique
+EQ and Filters => ÉQ et filtres
+Reverb and Delay => Réverbération et retard
+Modulation and Pitch => Modulation et hauteur
+Distortion and Amps => Distorsion et amplis
+Stereo and Mastering => Stéréo et mastering
+Meters and Tools => Vumètres et outils

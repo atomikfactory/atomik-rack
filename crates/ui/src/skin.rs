@@ -372,10 +372,6 @@ pub fn panel_theme(skin: SkinId, type_id: &str, color: Option<[u8; 3]>) -> Optio
         mut style,
     } = skins::look(skin, type_id)?;
     style.bar = color.map_or(accent, |[r, g, b]| rgb(r, g, b));
-    // The densest panel: its long labels keep apart a size smaller.
-    if type_id == skins::semi_modular::TYPE {
-        theme.label_size = 7.5;
-    }
     theme.skin = Some(style);
     Some((theme, accent))
 }

@@ -926,15 +926,20 @@ mod property {
             for a in actions {
                 match a {
                     UiAction::Command(c) => {
-                        let is_cable =
-                            matches!(c, Command::Connect(_) | Command::Disconnect { .. });
+                        // Plugging into a taken socket takes the old cable out in the same step.
+                        let cable = |c: &Command| {
+                            matches!(c, Command::Connect(_) | Command::Disconnect { .. })
+                        };
+                        let is_cable = match &c {
+                            Command::Batch(all) => all.iter().all(cable),
+                            one => cable(one),
+                        };
                         let r = d.apply(c.clone(), &reg);
-                        // A cable may close a loop: the model says so, as at the top level.
-                        let loop_refusal = matches!(&r, Err(ModelError::BadCable(_)));
-                        prop_assert!(
-                            r.is_ok() || (is_cable && loop_refusal),
-                            "{c:?} refused: {r:?}"
-                        );
+                        // A cable may close a loop or end on a strip a gesture has locked: the
+                        // model says so, as at the top level.
+                        let told =
+                            matches!(&r, Err(ModelError::BadCable(_) | ModelError::Locked(_)));
+                        prop_assert!(r.is_ok() || (is_cable && told), "{c:?} refused: {r:?}");
                     }
                     UiAction::EndMerge => d.end_merge(),
                     UiAction::Undo => {

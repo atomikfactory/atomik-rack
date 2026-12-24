@@ -270,10 +270,10 @@ WAV ◄──wav::write── Vec<Vec<f32>> ◄──render_offline── Engine
   (`view.toggle_rack_navigator`, no default key) toggles it; the choice is `show_rack_navigator` in
   `ui-state.json` (default on). A new `RackView` has it off, so hosts and goldens that do not ask
   for it are unchanged.
-- **Project files** are `.atomik` JSON, format version 53 (older versions still load; version 53 adds a device's
-  `"skin"` (the id of the skin its front panel
-  is drawn with, written only when set, an unknown id kept; not ignorable, so a project with one says `"compat": 53`,
-  while any other differs from its version 52 file in the version line alone and a project that uses a feature of
+- **Project files** are `.atomik` JSON, format version 53 (older versions still load; version 53 adds
+  a device's `"skin"` (the id of the skin its front panel is drawn with, written only when set, an
+  unknown id kept; not ignorable, so a project with one says `"compat": 53`, while any
+  other differs from its version 52 file in the version line alone and a project that uses a feature of
   version 52 says `"compat": 52`); version 52 adds a mixer group
   inside another group (a VCA group's `"parent"`, the id of the group above it, at most `MAX_VCA_DEPTH` (8) levels, no
   loop) and more than 64 mixer snapshots (up to `MAX_SNAPSHOTS`, 256): neither is ignorable, so a project that uses one
@@ -6785,7 +6785,10 @@ creation chain in the **Creation chain** bullet.
   joined to its undo step (`AppCore::create_instrument_track`; a library item is
   `UiAction::InsertLibraryTrack` / `LoadTarget::NewTrack`). The
   Create and Replace Device submenus list `atomik_ui::browser::device_groups` (rows built by the
-  shell, `Spec::Rows`, running `create.device` and `rack.replace_device` with the type id). Undo steps
+  shell, `Spec::Rows`, running `create.device` and `rack.replace_device` with the type id). Instruments are listed
+  under headings (`Entry::Heading`) and effects in a submenu per purpose; the table keyed by type id is
+  [device_menu_groups.rs](../crates/app/src/device_menu_groups.rs), and a test fails when a built-in one
+  is in no group. Undo steps
   carry a name from `Command::label` ([labels.rs](../crates/model/src/labels.rs)), kept per step
   in the `Document` and read by `undo_label` / `redo_label` for the Edit menu and `session_status`.
   Cables are coloured by `cables::role_of`, and `CableVisibility` has `SelectedOnly` and
