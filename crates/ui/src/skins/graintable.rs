@@ -112,7 +112,7 @@ fn hardware() -> Look {
         surface: Surface::Custom(pinstriped_enamel),
         picture: Some(table_scope),
         lettering: Lettering::Custom {
-            caption: TANGERINE,
+            caption: rgb(0xff, 0xc6, 0x86),
             name: enamel_name,
             section: tabbed_title,
         },
