@@ -113,6 +113,8 @@ pub struct TextRun {
     pub align: Align,
     /// Extra spacing between letters, in logical units.
     pub letter_spacing: f32,
+    /// The widest the run may be drawn, in logical units (see [`TextRun::fit`]).
+    pub max_width: Option<f32>,
 }
 
 impl TextRun {
@@ -131,6 +133,7 @@ impl TextRun {
             color,
             align: Align::Start,
             letter_spacing: 0.0,
+            max_width: None,
         }
     }
 
@@ -145,6 +148,7 @@ impl TextRun {
             color,
             align: Align::Start,
             letter_spacing: 0.0,
+            max_width: None,
         }
     }
 
@@ -163,6 +167,14 @@ impl TextRun {
     /// Sets the letter spacing.
     pub fn spacing(mut self, letter_spacing: f32) -> Self {
         self.letter_spacing = letter_spacing;
+        self
+    }
+
+    /// Draws the run at a smaller size when it is wider than `width`. The font engine that draws it
+    /// decides, so it holds for a recorded list too (which only estimates widths) and whatever the
+    /// platform's font.
+    pub fn fit(mut self, width: f64) -> Self {
+        self.max_width = Some(width as f32);
         self
     }
 }

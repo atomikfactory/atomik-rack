@@ -132,14 +132,14 @@ impl TextEngine {
         (self.cache.len(), self.cache_bytes, self.hits, self.misses)
     }
 
-    fn layout(&mut self, run: &TextRun) -> Layout<()> {
+    fn layout(&mut self, run: &TextRun, size: f32) -> Layout<()> {
         let mut b = self
             .layouts
             .ranged_builder(&mut self.fonts, &run.text, 1.0, false);
         b.push_default(StyleProperty::FontFamily(FontFamily::Single(
             FontFamilyName::Generic(GenericFamily::SansSerif),
         )));
-        b.push_default(StyleProperty::FontSize(run.size));
+        b.push_default(StyleProperty::FontSize(size));
         b.push_default(StyleProperty::FontWeight(FontWeight::new(f32::from(
             run.weight,
         ))));
@@ -194,20 +194,32 @@ impl TextEngine {
         }
     }
 
-    /// The cached shaping of `run` (start-aligned, baseline at 0), shaping it on a miss.
+    /// The shaping of `run` as it is drawn: at its own size, or smaller when that is wider than
+    /// [`TextRun::max_width`].
     fn entry(&mut self, run: &TextRun) -> Shaped {
+        let full = self.entry_at(run, run.size);
+        match run.max_width {
+            Some(max) if full.width > max && max > 0.0 => {
+                self.entry_at(run, run.size * max / full.width)
+            }
+            _ => full,
+        }
+    }
+
+    /// The cached shaping of `run` at `size` (start-aligned, baseline at 0), shaping it on a miss.
+    fn entry_at(&mut self, run: &TextRun, size: f32) -> Shaped {
         self.clock += 1;
         // Hashed from the borrowed text so a hit allocates nothing; the stored key settles a
         // (64-bit) collision.
         let mut h = std::collections::hash_map::DefaultHasher::new();
         run.text.hash(&mut h);
-        run.size.to_bits().hash(&mut h);
+        size.to_bits().hash(&mut h);
         run.weight.hash(&mut h);
         run.letter_spacing.to_bits().hash(&mut h);
         let hash = h.finish();
         let same = |k: &ShapeKey| {
             *k.text == *run.text
-                && k.size_bits == run.size.to_bits()
+                && k.size_bits == size.to_bits()
                 && k.weight == run.weight
                 && k.spacing_bits == run.letter_spacing.to_bits()
         };
@@ -222,11 +234,11 @@ impl TextEngine {
         self.misses += 1;
         let key = ShapeKey {
             text: run.text.to_string(),
-            size_bits: run.size.to_bits(),
+            size_bits: size.to_bits(),
             weight: run.weight,
             spacing_bits: run.letter_spacing.to_bits(),
         };
-        let (runs, width) = self.shape_cold(run);
+        let (runs, width) = self.shape_cold(run, size);
         let bytes = run_bytes(&runs) + key.text.len();
         let runs: Arc<[ShapedRun]> = runs.into();
         if let Some(old) = self.cache.remove(&hash) {
@@ -275,8 +287,8 @@ impl TextEngine {
     }
 
     /// Shapes a string from scratch: start-aligned, positions relative to the first baseline.
-    fn shape_cold(&mut self, run: &TextRun) -> (Vec<ShapedRun>, f32) {
-        let layout = self.layout(run);
+    fn shape_cold(&mut self, run: &TextRun, size: f32) -> (Vec<ShapedRun>, f32) {
+        let layout = self.layout(run, size);
         let width = layout.width();
         let mut out = Vec::new();
         let mut first_baseline = None;
