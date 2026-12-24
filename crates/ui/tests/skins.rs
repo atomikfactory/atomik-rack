@@ -7,14 +7,25 @@ mod support;
 use atomik_model::RackDoc;
 use atomik_ui::kurbo::Rect;
 use atomik_ui::rack::Flip;
+use atomik_ui::skin::skins_for;
 use atomik_ui::{Align, DisplayList, Op, RackView, SkinId, TextEngine, Theme};
 use support::skin::{bass, drums, organ};
 use support::*;
 
-const HW: Option<SkinId> = Some(SkinId::Hardware);
-
 fn devices() -> [(&'static str, RackDoc); 3] {
     [bass(), organ(), drums()]
+}
+
+/// Every device with every skin it can wear.
+fn dressed() -> Vec<(&'static str, RackDoc, SkinId)> {
+    devices()
+        .into_iter()
+        .flat_map(|(id, doc)| {
+            let type_id = doc.devices[0].type_id.clone();
+            let skins: Vec<_> = skins_for(&type_id).collect();
+            skins.into_iter().map(move |s| (id, doc.clone(), s))
+        })
+        .collect()
 }
 
 fn paint(v: &mut RackView, doc: &RackDoc) -> DisplayList {
@@ -48,9 +59,9 @@ fn control_texts(list: &DisplayList) -> Vec<(String, i64, i64)> {
 #[test]
 fn a_skinned_panel_has_the_same_controls_at_the_same_places() {
     let reg = registry();
-    for (id, doc) in devices() {
+    for (id, doc, skin) in dressed() {
         let mut std = skinned(&doc, None);
-        let mut hw = skinned(&doc, HW);
+        let mut hw = skinned(&doc, Some(skin));
         let (a, b) = (paint(&mut std, &doc), paint(&mut hw, &doc));
         assert_ne!(a.to_json(), b.to_json(), "{id}: the skin draws");
         assert_eq!(std.device_rect(&key(id)), hw.device_rect(&key(id)));
@@ -75,17 +86,21 @@ fn a_skinned_panel_has_the_same_controls_at_the_same_places() {
             );
             assert!(h.chars().count() >= s.chars().count(), "{id}: {s} / {h}");
         }
-        println!("{id}: {} ops standard, {} ops skinned", a.len(), b.len());
+        println!(
+            "{id} {skin:?}: {} ops standard, {} skinned",
+            a.len(),
+            b.len()
+        );
     }
 }
 
 #[test]
 fn taking_the_skin_off_draws_the_standard_panel_again() {
-    for (id, doc) in devices() {
+    for (id, doc, skin) in dressed() {
         let mut v = skinned(&doc, None);
         let before = paint(&mut v, &doc).to_json();
         let revisions = v.panel_revisions();
-        v.force_skin(HW);
+        v.force_skin(Some(skin));
         assert_ne!(paint(&mut v, &doc).to_json(), before, "{id}: stale panel");
         assert_ne!(v.panel_revisions(), revisions, "{id}");
         v.force_skin(None);
@@ -95,19 +110,29 @@ fn taking_the_skin_off_draws_the_standard_panel_again() {
 
 #[test]
 fn a_device_without_the_skin_is_not_touched() {
-    let doc = reference_doc();
-    let mut std = skinned(&doc, None);
-    let mut hw = skinned(&doc, HW);
-    assert_eq!(paint(&mut std, &doc), paint(&mut hw, &doc));
+    for skin in SkinId::ALL {
+        let mut docs = vec![reference_doc()];
+        docs.extend(
+            devices()
+                .into_iter()
+                .map(|(_, doc)| doc)
+                .filter(|d| !skin.fits(&d.devices[0].type_id)),
+        );
+        for doc in docs {
+            let mut std = skinned(&doc, None);
+            let mut hw = skinned(&doc, Some(skin));
+            assert_eq!(paint(&mut std, &doc), paint(&mut hw, &doc), "{skin:?}");
+        }
+    }
 }
 
 #[test]
 fn the_back_panel_stays_standard_folded_or_not() {
-    for (id, mut doc) in devices() {
+    for (id, mut doc, skin) in dressed() {
         for folded in [false, true] {
             doc.devices[0].folded = folded;
             let mut std = skinned(&doc, None);
-            let mut hw = skinned(&doc, HW);
+            let mut hw = skinned(&doc, Some(skin));
             std.set_flip(Flip::Back);
             hw.set_flip(Flip::Back);
             assert_eq!(
@@ -121,13 +146,17 @@ fn the_back_panel_stays_standard_folded_or_not() {
 
 #[test]
 fn a_folded_strip_wears_the_skin_and_keeps_its_name() {
-    for (id, mut doc) in devices() {
+    for (id, mut doc, skin) in dressed() {
         doc.devices[0].folded = true;
         let mut std = skinned(&doc, None);
-        let mut hw = skinned(&doc, HW);
+        let mut hw = skinned(&doc, Some(skin));
         let (a, b) = (paint(&mut std, &doc), paint(&mut hw, &doc));
         assert_ne!(a.to_json(), b.to_json(), "{id}");
-        assert_eq!(a.texts(), b.texts(), "{id}");
+        // A shadowed name is written twice.
+        let (mut plain, mut texts) = (a.texts(), b.texts());
+        plain.dedup();
+        texts.dedup();
+        assert_eq!(plain, texts, "{id}");
     }
 }
 
@@ -144,9 +173,18 @@ fn text_colors(v: &mut RackView, doc: &RackDoc, id: &str) -> Vec<String> {
         .rposition(|op| matches!(op, Op::PushTransform(t) if t.translation().y > 0.0))
         .expect("a device is translated");
     assert!(r.height() > 0.0);
+    // Up to the end of the device's translation, over any transform inside it.
+    let mut depth = 0u32;
     list.ops()[start..]
         .iter()
-        .take_while(|op| !matches!(op, Op::PopTransform))
+        .take_while(|op| {
+            match op {
+                Op::PushTransform(_) => depth += 1,
+                Op::PopTransform => depth -= 1,
+                _ => {}
+            }
+            depth > 0
+        })
         .filter_map(|op| match op {
             Op::Text(t) => Some(format!("{} {:?}", t.text, t.color.to_rgba8())),
             _ => None,
@@ -156,11 +194,11 @@ fn text_colors(v: &mut RackView, doc: &RackDoc, id: &str) -> Vec<String> {
 
 #[test]
 fn a_skin_looks_the_same_under_every_theme() {
-    for (id, doc) in devices() {
+    for (id, doc, skin) in dressed() {
         let mut shown = [Theme::dark(), Theme::light(), Theme::synthwave()]
             .into_iter()
             .map(|theme| {
-                let mut v = skinned(&doc, HW);
+                let mut v = skinned(&doc, Some(skin));
                 v.set_theme(theme);
                 v.sync(&doc, &registry());
                 text_colors(&mut v, &doc, id)
@@ -173,9 +211,9 @@ fn a_skin_looks_the_same_under_every_theme() {
 
 #[test]
 fn the_user_colour_of_a_device_shows_on_its_plate() {
-    for (id, mut doc) in devices() {
+    for (id, mut doc, skin) in dressed() {
         doc.devices[0].color = Some([0x12, 0x9a, 0x34]);
-        let mut hw = skinned(&doc, HW);
+        let mut hw = skinned(&doc, Some(skin));
         assert!(paint(&mut hw, &doc).to_json().contains("#129a34ff"), "{id}");
     }
 }
@@ -213,9 +251,9 @@ fn tightest_labels(list: &DisplayList, size: f32) -> (f64, String, String) {
 /// differ per platform, so where the standard panel is already tighter, that is the bound.
 #[test]
 fn neighbouring_labels_of_a_skin_do_not_touch() {
-    for (id, doc) in devices() {
+    for (id, doc, skin) in dressed() {
         let std = tightest_labels(&paint(&mut skinned(&doc, None), &doc), 8.5);
-        let hw = tightest_labels(&paint(&mut skinned(&doc, HW), &doc), 8.0);
+        let hw = tightest_labels(&paint(&mut skinned(&doc, Some(skin)), &doc), 8.0);
         println!("{id}: tightest labels {std:?} standard, {hw:?} skinned");
         assert!(hw.0 < f64::MAX, "{id}");
         assert!(hw.0 >= std.0.min(2.0), "{id}: {hw:?}");

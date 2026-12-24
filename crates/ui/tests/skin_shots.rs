@@ -69,6 +69,17 @@ fn render_skin_shots() {
             id,
             2.0,
         );
+        if SkinId::Synthwave.fits(&doc.devices[0].type_id) {
+            v.force_skin(Some(SkinId::Synthwave));
+            let name = format!("{id}-synthwave-folded-2x");
+            shoot(&dir, &name, &mut v, &folded, id, 2.0);
+            for scale in [1.0, 3.0] {
+                let mut v = view(&doc, &registry());
+                v.force_skin(Some(SkinId::Synthwave));
+                let name = format!("{id}-synthwave-{scale}x");
+                shoot(&dir, &name, &mut v, &doc, id, scale);
+            }
+        }
     }
 }
 

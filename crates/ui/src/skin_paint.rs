@@ -1,6 +1,6 @@
-//! The shapes of the skinned panels (see [`crate::skin`]): painted and brushed metal, wood ends,
-//! skirted knobs, printed lettering, coloured pads and drawbars. All of it is vector drawing, and
-//! the repeated strokes of one element (ticks, flutes, brush lines, grain) are a single path.
+//! The shapes of the skinned panels (see [`crate::skin`]): each part of a [`PanelStyle`] has its
+//! painter here, chosen by the part and never by the skin. All of it is vector drawing, and the
+//! repeated strokes of one element (ticks, flutes, brush lines, grain, grid) are a single path.
 //!
 //! The painters take the same rectangles as the standard ones: a skin never moves a control.
 
@@ -11,22 +11,33 @@ use crate::paint::{
     KNOB_START, KNOB_SWEEP, PAD_NAME_SIZE, arc_path, round_stroke, solid, vgrad, with_alpha,
     wrap_pad_name,
 };
-use crate::skin::{Instrument, PanelStyle};
+use crate::skin::{Knobs, Lettering, PanelStyle, Surface, Windows};
 use crate::theme::{Theme, mix};
-use vello::kurbo::{BezPath, Circle, Line, Point, Rect, RoundedRect, Stroke, Vec2};
+use vello::kurbo::{Affine, BezPath, Circle, Line, Point, Rect, RoundedRect, Stroke, Vec2};
 use vello::peniko::{Brush, Color, Gradient};
 
 const fn rgb(r: u8, g: u8, b: u8) -> Color {
     Color::from_rgba8(r, g, b, 255)
 }
 
-/// The orange band along the top of the drum machine.
-const BAND: Color = rgb(0xff, 0x7d, 0x2e);
+/// The height of the band of [`Surface::Band`].
 const BAND_H: f64 = 3.5;
+/// How far the name of [`Lettering::Neon`] leans.
+const SLANT: f64 = 0.18;
 
-/// Whether the rack ears are wooden ends.
-pub(crate) fn wood(style: PanelStyle) -> bool {
-    style.instrument != Instrument::Drums
+/// The lit inner edge of a rack ear.
+pub(crate) fn neon_edge<C: Canvas + ?Sized>(
+    c: &mut C,
+    x0: f64,
+    x1: f64,
+    h: f64,
+    left: bool,
+    color: Color,
+) {
+    let x = if left { x1 - 1.0 } else { x0 + 1.0 };
+    let line = Line::new(pt(x, 0.0), pt(x, h));
+    c.stroke_with(line, 3.0, with_alpha(color, 0.18));
+    c.stroke_with(line, 1.0, color);
 }
 
 /// A wooden end over the ear from `x0` to `x1`; the screws are drawn on top of it.
@@ -69,11 +80,12 @@ pub(crate) fn wood_end<C: Canvas + ?Sized>(c: &mut C, x0: f64, x1: f64, h: f64, 
     );
 }
 
-/// What goes over the panel gradient of the body `r`: brushed lines, the band, the bevels.
+/// What goes over the panel gradient of the body `r`: the surface, the bevels and the line that
+/// parts the name from the controls.
 pub(crate) fn body<C: Canvas + ?Sized>(c: &mut C, theme: &Theme, style: PanelStyle, r: Rect) {
-    match style.instrument {
-        Instrument::Bass => brushed(c, r),
-        Instrument::Organ => {
+    match style.surface {
+        Surface::Brushed => brushed(c, r),
+        Surface::Lacquer => {
             // A soft sheen across the lacquer.
             c.fill_with(
                 r,
@@ -86,11 +98,10 @@ pub(crate) fn body<C: Canvas + ?Sized>(c: &mut C, theme: &Theme, style: PanelSty
                 ),
             );
         }
-        Instrument::Drums => {
-            c.fill_with(Rect::new(r.x0, 0.0, r.x1, BAND_H), BAND);
-        }
+        Surface::Band(color) => c.fill_with(Rect::new(r.x0, 0.0, r.x1, BAND_H), color),
+        Surface::NightDrive { horizon, sun } => night_drive(c, r.y1, horizon, sun),
     }
-    if style.instrument != Instrument::Drums {
+    if !matches!(style.surface, Surface::Band(_)) {
         c.stroke_with(
             Line::new(pt(r.x0, 0.5), pt(r.x1, 0.5)),
             1.0,
@@ -111,6 +122,145 @@ pub(crate) fn body<C: Canvas + ?Sized>(c: &mut C, theme: &Theme, style: PanelSty
             with_alpha(theme.text_muted, 0.45),
         );
     }
+}
+
+/// The part of the name column the picture may use: under the name, and above everything the
+/// rack writes on the foot of the plate (group chip, CPU figure, patch strip, fold button).
+/// `None` on a panel too short for it.
+fn art_area(height: f64) -> Option<Rect> {
+    let area = Rect::new(PLATE_X.0, 96.0, PLATE_X.1, height - 54.0);
+    (area.height() >= 120.0).then_some(area)
+}
+
+/// A striped sun setting behind a horizon, over a perspective grid, with a few stars.
+fn night_drive<C: Canvas + ?Sized>(c: &mut C, height: f64, horizon: Color, sun: [Color; 2]) {
+    let Some(area) = art_area(height) else { return };
+    c.push_clip(&area.into());
+    let cx = area.center().x;
+    let sky = area.y0 + area.height() * 0.56;
+    let radius = (area.width() * 0.44).min((sky - area.y0) * 0.45);
+
+    let mut stars = BezPath::new();
+    for (i, (fx, fy)) in [
+        (0.14, 0.06),
+        (0.72, 0.03),
+        (0.46, 0.17),
+        (0.90, 0.24),
+        (0.08, 0.31),
+        (0.62, 0.36),
+        (0.30, 0.46),
+        (0.84, 0.50),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let at = pt(area.x0 + fx * area.width(), area.y0 + fy * (sky - area.y0));
+        let arm = if i % 3 == 0 { 2.2 } else { 1.0 };
+        stars.move_to(at - Vec2::new(arm, 0.0));
+        stars.line_to(at + Vec2::new(arm, 0.0));
+        stars.move_to(at - Vec2::new(0.0, arm));
+        stars.line_to(at + Vec2::new(0.0, arm));
+    }
+    c.stroke(
+        &stars.into(),
+        &Stroke::new(0.7),
+        &solid(with_alpha(Color::WHITE, 0.6)),
+    );
+
+    // The sun, cut into slices by gaps that widen on the way down. Its foot is under the
+    // horizon.
+    let middle = sky - radius * 0.72;
+    let top = middle - radius;
+    let mut slices = BezPath::new();
+    let mut y = top;
+    let (mut band, mut gap) = (radius * 0.95, 1.0);
+    while y < sky {
+        sun_slice(&mut slices, pt(cx, middle), radius, y, (y + band).min(sky));
+        y += band + gap;
+        band = (band * 0.34).max(3.2).min(radius * 0.26);
+        gap += 0.75;
+    }
+    c.fill(&slices.into(), &vgrad(top, sky, sun[0], sun[1]));
+
+    c.fill_with(
+        Rect::new(area.x0, sky, area.x1, area.y1),
+        vgrad(
+            sky,
+            area.y1,
+            with_alpha(horizon, 0.28),
+            with_alpha(horizon, 0.0),
+        ),
+    );
+    let mut grid = BezPath::new();
+    // Lines across, further apart as they come nearer.
+    let mut step = 4.0;
+    let mut y = sky + step;
+    while y < area.y1 - 1.0 {
+        grid.move_to(pt(area.x0, y));
+        grid.line_to(pt(area.x1, y));
+        step *= 1.3;
+        y += step;
+    }
+    // Lines into the distance, fanning out from under the sun.
+    for i in -4..=4 {
+        let spread = f64::from(i);
+        grid.move_to(pt(cx + spread * 5.0, sky));
+        grid.line_to(pt(cx + spread * 30.0, area.y1));
+    }
+    // The grid dies away towards the foot, so the picture has no hard lower edge.
+    c.stroke(
+        &grid.into(),
+        &Stroke::new(0.8),
+        &vgrad(
+            sky,
+            area.y1,
+            with_alpha(horizon, 0.85),
+            with_alpha(horizon, 0.08),
+        ),
+    );
+    let line = Line::new(pt(area.x0, sky), pt(area.x1, sky));
+    c.stroke_with(line, 4.0, with_alpha(horizon, 0.3));
+    c.stroke_with(line, 1.2, mix(horizon, Color::WHITE, 0.55));
+    c.pop_clip();
+}
+
+/// Adds the slice of the disc at `center` between the heights `y0` and `y1` to `path`.
+fn sun_slice(path: &mut BezPath, center: Point, radius: f64, y0: f64, y1: f64) {
+    const STEPS: u32 = 16;
+    // The edge is walked by angle from the top of the disc, so it stays round where it is flat.
+    let angle = |y: f64| ((center.y - y) / radius).clamp(-1.0, 1.0).acos();
+    let (a0, a1) = (angle(y0), angle(y1));
+    let at = |i: u32, side: f64| {
+        let a = a0 + (a1 - a0) * f64::from(i) / f64::from(STEPS);
+        pt(
+            center.x + side * radius * a.sin(),
+            center.y - radius * a.cos(),
+        )
+    };
+    path.move_to(at(0, -1.0));
+    for i in 0..=STEPS {
+        path.line_to(at(i, 1.0));
+    }
+    for i in (0..=STEPS).rev() {
+        path.line_to(at(i, -1.0));
+    }
+    path.close_path();
+}
+
+/// A device's name: as it is, or slanted over an offset shadow.
+pub(crate) fn name<C: Canvas + ?Sized>(c: &mut C, theme: &Theme, run: TextRun) {
+    let Some(Lettering::Neon { shadow, .. }) = theme.skin.map(|s| s.lettering) else {
+        c.text(&run);
+        return;
+    };
+    // A shear about the baseline: the baseline stays where it was.
+    c.push_transform(Affine::new([1.0, 0.0, -SLANT, 1.0, SLANT * run.pos.y, 0.0]));
+    let mut under = run.clone();
+    under.pos += Vec2::new(1.3, 1.3);
+    under.color = shadow;
+    c.text(&under);
+    c.text(&run);
+    c.pop_transform();
 }
 
 /// Brushed metal: short horizontal strokes, one path light and one dark.
@@ -147,14 +297,24 @@ fn brushed<C: Canvas + ?Sized>(c: &mut C, r: Rect) {
     );
 }
 
-/// Printed section lettering with a rule under it.
+/// Section lettering with a rule under it.
 pub(crate) fn section_title<C: Canvas + ?Sized>(c: &mut C, theme: &Theme, s: &Section) {
+    let (ink, rule) = match theme.skin.map(|k| k.lettering) {
+        Some(Lettering::Neon { title, shadow }) => (
+            title,
+            Brush::Gradient(
+                Gradient::new_linear(pt(s.rect.x0, 0.0), pt(s.rect.x1, 0.0))
+                    .with_stops([shadow, with_alpha(title, 0.45)]),
+            ),
+        ),
+        _ => (theme.text, solid(theme.section_line)),
+    };
     c.text(
         &TextRun::new(
             s.label.as_str(),
             pt(s.rect.x0, s.rect.y0 + 7.5),
             theme.section_size + 0.5,
-            theme.text,
+            ink,
         )
         .weight(700)
         .spacing(0.8),
@@ -165,7 +325,7 @@ pub(crate) fn section_title<C: Canvas + ?Sized>(c: &mut C, theme: &Theme, s: &Se
             pt(s.rect.x1, s.rect.y0 + 10.0),
         ),
         1.0,
-        theme.section_line,
+        rule,
     );
 }
 
@@ -182,10 +342,93 @@ const CAP_R: f64 = 7.4;
 /// Radius of the value arc, between the skirt and the ticks.
 const VALUE_R: f64 = 15.4;
 
-/// A black skirted knob with a fluted grip and a metal cap, inside a ring of printed ticks. The
-/// value is the pointer and, as on the standard knob, an arc from the bottom of the range (from
-/// the top for a bipolar param).
+/// The knob of the panel's style. The value is the pointer and, as on the standard knob, an arc
+/// from the bottom of the range (from the top for a bipolar param).
 pub(crate) fn knob<C: Canvas + ?Sized>(
+    c: &mut C,
+    theme: &Theme,
+    center: Point,
+    n: f64,
+    bipolar: bool,
+    accent: Color,
+) {
+    match theme.skin.map(|s| s.knobs) {
+        Some(Knobs::Rimmed) => rimmed_knob(c, theme, center, n, bipolar, accent),
+        _ => skirted_knob(c, theme, center, n, bipolar, accent),
+    }
+}
+
+/// The start and end of the value arc of a knob, normalized.
+fn value_span(n: f64, bipolar: bool) -> (f64, f64) {
+    let from: f64 = if bipolar { 0.5 } else { 0.0 };
+    (from.min(n), from.max(n))
+}
+
+/// A dark body with a chrome rim inside a lit arc with a soft halo.
+fn rimmed_knob<C: Canvas + ?Sized>(
+    c: &mut C,
+    theme: &Theme,
+    center: Point,
+    n: f64,
+    bipolar: bool,
+    accent: Color,
+) {
+    const RING_R: f64 = 16.4;
+    const BODY_R: f64 = 12.6;
+    let arc = |a: f64, b: f64| {
+        arc_path(
+            center,
+            RING_R,
+            KNOB_START + a * KNOB_SWEEP,
+            (b - a) * KNOB_SWEEP,
+        )
+    };
+    c.stroke(
+        &arc(0.0, 1.0).into(),
+        &round_stroke(2.2),
+        &solid(with_alpha(Color::WHITE, 0.16)),
+    );
+    let (a, b) = value_span(n, bipolar);
+    if b - a > 1e-4 {
+        c.stroke(
+            &arc(a, b).into(),
+            &round_stroke(5.4),
+            &solid(with_alpha(accent, 0.28)),
+        );
+        c.stroke(&arc(a, b).into(), &round_stroke(2.2), &solid(accent));
+    }
+    c.fill_with(
+        Circle::new(center + Vec2::new(0.0, 2.4), BODY_R),
+        with_alpha(Color::BLACK, 0.45),
+    );
+    c.fill_with(
+        Circle::new(center, BODY_R),
+        vgrad(
+            center.y - BODY_R,
+            center.y + BODY_R,
+            theme.knob_top,
+            theme.knob_bottom,
+        ),
+    );
+    c.stroke_with(
+        Circle::new(center, BODY_R - 0.7),
+        1.4,
+        vgrad(
+            center.y - BODY_R,
+            center.y + BODY_R,
+            rgb(0xf2, 0xef, 0xff),
+            rgb(0x55, 0x4d, 0x7e),
+        ),
+    );
+    c.stroke(
+        &Line::new(on_sweep(center, 3.5, n), on_sweep(center, BODY_R - 2.4, n)).into(),
+        &round_stroke(2.3),
+        &solid(theme.knob_pointer),
+    );
+}
+
+/// A black skirted knob with a fluted grip and a metal cap, inside a ring of printed ticks.
+fn skirted_knob<C: Canvas + ?Sized>(
     c: &mut C,
     theme: &Theme,
     center: Point,
@@ -201,8 +444,7 @@ pub(crate) fn knob<C: Canvas + ?Sized>(
         ticks.line_to(on_sweep(center, out, t));
     }
     c.stroke(&ticks.into(), &Stroke::new(0.9), &solid(theme.text_muted));
-    let from: f64 = if bipolar { 0.5 } else { 0.0 };
-    let (a, b) = (from.min(n), from.max(n));
+    let (a, b) = value_span(n, bipolar);
     if b - a > 1e-4 {
         c.stroke(
             &arc_path(
@@ -282,7 +524,8 @@ pub(crate) fn knob<C: Canvas + ?Sized>(
     );
 }
 
-/// A fader: a slot in the panel, printed scale and a black cap with a metal line.
+/// A fader: a slot in the panel, a scale and a cap (black with a metal line, or chrome and a
+/// lit track).
 pub(crate) fn fader<C: Canvas + ?Sized>(c: &mut C, theme: &Theme, r: Rect, n: f64, accent: Color) {
     let (x, top, bottom) = crate::paint::fader_travel(r);
     let mut ticks = BezPath::new();
@@ -298,6 +541,14 @@ pub(crate) fn fader<C: Canvas + ?Sized>(c: &mut C, theme: &Theme, r: Rect, n: f6
         theme.knob_track,
     );
     let y = bottom - (bottom - top) * n;
+    let chrome = theme.skin.is_some_and(|s| s.knobs == Knobs::Rimmed);
+    if chrome {
+        c.stroke(
+            &Line::new(pt(x, bottom), pt(x, y)).into(),
+            &round_stroke(5.4),
+            &solid(with_alpha(accent, 0.28)),
+        );
+    }
     c.stroke(
         &Line::new(pt(x, bottom), pt(x, y)).into(),
         &round_stroke(2.2),
@@ -308,29 +559,45 @@ pub(crate) fn fader<C: Canvas + ?Sized>(c: &mut C, theme: &Theme, r: Rect, n: f6
         RoundedRect::from_rect(cap + Vec2::new(1.0, 2.5), 2.5),
         with_alpha(Color::BLACK, 0.35),
     );
-    c.fill_with(
-        RoundedRect::from_rect(cap, 2.5),
-        vgrad(cap.y0, cap.y1, theme.knob_top, theme.knob_bottom),
-    );
+    let (face, line) = if chrome {
+        (
+            vgrad(cap.y0, cap.y1, rgb(0xf2, 0xef, 0xff), rgb(0x76, 0x6e, 0x9e)),
+            theme.knob_bottom,
+        )
+    } else {
+        (
+            vgrad(cap.y0, cap.y1, theme.knob_top, theme.knob_bottom),
+            rgb(0xd8, 0xda, 0xdc),
+        )
+    };
+    c.fill_with(RoundedRect::from_rect(cap, 2.5), face);
     c.stroke_with(
         Line::new(pt(cap.x0 + 2.0, y), pt(cap.x1 - 2.0, y)),
         1.8,
-        rgb(0xd8, 0xda, 0xdc),
+        line,
     );
 }
 
-/// The metal surround of a display window: shadow above, light below.
-pub(crate) fn bezel<C: Canvas + ?Sized>(c: &mut C, window: Rect) {
-    c.stroke_with(
-        RoundedRect::from_rect(window.inset(0.5), 3.5),
-        1.0,
-        Brush::Gradient(
-            Gradient::new_linear(pt(0.0, window.y0), pt(0.0, window.y1)).with_stops([
-                with_alpha(Color::BLACK, 0.7),
-                with_alpha(Color::WHITE, 0.55),
-            ]),
+/// The surround of a display window.
+pub(crate) fn window<C: Canvas + ?Sized>(c: &mut C, style: PanelStyle, window: Rect) {
+    match style.windows {
+        // Shadow above, light below.
+        Windows::Bezel => c.stroke_with(
+            RoundedRect::from_rect(window.inset(0.5), 3.5),
+            1.0,
+            Brush::Gradient(
+                Gradient::new_linear(pt(0.0, window.y0), pt(0.0, window.y1)).with_stops([
+                    with_alpha(Color::BLACK, 0.7),
+                    with_alpha(Color::WHITE, 0.55),
+                ]),
+            ),
         ),
-    );
+        Windows::Outline(color) => c.stroke_with(
+            RoundedRect::from_rect(window, 3.0),
+            1.0,
+            with_alpha(color, 0.8),
+        ),
+    }
 }
 
 /// The colour of the pads of the row of `pad`, from the bottom row up.
@@ -602,5 +869,25 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn the_picture_keeps_off_the_name_and_off_the_foot_of_the_plate() {
+        for units in 1..=8u8 {
+            let height = f64::from(units) * f64::from(atomik_device_sdk::RACK_UNIT);
+            let Some(art) = art_area(height) else {
+                continue;
+            };
+            let plate = crate::paint::plate_rect(height, false);
+            let strip = crate::paint::patch_strip(height);
+            // The group chip is the highest thing the rack writes on the foot.
+            assert!(art.y1 < plate.y1 - 44.0);
+            assert!(art.y1 < strip.name.y0);
+            assert!(art.y1 < crate::paint::fold_button_center(height, false).y - 7.0);
+            // Two lines of name, the caption and the bar are above it.
+            assert!(art.y0 >= plate.y0 + 90.0);
+            assert!(art.x0 >= plate.x0 && art.x1 <= plate.x1);
+        }
+        assert!(art_area(7.0 * f64::from(atomik_device_sdk::RACK_UNIT)).is_some());
     }
 }

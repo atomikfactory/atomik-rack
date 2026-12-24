@@ -432,6 +432,14 @@ impl Theme {
         self.skin.map_or(self.text_muted, |s| s.lcd_muted)
     }
 
+    /// The colour of the type caption under a device's name.
+    pub(crate) fn caption_ink(&self) -> Color {
+        match self.skin.map(|s| s.lettering) {
+            Some(crate::skin::Lettering::Neon { title, .. }) => title,
+            _ => self.text_muted,
+        }
+    }
+
     /// The weight of a control's label: printed lettering is heavier.
     pub(crate) fn label_weight(&self) -> u16 {
         if self.skin.is_some() { 600 } else { 400 }

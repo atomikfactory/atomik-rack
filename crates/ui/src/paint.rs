@@ -5,7 +5,7 @@ use crate::autolayout::{
     self, EAR, JACK_DY, PLATE_X, PanelSpec, PlacedControl, PlacedSocket, Section,
 };
 use crate::canvas::{Align, Canvas, CanvasExt, Geom, TextRun, pt};
-use crate::skin::SkinId;
+use crate::skin::{Ears, SkinId};
 use crate::theme::{Theme, fnv1a, mix};
 use crate::widget::{current_value, format_value};
 use atomik_core::{ParamDescriptor, Taper};
@@ -366,7 +366,7 @@ pub(crate) fn screw<C: Canvas + ?Sized>(c: &mut C, theme: &Theme, center: Point,
 fn ears<C: Canvas + ?Sized>(c: &mut C, theme: &Theme, h: f64, seed: u64) {
     let w = f64::from(RACK_WIDTH);
     for (i, (x0, x1)) in [(0.0, EAR), (w - EAR, w)].into_iter().enumerate() {
-        if theme.skin.is_some_and(crate::skin_paint::wood) {
+        if theme.skin.is_some_and(|s| s.ears == Ears::Wood) {
             crate::skin_paint::wood_end(c, x0, x1, h, i == 0);
         } else {
             c.fill_with(
@@ -379,6 +379,9 @@ fn ears<C: Canvas + ?Sized>(c: &mut C, theme: &Theme, h: f64, seed: u64) {
                     },
                 )),
             );
+        }
+        if let Some(Ears::Neon(color)) = theme.skin.map(|s| s.ears) {
+            crate::skin_paint::neon_edge(c, x0, x1, h, i == 0, color);
         }
         let unit = f64::from(atomik_device_sdk::RACK_UNIT);
         let n = ((h / unit).round() as usize).max(1);
@@ -1011,15 +1014,14 @@ fn plate<C: Canvas + ?Sized>(c: &mut C, theme: &Theme, info: &PanelInfo<'_>) {
             let field = Rect::new(field.x0, field.y0 + 4.0, field.x1, field.y1 - 4.0);
             name_field(c, theme, field, edit, info.accent, theme.name_size - 2.0);
         } else {
-            c.text(
-                &TextRun::new(
-                    info.name,
-                    pt(x, r.center().y + 4.0),
-                    theme.name_size - 1.0,
-                    theme.text,
-                )
-                .weight(700),
-            );
+            let run = TextRun::new(
+                info.name,
+                pt(x, r.center().y + 4.0),
+                theme.name_size - 1.0,
+                theme.text,
+            )
+            .weight(700);
+            crate::skin_paint::name(c, theme, run);
         }
         // A player's strip is a play button shorter: the type label gives way to a long name
         // (it is left out when less than a few letters of it would show).
@@ -1036,7 +1038,7 @@ fn plate<C: Canvas + ?Sized>(c: &mut C, theme: &Theme, info: &PanelInfo<'_>) {
                     caption,
                     pt(caption_x, r.center().y + 3.0),
                     7.0,
-                    theme.text_muted,
+                    theme.caption_ink(),
                 )
                 .align(Align::End)
                 .spacing(0.8),
@@ -1066,7 +1068,8 @@ fn plate<C: Canvas + ?Sized>(c: &mut C, theme: &Theme, info: &PanelInfo<'_>) {
     }
     let mut y = r.y0 + if theme.skin.is_some() { 22.0 } else { 19.0 };
     for line in &lines {
-        c.text(&TextRun::new(line.as_str(), pt(r.x0 + 6.0, y), size, theme.text).weight(700));
+        let run = TextRun::new(line.as_str(), pt(r.x0 + 6.0, y), size, theme.text).weight(700);
+        crate::skin_paint::name(c, theme, run);
         y += f64::from(size) + 1.0;
     }
     c.text(
@@ -1074,7 +1077,7 @@ fn plate<C: Canvas + ?Sized>(c: &mut C, theme: &Theme, info: &PanelInfo<'_>) {
             fit_label(info.caption, r.width() - 10.0, 6.5),
             pt(r.x0 + 6.0, y - 3.0),
             6.5,
-            theme.text_muted,
+            theme.caption_ink(),
         )
         .weight(600)
         .spacing(0.9),
@@ -2341,8 +2344,8 @@ pub fn control_labelled<C: Canvas + ?Sized>(
                 1.0,
                 with_alpha(theme.ink, 0.07),
             );
-            if theme.skin.is_some() {
-                crate::skin_paint::bezel(c, lcd);
+            if let Some(style) = theme.skin {
+                crate::skin_paint::window(c, style, lcd);
             }
             let (text, text_size) = fit_label_shrink(
                 c,
