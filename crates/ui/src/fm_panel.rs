@@ -316,7 +316,7 @@ pub(crate) fn paint_panel<C: Canvas + ?Sized>(
             n,
             &shape,
             levels[n] > 0.0,
-            op_color(n, accent),
+            theme.data(n, op_color(n, accent)),
         );
     }
 }
@@ -328,6 +328,7 @@ fn lcd<C: Canvas + ?Sized>(c: &mut C, theme: &Theme, r: Rect) {
         1.0,
         theme.ink.with_alpha(0.07),
     );
+    crate::skin_paint::frame(c, theme, r);
 }
 
 fn paint_diagram<C: Canvas + ?Sized>(
@@ -343,10 +344,10 @@ fn paint_diagram<C: Canvas + ?Sized>(
         alg.name,
         pt(area.x0 + 6.0, area.y0 + 10.0),
         8.5,
-        theme.text_muted,
+        theme.lcd_dim(),
     ));
     let boxes = diagram_boxes(alg, area);
-    let line = mix(theme.lcd, theme.text_muted, 0.7);
+    let line = mix(theme.lcd, theme.lcd_dim(), 0.7);
     for from in 0..OPERATORS {
         for to in 0..OPERATORS {
             if alg.modulates(from, to) {
@@ -360,7 +361,7 @@ fn paint_diagram<C: Canvas + ?Sized>(
         }
     }
     for (n, b) in boxes.iter().enumerate() {
-        let col = op_color(n, accent);
+        let col = theme.data(n, op_color(n, accent));
         let on = levels[n] > 0.0;
         let fill = if on {
             mix(theme.lcd, col, 0.35)
@@ -378,7 +379,7 @@ fn paint_diagram<C: Canvas + ?Sized>(
                 (n + 1).to_string(),
                 pt(b.center().x, b.center().y + 3.2),
                 9.0,
-                theme.text,
+                theme.lcd_ink(theme.text),
             )
             .align(Align::Center),
         );
@@ -471,13 +472,18 @@ fn paint_envelope<C: Canvas + ?Sized>(
         format!("OP {}", n + 1),
         pt(r.x0 + 5.0, r.y0 + 10.0),
         8.5,
-        mix(col, Color::WHITE, 0.2),
+        // A skin writes the name of a silent operator in the dim type of its windows.
+        if on || theme.skin.is_none() {
+            theme.lift(col, 0.2)
+        } else {
+            theme.lcd_dim()
+        },
     ));
     let inner = Rect::new(r.x0 + 5.0, r.y0 + 16.0, r.x1 - 5.0, r.y1 - 6.0);
     c.stroke_with(
         Line::new(pt(inner.x0, inner.y1), pt(inner.x1, inner.y1)),
         0.5,
-        theme.section_line,
+        theme.lcd_rule(),
     );
     let pts = envelope_points(e);
     let at = |(x, y): (f64, f64)| pt(inner.x0 + x * inner.width(), inner.y1 - y * inner.height());

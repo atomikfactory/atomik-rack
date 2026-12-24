@@ -166,7 +166,7 @@ pub(crate) fn paint_panel<C: Canvas + ?Sized>(
     accent: Color,
     meters: &[f32],
 ) {
-    let colors = [accent, OSC2_COLOR];
+    let colors = [theme.data(0, accent), theme.data(1, OSC2_COLOR)];
     for (n, r) in panel.displays.iter().enumerate() {
         let key = |k: &str| format!("osc{}.{k}", n + 1);
         let table = param(device, desc, &key("table")).round().max(0.0) as usize;
@@ -213,20 +213,21 @@ fn paint_display<C: Canvas + ?Sized>(
         1.0,
         theme.ink.with_alpha(0.07),
     );
+    crate::skin_paint::frame(c, theme, r);
     let inner = r.inset(-5.0);
     // Name and position on the first line, the tick row at the bottom, the curve between.
     c.text(&TextRun::new(
         TABLE_CHOICES[table],
         pt(inner.x0, inner.y0 + 6.5),
         8.5,
-        mix(color, Color::WHITE, 0.3),
+        theme.lift(color, 0.3),
     ));
     c.text(
         &TextRun::new(
             format!("{:.0} %", position * 100.0),
             pt(inner.x1, inner.y0 + 6.5),
             8.5,
-            theme.text_muted,
+            theme.lcd_dim(),
         )
         .align(Align::End),
     );
@@ -236,7 +237,7 @@ fn paint_display<C: Canvas + ?Sized>(
     c.stroke_with(
         Line::new(pt(wave.x0, mid), pt(wave.x1, mid)),
         0.5,
-        theme.section_line,
+        theme.lcd_rule(),
     );
     // The frame the voice plays right now, else the knob's; the knob's stays as a faint curve
     // while the two differ.
@@ -248,7 +249,7 @@ fn paint_display<C: Canvas + ?Sized>(
                     "drop a sample",
                     pt(wave.center().x, mid + 3.0),
                     8.5,
-                    theme.text_muted,
+                    theme.lcd_dim(),
                 )
                 .align(Align::Center),
             );
@@ -273,7 +274,7 @@ fn paint_display<C: Canvas + ?Sized>(
         let near = (1.0 - (f as f64 - at).abs()).clamp(0.0, 1.0);
         let x0 = ticks.x0 + f as f64 * cell + 1.0;
         let tick = Rect::new(x0, ticks.y0 + 2.0, x0 + cell - 2.0, ticks.y1);
-        let base = mix(theme.lcd, theme.text_muted, 0.35);
+        let base = mix(theme.lcd, theme.lcd_dim(), 0.35);
         c.fill_with(tick, mix(base, color, near as f32));
     }
 }

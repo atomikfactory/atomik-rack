@@ -972,6 +972,7 @@ fn lcd<C: Canvas + ?Sized>(c: &mut C, theme: &Theme, r: Rect) {
         1.0,
         theme.ink.with_alpha(0.07),
     );
+    crate::skin_paint::frame(c, theme, r);
 }
 
 /// Draws the panel's extras: the big FREEZE button's frame, the position views, the envelope
@@ -986,7 +987,8 @@ pub(crate) fn paint_panel<C: Canvas + ?Sized>(
     grain: &GrainInfo<'_>,
 ) {
     for (s, r) in panel.views.iter().enumerate() {
-        paint_view(c, theme, *r, device, desc, s, accent, grain);
+        let color = theme.data(s, accent);
+        paint_view(c, theme, *r, device, desc, s, color, grain);
     }
     // The FREEZE button: a plate round the toggle that lights while the input is held.
     let frozen = value(device, desc, "live.freeze") >= 0.5;
@@ -1002,13 +1004,13 @@ pub(crate) fn paint_panel<C: Canvas + ?Sized>(
     for (n, r) in panel.envelopes.iter().enumerate() {
         if let Some(params) = env_params(desc, n) {
             let v = env_values(device, desc, n);
-            paint_envelope(c, theme, *r, &params, v, accent);
+            paint_envelope(c, theme, *r, &params, v, theme.data(n, accent));
         }
     }
     for r in dimmed(panel, device, desc) {
         c.fill_with(
             RoundedRect::from_rect(r.inflate(2.0, 1.0), 3.0),
-            Color::BLACK.with_alpha(0.42),
+            theme.veil(),
         );
     }
 }
@@ -1029,7 +1031,7 @@ fn paint_view<C: Canvas + ?Sized>(
     let view = slot_view(device, desc, slot);
     let inner = view_inner(r);
     let position = value(device, desc, &slot_key(slot, "position")).clamp(0.0, 1.0);
-    let muted = mix(theme.lcd, theme.text_muted, 0.9);
+    let muted = mix(theme.lcd, theme.lcd_dim(), 0.9);
     let x_of = |f: f32| view_x(r, view.kind, f);
     let mut caption = None;
     match view.kind {
@@ -1082,7 +1084,7 @@ fn paint_view<C: Canvas + ?Sized>(
             c.stroke_with(
                 Line::new(pt(x0, y), pt(x1, y)),
                 2.0,
-                theme.ink.with_alpha(0.55),
+                theme.lcd_ink(theme.ink).with_alpha(0.55),
             );
         }
         c.text(
@@ -1100,14 +1102,14 @@ fn paint_view<C: Canvas + ?Sized>(
     c.stroke_with(
         Line::new(pt(x, inner.y0 + 4.0), pt(x, inner.y1)),
         1.5,
-        mix(accent, Color::WHITE, 0.3),
+        theme.lift(accent, 0.3),
     );
     let mut tri = BezPath::new();
     tri.move_to(pt(x - 4.0, inner.y0));
     tri.line_to(pt(x + 4.0, inner.y0));
     tri.line_to(pt(x, inner.y0 + 5.0));
     tri.close_path();
-    c.fill_with(tri, mix(accent, Color::WHITE, 0.3));
+    c.fill_with(tri, theme.lift(accent, 0.3));
     if let Some(text) = caption {
         c.text(&text);
     }
@@ -1159,7 +1161,7 @@ fn paint_live<C: Canvas + ?Sized>(
     c.stroke_with(
         Line::new(pt(area.x0, cy.round() + 0.5), pt(area.x1, cy.round() + 0.5)),
         0.5,
-        theme.section_line,
+        theme.lcd_rule(),
     );
     let columns = area.width().floor().max(1.0) as usize;
     let peaks = live_columns(bins, live_ms, columns);
@@ -1195,7 +1197,7 @@ fn paint_frames<C: Canvas + ?Sized>(
     let mid = inner.center().y;
     let amp = inner.height() * 0.5 - 3.0;
     let at = f64::from(position.clamp(0.0, 1.0)) * (FRAMES - 1) as f64;
-    let base = mix(theme.lcd, theme.text_muted, 0.45);
+    let base = mix(theme.lcd, theme.lcd_dim(), 0.45);
     for (f, curve) in table_frames(table).iter().enumerate() {
         let centre = track.x0 + f as f64 / (FRAMES - 1) as f64 * track.width();
         let near = (1.0 - (f as f64 - at).abs()).clamp(0.0, 1.0);
@@ -1227,7 +1229,7 @@ fn paint_envelope<C: Canvas + ?Sized>(
     c.stroke_with(
         Line::new(pt(inner.x0, inner.y1), pt(inner.x1, inner.y1)),
         0.5,
-        theme.section_line,
+        theme.lcd_rule(),
     );
     let p = env_points(params, v, inner);
     let mut path = BezPath::new();
@@ -1249,7 +1251,7 @@ fn paint_envelope<C: Canvas + ?Sized>(
                 label,
                 pt(q.x, (q.y - 5.0).max(inner.y0 + 2.0)),
                 6.5,
-                mix(theme.lcd, theme.text_muted, 0.9),
+                mix(theme.lcd, theme.lcd_dim(), 0.9),
             )
             .align(Align::Center),
         );

@@ -287,11 +287,11 @@ and a line about the device it belongs to. Plugins in the VST3 and CLAP formats 
 The reference of every built-in device is [DEVICES.md](DEVICES.md): its sockets, parameters, ranges, behaviour and
 limits. It is long, so the manual links to it on the project page instead of holding a copy.
 
-**Skins.** The Mono Bass, the Organ and the Drum Machine can wear a second front panel, **Hardware**, and the Mono Bass
-a third, **Synthwave**. A skin changes the look only: the controls stay where they are and the sound is the same. Right-click the device and choose **Skin**; with
-several devices selected the choice applies to all that have it, as one undo step. The skin is saved with the song, and
-a saved patch does not hold it. Settings > Interface > **Skin for new instruments** picks what a new instrument gets;
-songs you load keep what they have.
+**Skins.** Every instrument has three skins, optional front panels drawn for it. A skin changes the look only: the
+controls stay where they are and the sound is the same. Right-click the device and choose **Skin**; with several devices
+selected the choice applies to all that have that skin, as one undo step. The skin is saved with the song, and a saved
+patch does not hold it. Settings > Interface > **Skin for new instruments** picks what a new instrument gets, among the
+skins several instruments share; songs you load keep what they have.
 
 ### Six-Op FM and the Wavetable Synth
 
