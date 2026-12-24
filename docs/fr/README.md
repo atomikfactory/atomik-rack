@@ -327,13 +327,12 @@ La référence de chaque appareil intégré est [DEVICES.md](../DEVICES.md) : se
 comportement et ses limites. Elle est longue, le manuel renvoie donc vers elle sur la page du projet au lieu d'en
 contenir une copie.
 
-**Habillages.** Le Mono Bass, l'Organ et la Drum Machine peuvent porter une seconde face avant, **Matériel**, et le Mono
-Bass une troisième, **Synthwave**. Un habillage ne
+**Habillages.** Chaque instrument a trois habillages, des faces avant facultatives dessinées pour lui. Un habillage ne
 change que l'apparence : les commandes restent à leur place et le son est le même. Faites un clic droit sur l'appareil
-et choisissez **Habillage** ; avec plusieurs appareils sélectionnés, le choix s'applique à tous ceux qui l'ont, en une
-seule étape d'annulation. L'habillage est enregistré avec le morceau, et un patch enregistré ne le contient pas.
-Réglages > Interface > **Habillage des nouveaux instruments** choisit celui d'un nouvel instrument ; les morceaux
-chargés gardent le leur.
+et choisissez **Habillage** ; avec plusieurs appareils sélectionnés, le choix s'applique à tous ceux qui ont cet
+habillage, en une seule étape d'annulation. L'habillage est enregistré avec le morceau, et un patch enregistré ne le
+contient pas. Réglages > Interface > **Habillage des nouveaux instruments** choisit celui d'un nouvel instrument, parmi
+les habillages que plusieurs instruments partagent ; les morceaux chargés gardent le leur.
 
 ### Six-Op FM et le synthé à tables d'ondes {#six-op-fm-and-the-wavetable-synth}
 

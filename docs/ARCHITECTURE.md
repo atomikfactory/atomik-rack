@@ -270,7 +270,8 @@ WAV ◄──wav::write── Vec<Vec<f32>> ◄──render_offline── Engine
   (`view.toggle_rack_navigator`, no default key) toggles it; the choice is `show_rack_navigator` in
   `ui-state.json` (default on). A new `RackView` has it off, so hosts and goldens that do not ask
   for it are unchanged.
-- **Project files** are `.atomik` JSON, format version 53 (older versions still load; version 53 adds a device's `"skin"` (the id of the skin its front panel
+- **Project files** are `.atomik` JSON, format version 53 (older versions still load; version 53 adds a device's
+  `"skin"` (the id of the skin its front panel
   is drawn with, written only when set, an unknown id kept; not ignorable, so a project with one says `"compat": 53`,
   while any other differs from its version 52 file in the version line alone and a project that uses a feature of
   version 52 says `"compat": 52`); version 52 adds a mixer group
@@ -2198,6 +2199,14 @@ container too) and A/B compares without it. In the app ([app_core_skin.rs](../cr
 device menu's Skin submenu runs `rack.set_skin` on the selection, and `WorkflowPrefs::new_device_skin` is given to the
 devices a user's command makes (create, add, replace, MIDI import, a loaded library item), inside that command's undo
 step; a paste, a duplicate, Combine, a load and undo never apply it.
+
+**Where a skin is drawn.** Every instrument type has three skins (the table in `skin.rs`, which also gives the menu
+order). Each instrument has one module under `crates/ui/src/skins/` with the theme tokens, the `PanelStyle` and the
+picture of each of its skins; `skin.rs` and `skin_paint.rs` are the shared toolkit (parts, materials, small vector
+helpers). A part the toolkit does not draw is a function of the instrument's module, given to the style as a hook, so
+adding one touches no shared enum or match. What a panel draws in its display windows takes `PanelStyle::display` and
+`lcd_muted` through the helpers of `Theme` (`data`, `lcd_rule`, `lift`); on a standard panel they give the standard
+colours. `tests/skins.rs` checks all of them, the contrast of each text against the pixels painted behind it.
 
 ### 2.16 Track organisation
 
