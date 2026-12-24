@@ -258,12 +258,12 @@ fn tightest_labels(
 }
 
 /// Bold labels are wider than the standard ones, and by how much differs per platform font: two on
-/// the same line still keep apart, because a label is shrunk to its cell.
+/// the same line still keep apart, because the font engine fits a label to its cell.
 #[test]
 fn neighbouring_labels_of_a_skin_do_not_touch() {
     for (id, doc, skin) in dressed() {
         let std = tightest_labels(&paint(&mut skinned(&doc, None), &doc), 8.5..=8.5, 400);
-        let hw = tightest_labels(&paint(&mut skinned(&doc, Some(skin)), &doc), 6.0..=8.0, 600);
+        let hw = tightest_labels(&paint(&mut skinned(&doc, Some(skin)), &doc), 8.0..=8.0, 600);
         println!("{id}: tightest labels {std:?} standard, {hw:?} skinned");
         assert!(hw.0 < f64::MAX, "{id}");
         assert!(hw.0 >= 0.9, "{id}: {hw:?}");

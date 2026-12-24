@@ -104,3 +104,27 @@ fn warm_shaping_is_much_cheaper_than_cold() {
     eprintln!("cold {cold:?} warm {warm:?}");
     assert!(warm * 10 < cold, "cold {cold:?} warm {warm:?}");
 }
+
+#[test]
+fn a_fitted_run_is_drawn_no_wider_than_asked() {
+    let mut e = TextEngine::new();
+    let plain = run("Resonance amount", 50.0, Align::Center).weight(600);
+    let full = e.measure(&plain);
+    // Wide enough: drawn as it is.
+    let roomy = plain.clone().fit(f64::from(full) + 1.0);
+    assert_eq!(e.measure(&roomy).to_bits(), full.to_bits());
+    assert_eq!(e.shape(&roomy)[0].font_size.to_bits(), 12.0f32.to_bits());
+    // Too wide, whatever the font of this machine: smaller, still whole and still centred.
+    for part in [0.95, 0.6, 0.3] {
+        let max = full * part;
+        let tight = plain.clone().fit(f64::from(max));
+        let w = e.measure(&tight);
+        assert!(w <= max + 0.05 && w > max * 0.9, "{w} in {max}");
+        let glyphs = |r: &TextRun, e: &mut TextEngine| -> usize {
+            e.shape(r).iter().map(|s| s.glyphs.len()).sum()
+        };
+        assert_eq!(glyphs(&tight, &mut e), glyphs(&plain, &mut e));
+        let left = e.shape(&tight)[0].glyphs[0].x;
+        assert!((left - (50.0 - w / 2.0)).abs() < 0.05, "{left}");
+    }
+}
