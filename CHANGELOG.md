@@ -8,6 +8,28 @@ may break APIs and the patch and project formats.
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-23
+
+The first full release of Atomik Rack that is not a release candidate. It is 0.5.0-rc.13 with updated dependencies.
+The main things that came during the 0.5.0 candidates:
+
+- **An easier start.** A start screen with example songs and templates, two guided tours (first song, first beat), a
+  drum machine that plays a kit right away, and a manual that opens on First steps.
+- **An optional assistant.** Off until you turn it on, with the provider you choose or a model on your own computer. It
+  proposes parts, edits and mix moves that you accept or reject, and explains how the program works.
+- **New instruments and effects.** Among them the Physical Model, Six-Op FM and Graintable instruments, and the Pitch
+  Correction, Ensemble and Crusher effects.
+- **Songs from other programs.** File > Import reads DAWproject files, and songs saved by other programs.
+- **Arrangement and editing.** Editor tabs, a split arrangement, stacked audio lanes, groove and note length
+  quantizing, and A/B compare on every device.
+
+The sections of the candidates below have every change.
+
+### Changed
+
+- **Updated dependencies.** The machine learning runtime (tract 0.23.12), the PDF writer (0.16), the JPEG decoder and
+  the menu library.
+
 ## [0.5.0-rc.13] - 2026-12-18
 
 ### Fixed
