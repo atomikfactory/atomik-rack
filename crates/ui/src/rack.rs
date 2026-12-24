@@ -5890,11 +5890,12 @@ impl RackView {
         self.repaint = false;
     }
 
-    /// The skin the panel of `d` draws with.
-    // The integrator writes `SkinId::resolve(&device.skin, &device.type_id)` here.
+    /// The skin the panel of `d` draws with: the device's own, unless a test forces one.
     fn skin_of(&self, d: &DeviceView) -> Option<SkinId> {
         let device = d.device.as_ref()?;
-        self.forced_skin.filter(|s| s.fits(&device.type_id))
+        self.forced_skin
+            .filter(|s| s.fits(&device.type_id))
+            .or_else(|| SkinId::resolve(&device.skin, &device.type_id))
     }
 
     /// The theme of the front panel of `d` when it wears a skin.

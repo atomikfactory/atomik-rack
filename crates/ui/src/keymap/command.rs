@@ -476,7 +476,7 @@ pub const TAB_REFRET_ARGS: &[&str] = &["choose", "automatic", "lowest"];
 pub const TAB_TRANSPOSE_ARGS: &[&str] = &["up", "down", "octave_up", "octave_down"];
 /// The values of `rack.set_skin`: the standard panel and the ids of the skins
 /// ([`crate::skin::SkinId`]).
-pub const SKIN_ARGS: &[&str] = &["standard", "hardware"];
+pub const SKIN_ARGS: &[&str] = &["standard", "hardware", "synthwave"];
 /// The values of `sequencer.marker_color`: the palette names and `none`.
 pub const MARKER_COLOR_ARGS: &[&str] =
     &["none", "red", "orange", "yellow", "green", "blue", "purple"];
@@ -2756,6 +2756,7 @@ const COMMANDS: &[CommandDef] = &[
         .choice_labels(&[
             ("standard", "Skin: Standard"),
             ("hardware", "Skin: Hardware"),
+            ("synthwave", "Skin: Synthwave"),
         ])
         .arg(SKIN_ARGS),
     cmd("rack.split_sub", "Split Sub", G::Rack, C::Rack).menu(),

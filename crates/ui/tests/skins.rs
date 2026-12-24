@@ -259,3 +259,24 @@ fn neighbouring_labels_of_a_skin_do_not_touch() {
         assert!(hw.0 >= std.0.min(2.0), "{id}: {hw:?}");
     }
 }
+
+#[test]
+fn the_skin_saved_in_the_song_is_the_one_drawn() {
+    let reg = registry();
+    for (id, doc, skin) in dressed() {
+        let want = paint(&mut skinned(&doc, Some(skin)), &doc).to_json();
+        // Changed while the view is open, as the menu and undo do it.
+        let mut v = view(&doc, &reg);
+        let standard = paint(&mut v, &doc).to_json();
+        let mut worn = doc.clone();
+        worn.devices[0].skin = skin.id().into();
+        v.sync(&worn, &reg);
+        assert_eq!(paint(&mut v, &worn).to_json(), want, "{id} {skin:?}");
+        v.sync(&doc, &reg);
+        assert_eq!(paint(&mut v, &doc).to_json(), standard, "{id} {skin:?}");
+        // An id this version does not know draws the standard panel.
+        worn.devices[0].skin = "from-the-future".into();
+        v.sync(&worn, &reg);
+        assert_eq!(paint(&mut v, &worn).to_json(), standard, "{id}");
+    }
+}
