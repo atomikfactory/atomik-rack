@@ -2293,11 +2293,15 @@ fn label_run(theme: &Theme, label: String, at: Point, width: f64) -> TextRun {
         .weight(theme.label_weight())
         .align(Align::Center);
     if theme.skin.is_some() {
-        run.fit(width - 1.0)
+        run.fit(width + LABEL_OVERHANG)
     } else {
         run
     }
 }
+
+/// How much wider than its cell a skinned label may be drawn: less than the gap between two cells, so
+/// neighbours keep apart.
+const LABEL_OVERHANG: f64 = autolayout::COL_GAP - 1.0;
 
 /// Like [`control`] with an explicit label text.
 pub fn control_labelled<C: Canvas + ?Sized>(
