@@ -477,6 +477,15 @@ pub(crate) fn load_device(
         Some(v) => parse_color(v, &path.field("color"))?,
         None => None,
     };
+    let skin = match obj.get("skin") {
+        Some(v) => {
+            let skin_path = path.field("skin");
+            let text = string(v, &skin_path)?;
+            crate::device_skin::check_skin(text).map_err(|m| skin_path.error(m))?;
+            text.to_owned()
+        }
+        None => String::new(),
+    };
     let patch_name = match obj.get("patch") {
         Some(v) => {
             let patch_path = path.field("patch");
@@ -604,7 +613,7 @@ pub(crate) fn load_device(
         plugin,
         column,
         patch_name,
-        skin: String::new(),
+        skin,
         midi_out,
         // Attached by the project loader from the root field `headphone`.
         headphone: None,
@@ -775,6 +784,10 @@ pub(crate) fn write_device(
     }
     if let Some([r, g, b]) = d.color {
         let _ = write!(w, ", \"color\": \"#{r:02x}{g:02x}{b:02x}\"");
+    }
+    // Optional and project-only (format 53), like the patch name.
+    if project && !d.skin.is_empty() {
+        let _ = write!(w, ", \"skin\": {}", json_str(&d.skin));
     }
     // Columns exist at the top level of a project only (never in a patch or a container).
     if project && d.column != 0 && !path.contains('/') {

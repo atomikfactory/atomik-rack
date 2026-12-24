@@ -3,8 +3,11 @@
 
 mod common;
 
-use atomik_model::{Command, Document, ModelError, SyncOp, empty_doc};
+use atomik_model::{
+    Command, Document, ModelError, PROJECT_VERSION, SyncOp, empty_doc, load_project, save_project,
+};
 use common::*;
+use serde_json::Value;
 
 const HW: &str = "hardware";
 
@@ -79,4 +82,53 @@ fn a_batch_sets_several_skins_in_one_step() {
     assert_eq!(d.undo_depth(), depth + 1);
     d.undo().unwrap();
     assert_eq!((skin_of(&d, "a"), skin_of(&d, "b")), ("", ""));
+}
+
+// ---- the saved field --------------------------------------------------------------------------
+
+fn root(text: &str) -> Value {
+    serde_json::from_str(text).unwrap()
+}
+
+#[test]
+fn a_skin_round_trips_and_asks_for_a_reader_of_53() {
+    let (mut d, r) = synths(&["a", "b"]);
+    d.apply(skin("a", HW), &r).unwrap();
+    d.apply(skin("b", "from-the-future"), &r).unwrap();
+    let text = save_project(d.doc());
+    let v = root(&text);
+    assert_eq!(PROJECT_VERSION, 53);
+    assert_eq!(v["compat"], 53, "an older version would drop the skins");
+    assert_eq!(v["devices"][0]["skin"], HW);
+    let loaded = load_project(&text, &r).unwrap();
+    assert_eq!(&loaded, d.doc());
+    assert_eq!(save_project(&loaded), text);
+}
+
+#[test]
+fn a_song_without_a_skin_says_nothing_of_it() {
+    let (d, r) = synths(&["a"]);
+    let text = save_project(d.doc());
+    assert!(!text.contains("skin"));
+    assert!(root(&text)["compat"].as_u64().unwrap() < 52);
+    // A version 52 file is the same but for the version line.
+    let old = text.replacen("\"version\": 53", "\"version\": 52", 1);
+    let loaded = load_project(&old, &r).unwrap();
+    assert_eq!(save_project(&loaded), text);
+}
+
+#[test]
+fn an_older_version_has_no_skin_field_and_a_bad_skin_is_refused() {
+    let (mut d, r) = synths(&["a"]);
+    d.apply(skin("a", HW), &r).unwrap();
+    let text = save_project(d.doc());
+    let old = text
+        .replacen("\"version\": 53", "\"version\": 52", 1)
+        .replacen("\"compat\": 53", "\"compat\": 52", 1);
+    assert!(load_project(&old, &r).is_err());
+    for bad in ["", " x", &"x".repeat(33)] {
+        let edited = text.replacen("\"skin\": \"hardware\"", &format!("\"skin\": \"{bad}\""), 1);
+        let e = load_project(&edited, &r).unwrap_err();
+        assert!(e.to_string().contains("skin"), "{bad:?}: {e}");
+    }
 }
