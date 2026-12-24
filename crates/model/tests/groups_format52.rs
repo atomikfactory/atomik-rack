@@ -483,7 +483,7 @@ fn a_nested_group_without_a_bus_plays_into_the_bus_of_the_group_above() {
 fn a_nested_group_is_saved_with_its_parent_and_says_compat_52() {
     let (d, r) = nested();
     let t = text(&d);
-    assert_eq!(t["version"], 52);
+    assert_eq!(t["version"], 53);
     assert_eq!(t["compat"], 52, "an older version refuses it");
     let vcas = t["console"]["vcas"].as_array().unwrap();
     assert!(vcas[0].get("parent").is_none());
@@ -503,7 +503,7 @@ fn a_project_without_nesting_says_nothing_of_format_52() {
     assert_ne!(t["compat"], 52);
     assert!(t["compat"].is_null() || t["compat"].as_u64().unwrap() < 52);
     // It reads in a version 51 reader's terms: the version line is all that differs.
-    let v51 = s.replacen("\"version\": 52", "\"version\": 51", 1);
+    let v51 = s.replacen("\"version\": 53", "\"version\": 51", 1);
     assert_eq!(&load_project(&v51, &r).unwrap(), d.doc());
 }
 
@@ -515,10 +515,10 @@ fn a_reader_before_52_refuses_a_nested_project() {
     // sees `"compat": 52` above its own version and refuses (the reader here is 52, so the
     // refusal is shown with the numbers moved up one).
     let ahead = s
-        .replacen("\"version\": 52", "\"version\": 53", 1)
-        .replacen("\"compat\": 52", "\"compat\": 53", 1);
+        .replacen("\"version\": 53", "\"version\": 54", 1)
+        .replacen("\"compat\": 52", "\"compat\": 54", 1);
     let e = load_project(&ahead, &r).unwrap_err().to_string();
-    assert!(e.contains("needs a reader of version 53"), "{e}");
+    assert!(e.contains("needs a reader of version 54"), "{e}");
 }
 
 #[test]

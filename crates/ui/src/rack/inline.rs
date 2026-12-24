@@ -123,6 +123,7 @@ fn strip_entry(container: &str, out: bool, column: u16) -> RackDevice {
         plugin: None,
         column,
         patch_name: String::new(),
+        skin: String::new(),
         midi_out: None,
         headphone: None,
         mods: Vec::new(),

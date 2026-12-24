@@ -77,6 +77,11 @@ swaps! {
         device_mut(doc, key)?.color = *new;
         Ok(vec![SyncOp::ViewChanged])
     };
+    /// The skin of a device (empty is the standard panel).
+    Skin { key: DeviceKey }: String => |doc, new| {
+        device_mut(doc, key)?.skin.clone_from(new);
+        Ok(vec![SyncOp::ViewChanged])
+    };
     /// The patch name a device shows (empty is none).
     PatchName { key: DeviceKey }: String => |doc, new| {
         device_mut(doc, key)?.patch_name.clone_from(new);

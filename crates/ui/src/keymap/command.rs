@@ -474,6 +474,9 @@ pub const TAB_EXTEND_ARGS: &[&str] = &["left", "right", "up", "down"];
 pub const TAB_REFRET_ARGS: &[&str] = &["choose", "automatic", "lowest"];
 /// The values of `editor.tab_transpose`: a semitone or an octave.
 pub const TAB_TRANSPOSE_ARGS: &[&str] = &["up", "down", "octave_up", "octave_down"];
+/// The values of `rack.set_skin`: the standard panel and the ids of the skins
+/// ([`crate::skin::SkinId`]).
+pub const SKIN_ARGS: &[&str] = &["standard", "hardware"];
 /// The values of `sequencer.marker_color`: the palette names and `none`.
 pub const MARKER_COLOR_ARGS: &[&str] =
     &["none", "red", "orange", "yellow", "green", "blue", "purple"];
@@ -2749,6 +2752,12 @@ const COMMANDS: &[CommandDef] = &[
         C::Rack,
     )
     .rep(),
+    cmd("rack.set_skin", "Set Skin", G::Rack, C::Rack)
+        .choice_labels(&[
+            ("standard", "Skin: Standard"),
+            ("hardware", "Skin: Hardware"),
+        ])
+        .arg(SKIN_ARGS),
     cmd("rack.split_sub", "Split Sub", G::Rack, C::Rack).menu(),
     cmd("rack.toggle_match", "Match Loudness", G::Rack, C::Rack),
     cmd("rack.uncombine", "Uncombine", G::Rack, C::Rack).menu(),

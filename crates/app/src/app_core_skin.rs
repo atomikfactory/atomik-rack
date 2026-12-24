@@ -1,0 +1,121 @@
+//! Device skins in the app core: the Skin submenu of a rack device and the skin a device the
+//! user creates gets (the "Skin for new instruments" setting). Loading a song, pasting,
+//! duplicating and undoing never change a skin.
+
+use super::*;
+use atomik_model::{ContainerCommand, RackDevice, WorkflowCommand};
+use atomik_ui::skin::{SkinId, skins_for};
+use std::collections::BTreeMap;
+
+/// The argument of `rack.set_skin` for the standard panel.
+pub(crate) const STANDARD_SKIN_ARG: &str = "standard";
+
+/// Whether `command` makes devices the user asked for, which get the default skin. A paste, a
+/// duplicate and Combine only copy or move devices, which keep the skin they have.
+pub(super) fn creates_devices(command: &Command) -> bool {
+    match command {
+        Command::AddDevice { .. }
+        | Command::AddDeviceAt { .. }
+        | Command::Container(ContainerCommand::AddInner { .. })
+        | Command::Workflow(
+            WorkflowCommand::CreateInstrument { .. }
+            | WorkflowCommand::CreateInstrumentAt { .. }
+            | WorkflowCommand::ReplaceDevice { .. }
+            | WorkflowCommand::ImportMidi(_),
+        ) => true,
+        Command::Batch(commands) => commands.iter().any(creates_devices),
+        _ => false,
+    }
+}
+
+/// The type of every device of `doc`, inside containers too, by path key.
+pub(super) fn device_types(doc: &RackDoc) -> BTreeMap<DeviceKey, String> {
+    fn walk(devices: &[RackDevice], prefix: &str, out: &mut BTreeMap<DeviceKey, String>) {
+        for d in devices {
+            let key = format!("{prefix}{}", d.key.0);
+            if let Some(inner) = d.inner.as_deref() {
+                walk(&inner.devices, &format!("{key}/"), out);
+            }
+            out.insert(DeviceKey(key), d.type_id.clone());
+        }
+    }
+    let mut out = BTreeMap::new();
+    walk(doc.scope_devices(None).unwrap_or_default(), "", &mut out);
+    out
+}
+
+impl<S: EngineSink> AppCore<S> {
+    /// Sets the skin new devices get (`None`: the standard panel).
+    pub fn set_default_skin(&mut self, skin: Option<SkinId>) {
+        self.default_skin = skin;
+    }
+
+    /// The skin new devices get.
+    pub fn default_skin(&self) -> Option<SkinId> {
+        self.default_skin
+    }
+
+    /// The type and the stored skin of the primary selected device, when its type has skins:
+    /// what the Skin submenu shows.
+    pub fn skin_menu(&self) -> Option<(String, String)> {
+        let device = self.doc().resolve(&self.view.primary()?)?;
+        skins_for(&device.type_id).next()?;
+        Some((device.type_id.clone(), device.skin.clone()))
+    }
+
+    /// Set Skin: gives every selected device that can wear it the skin `arg` (a skin id, or
+    /// [`STANDARD_SKIN_ARG`]), as one undo step. Devices that cannot are left alone.
+    pub fn set_skin_of_selection(&mut self, arg: &str) {
+        let skin = SkinId::from_id(arg);
+        if skin.is_none() && arg != STANDARD_SKIN_ARG {
+            return self.report(format!("Unknown skin '{arg}'"));
+        }
+        let doc = self.doc();
+        let commands: Vec<Command> = self
+            .view
+            .selection()
+            .into_iter()
+            .filter_map(|key| {
+                let device = doc.resolve(&key)?;
+                let wanted = match skin {
+                    Some(s) => s.fits(&device.type_id).then(|| s.id())?,
+                    None => skins_for(&device.type_id).next().map(|_| "")?,
+                };
+                (device.skin != wanted).then(|| Command::SetSkin {
+                    key,
+                    skin: wanted.to_owned(),
+                })
+            })
+            .collect();
+        if !commands.is_empty() {
+            // A rejection is already reported to the view.
+            let _ = self.apply_command(Command::Batch(commands));
+        }
+    }
+
+    /// Gives the devices that were not in `before` (see [`device_types`]), or changed type, the
+    /// default skin, when their type has it. It joins the undo step that made them.
+    pub(super) fn skin_new_devices(
+        &mut self,
+        before: &BTreeMap<DeviceKey, String>,
+        mode: EditMode,
+    ) {
+        let Some(skin) = self.default_skin else {
+            return;
+        };
+        let doc = self.doc();
+        let commands: Vec<Command> = device_types(doc)
+            .into_iter()
+            .filter(|(key, type_id)| before.get(key) != Some(type_id) && skin.fits(type_id))
+            .filter(|(key, _)| doc.resolve(key).is_some_and(|d| d.skin.is_empty()))
+            .map(|(key, _)| Command::SetSkin {
+                key,
+                skin: skin.id().to_owned(),
+            })
+            .collect();
+        if !commands.is_empty() {
+            // A rejection is already reported to the view.
+            let _ = self.apply_command_as(Command::Batch(commands), mode.following());
+        }
+    }
+}

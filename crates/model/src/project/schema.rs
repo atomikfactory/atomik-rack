@@ -289,6 +289,7 @@ pub(crate) static SPECS: &[FieldSpec] = &[
     field(Device, "patch", 36),
     field(Device, "folded", 1),
     field(Device, "color", 1),
+    field(Device, "skin", 53).opt_in(),
     field(Device, "column", 11),
     field(Device, "zones", 4),
     field(Device, "steps", 7),

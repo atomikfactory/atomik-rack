@@ -245,6 +245,15 @@ impl EditMode {
         ..Self::NORMAL
     };
 
+    /// The mode of a follow-up of an edit made under this one: it joins that edit's undo step,
+    /// or stays a step of the same trial (a trial has no undo entry to join).
+    pub(crate) const fn following(self) -> Self {
+        Self {
+            join: !self.trial,
+            ..self
+        }
+    }
+
     /// [`Self::JOIN`] when `join`, else [`Self::NORMAL`].
     pub(crate) const fn joined(join: bool) -> Self {
         Self {
@@ -329,6 +338,8 @@ pub struct AppCore<S: EngineSink> {
     auto_armed: Vec<DeviceKey>,
     /// Manual Rec: selecting a track no longer arms it (session state).
     manual_rec: bool,
+    /// The skin a device the user creates gets (see `app_core_skin`).
+    default_skin: Option<atomik_ui::skin::SkinId>,
     /// The track the master keyboard plays in Separated mode (session state, forgotten when a
     /// document is replaced).
     mki: Option<DeviceKey>,
@@ -794,6 +805,7 @@ impl<S: EngineSink> AppCore<S> {
             strip_delete_ask: None,
             auto_armed: Vec::new(),
             manual_rec: false,
+            default_skin: None,
             mki: None,
             master_keyboard: crate::master_keyboard::MasterKeyboard::default(),
             arranged_track: None,
@@ -1396,6 +1408,10 @@ impl<S: EngineSink> AppCore<S> {
         };
         // A MakeUnique tells which edit is the copy of which: the plugin clones the modification.
         let unique = self.ara_unique_before(&command);
+        // The devices there are, to tell the ones this command makes (for the default skin).
+        let skin_before =
+            (self.default_skin.is_some() && !mode.silent && skin_ops::creates_devices(&command))
+                .then(|| skin_ops::device_types(self.document.doc()));
         let applied = catch_unwind(AssertUnwindSafe(|| {
             if mode.silent {
                 self.document.apply_silent(command, &self.registry)
@@ -1444,6 +1460,9 @@ impl<S: EngineSink> AppCore<S> {
                 self.capture_automation(&ops, merge);
                 if let Some((w, pre)) = workflow {
                     self.workflow_post(&w, pre);
+                }
+                if let Some(before) = skin_before {
+                    self.skin_new_devices(&before, mode);
                 }
                 self.colour_new_tracks(tracks_before);
                 self.note_history_times();
@@ -5292,6 +5311,10 @@ mod assist_pane_ops;
 #[path = "app_core_assist_measure.rs"]
 mod assist_measure_ops;
 
+#[path = "app_core_skin.rs"]
+mod skin_ops;
+pub(crate) use skin_ops::STANDARD_SKIN_ARG;
+
 #[path = "app_core_create.rs"]
 mod create_ops;
 
@@ -5916,3 +5939,7 @@ mod param_select_tests;
 #[cfg(test)]
 #[path = "app_core_edit_mode_tests.rs"]
 mod edit_mode_tests;
+
+#[cfg(test)]
+#[path = "app_core_skin_tests.rs"]
+mod skin_tests;

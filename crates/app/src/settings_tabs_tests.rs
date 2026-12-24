@@ -1105,7 +1105,8 @@ fn the_interface_tab_steps_the_choices_and_apply_returns_them_with_the_workflow_
             "Colour new tracks",
             "Reverse clips",
             "Versions kept",
-            "Performance"
+            "Performance",
+            "Skin for new instruments"
         ]
     );
     let values: Vec<&str> = l.rows.iter().map(|r| r.value.as_str()).collect();
@@ -1120,10 +1121,17 @@ fn the_interface_tab_steps_the_choices_and_apply_returns_them_with_the_workflow_
             "",
             "Notes as bars",
             "20",
-            "Auto (Full)"
+            "Auto (Full)",
+            "Standard"
         ]
     );
     assert!(!l.rows[3].on, "value tooltips start off");
+    // The skin of new instruments steps Standard, the skins and back.
+    let skin = |d: &SettingsDialog| d.preferences().unwrap().1.new_device_skin;
+    down(&mut d, l.rows[9].button.center());
+    assert_eq!(skin(&d), atomik_ui::skin::SkinId::ALL.first().copied());
+    right_click(&mut d, l.rows[9].button.center());
+    assert_eq!(skin(&d), None);
     // The theme steps Dark, Light, System and back with the right button.
     down(&mut d, l.rows[0].button.center());
     assert_eq!(d.preferences().unwrap().1.theme, ThemeChoice::Light);

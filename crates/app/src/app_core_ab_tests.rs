@@ -84,6 +84,30 @@ fn the_first_switch_makes_b_a_copy_of_a_and_changes_nothing() {
 }
 
 #[test]
+fn a_skin_is_not_part_of_the_compared_settings() {
+    let mut c = comparing();
+    let skin = |c: &AppCore<RecordingSink>| c.doc().device(&key("s")).unwrap().skin.clone();
+    c.apply_command(Command::SetSkin {
+        key: key("s"),
+        skin: "hardware".into(),
+    })
+    .unwrap();
+    assert!(c.device_ab_toggle(&key("s")));
+    assert_eq!((cutoff(&c, "s"), skin(&c).as_str()), (1000, "hardware"));
+    // Slots that differ in the skin alone are the same settings: nothing to apply.
+    set_cutoff(&mut c, "s", 4000.0);
+    c.apply_command(Command::SetSkin {
+        key: key("s"),
+        skin: String::new(),
+    })
+    .unwrap();
+    let before = depth(&c);
+    assert!(c.device_ab_toggle(&key("s")));
+    assert_eq!(depth(&c), before);
+    assert_eq!(skin(&c), "");
+}
+
+#[test]
 fn the_toggle_swaps_the_two_settings_both_ways() {
     let mut c = comparing();
     assert_eq!(cutoff(&c, "s"), 4000);

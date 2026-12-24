@@ -305,6 +305,7 @@ enum SOp {
     Rename(u8, u8),
     Fold(u8, bool),
     Color(u8),
+    Skin(u8),
     Move(u8, u8),
     Param(u8, u8, u8),
     Connect(u8, u8, u8, u8),
@@ -321,6 +322,7 @@ fn sop() -> impl Strategy<Value = SOp> {
         2 => (any::<u8>(), any::<u8>()).prop_map(|(a, b)| SOp::Rename(a, b)),
         2 => (any::<u8>(), any::<bool>()).prop_map(|(a, b)| SOp::Fold(a, b)),
         1 => any::<u8>().prop_map(SOp::Color),
+        1 => any::<u8>().prop_map(SOp::Skin),
         2 => (any::<u8>(), any::<u8>()).prop_map(|(a, b)| SOp::Move(a, b)),
         4 => (any::<u8>(), any::<u8>(), any::<u8>()).prop_map(|(a, b, c)| SOp::Param(a, b, c)),
         6 => (any::<u8>(), any::<u8>(), any::<u8>(), any::<u8>())
@@ -353,6 +355,10 @@ fn resolve_stand_in(op: &SOp, doc: &RackDoc, r: &Registry) -> Option<Command> {
         SOp::Fold(i, f) => Some(Command::SetFolded {
             key: key(&pick(*i)?),
             folded: *f,
+        }),
+        SOp::Skin(i) => Some(Command::SetSkin {
+            key: key(&pick(*i)?),
+            skin: if i % 2 == 0 { "hardware" } else { "" }.to_owned(),
         }),
         SOp::Color(i) => Some(Command::SetColor {
             key: key(&pick(*i)?),

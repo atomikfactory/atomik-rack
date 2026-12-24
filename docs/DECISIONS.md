@@ -3717,3 +3717,21 @@ What the filled form may hold: the version of the build, the name and version of
 **Why.** The project promises that nothing about the person or the computer leaves the program (README, Privacy). A public issue the person writes keeps that promise: they see every character before it goes anywhere, and the fixed facts are what a maintainer asks for first.
 
 **Status.** Chosen by the owner on 2026-12-16 ("zero intrusion on privacy and no data collected from the users").
+
+## DS. A skin is a per-device text in the song, looks only, with a setting for new devices
+
+**Question.** Where is the choice of an instrument's skin kept, and what follows it?
+
+**Decision.** Each device carries the id of its skin (`RackDevice::skin`, empty for the standard panel), set by the
+undoable `SetSkin` and saved in the song; an id the version does not know is kept and draws as the standard panel. A
+setting (Settings > Interface) picks the skin new devices get, and the standard panel stays the default. A skin is not
+sound: duplicate, paste, containers and Combine keep it, patches and library items do not store it, applying or
+resetting a patch leaves it, A/B compare ignores it, and it never reaches the engine. Loading, pasting and undoing
+never apply the setting.
+
+**Format.** Project format 53, the first change after 0.5.0 (entry L). A device may sit inside a container, so the
+field cannot be listed as ignorable: a project with a skin says `"compat": 53`, any other differs from its version 52
+file in the version line alone.
+
+**Status.** Chosen by the owner on 2026-12-23.
+
