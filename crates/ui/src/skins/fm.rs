@@ -942,52 +942,97 @@ const ROCKET: [&str; 14] = [
     "...y..y...",
     "....yy....",
 ];
-/// An original little walker: antenna, two eyes, two boots.
-const WALKER: [&str; 10] = [
-    "....y....",
-    "....w....",
-    "..ggggg..",
-    ".ggggggg.",
-    "ggwwgwwgg",
-    "ggwkgwkgg",
-    "ggggggggg",
-    ".ggkkkgg.",
-    "..g...g..",
-    ".rr...rr.",
+/// A round robot whose face is a screen showing a sound wave.
+const ROBOT: [&str; 11] = [
+    "...wwwww...",
+    ".wwwwwwwww.",
+    ".wkkkkkkkw.",
+    "rwkkkbkkkwr",
+    "rwkbkbkbkwr",
+    "rwbbbbbbbwr",
+    "rwkbkbkbkwr",
+    ".wkkkbkkkw.",
+    ".wwwwwwwww.",
+    "..wwwwwww..",
+    "..rr...rr..",
 ];
-const GEM: [&str; 6] = [
-    ".bbbbb.", "bwbbbbb", ".bbbbb.", "..bbb..", "...b...", ".......",
+/// A cluster of crystals.
+const CRYSTAL: [&str; 7] = [
+    "...w...", "..wbb..", "..wbb.r", "r.wbbrr", "rrwbbrr", "rrwbbrr", "rrwbbrr",
 ];
-const COIN: [&str; 6] = [".yyy.", "yywyy", "yywyy", "yywyy", ".yyy.", "....."];
-
-/// A platform of bricks `cells` wide.
-fn platform(c: &mut DisplayList, x: f64, y: f64, cells: u32) {
-    let (mut face, mut lip) = (BezPath::new(), BezPath::new());
-    for i in 0..cells {
-        let at = x + f64::from(i) * 8.0;
-        face.extend(Rect::new(at, y, at + 7.0, y + 7.0).path_elements(0.1));
-        lip.extend(Rect::new(at, y, at + 7.0, y + 2.0).path_elements(0.1));
-    }
-    c.fill_with(face, rgb(0xc0, 0x34, 0x50));
-    c.fill_with(lip, CHERRY);
-}
-
-/// A ladder from `y0` down to `y1`.
-fn ladder(c: &mut DisplayList, x: f64, y0: f64, y1: f64) {
+/// A note in the air.
+const NOTE: [&str; 7] = [
+    "...yy.", "...yyy", "...y.y", "...y..", ".yyy..", "yyyy..", ".yy...",
+];
+/// Small sparks: a cross of five pixels at each place.
+fn sparks(c: &mut DisplayList, at: &[Point], ink: Color) {
     let mut p = BezPath::new();
-    for dx in [0.0, 12.0] {
-        p.extend(Rect::new(x + dx, y0, x + dx + 2.5, y1).path_elements(0.1));
+    for &o in at {
+        for (dx, dy) in [(0.0, 0.0), (1.0, 0.0), (-1.0, 0.0), (0.0, 1.0), (0.0, -1.0)] {
+            square(&mut p, o + Vec2::new(dx, dy) * 2.5, 2.5);
+        }
     }
-    let mut y = y0 + 6.0;
-    while y < y1 - 2.0 {
-        p.extend(Rect::new(x, y, x + 14.0, y + 2.5).path_elements(0.1));
-        y += 8.0;
-    }
-    c.fill_with(p, rgb(0x2a, 0x86, 0xb0));
+    c.fill_with(p, ink);
 }
 
-/// One climbing stage seen from the side: lives at the top, a planet and a rocket in the sky,
-/// ledges and ladders down to the water, and a little walker on the way up.
+/// A ledge of the island from column `x0` to `x1`, its grass at `top`, rock down to `foot`:
+/// speckled stone under an uneven lip of grass.
+fn ledge(c: &mut DisplayList, x0: f64, x1: f64, top: f64, foot: f64, seed: u64) {
+    let body = Rect::new(x0, top + 4.0, x1, foot);
+    c.fill_with(body, rgb(0x46, 0x34, 0x66));
+    let (mut dark, mut light) = (BezPath::new(), BezPath::new());
+    let count = (body.area() / 150.0) as u32;
+    for (i, at) in scatter(body.inset(-3.0), count, seed)
+        .into_iter()
+        .enumerate()
+    {
+        let into = if i % 3 == 0 { &mut light } else { &mut dark };
+        into.extend(Rect::new(at.x - 3.0, at.y, at.x + 3.0, at.y + 3.0).path_elements(0.1));
+    }
+    c.fill_with(dark, rgb(0x32, 0x22, 0x4e));
+    c.fill_with(light, rgb(0x66, 0x50, 0x8c));
+    let (mut grass, mut hang) = (BezPath::new(), BezPath::new());
+    grass.extend(Rect::new(x0, top, x1, top + 4.0).path_elements(0.1));
+    let mut x = x0;
+    let mut i = seed;
+    while x + 4.0 <= x1 {
+        let drop = [4.0, 8.0, 4.0, 0.0, 8.0][(i % 5) as usize];
+        hang.extend(Rect::new(x, top + 4.0, x + 4.0, top + 4.0 + drop).path_elements(0.1));
+        x += 4.0;
+        i += 1;
+    }
+    c.fill_with(hang, rgb(0x24, 0x8c, 0x4c));
+    c.fill_with(grass, LIME);
+}
+
+/// Water running over a lip at `top` and falling to `foot`, with foam where it lands.
+fn waterfall(c: &mut DisplayList, x: f64, top: f64, foot: f64) {
+    c.fill_with(Rect::new(x, top, x + 9.0, foot), rgb(0x1c, 0x78, 0xc0));
+    let (mut streaks, mut foam) = (BezPath::new(), BezPath::new());
+    let mut y = top + 3.0;
+    let mut i = 0u32;
+    while y + 9.0 < foot {
+        let dx = if i.is_multiple_of(2) { 1.5 } else { 4.5 };
+        streaks.extend(Rect::new(x + dx, y, x + dx + 3.0, y + 9.0).path_elements(0.1));
+        y += 14.0;
+        i += 1;
+    }
+    for (dx, dy) in [
+        (-4.0, -3.0),
+        (0.0, -6.0),
+        (4.5, -3.0),
+        (9.0, -5.0),
+        (12.0, -2.0),
+    ] {
+        foam.extend(Rect::new(x + dx, foot + dy, x + dx + 3.0, foot + dy + 3.0).path_elements(0.1));
+    }
+    c.fill_with(streaks, SKY);
+    c.fill_with(foam, Color::WHITE);
+}
+
+/// A night on an island: lives and notes at the top, a planet and a rocket in the sky, and
+/// ledges of grass and rock stepping down to the sea, their water falling from one to the next,
+/// with crystals and a small round robot listening.
 fn pixel_stage(c: &mut DisplayList, _: &Theme, area: Rect) {
     let (w, h) = (area.width(), area.height());
     let x = |px: f64| area.x0 + px * (w / 80.0);
@@ -1012,20 +1057,22 @@ fn pixel_stage(c: &mut DisplayList, _: &Theme, area: Rect) {
     if h > 420.0 {
         sprite(c, pt(x(34.0), y(0.08)), 3.2, &PLANET, &inks);
         sprite(c, pt(x(10.0), y(0.21)), 3.4, &ROCKET, &inks);
-        sprite(c, pt(x(52.0), y(0.29)), 3.0, &COIN, &inks);
+        sprite(c, pt(x(52.0), y(0.32)), 3.0, &NOTE, &inks);
+        sprite(c, pt(x(24.0), y(0.4)), 2.2, &NOTE, &inks);
     }
-    // Ladders first, the ledges over their ends.
-    ladder(c, x(52.0), y(0.48), y(0.64));
-    ladder(c, x(14.0), y(0.64), y(0.8));
-    ladder(c, x(50.0), y(0.8), y(0.93));
-    platform(c, x(32.0), y(0.48), 6);
-    platform(c, x(0.0), y(0.64), 9);
-    platform(c, x(12.0), y(0.8), 9);
-    sprite(c, pt(x(36.0), y(0.48) - 30.0), 3.0, &WALKER, &inks);
-    sprite(c, pt(x(9.0), y(0.64) - 19.0), 3.0, &GEM, &inks);
-    sprite(c, pt(x(62.0), y(0.8) - 19.0), 3.0, &COIN, &inks);
-    // Water, two rows of square waves over the ground.
-    let sea = y(0.93);
+    sparks(c, &[pt(x(62.0), y(0.45)), pt(x(13.0), y(0.36))], YELLOW);
+    // The island, the highest ledge first.
+    let sea = y(0.91);
+    ledge(c, x(0.0), x(26.0), y(0.53), sea + 6.0, 3);
+    ledge(c, x(26.0), x(62.0), y(0.68), sea + 6.0, 11);
+    ledge(c, x(62.0), x(80.0), y(0.8), sea + 6.0, 7);
+    sprite(c, pt(x(3.0), y(0.53) - 20.0), 3.0, &CRYSTAL, &inks);
+    sprite(c, pt(x(7.0), y(0.74)), 2.4, &CRYSTAL, &inks);
+    sprite(c, pt(x(36.0), y(0.68) - 33.0), 3.0, &ROBOT, &inks);
+    waterfall(c, x(26.0), y(0.53), y(0.68));
+    waterfall(c, x(62.0), y(0.68), y(0.8));
+    waterfall(c, x(69.0), y(0.8), sea);
+    // The sea, its waves in square steps.
     let (mut crest, mut deep) = (BezPath::new(), BezPath::new());
     for i in 0..10 {
         let at = x(f64::from(i) * 8.0);
