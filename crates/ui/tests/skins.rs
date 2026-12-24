@@ -5,20 +5,18 @@
 mod support;
 
 use atomik_model::RackDoc;
-use atomik_ui::kurbo::Rect;
+use atomik_ui::autolayout::PLATE_X;
+use atomik_ui::kurbo::{Affine, Rect, Shape};
 use atomik_ui::rack::Flip;
-use atomik_ui::skin::skins_for;
-use atomik_ui::{Align, DisplayList, Op, RackView, SkinId, TextEngine, Theme};
-use support::skin::{bass, drums, organ};
+use atomik_ui::skin::{panel_theme, skins_for};
+use atomik_ui::{Align, Canvas, DisplayList, Op, RackView, SkinId, TextEngine, Theme};
+use support::cpu::CpuCanvas;
+use support::skin::{feed, instruments};
 use support::*;
 
-fn devices() -> [(&'static str, RackDoc); 3] {
-    [bass(), organ(), drums()]
-}
-
-/// Every device with every skin it can wear.
+/// Every instrument with every skin it can wear.
 fn dressed() -> Vec<(&'static str, RackDoc, SkinId)> {
-    devices()
+    instruments()
         .into_iter()
         .flat_map(|(id, doc)| {
             let type_id = doc.devices[0].type_id.clone();
@@ -36,7 +34,10 @@ fn paint(v: &mut RackView, doc: &RackDoc) -> DisplayList {
 
 fn skinned(doc: &RackDoc, skin: Option<SkinId>) -> RackView {
     let mut v = view(doc, &registry());
+    feed(&mut v);
     v.force_skin(skin);
+    // The fed peaks are on the panel only once it is synced again.
+    v.sync(doc, &registry());
     v
 }
 
@@ -111,9 +112,13 @@ fn taking_the_skin_off_draws_the_standard_panel_again() {
 #[test]
 fn a_device_without_the_skin_is_not_touched() {
     for skin in SkinId::ALL {
-        let mut docs = vec![reference_doc()];
+        // The reference rack's effects and mixer have no skin.
+        let mut effects = reference_doc();
+        effects.devices.retain(|d| d.key != key("synth"));
+        effects.cables.clear();
+        let mut docs = vec![effects];
         docs.extend(
-            devices()
+            instruments()
                 .into_iter()
                 .map(|(_, doc)| doc)
                 .filter(|d| !skin.fits(&d.devices[0].type_id)),
@@ -200,6 +205,7 @@ fn a_skin_looks_the_same_under_every_theme() {
             .map(|theme| {
                 let mut v = skinned(&doc, Some(skin));
                 v.set_theme(theme);
+                feed(&mut v);
                 v.sync(&doc, &registry());
                 text_colors(&mut v, &doc, id)
             });
@@ -253,7 +259,11 @@ fn tightest_labels(list: &DisplayList, size: f32) -> (f64, String, String) {
 fn neighbouring_labels_of_a_skin_do_not_touch() {
     for (id, doc, skin) in dressed() {
         let std = tightest_labels(&paint(&mut skinned(&doc, None), &doc), 8.5);
-        let hw = tightest_labels(&paint(&mut skinned(&doc, Some(skin)), &doc), 8.0);
+        let (theme, _) = panel_theme(skin, &doc.devices[0].type_id, None).expect("skinned");
+        let hw = tightest_labels(
+            &paint(&mut skinned(&doc, Some(skin)), &doc),
+            theme.label_size,
+        );
         println!("{id}: tightest labels {std:?} standard, {hw:?} skinned");
         assert!(hw.0 < f64::MAX, "{id}");
         assert!(hw.0 >= std.0.min(2.0), "{id}: {hw:?}");
@@ -266,7 +276,7 @@ fn the_skin_saved_in_the_song_is_the_one_drawn() {
     for (id, doc, skin) in dressed() {
         let want = paint(&mut skinned(&doc, Some(skin)), &doc).to_json();
         // Changed while the view is open, as the menu and undo do it.
-        let mut v = view(&doc, &reg);
+        let mut v = skinned(&doc, None);
         let standard = paint(&mut v, &doc).to_json();
         let mut worn = doc.clone();
         worn.devices[0].skin = skin.id().into();
@@ -279,4 +289,240 @@ fn the_skin_saved_in_the_song_is_the_one_drawn() {
         v.sync(&worn, &reg);
         assert_eq!(paint(&mut v, &worn).to_json(), standard, "{id}");
     }
+}
+
+/// A skin costs little more to record than the standard panel.
+#[test]
+fn a_skin_draws_at_most_1_6_times_the_ops_of_the_standard_panel() {
+    for (id, doc, skin) in dressed() {
+        let std = paint(&mut skinned(&doc, None), &doc).len();
+        let worn = paint(&mut skinned(&doc, Some(skin)), &doc).len();
+        assert!(
+            worn * 10 <= std * 16,
+            "{id} {skin:?}: {worn} ops against {std}"
+        );
+    }
+}
+
+/// The name of an instrument on its plate is cut no more than on the standard panel.
+#[test]
+fn a_skin_does_not_cut_the_name_shorter() {
+    // What is written of the device's name on its plate (not the patch name under it).
+    let written = |list: &DisplayList, name: &str| -> usize {
+        let mut parts: Vec<String> = list
+            .ops()
+            .iter()
+            .filter_map(|op| match op {
+                Op::Text(t) if t.pos.x < PLATE_X.1 => {
+                    let part = t.text.trim_end_matches('.');
+                    (!part.is_empty() && name.contains(part)).then(|| part.to_string())
+                }
+                _ => None,
+            })
+            .collect();
+        // A shadowed name is written twice.
+        parts.dedup();
+        parts
+            .iter()
+            .flat_map(|p| p.chars())
+            .filter(|c| *c != ' ')
+            .count()
+    };
+    for (id, doc, skin) in dressed() {
+        let name = &doc.devices[0].name;
+        let std = written(&paint(&mut skinned(&doc, None), &doc), name);
+        let worn = written(&paint(&mut skinned(&doc, Some(skin)), &doc), name);
+        assert!(worn >= std, "{id} {skin:?}: {worn} letters against {std}");
+    }
+}
+
+/// The picture of a skin is clipped to its place in the name column.
+#[test]
+fn a_picture_stays_inside_its_area() {
+    for (id, doc, skin) in dressed() {
+        let type_id = doc.devices[0].type_id.clone();
+        let (theme, _) = panel_theme(skin, &type_id, None).expect("skinned");
+        if theme.skin.expect("style").picture.is_none() {
+            continue;
+        }
+        let list = paint(&mut skinned(&doc, Some(skin)), &doc);
+        let inside = list.ops().iter().any(|op| match op {
+            Op::PushClip(shape) => {
+                let r = shape.to_path().bounding_box();
+                (r.x0 - PLATE_X.0).abs() < 1e-6 && (r.x1 - PLATE_X.1).abs() < 1e-6 && r.y0 >= 96.0
+            }
+            _ => false,
+        });
+        assert!(inside, "{id} {skin:?}: no picture drawn in the name column");
+    }
+}
+
+/// The share of the pixels behind a text that may be less legible than required: the edge of a
+/// window, a tick or a knob that grazes its box.
+const GRAZED: f64 = 0.06;
+
+fn luminance(rgb: [f64; 3]) -> f64 {
+    let [r, g, b] = rgb.map(|v| {
+        if v <= 0.04045 {
+            v / 12.92
+        } else {
+            ((v + 0.055) / 1.055).powf(2.4)
+        }
+    });
+    0.2126 * r + 0.7152 * g + 0.0722 * b
+}
+
+/// The contrast of `ink` with what is under `area` (view coordinates) once `under` is drawn:
+/// the value all but [`GRAZED`] of the pixels reach.
+fn contrast_over(engine: &mut TextEngine, under: &[Op], area: Rect, ink: [f64; 3]) -> f64 {
+    const SCALE: f64 = 2.0;
+    let (w, h) = (
+        (area.width() * SCALE).ceil().max(1.0) as u16,
+        (area.height() * SCALE).ceil().max(1.0) as u16,
+    );
+    let mut c = CpuCanvas::new(w, h, engine);
+    c.push_transform(Affine::scale(SCALE) * Affine::translate(-area.origin().to_vec2()));
+    let mut at = vec![Affine::IDENTITY];
+    let near = |at: &[Affine], shape: Rect, grow: f64| {
+        let r = at
+            .last()
+            .unwrap()
+            .transform_rect_bbox(shape.inflate(grow, grow));
+        r.x0 < area.x1 && r.x1 > area.x0 && r.y0 < area.y1 && r.y1 > area.y0
+    };
+    for op in under {
+        match op {
+            Op::Fill { shape, brush } => {
+                if near(&at, shape.to_path().bounding_box(), 0.0) {
+                    c.fill(shape, brush);
+                }
+            }
+            Op::Stroke {
+                shape,
+                stroke,
+                brush,
+            } => {
+                if near(&at, shape.to_path().bounding_box(), stroke.width) {
+                    c.stroke(shape, stroke, brush);
+                }
+            }
+            Op::PushClip(shape) => c.push_clip(shape),
+            Op::PopClip => c.pop_clip(),
+            Op::PushTransform(t) => {
+                let top = *at.last().unwrap();
+                at.push(top * *t);
+                c.push_transform(*t);
+            }
+            Op::PopTransform => {
+                at.pop();
+                c.pop_transform();
+            }
+            Op::Text(_) => {}
+        }
+    }
+    // Close what is still open where the text is.
+    for op in open_ops(under).iter().rev() {
+        match op {
+            Op::PushClip(_) => c.pop_clip(),
+            _ => c.pop_transform(),
+        }
+    }
+    c.pop_transform();
+    let pixels = c.finish();
+    let ink = luminance(ink);
+    let mut all: Vec<f64> = pixels
+        .data_as_u8_slice()
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .map(|p| {
+            let under = luminance([p[0], p[1], p[2]].map(|v| f64::from(v) / 255.0));
+            (ink.max(under) + 0.05) / (ink.min(under) + 0.05)
+        })
+        .collect();
+    all.sort_by(f64::total_cmp);
+    all[(all.len() as f64 * GRAZED) as usize]
+}
+
+/// The clips and transforms of `ops` that are not popped yet.
+fn open_ops(ops: &[Op]) -> Vec<&Op> {
+    let mut open = Vec::new();
+    for op in ops {
+        match op {
+            Op::PushClip(_) | Op::PushTransform(_) => open.push(op),
+            Op::PopClip | Op::PopTransform => {
+                open.pop();
+            }
+            _ => {}
+        }
+    }
+    open
+}
+
+/// Every text of every skin, against the worst of what is painted behind it: the gradient, the
+/// material, the picture, the window. A text drawn dimmed (alpha below 1) is meant to recede.
+#[test]
+fn every_text_of_a_skin_reads_on_what_is_painted_behind_it() {
+    let mut engine = TextEngine::new();
+    let mut bad = Vec::new();
+    for (id, mut doc, skin) in dressed() {
+        for folded in [false, true] {
+            doc.devices[0].folded = folded;
+            let mut v = skinned(&doc, Some(skin));
+            let list = paint(&mut v, &doc);
+            let device = v.device_rect(&key(id)).expect("device");
+            let device =
+                Rect::from_origin_size(v.rack_to_view(device.origin()), device.size() * v.zoom());
+            let ops = list.ops();
+            let mut at = vec![Affine::IDENTITY];
+            for (i, op) in ops.iter().enumerate() {
+                match op {
+                    Op::PushTransform(t) => at.push(*at.last().unwrap() * *t),
+                    Op::PopTransform => {
+                        at.pop();
+                    }
+                    Op::Text(t) => {
+                        let [r, g, b, a] = t.color.components.map(f64::from);
+                        // The offset shadow of a name is written first, then the name.
+                        let shadow =
+                            matches!(ops.get(i + 1), Some(Op::Text(n)) if n.text == t.text);
+                        // The one-letter tag of an envelope handle sits on its own handle and
+                        // curve, on the standard panel too.
+                        let handle = t.size <= 6.5 && t.text.chars().count() == 1;
+                        if a < 1.0 || shadow || handle || t.text.trim().is_empty() {
+                            continue;
+                        }
+                        let w = f64::from(engine.measure(t));
+                        let size = f64::from(t.size);
+                        let x = match t.align {
+                            Align::Center => t.pos.x - w / 2.0,
+                            Align::End => t.pos.x - w,
+                            _ => t.pos.x,
+                        };
+                        let area = at.last().unwrap().transform_rect_bbox(Rect::new(
+                            x,
+                            t.pos.y - 0.72 * size,
+                            x + w,
+                            t.pos.y,
+                        ));
+                        if !device.contains(area.center()) {
+                            continue;
+                        }
+                        let c = contrast_over(&mut engine, &ops[..i], area, [r, g, b]);
+                        if c < 4.5 {
+                            bad.push(format!(
+                                "{id} {} folded={folded}: '{}' at {:.0},{:.0} is {c:.2}",
+                                skin.id(),
+                                t.text,
+                                t.pos.x,
+                                t.pos.y
+                            ));
+                        }
+                    }
+                    _ => {}
+                }
+            }
+        }
+    }
+    assert!(bad.is_empty(), "{}", bad.join("\n"));
 }
