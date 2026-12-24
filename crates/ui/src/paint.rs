@@ -5,6 +5,7 @@ use crate::autolayout::{
     self, EAR, JACK_DY, PLATE_X, PanelSpec, PlacedControl, PlacedSocket, Section,
 };
 use crate::canvas::{Align, Canvas, CanvasExt, Geom, TextRun, pt};
+use crate::skin::SkinId;
 use crate::theme::{Theme, fnv1a, mix};
 use crate::widget::{current_value, format_value};
 use atomik_core::{ParamDescriptor, Taper};
@@ -334,7 +335,7 @@ pub fn rails<C: Canvas + ?Sized>(c: &mut C, theme: &Theme, y0: f64, y1: f64) {
     }
 }
 
-fn screw<C: Canvas + ?Sized>(c: &mut C, theme: &Theme, center: Point, seed: u64) {
+pub(crate) fn screw<C: Canvas + ?Sized>(c: &mut C, theme: &Theme, center: Point, seed: u64) {
     c.fill_with(
         Circle::new(center + Vec2::new(0.0, 0.8), 5.0),
         with_alpha(Color::BLACK, 0.5),
@@ -365,16 +366,20 @@ fn screw<C: Canvas + ?Sized>(c: &mut C, theme: &Theme, center: Point, seed: u64)
 fn ears<C: Canvas + ?Sized>(c: &mut C, theme: &Theme, h: f64, seed: u64) {
     let w = f64::from(RACK_WIDTH);
     for (i, (x0, x1)) in [(0.0, EAR), (w - EAR, w)].into_iter().enumerate() {
-        c.fill_with(
-            Rect::new(x0, 0.0, x1, h),
-            Brush::Gradient(
-                Gradient::new_linear(pt(x0, 0.0), pt(x1, 0.0)).with_stops(if i == 0 {
-                    [mix(theme.ear, Color::WHITE, 0.07), theme.ear]
-                } else {
-                    [theme.ear, mix(theme.ear, Color::BLACK, 0.2)]
-                }),
-            ),
-        );
+        if theme.skin.is_some_and(crate::skin_paint::wood) {
+            crate::skin_paint::wood_end(c, x0, x1, h, i == 0);
+        } else {
+            c.fill_with(
+                Rect::new(x0, 0.0, x1, h),
+                Brush::Gradient(Gradient::new_linear(pt(x0, 0.0), pt(x1, 0.0)).with_stops(
+                    if i == 0 {
+                        [mix(theme.ear, Color::WHITE, 0.07), theme.ear]
+                    } else {
+                        [theme.ear, mix(theme.ear, Color::BLACK, 0.2)]
+                    },
+                )),
+            );
+        }
         let unit = f64::from(atomik_device_sdk::RACK_UNIT);
         let n = ((h / unit).round() as usize).max(1);
         for k in 0..n {
@@ -401,6 +406,10 @@ fn body<C: Canvas + ?Sized>(c: &mut C, theme: &Theme, h: f64, side: Side, accent
     };
     let r = Rect::new(EAR, 0.0, w - EAR, h);
     c.fill_with(r, vgrad(0.0, h, top, bottom));
+    if let Some(style) = theme.skin {
+        crate::skin_paint::body(c, theme, style, r);
+        return;
+    }
     // A faint accent wash from the left, so each device has its own tint.
     c.fill_with(
         r,
@@ -460,6 +469,8 @@ pub struct PanelInfo<'a> {
     pub spec: &'a PanelSpec,
     /// Face.
     pub side: Side,
+    /// The skin of the front panel; `None` for the standard panel.
+    pub skin: Option<SkinId>,
     /// Folded strip.
     pub folded: bool,
     /// Panel height.
@@ -608,6 +619,8 @@ fn name_field<C: Canvas + ?Sized>(
     size: f32,
 ) {
     c.fill_with(RoundedRect::from_rect(rect, 3.0), theme.lcd);
+    // A skin's printed accent is too dark to type in on a black window.
+    let accent = theme.lcd_ink(accent);
     c.stroke_with(RoundedRect::from_rect(rect.inset(-0.5), 3.5), 1.0, accent);
     crate::seq_panel::paint_name_field(c, rect, field, size, accent);
 }
@@ -786,9 +799,9 @@ fn patch_strip_paint<C: Canvas + ?Sized>(c: &mut C, theme: &Theme, info: &PanelI
             if info.patch_browse {
                 crate::theme::PATCH_TARGET
             } else if named {
-                info.accent
+                theme.lcd_ink(info.accent)
             } else {
-                theme.text_muted
+                theme.lcd_dim()
             },
         )
         .weight(600),
@@ -882,14 +895,23 @@ fn chevron<C: Canvas + ?Sized>(c: &mut C, center: Point, open: bool, color: Colo
 
 fn plate<C: Canvas + ?Sized>(c: &mut C, theme: &Theme, info: &PanelInfo<'_>) {
     let r = plate_rect(info.height, info.folded);
-    c.fill_with(RoundedRect::from_rect(r, 3.0), theme.plate);
-    c.stroke_with(
-        RoundedRect::from_rect(r.inset(-0.5), 3.5),
-        1.0,
-        with_alpha(theme.ink, 0.06),
-    );
+    if theme.skin.is_none() {
+        c.fill_with(RoundedRect::from_rect(r, 3.0), theme.plate);
+        c.stroke_with(
+            RoundedRect::from_rect(r.inset(-0.5), 3.5),
+            1.0,
+            with_alpha(theme.ink, 0.06),
+        );
+    }
     // Accent bar.
-    if info.folded {
+    if let Some(style) = theme.skin {
+        if info.folded {
+            c.fill_with(
+                RoundedRect::new(r.x0 - 3.5, r.y0 + 4.0, r.x0 - 0.5, r.y1 - 4.0, 1.5),
+                style.bar,
+            );
+        }
+    } else if info.folded {
         c.fill_with(
             RoundedRect::new(r.x0, r.y0, r.x0 + 3.0, r.y1, 1.5),
             info.accent,
@@ -902,8 +924,12 @@ fn plate<C: Canvas + ?Sized>(c: &mut C, theme: &Theme, info: &PanelInfo<'_>) {
     }
     let fold = fold_button_center(info.height, info.folded);
     if info.device.is_some() {
-        c.fill_with(Circle::new(fold, 7.0), mix(theme.plate, Color::WHITE, 0.07));
-        chevron(c, fold, !info.folded, theme.text_muted);
+        let (face, mark) = theme.skin.map_or(
+            (mix(theme.plate, Color::WHITE, 0.07), theme.text_muted),
+            |s| (theme.button, s.button_text),
+        );
+        c.fill_with(Circle::new(fold, 7.0), face);
+        chevron(c, fold, !info.folded, mark);
     }
     let has_bypass = strip_bypass(info);
     let has_preview = preview_strip(info);
@@ -1038,7 +1064,7 @@ fn plate<C: Canvas + ?Sized>(c: &mut C, theme: &Theme, info: &PanelInfo<'_>) {
         size = ((width / (chars * 0.56) * 0.99) as f32).clamp(8.0, theme.name_size);
         lines = vec![crate::paint::fit_label_raw(info.name, width, size)];
     }
-    let mut y = r.y0 + 19.0;
+    let mut y = r.y0 + if theme.skin.is_some() { 22.0 } else { 19.0 };
     for line in &lines {
         c.text(&TextRun::new(line.as_str(), pt(r.x0 + 6.0, y), size, theme.text).weight(700));
         y += f64::from(size) + 1.0;
@@ -1053,6 +1079,12 @@ fn plate<C: Canvas + ?Sized>(c: &mut C, theme: &Theme, info: &PanelInfo<'_>) {
         .weight(600)
         .spacing(0.9),
     );
+    if let Some(style) = theme.skin {
+        c.fill_with(
+            Rect::new(r.x0 + 6.0, y + 3.0, r.x0 + 36.0, y + 7.0),
+            style.bar,
+        );
+    }
     if info.side == Side::Front && has_patch_strip(info.device, info.folded) {
         patch_strip_paint(c, theme, info);
     }
@@ -1081,8 +1113,9 @@ fn plate_foot<C: Canvas + ?Sized>(c: &mut C, theme: &Theme, info: &PanelInfo<'_>
                 5.0,
             )
         };
-        c.fill_with(Circle::new(led, glow), with_alpha(info.accent, 0.22));
-        c.fill_with(Circle::new(led, 2.4), info.accent);
+        let lamp = theme.skin.map_or(info.accent, |s| s.bar);
+        c.fill_with(Circle::new(led, glow), with_alpha(lamp, 0.22));
+        c.fill_with(Circle::new(led, 2.4), lamp);
     }
 }
 
@@ -1227,6 +1260,10 @@ pub fn output_display<C: Canvas + ?Sized>(
 }
 
 fn section_title<C: Canvas + ?Sized>(c: &mut C, theme: &Theme, s: &Section) {
+    if theme.skin.is_some() {
+        crate::skin_paint::section_title(c, theme, s);
+        return;
+    }
     c.text(
         &TextRun::new(
             s.label.as_str(),
@@ -1249,7 +1286,26 @@ fn section_title<C: Canvas + ?Sized>(c: &mut C, theme: &Theme, s: &Section) {
 
 /// Records one device panel.
 pub fn record_panel<C: Canvas + ?Sized>(c: &mut C, theme: &Theme, info: &PanelInfo<'_>) {
-    record_panel_body(c, theme, info);
+    // A skinned front panel has its own theme; the back is always the user's.
+    let skinned = info
+        .skin
+        .filter(|_| info.side == Side::Front)
+        .and_then(|skin| {
+            let type_id = info.desc?.type_id;
+            crate::skin::panel_theme(skin, type_id, info.device.and_then(|d| d.color))
+        });
+    match &skinned {
+        Some((theme, accent)) => record_panel_body(
+            c,
+            theme,
+            &PanelInfo {
+                accent: *accent,
+                ..*info
+            },
+        ),
+        None => record_panel_body(c, theme, info),
+    }
+    let theme = skinned.as_ref().map_or(theme, |(t, _)| t);
     // A locked strip is drawn dimmed: still readable, and it does not react.
     if info.lock == Some(true) && !info.folded {
         let plate = plate_rect(info.height, false);
@@ -1897,11 +1953,12 @@ pub(crate) fn button_sized<C: Canvas + ?Sized>(
             label,
             pt(b.center().x, b.center().y + 3.5),
             size,
-            with_alpha(theme.text, dim),
+            with_alpha(theme.skin.map_or(theme.text, |s| s.button_text), dim),
         )
         .align(Align::Center)
         .weight(700)
-        .spacing(spacing),
+        // The wider printed face leaves no room for the letter spacing.
+        .spacing(if theme.skin.is_some() { 0.0 } else { spacing }),
     );
 }
 
@@ -1942,6 +1999,10 @@ fn drum_panel<C: Canvas + ?Sized>(
             .copied()
             .unwrap_or(0.0)
             .clamp(0.0, 1.0);
+        if theme.skin.is_some() {
+            crate::skin_paint::drum_pad(c, theme, r, pad, name, selected, lit);
+            continue;
+        }
         let face = mix(face, theme.highlight, 0.75 * lit);
         let rr = RoundedRect::from_rect(r, 4.0);
         c.fill_with(rr, face);
@@ -2007,7 +2068,7 @@ fn drum_panel<C: Canvas + ?Sized>(
             format!("PAD {}  ·  {}", info.pad, crate::zone_edit::note_name(key)),
             pt(lcd.x0 + 8.0, lcd.y0 + 18.0),
             11.0,
-            info.accent,
+            theme.lcd_ink(info.accent),
         )
         .weight(700),
     );
@@ -2022,7 +2083,7 @@ fn drum_panel<C: Canvas + ?Sized>(
         ),
         pt(lcd.x0 + 8.0, lcd.y0 + 36.0),
         10.0,
-        theme.text_muted,
+        theme.lcd_dim(),
     ));
     let (edit, sample) = button_halves(drum.edit);
     edit_button(c, theme, edit, "EDIT", true);
@@ -2216,6 +2277,7 @@ pub fn control_labelled<C: Canvas + ?Sized>(
                     theme.label_size,
                     theme.text_muted,
                 )
+                .weight(theme.label_weight())
                 .align(Align::Center),
             );
         }
@@ -2229,12 +2291,15 @@ pub fn control_labelled<C: Canvas + ?Sized>(
                     theme.label_size,
                     theme.text_muted,
                 )
+                .weight(theme.label_weight())
                 .align(Align::Center),
             );
         }
         ControlKind::Toggle => {
             let on = value >= (p.min + p.max) / 2.0;
             let b = Rect::new(cx - 15.0, r.y0 + 2.0, cx + 15.0, r.y0 + 15.0);
+            // A lamp on the black button must be bright whatever the printed accent.
+            let accent = theme.lcd_ink(accent);
             c.fill_with(
                 RoundedRect::from_rect(b + Vec2::new(0.0, 1.0), 3.0),
                 with_alpha(Color::BLACK, 0.5),
@@ -2262,6 +2327,7 @@ pub fn control_labelled<C: Canvas + ?Sized>(
                     theme.label_size,
                     theme.text_muted,
                 )
+                .weight(theme.label_weight())
                 .align(Align::Center),
             );
         }
@@ -2275,6 +2341,9 @@ pub fn control_labelled<C: Canvas + ?Sized>(
                 1.0,
                 with_alpha(theme.ink, 0.07),
             );
+            if theme.skin.is_some() {
+                crate::skin_paint::bezel(c, lcd);
+            }
             let (text, text_size) = fit_label_shrink(
                 c,
                 &crate::i18n::tr(&format_value(p, value)),
@@ -2288,7 +2357,7 @@ pub fn control_labelled<C: Canvas + ?Sized>(
                     text,
                     pt(cx, lcd.y0 + 11.5),
                     text_size,
-                    mix(accent, Color::WHITE, 0.3),
+                    theme.lcd_ink(mix(accent, Color::WHITE, 0.3)),
                 )
                 .weight(600)
                 .align(Align::Center),
@@ -2301,7 +2370,7 @@ pub fn control_labelled<C: Canvas + ?Sized>(
                 t.line_to(pt(x + 2.8, y - 1.6));
                 t.line_to(pt(x, y + 2.0));
                 t.close_path();
-                c.fill_with(t, theme.text_muted);
+                c.fill_with(t, theme.lcd_dim());
             } else if pc.kind == ControlKind::Choice {
                 for (x, dir) in [(lcd.x0 + 5.0, -1.0), (lcd.x1 - 5.0, 1.0)] {
                     let mut t = BezPath::new();
@@ -2310,7 +2379,7 @@ pub fn control_labelled<C: Canvas + ?Sized>(
                     t.line_to(pt(x - 1.6 * dir, y - 2.6));
                     t.line_to(pt(x - 1.6 * dir, y + 2.6));
                     t.close_path();
-                    c.fill_with(t, theme.text_muted);
+                    c.fill_with(t, theme.lcd_dim());
                 }
             }
             c.text(
@@ -2320,6 +2389,7 @@ pub fn control_labelled<C: Canvas + ?Sized>(
                     theme.label_size,
                     theme.text_muted,
                 )
+                .weight(theme.label_weight())
                 .align(Align::Center),
             );
         }
@@ -2335,6 +2405,10 @@ pub fn knob<C: Canvas + ?Sized>(
     bipolar: bool,
     accent: Color,
 ) {
+    if theme.skin.is_some() {
+        crate::skin_paint::knob(c, theme, center, n, bipolar, accent);
+        return;
+    }
     c.stroke(
         &arc_path(center, KNOB_RING_R, KNOB_START, KNOB_SWEEP).into(),
         &round_stroke(2.6),
@@ -2398,6 +2472,10 @@ pub fn fader_travel(r: Rect) -> (f64, f64, f64) {
 
 fn fader<C: Canvas + ?Sized>(c: &mut C, theme: &Theme, r: Rect, n: f64, accent: Color) {
     let (x, top, bottom) = fader_travel(r);
+    if theme.skin.is_some() {
+        crate::skin_paint::fader(c, theme, r, n, accent);
+        return;
+    }
     let steps = 8;
     for i in 0..=steps {
         let y = top + (bottom - top) * f64::from(i) / f64::from(steps);
@@ -2875,5 +2953,35 @@ mod toast_tests {
             (theme.tooltip_bg, theme.text)
         );
         assert_eq!(NoticeKind::default(), NoticeKind::Error);
+    }
+}
+
+#[cfg(test)]
+mod rename_field_tests {
+    use super::*;
+    use crate::display_list::{DisplayList, Op};
+    use crate::skin::tests::{contrast, skinned_themes};
+    use crate::text_field::TextField;
+
+    #[test]
+    fn a_name_is_typed_in_the_display_colour_of_a_skin() {
+        for (id, theme, accent) in skinned_themes() {
+            let mut list = DisplayList::new();
+            let field = TextField::new("Lead", 32, false);
+            let rect = Rect::new(20.0, 6.0, 100.0, 24.0);
+            name_field(&mut list, &theme, rect, &field, accent, 9.0);
+            let inks: Vec<Color> = list
+                .ops()
+                .iter()
+                .filter_map(|op| match op {
+                    Op::Text(t) => Some(t.color),
+                    _ => None,
+                })
+                .collect();
+            assert!(!inks.is_empty(), "{id}");
+            for ink in inks {
+                assert!(contrast(ink, theme.lcd) >= 4.5, "{id}");
+            }
+        }
     }
 }

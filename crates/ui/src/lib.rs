@@ -485,6 +485,7 @@ pub mod share_panel;
 pub mod sidechain;
 pub mod silence_panel;
 pub mod skin;
+mod skin_paint;
 pub mod slice_editor;
 pub mod song_info_panel;
 pub mod sound_analyst_panel;
@@ -657,6 +658,7 @@ pub use seq_paint::SeqTheme;
 pub use seq_panel::SeqButton;
 pub use share_panel::{ShareAction, ShareBox, ShareField, ShareValues, ShareView};
 pub use silence_panel::{SilenceAction, SilenceRow, SilenceValues, SilenceView};
+pub use skin::SkinId;
 pub use slice_editor::SliceEditorView;
 pub use song_info_panel::{InfoField, SongInfoAction, SongInfoView};
 pub use sound_analyst_panel::{

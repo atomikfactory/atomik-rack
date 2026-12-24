@@ -12,6 +12,7 @@ pub mod plugin;
 pub mod sampler;
 pub mod seq;
 pub mod sheet;
+pub mod skin;
 pub mod slicer;
 pub mod song;
 pub mod starter;
