@@ -436,7 +436,34 @@ impl Theme {
     pub(crate) fn caption_ink(&self) -> Color {
         match self.skin.map(|s| s.lettering) {
             Some(crate::skin::Lettering::Neon { title, .. }) => title,
+            Some(crate::skin::Lettering::Custom { caption, .. }) => caption,
             _ => self.text_muted,
+        }
+    }
+
+    /// The colour of data series `n` (from 0) drawn in a display window: `standard`, or the
+    /// skin's on a skinned panel.
+    pub(crate) fn data(&self, n: usize, standard: Color) -> Color {
+        self.skin
+            .map_or(standard, |s| s.display.series[n % s.display.series.len()])
+    }
+
+    /// The colour of the axis and guide lines of a display window.
+    pub(crate) fn lcd_rule(&self) -> Color {
+        self.skin.map_or(self.section_line, |s| s.display.rule)
+    }
+
+    /// `color` brightened by `f` for a marker or a caption in a display window: towards white,
+    /// or on a skinned panel towards the type of its windows.
+    pub(crate) fn lift(&self, color: Color, f: f32) -> Color {
+        mix(color, self.skin.map_or(Color::WHITE, |s| s.lcd_text), f)
+    }
+
+    /// The wash over controls that do nothing right now.
+    pub(crate) fn veil(&self) -> Color {
+        match self.skin {
+            Some(_) => self.panel_bottom.with_alpha(0.6),
+            None => Color::BLACK.with_alpha(0.42),
         }
     }
 

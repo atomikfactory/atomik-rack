@@ -6,18 +6,23 @@
 
 use crate::autolayout::{PLATE_X, Section};
 use crate::canvas::{Align, Canvas, CanvasExt, TextRun, pt};
+use crate::display_list::DisplayList;
 use crate::organ_panel::{bar_color, drawbar_travel};
 use crate::paint::{
     KNOB_START, KNOB_SWEEP, PAD_NAME_SIZE, arc_path, round_stroke, solid, vgrad, with_alpha,
     wrap_pad_name,
 };
-use crate::skin::{Knobs, Lettering, PanelStyle, Surface, Windows};
+use crate::skin::{Drawbar, Knobs, Lettering, PadState, PanelStyle, Surface, Windows, rgb};
 use crate::theme::{Theme, mix};
 use vello::kurbo::{Affine, BezPath, Circle, Line, Point, Rect, RoundedRect, Stroke, Vec2};
 use vello::peniko::{Brush, Color, Gradient};
 
-const fn rgb(r: u8, g: u8, b: u8) -> Color {
-    Color::from_rgba8(r, g, b, 255)
+/// Draws what `draw` records: how a hook of an instrument's module, which takes a list, draws
+/// on any canvas.
+pub(crate) fn hook<C: Canvas + ?Sized>(c: &mut C, draw: impl FnOnce(&mut DisplayList)) {
+    let mut list = DisplayList::new();
+    draw(&mut list);
+    list.replay(c);
 }
 
 /// The height of the band of [`Surface::Band`].
@@ -84,7 +89,13 @@ pub(crate) fn wood_end<C: Canvas + ?Sized>(c: &mut C, x0: f64, x1: f64, h: f64, 
 /// parts the name from the controls.
 pub(crate) fn body<C: Canvas + ?Sized>(c: &mut C, theme: &Theme, style: PanelStyle, r: Rect) {
     match style.surface {
+        Surface::Plain => {}
         Surface::Brushed => brushed(c, r),
+        Surface::Painted => painted(c, r),
+        Surface::Enamel => enamel(c, r),
+        Surface::Paper => paper(c, r),
+        Surface::Glass => glass(c, r),
+        Surface::Custom(surface) => hook(c, |l| surface(l, theme, r)),
         Surface::Lacquer => {
             // A soft sheen across the lacquer.
             c.fill_with(
@@ -99,7 +110,11 @@ pub(crate) fn body<C: Canvas + ?Sized>(c: &mut C, theme: &Theme, style: PanelSty
             );
         }
         Surface::Band(color) => c.fill_with(Rect::new(r.x0, 0.0, r.x1, BAND_H), color),
-        Surface::NightDrive { horizon, sun } => night_drive(c, r.y1, horizon, sun),
+    }
+    if let (Some(picture), Some(area)) = (style.picture, art_area(r.y1)) {
+        c.push_clip(&area.into());
+        hook(c, |l| picture(l, theme, area));
+        c.pop_clip();
     }
     if !matches!(style.surface, Surface::Band(_)) {
         c.stroke_with(
@@ -129,138 +144,25 @@ pub(crate) fn body<C: Canvas + ?Sized>(c: &mut C, theme: &Theme, style: PanelSty
 /// `None` on a panel too short for it.
 fn art_area(height: f64) -> Option<Rect> {
     let area = Rect::new(PLATE_X.0, 96.0, PLATE_X.1, height - 54.0);
-    (area.height() >= 120.0).then_some(area)
+    (area.height() >= 24.0).then_some(area)
 }
 
-/// A striped sun setting behind a horizon, over a perspective grid, with a few stars.
-fn night_drive<C: Canvas + ?Sized>(c: &mut C, height: f64, horizon: Color, sun: [Color; 2]) {
-    let Some(area) = art_area(height) else { return };
-    c.push_clip(&area.into());
-    let cx = area.center().x;
-    let sky = area.y0 + area.height() * 0.56;
-    let radius = (area.width() * 0.44).min((sky - area.y0) * 0.45);
-
-    let mut stars = BezPath::new();
-    for (i, (fx, fy)) in [
-        (0.14, 0.06),
-        (0.72, 0.03),
-        (0.46, 0.17),
-        (0.90, 0.24),
-        (0.08, 0.31),
-        (0.62, 0.36),
-        (0.30, 0.46),
-        (0.84, 0.50),
-    ]
-    .into_iter()
-    .enumerate()
-    {
-        let at = pt(area.x0 + fx * area.width(), area.y0 + fy * (sky - area.y0));
-        let arm = if i % 3 == 0 { 2.2 } else { 1.0 };
-        stars.move_to(at - Vec2::new(arm, 0.0));
-        stars.line_to(at + Vec2::new(arm, 0.0));
-        stars.move_to(at - Vec2::new(0.0, arm));
-        stars.line_to(at + Vec2::new(0.0, arm));
-    }
-    c.stroke(
-        &stars.into(),
-        &Stroke::new(0.7),
-        &solid(with_alpha(Color::WHITE, 0.6)),
-    );
-
-    // The sun, cut into slices by gaps that widen on the way down. Its foot is under the
-    // horizon.
-    let middle = sky - radius * 0.72;
-    let top = middle - radius;
-    let mut slices = BezPath::new();
-    let mut y = top;
-    let (mut band, mut gap) = (radius * 0.95, 1.0);
-    while y < sky {
-        sun_slice(&mut slices, pt(cx, middle), radius, y, (y + band).min(sky));
-        y += band + gap;
-        band = (band * 0.34).max(3.2).min(radius * 0.26);
-        gap += 0.75;
-    }
-    c.fill(&slices.into(), &vgrad(top, sky, sun[0], sun[1]));
-
-    c.fill_with(
-        Rect::new(area.x0, sky, area.x1, area.y1),
-        vgrad(
-            sky,
-            area.y1,
-            with_alpha(horizon, 0.28),
-            with_alpha(horizon, 0.0),
-        ),
-    );
-    let mut grid = BezPath::new();
-    // Lines across, further apart as they come nearer.
-    let mut step = 4.0;
-    let mut y = sky + step;
-    while y < area.y1 - 1.0 {
-        grid.move_to(pt(area.x0, y));
-        grid.line_to(pt(area.x1, y));
-        step *= 1.3;
-        y += step;
-    }
-    // Lines into the distance, fanning out from under the sun.
-    for i in -4..=4 {
-        let spread = f64::from(i);
-        grid.move_to(pt(cx + spread * 5.0, sky));
-        grid.line_to(pt(cx + spread * 30.0, area.y1));
-    }
-    // The grid dies away towards the foot, so the picture has no hard lower edge.
-    c.stroke(
-        &grid.into(),
-        &Stroke::new(0.8),
-        &vgrad(
-            sky,
-            area.y1,
-            with_alpha(horizon, 0.85),
-            with_alpha(horizon, 0.08),
-        ),
-    );
-    let line = Line::new(pt(area.x0, sky), pt(area.x1, sky));
-    c.stroke_with(line, 4.0, with_alpha(horizon, 0.3));
-    c.stroke_with(line, 1.2, mix(horizon, Color::WHITE, 0.55));
-    c.pop_clip();
-}
-
-/// Adds the slice of the disc at `center` between the heights `y0` and `y1` to `path`.
-fn sun_slice(path: &mut BezPath, center: Point, radius: f64, y0: f64, y1: f64) {
-    const STEPS: u32 = 16;
-    // The edge is walked by angle from the top of the disc, so it stays round where it is flat.
-    let angle = |y: f64| ((center.y - y) / radius).clamp(-1.0, 1.0).acos();
-    let (a0, a1) = (angle(y0), angle(y1));
-    let at = |i: u32, side: f64| {
-        let a = a0 + (a1 - a0) * f64::from(i) / f64::from(STEPS);
-        pt(
-            center.x + side * radius * a.sin(),
-            center.y - radius * a.cos(),
-        )
-    };
-    path.move_to(at(0, -1.0));
-    for i in 0..=STEPS {
-        path.line_to(at(i, 1.0));
-    }
-    for i in (0..=STEPS).rev() {
-        path.line_to(at(i, -1.0));
-    }
-    path.close_path();
-}
-
-/// A device's name: as it is, or slanted over an offset shadow.
+/// A device's name: as it is, slanted over an offset shadow, or the instrument's own.
 pub(crate) fn name<C: Canvas + ?Sized>(c: &mut C, theme: &Theme, run: TextRun) {
-    let Some(Lettering::Neon { shadow, .. }) = theme.skin.map(|s| s.lettering) else {
-        c.text(&run);
-        return;
-    };
-    // A shear about the baseline: the baseline stays where it was.
-    c.push_transform(Affine::new([1.0, 0.0, -SLANT, 1.0, SLANT * run.pos.y, 0.0]));
-    let mut under = run.clone();
-    under.pos += Vec2::new(1.3, 1.3);
-    under.color = shadow;
-    c.text(&under);
-    c.text(&run);
-    c.pop_transform();
+    match theme.skin.map(|s| s.lettering) {
+        Some(Lettering::Neon { shadow, .. }) => {
+            // A shear about the baseline: the baseline stays where it was.
+            c.push_transform(Affine::new([1.0, 0.0, -SLANT, 1.0, SLANT * run.pos.y, 0.0]));
+            let mut under = run.clone();
+            under.pos += Vec2::new(1.3, 1.3);
+            under.color = shadow;
+            c.text(&under);
+            c.text(&run);
+            c.pop_transform();
+        }
+        Some(Lettering::Custom { name, .. }) => hook(c, |l| name(l, theme, run)),
+        _ => c.text(&run),
+    }
 }
 
 /// Brushed metal: short horizontal strokes, one path light and one dark.
@@ -297,8 +199,171 @@ fn brushed<C: Canvas + ?Sized>(c: &mut C, r: Rect) {
     );
 }
 
+/// Sprayed paint: a fine speckle, light and dark.
+fn painted<C: Canvas + ?Sized>(c: &mut C, r: Rect) {
+    let (mut light, mut dark) = (BezPath::new(), BezPath::new());
+    let n = (r.area() / 260.0) as u32;
+    for (i, at) in scatter(r, n, 7).into_iter().enumerate() {
+        let path = if i % 2 == 0 { &mut light } else { &mut dark };
+        path.move_to(at);
+        path.line_to(at + Vec2::new(0.9, 0.0));
+    }
+    c.stroke(
+        &light.into(),
+        &Stroke::new(0.9),
+        &solid(with_alpha(Color::WHITE, 0.14)),
+    );
+    c.stroke(
+        &dark.into(),
+        &Stroke::new(0.9),
+        &solid(with_alpha(Color::BLACK, 0.14)),
+    );
+}
+
+/// Enamel: a hard gloss along the top that dies away, and a darker foot.
+fn enamel<C: Canvas + ?Sized>(c: &mut C, r: Rect) {
+    let gloss = Rect::new(r.x0, r.y0, r.x1, r.y0 + (r.height() * 0.3).min(40.0));
+    c.fill_with(
+        gloss,
+        vgrad(
+            gloss.y0,
+            gloss.y1,
+            with_alpha(Color::WHITE, 0.14),
+            with_alpha(Color::WHITE, 0.0),
+        ),
+    );
+    let foot = Rect::new(r.x0, r.y1 - (r.height() * 0.2).min(24.0), r.x1, r.y1);
+    c.fill_with(
+        foot,
+        vgrad(
+            foot.y0,
+            foot.y1,
+            with_alpha(Color::BLACK, 0.0),
+            with_alpha(Color::BLACK, 0.1),
+        ),
+    );
+}
+
+/// Paper: short fibres at all angles.
+fn paper<C: Canvas + ?Sized>(c: &mut C, r: Rect) {
+    let mut fibres = BezPath::new();
+    let n = (r.area() / 420.0) as u32;
+    for (i, at) in scatter(r, n, 23).into_iter().enumerate() {
+        let a = f64::from((i as u32).wrapping_mul(47) % 31) / 10.0;
+        fibres.move_to(at);
+        fibres.line_to(at + Vec2::new(a.cos(), a.sin()) * 3.2);
+    }
+    c.stroke(
+        &fibres.into(),
+        &Stroke::new(0.5),
+        &solid(with_alpha(Color::BLACK, 0.1)),
+    );
+}
+
+/// Glass: two broad slanted reflections.
+fn glass<C: Canvas + ?Sized>(c: &mut C, r: Rect) {
+    c.push_clip(&r.into());
+    let lean = r.height() * 0.6;
+    for (at, wide, alpha) in [(0.22, 60.0, 0.1), (0.64, 26.0, 0.07)] {
+        let x = r.x0 + r.width() * at;
+        let mut p = BezPath::new();
+        p.move_to(pt(x + lean, r.y0));
+        p.line_to(pt(x + lean + wide, r.y0));
+        p.line_to(pt(x + wide, r.y1));
+        p.line_to(pt(x, r.y1));
+        p.close_path();
+        c.fill_with(p, with_alpha(Color::WHITE, alpha));
+    }
+    c.pop_clip();
+}
+
+/// `n` points spread over `r`, the same for the same `seed` on every run.
+pub(crate) fn scatter(r: Rect, n: u32, seed: u64) -> Vec<Point> {
+    let mut state = seed.wrapping_mul(0x9e37_79b9_7f4a_7c15) | 1;
+    let mut next = move || {
+        state ^= state << 13;
+        state ^= state >> 7;
+        state ^= state << 17;
+        (state >> 40) as f64 / f64::from(1u32 << 24)
+    };
+    (0..n)
+        .map(|_| {
+            let (x, y) = (next(), next());
+            pt(r.x0 + x * r.width(), r.y0 + y * r.height())
+        })
+        .collect()
+}
+
+/// `count` sine waves across `r`, stacked from top to bottom, each a little out of phase with
+/// the one above: water, dunes, hills, a terrain of waves. Stroke it, or close each and fill.
+#[allow(dead_code, reason = "a material for the instruments' pictures")]
+pub(crate) fn wave_stack(
+    r: Rect,
+    count: u32,
+    amplitude: f64,
+    cycles: f64,
+    shift: f64,
+) -> Vec<BezPath> {
+    const STEPS: u32 = 40;
+    (0..count)
+        .map(|k| {
+            let y = r.y0 + r.height() * (f64::from(k) + 0.5) / f64::from(count);
+            let mut p = BezPath::new();
+            for i in 0..=STEPS {
+                let f = f64::from(i) / f64::from(STEPS);
+                let a = std::f64::consts::TAU * (cycles * f + shift * f64::from(k));
+                let at = pt(r.x0 + f * r.width(), y + amplitude * a.sin());
+                if i == 0 {
+                    p.move_to(at);
+                } else {
+                    p.line_to(at);
+                }
+            }
+            p
+        })
+        .collect()
+}
+
+/// A closed uneven ring of mean radius `radius` around `center`: a map's contour line, a cloud,
+/// an ink blot. The same `seed` gives the same ring.
+#[allow(dead_code, reason = "a material for the instruments' pictures")]
+pub(crate) fn contour(center: Point, radius: f64, wobble: f64, seed: u64) -> BezPath {
+    const STEPS: u32 = 48;
+    let phase = (seed % 628) as f64 / 100.0;
+    let mut p = BezPath::new();
+    for i in 0..STEPS {
+        let a = std::f64::consts::TAU * f64::from(i) / f64::from(STEPS);
+        let k =
+            1.0 + wobble * (0.6 * (3.0 * a + phase).sin() + 0.4 * (5.0 * a + 2.3 * phase).sin());
+        let at = center + Vec2::new(a.cos(), a.sin()) * radius * k;
+        if i == 0 {
+            p.move_to(at);
+        } else {
+            p.line_to(at);
+        }
+    }
+    p.close_path();
+    p
+}
+
+/// Draws `draw` clipped to `shape`.
+#[allow(dead_code, reason = "a helper for the instruments' pictures")]
+pub(crate) fn clipped(
+    c: &mut DisplayList,
+    shape: impl Into<crate::canvas::Geom>,
+    draw: impl FnOnce(&mut DisplayList),
+) {
+    c.push_clip(&shape.into());
+    draw(c);
+    c.pop_clip();
+}
+
 /// Section lettering with a rule under it.
 pub(crate) fn section_title<C: Canvas + ?Sized>(c: &mut C, theme: &Theme, s: &Section) {
+    if let Some(Lettering::Custom { section, .. }) = theme.skin.map(|k| k.lettering) {
+        hook(c, |l| section(l, theme, s));
+        return;
+    }
     let (ink, rule) = match theme.skin.map(|k| k.lettering) {
         Some(Lettering::Neon { title, shadow }) => (
             title,
@@ -354,6 +419,7 @@ pub(crate) fn knob<C: Canvas + ?Sized>(
 ) {
     match theme.skin.map(|s| s.knobs) {
         Some(Knobs::Rimmed) => rimmed_knob(c, theme, center, n, bipolar, accent),
+        Some(Knobs::Custom(knob)) => hook(c, |l| knob(l, theme, center, n, bipolar, accent)),
         _ => skirted_knob(c, theme, center, n, bipolar, accent),
     }
 }
@@ -365,7 +431,7 @@ fn value_span(n: f64, bipolar: bool) -> (f64, f64) {
 }
 
 /// A dark body with a chrome rim inside a lit arc with a soft halo.
-fn rimmed_knob<C: Canvas + ?Sized>(
+pub(crate) fn rimmed_knob<C: Canvas + ?Sized>(
     c: &mut C,
     theme: &Theme,
     center: Point,
@@ -428,7 +494,7 @@ fn rimmed_knob<C: Canvas + ?Sized>(
 }
 
 /// A black skirted knob with a fluted grip and a metal cap, inside a ring of printed ticks.
-fn skirted_knob<C: Canvas + ?Sized>(
+pub(crate) fn skirted_knob<C: Canvas + ?Sized>(
     c: &mut C,
     theme: &Theme,
     center: Point,
@@ -527,6 +593,10 @@ fn skirted_knob<C: Canvas + ?Sized>(
 /// A fader: a slot in the panel, a scale and a cap (black with a metal line, or chrome and a
 /// lit track).
 pub(crate) fn fader<C: Canvas + ?Sized>(c: &mut C, theme: &Theme, r: Rect, n: f64, accent: Color) {
+    if let Some(fader) = theme.skin.and_then(|s| s.fader) {
+        hook(c, |l| fader(l, theme, r, n, accent));
+        return;
+    }
     let (x, top, bottom) = crate::paint::fader_travel(r);
     let mut ticks = BezPath::new();
     for i in 0..=8u32 {
@@ -578,9 +648,22 @@ pub(crate) fn fader<C: Canvas + ?Sized>(c: &mut C, theme: &Theme, r: Rect, n: f6
     );
 }
 
+/// The surround of the display window `r` of a skinned panel; nothing on a standard one.
+pub(crate) fn frame<C: Canvas + ?Sized>(c: &mut C, theme: &Theme, r: Rect) {
+    if let Some(style) = theme.skin {
+        window(c, theme, style, r);
+    }
+}
+
 /// The surround of a display window.
-pub(crate) fn window<C: Canvas + ?Sized>(c: &mut C, style: PanelStyle, window: Rect) {
+pub(crate) fn window<C: Canvas + ?Sized>(
+    c: &mut C,
+    theme: &Theme,
+    style: PanelStyle,
+    window: Rect,
+) {
     match style.windows {
+        Windows::Custom(surround) => hook(c, |l| surround(l, theme, window)),
         // Shadow above, light below.
         Windows::Bezel => c.stroke_with(
             RoundedRect::from_rect(window.inset(0.5), 3.5),
@@ -633,6 +716,16 @@ pub(crate) fn drum_pad<C: Canvas + ?Sized>(
     selected: bool,
     lit: f32,
 ) {
+    if let Some(draw) = theme.skin.and_then(|s| s.pad) {
+        let state = PadState {
+            pad,
+            name,
+            selected,
+            lit,
+        };
+        hook(c, |l| draw(l, theme, r, state));
+        return;
+    }
     let loaded = !name.is_empty();
     let face = mix(pad_face(theme, pad, loaded), Color::WHITE, 0.75 * lit);
     let ink = if loaded || lit > 0.5 {
@@ -715,6 +808,16 @@ pub(crate) fn drawbar<C: Canvas + ?Sized>(
     number: i32,
     label: &str,
 ) {
+    if let Some(draw) = theme.skin.and_then(|s| s.drawbar) {
+        let state = Drawbar {
+            n,
+            pos,
+            number,
+            label,
+        };
+        hook(c, |l| draw(l, theme, r, state));
+        return;
+    }
     let (x, top, bottom) = drawbar_travel(r);
     c.text(
         &TextRun::new(number.to_string(), pt(x, r.y0 + 9.0), 9.0, theme.text)
@@ -806,7 +909,8 @@ mod tests {
 
     #[test]
     fn the_lettering_of_every_pad_reads() {
-        for (id, theme, _) in skinned_themes() {
+        let shared = skinned_themes().filter(|(_, t, _)| t.skin.is_some_and(|s| s.pad.is_none()));
+        for (id, theme, _) in shared {
             for pad in 1..=16 {
                 // A loaded pad is a gradient from a lighter top to its face.
                 let face = pad_face(&theme, pad, true);
