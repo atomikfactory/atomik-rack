@@ -19,6 +19,7 @@ use atomik_ui::context_menu::{Entry, MenuItemDef, Spec, SubmenuDef};
 use atomik_ui::key_rows::Fold;
 use atomik_ui::keymap::{ROOT_ARGS, SCALE_ARGS};
 use atomik_ui::piano_roll::NoteTools;
+use atomik_ui::skin::skins_for;
 
 /// What decides which items of a context menu can be chosen.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -725,6 +726,45 @@ pub fn with_device_menus(
                 }
             }
             other => out.push(other),
+        }
+    }
+    out
+}
+
+/// The `specs` of a rack device menu with the Skin submenu of the primary device, after the
+/// A/B items: Standard and the skins of its type, the one it wears checked (none for an id this
+/// version does not know). `device` is the type and the stored skin, `None` for a device whose
+/// type has only the standard panel: nothing is added then.
+pub fn with_skin_menu(specs: Vec<Spec>, device: Option<(&str, &str)>) -> Vec<Spec> {
+    let Some((type_id, current)) = device else {
+        return specs;
+    };
+    let row = |arg: &'static str, label: &'static str, on: bool| Spec::Item {
+        command: "rack.set_skin",
+        arg: Some(arg),
+        label: Some(label),
+        enabled: true,
+        checked: Some(on),
+    };
+    let mut rows = vec![row(
+        crate::app_core::STANDARD_SKIN_ARG,
+        "Standard",
+        current.is_empty(),
+    )];
+    rows.extend(skins_for(type_id).map(|s| row(s.id(), s.label(), current == s.id())));
+    let mut skin = Some(Spec::submenu("Skin", rows));
+    let mut out = Vec::with_capacity(specs.len() + 1);
+    for spec in specs {
+        let here = matches!(
+            spec,
+            Spec::Item {
+                command: "device.ab_copy",
+                ..
+            }
+        );
+        out.push(spec);
+        if here {
+            out.extend(skin.take());
         }
     }
     out

@@ -2187,6 +2187,18 @@ of them touching the engine or the audio thread.
   resolution of the files written from then on and is kept in `workflow.json`. The QA server has
   `session_midi` (MCP.md).
 
+### 2.15b Device skins
+
+`RackDevice::skin` is the id of the skin the front panel is drawn with ([crates/ui/src/skin.rs](../crates/ui/src/skin.rs)
+names them; the model keeps any text of 1 to 32 characters, empty being the standard panel).
+[crates/model/src/device_skin.rs](../crates/model/src/device_skin.rs) has `Command::SetSkin`, one undo step like
+`SetColor`, batchable, which records nothing when nothing changes and reports `ViewChanged` only. Project format 53
+saves it on the device; `save_device_item` strips it, `ApplyPatch` and `ResetDevice` leave it (the skins inside a
+container too) and A/B compares without it. In the app ([app_core_skin.rs](../crates/app/src/app_core_skin.rs)) the
+device menu's Skin submenu runs `rack.set_skin` on the selection, and `WorkflowPrefs::new_device_skin` is given to the
+devices a user's command makes (create, add, replace, MIDI import, a loaded library item), inside that command's undo
+step; a paste, a duplicate, Combine, a load and undo never apply it.
+
 ### 2.16 Track organisation
 
 Folders of tracks, track colours and comments, folded automation lanes and the track height presets.
@@ -6154,7 +6166,7 @@ the context menus in the **Clipboard, selection and context menus** bullet, and 
 creation chain in the **Creation chain** bullet.
 
 - **Registry and keymap data** ([ui/src/keymap](../crates/ui/src/keymap), pure, no window system).
-  `Registry::bundled()` lists every command (711) by a stable dotted id with label, group, default
+  `Registry::bundled()` lists every command (712) by a stable dotted id with label, group, default
   context, an optional choice argument, and the flags `repeatable`, `menu` and `can_decline`.
   `default_keymap.json` (embedded) holds two profiles, `standard` and `legacy` (the keys of earlier
   versions), as `{ command, arg?, context, chords, os? }`. `Cmd` in a chord is the logical primary

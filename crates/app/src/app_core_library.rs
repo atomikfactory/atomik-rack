@@ -467,6 +467,8 @@ impl<S: EngineSink> AppCore<S> {
             .iter()
             .map(|t| t.device.clone())
             .collect();
+        // A loaded item is a new device (it stores no skin), not a paste.
+        let devices_before = super::skin_ops::device_types(self.doc());
         match target {
             LoadTarget::Rack {
                 container: None,
@@ -491,6 +493,7 @@ impl<S: EngineSink> AppCore<S> {
         if !with_tracks.is_empty() {
             self.arm_loaded_track(&tracks_before);
         }
+        self.skin_new_devices(&devices_before, EditMode::NORMAL);
         self.adopt_assets(&path.with_extension(""), &assets);
         Ok(())
     }
