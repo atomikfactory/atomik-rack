@@ -751,79 +751,165 @@ fn tendril(from: Point, bend: Point, to: Point, width: f64) -> BezPath {
     p
 }
 
-/// A plume of ink in water: a thread from above, a billowing cap that rolls under at both sides
-/// and hairs of ink that drift down from it.
-fn plume(c: &mut DisplayList, from: Point, head: Point, r: f64, color: Color, seed: u64) {
+/// A smooth closed shape through the middles of the sides of `points`.
+fn blob(points: &[Point]) -> BezPath {
+    let mut p = BezPath::new();
+    let Some(last) = points.last() else {
+        return p;
+    };
+    p.move_to(last.midpoint(points[0]));
+    for (i, at) in points.iter().enumerate() {
+        p.quad_to(*at, at.midpoint(points[(i + 1) % points.len()]));
+    }
+    p.close_path();
+    p
+}
+
+/// The head of a plume, in units of its radius: a dome whose rim hangs on both sides over a
+/// hollow underside, one side lower than the other.
+const MUSHROOM: [(f64, f64); 15] = [
+    (-1.22, 0.42),
+    (-1.12, -0.1),
+    (-0.82, -0.62),
+    (-0.24, -1.02),
+    (0.36, -0.94),
+    (0.88, -0.52),
+    (1.1, -0.02),
+    (1.02, 0.44),
+    (0.72, 0.5),
+    (0.6, 0.12),
+    (0.2, -0.1),
+    (-0.3, -0.02),
+    (-0.66, 0.24),
+    (-0.68, 0.7),
+    (-1.02, 0.82),
+];
+
+/// A mushrooming head of ink: translucent lobes, each a little off the others so the edge thins
+/// out, and the rim rolled under on both sides. `side` is -1 to mirror it.
+fn ink_head(c: &mut DisplayList, head: Point, r: f64, side: f64, color: Color, seed: u64) {
+    let unit = Rect::new(-1.0, -1.0, 1.0, 1.0);
+    // From the widest and faintest layer to the crown.
+    for (i, (size, rise, alpha, ragged)) in [
+        (1.2, 0.0, 0.09, 0.14),
+        (1.04, 0.0, 0.2, 0.1),
+        (0.9, -0.06, 0.22, 0.14),
+        (0.7, -0.2, 0.22, 0.18),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let jitter = scatter(unit, MUSHROOM.len() as u32, seed + i as u64);
+        let points: Vec<Point> = MUSHROOM
+            .iter()
+            .zip(jitter)
+            .map(|(&(x, y), j)| {
+                head + Vec2::new(
+                    side * (x * size + j.x * ragged),
+                    y * size + rise + j.y * ragged,
+                ) * r
+            })
+            .collect();
+        c.fill_with(blob(&points), with_alpha(color, alpha));
+    }
+    let at = |x: f64, y: f64| head + Vec2::new(side * x, y) * r;
+    // Folds in the crown.
+    for (x, y, size, alpha) in [
+        (-0.42, -0.5, 0.4, 0.2),
+        (0.3, -0.58, 0.32, 0.24),
+        (0.02, -0.3, 0.46, 0.16),
+    ] {
+        c.fill_with(
+            contour(at(x, y), r * size, 0.3, seed + 7),
+            with_alpha(color, alpha),
+        );
+    }
+    // The rim folding under: a comma of denser ink at each side, never a pair.
+    let rims = [
+        [
+            (-1.18, 0.24),
+            (-1.14, 0.78),
+            (-0.78, 0.9),
+            (-0.62, 0.62),
+            (-0.82, 0.52),
+            (-0.92, 0.66),
+        ],
+        [
+            (1.06, 0.14),
+            (1.06, 0.52),
+            (0.8, 0.6),
+            (0.66, 0.42),
+            (0.82, 0.34),
+            (0.9, 0.42),
+        ],
+    ];
+    for rim in rims {
+        let points = rim.map(|(x, y)| at(x, y));
+        c.fill_with(blob(&points), with_alpha(color, 0.5));
+    }
+}
+
+/// The small head at the end of a filament: a soft round cap, hollow underneath.
+fn ink_bud(c: &mut DisplayList, at: Point, r: f64, color: Color, seed: u64) {
+    glow(c, at + Vec2::new(0.0, r * 0.2), r * 1.7, color, 0.22);
+    for (i, (size, alpha)) in [(1.15, 0.22), (0.8, 0.4)].into_iter().enumerate() {
+        let points = [
+            (-1.0, 0.55),
+            (-0.85, -0.2),
+            (0.0, -0.65),
+            (0.9, -0.15),
+            (1.0, 0.45),
+            (0.35, 0.2),
+            (-0.3, 0.25),
+        ]
+        .map(|(x, y)| at + Vec2::new(x, y) * (r * size));
+        c.fill_with(
+            contour(at, r * size * 0.55, 0.3, seed + i as u64),
+            with_alpha(color, alpha * 0.5),
+        );
+        c.fill_with(blob(&points), with_alpha(color, alpha));
+    }
+}
+
+/// A plume of ink in water: a thread from above, the mushrooming head, and two or three slender
+/// filaments that split as they sink, each ending in a small head of its own.
+fn plume(
+    c: &mut DisplayList,
+    from: Point,
+    head: Point,
+    r: f64,
+    side: f64,
+    color: Color,
+    seed: u64,
+) {
     c.fill_with(
         tendril(
             from,
-            pt(head.x + r * 0.7, (from.y + head.y) * 0.5 - r * 0.3),
-            head - Vec2::new(0.0, r * 0.5),
-            r * 0.2,
+            pt(head.x + side * r * 0.7, (from.y + head.y) * 0.5),
+            head - Vec2::new(0.0, r * 0.45),
+            r * 0.24,
         ),
-        with_alpha(color, 0.7),
+        with_alpha(color, 0.6),
     );
-    glow(c, head, r * 1.6, color, 0.3);
-    // The cap: a cauliflower of soft puffs, denser towards its crown.
-    let puffs = Rect::new(-1.0, -0.75, 1.0, 0.35);
-    for (i, p) in scatter(puffs, 13, seed).into_iter().enumerate() {
-        let lift = p.y - 0.35 * (1.0 - p.x * p.x);
-        let at = head + Vec2::new(p.x * 0.85, lift) * r;
-        let size = r * (0.26 + 0.05 * (i % 4) as f64);
+    glow(c, head - Vec2::new(0.0, r * 0.2), r * 1.5, color, 0.18);
+    let at = |x: f64, y: f64| head + Vec2::new(side * x, y) * r;
+    // The filaments: start, bend, end and width, then the radius of the head at the end.
+    for (start, bend, end, width, bud) in [
+        ((-0.2, -0.1), (-0.05, 0.8), (-0.45, 1.45), 0.14, 0.0),
+        ((-0.45, 1.45), (-0.95, 1.7), (-0.8, 2.1), 0.07, 0.24),
+        ((-0.45, 1.45), (-0.15, 1.9), (-0.25, 2.55), 0.06, 0.17),
+        ((0.22, -0.1), (0.75, 0.6), (0.55, 1.5), 0.11, 0.21),
+    ] {
+        let end = at(end.0, end.1);
         c.fill_with(
-            contour(at, size, 0.14, seed + i as u64),
-            with_alpha(color, 0.2),
+            tendril(at(start.0, start.1), at(bend.0, bend.1), end, width * r),
+            with_alpha(color, 0.62),
         );
-        glow(c, at, size * 1.35, color, 0.45);
-    }
-    // The vortex that rolls under, never the same on both sides.
-    let lean = if seed.is_multiple_of(2) { -1.0 } else { 1.0 };
-    for (side, out, down, size) in [(-lean, 0.95, 0.4, 0.55), (lean, 0.72, -0.12, 0.33)] {
-        let eye = head + Vec2::new(side * out, down) * r;
-        let mut curl = [BezPath::new(), BezPath::new()];
-        for i in 0..=36u32 {
-            let t = f64::from(i) / 36.0;
-            let a = -2.1 + t * 7.2;
-            let radius = r * size * (1.0 - 0.8 * t);
-            let at = eye + Vec2::new(side * a.cos(), a.sin()) * radius;
-            if i == 0 {
-                curl[0].move_to(at);
-            } else if i <= 16 {
-                curl[0].line_to(at);
-            }
-            if i == 16 {
-                curl[1].move_to(at);
-            } else if i > 16 {
-                curl[1].line_to(at);
-            }
+        if bud > 0.0 {
+            ink_bud(c, end, bud * r, color, seed + 31);
         }
-        let [outer, inner] = curl;
-        c.stroke(
-            &outer.into(),
-            &round_stroke(r * size * 0.3),
-            &solid(with_alpha(color, 0.78)),
-        );
-        c.stroke(
-            &inner.into(),
-            &round_stroke(r * size * 0.12),
-            &solid(with_alpha(color, 0.78)),
-        );
     }
-    let mut hairs = BezPath::new();
-    for (dx, sway, long) in [(-0.55, -0.9, 1.3), (-0.1, 0.5, 2.3), (0.4, 0.2, 1.6)] {
-        let start = head + Vec2::new(dx, 0.15) * r;
-        hairs.move_to(start);
-        hairs.curve_to(
-            start + Vec2::new(sway * lean, long * 0.3) * r,
-            start + Vec2::new(-sway * lean, long * 0.65) * r,
-            start + Vec2::new(sway * lean * 0.7, long) * r,
-        );
-    }
-    c.stroke(
-        &hairs.into(),
-        &round_stroke(0.8),
-        &solid(with_alpha(color, 0.6)),
-    );
+    ink_head(c, head, r, side, color, seed);
 }
 
 /// One drop.
@@ -836,8 +922,16 @@ fn ink_drops(c: &mut DisplayList, _: &Theme, area: Rect) {
     let (w, h) = (area.width(), area.height());
     let at = |fx: f64, fy: f64| pt(area.x0 + w * fx, area.y0 + h * fy);
     let r = (w * 0.3).min(h * 0.11);
-    plume(c, at(0.42, 0.0), at(0.46, 0.32), r, INK, 3);
-    plume(c, at(0.8, 0.38), at(0.56, 0.7), r * 0.82, VERMILION, 12);
+    plume(c, at(0.42, 0.0), at(0.48, 0.34), r, 1.0, INK, 3);
+    plume(
+        c,
+        at(0.82, 0.4),
+        at(0.54, 0.7),
+        r * 0.72,
+        -1.0,
+        VERMILION,
+        12,
+    );
     // A drop about to land.
     let drop = at(0.8, 0.12);
     let size = r * 0.19;
@@ -1074,6 +1168,20 @@ fn bolt_title(c: &mut DisplayList, theme: &Theme, s: &Section) {
     );
 }
 
+/// One billow of a cloud: the point it bulges towards and the point where it ends.
+type Billow = ((f64, f64), (f64, f64));
+
+/// The top of a cloud from `start` (left, at its foot) to the right: each billow is a bulge
+/// towards its first point, ending at its second.
+fn billows(at: impl Fn(f64, f64) -> Point, start: (f64, f64), bulges: &[Billow]) -> BezPath {
+    let mut p = BezPath::new();
+    p.move_to(at(start.0, start.1));
+    for (over, end) in bulges {
+        p.quad_to(at(over.0, over.1), at(end.0, end.1));
+    }
+    p
+}
+
 /// Heaped clouds, a forked strike down to a rough sea, rain across it all.
 fn lightning(c: &mut DisplayList, _: &Theme, area: Rect) {
     let (x0, x1, w, h) = (area.x0, area.x1, area.width(), area.height());
@@ -1112,60 +1220,79 @@ fn lightning(c: &mut DisplayList, _: &Theme, area: Rect) {
     c.stroke(&main, &round_stroke(1.8), &solid(rgb(0xff, 0xfb, 0xe4)));
     c.stroke(&forks.into(), &round_stroke(0.9), &solid(BOLT));
 
-    // Clouds in three layers, the nearest the darkest; each a heap of round puffs.
-    for (lift, color, puffs) in [
-        (
-            0.0,
-            rgb(0x8a, 0x9c, 0xb2),
-            [
-                (0.2, 0.15, 0.26),
-                (0.62, 0.12, 0.32),
-                (0.92, 0.2, 0.22),
-                (0.42, 0.2, 0.24),
-            ],
+    // A paler bank behind, then the storm cloud itself: one mass of billows on a flat, torn
+    // base.
+    let bank = billows(
+        at,
+        (0.02, 0.27),
+        &[
+            ((-0.02, 0.15), (0.16, 0.16)),
+            ((0.18, 0.08), (0.34, 0.11)),
+            ((0.44, 0.07), (0.54, 0.09)),
+            ((0.66, -0.01), (0.84, 0.065)),
+            ((1.06, 0.07), (0.94, 0.15)),
+            ((1.08, 0.21), (0.98, 0.27)),
+        ],
+    );
+    c.fill_with(
+        bank,
+        vgrad(
+            area.y0,
+            cloud_foot,
+            rgb(0x96, 0xa8, 0xbe),
+            rgb(0x4a, 0x58, 0x6c),
         ),
-        (
-            0.02,
-            rgb(0x52, 0x60, 0x74),
-            [
-                (0.06, 0.2, 0.22),
-                (0.38, 0.17, 0.28),
-                (0.72, 0.22, 0.26),
-                (0.98, 0.24, 0.18),
-            ],
-        ),
-        (
-            0.04,
-            rgb(0x2c, 0x36, 0x46),
-            [
-                (0.1, 0.24, 0.2),
-                (0.3, 0.22, 0.22),
-                (0.58, 0.245, 0.2),
-                (0.86, 0.235, 0.24),
-            ],
-        ),
+    );
+    let mut mass = billows(
+        at,
+        (0.08, 0.29),
+        &[
+            ((-0.05, 0.25), (0.1, 0.215)),
+            ((0.02, 0.15), (0.23, 0.17)),
+            ((0.24, 0.07), (0.47, 0.13)),
+            ((0.56, 0.08), (0.66, 0.155)),
+            ((0.82, 0.12), (0.83, 0.2)),
+            ((1.02, 0.19), (0.92, 0.245)),
+            ((1.03, 0.29), (0.88, 0.3)),
+        ],
+    );
+    for (fx, fy) in [
+        (0.8, 0.288),
+        (0.73, 0.31),
+        (0.66, 0.297),
+        (0.52, 0.306),
+        (0.44, 0.294),
+        (0.36, 0.316),
+        (0.3, 0.3),
+        (0.19, 0.303),
+        (0.14, 0.288),
     ] {
-        for (fx, fy, fr) in puffs {
-            let radius = w * fr;
-            let center = at(fx, fy + lift);
-            let center = pt(center.x.clamp(x0 + radius, x1 - radius), center.y);
-            c.fill_with(
-                Circle::new(center, radius),
-                vgrad(
-                    center.y - radius,
-                    center.y + radius,
-                    color,
-                    mix(color, rgb(0x14, 0x1a, 0x26), 0.7),
-                ),
-            );
-            // The upper edge catches what light there is.
-            c.stroke(
-                &arc_path(center, radius - 0.5, 3.7, 2.0).into(),
-                &round_stroke(0.9),
-                &solid(with_alpha(mix(color, Color::WHITE, 0.45), 0.6)),
-            );
-        }
+        mass.line_to(at(fx, fy));
     }
+    mass.close_path();
+    c.fill_with(
+        mass,
+        vgrad(
+            at(0.0, 0.1).y,
+            cloud_foot,
+            rgb(0x4e, 0x5c, 0x72),
+            rgb(0x14, 0x1a, 0x26),
+        ),
+    );
+    // Light from the upper left, on three billows only.
+    let mut lit = BezPath::new();
+    let edges: [[(f64, f64); 4]; 3] = [
+        [(0.1, 0.215), (0.02, 0.15), (0.23, 0.17), (0.09, 0.19)],
+        [(0.23, 0.17), (0.24, 0.07), (0.45, 0.127), (0.29, 0.125)],
+        [(0.49, 0.132), (0.56, 0.08), (0.63, 0.145), (0.565, 0.122)],
+    ];
+    for [start, over, end, under] in edges {
+        lit.move_to(at(start.0, start.1));
+        lit.quad_to(at(over.0, over.1), at(end.0, end.1));
+        lit.quad_to(at(under.0, under.1), at(start.0, start.1));
+        lit.close_path();
+    }
+    c.fill_with(lit, Color::from_rgba8(0xbc, 0xd0, 0xe6, 150));
 
     // Rain falling from the cloud.
     let mut falling = BezPath::new();
