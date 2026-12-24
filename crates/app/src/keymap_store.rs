@@ -716,7 +716,8 @@ impl WorkflowPrefs {
             new_device_skin: obj
                 .get("new_device_skin")
                 .and_then(Value::as_str)
-                .and_then(SkinId::from_id),
+                .and_then(SkinId::from_id)
+                .filter(|s| s.shared()),
             knob_range: obj
                 .get("knob_range")
                 .and_then(Value::as_str)

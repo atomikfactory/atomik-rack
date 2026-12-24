@@ -155,10 +155,17 @@ pub fn step_zoom(percent: u16, back: bool) -> u16 {
     ZOOM_STEPS[if back { (at + n - 1) % n } else { (at + 1) % n }]
 }
 
-/// The choice after `skin` in Standard and [`SkinId::ALL`] (wrapping), `back` going the other
-/// way.
+/// What "Skin for new instruments" offers: Standard and the skins several instruments have (a
+/// skin of one instrument only is chosen on that device).
+pub fn new_skin_choices() -> Vec<Option<SkinId>> {
+    std::iter::once(None)
+        .chain(SkinId::ALL.into_iter().filter(|s| s.shared()).map(Some))
+        .collect()
+}
+
+/// The choice after `skin` in [`new_skin_choices`] (wrapping), `back` going the other way.
 pub fn step_skin(skin: Option<SkinId>, back: bool) -> Option<SkinId> {
-    let choices: Vec<Option<SkinId>> = std::iter::once(None).chain(SkinId::ALL.map(Some)).collect();
+    let choices = new_skin_choices();
     let at = choices.iter().position(|c| *c == skin).unwrap_or(0);
     let n = choices.len();
     choices[if back { (at + n - 1) % n } else { (at + 1) % n }]
