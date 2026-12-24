@@ -5,8 +5,8 @@
 //! target device take everything that makes up its sound: every param (a param the patch does
 //! not store goes back to its default), zones, step patterns, curves, drum patterns, a plugin's
 //! state and a container's inside. The device keeps its key, name, column, colour, fold state,
-//! cables, track and console channel. The whole change is one undo step, and a device that took
-//! a patch is, as far as the engine goes, the same as one created from it: the same params,
+//! skin (the skins of the devices inside a container too), cables, track and console channel.
+//! The whole change is one undo step, and a device that took a patch is, as far as the engine goes, the same as one created from it: the same params,
 //! zones, patterns and state, so both bounce identically.
 //!
 //! [`WorkflowCommand::ResetDevice`](crate::WorkflowCommand::ResetDevice) is the same with the
@@ -18,9 +18,12 @@
 use crate::console::is_console_type;
 use crate::console_cmd::Planner;
 use crate::container::{SPLIT_TYPE, new_device, split_path};
+use crate::device_skin::keep_skins;
 use crate::history::{Edit, Swap};
 use crate::plugin::{MAX_INLINE_STATE_BYTES, MAX_PROJECT_PLUGIN_STATE_BYTES};
-use crate::{DeviceKey, DeviceSnapshot, ModelError, RackDevice, RackDoc, rules, zones};
+use crate::{
+    ContainerDoc, DeviceKey, DeviceSnapshot, ModelError, RackDevice, RackDoc, rules, zones,
+};
 use atomik_device_sdk::Registry;
 use std::collections::BTreeSet;
 
@@ -268,8 +271,13 @@ fn plan_into(
 
     // A container's inside is replaced by taking the device out and putting the new one back
     // in its place: the engine rebuilds the whole inside either way.
-    if target.inner != patch.inner {
-        replace_inside(&mut p, key, patch)?;
+    let mut inner = patch.inner.clone();
+    if let (Some(old), Some(new)) = (target.inner.as_deref(), inner.as_deref_mut()) {
+        // The skins of the devices inside are looks, not part of the patch.
+        keep_skins(&old.devices, &mut new.devices);
+    }
+    if target.inner != inner {
+        replace_inside(&mut p, key, inner)?;
     }
 
     let edit = p.finish();
@@ -285,12 +293,12 @@ fn plan_into(
 fn replace_inside(
     p: &mut Planner<'_>,
     key: &DeviceKey,
-    patch: &RackDevice,
+    inner: Option<Box<ContainerDoc>>,
 ) -> Result<(), ModelError> {
     let (parent, local) = split_path(key);
     let old = rules::resolve(p.doc(), key)?.clone();
     let mut new = old.clone();
-    new.inner.clone_from(&patch.inner);
+    new.inner = inner;
     let (index, cables) = match &parent {
         None => (
             rules::index_of(p.doc(), &local)?,

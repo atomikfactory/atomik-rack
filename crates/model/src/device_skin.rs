@@ -5,7 +5,7 @@
 //! patch does not store it, and applying, stepping or resetting a patch leaves it alone.
 
 use crate::history::{Edit, Swap};
-use crate::{DeviceKey, ModelError, RackDoc, rules};
+use crate::{DeviceKey, ModelError, RackDevice, RackDoc, rules};
 
 /// Most characters of a skin id.
 pub const MAX_SKIN_CHARS: usize = 32;
@@ -36,4 +36,30 @@ pub(crate) fn plan_set(doc: &RackDoc, key: DeviceKey, skin: String) -> Result<Ed
         new: skin,
         key,
     }))
+}
+
+/// Removes the skin of `device` and of every device inside it: what a saved patch or a library
+/// item holds.
+pub fn strip_skins(device: &mut RackDevice) {
+    device.skin.clear();
+    if let Some(inner) = device.inner.as_deref_mut() {
+        inner.devices.iter_mut().for_each(strip_skins);
+    }
+}
+
+/// Gives the devices of `new` (the devices about to replace the inside of a container) the skins
+/// the devices of `old` with the same key and type have.
+pub(crate) fn keep_skins(old: &[RackDevice], new: &mut [RackDevice]) {
+    for device in new {
+        let Some(was) = old
+            .iter()
+            .find(|d| d.key == device.key && d.type_id == device.type_id)
+        else {
+            continue;
+        };
+        device.skin.clone_from(&was.skin);
+        if let (Some(was), Some(now)) = (was.inner.as_deref(), device.inner.as_deref_mut()) {
+            keep_skins(&was.devices, &mut now.devices);
+        }
+    }
 }

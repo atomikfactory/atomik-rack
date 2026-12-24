@@ -184,6 +184,7 @@ pub use delivery::{
     Verdict as DeliveryVerdict, assess as assess_delivery, check_delivery,
 };
 pub use device_patch::MAX_PATCH_NAME_CHARS;
+pub use device_skin::{MAX_SKIN_CHARS, strip_skins};
 pub use doc_compare::{DiffSection, DocDiff, compare_docs};
 pub use drums::{DrumDoc, DrumLaneDoc, DrumPatternDoc, DrumStepDoc};
 pub use expand::{
