@@ -23,7 +23,7 @@ use crate::autolayout::Section;
 use crate::canvas::TextRun;
 use crate::display_list::DisplayList;
 use crate::skins;
-use crate::theme::{Theme, mix};
+use crate::theme::Theme;
 use vello::kurbo::{Point, Rect};
 use vello::peniko::Color;
 
@@ -450,35 +450,6 @@ pub(crate) fn gear_style() -> PanelStyle {
             rule: lcd_muted.with_alpha(0.45),
         },
     }
-}
-
-/// A plain legible panel from three colours, for a skin that is not drawn yet.
-pub(crate) fn placeholder(top: Color, bottom: Color, accent: Color) -> Look {
-    let [r, g, b, _] = top.components;
-    let light = 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.5;
-    let text = if light {
-        rgb(0x0c, 0x0c, 0x10)
-    } else {
-        rgb(0xfa, 0xf8, 0xf4)
-    };
-    let mut t = skin_base(
-        top,
-        bottom,
-        text,
-        mix(text, bottom, 0.08),
-        mix(bottom, Color::BLACK, 0.45),
-    );
-    t.plate = top;
-    gear_tokens(&mut t);
-    if light {
-        light_tokens(&mut t);
-    }
-    let mut style = gear_style();
-    style.lcd_text = mix(accent, Color::WHITE, 0.6);
-    style.lcd_muted = rgb(0xb6, 0xbc, 0xc8);
-    style.display.series[0] = style.lcd_text;
-    style.display.rule = style.lcd_muted.with_alpha(0.45);
-    Look::new(t, accent, style)
 }
 
 #[cfg(test)]
