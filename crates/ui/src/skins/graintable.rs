@@ -87,7 +87,7 @@ const DEEP: Color = rgb(0x07, 0x24, 0x2c);
 
 /// Petrol enamel with cream bakelite, a pinstripe and a scope that shows the wave table.
 fn hardware() -> Look {
-    let top = rgb(0x17, 0x52, 0x5e);
+    let top = rgb(0x15, 0x4c, 0x58);
     let mut t = skin_base(
         top,
         rgb(0x0e, 0x3a, 0x46),
@@ -471,8 +471,15 @@ fn ink() -> Look {
         button_text: INK,
         ..crate::skin::gear_style()
     };
-    style.display.series[0] = BLUE;
-    style.display.series[1] = VERMILION;
+    // Every series is an ink: the windows are paper.
+    style.display.series = [
+        BLUE,
+        VERMILION,
+        INK,
+        rgb(0x0c, 0x58, 0x50),
+        rgb(0x66, 0x22, 0x70),
+        rgb(0x6e, 0x44, 0x0c),
+    ];
     style.display.rule = with_alpha(muted, 0.35);
     Look::new(t, BLUE, style)
 }
