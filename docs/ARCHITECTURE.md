@@ -270,9 +270,10 @@ WAV ◄──wav::write── Vec<Vec<f32>> ◄──render_offline── Engine
   (`view.toggle_rack_navigator`, no default key) toggles it; the choice is `show_rack_navigator` in
   `ui-state.json` (default on). A new `RackView` has it off, so hosts and goldens that do not ask
   for it are unchanged.
-- **Project files** are `.atomik` JSON, format version 53 (older versions still load; version 53 adds a device's `"skin"` (the id of the skin its front panel
-  is drawn with, written only when set, an unknown id kept; not ignorable, so a project with one says `"compat": 53`,
-  while any other differs from its version 52 file in the version line alone and a project that uses a feature of
+- **Project files** are `.atomik` JSON, format version 53 (older versions still load; version 53 adds
+  a device's `"skin"` (the id of the skin its front panel is drawn with, written only when set, an
+  unknown id kept; not ignorable, so a project with one says `"compat": 53`, while any
+  other differs from its version 52 file in the version line alone and a project that uses a feature of
   version 52 says `"compat": 52`); version 52 adds a mixer group
   inside another group (a VCA group's `"parent"`, the id of the group above it, at most `MAX_VCA_DEPTH` (8) levels, no
   loop) and more than 64 mixer snapshots (up to `MAX_SNAPSHOTS`, 256): neither is ignorable, so a project that uses one
