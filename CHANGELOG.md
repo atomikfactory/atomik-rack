@@ -10,10 +10,14 @@ may break APIs and the patch and project formats.
 
 ### Added
 
-- **Instrument skins.** Right-click a Mono Bass, an Organ or a Drum machine and choose **Skin > Hardware**: brushed or
-  painted metal, wood ends, skirted knobs, coloured pads and drawbars. The Mono Bass also has **Synthwave**, a striped
-  sunset over a neon grid. A skin changes the look only: the controls stay where they are and the sound is the same. It
-  is saved in the song, and Settings > Interface > Skin for new instruments picks what new instruments get.
+- **Three skins for every instrument.** Right-click an instrument and choose **Skin**. Each of the 15 instruments has a
+  Hardware panel of its own (a piece of gear in metal, wood, enamel or brass) and two more made for what it is: a
+  Synthwave night city on the Poly Synth, a sunset on the Mono Bass and neon pads on the Drum machine, a circuit board
+  on the Semi-Modular, a map with compass knobs on the Wavetable Synth, stained glass or a jazz club on the Organ, a
+  cassette or a turntable on the Sampler, a sound hole, a sunburst or a fan on the Plucked Strings, and more. A skin
+  changes the look only: the controls stay where they are and the sound is the same. It is drawn with vector shapes, so
+  it is sharp at every zoom, and it is saved in the song. Settings > Interface > Skin for new instruments picks
+  Hardware or Synthwave for the instruments you add.
 - **Project format 53.** A song that uses a skin needs this version or a later one.
 
 ### Fixed
