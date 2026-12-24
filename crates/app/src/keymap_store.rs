@@ -19,6 +19,7 @@ use crate::performance::Performance;
 use crate::record_over::{KeepEvents, RecordMode};
 use atomik_model::ThinLevel;
 use atomik_ui::keymap::UserKeymap;
+use atomik_ui::skin::SkinId;
 use atomik_ui::widget::KnobRange;
 use atomik_ui::{LanguageChoice, ThemeChoice};
 use serde_json::{Map, Value};
@@ -120,6 +121,9 @@ pub struct WorkflowPrefs {
     pub theme_id: String,
     /// The size of every window's content in percent: 75 to 200 in steps of 25 (default 100).
     pub app_zoom: u16,
+    /// The skin a new device gets when its type has it (`None`, the default: the standard
+    /// panel). Songs that are loaded keep their own.
+    pub new_device_skin: Option<SkinId>,
     /// How far a knob or fader has to be dragged to sweep its range (default Normal).
     pub knob_range: KnobRange,
     /// Hovering any control shows its name and value (default off: only an automated or driven
@@ -567,6 +571,7 @@ impl Default for WorkflowPrefs {
             theme: ThemeChoice::default(),
             theme_id: String::new(),
             app_zoom: 100,
+            new_device_skin: None,
             knob_range: KnobRange::default(),
             value_tooltips: false,
             automation_thinning: ThinLevel::default(),
@@ -708,6 +713,10 @@ impl WorkflowPrefs {
                 .get("app_zoom")
                 .and_then(Value::as_u64)
                 .map_or(defaults.app_zoom, nearest_zoom),
+            new_device_skin: obj
+                .get("new_device_skin")
+                .and_then(Value::as_str)
+                .and_then(SkinId::from_id),
             knob_range: obj
                 .get("knob_range")
                 .and_then(Value::as_str)
@@ -803,6 +812,7 @@ impl WorkflowPrefs {
                             | "theme"
                             | "theme_id"
                             | "app_zoom"
+                            | "new_device_skin"
                             | "knob_range"
                             | "value_tooltips"
                             | "automation_thinning"
@@ -915,6 +925,9 @@ impl WorkflowPrefs {
             map.insert("theme_id".into(), Value::String(self.theme_id.clone()));
         }
         map.insert("app_zoom".into(), Value::from(self.app_zoom));
+        if let Some(skin) = self.new_device_skin {
+            map.insert("new_device_skin".into(), Value::String(skin.id().into()));
+        }
         map.insert(
             "knob_range".into(),
             Value::String(self.knob_range.id().into()),

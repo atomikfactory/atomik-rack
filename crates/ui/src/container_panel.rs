@@ -446,6 +446,7 @@ mod tests {
             plugin: None,
             column: 0,
             patch_name: String::new(),
+            skin: String::new(),
             midi_out: None,
             headphone: None,
             mods: Vec::new(),

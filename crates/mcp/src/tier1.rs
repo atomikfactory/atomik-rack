@@ -601,6 +601,9 @@ pub fn doc_json(doc: &RackDoc, include_params: bool) -> Value {
             if !d.patch_name.is_empty() {
                 v["patch"] = json!(d.patch_name);
             }
+            if !d.skin.is_empty() {
+                v["skin"] = json!(d.skin);
+            }
             if let Some(port) = d.midi_out_port() {
                 v["midi_out_port"] = json!(port);
             }

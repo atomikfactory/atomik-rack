@@ -28,6 +28,7 @@ pub(super) fn keeps_plugins(command: &Command) -> bool {
         | Command::SetFolded { .. }
         | Command::Rename { .. }
         | Command::SetColor { .. }
+        | Command::SetSkin { .. }
         | Command::Connect { .. }
         | Command::Disconnect { .. }
         | Command::SetParam { .. }

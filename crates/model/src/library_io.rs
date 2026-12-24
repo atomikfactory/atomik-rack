@@ -68,6 +68,8 @@ pub fn save_device_item(snapshot: &DeviceSnapshot, doc: &RackDoc) -> String {
     item.devices = snapshot.devices.clone();
     for d in &mut item.devices {
         d.column = 0;
+        // A skin is looks, not sound: an item does not store it.
+        crate::strip_skins(d);
     }
     item.cables = snapshot.cables.clone();
     item.cables.sort();

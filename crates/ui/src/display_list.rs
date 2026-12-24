@@ -400,6 +400,10 @@ fn write_op(s: &mut String, op: &Op) {
                 s.push_str(",\"spacing\":");
                 num(s, f64::from(r.letter_spacing));
             }
+            if let Some(max) = r.max_width {
+                s.push_str(",\"max_width\":");
+                num(s, f64::from(max));
+            }
             s.push('}');
         }
     }

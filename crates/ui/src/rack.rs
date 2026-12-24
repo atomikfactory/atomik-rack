@@ -22,6 +22,7 @@ use crate::plugin_panel::{PluginButton, PluginInfo};
 use crate::search_field::SearchKey;
 use crate::seq_panel::{self, PlayerInfo, SeqButton};
 use crate::sidechain::{self, ScEntry, ScSource};
+use crate::skin::SkinId;
 use crate::text_field::TextField;
 use crate::theme::Theme;
 use crate::tree::ViewTree;
@@ -680,6 +681,8 @@ pub struct RackView {
     specs: BTreeMap<String, Arc<PanelSpec>>,
     cache_ids: BTreeMap<DeviceKey, u64>,
     next_cache_id: u64,
+    /// See [`Self::force_skin`].
+    forced_skin: Option<SkinId>,
     tree: ViewTree<Hit>,
     sockets: BTreeMap<SocketRef, SockGeo>,
     cables: Vec<Cable>,
@@ -1220,6 +1223,7 @@ impl RackView {
             graintable_live: BTreeMap::new(),
             cache_ids: BTreeMap::new(),
             next_cache_id: 1,
+            forced_skin: None,
             tree: ViewTree::new(Rect::ZERO, Hit::Rack),
             sockets: BTreeMap::new(),
             cables: Vec::new(),
@@ -5886,6 +5890,34 @@ impl RackView {
         self.repaint = false;
     }
 
+    /// The skin the panel of `d` draws with: the device's own, unless a test forces one.
+    fn skin_of(&self, d: &DeviceView) -> Option<SkinId> {
+        let device = d.device.as_ref()?;
+        self.forced_skin
+            .filter(|s| s.fits(&device.type_id))
+            .or_else(|| SkinId::resolve(&device.skin, &device.type_id))
+    }
+
+    /// The theme of the front panel of `d` when it wears a skin.
+    fn skinned_theme(&self, d: &DeviceView) -> Option<Theme> {
+        let skin = self.skin_of(d).filter(|_| self.flip == Flip::Front)?;
+        let device = d.device.as_ref()?;
+        crate::skin::panel_theme(skin, &device.type_id, device.color).map(|(t, _)| t)
+    }
+
+    /// Forces a skin on every device that has it, whatever the document says (for tests and
+    /// screenshots).
+    #[doc(hidden)]
+    pub fn force_skin(&mut self, skin: Option<SkinId>) {
+        self.forced_skin = skin;
+        for d in &mut self.devices {
+            d.revision += 1;
+            d.lists = [None, None];
+        }
+        self.nav_cache = None;
+        self.repaint = true;
+    }
+
     /// Records the panel of device `i` as seen from `side` into a display list stamped for the
     /// panel cache (the rack paints it, the navigator draws it scaled down).
     fn record_panel_list(&self, i: usize, side: usize) -> DisplayList {
@@ -5909,6 +5941,7 @@ impl RackView {
             device: d.device.as_ref(),
             spec: &d.spec,
             side: self.flip,
+            skin: self.skin_of(d),
             folded: d.folded,
             height: d.height,
             patch_browse: self.patch_browse.as_ref() == Some(&d.key),
@@ -6022,6 +6055,9 @@ impl RackView {
                 continue;
             }
             let plate = paint::plate_rect(d.height, d.folded) + d.offset();
+            // What is written on a skinned plate is written in the skin's colours.
+            let skinned = self.skinned_theme(d);
+            let theme = skinned.as_ref().unwrap_or(theme);
             // A mix channel panel carries its own AUDIO OUTPUT display while it is unfolded.
             if let Some(o) = self.outputs.get(&d.key)
                 && !(d.is_mix() && !d.folded)

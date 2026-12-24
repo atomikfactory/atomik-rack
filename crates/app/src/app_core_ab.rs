@@ -7,7 +7,7 @@
 //!   its type changed) and when a song is opened or started new.
 //! * **What a slot holds** is what a device patch holds ([`DeviceSnapshot`]): every param, the
 //!   zones, step patterns, curves, drum patterns and modulation slots of a built-in device and
-//!   the captured state of a plugin. Switching applies the stored settings the way a patch is
+//!   the captured state of a plugin. Not its skin. Switching applies the stored settings the way a patch is
 //!   applied ([`WorkflowCommand::ApplyPatch`]), so it is ONE undo step, and the live sound is
 //!   stored in the other slot at the same time.
 //! * **The first switch** starts the comparison: B begins as a copy of A, so nothing changes
@@ -51,6 +51,15 @@ pub(super) struct AbState {
     slots: BTreeMap<DeviceKey, AbSlot>,
     /// The devices the rack view shows a chip for.
     shown: BTreeSet<DeviceKey>,
+}
+
+/// A slot holds settings, not looks: two that differ in a skin alone are the same.
+fn without_skins(mut snapshot: DeviceSnapshot) -> DeviceSnapshot {
+    snapshot
+        .devices
+        .iter_mut()
+        .for_each(atomik_model::strip_skins);
+    snapshot
 }
 
 /// A switch that an undo or redo is about to cross: the device, the settings it holds now and
@@ -131,6 +140,7 @@ impl<S: EngineSink> AppCore<S> {
             }
         }
         DeviceSnapshot::capture(self.doc(), std::slice::from_ref(device), false)
+            .map(without_skins)
             .map_err(|e| e.to_string())
     }
 
@@ -312,6 +322,7 @@ impl<S: EngineSink> AppCore<S> {
             .filter_map(|(k, _)| {
                 let snapshot =
                     DeviceSnapshot::capture(self.document.doc(), std::slice::from_ref(k), false)
+                        .map(without_skins)
                         .ok()?;
                 Some((k.clone(), snapshot, at))
             })

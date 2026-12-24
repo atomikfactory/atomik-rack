@@ -1,6 +1,6 @@
 {
   "format": "atomik-project",
-  "version": 52,
+  "version": 53,
   "compat": 44,
   "ignorable": {
     "camera": 45,

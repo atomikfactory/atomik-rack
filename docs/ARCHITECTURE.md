@@ -49,7 +49,7 @@ The picture shows the main arrows only; the table below is exact.
 | `atomik-stems` | [crates/stems](../crates/stems) | none (thiserror) | none | Stem separation by signal processing, pure and deterministic, with no model and no download: an STFT (`Stft`, 2048 points, hop 512) and `separate`: chunks of 20 s with 1 s of context and a linear crossfade, a harmonic/percussive split by median filters across time and across frequency (soft masks) for the drums, the harmonic part below a 150 Hz crossover for the bass, the centred harmonic part above it for the vocals (a mono input gets the 200 Hz to 5 kHz band at a lower weight) and the residual for the other stem, so the four add up to the mix; a progress callback, a cancel flag and a `StemSink` that receives the finished samples in order |
 | `atomik-stems-ml` | [crates/stems-ml](../crates/stems-ml) | stems, download (tract-core, flate2, rustfft, thiserror) | none | The optional learned separation, Spleeter 4-stem: `Checkpoint` reads the TensorFlow 1 checkpoint inside Deezer's `4stems.tar.gz` (tar, gzip, the LevelDB-style table of variables, `float32` only, every offset and size checked), `Unet` builds the network of one stem on `tract-core` (strided `Conv`, `Deconv`, batch norm folded into a multiply and add, ELU from `min`/`max`/`exp`, skip concatenations, a dilated mask convolution with a sigmoid), `Spleeter` runs the 4096-point STFT, the four networks (on four threads when memory allows), the ratio masks and the inverse transform patch by patch (512 frames, about 12 s) into the same `StemSink` the built-in split uses, with progress and cancel; `model` pins the one file (address, size, SHA-256, the one redirect host) and what the consent dialog says about it; `testing` makes a tiny checkpoint and archive for tests (the real weights are never in the repository) |
 | `atomik-tab` | [crates/tab](../crates/tab) | core (thiserror, quick-xml, flate2, pdf-writer) | none | Fretted-instrument tablature, pure and headless: the instrument catalogue (`instrument.rs`: strings in tab order with re-entrant tunings, the banjo drone with its start fret, doubled courses, capo and partial capo, custom tunings of 1 to 12 strings), cost-based fretting with a Viterbi pass over sequences (`fretting.rs`), the spelled chord-name grammar (`chord.rs`) and key-aware transposer with capo shapes (`transpose.rs`), the grader of a played pass (`grade.rs`: verdicts, accuracy, session, latency calibration), the chord trainer's chord sets, timed and listen drills and best scores per chord pair (`trainer.rs`, see 6zb), the voicing generator for any tuning with fingers, barres, ranking and a cache (`voicing.rs`), chord sheets in the chords-over-lyrics and bracket forms (`sheet.rs`), the neutral `TabScore` with tracks, notes and techniques (`score.rs`), ASCII tab read and write (`ascii.rs`), the Guitar Pro readers for `.gp3`, `.gp4`, `.gp5`, `.gpx` and `.gp` (`gp/`, see 6t) and MusicXML read and write (`musicxml/`, see 6v), and the PDF printouts of a tab and of a chord sheet (`pdf/`, see 6zc) |
-| `atomik-model` | [crates/model](../crates/model) | core, device-sdk, tab | none | The document: rack, cables, console, song, sample pool, sampler zones, clip step grids; commands, undo, `.atomik` files (format v52), track folders, colours and comments (`organise.rs`), the music theory of the note editors (`theory.rs`), sequencer patterns (`steps.rs`), auto-mapping, pad helpers and slicing helpers (`slices.rs`), the generated documents of the stress options and benches (`stress.rs`), the tab sidecar of note clips (`tab_data.rs`), its edit operations (`tab_edit.rs`) and the technique renderer (`tab_render.rs`), the song chord sheets (`chord_sheets.rs`) |
+| `atomik-model` | [crates/model](../crates/model) | core, device-sdk, tab | none | The document: rack, cables, console, song, sample pool, sampler zones, clip step grids; commands, undo, `.atomik` files (format v53), track folders, colours and comments (`organise.rs`), the music theory of the note editors (`theory.rs`), sequencer patterns (`steps.rs`), auto-mapping, pad helpers and slicing helpers (`slices.rs`), the generated documents of the stress options and benches (`stress.rs`), the tab sidecar of note clips (`tab_data.rs`), its edit operations (`tab_edit.rs`) and the technique renderer (`tab_render.rs`), the song chord sheets (`chord_sheets.rs`) |
 | `atomik-audio-io` | [crates/audio-io](../crates/audio-io) | core, engine | none | cpal streams driving the engine, duplex input, telemetry |
 | `atomik-midi-io` | [crates/midi-io](../crates/midi-io) | core, device-sdk, engine | none | MIDI input and exact event timing, the timed MIDI output scheduler (`out`: a queue per port, the frame-to-time conversion and the output thread), the parser of the control path (`parse_message`), raw ports for control surfaces (`ports`), the control-surface drivers (`surface`: pure, bytes in, actions out, bytes out) and the Standard MIDI File reader and writer (`smf`, pure bytes) |
 | `atomik-interchange` | [crates/interchange](../crates/interchange) | none (thiserror, quick-xml, flate2) | none | Readers for song files of other DAWs, pure and bounded: the Reason 12-14 `X15_FILE` sector container (`x15`), its IFF chunks (`iff`), the song (`reason`: tempo and meter automation, devices, tracks, note, audio and automation clips, recordings, the embedded audio; its `Song` is the description every reader returns), the DAWproject files of Bitwig Studio, Studio One and Cubase (`dawproject`: a small zip reader, a capped XML tree and the walk that flattens the arrangement, in beats or seconds, to the same `Song`; see DQ in DECISIONS.md), `.vstpreset` sections (`vstpreset`) and `testing` (a zip, a WAV and a DAWproject song built in code for the tests of the readers and the app); the app maps what they return onto `WorkflowCommand::ImportProject` |
@@ -270,7 +270,11 @@ WAV ◄──wav::write── Vec<Vec<f32>> ◄──render_offline── Engine
   (`view.toggle_rack_navigator`, no default key) toggles it; the choice is `show_rack_navigator` in
   `ui-state.json` (default on). A new `RackView` has it off, so hosts and goldens that do not ask
   for it are unchanged.
-- **Project files** are `.atomik` JSON, format version 52 (older versions still load; version 52 adds a mixer group
+- **Project files** are `.atomik` JSON, format version 53 (older versions still load; version 53 adds
+  a device's `"skin"` (the id of the skin its front panel is drawn with, written only when set, an
+  unknown id kept; not ignorable, so a project with one says `"compat": 53`, while any
+  other differs from its version 52 file in the version line alone and a project that uses a feature of
+  version 52 says `"compat": 52`); version 52 adds a mixer group
   inside another group (a VCA group's `"parent"`, the id of the group above it, at most `MAX_VCA_DEPTH` (8) levels, no
   loop) and more than 64 mixer snapshots (up to `MAX_SNAPSHOTS`, 256): neither is ignorable, so a project that uses one
   says `"compat": 52` and an older version refuses it ("needs a reader of version 52 or later"), while any other
@@ -2183,6 +2187,18 @@ of them touching the engine or the audio thread.
   File > Export > MIDI Export Resolution (`file.midi_resolution` with `native`, `960` or `480`) sets the
   resolution of the files written from then on and is kept in `workflow.json`. The QA server has
   `session_midi` (MCP.md).
+
+### 2.15b Device skins
+
+`RackDevice::skin` is the id of the skin the front panel is drawn with ([crates/ui/src/skin.rs](../crates/ui/src/skin.rs)
+names them; the model keeps any text of 1 to 32 characters, empty being the standard panel).
+[crates/model/src/device_skin.rs](../crates/model/src/device_skin.rs) has `Command::SetSkin`, one undo step like
+`SetColor`, batchable, which records nothing when nothing changes and reports `ViewChanged` only. Project format 53
+saves it on the device; `save_device_item` strips it, `ApplyPatch` and `ResetDevice` leave it (the skins inside a
+container too) and A/B compares without it. In the app ([app_core_skin.rs](../crates/app/src/app_core_skin.rs)) the
+device menu's Skin submenu runs `rack.set_skin` on the selection, and `WorkflowPrefs::new_device_skin` is given to the
+devices a user's command makes (create, add, replace, MIDI import, a loaded library item), inside that command's undo
+step; a paste, a duplicate, Combine, a load and undo never apply it.
 
 ### 2.16 Track organisation
 
@@ -6151,7 +6167,7 @@ the context menus in the **Clipboard, selection and context menus** bullet, and 
 creation chain in the **Creation chain** bullet.
 
 - **Registry and keymap data** ([ui/src/keymap](../crates/ui/src/keymap), pure, no window system).
-  `Registry::bundled()` lists every command (711) by a stable dotted id with label, group, default
+  `Registry::bundled()` lists every command (712) by a stable dotted id with label, group, default
   context, an optional choice argument, and the flags `repeatable`, `menu` and `can_decline`.
   `default_keymap.json` (embedded) holds two profiles, `standard` and `legacy` (the keys of earlier
   versions), as `{ command, arg?, context, chords, os? }`. `Cmd` in a chord is the logical primary
@@ -6761,7 +6777,10 @@ creation chain in the **Creation chain** bullet.
   joined to its undo step (`AppCore::create_instrument_track`; a library item is
   `UiAction::InsertLibraryTrack` / `LoadTarget::NewTrack`). The
   Create and Replace Device submenus list `atomik_ui::browser::device_groups` (rows built by the
-  shell, `Spec::Rows`, running `create.device` and `rack.replace_device` with the type id). Undo steps
+  shell, `Spec::Rows`, running `create.device` and `rack.replace_device` with the type id). Instruments are listed
+  under headings (`Entry::Heading`) and effects in a submenu per purpose; the table keyed by type id is
+  [device_menu_groups.rs](../crates/app/src/device_menu_groups.rs), and a test fails when a built-in one
+  is in no group. Undo steps
   carry a name from `Command::label` ([labels.rs](../crates/model/src/labels.rs)), kept per step
   in the `Document` and read by `undo_label` / `redo_label` for the Edit menu and `session_status`.
   Cables are coloured by `cables::role_of`, and `CableVisibility` has `SelectedOnly` and

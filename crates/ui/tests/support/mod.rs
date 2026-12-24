@@ -12,6 +12,7 @@ pub mod plugin;
 pub mod sampler;
 pub mod seq;
 pub mod sheet;
+pub mod skin;
 pub mod slicer;
 pub mod song;
 pub mod starter;
@@ -64,6 +65,7 @@ pub fn device(k: &str, type_id: &str, name: &str) -> RackDevice {
         plugin: None,
         column: 0,
         patch_name: String::new(),
+        skin: String::new(),
         midi_out: None,
         headphone: None,
         mods: Vec::new(),

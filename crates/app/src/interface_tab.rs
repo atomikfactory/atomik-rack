@@ -9,6 +9,7 @@ use crate::keymap_store::{ReverseMode, WorkflowPrefs, ZOOM_STEPS};
 use crate::performance::{Level, Performance};
 use atomik_model::ThinLevel;
 use atomik_ui::kurbo::{Point, Rect, RoundedRect};
+use atomik_ui::skin::SkinId;
 use atomik_ui::widget::KnobRange;
 use atomik_ui::{
     Align, Canvas, CanvasExt, Key, PointerButton, TextRun, Theme, ThemeChoice, UiEvent,
@@ -25,6 +26,8 @@ pub struct UiPrefs {
     pub theme: ThemeChoice,
     /// The zoom of every window in percent.
     pub app_zoom: u16,
+    /// The skin a new instrument gets.
+    pub new_device_skin: Option<SkinId>,
     /// How far a drag has to travel.
     pub knob_range: KnobRange,
     /// Hovering a control shows its value.
@@ -66,6 +69,7 @@ impl UiPrefs {
         Self {
             theme: prefs.theme,
             app_zoom: prefs.app_zoom,
+            new_device_skin: prefs.new_device_skin,
             knob_range: prefs.knob_range,
             value_tooltips: prefs.value_tooltips,
             automation_thinning: prefs.automation_thinning,
@@ -80,6 +84,7 @@ impl UiPrefs {
     pub fn apply_to(self, prefs: &mut WorkflowPrefs) {
         prefs.theme = self.theme;
         prefs.app_zoom = self.app_zoom;
+        prefs.new_device_skin = self.new_device_skin;
         prefs.knob_range = self.knob_range;
         prefs.value_tooltips = self.value_tooltips;
         prefs.automation_thinning = self.automation_thinning;
@@ -111,6 +116,8 @@ pub enum UiRow {
     KeepVersions,
     /// The frame rate, render size and automatic workers (steps through the choices).
     Performance,
+    /// The skin a new instrument gets (steps through Standard and the skins).
+    NewSkin,
 }
 
 /// One row of the tab.
@@ -146,6 +153,15 @@ pub fn step_zoom(percent: u16, back: bool) -> u16 {
     let at = ZOOM_STEPS.iter().position(|&z| z == percent).unwrap_or(1);
     let n = ZOOM_STEPS.len();
     ZOOM_STEPS[if back { (at + n - 1) % n } else { (at + 1) % n }]
+}
+
+/// The choice after `skin` in Standard and [`SkinId::ALL`] (wrapping), `back` going the other
+/// way.
+pub fn step_skin(skin: Option<SkinId>, back: bool) -> Option<SkinId> {
+    let choices: Vec<Option<SkinId>> = std::iter::once(None).chain(SkinId::ALL.map(Some)).collect();
+    let at = choices.iter().position(|c| *c == skin).unwrap_or(0);
+    let n = choices.len();
+    choices[if back { (at + n - 1) % n } else { (at + 1) % n }]
 }
 
 /// The Interface tab state.
@@ -262,6 +278,16 @@ impl InterfaceTab {
                 self.prefs.performance.label(self.auto).to_string(),
                 false,
             ),
+            (
+                UiRow::NewSkin,
+                "Skin for new instruments",
+                "The front panel a new instrument that has one gets; a loaded song keeps its own.",
+                self.prefs
+                    .new_device_skin
+                    .map_or("Standard", SkinId::label)
+                    .to_string(),
+                false,
+            ),
         ] {
             let rect = Rect::new(x0, y, x0 + inner, y + ROW);
             let button = if matches!(which, UiRow::ValueTooltips | UiRow::AutoColor) {
@@ -313,6 +339,9 @@ impl InterfaceTab {
             UiRow::ReverseMode => self.prefs.reverse_mode = self.prefs.reverse_mode.next(),
             UiRow::KeepVersions => {
                 self.prefs.keep_versions = step_keep_versions(self.prefs.keep_versions, back);
+            }
+            UiRow::NewSkin => {
+                self.prefs.new_device_skin = step_skin(self.prefs.new_device_skin, back);
             }
             UiRow::Performance => {
                 self.prefs.performance = self.prefs.performance.step(back);

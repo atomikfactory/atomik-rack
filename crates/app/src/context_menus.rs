@@ -5,6 +5,7 @@
 
 use crate::app_core::DuckMenu;
 use crate::commands::{ChopStep, FreezeMenu, ScaleStep};
+use crate::device_menu_groups;
 use atomik_model::ThinLevel;
 use atomik_model::theory::{ChordKind, DiatonicSize, PITCH_NAMES, ScaleKind};
 use atomik_ui::ContextTarget;
@@ -19,6 +20,7 @@ use atomik_ui::context_menu::{Entry, MenuItemDef, Spec, SubmenuDef};
 use atomik_ui::key_rows::Fold;
 use atomik_ui::keymap::{ROOT_ARGS, SCALE_ARGS};
 use atomik_ui::piano_roll::NoteTools;
+use atomik_ui::skin::skins_for;
 
 /// What decides which items of a context menu can be chosen.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -633,62 +635,74 @@ pub struct DeviceMenus {
     pub replace: Vec<DeviceGroup>,
 }
 
-/// The most rows a list of device types shows in one panel; a longer list is split into
-/// submenus of [`CHUNK_ROWS`] types each, named by their first and last device.
-const MAX_ROWS: usize = 14;
-/// How many types each part of a split list holds.
-const CHUNK_ROWS: usize = 12;
-
-/// The rows listing `types`: one item each running `command` with the type id as its argument,
-/// split into named parts when there are more than [`MAX_ROWS`].
-fn type_rows(command: &str, types: &[(&'static str, &'static str)]) -> Vec<Entry> {
-    let item = |(type_id, name): &(&'static str, &'static str)| {
-        Entry::Item(MenuItemDef {
-            command: command.to_string(),
-            arg: Some((*type_id).to_string()),
-            label: (*name).to_string(),
-            shortcut: None,
-            enabled: true,
-            checked: None,
-            swatch: None,
-        })
-    };
-    if types.len() <= MAX_ROWS {
-        return types.iter().map(item).collect();
-    }
-    types
-        .chunks(CHUNK_ROWS)
-        .map(|part| {
-            Entry::Submenu(SubmenuDef {
-                label: format!("{} - {}", part[0].1, part[part.len() - 1].1),
-                enabled: true,
-                entries: part.iter().map(item).collect(),
-            })
-        })
-        .collect()
+/// One row running `command` with the type id as its argument.
+fn type_row(command: &str, (type_id, name): (&str, &str)) -> Entry {
+    Entry::Item(MenuItemDef {
+        command: command.to_string(),
+        arg: Some(type_id.to_string()),
+        label: name.to_string(),
+        shortcut: None,
+        enabled: true,
+        checked: None,
+        swatch: None,
+    })
 }
 
-/// The rows of a device submenu: a submenu per family (the types themselves when there is
-/// only one family).
+/// The rows listing the types of one family: the instruments under a heading per group, the
+/// effects in a submenu per group (see [`device_menu_groups`]), every other family flat. A type
+/// no group names comes last.
+fn type_rows(command: &str, family: &DeviceGroup) -> Vec<Entry> {
+    let table = match family.name {
+        "Instruments" => device_menu_groups::INSTRUMENT_GROUPS,
+        "Effects" => device_menu_groups::EFFECT_GROUPS,
+        _ => &[],
+    };
+    let (groups, rest) = device_menu_groups::split(table, &family.types);
+    let item = |t: &(&'static str, &'static str)| type_row(command, *t);
+    let mut rows = Vec::new();
+    for (label, types) in groups {
+        if family.name == "Instruments" {
+            if !rows.is_empty() {
+                rows.push(Entry::Separator);
+            }
+            rows.push(Entry::Heading(label.to_string()));
+            rows.extend(types.iter().map(item));
+        } else {
+            rows.push(Entry::Submenu(SubmenuDef {
+                label: label.to_string(),
+                enabled: true,
+                entries: types.iter().map(item).collect(),
+            }));
+        }
+    }
+    if !rows.is_empty() && !rest.is_empty() {
+        rows.push(Entry::Separator);
+    }
+    rows.extend(rest.iter().map(item));
+    rows
+}
+
+/// The rows of a device submenu: a submenu per family (the family's rows themselves when there
+/// is only one).
 fn group_rows(command: &str, groups: &[DeviceGroup]) -> Vec<Entry> {
     match groups {
         [] => Vec::new(),
-        [only] => type_rows(command, &only.types),
+        [only] => type_rows(command, only),
         many => many
             .iter()
             .map(|g| {
                 Entry::Submenu(SubmenuDef {
                     label: g.name.to_string(),
                     enabled: true,
-                    entries: type_rows(command, &g.types),
+                    entries: type_rows(command, g),
                 })
             })
             .collect(),
     }
 }
 
-/// The `specs` of `target` with the device types of `menus` added: the families of the Create
-/// submenu are followed by a submenu per family listing the types (`create.device`), and the
+/// The `specs` of `target` with the device types of `menus` added: the Create submenu starts with
+/// a submenu per family listing the types (`create.device`), and the
 /// device menu gets a Replace Device submenu after it (`rack.replace_device`), greyed when
 /// nothing can replace the selected device.
 pub fn with_device_menus(
@@ -704,10 +718,10 @@ pub fn with_device_menus(
                 enabled,
                 mut items,
             } => {
+                // The families first; the commands that open the browser after them.
                 let rows = group_rows("create.device", &menus.create);
                 if !rows.is_empty() {
-                    items.push(Spec::Separator);
-                    items.push(Spec::Rows(rows));
+                    items.splice(0..0, [Spec::Rows(rows), Spec::Separator]);
                 }
                 out.push(Spec::Submenu {
                     label: "Create",
@@ -725,6 +739,45 @@ pub fn with_device_menus(
                 }
             }
             other => out.push(other),
+        }
+    }
+    out
+}
+
+/// The `specs` of a rack device menu with the Skin submenu of the primary device, after the
+/// A/B items: Standard and the skins of its type, the one it wears checked (none for an id this
+/// version does not know). `device` is the type and the stored skin, `None` for a device whose
+/// type has only the standard panel: nothing is added then.
+pub fn with_skin_menu(specs: Vec<Spec>, device: Option<(&str, &str)>) -> Vec<Spec> {
+    let Some((type_id, current)) = device else {
+        return specs;
+    };
+    let row = |arg: &'static str, label: &'static str, on: bool| Spec::Item {
+        command: "rack.set_skin",
+        arg: Some(arg),
+        label: Some(label),
+        enabled: true,
+        checked: Some(on),
+    };
+    let mut rows = vec![row(
+        crate::app_core::STANDARD_SKIN_ARG,
+        "Standard",
+        current.is_empty(),
+    )];
+    rows.extend(skins_for(type_id).map(|s| row(s.id(), s.label(), current == s.id())));
+    let mut skin = Some(Spec::submenu("Skin", rows));
+    let mut out = Vec::with_capacity(specs.len() + 1);
+    for spec in specs {
+        let here = matches!(
+            spec,
+            Spec::Item {
+                command: "device.ab_copy",
+                ..
+            }
+        );
+        out.push(spec);
+        if here {
+            out.extend(skin.take());
         }
     }
     out
@@ -1880,7 +1933,7 @@ mod tests {
             .find(|e| match e {
                 Entry::Item(i) => i.label == label,
                 Entry::Submenu(s) => s.label == label,
-                Entry::Separator => false,
+                Entry::Heading(_) | Entry::Separator => false,
             })
             .unwrap_or_else(|| panic!("no row {label}"))
     }
@@ -2335,29 +2388,63 @@ mod tests {
         }
     }
 
-    #[test]
-    fn a_short_family_lists_its_types_and_a_long_one_is_split_into_named_parts() {
-        let short = type_rows("create.device", &group("X", 14).types);
-        assert_eq!(short.len(), 14);
-        assert!(short.iter().all(|e| matches!(e, Entry::Item(_))));
-        let long = type_rows("create.device", &group("X", 30).types);
-        let parts: Vec<(&str, usize)> = long
-            .iter()
+    /// The labels of `rows`: headings marked `#`, submenus `>` with their rows' labels.
+    fn shape(rows: &[Entry]) -> Vec<String> {
+        rows.iter()
             .map(|e| match e {
-                Entry::Submenu(s) => (s.label.as_str(), s.entries.len()),
-                other => panic!("{other:?}"),
+                Entry::Item(i) => i.label.clone(),
+                Entry::Heading(h) => format!("#{h}"),
+                Entry::Separator => "-".into(),
+                Entry::Submenu(s) => format!("{}>{}", s.label, shape(&s.entries).join(",")),
             })
-            .collect();
-        assert_eq!(parts, [("A - L", 12), ("M - X", 12), ("Y - AD", 6)]);
-        // Every row carries its type as the argument.
-        if let Entry::Submenu(s) = &long[2]
-            && let Entry::Item(i) = &s.entries[0]
-        {
-            assert_eq!(
-                (i.command.as_str(), i.arg.as_deref()),
-                ("create.device", Some("Y"))
-            );
-        }
+            .collect()
+    }
+
+    #[test]
+    fn instruments_go_under_headings_effects_into_submenus_and_unknown_types_last() {
+        let family = |name, types: &[(&'static str, &'static str)]| DeviceGroup {
+            name,
+            types: types.to_vec(),
+        };
+        let instruments = family(
+            "Instruments",
+            &[
+                ("x.new", "New"),
+                ("atomik.organ", "Organ"),
+                ("atomik.mono-bass", "Mono Bass"),
+                ("atomik.poly-synth", "Poly Synth"),
+            ],
+        );
+        assert_eq!(
+            shape(&type_rows("create.device", &instruments)),
+            [
+                "#Synths",
+                "Poly Synth",
+                "Mono Bass",
+                "-",
+                "#Keys and Strings",
+                "Organ",
+                "-",
+                "New"
+            ]
+        );
+        let effects = family(
+            "Effects",
+            &[
+                ("x.new", "New"),
+                ("atomik.eq", "EQ"),
+                ("atomik.gate", "Gate"),
+            ],
+        );
+        assert_eq!(
+            shape(&type_rows("create.device", &effects)),
+            ["Dynamics>Gate", "EQ and Filters>EQ", "-", "New"]
+        );
+        // A family with no table stays flat, however long, in the order given.
+        let long = group("Utilities", 30);
+        let rows = type_rows("create.device", &long);
+        assert_eq!(rows.len(), 30);
+        assert!(rows.iter().all(|e| matches!(e, Entry::Item(_))));
     }
 
     #[test]
@@ -2395,7 +2482,7 @@ mod tests {
                 .map(|r| match r {
                     Entry::Item(i) => usize::from(i.command == command),
                     Entry::Submenu(s) => rows_with(&s.entries, command),
-                    Entry::Separator => 0,
+                    Entry::Heading(_) | Entry::Separator => 0,
                 })
                 .sum()
         }

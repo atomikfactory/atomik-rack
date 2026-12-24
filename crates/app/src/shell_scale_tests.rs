@@ -97,7 +97,8 @@ fn labels(s: &Shell<NullBackend>) -> Vec<String> {
         .filter_map(|e| match e {
             atomik_ui::context_menu::Entry::Item(i) => Some(i.label.clone()),
             atomik_ui::context_menu::Entry::Submenu(m) => Some(format!("{}>", m.label)),
-            atomik_ui::context_menu::Entry::Separator => None,
+            atomik_ui::context_menu::Entry::Heading(_)
+            | atomik_ui::context_menu::Entry::Separator => None,
         })
         .collect()
 }

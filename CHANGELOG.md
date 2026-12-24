@@ -8,6 +8,21 @@ may break APIs and the patch and project formats.
 
 ## [Unreleased]
 
+### Added
+
+- **Instrument skins.** Right-click a Mono Bass, an Organ or a Drum machine and choose **Skin > Hardware**: brushed or
+  painted metal, wood ends, skirted knobs, coloured pads and drawbars. The Mono Bass also has **Synthwave**, a striped
+  sunset over a neon grid. A skin changes the look only: the controls stay where they are and the sound is the same. It
+  is saved in the song, and Settings > Interface > Skin for new instruments picks what new instruments get.
+- **Project format 53.** A song that uses a skin needs this version or a later one.
+
+### Fixed
+
+- **The Create menu of the rack is grouped by purpose.** Synths no longer sit in a folder named after the drum
+  machine: Create > Instruments lists every instrument under Synths, Samplers and Drums, or Keys and Strings, and
+  Create > Effects has a submenu per purpose instead of alphabetical ranges. Replace Device uses the same groups, and
+  the commands that open the browser now come after the device lists.
+
 ## [0.5.0] - 2026-12-23
 
 The first full release of Atomik Rack that is not a release candidate. It is 0.5.0-rc.13 with updated dependencies.

@@ -527,7 +527,12 @@
 //! project that uses either is written with `"compat": 52`, so an older version refuses it (it needs a reader of version
 //! 52 or later) instead of playing the groups flat or failing on the snapshot count, and any other project differs from
 //! its version 51 file in the version line alone (a project that uses a feature of version 51 says `"compat": 51`).
-//! Saving always writes version 52, with `"compat": 44` and the `"ignorable"` list (see [`schema`]) when the project has no ARA data, no state file, no pattern offset, no more than 32 interface channels, no 88.2 or 192 kHz rate, no channel switched off, none of the lane features of version 51 and none of the features of version 52: a reader of 44 opens the file and drops the launcher, the per-note expression, the tab data, the sheets, the song harmony and the pitch edits, one warning each.
+//! Version 53 adds the device field `"skin"` after `"color"` (see [`crate::RackDevice::skin`]): the id of the skin the
+//! device's front panel is drawn with, 1 to 32 characters, written only when the device has one; an id this version does
+//! not know is kept. It plays nothing, but it cannot be listed as ignorable (a device may sit inside a container), so a
+//! project with a skin is written with `"compat": 53` and any other project differs from its version 52 file in the
+//! version line alone (a project that uses a feature of version 52 says `"compat": 52`).
+//! Saving always writes version 53, with `"compat": 44` and the `"ignorable"` list (see [`schema`]) when the project has no ARA data, no state file, no pattern offset, no more than 32 interface channels, no 88.2 or 192 kHz rate, no channel switched off, none of the lane features of version 51, none of the features of version 52 and no skin: a reader of 44 opens the file and drops the launcher, the per-note expression, the tab data, the sheets, the song harmony and the pitch edits, one warning each.
 
 use crate::console::{
     BUS_TYPE, CHANNEL_TYPE, Console, ConsoleBus, ConsoleChannel, FX_SLOTS, MASTER_TYPE,
@@ -641,8 +646,8 @@ pub const PROJECT_FORMAT: &str = "atomik-project";
 /// information) and 39 (no send follow, no parallel channels) and 40 (no master tune) and 41 (no
 /// modulation slots) and 42 (no CV inputs, macro kinds or split pass flags on containers) and 43
 /// (no live track grooves) and 44 (no controller lanes outside note clips) and 46 (no ARA edits) and
-/// 47 (no plugin state files) and 48 (no pattern offsets).
-pub const PROJECT_VERSION: u32 = 52;
+/// 47 (no plugin state files) and 48 (no pattern offsets) and 52 (no device skins).
+pub const PROJECT_VERSION: u32 = 53;
 
 fn int(v: &Value, path: &JsonPath) -> Result<i64, ModelError> {
     v.as_i64()

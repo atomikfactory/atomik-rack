@@ -19,13 +19,17 @@ pub(crate) fn save(doc: &RackDoc) -> String {
     // channel switched off (format 50) a reader of 50: an older reader would drop them, play
     // them wrongly or fail on a channel index. One that uses a saved lane split, a lane groove
     // or stacked audio lanes (format 51) needs a reader of 51, and one with a group inside a
-    // group or more than 64 mixer snapshots (format 52) a reader of 52.
+    // group or more than 64 mixer snapshots (format 52) a reader of 52, and one with a device
+    // skin (format 53) a reader of 53: an older reader would lose it on the next save.
+    let needs_53 = uses_skin(doc);
     let needs_52 = uses_format_52(doc);
     let needs_51 = uses_format_51(doc);
     let needs_50 = uses_high_rate(doc) || !doc.channels_off.is_none();
     let needs_49 = uses_pattern_offset(doc) || uses_wide_interface(doc);
-    let compat = if needs_52 || doc.ara.has_data() || doc.uses_state_files() {
+    let compat = if needs_53 || doc.ara.has_data() || doc.uses_state_files() {
         PROJECT_VERSION
+    } else if needs_52 {
+        52
     } else if needs_51 {
         51
     } else if needs_50 {
@@ -45,8 +49,8 @@ pub(crate) fn save(doc: &RackDoc) -> String {
                 .collect();
             let _ = writeln!(w, "  \"ignorable\": {{\n{}\n  }},", rows.join(",\n"));
         }
-    } else if needs_52 {
-        // Said outright, so a reader before 52 answers "needs a reader of version 52 or later".
+    } else if needs_53 {
+        // Said outright, so a reader before 53 answers "needs a reader of version 53 or later".
         let _ = writeln!(w, "  \"compat\": {PROJECT_VERSION},");
     }
     let _ = writeln!(w, "  \"sample_rate\": {},", doc.sample_rate);
@@ -412,6 +416,24 @@ pub(super) fn write_song(w: &mut String, song: &Song) {
     }
     let _ = writeln!(w, "{}]", if song.tracks.is_empty() { "" } else { "\n    " });
     let _ = writeln!(w, "  }}");
+}
+
+/// Whether any device, inside containers and snapshot effects too, has a skin (format 53): the file is then written
+/// with `"compat": 53`, so a reader before 53 refuses it instead of dropping the skins.
+fn uses_skin(doc: &RackDoc) -> bool {
+    fn any(devices: &[crate::RackDevice]) -> bool {
+        devices
+            .iter()
+            .any(|d| !d.skin.is_empty() || d.inner.as_deref().is_some_and(|i| any(&i.devices)))
+    }
+    any(&doc.devices)
+        || doc.console.snapshots.iter().any(|s| {
+            s.state
+                .wiring
+                .iter()
+                .flat_map(|w| w.values())
+                .any(|w| w.effects.as_deref().is_some_and(any))
+        })
 }
 
 /// Whether the project uses something of format 52: a mixer group inside another group, or more

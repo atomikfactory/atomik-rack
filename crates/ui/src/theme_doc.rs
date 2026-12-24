@@ -654,6 +654,7 @@ fn blank() -> Theme {
         meter_mid: z,
         meter_high: z,
         glow: Glow::OFF,
+        skin: None,
     };
     theme.dark = true;
     theme

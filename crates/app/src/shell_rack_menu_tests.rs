@@ -112,21 +112,21 @@ fn the_create_submenu_lists_the_families_and_then_every_device_type_by_family() 
         .filter_map(|e| match e {
             Entry::Item(i) => Some(i.command.as_str()),
             Entry::Submenu(s) => Some(s.label.as_str()),
-            Entry::Separator => None,
+            Entry::Heading(_) | Entry::Separator => None,
         })
         .collect();
     assert_eq!(
         labels,
         [
-            "create.instrument",
-            "create.effect",
-            "create.player",
             "Instruments",
             "Effects",
             "Utilities",
             "Modulators",
             "Players",
-            "Containers"
+            "Containers",
+            "create.instrument",
+            "create.effect",
+            "create.player",
         ]
     );
     let args = menu_args(&s, "create.device");

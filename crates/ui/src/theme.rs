@@ -166,6 +166,9 @@ pub struct Theme {
     pub meter_high: Color,
     /// The glow on the level meters and the playhead line (off unless the theme sets it).
     pub glow: Glow,
+    /// Set only in the theme a skinned front panel is painted with (see
+    /// [`crate::skin::panel_theme`]); never part of a theme file.
+    pub skin: Option<crate::skin::PanelStyle>,
 }
 
 impl Default for Theme {
@@ -312,6 +315,7 @@ impl Theme {
             meter_mid: c(0xe0, 0xa8, 0x3c),
             meter_high: c(0xe8, 0x5d, 0x3f),
             glow: Glow::OFF,
+            skin: None,
         }
     }
 
@@ -389,6 +393,7 @@ impl Theme {
             meter_mid: c(0xb8, 0x78, 0x00),
             meter_high: c(0xc4, 0x3e, 0x1f),
             glow: Glow::OFF,
+            skin: None,
         }
     }
 }
@@ -415,6 +420,29 @@ impl Theme {
     /// `ink` at `alpha` (0 to 1): a faint line or highlight over a surface of this theme.
     pub fn overlay(&self, alpha: f32) -> Color {
         self.ink.with_alpha(alpha)
+    }
+
+    /// The colour of type in a display window: `standard`, or the skin's on a skinned panel.
+    pub(crate) fn lcd_ink(&self, standard: Color) -> Color {
+        self.skin.map_or(standard, |s| s.lcd_text)
+    }
+
+    /// [`Self::lcd_ink`] for secondary type (the muted text colour of a standard panel).
+    pub(crate) fn lcd_dim(&self) -> Color {
+        self.skin.map_or(self.text_muted, |s| s.lcd_muted)
+    }
+
+    /// The colour of the type caption under a device's name.
+    pub(crate) fn caption_ink(&self) -> Color {
+        match self.skin.map(|s| s.lettering) {
+            Some(crate::skin::Lettering::Neon { title, .. }) => title,
+            _ => self.text_muted,
+        }
+    }
+
+    /// The weight of a control's label: printed lettering is heavier.
+    pub(crate) fn label_weight(&self) -> u16 {
+        if self.skin.is_some() { 600 } else { 400 }
     }
 
     /// The accent colour of a device: its own colour, else a hue hashed from its type id.
@@ -692,6 +720,7 @@ mod tests {
             plugin: None,
             column: 0,
             patch_name: String::new(),
+            skin: String::new(),
             midi_out: None,
             headphone: None,
             mods: Vec::new(),

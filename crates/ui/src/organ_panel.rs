@@ -278,6 +278,11 @@ pub fn paint_drawbar<C: Canvas + ?Sized>(
 ) {
     let (x, top, bottom) = drawbar_travel(r);
     let pos = position(p, value);
+    if theme.skin.is_some() {
+        let number = value.round() as i32;
+        crate::skin_paint::drawbar(c, theme, r, n, pos, number, label);
+        return;
+    }
     c.text(
         &TextRun::new(
             format!("{}", value.round() as i32),

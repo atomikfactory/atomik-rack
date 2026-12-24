@@ -398,6 +398,10 @@ rewrites one.
   `sh scripts/format-corpus.sh 42 42` after the example project is saved at the new version, then
   regenerate the two summary goldens above.
 
+Format 53 (a device's skin) is covered by [the model test](../crates/model/tests/skin.rs) (the command and its undo,
+what keeps the skin and what leaves it alone, the field, `"compat": 53` only when one is used, the refusals); the
+corpus file `atomik-v53.atomik` and its goldens follow the rules above.
+
 Format 52 (a mixer group inside a group, more than 64 mixer snapshots) is covered by
 [the model test](../crates/model/tests/groups_format52.rs) (the command and its undo, the refusals, the levels,
 mutes and solos through the levels, the bus of a nested group playing into the bus above, the fields,

@@ -4503,6 +4503,7 @@ impl<B: AudioBackend> Shell<B> {
             self.clear_tooltip();
         }
         self.core.set_knob_range(self.workflow.knob_range);
+        self.core.set_default_skin(self.workflow.new_device_skin);
         self.core
             .set_automation_thinning(self.workflow.automation_thinning.fraction());
         self.core.set_auto_color(self.workflow.auto_color);
@@ -7885,6 +7886,7 @@ impl<B: AudioBackend> Shell<B> {
             ("rack.load_master_chain", None) => self.begin_load_master_chain(),
             ("rack.load_master_chain", Some(path)) => self.core.load_master_chain(Path::new(path)),
             ("rack.reset_device", None) => self.core.reset_selected_device(),
+            ("rack.set_skin", Some(skin)) => self.core.set_skin_of_selection(skin),
             ("rack.clean_up_bass", None) => {
                 self.patch_menu = None;
                 self.core.clean_up_bass();
@@ -8739,6 +8741,14 @@ impl<B: AudioBackend> Shell<B> {
         // The rack menus list the device types by family.
         if pane == Pane::Rack {
             specs = context_menus::with_device_menus(target, specs, &self.core.device_menus());
+        }
+        // A device of a type with skins lists them.
+        if target == ContextTarget::Device {
+            let skin = self.core.skin_menu();
+            specs = context_menus::with_skin_menu(
+                specs,
+                skin.as_ref().map(|(t, s)| (t.as_str(), s.as_str())),
+            );
         }
         // The clip menu lists the installed ARA plugins.
         let mut ara_plugins = None;
@@ -13340,6 +13350,7 @@ pub const SHELL_COMMAND_IDS: &[&str] = &[
     "rack.save_master_chain",
     "rack.save_patch",
     "rack.save_to_library",
+    "rack.set_skin",
     "rack.toggle_match",
     "rack.wheel_pick",
     "sequencer.clear_lane_groove",
