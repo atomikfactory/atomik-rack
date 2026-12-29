@@ -269,3 +269,66 @@ fn the_new_device_skin_is_a_setting_that_old_files_lack() {
         Some(SkinId::Synthwave)
     );
 }
+
+#[test]
+fn a_chosen_skin_is_what_the_next_device_of_the_type_gets() {
+    let mut c = core(Some(SkinId::Hardware));
+    let pick = |c: &mut AppCore<RecordingSink>, key: &DeviceKey, skin: &str| {
+        c.view.set_selection(std::slice::from_ref(key), Some(key));
+        c.set_skin_of_selection(skin);
+    };
+    let bass = create(&mut c, BASS);
+    pick(&mut c, &bass, "synthwave");
+    let depth = c.document.undo_depth();
+    let second = create(&mut c, BASS);
+    assert_eq!(skin(&c, &second), "synthwave");
+    assert_eq!(
+        c.document.undo_depth(),
+        depth + 1,
+        "one step with the create"
+    );
+    let organ = create(&mut c, ORGAN);
+    assert_eq!(skin(&c, &organ), "hardware", "another type: the setting");
+    // Standard is a choice too, and goes before the setting.
+    pick(&mut c, &second, STANDARD_SKIN_ARG);
+    let third = create(&mut c, BASS);
+    assert_eq!(skin(&c, &third), "");
+    assert_eq!(skin(&c, &bass), "synthwave", "the others keep theirs");
+    // Choosing the skin a device already has counts.
+    pick(&mut c, &bass, "synthwave");
+    let fourth = create(&mut c, BASS);
+    assert_eq!(skin(&c, &fourth), "synthwave");
+}
+
+#[test]
+fn a_chosen_skin_works_without_the_setting_and_an_unknown_one_falls_back_to_it() {
+    let mut c = core(None);
+    c.set_type_skins([(BASS.to_owned(), "synthwave".to_owned())].into());
+    let bass = create(&mut c, BASS);
+    assert_eq!(skin(&c, &bass), "synthwave");
+    c.set_type_skins([(BASS.to_owned(), "from-the-future".to_owned())].into());
+    let bass = create(&mut c, BASS);
+    assert_eq!(skin(&c, &bass), "");
+    c.set_default_skin(Some(SkinId::Hardware));
+    let bass = create(&mut c, BASS);
+    assert_eq!(skin(&c, &bass), "hardware");
+}
+
+#[test]
+fn the_chosen_skins_are_saved_with_the_preferences() {
+    use crate::keymap_store::WorkflowPrefs;
+    let prefs = WorkflowPrefs {
+        instrument_skins: [
+            (BASS.to_owned(), "from-the-future".to_owned()),
+            (ORGAN.to_owned(), STANDARD_SKIN_ARG.to_owned()),
+        ]
+        .into(),
+        ..WorkflowPrefs::default()
+    };
+    assert_eq!(WorkflowPrefs::from_json(&prefs.to_json()).unwrap(), prefs);
+    let odd = WorkflowPrefs::from_json(r#"{"instrument_skins":{"a":1,"b":"hardware"}}"#).unwrap();
+    assert_eq!(
+        odd.instrument_skins,
+        [("b".to_owned(), "hardware".to_owned())].into()
+    );
+}

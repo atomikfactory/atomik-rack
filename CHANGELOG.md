@@ -18,6 +18,8 @@ may break APIs and the patch and project formats.
   changes the look only: the controls stay where they are and the sound is the same. It is drawn with vector shapes, so
   it is sharp at every zoom, and it is saved in the song. Settings > Interface > Skin for new instruments picks
   Hardware or Synthwave for the instruments you add.
+- **A chosen skin is remembered.** The skin you pick on an instrument is what the next instrument of the same type gets,
+  in the same song and in new ones. Standard is remembered too. Songs you load keep what they have.
 - **Project format 53.** A song that uses a skin needs this version or a later one.
 
 ### Fixed

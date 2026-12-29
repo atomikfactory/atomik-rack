@@ -288,7 +288,7 @@ impl InterfaceTab {
             (
                 UiRow::NewSkin,
                 "Skin for new instruments",
-                "The front panel a new instrument that has one gets; a loaded song keeps its own.",
+                "Until you choose a skin on that instrument: the last one chosen is then the default.",
                 self.prefs
                     .new_device_skin
                     .map_or("Standard", SkinId::label)

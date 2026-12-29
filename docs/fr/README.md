@@ -331,8 +331,10 @@ contenir une copie.
 change que l'apparence : les commandes restent à leur place et le son est le même. Faites un clic droit sur l'appareil
 et choisissez **Habillage** ; avec plusieurs appareils sélectionnés, le choix s'applique à tous ceux qui ont cet
 habillage, en une seule étape d'annulation. L'habillage est enregistré avec le morceau, et un patch enregistré ne le
-contient pas. Réglages > Interface > **Habillage des nouveaux instruments** choisit celui d'un nouvel instrument, parmi
-les habillages que plusieurs instruments partagent ; les morceaux chargés gardent le leur.
+contient pas. L'habillage choisi est retenu : le prochain instrument du même type le reçoit, dans ce morceau et dans les
+nouveaux (choisissez Standard pour revenir en arrière). Pour les instruments dont vous n'avez jamais choisi l'habillage,
+Réglages > Interface > **Habillage des nouveaux instruments** en choisit un parmi ceux que plusieurs instruments
+partagent. Les morceaux chargés gardent le leur.
 
 ### Six-Op FM et le synthé à tables d'ondes {#six-op-fm-and-the-wavetable-synth}
 
