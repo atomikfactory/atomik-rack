@@ -56,8 +56,10 @@ pub const MANIFEST: &str = "factory.json";
 pub const MANIFEST_VERSION: u32 = 1;
 /// The most a manifest may hold, in bytes.
 const MAX_MANIFEST_BYTES: u64 = 4 * 1024 * 1024;
-/// How many folders above the program are searched for a source checkout.
-const CHECKOUT_DEPTH: usize = 4;
+/// How many folders above the program are searched for a source checkout: a test program of a build
+/// with its own target folder (`target/<triple>/debug/deps`, or `target/llvm-cov-target/debug/deps`
+/// of the coverage run) is the deepest.
+const CHECKOUT_DEPTH: usize = 5;
 
 /// Why a factory folder could not be opened.
 #[derive(Debug, thiserror::Error)]
@@ -356,6 +358,18 @@ mod tests {
             Some(tmp.0.join("factory"))
         );
         assert_eq!(find_folder(None, &no_env, &real), None);
+        // The test programs of a plain build, of a build for a target and of the coverage run.
+        for deps in [
+            "target/debug/deps",
+            "target/x86_64-unknown-linux-gnu/debug/deps",
+            "target/llvm-cov-target/debug/deps",
+        ] {
+            assert_eq!(
+                find_folder(Some(&tmp.0.join(deps).join("session-1a2b")), &no_env, &real),
+                Some(tmp.0.join("factory")),
+                "{deps}"
+            );
+        }
     }
 
     #[test]
