@@ -112,10 +112,13 @@ jobs:
             find target/llvm-cov-target -name '*.profraw' -size 0 -print -delete
           fi
       # The report of this shard only: its profiles and its test programs. The gate is applied to
-      # the merge of all of them in the `report` job.
+      # the merge of all of them in the `report` job. A child that is killed while it writes leaves
+      # a damaged profile: `--failure-mode all` skips it with a warning (the default stops at the
+      # first one) and still fails when no profile can be read. The gate and the floors notice a
+      # loss that matters.
       - name: Report of the shard
         run: >-
-          cargo llvm-cov report
+          cargo llvm-cov report --failure-mode all
           --ignore-filename-regex "$IGNORE_FILENAME_REGEX"
           --lcov --output-path 'lcov-${{ matrix.shard }}.info'
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
