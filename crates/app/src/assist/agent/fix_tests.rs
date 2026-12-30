@@ -1,7 +1,7 @@
 //! `apply_fix` end to end: a scripted model proposes the fixes of findings an analysis listed, the
 //! user accepts, and the whole thing is one undo step.
 
-use super::tests::{pump, request};
+use super::tests::{pump, pump_waiting, request};
 use super::*;
 use crate::app_core::AppCore;
 use crate::assist::test_support::{add_track, core};
@@ -143,18 +143,6 @@ fn a_finding_the_song_moved_past_comes_back_to_the_model_as_a_sentence() {
 
 // ------------------------------------------------------------------------ from a real analysis
 
-/// Polls until the request ends: an analysis renders, so a minute, not ten seconds.
-fn pump_slow(agent: &mut AssistAgent, c: &mut Core) {
-    for _ in 0..30_000 {
-        agent.poll(c);
-        if !agent.busy() {
-            return;
-        }
-        std::thread::sleep(std::time::Duration::from_millis(2));
-    }
-    panic!("the request did not end");
-}
-
 /// The id of the first finding with a fix that `tool` lists on the analysis test song. The same
 /// song gives the same ids on every run, so a script can name it before the request.
 fn first_fixable(tool: &str) -> String {
@@ -199,7 +187,7 @@ fn analyse_then_fix(tool: &str, id: &str) {
     agent
         .start(&mut c, request("fix what is wrong with my mix", script))
         .unwrap();
-    pump_slow(&mut agent, &mut c);
+    pump_waiting(&mut agent, &mut c);
     assert!(handle.unmet().is_empty());
     let seen = handle.requests();
     let analysed = format!("{:?}", seen[1].messages);

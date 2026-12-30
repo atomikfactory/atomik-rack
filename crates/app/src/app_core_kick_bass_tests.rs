@@ -27,7 +27,7 @@ fn wait(c: &mut AppCore<RecordingSink>) {
     let mut waited = 0;
     while c.kick_bass_running() {
         waited += 1;
-        assert!(waited < 6_000, "the check did not finish");
+        assert!(waited < 15_000, "the check did not finish");
         std::thread::sleep(Duration::from_millis(20));
         c.transport_frame(0.0);
     }

@@ -15,7 +15,7 @@
 
 use super::beat_tests::{accept_and_check, proposal_text};
 use super::prompt::system_prompt;
-use super::tests::request;
+use super::tests::{pump_waiting, request};
 use super::*;
 use crate::app_core::{AppCore, default_registry};
 use crate::assist::test_support::golden;
@@ -25,22 +25,8 @@ use crate::kick_bass::tests::scene;
 use crate::sink::RecordingSink;
 use atomik_ai::testing::{FakeHandle, FakeProvider, Reply};
 use serde_json::json;
-use std::time::Duration;
 
 type Core = AppCore<RecordingSink>;
-
-/// Polls until the request ends: analyses and the measurement render, so a minute, not ten
-/// seconds.
-fn pump_slow(agent: &mut AssistAgent, c: &mut Core) {
-    for _ in 0..30_000 {
-        agent.poll(c);
-        if !agent.busy() {
-            return;
-        }
-        std::thread::sleep(Duration::from_millis(2));
-    }
-    panic!("the request did not end");
-}
 
 /// The lines of the card of `id` that the measurement wrote.
 fn measured(c: &Core, id: &str) -> Vec<String> {
@@ -126,7 +112,7 @@ fn run(s: &Scenario, reply: &str) -> (Core, AssistAgent, FakeHandle) {
     let handle = script.handle();
     let mut agent = AssistAgent::new(None);
     agent.start(&mut c, request(s.text, script)).unwrap();
-    pump_slow(&mut agent, &mut c);
+    pump_waiting(&mut agent, &mut c);
     assert!(handle.unmet().is_empty(), "{:?}", handle.unmet());
     (c, agent, handle)
 }

@@ -42,9 +42,11 @@ pub fn pump(agent: &mut AssistAgent, core: &mut AppCore<RecordingSink>) {
 }
 
 /// Polls until the request ends, waiting between polls for a worker thread (the agent's own, or
-/// the one of a measurement) for up to ten seconds.
+/// the one of a measurement). The bound only ends a request that hangs: a measurement renders, and
+/// the coverage run renders many times slower than a plain build.
 pub fn pump_waiting(agent: &mut AssistAgent, core: &mut AppCore<RecordingSink>) {
-    for _ in 0..5_000 {
+    let started = std::time::Instant::now();
+    while started.elapsed() < Duration::from_secs(300) {
         agent.poll(core);
         if !agent.busy() {
             return;
