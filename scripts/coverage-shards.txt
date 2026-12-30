@@ -1,17 +1,32 @@
 # The test shards of the Coverage workflow (see scripts/coverage-shards.py), one per line:
 #
-#   <shard name>: <package> <package> ...
+#   <shard name>: <entry> <entry> ...
 #
-# The shard named `rest` has the single entry `*`: every workspace package that no other shard
-# lists, so a new crate is tested (and measured) without anyone editing this file. The
-# times are the test time of each group in the last full run that finished (the build comes on top).
-# Move a package when a shard grows past about half an hour of tests.
+# An entry is a package, one test program of a package (`package#program`) or the tests of a
+# package whose name contains a text (`package/text`, an earlier shard goes first). A package that
+# is split has a shard that lists it alone: that one runs everything the parts do not take. The
+# shard named `rest` has the single entry `*`: every workspace package that no other shard lists.
+# So a new test, a renamed module and a new crate are measured without anyone editing this file.
+#
+# The times are the test time of each group on a slow day (the build, 3 to 10 minutes, comes on
+# top). The same commit takes up to three times longer on one runner than on another and a job is
+# stopped after an hour, so split or move a group that grows past about 25 minutes.
 
-# about 27 minutes of tests: the offline render tests are the longest executables of the project
+# about 17 minutes: every effect demo, rendered at several block sizes and worker counts
+render-fx: atomik-render#fx_demo atomik-render#character_demo
+# about 15 minutes: the other whole example songs
+render-demos: atomik-render#determinism_examples atomik-render#container_demo atomik-render#granular_demo atomik-render#guitar_amp_demo atomik-render#player_demo
+# about 24 minutes
 render: atomik-render
-# about 17 minutes
+# about 19 minutes: every factory song, template and patch is rendered and measured
+app-factory: atomik-app/app_core::factory_tests
+# about 25 minutes
+app-core: atomik-app/app_core::
+# about 15 minutes
 app: atomik-app
+# about 20 minutes
+ui: atomik-ui
 # about 18 minutes
-views: atomik-ui atomik-devices atomik-dsp
-# about 5 minutes: everything else
+devices: atomik-devices atomik-dsp
+# about 7 minutes: everything else
 rest: *

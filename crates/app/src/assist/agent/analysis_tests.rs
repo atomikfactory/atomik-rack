@@ -24,10 +24,11 @@ fn tool_results(messages: &[Message]) -> Vec<(bool, String)> {
         .collect()
 }
 
-/// Polls until the request ends: a render is slower than a read, so a minute, not ten seconds.
+/// Polls until the request ends, as `pump_waiting` does, and counts the polls.
 fn pump_slow(agent: &mut AssistAgent, c: &mut crate::app_core::AppCore<RecordingSink>) -> usize {
     let mut frames = 0;
-    for _ in 0..30_000 {
+    // Five minutes of polls.
+    for _ in 0..150_000 {
         agent.poll(c);
         frames += 1;
         if !agent.busy() {

@@ -47,7 +47,7 @@ fn wait(s: &mut Shell<NullBackend>) {
     let mut t = 0.0;
     while s.core().kick_bass_running() {
         waited += 1;
-        assert!(waited < 6_000, "the check did not finish");
+        assert!(waited < 15_000, "the check did not finish");
         std::thread::sleep(Duration::from_millis(20));
         t += 0.02;
         s.frame_at(t);
@@ -142,7 +142,7 @@ fn the_panel_shows_the_result_as_soon_as_the_check_ends_without_another_input() 
     let mut t = 0.0;
     while s.is_busy() {
         waited += 1;
-        assert!(waited < 6_000, "the check did not finish");
+        assert!(waited < 15_000, "the check did not finish");
         std::thread::sleep(Duration::from_millis(20));
         t += 0.02;
         s.frame_at(t);
