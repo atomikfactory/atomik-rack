@@ -35,7 +35,7 @@
 
 use crate::autolayout::{self, CONTENT_X, MARGIN_TOP, PanelSpec, SAMPLE_STRIP_W, Section, TITLE_H};
 use crate::canvas::{Align, Canvas, CanvasExt, TextRun, pt};
-use crate::theme::{Theme, mix};
+use crate::theme::Theme;
 use crate::widget::current_value;
 use atomik_audio_file::PeakPyramid;
 use atomik_device_sdk::DeviceDescriptor;
@@ -434,12 +434,15 @@ pub(crate) fn paint_panel<C: Canvas + ?Sized>(
     grain: &GrainInfo<'_>,
 ) {
     let r = panel.wave;
+    // Everything here is drawn in the display window.
+    let accent = theme.data(0, accent);
     c.fill_with(RoundedRect::from_rect(r, 3.0), theme.lcd);
     c.stroke_with(
         RoundedRect::from_rect(r.inset(-0.5), 3.5),
         1.0,
         theme.ink.with_alpha(0.07),
     );
+    crate::skin_paint::frame(c, theme, r);
     let inner = wave_inner(r);
     let (position, spray) = markers(device, desc, grain.meters);
     let x_of = |f: f32| inner.x0 + f64::from(f.clamp(0.0, 1.0)) * inner.width();
@@ -470,7 +473,7 @@ pub(crate) fn paint_panel<C: Canvas + ?Sized>(
         c.stroke_with(
             Line::new(pt(x, inner.y0 + 3.0), pt(x, inner.y1 - 3.0)),
             1.5,
-            mix(accent, Color::WHITE, 0.55).with_alpha(a),
+            theme.lift(accent, 0.55).with_alpha(a),
         );
     }
     // The position: a line with a triangle on top.
@@ -478,14 +481,14 @@ pub(crate) fn paint_panel<C: Canvas + ?Sized>(
     c.stroke_with(
         Line::new(pt(x, inner.y0 + 4.0), pt(x, inner.y1)),
         1.5,
-        mix(accent, Color::WHITE, 0.3),
+        theme.lift(accent, 0.3),
     );
     let mut tri = BezPath::new();
     tri.move_to(pt(x - 4.0, inner.y0));
     tri.line_to(pt(x + 4.0, inner.y0));
     tri.line_to(pt(x, inner.y0 + 5.0));
     tri.close_path();
-    c.fill_with(tri, mix(accent, Color::WHITE, 0.3));
+    c.fill_with(tri, theme.lift(accent, 0.3));
     // The source.
     let label = match (shown_zone(device, grain.meters), grain.sample) {
         (Some(_), Some(s)) => strip_lines(Some(s)).0,
@@ -495,14 +498,14 @@ pub(crate) fn paint_panel<C: Canvas + ?Sized>(
         label,
         pt(r.x0 + 8.0, r.y1 - 5.0),
         8.5,
-        theme.text_muted,
+        theme.lcd_dim(),
     ));
     c.text(
         &TextRun::new(
             format!("{} %", (position * 100.0).round() as i32),
             pt(r.x1 - 8.0, r.y1 - 5.0),
             8.5,
-            theme.text_muted,
+            theme.lcd_dim(),
         )
         .align(Align::End),
     );
@@ -543,7 +546,7 @@ pub(crate) fn paint_zone_wave<C: Canvas + ?Sized>(
     c.stroke_with(
         Line::new(pt(area.x0, cy.round() + 0.5), pt(area.x1, cy.round() + 0.5)),
         0.5,
-        theme.section_line,
+        theme.lcd_rule(),
     );
     let columns = area.width().floor().max(1.0) as usize;
     let column: Box<dyn Fn(usize) -> Option<(f32, f32)>> = match zone {

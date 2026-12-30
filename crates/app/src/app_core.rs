@@ -340,6 +340,9 @@ pub struct AppCore<S: EngineSink> {
     manual_rec: bool,
     /// The skin a device the user creates gets (see `app_core_skin`).
     default_skin: Option<atomik_ui::skin::SkinId>,
+    /// The skin last chosen on a device of each type, which goes before `default_skin` (see
+    /// `app_core_skin`).
+    type_skins: std::collections::BTreeMap<String, String>,
     /// The track the master keyboard plays in Separated mode (session state, forgotten when a
     /// document is replaced).
     mki: Option<DeviceKey>,
@@ -806,6 +809,7 @@ impl<S: EngineSink> AppCore<S> {
             auto_armed: Vec::new(),
             manual_rec: false,
             default_skin: None,
+            type_skins: std::collections::BTreeMap::new(),
             mki: None,
             master_keyboard: crate::master_keyboard::MasterKeyboard::default(),
             arranged_track: None,
@@ -1410,7 +1414,7 @@ impl<S: EngineSink> AppCore<S> {
         let unique = self.ara_unique_before(&command);
         // The devices there are, to tell the ones this command makes (for the default skin).
         let skin_before =
-            (self.default_skin.is_some() && !mode.silent && skin_ops::creates_devices(&command))
+            (self.skins_new_devices() && !mode.silent && skin_ops::creates_devices(&command))
                 .then(|| skin_ops::device_types(self.document.doc()));
         let applied = catch_unwind(AssertUnwindSafe(|| {
             if mode.silent {

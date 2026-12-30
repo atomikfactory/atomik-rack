@@ -7,60 +7,139 @@
 //!
 //! A skinned front panel is painted with a theme of its own ([`panel_theme`]): the colour tokens
 //! are replaced so every painter stays legible without knowing about skins, and [`Theme::skin`]
-//! carries the few differences of shape ([`PanelStyle`]), drawn by `skin_paint`. The back panel
-//! and the rack around it keep the user's theme.
+//! carries the differences of shape ([`PanelStyle`]), drawn by `skin_paint`. The back panel and
+//! the rack around it keep the user's theme.
+//!
+//! Each instrument has its own module under `skins/` with the palette, the style and the picture
+//! of each of its skins. A part the shared toolkit does not draw is a function of that module,
+//! given to the style as a hook (`Surface::Custom`, `Knobs::Custom`, `PanelStyle::picture`, …).
 
+// A style is compared to tell whether a panel has to be recorded again. Two hooks taken for
+// equal or for different by the address of their function only cost a wasted or a skipped
+// recording of an identical picture.
+#![allow(unpredictable_function_pointer_comparisons)]
+
+use crate::autolayout::Section;
+use crate::canvas::TextRun;
+use crate::display_list::DisplayList;
+use crate::skins;
 use crate::theme::Theme;
+use vello::kurbo::{Point, Rect};
 use vello::peniko::Color;
 
-/// A skin a device can wear.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum SkinId {
-    /// The instrument as a piece of gear of its own: painted metal, wood ends, skirted knobs and
-    /// printed lettering.
-    Hardware,
-    /// An original mid-80s night drive: indigo to violet, a striped sun over a neon grid, pink
-    /// and cyan lettering. A panel skin, unrelated to the app's Synthwave theme.
-    Synthwave,
+/// Declares [`SkinId`] with its stored ids, menu names and the device types that have each one.
+/// The menu order of a type is the order of this table.
+macro_rules! skins {
+    ($($(#[$doc:meta])* $variant:ident = $id:literal, $label:literal, [$($type:ident),+];)+) => {
+        /// A skin a device can wear.
+        #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+        pub enum SkinId {
+            $($(#[$doc])* $variant,)+
+        }
+
+        impl SkinId {
+            /// Every skin, in menu order.
+            pub const ALL: [SkinId; [$($id),+].len()] = [$(SkinId::$variant),+];
+
+            /// The id a project or a setting stores.
+            pub fn id(self) -> &'static str {
+                match self {
+                    $(SkinId::$variant => $id,)+
+                }
+            }
+
+            /// The name a menu shows (English; translated where it is drawn).
+            pub fn label(self) -> &'static str {
+                match self {
+                    $(SkinId::$variant => $label,)+
+                }
+            }
+
+            /// The device types that have this skin.
+            pub(crate) fn types(self) -> &'static [&'static str] {
+                match self {
+                    $(SkinId::$variant => &[$(skins::$type::TYPE),+],)+
+                }
+            }
+        }
+
+        /// The values of the Set Skin command: the standard panel and every skin id.
+        pub(crate) const SKIN_ARGS: &[&str] = &["standard", $($id),+];
+        /// The names of those values in the command palette.
+        pub(crate) const SKIN_CHOICES: &[(&str, &str)] =
+            &[("standard", "Skin: Standard"), $(($id, concat!("Skin: ", $label))),+];
+    };
 }
 
-/// The device types that have the Hardware skin.
-const HARDWARE_TYPES: [&str; 3] = ["atomik.mono-bass", "atomik.organ", "atomik.drum-machine"];
-/// The device types that have the Synthwave skin.
-const SYNTHWAVE_TYPES: [&str; 1] = ["atomik.mono-bass"];
+skins! {
+    /// The instrument as a piece of gear of its own: no two instruments share a look.
+    Hardware = "hardware", "Hardware", [poly_synth, mono_bass, dual_layer, semi_modular,
+        wavetable, fm, fm6, granular, graintable, organ, plucked, physical, sampler,
+        drum_machine, loop_slicer];
+    /// Neon on a mid-80s night, with a picture of its own on each instrument. A panel skin,
+    /// unrelated to the app's Synthwave theme.
+    Synthwave = "synthwave", "Synthwave", [poly_synth, mono_bass, wavetable, fm, drum_machine,
+        loop_slicer];
+    /// Northern lights over dark mountains.
+    Aurora = "aurora", "Aurora", [poly_synth];
+    /// Blue to black water, sonar rings and a lantern fish.
+    DeepSea = "deep-sea", "Deep Sea", [mono_bass];
+    /// Coral and blue print on off-white paper.
+    Duotone = "duotone", "Duotone", [dual_layer];
+    /// Cut earth layers in ochre, rust and slate.
+    Strata = "strata", "Strata", [dual_layer];
+    /// A green circuit board with gold traces.
+    Circuit = "circuit", "Circuit", [semi_modular];
+    /// Cream enamel of a 60s laboratory, with a round gauge.
+    Laboratory = "laboratory", "Laboratory", [semi_modular];
+    /// Map paper with contour lines.
+    Contour = "contour", "Contour", [wavetable];
+    /// A black cabinet with chunky pixel art.
+    Arcade = "arcade", "Arcade", [fm];
+    /// Six linked stars on a night sky.
+    Constellation = "constellation", "Constellation", [fm6];
+    /// A matte black aviation panel.
+    Cockpit = "cockpit", "Cockpit", [fm6];
+    /// A warm desert at dusk.
+    Dunes = "dunes", "Dunes", [granular];
+    /// A particle cloud in violet and rose.
+    Nebula = "nebula", "Nebula", [granular];
+    /// Ink drops blooming in water on white paper.
+    Ink = "ink", "Ink", [graintable];
+    /// Slate clouds, rain and one lightning line.
+    Storm = "storm", "Storm", [graintable];
+    /// Dark stone and a stained-glass window.
+    Cathedral = "cathedral", "Cathedral", [organ];
+    /// Burgundy velvet, brass and a stage light.
+    JazzClub = "jazz-club", "Jazz Club", [organ];
+    /// Amber to black burst lacquer.
+    Sunburst = "sunburst", "Sunburst", [plucked];
+    /// Red and black, an open fan and a lace edge.
+    Fiesta = "fiesta", "Fiesta", [plucked];
+    /// Pale ice-glass with facets.
+    Crystal = "crystal", "Crystal", [physical];
+    /// Old bell bronze with a green patina.
+    Bronze = "bronze", "Bronze", [physical];
+    /// A tape cassette with its reels.
+    Cassette = "cassette", "Cassette", [sampler];
+    /// A black record with its tone arm.
+    Vinyl = "vinyl", "Vinyl", [sampler];
+    /// A concrete wall with sprayed shapes.
+    Street = "street", "Street", [drum_machine];
+    /// Layered cut paper in teal, coral and cream.
+    PaperCut = "paper-cut", "Paper Cut", [loop_slicer];
+}
 
 impl SkinId {
-    /// Every skin, in menu order.
-    pub const ALL: [SkinId; 2] = [SkinId::Hardware, SkinId::Synthwave];
-
-    /// The id a project or a setting stores.
-    pub fn id(self) -> &'static str {
-        match self {
-            SkinId::Hardware => "hardware",
-            SkinId::Synthwave => "synthwave",
-        }
-    }
-
-    /// The name a menu shows (English; translated where it is drawn).
-    pub fn label(self) -> &'static str {
-        match self {
-            SkinId::Hardware => "Hardware",
-            SkinId::Synthwave => "Synthwave",
-        }
-    }
-
     /// The skin of a stored id; `None` for the standard panel (empty) and for an id this version
     /// does not know, which draws as the standard panel and is kept in the song.
     pub fn from_id(id: &str) -> Option<SkinId> {
         SkinId::ALL.into_iter().find(|s| s.id() == id)
     }
 
-    /// The device types that have this skin.
-    pub(crate) fn types(self) -> &'static [&'static str] {
-        match self {
-            SkinId::Hardware => &HARDWARE_TYPES,
-            SkinId::Synthwave => &SYNTHWAVE_TYPES,
-        }
+    /// Whether several instruments have the skin, so it can be asked of any new instrument.
+    pub fn shared(self) -> bool {
+        self.types().len() > 1
     }
 
     /// Whether the device type has this skin.
@@ -79,8 +158,58 @@ pub fn skins_for(type_id: &str) -> impl Iterator<Item = SkinId> + '_ {
     SkinId::ALL.into_iter().filter(move |s| s.fits(type_id))
 }
 
-const fn rgb(r: u8, g: u8, b: u8) -> Color {
+/// An opaque colour.
+pub(crate) const fn rgb(r: u8, g: u8, b: u8) -> Color {
     Color::from_rgba8(r, g, b, 255)
+}
+
+/// What is painted over the gradient of the body, from the body's rectangle.
+pub type SurfaceHook = fn(&mut DisplayList, &Theme, Rect);
+/// The picture in the name column, from the area it may use (the drawing is clipped to it).
+pub type PictureHook = fn(&mut DisplayList, &Theme, Rect);
+/// A rack ear, from its rectangle; `true` for the left one. The screws are drawn over it.
+pub type EarHook = fn(&mut DisplayList, &Theme, Rect, bool);
+/// A knob: its centre, its normalized value, whether it is bipolar, the accent.
+pub type KnobHook = fn(&mut DisplayList, &Theme, Point, f64, bool, Color);
+/// A fader: its cell, its normalized value, the accent.
+pub type FaderHook = fn(&mut DisplayList, &Theme, Rect, f64, Color);
+/// The face of a push button or of a toggle; the lettering and the lamp go over it.
+pub type FaceHook = fn(&mut DisplayList, &Theme, Rect);
+/// The surround of a display window, from the window's rectangle.
+pub type WindowHook = fn(&mut DisplayList, &Theme, Rect);
+/// A device's name.
+pub type NameHook = fn(&mut DisplayList, &Theme, TextRun);
+/// A section title with its rule.
+pub type TitleHook = fn(&mut DisplayList, &Theme, &Section);
+/// A drum pad.
+pub type PadHook = fn(&mut DisplayList, &Theme, Rect, PadState<'_>);
+/// An organ drawbar.
+pub type DrawbarHook = fn(&mut DisplayList, &Theme, Rect, Drawbar<'_>);
+
+/// What a drum pad shows.
+#[derive(Debug, Clone, Copy)]
+pub struct PadState<'a> {
+    /// The pad, 1 to 16.
+    pub pad: u8,
+    /// Its sample's name; empty for an empty pad.
+    pub name: &'a str,
+    /// The pad being edited.
+    pub selected: bool,
+    /// The flash of a pad just played, 0 to 1.
+    pub lit: f32,
+}
+
+/// What a drawbar shows.
+#[derive(Debug, Clone, Copy)]
+pub struct Drawbar<'a> {
+    /// Its place in the registration, from 0.
+    pub n: usize,
+    /// How far it is pulled, 0 to 1.
+    pub pos: f64,
+    /// The figure written over it.
+    pub number: i32,
+    /// The footage written under it.
+    pub label: &'a str,
 }
 
 /// The rack ears of a skinned panel (the screws are always drawn over them).
@@ -92,24 +221,31 @@ pub enum Ears {
     Metal,
     /// Dark metal with a thin lit edge of this colour.
     Neon(Color),
+    /// The instrument's own.
+    Custom(EarHook),
 }
 
-/// What is painted on the body of a skinned panel, over its gradient.
+/// The material painted on the body of a skinned panel, over its gradient.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Surface {
+    /// The gradient alone.
+    Plain,
     /// Brushed metal.
     Brushed,
     /// A soft sheen on lacquer.
     Lacquer,
     /// A band of colour along the top.
     Band(Color),
-    /// A striped sun over a perspective grid in the name column.
-    NightDrive {
-        /// The colour of the horizon and the grid.
-        horizon: Color,
-        /// The sun, top and bottom.
-        sun: [Color; 2],
-    },
+    /// Sprayed paint: a fine speckle.
+    Painted,
+    /// Enamel: a gloss along the top.
+    Enamel,
+    /// Paper: short fibres.
+    Paper,
+    /// Glass: slanted reflections.
+    Glass,
+    /// The instrument's own.
+    Custom(SurfaceHook),
 }
 
 /// The lettering of the name and the section titles.
@@ -125,15 +261,26 @@ pub enum Lettering {
         /// The shadow of the name and the start of the rules (their end is the title colour).
         shadow: Color,
     },
+    /// The instrument's own.
+    Custom {
+        /// The colour of the caption under the name.
+        caption: Color,
+        /// Draws the name.
+        name: NameHook,
+        /// Draws a section title.
+        section: TitleHook,
+    },
 }
 
-/// The knobs and faders.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// The knobs, and the look of the faders.
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Knobs {
-    /// Black skirt, fluted grip and metal cap inside printed ticks.
+    /// Black skirt, fluted grip and metal cap inside printed ticks; black fader caps.
     Skirted,
-    /// A dark body with a chrome rim inside a lit value arc.
+    /// A dark body with a chrome rim inside a lit value arc; chrome fader caps.
     Rimmed,
+    /// The instrument's own.
+    Custom(KnobHook),
 }
 
 /// The surround of a display window.
@@ -143,20 +290,43 @@ pub enum Windows {
     Bezel,
     /// A thin line of this colour.
     Outline(Color),
+    /// The instrument's own.
+    Custom(WindowHook),
+}
+
+/// The colours of what is drawn inside a display window, on the theme's `lcd`: curves,
+/// waveforms, algorithm diagrams.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Display {
+    /// One per data series: the first is the main one (waveforms, the first oscillator, slot or
+    /// operator), then the second, and so on to the sixth operator.
+    pub series: [Color; 6],
+    /// Axis and guide lines.
+    pub rule: Color,
 }
 
 /// What a skin changes besides the colour tokens of the theme: which shape each part takes.
-/// A new skin is a new set of parts and tokens in [`panel_theme`].
+/// A new skin is a set of parts and tokens in its instrument's module.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct PanelStyle {
     /// Rack ears.
     pub ears: Ears,
-    /// Body.
+    /// Material of the body.
     pub surface: Surface,
+    /// The picture under the name.
+    pub picture: Option<PictureHook>,
     /// Name and section titles.
     pub lettering: Lettering,
     /// Knobs and faders.
     pub knobs: Knobs,
+    /// Faders, when the knobs' own look does not suit.
+    pub fader: Option<FaderHook>,
+    /// The face of push buttons and toggles.
+    pub button: Option<FaceHook>,
+    /// Drum pads.
+    pub pad: Option<PadHook>,
+    /// Organ drawbars.
+    pub drawbar: Option<DrawbarHook>,
     /// Display windows.
     pub windows: Windows,
     /// The bar of the name plate and the status lamp: the device's own colour, else the accent.
@@ -167,6 +337,26 @@ pub struct PanelStyle {
     pub lcd_muted: Color,
     /// Type on a push button.
     pub button_text: Color,
+    /// Data drawn in a display window.
+    pub display: Display,
+}
+
+/// The tokens, the accent and the parts of one skin of one instrument.
+#[derive(Debug, Clone)]
+pub(crate) struct Look {
+    pub(crate) theme: Theme,
+    pub(crate) accent: Color,
+    pub(crate) style: PanelStyle,
+}
+
+impl Look {
+    pub(crate) fn new(theme: Theme, accent: Color, style: PanelStyle) -> Self {
+        Look {
+            theme,
+            accent,
+            style,
+        }
+    }
 }
 
 /// The theme and the accent a front panel of `type_id` wearing `skin` is painted with; `None`
@@ -176,133 +366,18 @@ pub fn panel_theme(skin: SkinId, type_id: &str, color: Option<[u8; 3]>) -> Optio
     if !skin.fits(type_id) {
         return None;
     }
-    let (mut t, accent, mut style) = match skin {
-        SkinId::Hardware => hardware(type_id),
-        SkinId::Synthwave => synthwave(),
-    };
+    let Look {
+        mut theme,
+        accent,
+        mut style,
+    } = skins::look(skin, type_id)?;
     style.bar = color.map_or(accent, |[r, g, b]| rgb(r, g, b));
-    t.skin = Some(style);
-    Some((t, accent))
-}
-
-/// The tokens, the accent and the parts of the Hardware skin of `type_id`.
-fn hardware(type_id: &str) -> (Theme, Color, PanelStyle) {
-    let bass = type_id == "atomik.mono-bass";
-    let organ = type_id == "atomik.organ";
-    let light = bass || organ;
-    let (top, bottom, text, muted, ear, accent) = if bass {
-        (
-            rgb(0xcf, 0xd2, 0xd4),
-            rgb(0xac, 0xb0, 0xb3),
-            rgb(0x14, 0x15, 0x17),
-            rgb(0x24, 0x26, 0x29),
-            rgb(0x6d, 0x35, 0x17),
-            rgb(0xa8, 0x24, 0x14),
-        )
-    } else if organ {
-        (
-            rgb(0xf0, 0xe5, 0xc9),
-            rgb(0xdc, 0xcb, 0xa4),
-            rgb(0x2b, 0x1a, 0x10),
-            rgb(0x45, 0x30, 0x1f),
-            rgb(0x6d, 0x35, 0x17),
-            rgb(0x8c, 0x1f, 0x1a),
-        )
-    } else {
-        (
-            rgb(0x42, 0x45, 0x47),
-            rgb(0x30, 0x33, 0x35),
-            rgb(0xf6, 0xf1, 0xe6),
-            rgb(0xdc, 0xd6, 0xca),
-            rgb(0x2a, 0x2c, 0x2e),
-            rgb(0xff, 0x8c, 0x42),
-        )
-    };
-    let mut t = skin_base(top, bottom, text, muted, ear);
-    t.plate = if light { top } else { bottom };
-    t.screw_light = rgb(0xe4, 0xe5, 0xe6);
-    t.screw_dark = rgb(0x6a, 0x6e, 0x72);
-    t.bevel_light = Color::from_rgba8(255, 255, 255, if light { 190 } else { 50 });
-    t.knob_top = rgb(0x3a, 0x3c, 0x40);
-    t.knob_bottom = rgb(0x12, 0x13, 0x15);
-    t.knob_track = rgb(0x1b, 0x17, 0x14);
-    t.led_off = rgb(0x7a, 0x33, 0x28);
-    t.lcd = rgb(0x17, 0x13, 0x10);
-    t.button = rgb(0x26, 0x24, 0x22);
-    if light {
-        t.ink = rgb(0x14, 0x12, 0x10);
-        t.dark = false;
-        // The same meanings, deep enough to read on a light panel.
-        t.warning = rgb(0x5c, 0x31, 0x00);
-        t.cable_cv = rgb(0x06, 0x55, 0x8c);
-    }
-    t.name_size = 15.0;
-    let style = PanelStyle {
-        ears: if light { Ears::Wood } else { Ears::Metal },
-        surface: if bass {
-            Surface::Brushed
-        } else if organ {
-            Surface::Lacquer
-        } else {
-            Surface::Band(rgb(0xff, 0x7d, 0x2e))
-        },
-        lettering: Lettering::Printed,
-        knobs: Knobs::Skirted,
-        windows: Windows::Bezel,
-        bar: accent,
-        lcd_text: rgb(0xff, 0xb5, 0x5e),
-        lcd_muted: rgb(0xd3, 0x9a, 0x5c),
-        button_text: rgb(0xf4, 0xef, 0xe4),
-    };
-    (t, accent, style)
-}
-
-/// The tokens, the accent and the parts of the Synthwave skin: two neon colours, pink and cyan,
-/// on indigo to violet.
-fn synthwave() -> (Theme, Color, PanelStyle) {
-    let pink = rgb(0xff, 0x3d, 0x9a);
-    let cyan = rgb(0x45, 0xe4, 0xf0);
-    let mut t = skin_base(
-        rgb(0x17, 0x11, 0x3a),
-        rgb(0x4c, 0x12, 0x52),
-        rgb(0xf6, 0xf0, 0xff),
-        rgb(0xd6, 0xca, 0xf2),
-        rgb(0x0c, 0x09, 0x17),
-    );
-    t.plate = rgb(0x17, 0x11, 0x3a);
-    t.screw_light = rgb(0xb9, 0xb4, 0xd4);
-    t.screw_dark = rgb(0x48, 0x42, 0x68);
-    t.bevel_light = Color::from_rgba8(255, 255, 255, 46);
-    t.knob_top = rgb(0x34, 0x2b, 0x60);
-    t.knob_bottom = rgb(0x0e, 0x0a, 0x22);
-    t.knob_track = rgb(0x0b, 0x07, 0x1c);
-    t.led_off = rgb(0x4a, 0x1f, 0x45);
-    t.lcd = rgb(0x07, 0x04, 0x0f);
-    t.button = rgb(0x14, 0x0c, 0x2a);
-    // Wider, so the name carries the panel.
-    t.name_size = 18.0;
-    let style = PanelStyle {
-        ears: Ears::Neon(pink),
-        surface: Surface::NightDrive {
-            horizon: pink,
-            sun: [rgb(0xff, 0xd4, 0x4a), rgb(0xff, 0x2f, 0x8e)],
-        },
-        lettering: Lettering::Neon {
-            title: cyan,
-            shadow: pink,
-        },
-        knobs: Knobs::Rimmed,
-        windows: Windows::Outline(pink),
-        bar: pink,
-        lcd_text: cyan,
-        lcd_muted: rgb(0x52, 0xbd, 0xca),
-        button_text: rgb(0xe9, 0xfb, 0xff),
-    };
-    (t, pink, style)
+    theme.skin = Some(style);
+    Some((theme, accent))
 }
 
 /// The dark theme with the colours every skin sets.
-fn skin_base(top: Color, bottom: Color, text: Color, muted: Color, ear: Color) -> Theme {
+pub(crate) fn skin_base(top: Color, bottom: Color, text: Color, muted: Color, ear: Color) -> Theme {
     let mut t = Theme::dark();
     t.panel_top = top;
     t.panel_bottom = bottom;
@@ -319,6 +394,62 @@ fn skin_base(top: Color, bottom: Color, text: Color, muted: Color, ear: Color) -
     // Printed labels are bold, so a little smaller to keep the same room.
     t.label_size = 8.0;
     t
+}
+
+/// The hardware of a panel: screws, black knobs and buttons, dark display windows.
+pub(crate) fn gear_tokens(t: &mut Theme) {
+    t.screw_light = rgb(0xe4, 0xe5, 0xe6);
+    t.screw_dark = rgb(0x6a, 0x6e, 0x72);
+    t.bevel_light = Color::from_rgba8(255, 255, 255, 50);
+    t.knob_top = rgb(0x3a, 0x3c, 0x40);
+    t.knob_bottom = rgb(0x12, 0x13, 0x15);
+    t.knob_track = rgb(0x1b, 0x17, 0x14);
+    t.led_off = rgb(0x7a, 0x33, 0x28);
+    t.lcd = rgb(0x17, 0x13, 0x10);
+    t.button = rgb(0x26, 0x24, 0x22);
+    t.name_size = 15.0;
+}
+
+/// What a light panel changes: dark type and lines, deeper meaning colours.
+pub(crate) fn light_tokens(t: &mut Theme) {
+    t.ink = rgb(0x14, 0x12, 0x10);
+    t.dark = false;
+    t.bevel_light = Color::from_rgba8(255, 255, 255, 190);
+    // The same meanings, deep enough to read on a light panel.
+    t.warning = rgb(0x5c, 0x31, 0x00);
+    t.cable_cv = rgb(0x06, 0x55, 0x8c);
+}
+
+/// The parts of a plain piece of gear: the base a style changes.
+pub(crate) fn gear_style() -> PanelStyle {
+    let lcd_muted = rgb(0xd3, 0x9a, 0x5c);
+    PanelStyle {
+        ears: Ears::Metal,
+        surface: Surface::Plain,
+        picture: None,
+        lettering: Lettering::Printed,
+        knobs: Knobs::Skirted,
+        fader: None,
+        button: None,
+        pad: None,
+        drawbar: None,
+        windows: Windows::Bezel,
+        bar: Color::BLACK,
+        lcd_text: rgb(0xff, 0xb5, 0x5e),
+        lcd_muted,
+        button_text: rgb(0xf4, 0xef, 0xe4),
+        display: Display {
+            series: [
+                rgb(0xff, 0xb5, 0x5e),
+                rgb(0x6c, 0xd0, 0xf0),
+                rgb(0x9e, 0xdc, 0x75),
+                rgb(0xdc, 0x94, 0xf5),
+                rgb(0xf5, 0x85, 0x85),
+                rgb(0xf2, 0xe2, 0x70),
+            ],
+            rule: lcd_muted.with_alpha(0.45),
+        },
+    }
 }
 
 #[cfg(test)]
@@ -378,6 +509,9 @@ pub(crate) mod tests {
                 }
             }
             check("display text", style.lcd_text, t.lcd);
+            for series in style.display.series {
+                check("display series", series, t.lcd);
+            }
             check("display secondary text", style.lcd_muted, t.lcd);
             check("button text", style.button_text, t.button);
             check(
@@ -395,7 +529,7 @@ pub(crate) mod tests {
         assert!(panel_theme(SkinId::Hardware, "atomik.reverb", None).is_none());
         assert!(panel_theme(SkinId::Synthwave, "atomik.organ", None).is_none());
         let bass: Vec<_> = skins_for("atomik.mono-bass").map(SkinId::id).collect();
-        assert_eq!(bass, ["hardware", "synthwave"]);
+        assert_eq!(bass, ["hardware", "synthwave", "deep-sea"]);
     }
 
     #[test]
@@ -409,5 +543,81 @@ pub(crate) mod tests {
         assert_eq!(SkinId::resolve("", "atomik.organ"), None);
         assert_eq!(SkinId::resolve("from-the-future", "atomik.organ"), None);
         assert_eq!(skins_for("atomik.reverb").count(), 0);
+    }
+
+    /// Every instrument has three skins, listed in the order of the line-up, and its module
+    /// draws exactly those the table gives it.
+    #[test]
+    fn the_table_and_the_instrument_modules_agree() {
+        let line_up: [(&str, [&str; 3]); 15] = [
+            ("atomik.poly-synth", ["hardware", "synthwave", "aurora"]),
+            ("atomik.mono-bass", ["hardware", "synthwave", "deep-sea"]),
+            ("atomik.dual-layer", ["hardware", "duotone", "strata"]),
+            ("atomik.semi-modular", ["hardware", "circuit", "laboratory"]),
+            (
+                "atomik.wavetable-synth",
+                ["hardware", "synthwave", "contour"],
+            ),
+            ("atomik.fm-synth", ["hardware", "synthwave", "arcade"]),
+            ("atomik.fm6-synth", ["hardware", "constellation", "cockpit"]),
+            ("atomik.granular", ["hardware", "dunes", "nebula"]),
+            ("atomik.graintable", ["hardware", "ink", "storm"]),
+            ("atomik.organ", ["hardware", "cathedral", "jazz-club"]),
+            ("atomik.plucked", ["hardware", "sunburst", "fiesta"]),
+            ("atomik.physical", ["hardware", "crystal", "bronze"]),
+            ("atomik.sampler", ["hardware", "cassette", "vinyl"]),
+            ("atomik.drum-machine", ["hardware", "synthwave", "street"]),
+            ("atomik.loop-slicer", ["hardware", "synthwave", "paper-cut"]),
+        ];
+        for (type_id, ids) in line_up {
+            let listed: Vec<_> = skins_for(type_id).map(SkinId::id).collect();
+            assert_eq!(listed, ids, "{type_id}");
+            for skin in SkinId::ALL {
+                assert_eq!(
+                    skins::look(skin, type_id).is_some(),
+                    skin.fits(type_id),
+                    "{type_id} {skin:?}"
+                );
+            }
+        }
+        let used: usize = SkinId::ALL.map(|s| s.types().len()).iter().sum();
+        assert_eq!(used, 45);
+        let shared: Vec<_> = SkinId::ALL.into_iter().filter(|s| s.shared()).collect();
+        assert_eq!(shared, [SkinId::Hardware, SkinId::Synthwave]);
+    }
+
+    /// Two skins of one instrument, and the Hardware skins of two instruments, are not the same
+    /// palette: the body, the type or the accent differ plainly.
+    #[test]
+    fn no_two_skins_share_a_palette() {
+        let apart = |a: &(Theme, Color), b: &(Theme, Color)| {
+            let far = |x: Color, y: Color| {
+                let d: f32 = (0..3)
+                    .map(|i| (x.components[i] - y.components[i]).powi(2))
+                    .sum();
+                d.sqrt()
+            };
+            [
+                far(a.0.panel_top, b.0.panel_top),
+                far(a.0.panel_bottom, b.0.panel_bottom),
+                far(a.1, b.1),
+            ]
+            .into_iter()
+            .fold(0.0, f32::max)
+        };
+        let all: Vec<_> = SkinId::ALL
+            .into_iter()
+            .flat_map(|s| s.types().iter().map(move |t| (s, *t)))
+            .map(|(s, t)| (s, t, panel_theme(s, t, None).expect("skinned")))
+            .collect();
+        for (i, (s, t, a)) in all.iter().enumerate() {
+            for (s2, t2, b) in &all[i + 1..] {
+                let hardware = *s == SkinId::Hardware && *s2 == SkinId::Hardware;
+                if t == t2 || hardware {
+                    let d = apart(a, b);
+                    assert!(d >= 0.1, "{t} {s:?} and {t2} {s2:?} are {d:.3} apart");
+                }
+            }
+        }
     }
 }

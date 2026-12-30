@@ -688,7 +688,15 @@ pub(crate) fn paint_panel<C: Canvas + ?Sized>(
     paint_diagram(c, theme, panel, alg, &live, accent);
     for (n, r) in panel.envelopes.iter().enumerate() {
         let (l, t) = env_values(device, desc, n);
-        paint_envelope(c, theme, *r, l, t, live[n], op_color(n, accent));
+        paint_envelope(
+            c,
+            theme,
+            *r,
+            l,
+            t,
+            live[n],
+            theme.data(n, op_color(n, accent)),
+        );
     }
 }
 
@@ -699,6 +707,7 @@ fn lcd<C: Canvas + ?Sized>(c: &mut C, theme: &Theme, r: Rect) {
         1.0,
         theme.ink.with_alpha(0.07),
     );
+    crate::skin_paint::frame(c, theme, r);
 }
 
 fn paint_diagram<C: Canvas + ?Sized>(
@@ -714,7 +723,7 @@ fn paint_diagram<C: Canvas + ?Sized>(
     // The title row: the two arrows and the name of the routing.
     for (r, glyph) in [(panel.prev(), "<"), (panel.next(), ">")] {
         c.text(
-            &TextRun::new(glyph, pt(r.center().x, r.y0 + 10.0), 9.5, theme.text_muted)
+            &TextRun::new(glyph, pt(r.center().x, r.y0 + 10.0), 9.5, theme.lcd_dim())
                 .align(Align::Center),
         );
     }
@@ -723,13 +732,13 @@ fn paint_diagram<C: Canvas + ?Sized>(
             alg.name,
             pt(whole.center().x, whole.y0 + 10.0),
             8.5,
-            theme.text_muted,
+            theme.lcd_dim(),
         )
         .align(Align::Center),
     );
     let area = panel.diagram_area();
     let boxes = diagram_boxes(alg, area);
-    let line = mix(theme.lcd, theme.text_muted, 0.7);
+    let line = mix(theme.lcd, theme.lcd_dim(), 0.7);
     for from in 0..OPERATORS {
         for to in 0..OPERATORS {
             if modulates(alg, from, to) {
@@ -743,7 +752,7 @@ fn paint_diagram<C: Canvas + ?Sized>(
         }
     }
     for (n, b) in boxes.iter().enumerate() {
-        let col = op_color(n, accent);
+        let col = theme.data(n, op_color(n, accent));
         let on = live[n];
         let fill = if on {
             mix(theme.lcd, col, 0.35)
@@ -761,7 +770,11 @@ fn paint_diagram<C: Canvas + ?Sized>(
                 (n + 1).to_string(),
                 pt(b.center().x, b.center().y + 3.2),
                 9.0,
-                if on { theme.text } else { theme.text_muted },
+                if on {
+                    theme.lcd_ink(theme.text)
+                } else {
+                    theme.lcd_dim()
+                },
             )
             .align(Align::Center),
         );
@@ -806,7 +819,7 @@ fn paint_envelope<C: Canvas + ?Sized>(
     c.stroke_with(
         Line::new(pt(inner.x0, inner.y1), pt(inner.x1, inner.y1)),
         0.5,
-        theme.section_line,
+        theme.lcd_rule(),
     );
     let p = env_points(l, t, inner);
     let mut path = BezPath::new();
@@ -831,7 +844,7 @@ fn paint_envelope<C: Canvas + ?Sized>(
                 (k + 1).to_string(),
                 pt(q.x, (q.y - 5.0).max(inner.y0 + 2.0)),
                 6.5,
-                theme.text_muted,
+                theme.lcd_dim(),
             )
             .align(Align::Center),
         );

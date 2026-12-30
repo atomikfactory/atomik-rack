@@ -124,6 +124,9 @@ pub struct WorkflowPrefs {
     /// The skin a new device gets when its type has it (`None`, the default: the standard
     /// panel). Songs that are loaded keep their own.
     pub new_device_skin: Option<SkinId>,
+    /// The skin last chosen on an instrument of each type (type id to skin id, or `standard`):
+    /// what a new one of that type gets before `new_device_skin`.
+    pub instrument_skins: BTreeMap<String, String>,
     /// How far a knob or fader has to be dragged to sweep its range (default Normal).
     pub knob_range: KnobRange,
     /// Hovering any control shows its name and value (default off: only an automated or driven
@@ -572,6 +575,7 @@ impl Default for WorkflowPrefs {
             theme_id: String::new(),
             app_zoom: 100,
             new_device_skin: None,
+            instrument_skins: BTreeMap::new(),
             knob_range: KnobRange::default(),
             value_tooltips: false,
             automation_thinning: ThinLevel::default(),
@@ -716,7 +720,15 @@ impl WorkflowPrefs {
             new_device_skin: obj
                 .get("new_device_skin")
                 .and_then(Value::as_str)
-                .and_then(SkinId::from_id),
+                .and_then(SkinId::from_id)
+                .filter(|s| s.shared()),
+            instrument_skins: obj
+                .get("instrument_skins")
+                .and_then(Value::as_object)
+                .into_iter()
+                .flatten()
+                .filter_map(|(k, v)| Some((k.clone(), v.as_str()?.to_owned())))
+                .collect(),
             knob_range: obj
                 .get("knob_range")
                 .and_then(Value::as_str)
@@ -813,6 +825,7 @@ impl WorkflowPrefs {
                             | "theme_id"
                             | "app_zoom"
                             | "new_device_skin"
+                            | "instrument_skins"
                             | "knob_range"
                             | "value_tooltips"
                             | "automation_thinning"
@@ -927,6 +940,13 @@ impl WorkflowPrefs {
         map.insert("app_zoom".into(), Value::from(self.app_zoom));
         if let Some(skin) = self.new_device_skin {
             map.insert("new_device_skin".into(), Value::String(skin.id().into()));
+        }
+        if !self.instrument_skins.is_empty() {
+            let skins = self.instrument_skins.iter();
+            map.insert(
+                "instrument_skins".into(),
+                Value::Object(skins.map(|(k, v)| (k.clone(), v.clone().into())).collect()),
+            );
         }
         map.insert(
             "knob_range".into(),

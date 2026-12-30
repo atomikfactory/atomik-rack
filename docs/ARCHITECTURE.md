@@ -2196,9 +2196,18 @@ names them; the model keeps any text of 1 to 32 characters, empty being the stan
 `SetColor`, batchable, which records nothing when nothing changes and reports `ViewChanged` only. Project format 53
 saves it on the device; `save_device_item` strips it, `ApplyPatch` and `ResetDevice` leave it (the skins inside a
 container too) and A/B compares without it. In the app ([app_core_skin.rs](../crates/app/src/app_core_skin.rs)) the
-device menu's Skin submenu runs `rack.set_skin` on the selection, and `WorkflowPrefs::new_device_skin` is given to the
-devices a user's command makes (create, add, replace, MIDI import, a loaded library item), inside that command's undo
-step; a paste, a duplicate, Combine, a load and undo never apply it.
+device menu's Skin submenu runs `rack.set_skin` on the selection and remembers the choice for the type in
+`WorkflowPrefs::instrument_skins`. That skin, else `WorkflowPrefs::new_device_skin`, is given to the devices a user's
+command makes (create, add, replace, MIDI import, a loaded library item), inside that command's undo step; a paste, a
+duplicate, Combine, a load and undo never apply it.
+
+**Where a skin is drawn.** Every instrument type has three skins (the table in `skin.rs`, which also gives the menu
+order). Each instrument has one module under `crates/ui/src/skins/` with the theme tokens, the `PanelStyle` and the
+picture of each of its skins; `skin.rs` and `skin_paint.rs` are the shared toolkit (parts, materials, small vector
+helpers). A part the toolkit does not draw is a function of the instrument's module, given to the style as a hook, so
+adding one touches no shared enum or match. What a panel draws in its display windows takes `PanelStyle::display` and
+`lcd_muted` through the helpers of `Theme` (`data`, `lcd_rule`, `lift`); on a standard panel they give the standard
+colours. `tests/skins.rs` checks all of them, the contrast of each text against the pixels painted behind it.
 
 ### 2.16 Track organisation
 

@@ -479,3 +479,32 @@ fn a_protected_version_is_not_asked_about_and_a_failed_delete_leaves_it_listed()
     assert_eq!(s.versions_view().unwrap().items().len(), 1);
     assert_eq!(s.core().versions().unwrap().len(), 1);
 }
+
+#[test]
+fn a_chosen_skin_is_saved_in_the_settings_and_used_in_the_next_song() {
+    const BASS: &str = "atomik.mono-bass";
+    let t = Tmp::new("instrument-skin");
+    let add = |s: &mut Shell<NullBackend>, k: &str| {
+        let key = atomik_model::DeviceKey(k.into());
+        s.core_mut()
+            .apply_command(Command::AddDevice {
+                index: 0,
+                type_id: BASS.into(),
+                key: Some(key.clone()),
+            })
+            .unwrap();
+        s.core_mut().select(Some(key.clone()));
+        s.core().doc().resolve(&key).unwrap().skin.clone()
+    };
+    let mut s = shell(&t);
+    assert_eq!(add(&mut s, "a"), "");
+    s.run_command("rack.set_skin", Some("synthwave"));
+    assert_eq!(s.workflow().instrument_skins[BASS], "synthwave");
+    assert_eq!(add(&mut s, "b"), "synthwave", "a second one in the song");
+    // A new song of a new session, and one opened next to it.
+    let mut again = shell(&t);
+    let mut other = shell(&Tmp::new("instrument-skin-other"));
+    other.adopt_preferences(&again);
+    assert_eq!(add(&mut again, "c"), "synthwave");
+    assert_eq!(add(&mut other, "d"), "synthwave");
+}

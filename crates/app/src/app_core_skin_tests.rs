@@ -42,9 +42,10 @@ fn a_new_device_gets_the_default_skin_in_the_step_that_made_it() {
     let bass = create(&mut c, BASS);
     assert_eq!(skin(&c, &bass), "hardware");
     assert_eq!(c.document.undo_depth(), depth + 1);
-    let synth = create(&mut c, "atomik.poly-synth");
+    c.set_default_skin(Some(SkinId::Synthwave));
+    let organ = create(&mut c, ORGAN);
     assert_eq!(
-        skin(&c, &synth),
+        skin(&c, &organ),
         "",
         "a type without the skin stays standard"
     );
@@ -95,14 +96,20 @@ fn set_skin_applies_to_every_selected_device_that_has_it_in_one_step() {
     let mut c = core(None);
     let bass = create(&mut c, BASS);
     let organ = create(&mut c, ORGAN);
-    let synth = create(&mut c, "atomik.poly-synth");
-    let keys = [bass.clone(), organ.clone(), synth.clone()];
+    let delay = DeviceKey("delay".into());
+    c.apply_command(Command::AddDevice {
+        index: 0,
+        type_id: "atomik.stereo-delay".into(),
+        key: Some(delay.clone()),
+    })
+    .unwrap();
+    let keys = [bass.clone(), organ.clone(), delay.clone()];
     c.view.set_selection(&keys, Some(&bass));
     assert_eq!(c.skin_menu(), Some((BASS.to_owned(), String::new())));
     let depth = c.document.undo_depth();
     c.set_skin_of_selection("hardware");
     assert_eq!(
-        (skin(&c, &bass), skin(&c, &organ), skin(&c, &synth)),
+        (skin(&c, &bass), skin(&c, &organ), skin(&c, &delay)),
         ("hardware".into(), "hardware".into(), String::new())
     );
     assert_eq!(c.document.undo_depth(), depth + 1);
@@ -115,7 +122,7 @@ fn set_skin_applies_to_every_selected_device_that_has_it_in_one_step() {
         (String::new(), String::new())
     );
     c.view
-        .set_selection(std::slice::from_ref(&synth), Some(&synth));
+        .set_selection(std::slice::from_ref(&delay), Some(&delay));
     assert_eq!(c.skin_menu(), None);
 }
 
@@ -231,7 +238,20 @@ fn the_new_device_skin_is_a_setting_that_old_files_lack() {
         WorkflowPrefs::from_json("{}").unwrap().new_device_skin,
         None
     );
-    for choice in std::iter::once(None).chain(SkinId::ALL.map(Some)) {
+    let choices = crate::interface_tab::new_skin_choices();
+    assert_eq!(
+        choices,
+        [None, Some(SkinId::Hardware), Some(SkinId::Synthwave)],
+        "only the skins several instruments have"
+    );
+    // A skin of one instrument written in the file by hand is not a default.
+    assert_eq!(
+        WorkflowPrefs::from_json(r#"{"new_device_skin":"aurora"}"#)
+            .unwrap()
+            .new_device_skin,
+        None
+    );
+    for &choice in &choices {
         let prefs = WorkflowPrefs {
             new_device_skin: choice,
             ..WorkflowPrefs::default()
@@ -240,12 +260,75 @@ fn the_new_device_skin_is_a_setting_that_old_files_lack() {
     }
     // The row steps through Standard and every skin, both ways round.
     let mut at = None;
-    for _ in 0..=SkinId::ALL.len() {
+    for _ in 0..choices.len() {
         at = crate::interface_tab::step_skin(at, false);
     }
     assert_eq!(at, None);
     assert_eq!(
         crate::interface_tab::step_skin(None, true),
-        SkinId::ALL.last().copied()
+        Some(SkinId::Synthwave)
+    );
+}
+
+#[test]
+fn a_chosen_skin_is_what_the_next_device_of_the_type_gets() {
+    let mut c = core(Some(SkinId::Hardware));
+    let pick = |c: &mut AppCore<RecordingSink>, key: &DeviceKey, skin: &str| {
+        c.view.set_selection(std::slice::from_ref(key), Some(key));
+        c.set_skin_of_selection(skin);
+    };
+    let bass = create(&mut c, BASS);
+    pick(&mut c, &bass, "synthwave");
+    let depth = c.document.undo_depth();
+    let second = create(&mut c, BASS);
+    assert_eq!(skin(&c, &second), "synthwave");
+    assert_eq!(
+        c.document.undo_depth(),
+        depth + 1,
+        "one step with the create"
+    );
+    let organ = create(&mut c, ORGAN);
+    assert_eq!(skin(&c, &organ), "hardware", "another type: the setting");
+    // Standard is a choice too, and goes before the setting.
+    pick(&mut c, &second, STANDARD_SKIN_ARG);
+    let third = create(&mut c, BASS);
+    assert_eq!(skin(&c, &third), "");
+    assert_eq!(skin(&c, &bass), "synthwave", "the others keep theirs");
+    // Choosing the skin a device already has counts.
+    pick(&mut c, &bass, "synthwave");
+    let fourth = create(&mut c, BASS);
+    assert_eq!(skin(&c, &fourth), "synthwave");
+}
+
+#[test]
+fn a_chosen_skin_works_without_the_setting_and_an_unknown_one_falls_back_to_it() {
+    let mut c = core(None);
+    c.set_type_skins([(BASS.to_owned(), "synthwave".to_owned())].into());
+    let bass = create(&mut c, BASS);
+    assert_eq!(skin(&c, &bass), "synthwave");
+    c.set_type_skins([(BASS.to_owned(), "from-the-future".to_owned())].into());
+    let bass = create(&mut c, BASS);
+    assert_eq!(skin(&c, &bass), "");
+    c.set_default_skin(Some(SkinId::Hardware));
+    let bass = create(&mut c, BASS);
+    assert_eq!(skin(&c, &bass), "hardware");
+}
+
+#[test]
+fn the_chosen_skins_are_saved_with_the_preferences() {
+    use crate::keymap_store::WorkflowPrefs;
+    let prefs = WorkflowPrefs {
+        instrument_skins: [
+            (BASS.to_owned(), "from-the-future".to_owned()),
+            (ORGAN.to_owned(), STANDARD_SKIN_ARG.to_owned()),
+        ]
+        .into(),
+        ..WorkflowPrefs::default()
+    };
+    assert_eq!(WorkflowPrefs::from_json(&prefs.to_json()).unwrap(), prefs);
+    let odd = WorkflowPrefs::from_json(r#"{"instrument_skins":{"a":1,"b":"hardware"}}"#).unwrap();
+    assert_eq!(
+        odd.instrument_skins,
+        [("b".to_owned(), "hardware".to_owned())].into()
     );
 }

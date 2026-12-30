@@ -53,7 +53,7 @@
 {"fill":{"rrect":[820.00,468.00,940.00,496.00,6.00]},"brush":"#262a30ff"},
 {"text":"Auto (Complet)","at":[880.00,484.50],"size":12.00,"weight":400,"align":"center","color":"#ece8e1ff"},
 {"text":"Habillage des nouveaux instruments","at":[264.00,528.00],"size":13.00,"weight":400,"align":"start","color":"#ece8e1ff"},
-{"text":"La face avant d'un nouvel instrument qui en a une ; un morceau chargé garde les siennes.","at":[264.00,546.00],"size":11.00,"weight":400,"align":"start","color":"#8f96a0ff"},
+{"text":"Tant que vous n'avez pas choisi d'habillage sur cet instrument : le dernier choisi devient le défaut.","at":[264.00,546.00],"size":11.00,"weight":400,"align":"start","color":"#8f96a0ff"},
 {"fill":{"rrect":[820.00,518.00,940.00,546.00,6.00]},"brush":"#262a30ff"},
 {"text":"Standard","at":[880.00,534.50],"size":12.00,"weight":400,"align":"center","color":"#ece8e1ff"},
 {"text":"Enregistré dans workflow.json à côté de settings.json quand vous appuyez sur Appliquer.","at":[228.00,572.00],"size":11.50,"weight":400,"align":"start","color":"#8f96a0ff"},

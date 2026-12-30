@@ -4505,6 +4505,8 @@ impl<B: AudioBackend> Shell<B> {
         self.core.set_knob_range(self.workflow.knob_range);
         self.core.set_default_skin(self.workflow.new_device_skin);
         self.core
+            .set_type_skins(self.workflow.instrument_skins.clone());
+        self.core
             .set_automation_thinning(self.workflow.automation_thinning.fraction());
         self.core.set_auto_color(self.workflow.auto_color);
         self.core
@@ -7886,7 +7888,14 @@ impl<B: AudioBackend> Shell<B> {
             ("rack.load_master_chain", None) => self.begin_load_master_chain(),
             ("rack.load_master_chain", Some(path)) => self.core.load_master_chain(Path::new(path)),
             ("rack.reset_device", None) => self.core.reset_selected_device(),
-            ("rack.set_skin", Some(skin)) => self.core.set_skin_of_selection(skin),
+            ("rack.set_skin", Some(skin)) => {
+                self.core.set_skin_of_selection(skin);
+                // The choice is what the next instrument of the type gets, in every song.
+                if *self.core.type_skins() != self.workflow.instrument_skins {
+                    self.workflow.instrument_skins = self.core.type_skins().clone();
+                    self.save_workflow();
+                }
+            }
             ("rack.clean_up_bass", None) => {
                 self.patch_menu = None;
                 self.core.clean_up_bass();
