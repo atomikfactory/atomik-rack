@@ -27,8 +27,8 @@ fn tool_results(messages: &[Message]) -> Vec<(bool, String)> {
 /// Polls until the request ends, as `pump_waiting` does, and counts the polls.
 fn pump_slow(agent: &mut AssistAgent, c: &mut crate::app_core::AppCore<RecordingSink>) -> usize {
     let mut frames = 0;
-    let started = std::time::Instant::now();
-    while started.elapsed() < Duration::from_secs(300) {
+    // Five minutes of polls.
+    for _ in 0..150_000 {
         agent.poll(c);
         frames += 1;
         if !agent.busy() {
