@@ -8,8 +8,8 @@ name: Coverage
 #
 # One job over the whole workspace needed more than its time limit (the build is about a quarter
 # of an hour and the tests over an hour), so the tests run in shards, in parallel jobs
-# (scripts/coverage-shards.txt: every workspace package is in exactly one shard, the last shard
-# is every package nobody lists). Each shard writes the lcov report of its own run, and the
+# (scripts/coverage-shards.txt: every test of the workspace is in exactly one shard, the long
+# crates are split over several, and the last shard is every package nobody lists). Each shard writes the lcov report of its own run, and the
 # `report` job merges them (scripts/merge-lcov.py) and applies the same gate and floors as ever.
 on:
   push:
@@ -69,8 +69,8 @@ jobs:
     strategy:
       # A shard that fails its tests does not stop the others: the run shows every failure at once.
       fail-fast: false
-      matrix:
-        shard: ${{ fromJSON(needs.plan.outputs.shards) }}
+      # `shard` is its name, `cache` the build cache it shares with the other shards of its package.
+      matrix: ${{ fromJSON(needs.plan.outputs.shards) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -78,14 +78,14 @@ jobs:
       - uses: ./.github/actions/setup-rust
         with:
           components: llvm-tools-preview
-          cache-key: coverage-${{ matrix.shard }}
+          cache-key: coverage-${{ matrix.cache }}
           sccache: "true"
       - uses: taiki-e/install-action@22bcfa50df7492e061fabef284e558f934ac863e # v2.91.9
         with:
           tool: cargo-llvm-cov
-      # Fails when a workspace package is in no shard or in two (it cannot be the first when the
+      # Fails when a test of the workspace is in no shard or in two (it cannot be the first when the
       # shards are the job matrix, which is made before any toolchain is installed).
-      - name: Every package is in exactly one shard
+      - name: Every test is in exactly one shard
         run: python3 scripts/coverage-shards.py check
       # The cache restores instrumented test programs of earlier builds, and the report reads every
       # program it finds, so stale ones would add lines that no longer exist and count them
