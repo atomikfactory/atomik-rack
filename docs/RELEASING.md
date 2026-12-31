@@ -278,8 +278,8 @@ Rules: [winget-pkgs documentation](https://github.com/microsoft/winget-pkgs/tree
 3. The first time, sign Microsoft's Contributor License Agreement yourself when its bot asks.
 4. Answer the validation labels and the moderators.
 
-The manifest declares the Microsoft Visual C++ runtime as a dependency, because the programs load it and the
-installer does not carry it. The installer is not code-signed: Windows shows an unknown publisher when it asks for
+For 0.5 the manifest declares the Microsoft Visual C++ runtime as a dependency, because those programs load it and
+their installer does not carry it. Since 0.6.0 it is linked in. The installer is not code-signed: Windows shows an unknown publisher when it asks for
 administrator rights, and validation can fail on antivirus or SmartScreen reputation.
 
 ### Homebrew
