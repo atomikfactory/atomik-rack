@@ -8,6 +8,8 @@ may break APIs and the patch and project formats.
 
 ## [Unreleased]
 
+## [0.6.0-rc.1] - 2026-12-31
+
 ### Added
 
 - **Three skins for every instrument.** Right-click an instrument and choose **Skin**. Each of the 15 instruments has a
