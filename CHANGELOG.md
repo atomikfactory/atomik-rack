@@ -26,6 +26,8 @@ may break APIs and the patch and project formats.
 - **A chosen skin is remembered.** The skin you pick on a device is what the next device of the same type gets,
   in the same song and in new ones. Standard is remembered too. Songs you load keep what they have.
 - **Project format 53.** A song that uses a skin needs this version or a later one.
+- **Package files for winget and Homebrew.** A script writes them from a release's checksums
+  ([RELEASING.md](docs/RELEASING.md#stores)). Atomik Rack is not listed in any package manager yet.
 
 ### Fixed
 
