@@ -25,12 +25,12 @@ pub(crate) fn look(skin: SkinId) -> Option<Look> {
     }
 }
 
-// ---- Hardware: cream with a printed scale ----
+// ---- Hardware: cream, a balance and its weights ----
 
 const PRINT: Color = rgb(0x1e, 0x1a, 0x16);
 const SIGNAL: Color = rgb(0xb0, 0x30, 0x14);
 
-/// Ivory enamel with a printed scale, a black dial in the window and a balance down the column.
+/// Ivory enamel, a black dial in the window, a balance down the column and its brass weights in a tray.
 fn hardware() -> Look {
     let top = rgb(0xf8, 0xf4, 0xe4);
     let mut t = skin_base(
@@ -48,7 +48,7 @@ fn hardware() -> Look {
     t.button = PRINT;
     let mut style = PanelStyle {
         ears: Ears::Custom(anodised_ear),
-        surface: Surface::Custom(printed_scale),
+        surface: Surface::Custom(weight_tray),
         picture: Some(balance),
         windows: Windows::Custom(meter_frame),
         button: Some(ivory_key),
@@ -62,61 +62,71 @@ fn hardware() -> Look {
     Look::new(t, SIGNAL, style)
 }
 
-/// A great arc of scale printed in the empty corner, and a rule along the foot.
-fn printed_scale(c: &mut DisplayList, _: &Theme, r: Rect) {
+/// A fitted tray of brass weights in the empty corner, from the largest to the smallest.
+fn weight_tray(c: &mut DisplayList, _: &Theme, r: Rect) {
     // A folded strip has no room for it.
     if r.height() < 60.0 {
         return;
     }
-    let hub = pt(588.0, r.y1 + 26.0);
-    let mut marks = BezPath::new();
-    for i in 0..=50u32 {
-        let a = std::f64::consts::PI * (1.18 + 0.64 * f64::from(i) / 50.0);
-        let d = Vec2::new(a.cos() * 1.55, a.sin());
-        let long = if i.is_multiple_of(5) { 13.0 } else { 7.0 };
-        marks.move_to(hub + d * 84.0);
-        marks.line_to(hub + d * (84.0 - long));
-    }
-    c.stroke(&marks.into(), &Stroke::new(1.1), &solid(PRINT));
-    let mut arc = BezPath::new();
-    for i in 0..=40u32 {
-        let a = std::f64::consts::PI * (1.18 + 0.64 * f64::from(i) / 40.0);
-        let p = hub + Vec2::new(a.cos() * 1.55, a.sin()) * 86.0;
-        if i == 0 {
-            arc.move_to(p);
-        } else {
-            arc.line_to(p);
-        }
-    }
-    c.stroke(&arc.clone().into(), &Stroke::new(1.4), &solid(PRINT));
-    let mut red = BezPath::new();
-    for i in 17..=23u32 {
-        let a = std::f64::consts::PI * (1.18 + 0.64 * f64::from(i) / 40.0);
-        let p = hub + Vec2::new(a.cos() * 1.55, a.sin()) * 91.0;
-        if i == 17 {
-            red.move_to(p);
-        } else {
-            red.line_to(p);
-        }
-    }
-    c.stroke(&red.into(), &Stroke::new(5.0), &solid(SIGNAL));
-    let mut rule = BezPath::new();
-    let y = r.y1 - 5.0;
-    let mut x = 108.0;
-    let mut i = 0u32;
-    while x < 420.0 {
-        rule.move_to(pt(x, y));
-        rule.line_to(pt(x, y - if i.is_multiple_of(5) { 9.0 } else { 5.0 }));
-        x += 6.0;
-        i += 1;
-    }
-    rule.move_to(pt(108.0, y));
-    rule.line_to(pt(x - 6.0, y));
-    c.stroke(
-        &rule.into(),
-        &Stroke::new(0.8),
-        &solid(with_alpha(PRINT, 0.7)),
+    let tray = Rect::new(436.0, r.y1 - 62.0, 724.0, r.y1 - 6.0);
+    c.fill_with(
+        RoundedRect::from_rect(tray, 6.0),
+        vgrad(
+            tray.y0,
+            tray.y1,
+            rgb(0x9c, 0x60, 0x30),
+            rgb(0x5c, 0x32, 0x16),
+        ),
     );
+    let lining = tray.inset(-5.0);
+    c.fill_with(RoundedRect::from_rect(lining, 3.0), rgb(0x5c, 0x14, 0x14));
+    let floor = lining.y1 - 4.0;
+    let mut x = lining.x0 + 10.0;
+    for (wide, tall) in [
+        (46.0, 30.0),
+        (40.0, 26.0),
+        (34.0, 22.0),
+        (28.0, 19.0),
+        (23.0, 16.0),
+        (18.0, 13.0),
+        (14.0, 11.0),
+    ] {
+        let body = Rect::new(x, floor - tall, x + wide, floor);
+        let brass = across(
+            body.x0,
+            body.x1,
+            [
+                rgb(0x8c, 0x60, 0x1c),
+                rgb(0xfc, 0xe4, 0x9c),
+                rgb(0x6c, 0x46, 0x10),
+            ],
+        );
+        // The hollow it sits in.
+        c.fill_with(
+            RoundedRect::from_rect(body.inflate(3.0, 2.0), 3.0),
+            with_alpha(Color::BLACK, 0.4),
+        );
+        c.fill_with(RoundedRect::from_rect(body, 2.0), brass.clone());
+        let neck = wide * 0.14;
+        let mid = body.center().x;
+        c.fill_with(
+            Rect::new(mid - neck, body.y0 - 4.0, mid + neck, body.y0),
+            brass.clone(),
+        );
+        c.fill_with(
+            Ellipse::new(pt(mid, body.y0 - 6.0), (wide * 0.24, 3.6), 0.0),
+            brass,
+        );
+        c.stroke_with(
+            Line::new(
+                pt(body.x0 + 1.0, body.y1 - 4.0),
+                pt(body.x1 - 1.0, body.y1 - 4.0),
+            ),
+            0.8,
+            with_alpha(Color::BLACK, 0.45),
+        );
+        x += wide + 9.0;
+    }
 }
 
 /// A pair of scales, level: a beam on its column with two pans.
