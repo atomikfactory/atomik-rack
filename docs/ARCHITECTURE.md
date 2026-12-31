@@ -2199,8 +2199,8 @@ container too) and A/B compares without it. In the app ([app_core_skin.rs](../cr
 device menu's Skin submenu runs `rack.set_skin` on the selection and remembers the choice for the type in
 `WorkflowPrefs::instrument_skins`. That skin, else `WorkflowPrefs::new_device_skin`, is given to the devices a user's
 command makes (create, add, replace, MIDI import, a new effect on an insert chain or in a container, the chains
-that commands such as Duck From or Add Reverb Send build, a loaded library item), inside that command's undo step; a paste, a
-duplicate, Combine, a load and undo never apply it.
+that commands such as Duck From or Add Reverb Send build, a loaded library item), inside that command's undo step;
+a paste, a duplicate, Combine, a load and undo never apply it.
 
 **Where a skin is drawn.** Every instrument and built-in effect type has three skins (the table in `skin.rs`, which
 also gives the menu order): 15 instruments and 38 effects, meters included. Hardware and Synthwave are the only ids

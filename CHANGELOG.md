@@ -19,10 +19,10 @@ may break APIs and the patch and project formats.
   it is sharp at every zoom, and it is saved in the song. Settings > Interface > Skin for new devices picks
   Hardware or Synthwave for the instruments and effects you add.
 - **Three skins for every effect.** The 38 built-in effects, meters included, can wear a skin too: right-click the
-  effect and choose **Skin**. Each has a Hardware panel of its own and two more made for what it does: a spring tank or a
-  temple on the Reverb, a concert hall blueprint on the Convolution Reverb, woven tweed or a lit stage on the Guitar
-  Amp, a carousel on the Rotary Speaker, pressed leaves on the EQ, a lighthouse on the Loudness Meter, a tin robot on
-  the Vocoder, and more. Graphs, meters and needles take the colours of the skin and keep their meaning.
+  effect and choose **Skin**. Each has a Hardware panel of its own and two more made for what it does: a spring tank
+  or a temple on the Reverb, a concert hall blueprint on the Convolution Reverb, woven tweed or a lit stage on the
+  Guitar Amp, a carousel on the Rotary Speaker, pressed leaves on the EQ, a lighthouse on the Loudness Meter, a tin
+  robot on the Vocoder, and more. Graphs, meters and needles take the colours of the skin and keep their meaning.
 - **A chosen skin is remembered.** The skin you pick on a device is what the next device of the same type gets,
   in the same song and in new ones. Standard is remembered too. Songs you load keep what they have.
 - **Project format 53.** A song that uses a skin needs this version or a later one.
