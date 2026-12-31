@@ -33,6 +33,18 @@ check_programs() {
     test -f "$bindir/$b$ext" || test -L "$bindir/$b$ext" || { echo "error: $b$ext missing in $bindir" >&2; exit 1; }
   done
 
+  if [ "$ext" = ".exe" ]; then
+    # The runner has the Visual C++ runtime, a clean Windows does not: no program may ask for it.
+    echo "== Visual C++ runtime"
+    for b in atomik atomik-render atomik-play atomik-plugin-scan atomik-plugin-host atomik-mcp-bridge; do
+      if grep -qaiE 'vcruntime140|msvcp140' "$bindir/$b$ext"; then
+        echo "error: $b$ext needs the Visual C++ runtime, which is not in the package" >&2
+        exit 1
+      fi
+    done
+    echo "linked in"
+  fi
+
   echo "== version and help"
   "$bindir/atomik$ext" --version
   "$bindir/atomik$ext" --help > /dev/null
