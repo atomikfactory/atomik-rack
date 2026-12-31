@@ -1030,6 +1030,11 @@ fn plate<C: Canvas + ?Sized>(c: &mut C, theme: &Theme, info: &PanelInfo<'_>) {
                 theme.text,
             )
             .weight(700);
+            // The bold name of a skin is wider on some systems: it keeps clear of the switches.
+            let run = match theme.skin {
+                Some(_) => run.fit(caption_x - x),
+                None => run,
+            };
             crate::skin_paint::name(c, theme, run);
         }
         // A player's strip is a play button shorter: the type label gives way to a long name
