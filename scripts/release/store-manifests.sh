@@ -87,8 +87,15 @@ ManifestType: version
 ManifestVersion: $schema
 END
 
-# The programs are built with the MSVC toolchain and load VCRUNTIME140.dll, which the installer
-# does not carry: hence the dependency.
+# The programs of 0.5 load VCRUNTIME140.dll, which their installer does not carry. Since 0.6.0 the
+# runtime is linked in (smoke.sh checks it), so there is nothing to depend on.
+case "$version" in
+  0.5.*) dependencies="Dependencies:
+  PackageDependencies:
+  - PackageIdentifier: Microsoft.VCRedist.2015+.x64
+" ;;
+  *) dependencies="" ;;
+esac
 cat > "$winget/$id.installer.yaml" <<END
 # yaml-language-server: \$schema=https://aka.ms/winget-manifest.installer.$schema.schema.json
 # Written by scripts/release/store-manifests.sh: do not edit by hand.
@@ -102,10 +109,7 @@ UpgradeBehavior: install
 ProductCode: '$product_code'
 FileExtensions:
 - atomik
-Dependencies:
-  PackageDependencies:
-  - PackageIdentifier: Microsoft.VCRedist.2015+.x64
-Installers:
+${dependencies}Installers:
 - Architecture: x64
   Scope: user
   InstallerUrl: $repo/releases/download/$tag/$setup

@@ -35,6 +35,12 @@ if grep -Eq 'quarantine|xattr|spctl' "$cask"; then fail "the cask touches Gateke
 appid="$(sed -n 's/^AppId={{\(.*\)}$/\1/p' scripts/release/windows/atomik-rack.iss)"
 grep -qF "ProductCode: '{$appid}_is1'" "$installer" || fail "the ProductCode is not the AppId of the installer"
 
+# Only 0.5 needs the Visual C++ runtime of the system.
+if grep -q VCRedist "$installer"; then fail "a version with the runtime linked in depends on it"; fi
+sed 's/v1\.2\.3/v0.5.9/' "$work/sums" > "$work/sums05"
+sh "$script" --sums "$work/sums05" --out "$work/out05" 0.5.9 > /dev/null
+grep -q VCRedist "$work/out05/winget/$id.installer.yaml" || fail "0.5 does not depend on the Visual C++ runtime"
+
 # A missing asset stops the script before it writes anything.
 head -n 1 "$work/sums" > "$work/short"
 if sh "$script" --sums "$work/short" --out "$work/no" 1.2.3 > /dev/null 2>&1; then
