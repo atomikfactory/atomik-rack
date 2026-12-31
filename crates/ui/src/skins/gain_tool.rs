@@ -751,7 +751,57 @@ fn chalk_speaker(c: &mut DisplayList, _: &Theme, area: Rect) {
     c.stroke(&arrow.into(), &round_stroke(1.9), &solid(YELLOW));
 }
 
-/// Dust and wiped smears, and a little lesson chalked at the right.
+/// A kettle on the boil, whistling, its middle at `at`.
+fn kettle(c: &mut DisplayList, at: Point) {
+    let p = |x: f64, y: f64| at + Vec2::new(x, y);
+    // Belly, lid with its knob, arched handle and spout.
+    let mut pot = BezPath::new();
+    pot.move_to(p(-30.0, 30.0));
+    pot.curve_to(p(-42.0, 8.0), p(-30.0, -18.0), p(0.0, -19.0));
+    pot.curve_to(p(30.0, -18.0), p(42.0, 8.0), p(30.0, 30.0));
+    pot.close_path();
+    pot.move_to(p(-15.0, -17.5));
+    pot.quad_to(p(0.0, -29.0), p(15.0, -17.5));
+    pot.extend(Circle::new(p(0.0, -27.0), 3.6).path_elements(0.1));
+    pot.move_to(p(-28.0, -6.0));
+    pot.curve_to(p(-34.0, -48.0), p(34.0, -48.0), p(28.0, -6.0));
+    pot.move_to(p(-33.0, 3.0));
+    pot.quad_to(p(-46.0, -2.0), p(-55.0, -20.0));
+    pot.line_to(p(-47.0, -24.0));
+    pot.quad_to(p(-42.0, -10.0), p(-29.0, -9.0));
+    c.stroke(&pot.into(), &round_stroke(1.8), &solid(CHALK));
+    // Flames under it.
+    let mut fire = BezPath::new();
+    for x in [-20.0, 0.0, 20.0] {
+        fire.move_to(p(x - 6.0, 43.0));
+        fire.quad_to(p(x - 6.0, 36.0), p(x + 1.0, 33.0));
+        fire.quad_to(p(x - 1.0, 39.0), p(x + 6.0, 43.0));
+    }
+    c.stroke(&fire.into(), &round_stroke(1.5), &solid(ROSE));
+    // The steam and the two notes it whistles.
+    let mut steam = BezPath::new();
+    for (dx, dy) in [(0.0, 0.0), (-9.0, 9.0)] {
+        steam.move_to(p(-55.0 + dx, -28.0 + dy));
+        steam.curve_to(
+            p(-66.0 + dx, -32.0 + dy),
+            p(-54.0 + dx, -42.0 + dy),
+            p(-68.0 + dx, -48.0 + dy),
+        );
+    }
+    c.stroke(&steam.into(), &round_stroke(1.5), &solid(BLUE));
+    let mut heads = BezPath::new();
+    let mut stems = BezPath::new();
+    for (x, y) in [(-92.0, -30.0), (-108.0, -8.0)] {
+        heads.extend(Ellipse::new(p(x, y), (4.6, 3.4), -0.4).path_elements(0.1));
+        stems.move_to(p(x + 4.0, y - 1.0));
+        stems.line_to(p(x + 4.0, y - 17.0));
+        stems.quad_to(p(x + 12.0, y - 13.0), p(x + 10.0, y - 6.0));
+    }
+    c.fill_with(heads, YELLOW);
+    c.stroke(&stems.into(), &round_stroke(1.4), &solid(YELLOW));
+}
+
+/// Dust and wiped smears, and a kettle chalked at the right.
 fn slate(c: &mut DisplayList, _: &Theme, r: Rect) {
     for (fx, fy, w, h, turn) in [
         (0.3, 0.4, 130.0, 26.0, -0.25),
@@ -777,57 +827,7 @@ fn slate(c: &mut DisplayList, _: &Theme, r: Rect) {
     if r.height() < 90.0 {
         return;
     }
-    // Axes and a ramp that climbs: more gain.
-    let (x0, y0) = (r.x1 - 112.0, r.y1 - 30.0);
-    let mut axes = BezPath::new();
-    stroke_of(&mut axes, pt(x0, y0), pt(x0 + 96.0, y0 - 1.0), 0.8);
-    stroke_of(&mut axes, pt(x0, y0), pt(x0 + 1.0, y0 - 92.0), 0.8);
-    for (tip, a, b) in [
-        (
-            pt(x0 + 96.0, y0 - 1.0),
-            Vec2::new(-7.0, -4.0),
-            Vec2::new(-7.0, 4.0),
-        ),
-        (
-            pt(x0 + 1.0, y0 - 92.0),
-            Vec2::new(-4.0, 7.0),
-            Vec2::new(4.0, 7.0),
-        ),
-    ] {
-        axes.move_to(tip + a);
-        axes.line_to(tip);
-        axes.line_to(tip + b);
-    }
-    c.stroke(
-        &axes.into(),
-        &round_stroke(1.3),
-        &solid(with_alpha(CHALK, 0.75)),
-    );
-    let mut ramp = BezPath::new();
-    ramp.move_to(pt(x0 + 4.0, y0 - 5.0));
-    ramp.curve_to(
-        pt(x0 + 36.0, y0 - 14.0),
-        pt(x0 + 50.0, y0 - 74.0),
-        pt(x0 + 88.0, y0 - 78.0),
-    );
-    c.stroke(
-        &ramp.into(),
-        &round_stroke(1.8),
-        &solid(with_alpha(YELLOW, 0.85)),
-    );
-    let mut dashes = BezPath::new();
-    let mut k = 0.0;
-    while k < 1.0 {
-        let a = pt(x0 + 4.0 + 84.0 * k, y0 - 5.0 - 73.0 * k);
-        dashes.move_to(a);
-        dashes.line_to(a + Vec2::new(5.0, -4.3));
-        k += 0.14;
-    }
-    c.stroke(
-        &dashes.into(),
-        &round_stroke(1.0),
-        &solid(with_alpha(ROSE, 0.8)),
-    );
+    kettle(c, pt(r.x1 - 76.0, r.y1 - 44.0));
 }
 
 /// A circle drawn by hand (it does not quite close on itself), a chalk tick for a pointer.

@@ -10,7 +10,9 @@ use crate::skin::{
 };
 use crate::skin_paint::scatter;
 use crate::theme::Theme;
-use vello::kurbo::{Affine, BezPath, Circle, Line, Point, Rect, RoundedRect, Shape, Stroke, Vec2};
+use vello::kurbo::{
+    Affine, BezPath, Circle, Ellipse, Line, Point, Rect, RoundedRect, Shape, Stroke, Vec2,
+};
 use vello::peniko::{Brush, Color, Gradient};
 
 /// The device type.
@@ -58,51 +60,56 @@ fn across<const N: usize>(x0: f64, x1: f64, stops: [Color; N]) -> Brush {
     Brush::Gradient(Gradient::new_linear(pt(x0, 0.0), pt(x1, 0.0)).with_stops(stops))
 }
 
-// ---- Hardware: soft grey and a silver ring ----
+// ---- Hardware: taupe fabric, tan leather and a silver ring ----
 
-const CHARCOAL: Color = rgb(0x18, 0x1a, 0x1e);
-const SILVER: Color = rgb(0xf4, 0xf6, 0xf8);
-const SHADE: Color = rgb(0x6c, 0x72, 0x7a);
+const ESPRESSO: Color = rgb(0x22, 0x16, 0x10);
+const SILVER: Color = rgb(0xf6, 0xf4, 0xf0);
+const SHADE: Color = rgb(0x7c, 0x6e, 0x64);
+const TAN: Color = rgb(0xb4, 0x72, 0x3c);
+const TAN_LIGHT: Color = rgb(0xd8, 0x9c, 0x60);
+const TAN_DARK: Color = rgb(0x6c, 0x3c, 0x1c);
+const THREAD: Color = rgb(0xf4, 0xdc, 0xb4);
 
-/// Soft matt grey: the silver rings of an ear cup, stitched cushions at the ends.
+/// Dove-taupe fabric with tan leather cushions: a padded ear cup with its driver mesh under the
+/// name, silver rings on knobs and windows.
 fn hardware() -> Look {
-    let top = rgb(0xd2, 0xd4, 0xd7);
+    let top = rgb(0xcc, 0xbc, 0xae);
     let mut t = skin_base(
         top,
-        rgb(0xbc, 0xbf, 0xc4),
-        CHARCOAL,
-        rgb(0x26, 0x29, 0x2e),
-        rgb(0x44, 0x46, 0x4c),
+        rgb(0xb6, 0xa4, 0x94),
+        ESPRESSO,
+        rgb(0x2e, 0x20, 0x18),
+        TAN,
     );
     t.plate = top;
     crate::skin::gear_tokens(&mut t);
     light_tokens(&mut t);
-    t.warning = rgb(0x52, 0x2a, 0x00);
-    t.section_line = SHADE.with_alpha(0.7);
+    t.warning = rgb(0x4c, 0x22, 0x00);
+    t.section_line = TAN_DARK.with_alpha(0.8);
     t.screw_light = SILVER;
     t.screw_dark = SHADE;
-    t.knob_track = rgb(0x8c, 0x90, 0x96);
-    t.lcd = rgb(0x22, 0x24, 0x28);
-    t.button = rgb(0xc8, 0xca, 0xce);
-    t.led_off = rgb(0x88, 0x8a, 0x90);
+    t.knob_track = rgb(0x8c, 0x7c, 0x70);
+    t.lcd = rgb(0x26, 0x1c, 0x17);
+    t.button = rgb(0xde, 0xd2, 0xc6);
+    t.led_off = rgb(0x94, 0x80, 0x72);
     let mut style = PanelStyle {
         ears: Ears::Custom(cushion),
-        surface: Surface::Custom(cup_rings),
+        surface: Surface::Custom(woven_cup),
         lettering: Lettering::Custom {
-            caption: rgb(0x26, 0x29, 0x2e),
+            caption: rgb(0x52, 0x20, 0x08),
             name: soft_name,
-            section: ring_title,
+            section: stitched_title,
         },
         knobs: Knobs::Custom(ring_knob),
         windows: Windows::Custom(silver_window),
         button: Some(soft_key),
-        lcd_text: rgb(0xf0, 0xf4, 0xf8),
-        lcd_muted: rgb(0xb0, 0xb6, 0xc0),
-        button_text: CHARCOAL,
+        lcd_text: rgb(0xff, 0xe4, 0xc4),
+        lcd_muted: rgb(0xd0, 0xb4, 0x9c),
+        button_text: ESPRESSO,
         ..crate::skin::gear_style()
     };
-    style.display.series[0] = rgb(0x9c, 0xd4, 0xf4);
-    Look::new(t, rgb(0x1c, 0x5c, 0x88), style)
+    style.display.series[0] = rgb(0xff, 0xa8, 0x5c);
+    Look::new(t, rgb(0x72, 0x2c, 0x0c), style)
 }
 
 fn soft_name(c: &mut DisplayList, _: &Theme, run: TextRun) {
@@ -113,66 +120,129 @@ fn soft_name(c: &mut DisplayList, _: &Theme, run: TextRun) {
     c.text(&run);
 }
 
-/// A title over a silver groove that starts at a small ring.
-fn ring_title(c: &mut DisplayList, t: &Theme, s: &Section) {
+/// A title over a seam of stitches in tan.
+fn stitched_title(c: &mut DisplayList, t: &Theme, s: &Section) {
     title(c, t, s, t.text);
-    let y = s.rect.y0 + 10.6;
-    for (dy, ink) in [(0.0, SHADE), (1.2, SILVER)] {
-        c.stroke_with(
-            Line::new(pt(s.rect.x0 + 6.0, y + dy), pt(s.rect.x1, y + dy)),
-            1.0,
-            ink,
-        );
+    let y = s.rect.y0 + 10.8;
+    let mut stitches = BezPath::new();
+    let mut x = s.rect.x0;
+    while x < s.rect.x1 {
+        stitches.move_to(pt(x, y));
+        stitches.line_to(pt((x + 4.0).min(s.rect.x1), y));
+        x += 6.5;
     }
-    c.stroke_with(Circle::new(pt(s.rect.x0 + 2.6, y + 0.4), 2.4), 1.2, SHADE);
+    c.stroke(&stitches.into(), &round_stroke(1.3), &solid(TAN_DARK));
 }
 
-/// A soft grain, and the machined rings of an ear cup reaching in from the right.
-fn cup_rings(c: &mut DisplayList, _: &Theme, r: Rect) {
-    let mut grain = BezPath::new();
-    for p in scatter(r, (r.area() / 260.0) as u32, 43) {
-        grain.move_to(p);
-        grain.line_to(p + Vec2::new(0.9, 0.0));
+/// A leather pad of half sizes `rx`, `ry` round `at`, stitched, with a silver ring and the mesh
+/// over the driver inside it.
+fn ear_cup(c: &mut DisplayList, at: Point, rx: f64, ry: f64) {
+    let oval = |k: f64| Ellipse::new(at, (rx * k, ry * k), 0.0);
+    c.fill_with(
+        Ellipse::new(at + Vec2::new(1.4, 2.4), (rx, ry), 0.0),
+        with_alpha(ESPRESSO, 0.3),
+    );
+    c.fill_with(oval(1.0), vgrad(at.y - ry, at.y + ry, TAN_LIGHT, TAN_DARK));
+    c.stroke_with(oval(1.0), 0.9, TAN_DARK);
+    // The stitching round the pad.
+    let mut stitches = BezPath::new();
+    for i in 0..28u32 {
+        let a = f64::from(i) * std::f64::consts::TAU / 28.0;
+        let p = |a: f64| at + Vec2::new(a.cos() * rx * 0.86, a.sin() * ry * 0.86);
+        stitches.move_to(p(a));
+        stitches.line_to(p(a + 0.11));
+    }
+    c.stroke(&stitches.into(), &round_stroke(0.9), &solid(THREAD));
+    c.stroke_with(oval(0.66), 2.4, vgrad(at.y - ry, at.y + ry, SILVER, SHADE));
+    c.fill_with(oval(0.58), rgb(0x2a, 0x1e, 0x18));
+    let mut mesh = BezPath::new();
+    let step = (rx * 0.12).max(1.6);
+    let mut row = 0u32;
+    let mut y = at.y - ry * 0.52;
+    while y < at.y + ry * 0.52 {
+        let mut x = at.x - rx * 0.52 + if row.is_multiple_of(2) { 0.0 } else { step };
+        while x < at.x + rx * 0.52 {
+            let (dx, dy) = ((x - at.x) / (rx * 0.52), (y - at.y) / (ry * 0.52));
+            if dx * dx + dy * dy < 1.0 {
+                mesh.extend(Circle::new(pt(x, y), step * 0.32).path_elements(0.3));
+            }
+            x += step * 2.0;
+        }
+        y += step;
+        row += 1;
+    }
+    c.fill_with(mesh, rgb(0xa8, 0x90, 0x7c));
+}
+
+/// The arm and fork that hold a cup, from the top at `head`.
+fn yoke(c: &mut DisplayList, head: Point, at: Point, rx: f64) {
+    let mut fork = BezPath::new();
+    fork.move_to(at + Vec2::new(-rx - 3.0, 0.0));
+    fork.curve_to(
+        pt(at.x - rx - 4.0, head.y),
+        pt(at.x + rx + 4.0, head.y),
+        at + Vec2::new(rx + 3.0, 0.0),
+    );
+    c.stroke(&fork.clone().into(), &round_stroke(3.6), &solid(SHADE));
+    c.stroke(&fork.into(), &round_stroke(1.4), &solid(SILVER));
+    let mut pivots = BezPath::new();
+    for side in [-1.0, 1.0] {
+        pivots.extend(Circle::new(at + Vec2::new(side * (rx + 2.0), 0.0), 2.4).path_elements(0.2));
+    }
+    c.fill_with(pivots, SHADE);
+}
+
+/// A woven fabric, and an ear cup in its yoke under the name (a pair on a folded strip).
+fn woven_cup(c: &mut DisplayList, _: &Theme, r: Rect) {
+    let (mut warp, mut weft) = (BezPath::new(), BezPath::new());
+    let mut y = r.y0 + 1.0;
+    let mut row = 0u32;
+    while y < r.y1 {
+        let mut x = r.x0 + if row.is_multiple_of(2) { 0.0 } else { 3.0 };
+        while x < r.x1 {
+            weft.move_to(pt(x, y));
+            weft.line_to(pt(x + 2.6, y));
+            warp.move_to(pt(x + 4.4, y - 1.2));
+            warp.line_to(pt(x + 4.4, y + 1.4));
+            x += 6.0;
+        }
+        y += 3.4;
+        row += 1;
     }
     c.stroke(
-        &grain.into(),
+        &weft.into(),
         &Stroke::new(0.9),
-        &solid(with_alpha(Color::WHITE, 0.3)),
+        &solid(with_alpha(SILVER, 0.3)),
     );
-    let at = pt(r.x1 - 18.0, r.y1 - 26.0);
-    c.push_clip(&r.into());
-    for (rr, w) in [
-        (20.0, 3.0),
-        (38.0, 1.2),
-        (52.0, 6.0),
-        (74.0, 1.0),
-        (108.0, 2.0),
-    ] {
-        c.stroke_with(
-            Circle::new(at + Vec2::new(0.0, 1.0), rr),
-            w,
-            with_alpha(Color::WHITE, 0.75),
+    c.stroke(
+        &warp.into(),
+        &Stroke::new(0.9),
+        &solid(with_alpha(TAN_DARK, 0.13)),
+    );
+    if r.height() < 90.0 {
+        // Folded: the headphones whole, small, at the right.
+        let mid = pt(r.x1 - 60.0, r.center().y);
+        let mut band = BezPath::new();
+        band.move_to(mid + Vec2::new(-18.0, 2.0));
+        band.curve_to(
+            mid + Vec2::new(-18.0, -18.0),
+            mid + Vec2::new(18.0, -18.0),
+            mid + Vec2::new(18.0, 2.0),
         );
-        c.stroke_with(Circle::new(at, rr), w * 0.6, with_alpha(SHADE, 0.32));
+        c.stroke(&band.into(), &round_stroke(2.6), &solid(SHADE));
+        for side in [-18.0, 18.0] {
+            ear_cup(c, mid + Vec2::new(side, 4.0), 7.0, 10.0);
+        }
+        return;
     }
-    c.pop_clip();
+    let at = pt(r.x0 + 44.0, r.y0 + 89.0);
+    yoke(c, pt(at.x, r.y0 + 56.0), at, 20.0);
+    ear_cup(c, at, 20.0, 23.0);
 }
 
-/// A padded cushion with its stitching.
-fn cushion(c: &mut DisplayList, t: &Theme, r: Rect, _: bool) {
-    c.fill_with(
-        r,
-        across(
-            r.x0,
-            r.x1,
-            [
-                rgb(0x1c, 0x1e, 0x22),
-                rgb(0x6c, 0x70, 0x78),
-                t.ear,
-                rgb(0x1c, 0x1e, 0x22),
-            ],
-        ),
-    );
+/// A tan leather cushion, puffed and stitched down both sides.
+fn cushion(c: &mut DisplayList, _: &Theme, r: Rect, _: bool) {
+    c.fill_with(r, across(r.x0, r.x1, [TAN_DARK, TAN_LIGHT, TAN, TAN_DARK]));
     let mut stitches = BezPath::new();
     for x in [r.x0 + 2.6, r.x1 - 2.6] {
         let mut y = r.y0 + 3.0;
@@ -182,26 +252,22 @@ fn cushion(c: &mut DisplayList, t: &Theme, r: Rect, _: bool) {
             y += 8.0;
         }
     }
-    c.stroke(
-        &stitches.into(),
-        &Stroke::new(0.9),
-        &solid(rgb(0xc8, 0xcc, 0xd4)),
-    );
+    c.stroke(&stitches.into(), &Stroke::new(0.9), &solid(THREAD));
 }
 
-/// A soft-touch grey knob inside a broad silver ring, a single dot to point.
+/// A soft-touch taupe knob inside a broad silver ring, a single dot to point.
 fn ring_knob(c: &mut DisplayList, _: &Theme, at: Point, n: f64, bipolar: bool, accent: Color) {
     c.stroke(
         &arc_path(at, 17.2, KNOB_START, KNOB_SWEEP).into(),
         &round_stroke(2.4),
-        &solid(rgb(0x90, 0x94, 0x9a)),
+        &solid(rgb(0x8c, 0x7c, 0x70)),
     );
     if let Some(arc) = value_arc(at, 17.2, n, bipolar) {
         c.stroke(&arc.into(), &round_stroke(2.4), &solid(accent));
     }
     c.fill_with(
         Circle::new(at + Vec2::new(0.6, 3.0), 13.8),
-        with_alpha(Color::BLACK, 0.25),
+        with_alpha(ESPRESSO, 0.28),
     );
     c.fill_with(
         Circle::new(at, 13.8),
@@ -215,8 +281,8 @@ fn ring_knob(c: &mut DisplayList, _: &Theme, at: Point, n: f64, bipolar: bool, a
         vgrad(
             at.y - 10.4,
             at.y + 10.4,
-            rgb(0x74, 0x78, 0x80),
-            rgb(0x44, 0x47, 0x4e),
+            rgb(0x86, 0x70, 0x60),
+            rgb(0x46, 0x34, 0x28),
         ),
     );
     c.fill_with(Circle::new(on(at, 7.0, n), 2.4), Color::WHITE);
@@ -234,11 +300,11 @@ fn silver_window(c: &mut DisplayList, _: &Theme, r: Rect) {
     c.stroke_with(
         RoundedRect::from_rect(r.inset(2.6), round + 1.0),
         0.8,
-        with_alpha(SHADE, 0.7),
+        with_alpha(TAN_DARK, 0.7),
     );
 }
 
-/// A grey pill in a silver rim.
+/// A pale taupe pill in a silver rim.
 fn soft_key(c: &mut DisplayList, t: &Theme, r: Rect) {
     let round = (r.height() / 2.0).min(10.0);
     c.fill_with(RoundedRect::from_rect(r, round), t.button);
