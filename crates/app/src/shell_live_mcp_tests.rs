@@ -182,7 +182,14 @@ fn a_wrong_token_and_a_second_client_are_refused() {
     assert_eq!(no["ok"], false);
     let (_first, yes) = Client::connect(&mut s, None);
     assert_eq!(yes["ok"], true);
-    s.frame();
+    // The endpoint answers the client first and tells the app next.
+    for _ in 0..5_000 {
+        s.frame();
+        if s.live_mcp().client().is_some() {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(1));
+    }
     assert_eq!(s.live_mcp().client(), Some("claude-code"));
     let (_, second) = Client::connect(&mut s, None);
     assert_eq!(second["ok"], false);
