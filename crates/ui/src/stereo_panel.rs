@@ -428,6 +428,12 @@ fn big_knob<C: Canvas + ?Sized>(
     from: f64,
     accent: Color,
 ) {
+    if theme.skin.is_some() {
+        // The knobs of the panel, larger.
+        let bipolar = from > 0.0;
+        crate::skin_paint::big_knob(c, theme, center, n, bipolar, accent, RING_R + 4.0);
+        return;
+    }
     let stroke = |w: f64| Stroke::new(w).with_caps(Cap::Round);
     c.stroke(
         &arc_path(center, RING_R, KNOB_START, KNOB_SWEEP).into(),
@@ -486,6 +492,10 @@ fn big_knob<C: Canvas + ?Sized>(
 
 /// The ticks of a knob scale: `marks` are positions (0..1); the long ones are `long`.
 fn ticks<C: Canvas + ?Sized>(c: &mut C, theme: &Theme, center: Point, marks: &[(f64, bool)]) {
+    // A skin's knob carries its own scale.
+    if theme.skin.is_some() {
+        return;
+    }
     for (n, long) in marks {
         let a = on_ring(center, *n, RING_R + 4.0);
         let b = on_ring(center, *n, RING_R + if *long { 8.0 } else { 6.0 });
@@ -511,7 +521,7 @@ fn readout<C: Canvas + ?Sized>(c: &mut C, theme: &Theme, center: Point, text: &s
             text,
             pt(r.center().x, r.center().y + 3.5),
             9.5,
-            mix(accent, Color::WHITE, 0.3),
+            theme.lcd_ink(mix(accent, Color::WHITE, 0.3)),
         )
         .align(Align::Center)
         .weight(700),
@@ -606,7 +616,7 @@ fn paint_corr<C: Canvas + ?Sized>(c: &mut C, theme: &Theme, bar: Rect, corr: f32
     c.stroke_with(
         Line::new(pt(mid, bar.y0 - 2.0), pt(mid, bar.y1 + 2.0)),
         1.0,
-        theme.text,
+        theme.meter_mark(theme.text),
     );
     for (pos, caption) in [(0.0, "-1"), (0.5, "0"), (1.0, "+1")] {
         let tx = bar.x0 + bar.width() * pos;
@@ -707,23 +717,28 @@ pub fn paint_front<C: Canvas + ?Sized>(
     for (r, v) in g.solo.iter().zip(SOLO_VALUES) {
         let on = (solo - v).abs() < 0.5;
         let b = r.inset(-0.0);
-        c.fill_with(
-            RoundedRect::from_rect(b + Vec2::new(0.0, 1.0), 4.0),
-            Color::BLACK.with_alpha(0.5),
-        );
-        c.fill_with(
-            RoundedRect::from_rect(b, 4.0),
-            vgrad(
-                b.y0,
-                b.y1,
-                mix(theme.button, Color::WHITE, 0.08),
-                theme.button,
-            ),
-        );
+        if theme.skin.is_some() {
+            crate::paint::button_face(c, theme, b);
+        } else {
+            c.fill_with(
+                RoundedRect::from_rect(b + Vec2::new(0.0, 1.0), 4.0),
+                Color::BLACK.with_alpha(0.5),
+            );
+            c.fill_with(
+                RoundedRect::from_rect(b, 4.0),
+                vgrad(
+                    b.y0,
+                    b.y1,
+                    mix(theme.button, Color::WHITE, 0.08),
+                    theme.button,
+                ),
+            );
+        }
         let led = pt(b.x0 + 11.0, b.center().y);
         if on {
-            c.fill_with(Circle::new(led, 6.5), info.accent.with_alpha(0.25));
-            c.fill_with(Circle::new(led, 3.0), mix(info.accent, Color::WHITE, 0.25));
+            let lamp = theme.lcd_ink(info.accent);
+            c.fill_with(Circle::new(led, 6.5), lamp.with_alpha(0.25));
+            c.fill_with(Circle::new(led, 3.0), mix(lamp, Color::WHITE, 0.25));
         } else {
             c.fill_with(Circle::new(led, 3.0), theme.led_off);
         }
@@ -733,7 +748,7 @@ pub fn paint_front<C: Canvas + ?Sized>(
             crate::i18n::tr(solo_caption(v)),
             pt(b.x0 + 22.0, b.center().y + 2.6),
             Align::Start,
-            Some(if on { theme.text } else { theme.text_muted }),
+            Some(theme.button_ink(if on { theme.text } else { theme.text_muted })),
         );
     }
 }

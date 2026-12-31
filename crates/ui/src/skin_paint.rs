@@ -424,6 +424,51 @@ pub(crate) fn knob<C: Canvas + ?Sized>(
     }
 }
 
+/// How far from its centre a standard knob of a skin draws.
+const KNOB_REACH: f64 = 20.0;
+
+/// The knob of a skinned panel drawn larger, for the big knobs an effect paints itself: it
+/// reaches `radius` from its centre.
+pub(crate) fn big_knob<C: Canvas + ?Sized>(
+    c: &mut C,
+    theme: &Theme,
+    center: Point,
+    n: f64,
+    bipolar: bool,
+    accent: Color,
+    radius: f64,
+) {
+    let to = center.to_vec2();
+    c.push_transform(
+        Affine::translate(to) * Affine::scale(radius / KNOB_REACH) * Affine::translate(-to),
+    );
+    knob(c, theme, center, n, bipolar, accent);
+    c.pop_transform();
+}
+
+/// The fader of a skinned panel laid on its side, for a horizontal fader an effect paints
+/// itself: from `x0` to `x1` at the height `y`.
+pub(crate) fn flat_fader<C: Canvas + ?Sized>(
+    c: &mut C,
+    theme: &Theme,
+    x0: f64,
+    x1: f64,
+    y: f64,
+    n: f64,
+    accent: Color,
+) {
+    // The cell of an upright fader with the same travel (see `fader_travel`), turned a quarter.
+    let cell = Rect::new(-16.0, 0.0, 16.0, x1 - x0 + 26.0);
+    let (_, _, bottom) = crate::paint::fader_travel(cell);
+    c.push_transform(
+        Affine::translate((x0, y))
+            * Affine::rotate(std::f64::consts::FRAC_PI_2)
+            * Affine::translate((0.0, -bottom)),
+    );
+    fader(c, theme, cell, n, accent);
+    c.pop_transform();
+}
+
 /// The start and end of the value arc of a knob, normalized.
 fn value_span(n: f64, bipolar: bool) -> (f64, f64) {
     let from: f64 = if bipolar { 0.5 } else { 0.0 };
@@ -909,7 +954,10 @@ mod tests {
 
     #[test]
     fn the_lettering_of_every_pad_reads() {
-        let shared = skinned_themes().filter(|(_, t, _)| t.skin.is_some_and(|s| s.pad.is_none()));
+        // Only the drum machine has pads.
+        let shared = skinned_themes().filter(|(id, t, _)| {
+            *id == crate::skins::drum_machine::TYPE && t.skin.is_some_and(|s| s.pad.is_none())
+        });
         for (id, theme, _) in shared {
             for pad in 1..=16 {
                 // A loaded pad is a gradient from a lighter top to its face.

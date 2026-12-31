@@ -44,7 +44,7 @@ use crate::autolayout::{
 };
 use crate::canvas::{Align, Canvas, CanvasExt, TextRun, pt};
 use crate::fx::{FxKind, loudness as slots};
-use crate::fx_paint::{lcd, small};
+use crate::fx_paint::{lcd, small_lcd};
 use crate::paint::{PanelInfo, with_alpha};
 use crate::theme::{Theme, mix};
 use crate::widget::current_value;
@@ -370,6 +370,14 @@ pub fn tone_color(theme: &Theme, tone: Tone) -> Color {
     }
 }
 
+/// [`tone_color`] in a display window.
+fn tone_in_window(theme: &Theme, tone: Tone) -> Color {
+    match tone {
+        Tone::Warning => theme.lcd_warning(),
+        _ => theme.on_lcd(tone_color(theme, tone)),
+    }
+}
+
 /// History points the span choice `span` shows.
 pub fn span_points(span: f32) -> usize {
     let i = (span.round().max(0.0) as usize).min(SPAN_SECONDS.len() - 1);
@@ -462,7 +470,7 @@ pub fn paint_front<C: Canvas + ?Sized>(
     info: &PanelInfo<'_>,
 ) {
     let Some(g) = fx.loudness else { return };
-    let lit = mix(info.accent, Color::WHITE, 0.3);
+    let lit = theme.lift(theme.data(0, info.accent), 0.3);
     let target = meter(info, slots::TARGET, -14.0);
     let max_tp = meter(info, slots::MAX_TP, -1.0);
     let integrated = meter(info, slots::INTEGRATED, -120.0);
@@ -471,7 +479,7 @@ pub fn paint_front<C: Canvas + ?Sized>(
     // The big readouts.
     lcd(c, theme, g.loud);
     let r = g.loud;
-    small(
+    small_lcd(
         c,
         theme,
         crate::i18n::tr("INTEGRATED"),
@@ -487,7 +495,7 @@ pub fn paint_front<C: Canvas + ?Sized>(
         lit,
         Align::Start,
     );
-    small(
+    small_lcd(
         c,
         theme,
         "LUFS",
@@ -503,7 +511,7 @@ pub fn paint_front<C: Canvas + ?Sized>(
     .enumerate()
     {
         let x = r.x0 + 8.0 + k as f64 * 100.0;
-        small(
+        small_lcd(
             c,
             theme,
             crate::i18n::tr(label),
@@ -516,7 +524,7 @@ pub fn paint_front<C: Canvas + ?Sized>(
             level_text(meter(info, i, -120.0)),
             pt(x, r.y0 + 88.0),
             17.0,
-            theme.text,
+            theme.lcd_ink(theme.text),
             Align::Start,
         );
     }
@@ -556,7 +564,7 @@ pub fn paint_front<C: Canvas + ?Sized>(
     for (k, (label, v, tone)) in cells.iter().enumerate() {
         let (col, row) = ((k % 2) as f64, (k / 2) as f64);
         let (x, y) = (r.x0 + 8.0 + col * 98.0, r.y0 + 8.0 + row * 31.0);
-        small(
+        small_lcd(
             c,
             theme,
             crate::i18n::tr(label),
@@ -565,9 +573,9 @@ pub fn paint_front<C: Canvas + ?Sized>(
             None,
         );
         let color = if *tone == Tone::None {
-            theme.text
+            theme.lcd_ink(theme.text)
         } else {
-            tone_color(theme, *tone)
+            tone_in_window(theme, *tone)
         };
         text(c, v.clone(), pt(x, y + 23.0), 12.5, color, Align::Start);
     }
@@ -575,7 +583,7 @@ pub fn paint_front<C: Canvas + ?Sized>(
     // The target and the verdict.
     lcd(c, theme, g.verdict);
     let r = g.verdict;
-    small(
+    small_lcd(
         c,
         theme,
         crate::i18n::tr("TARGET"),
@@ -592,7 +600,7 @@ pub fn paint_front<C: Canvas + ?Sized>(
         Align::Start,
     );
     let (word, tone) = loudness_verdict(integrated, target);
-    small(
+    small_lcd(
         c,
         theme,
         crate::i18n::tr("LOUDNESS"),
@@ -605,11 +613,11 @@ pub fn paint_front<C: Canvas + ?Sized>(
         word,
         pt(r.x0 + 8.0, r.y0 + 66.0),
         12.5,
-        tone_color(theme, tone),
+        tone_in_window(theme, tone),
         Align::Start,
     );
     let (word, tone) = peak_verdict(true_peak, max_tp);
-    small(
+    small_lcd(
         c,
         theme,
         crate::i18n::tr("TRUE PEAK"),
@@ -622,7 +630,7 @@ pub fn paint_front<C: Canvas + ?Sized>(
         word,
         pt(r.x0 + 8.0, r.y0 + 95.0),
         12.5,
-        tone_color(theme, tone),
+        tone_in_window(theme, tone),
         Align::Start,
     );
 
@@ -637,17 +645,17 @@ pub fn paint_front<C: Canvas + ?Sized>(
         time_text(meter(info, slots::TIME, 0.0)),
         pt(g.time.x0 + 10.0, g.time.center().y + 5.5),
         15.0,
-        if held { theme.warning } else { lit },
+        if held { theme.lcd_warning() } else { lit },
         Align::Start,
     );
     if held {
-        small(
+        small_lcd(
             c,
             theme,
             crate::i18n::tr("HOLD"),
             pt(g.time.x1 - 8.0, g.time.center().y + 3.0),
             Align::End,
-            Some(theme.warning),
+            Some(theme.lcd_warning()),
         );
     }
 }
@@ -660,9 +668,13 @@ fn paint_history<C: Canvas + ?Sized>(
     info: &PanelInfo<'_>,
     target: f32,
 ) {
+    // A skinned panel puts the graph in a window; the standard one draws it on its body.
+    if theme.skin.is_some() {
+        lcd(c, theme, g.history);
+    }
     let plot = g.history_plot();
     let span = value(info, SPAN_KEY);
-    c.fill_with(plot, with_alpha(theme.ink, 0.04));
+    c.fill_with(plot, theme.lcd_line(0.04));
     c.push_clip(&plot.into());
     // A line every 6 LU from the target (the target's own is drawn over the data, in orange).
     for offset in [-24.0f32, -18.0, -12.0, -6.0, 6.0] {
@@ -670,7 +682,7 @@ fn paint_history<C: Canvas + ?Sized>(
         c.stroke_with(
             Line::new(pt(plot.x0, y), pt(plot.x1, y)),
             1.0,
-            with_alpha(theme.ink, 0.06),
+            theme.lcd_line(0.06),
         );
     }
     let want = span_points(span);
@@ -695,27 +707,27 @@ fn paint_history<C: Canvas + ?Sized>(
     draw(
         c,
         &data.loud_momentary,
-        with_alpha(mix(info.accent, theme.ink, 0.2), 0.35),
+        with_alpha(theme.data(1, mix(info.accent, theme.ink, 0.2)), 0.35),
         1.0,
     );
     draw(
         c,
         &data.loud_short,
-        mix(info.accent, Color::WHITE, 0.3),
+        theme.lift(theme.data(0, info.accent), 0.3),
         1.6,
     );
     let ty = graph_y(plot, target, target).round() + 0.5;
     c.stroke_with(
         Line::new(pt(plot.x0, ty), pt(plot.x1, ty)),
         1.0,
-        with_alpha(theme.warning, 0.9),
+        with_alpha(theme.lcd_warning(), 0.9),
     );
     c.pop_clip();
     // The scale: the target in orange, a number at +6 and every 12 LU below it.
     for offset in [6.0f32, 0.0, -12.0, -24.0] {
         let v = target + offset;
-        let color = (offset == 0.0).then(|| with_alpha(theme.warning, 1.0));
-        small(
+        let color = (offset == 0.0).then(|| with_alpha(theme.lcd_warning(), 1.0));
+        small_lcd(
             c,
             theme,
             format!("{v:.0}"),
@@ -726,7 +738,7 @@ fn paint_history<C: Canvas + ?Sized>(
     }
     // The span and the key to the lines.
     let r = g.history;
-    small(
+    small_lcd(
         c,
         theme,
         format!("-{}", span_name(span)),
@@ -734,7 +746,7 @@ fn paint_history<C: Canvas + ?Sized>(
         Align::Start,
         None,
     );
-    small(
+    small_lcd(
         c,
         theme,
         crate::i18n::tr("now"),
@@ -742,7 +754,7 @@ fn paint_history<C: Canvas + ?Sized>(
         Align::End,
         None,
     );
-    small(
+    small_lcd(
         c,
         theme,
         format!("{}  {}", crate::i18n::tr("SPAN"), span_name(span)),
@@ -750,24 +762,27 @@ fn paint_history<C: Canvas + ?Sized>(
         Align::End,
         None,
     );
-    small(
+    small_lcd(
         c,
         theme,
         crate::i18n::tr("SHORT-TERM"),
         pt(plot.x0 + 14.0, r.y0 + 8.0),
         Align::Start,
-        Some(mix(info.accent, Color::WHITE, 0.3)),
+        Some(theme.lift(theme.data(0, info.accent), 0.3)),
     );
-    small(
+    small_lcd(
         c,
         theme,
         crate::i18n::tr("MOMENTARY"),
         pt(plot.x0 + 80.0, r.y0 + 8.0),
         Align::Start,
-        Some(with_alpha(mix(info.accent, theme.ink, 0.2), 0.7)),
+        Some(theme.on_lcd(with_alpha(
+            theme.data(1, mix(info.accent, theme.ink, 0.2)),
+            0.7,
+        ))),
     );
     if data.loud_short.is_empty() {
-        small(
+        small_lcd(
             c,
             theme,
             crate::i18n::tr("collecting..."),
@@ -786,8 +801,11 @@ fn paint_dist<C: Canvas + ?Sized>(
     info: &PanelInfo<'_>,
     target: f32,
 ) {
+    if theme.skin.is_some() {
+        lcd(c, theme, g.dist);
+    }
     let plot = g.dist_plot();
-    c.fill_with(plot, with_alpha(theme.ink, 0.04));
+    c.fill_with(plot, theme.lcd_line(0.04));
     let w = plot.width() / slots::BIN_COUNT as f64;
     for i in 0..slots::BIN_COUNT {
         let share = meter(info, slots::BINS + i, 0.0).clamp(0.0, 1.0);
@@ -798,7 +816,7 @@ fn paint_dist<C: Canvas + ?Sized>(
         let x = plot.x0 + i as f64 * w;
         c.fill_with(
             Rect::new(x + 0.5, plot.y1 - h, x + w - 0.5, plot.y1),
-            with_alpha(mix(info.accent, Color::WHITE, 0.2), 0.8),
+            with_alpha(theme.lift(theme.data(0, info.accent), 0.2), 0.8),
         );
     }
     for v in [-40.0f32, -30.0, -20.0, -10.0, 0.0] {
@@ -806,9 +824,9 @@ fn paint_dist<C: Canvas + ?Sized>(
         c.stroke_with(
             Line::new(pt(x, plot.y1), pt(x, plot.y1 + 3.0)),
             1.0,
-            with_alpha(theme.text_muted, 0.7),
+            with_alpha(theme.lcd_dim(), 0.7),
         );
-        small(
+        small_lcd(
             c,
             theme,
             format!("{v:.0}"),
@@ -821,15 +839,15 @@ fn paint_dist<C: Canvas + ?Sized>(
     c.stroke_with(
         Line::new(pt(tx, plot.y0), pt(tx, plot.y1)),
         1.0,
-        with_alpha(theme.warning, 0.9),
+        with_alpha(theme.lcd_warning(), 0.9),
     );
-    small(
+    small_lcd(
         c,
         theme,
         format!("{target:.0}"),
         pt(tx, g.dist.y0 + 8.0),
         Align::Center,
-        Some(theme.warning),
+        Some(theme.lcd_warning()),
     );
     let short = meter(info, slots::SHORT_TERM, -120.0);
     if short > NONE_DB {
@@ -839,6 +857,6 @@ fn paint_dist<C: Canvas + ?Sized>(
         mark.line_to(pt(x + 3.0, plot.y0));
         mark.line_to(pt(x, plot.y0 + 5.0));
         mark.close_path();
-        c.fill_with(mark, mix(info.accent, Color::WHITE, 0.5));
+        c.fill_with(mark, theme.lift(theme.data(0, info.accent), 0.5));
     }
 }

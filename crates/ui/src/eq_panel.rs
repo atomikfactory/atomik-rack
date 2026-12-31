@@ -838,7 +838,7 @@ fn paint_graph<C: Canvas + ?Sized>(
         c.stroke_with(
             Line::new(pt(plot.x0, y), pt(plot.x1, y)),
             1.0,
-            alpha(theme.ink, a),
+            theme.lcd_line(a),
         );
     }
     for f in GRID_HZ {
@@ -847,9 +847,10 @@ fn paint_graph<C: Canvas + ?Sized>(
         c.stroke_with(
             Line::new(pt(x, plot.y0), pt(x, plot.y1)),
             1.0,
-            alpha(theme.ink, if major { 0.14 } else { 0.05 }),
+            theme.lcd_line(if major { 0.14 } else { 0.05 }),
         );
     }
+    let data = theme.data(0, info.accent);
     // The spectrum of the output.
     let trace = &info.analyser.trace;
     if value(info, "spectrum.on") >= 0.5 && trace.len() > 1 {
@@ -863,12 +864,8 @@ fn paint_graph<C: Canvas + ?Sized>(
         fill.line_to(pt(x(n - 1), plot.y1));
         fill.line_to(pt(x(0), plot.y1));
         fill.close_path();
-        c.fill_with(fill, alpha(info.accent, 0.2));
-        c.stroke_with(
-            polyline(line),
-            1.25,
-            alpha(mix(info.accent, Color::WHITE, 0.3), 0.55),
-        );
+        c.fill_with(fill, alpha(data, 0.2));
+        c.stroke_with(polyline(line), 1.25, alpha(theme.lift(data, 0.3), 0.55));
     }
     // The curves: each active band tinted, then the sum.
     let steps = (plot.width() / 2.0).floor().max(2.0) as usize;
@@ -912,12 +909,8 @@ fn paint_graph<C: Canvas + ?Sized>(
     fill.line_to(pt(plot.x1, zero));
     fill.line_to(pt(plot.x0, zero));
     fill.close_path();
-    c.fill_with(fill, alpha(info.accent, 0.1));
-    c.stroke_with(
-        polyline(pts.iter().copied()),
-        1.75,
-        mix(info.accent, Color::WHITE, 0.45),
-    );
+    c.fill_with(fill, alpha(data, 0.1));
+    c.stroke_with(polyline(pts.iter().copied()), 1.75, theme.lift(data, 0.45));
     // The handles: the bands that are off under the ones that are on.
     for pass_on in [false, true] {
         for (i, b) in bands.iter().enumerate() {
@@ -937,13 +930,13 @@ fn paint_graph<C: Canvas + ?Sized>(
             plot.x0 + 6.0 + w,
             plot.y0 + 17.0,
         );
-        c.fill_with(RoundedRect::from_rect(r, 3.0), alpha(info.accent, 0.22));
+        c.fill_with(RoundedRect::from_rect(r, 3.0), alpha(data, 0.22));
         c.text(
             &TextRun::new(
                 name,
                 pt(r.center().x, r.y1 - 3.5),
                 7.5,
-                mix(info.accent, Color::WHITE, 0.5),
+                theme.lift(data, 0.5),
             )
             .align(Align::Center)
             .weight(700),
@@ -1011,7 +1004,7 @@ fn handle<C: Canvas + ?Sized>(
     let at = handle_pos(plot, range, i, b);
     let col = band_color(i);
     let text = BAND_LABELS[i];
-    let ink = if b.on { Color::BLACK } else { theme.text_muted };
+    let ink = if b.on { Color::BLACK } else { theme.lcd_dim() };
     if is_cut(i) {
         let r = Rect::new(at.x - 11.0, at.y - 6.0, at.x + 11.0, at.y + 6.0);
         if b.on {
@@ -1021,7 +1014,10 @@ fn handle<C: Canvas + ?Sized>(
             );
             c.fill_with(RoundedRect::from_rect(r, 6.0), col);
         } else {
-            c.fill_with(RoundedRect::from_rect(r, 6.0), alpha(Color::BLACK, 0.5));
+            c.fill_with(
+                RoundedRect::from_rect(r, 6.0),
+                theme.lcd_back(alpha(Color::BLACK, 0.5)),
+            );
             c.stroke_with(
                 RoundedRect::from_rect(r.inset(-0.5), 5.5),
                 1.25,
@@ -1039,7 +1035,10 @@ fn handle<C: Canvas + ?Sized>(
         c.fill_with(Circle::new(at, HANDLE_R + 3.0), alpha(col, 0.2));
         c.fill_with(Circle::new(at, HANDLE_R), col);
     } else {
-        c.fill_with(Circle::new(at, HANDLE_R), alpha(Color::BLACK, 0.5));
+        c.fill_with(
+            Circle::new(at, HANDLE_R),
+            theme.lcd_back(alpha(Color::BLACK, 0.5)),
+        );
         c.stroke_with(Circle::new(at, HANDLE_R - 0.5), 1.25, alpha(col, 0.6));
     }
     c.text(
@@ -1094,6 +1093,7 @@ fn choice_cell<C: Canvas + ?Sized>(
         1.0,
         alpha(theme.ink, 0.07),
     );
+    crate::skin_paint::frame(c, theme, lcd_r);
     let (shown, size) = fit_label_shrink(
         c,
         &crate::i18n::tr(text),
@@ -1107,7 +1107,7 @@ fn choice_cell<C: Canvas + ?Sized>(
             shown,
             pt(cx, lcd_r.y0 + 11.5),
             size,
-            mix(accent, Color::WHITE, 0.3),
+            theme.lcd_ink(mix(accent, Color::WHITE, 0.3)),
         )
         .weight(600)
         .align(Align::Center),
@@ -1119,18 +1119,15 @@ fn choice_cell<C: Canvas + ?Sized>(
         t.line_to(pt(x - 1.6 * dir, y - 2.6));
         t.line_to(pt(x - 1.6 * dir, y + 2.6));
         t.close_path();
-        c.fill_with(t, theme.text_muted);
+        c.fill_with(t, theme.lcd_dim());
     }
     if !label.is_empty() {
-        c.text(
-            &TextRun::new(
-                label,
-                pt(cx, r.y0 + 31.0),
-                theme.label_size,
-                theme.text_muted,
-            )
-            .align(Align::Center),
-        );
+        c.text(&crate::paint::label_run(
+            theme,
+            label.to_string(),
+            pt(cx, r.y0 + 31.0),
+            r.width(),
+        ));
     }
     lcd_r
 }
@@ -1177,7 +1174,7 @@ pub fn paint_front<C: Canvas + ?Sized>(
                 if let Some(shape) = glyph {
                     let band = KEYS.iter().position(|k| k.shape == Some(p.key));
                     let col = match band {
-                        Some(i) if bands[i].on => band_color(i),
+                        Some(i) if bands[i].on => theme.on_panel(band_color(i)),
                         _ => theme.text_muted,
                     };
                     let box_r = Rect::new(
@@ -1240,16 +1237,31 @@ pub fn paint_front<C: Canvas + ?Sized>(
 
 fn chip<C: Canvas + ?Sized>(c: &mut C, theme: &Theme, r: Rect, i: usize, on: bool) {
     let col = band_color(i);
-    c.fill_with(
-        RoundedRect::from_rect(r, 3.0),
-        alpha(col, if on { 0.28 } else { 0.1 }),
-    );
+    // On a skinned panel the chip is a little window framed in the band's hue, so the hue
+    // reads on any body.
+    if theme.skin.is_some() {
+        c.fill_with(RoundedRect::from_rect(r, 3.0), theme.lcd);
+        c.stroke_with(
+            RoundedRect::from_rect(r.inset(-0.5), 2.5),
+            1.0,
+            alpha(col, if on { 0.9 } else { 0.35 }),
+        );
+    } else {
+        c.fill_with(
+            RoundedRect::from_rect(r, 3.0),
+            alpha(col, if on { 0.28 } else { 0.1 }),
+        );
+    }
     c.text(
         &TextRun::new(
             BAND_LABELS[i],
             pt(r.center().x, r.y1 - 2.8),
             7.5,
-            if on { col } else { theme.text_muted },
+            if on {
+                theme.on_lcd(col)
+            } else {
+                theme.lcd_dim()
+            },
         )
         .align(Align::Center)
         .weight(700),

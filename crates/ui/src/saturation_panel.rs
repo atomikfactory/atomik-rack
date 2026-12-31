@@ -300,6 +300,11 @@ fn paint_knob<C: Canvas + ?Sized>(
     accent: Color,
     off: bool,
 ) {
+    if theme.skin.is_some() {
+        // The knob of the panel, larger.
+        crate::skin_paint::big_knob(c, theme, at, n, false, accent, TICK_R + 1.5);
+        return;
+    }
     for i in 0..TICKS {
         let t = i as f64 / (TICKS - 1) as f64;
         let a = KNOB_START + t * KNOB_SWEEP;
@@ -423,6 +428,16 @@ fn paint_switch<C: Canvas + ?Sized>(
     }
     let y = g.switch_y(selected);
     let cap = Rect::new(x - 7.0, y - 5.5, x + 7.0, y + 5.5);
+    if theme.skin.is_some() {
+        // The cap is a button of the panel.
+        crate::paint::button_face(c, theme, cap);
+        c.stroke_with(
+            Line::new(pt(cap.x0 + 3.0, y), pt(cap.x1 - 3.0, y)),
+            1.2,
+            theme.button_ink(theme.knob_pointer),
+        );
+        return;
+    }
     c.fill_with(
         RoundedRect::from_rect(cap + Vec2::new(0.0, 1.5), 2.5),
         with_alpha(Color::BLACK, 0.5),
@@ -457,7 +472,11 @@ pub fn paint_front<C: Canvas + ?Sized>(
         crate::i18n::tr("OFF"),
         pt(at.x - 31.0, at.y + 23.0),
         Align::Center,
-        off.then(|| mix(info.accent, Color::WHITE, 0.3)),
+        off.then(|| {
+            theme
+                .skin
+                .map_or_else(|| mix(info.accent, Color::WHITE, 0.3), |_| theme.text)
+        }),
     );
 
     let drive = info.fx_meters.get(METER_DRIVE).copied().unwrap_or(0.0);

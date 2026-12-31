@@ -969,7 +969,13 @@ fn plate<C: Canvas + ?Sized>(c: &mut C, theme: &Theme, info: &PanelInfo<'_>) {
     {
         let b = bypass_button_rect(info.height, false);
         c.text(
-            &TextRun::new(match_text(db), pt(b.x0 + 1.0, b.y0 - 4.0), 9.0, info.accent).weight(700),
+            &TextRun::new(
+                match_text(db),
+                pt(b.x0 + 1.0, b.y0 - 4.0),
+                9.0,
+                theme.skin.map_or(info.accent, |_| theme.text),
+            )
+            .weight(700),
         );
     }
     // The A/B chip, while the device compares two settings slots (front only): the live slot's
@@ -1056,6 +1062,9 @@ fn plate<C: Canvas + ?Sized>(c: &mut C, theme: &Theme, info: &PanelInfo<'_>) {
         plate_foot(c, theme, info, r);
         return;
     }
+    // One unit tall, the BYPASS switch is right under the name: a skin prints no higher than
+    // the standard name and leaves out its bar.
+    let crowded = has_bypass && info.height < 2.0 * f64::from(atomik_device_sdk::RACK_UNIT);
     let width = r.width() - 10.0;
     let mut size = theme.name_size;
     let mut lines = wrap_name(info.name, width, size);
@@ -1077,7 +1086,12 @@ fn plate<C: Canvas + ?Sized>(c: &mut C, theme: &Theme, info: &PanelInfo<'_>) {
             lines = wrap_name(info.name, width, size);
         }
     }
-    let mut y = r.y0 + if theme.skin.is_some() { 22.0 } else { 19.0 };
+    let mut y = r.y0
+        + if theme.skin.is_some() && !crowded {
+            22.0
+        } else {
+            19.0
+        };
     for line in &lines {
         let run = TextRun::new(line.as_str(), pt(r.x0 + 6.0, y), size, theme.text).weight(700);
         crate::skin_paint::name(c, theme, run);
@@ -1093,7 +1107,7 @@ fn plate<C: Canvas + ?Sized>(c: &mut C, theme: &Theme, info: &PanelInfo<'_>) {
         .weight(600)
         .spacing(0.9),
     );
-    if let Some(style) = theme.skin {
+    if let Some(style) = theme.skin.filter(|_| !crowded) {
         c.fill_with(
             Rect::new(r.x0 + 6.0, y + 3.0, r.x0 + 36.0, y + 7.0),
             style.bar,
@@ -1940,7 +1954,7 @@ pub(crate) fn edit_button<C: Canvas + ?Sized>(
 }
 
 /// The face of a push button or of a toggle, under its lettering or its lamp.
-fn button_face<C: Canvas + ?Sized>(c: &mut C, theme: &Theme, b: Rect) {
+pub(crate) fn button_face<C: Canvas + ?Sized>(c: &mut C, theme: &Theme, b: Rect) {
     if let Some(face) = theme.skin.and_then(|s| s.button) {
         crate::skin_paint::hook(c, |l| face(l, theme, b));
         return;
@@ -2288,7 +2302,7 @@ pub fn control<C: Canvas + ?Sized>(
 /// A control's label, centred at `at` under a cell of `width`. The printed lettering of a skin is
 /// bold, and how wide bold runs differs per platform font, so it is fitted to its cell (and never
 /// touches its neighbour's label). The standard panel's label is drawn as it is.
-fn label_run(theme: &Theme, label: String, at: Point, width: f64) -> TextRun {
+pub(crate) fn label_run(theme: &Theme, label: String, at: Point, width: f64) -> TextRun {
     let run = TextRun::new(label, at, theme.label_size, theme.text_muted)
         .weight(theme.label_weight())
         .align(Align::Center);

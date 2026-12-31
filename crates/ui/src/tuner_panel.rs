@@ -16,7 +16,7 @@
 use crate::analyser::AnalyserData;
 use crate::autolayout::FxPanel;
 use crate::canvas::{Align, Canvas, CanvasExt, TextRun, pt};
-use crate::fx_paint::{lcd, small};
+use crate::fx_paint::{lcd, small_lcd};
 use crate::paint::PanelInfo;
 use crate::theme::{Theme, hsl};
 use atomik_dsp::tuner::{IN_TUNE_CENTS, Reading, key_name, key_octave};
@@ -170,9 +170,9 @@ fn paint_scale<C: Canvas + ?Sized>(
             (s.y0 + 8.0, s.y1 - 8.0)
         };
         let color = if k == 0 {
-            alpha(hsl(140.0, 0.6, 0.52), 0.8)
+            alpha(theme.on_lcd(hsl(140.0, 0.6, 0.52)), 0.8)
         } else {
-            alpha(theme.ink, if major { 0.3 } else { 0.16 })
+            theme.lcd_line(if major { 0.3 } else { 0.16 })
         };
         c.stroke_with(Line::new(pt(x, y0), pt(x, y1)), 1.0, color);
         if major {
@@ -181,12 +181,12 @@ fn paint_scale<C: Canvas + ?Sized>(
                 5 => "+50".to_string(),
                 _ => "0".to_string(),
             };
-            small(c, theme, label, pt(x, s.y1 + 9.0), Align::Center, None);
+            small_lcd(c, theme, label, pt(x, s.y1 + 9.0), Align::Center, None);
         }
     }
     if let Some(r) = reading {
         let x = needle_x(s, r.note.cents);
-        let color = alpha(needle_color(r.note.cents), dim);
+        let color = alpha(theme.on_lcd(needle_color(r.note.cents)), dim);
         c.stroke_with(Line::new(pt(x, s.y0 - 4.0), pt(x, s.y1 + 1.0)), 2.5, color);
         c.fill_with(Circle::new(pt(x, s.y0 - 5.0), 3.0), color);
     }
@@ -203,7 +203,7 @@ fn paint_note<C: Canvas + ?Sized>(
     let n = g.note;
     match reading {
         Some(r) => {
-            let color = alpha(needle_color(r.note.cents), dim);
+            let color = alpha(theme.on_lcd(needle_color(r.note.cents)), dim);
             let name = key_name(r.note.key);
             c.text(&TextRun::new(name, pt(n.x0 + 2.0, n.y0 + 40.0), 44.0, color).weight(700));
             let w = if name.len() > 1 { 56.0 } else { 36.0 };
@@ -223,21 +223,21 @@ fn paint_note<C: Canvas + ?Sized>(
                     "--",
                     pt(n.x0 + 2.0, n.y0 + 40.0),
                     44.0,
-                    alpha(theme.text_muted, 0.5),
+                    alpha(theme.lcd_dim(), theme.skin.map_or(0.5, |_| 1.0)),
                 )
                 .weight(700),
             );
         }
     }
-    small(
+    small_lcd(
         c,
         theme,
         status_text(on, reading),
         pt(n.x0 + 3.0, n.y1 - 2.0),
         Align::Start,
         Some(match reading {
-            Some(r) if r.in_tune() && !r.held => needle_color(0.0),
-            _ => theme.text_muted,
+            Some(r) if r.in_tune() && !r.held => theme.on_lcd(needle_color(0.0)),
+            _ => theme.lcd_dim(),
         }),
     );
 }
@@ -252,7 +252,7 @@ fn paint_readout<C: Canvas + ?Sized>(
     dim: f32,
 ) {
     let r = g.readout;
-    let text = alpha(theme.text, dim);
+    let text = alpha(theme.lcd_ink(theme.text), dim);
     match reading {
         Some(rd) => {
             c.text(&TextRun::new(hz_text(rd.hz), pt(r.x0, r.y0 + 8.0), 11.0, text).weight(600));
@@ -261,7 +261,7 @@ fn paint_readout<C: Canvas + ?Sized>(
                     cents_text(rd.note.cents),
                     pt(r.center().x, r.y0 + 8.0),
                     11.0,
-                    alpha(needle_color(rd.note.cents), dim),
+                    alpha(theme.on_lcd(needle_color(rd.note.cents)), dim),
                 )
                 .weight(600)
                 .align(Align::Center),
@@ -277,11 +277,11 @@ fn paint_readout<C: Canvas + ?Sized>(
                 hint,
                 pt(r.x0, r.y0 + 8.0),
                 11.0,
-                alpha(theme.text_muted, 0.7),
+                alpha(theme.lcd_dim(), theme.skin.map_or(0.7, |_| 1.0)),
             ));
         }
     }
-    small(
+    small_lcd(
         c,
         theme,
         reference_text(ref_hz),
@@ -293,8 +293,8 @@ fn paint_readout<C: Canvas + ?Sized>(
     let lit = reading.is_some_and(|r| r.in_tune() && !r.held);
     let lamp = RoundedRect::from_rect(Rect::from_center_size(g.lamp, (14.0, 7.0)), 3.0);
     if lit {
-        c.fill_with(lamp, needle_color(0.0));
+        c.fill_with(lamp, theme.on_lcd(needle_color(0.0)));
     } else {
-        c.fill_with(lamp, alpha(theme.ink, 0.1));
+        c.fill_with(lamp, theme.lcd_line(0.1));
     }
 }

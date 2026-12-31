@@ -544,6 +544,8 @@ pub(crate) fn led_button<C: Canvas + ?Sized>(
     if let Some(on) = on {
         let led = pt(r.x0 + 5.5, r.y0 + 5.5);
         if on {
+            // A lamp on the black button must be bright whatever the printed accent.
+            let accent = theme.lcd_ink(accent);
             c.fill_with(Circle::new(led, 4.5), accent.with_alpha(0.25));
             c.fill_with(Circle::new(led, 2.2), mix(accent, Color::WHITE, 0.25));
         } else {
