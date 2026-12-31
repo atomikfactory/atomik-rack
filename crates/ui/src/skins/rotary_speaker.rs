@@ -665,41 +665,46 @@ fn storm_eye(c: &mut DisplayList, _: &Theme, r: Rect) {
         with_alpha(rgb(0xd8, 0xf0, 0xff), 0.12),
     );
     c.push_clip(&Rect::new(r.x0 + 100.0, 0.0, r.x1, h).into());
-    // Five arms winding in, each a sickle of cloud: wide outside, thin at the eye.
-    let arm = |k: u32, turn: f64, reach: f64| {
-        let start = f64::from(k) * std::f64::consts::TAU / 5.0 + turn;
-        let at = |s: f64, fat: f64| {
-            let a = start + s * 3.6;
-            let rad = (10.0 + reach * (1.0 - s).powf(1.5)) + fat;
+    // A band of cloud winding in from a point at the edge to a point at the eye.
+    let band = |arms: &mut BezPath, start: f64, reach: f64, fat: f64| {
+        const STEPS: u32 = 30;
+        let at = |s: f64, side: f64| {
+            let a = start + s * 4.4;
+            let width = fat * (std::f64::consts::PI * s).sin().max(0.0).powf(0.9);
+            let rad = 9.0 + reach * (1.0 - s).powf(1.4) + side * width * 0.5;
             eye + Vec2::new(a.cos() * sx, a.sin() * sy) * rad
         };
-        let mut p = BezPath::new();
-        const STEPS: u32 = 22;
-        for i in 0..=STEPS {
-            let s = f64::from(i) / f64::from(STEPS);
-            let q = at(s, 0.0);
-            if i == 0 {
-                p.move_to(q);
-            } else {
-                p.line_to(q);
-            }
+        arms.move_to(at(0.0, 0.0));
+        for i in 1..=STEPS {
+            arms.line_to(at(f64::from(i) / f64::from(STEPS), 1.0));
         }
-        for i in (0..=STEPS).rev() {
-            let s = f64::from(i) / f64::from(STEPS);
-            p.line_to(at(s, -17.0 * (1.0 - s) * (1.0 - s * 0.4) - 1.5));
+        for i in (1..STEPS).rev() {
+            arms.line_to(at(f64::from(i) / f64::from(STEPS), -1.0));
         }
-        p.close_path();
-        p
+        arms.close_path();
     };
-    for (turn, reach, color, alpha) in [
-        (0.0, 96.0, ICE, 0.3),
-        (0.34, 82.0, rgb(0xe8, 0xf8, 0xff), 0.5),
+    // Three layers, broad and dim under narrow and bright; all thin away towards the edge.
+    let edge = 104.0 * sx.max(1.0);
+    for (turn, reach, fat, color, alpha) in [
+        (0.0, 100.0, 17.0, rgb(0x7c, 0xa4, 0xc8), 0.75),
+        (0.42, 88.0, 10.0, ICE, 0.85),
+        (0.78, 72.0, 5.5, rgb(0xf4, 0xfc, 0xff), 0.95),
     ] {
         let mut arms = BezPath::new();
-        for k in 0..5 {
-            arms.extend(arm(k, turn, reach).elements().to_vec());
+        for k in 0..5u32 {
+            let start = f64::from(k) * std::f64::consts::TAU / 5.0 + turn;
+            // Uneven, as clouds are.
+            let ragged = 1.0 - 0.09 * f64::from((k * 3) % 5) / 2.0;
+            band(&mut arms, start, reach * ragged, fat);
         }
-        c.fill_with(arms, with_alpha(color, alpha));
+        c.fill_with(
+            arms,
+            Brush::Gradient(Gradient::new_radial(eye, edge as f32).with_stops([
+                with_alpha(color, alpha),
+                with_alpha(color, alpha * 0.6),
+                with_alpha(color, 0.0),
+            ])),
+        );
     }
     c.pop_clip();
     c.fill_with(Circle::new(eye, 8.0 * sy.max(0.6)), rgb(0x0e, 0x16, 0x24));
