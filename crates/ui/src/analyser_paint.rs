@@ -534,7 +534,10 @@ pub fn spectrum<C: Canvas + ?Sized>(
             peak_text(data.peak_hz, data.peak_db),
             pt(ro.x0, ro.y1 - 3.0),
             9.0,
-            alpha(theme.text, if look.bypassed { 0.5 } else { 1.0 }),
+            alpha(
+                theme.lcd_ink(theme.text),
+                if look.bypassed { 0.5 } else { 1.0 },
+            ),
         )
         .align(Align::Start)
         .weight(600),
