@@ -310,8 +310,15 @@ pub fn paint_front<C: Canvas + ?Sized>(
             theme.button
         };
         if theme.skin.is_some() {
-            // The matrix is a block of the panel's buttons, the active one framed in light.
+            // The matrix is a block of the panel's buttons, the active one lit in the ink of
+            // the displays and framed with it.
             crate::paint::button_face(c, theme, r);
+            if on {
+                c.fill_with(
+                    RoundedRect::from_rect(r.inflate(-2.0, -2.0), 3.0),
+                    theme.lcd_ink(info.accent),
+                );
+            }
         } else {
             c.fill_with(RoundedRect::from_rect(r, 3.0), face);
         }
@@ -325,7 +332,8 @@ pub fn paint_front<C: Canvas + ?Sized>(
             },
         );
         let col = if on {
-            theme.lcd_ink(lit_glyph(info.accent))
+            // On a lit face the glyph is the window itself: the reverse of its ink.
+            theme.skin.map_or(lit_glyph(info.accent), |_| theme.lcd)
         } else {
             theme.button_ink(theme.text_muted)
         };
