@@ -8,7 +8,7 @@ use crate::skin::{
     Display, Ears, Knobs, Lettering, Look, PanelStyle, SkinId, Surface, Windows, rgb, skin_base,
 };
 use crate::theme::{Theme, mix};
-use vello::kurbo::{BezPath, Circle, Line, Point, Rect, RoundedRect, Shape, Stroke, Vec2};
+use vello::kurbo::{BezPath, Circle, Ellipse, Line, Point, Rect, RoundedRect, Shape, Stroke, Vec2};
 use vello::peniko::{Brush, Color, Gradient};
 
 /// The device type.
@@ -264,15 +264,10 @@ fn white_key(c: &mut DisplayList, t: &Theme, r: Rect) {
     c.fill_with(RoundedRect::from_rect(r, 3.0), t.button);
 }
 
-// Synthwave: a tunnel of sine ribbons.
+// Synthwave: two neon ribbons twisted round one another over a horizon.
 
-/// The ribbons, from the mouth of the tunnel to its depth.
-const RIBBONS: [Color; 4] = [
-    rgb(0x3c, 0x8c, 0xff),
-    rgb(0x8c, 0x5c, 0xff),
-    rgb(0xe0, 0x48, 0xe8),
-    rgb(0xff, 0x5c, 0xa0),
-];
+/// The two ribbons.
+const RIBBONS: [Color; 2] = [rgb(0x4c, 0xd8, 0xff), rgb(0xff, 0x4c, 0xc0)];
 
 fn synthwave() -> Look {
     let top = rgb(0x0c, 0x08, 0x2e);
@@ -296,7 +291,7 @@ fn synthwave() -> Look {
     let violet = rgb(0xa8, 0x84, 0xff);
     let mut style = PanelStyle {
         ears: Ears::Neon(violet),
-        surface: Surface::Custom(ribbon_tunnel),
+        surface: Surface::Custom(neon_helix),
         lettering: Lettering::Neon {
             title: rgb(0x8c, 0xd0, 0xff),
             shadow: rgb(0x80, 0x3c, 0xf0),
@@ -314,65 +309,97 @@ fn synthwave() -> Look {
     Look::new(t, violet, style)
 }
 
-/// Wavy rings shrinking towards a light at the right end, with the ribbons that run into it.
-fn ribbon_tunnel(c: &mut DisplayList, _: &Theme, r: Rect) {
+/// A double helix of light running the height of the free end, the glow of a horizon behind.
+fn neon_helix(c: &mut DisplayList, _: &Theme, r: Rect) {
     let h = r.height();
     let folded = h < 60.0;
-    let eye = pt(r.x1 - if folded { 90.0 } else { 36.0 }, h * 0.5);
-    // Ribbons from the left, faint behind the controls, closing on the light.
-    let from = if folded { r.x1 - 460.0 } else { r.x0 };
-    for (i, color) in RIBBONS.into_iter().enumerate() {
-        let edge = if i < 2 { 0.0 } else { h };
-        let inward = if i < 2 { 1.0 } else { -1.0 };
-        let off = 6.0 + 7.0 * f64::from(i as u32 % 2);
-        let mut p = BezPath::new();
-        let y = edge + inward * off;
-        p.move_to(pt(from, y));
-        let mut x = from;
-        let mut up = inward;
-        while x + 90.0 < eye.x - 60.0 {
-            p.quad_to(pt(x + 45.0, y + up * 6.0), pt(x + 90.0, y));
-            x += 90.0;
-            up = -up;
+    // A point `u` along the axis of the helix and `v` across it.
+    let at = |u: f64, v: f64| {
+        if folded {
+            pt(r.x1 - 420.0 + u, h * 0.5 + v)
+        } else {
+            pt(r.x1 - 30.0 + v, u)
         }
-        p.quad_to(pt(eye.x - 30.0, y), pt(eye.x, eye.y));
-        c.stroke(
-            &p.into(),
-            &Stroke::new(1.2),
-            &solid(with_alpha(color, 0.32)),
-        );
+    };
+    let (length, swing, turn) = if folded {
+        (400.0, h * 0.34, 90.0)
+    } else {
+        (h, 21.0, 76.0)
+    };
+    if !folded {
+        let horizon = h * 0.66;
+        c.push_clip(&Rect::new(r.x1 - 60.0, 0.0, r.x1, h).into());
+        for (wide, tall, alpha) in [(30.0, 40.0, 0.10), (27.0, 24.0, 0.14), (22.0, 12.0, 0.24)] {
+            c.fill_with(
+                Ellipse::new(pt(r.x1 - 30.0, horizon), (wide, tall), 0.0),
+                with_alpha(rgb(0xc0, 0x3c, 0xf0), alpha),
+            );
+        }
+        c.pop_clip();
+        let line = Line::new(pt(r.x1 - 58.0, horizon), pt(r.x1 - 2.0, horizon));
+        for (width, alpha) in [(4.0, 0.3), (1.2, 0.9)] {
+            c.stroke_with(
+                line,
+                width,
+                Brush::Gradient(
+                    Gradient::new_linear(pt(r.x1 - 58.0, 0.0), pt(r.x1 - 2.0, 0.0)).with_stops([
+                        with_alpha(RIBBONS[1], 0.0),
+                        with_alpha(RIBBONS[1], alpha),
+                        with_alpha(RIBBONS[1], 0.0),
+                    ]),
+                ),
+            );
+        }
     }
-    for (radius, alpha) in [(17.0, 0.14), (9.0, 0.22), (4.0, 0.7)] {
-        c.fill_with(
-            Circle::new(eye, radius),
-            with_alpha(rgb(0xc8, 0xb8, 0xff), alpha),
-        );
-    }
-    // The mouth of the tunnel: each ring a sine wave bent round, turned a little further.
-    let count = 7u32;
-    for k in 0..count {
-        let radius = 11.0 * 1.34_f64.powi(k as i32);
-        let color = RIBBONS[(k as usize + 1) % 4];
-        let mut p = BezPath::new();
-        for i in 0..=56u32 {
-            let a = std::f64::consts::TAU * f64::from(i) / 56.0;
-            let wave = 1.0 + 0.09 * (6.0 * a + 0.55 * f64::from(k)).sin();
-            let squash = if folded { 0.9 } else { 0.62 };
-            let at = eye + Vec2::new(a.cos() * squash, a.sin()) * radius * wave;
-            if i == 0 {
-                p.move_to(at);
+    // Each ribbon by half turns: the ones going away first, then those coming forward.
+    let mut back: [BezPath; 2] = Default::default();
+    let mut front: [BezPath; 2] = Default::default();
+    let halves = (length / (turn * 0.5)).ceil() as i32 + 1;
+    for half in 0..=halves {
+        let start = (f64::from(half) - 0.5) * turn * 0.5;
+        for strand in 0..2 {
+            let sign = if strand == 0 { 1.0 } else { -1.0 };
+            let forward = (half % 2 == 0) == (strand == 0);
+            let path = if forward {
+                &mut front[strand]
             } else {
-                p.line_to(at);
+                &mut back[strand]
+            };
+            for i in 0..=12u32 {
+                let u = start + turn * 0.5 * f64::from(i) / 12.0;
+                let v = sign * swing * (std::f64::consts::TAU * u / turn).sin();
+                if i == 0 {
+                    path.move_to(at(u, v));
+                } else {
+                    path.line_to(at(u, v));
+                }
             }
         }
-        p.close_path();
-        let near = 1.0 - f64::from(k) / f64::from(count);
+    }
+    let clip = if folded {
+        Rect::new(r.x1 - 420.0, 0.0, r.x1 - 20.0, h)
+    } else {
+        Rect::new(r.x1 - 60.0, 0.0, r.x1, h)
+    };
+    c.push_clip(&clip.into());
+    for (path, color) in back.into_iter().zip(RIBBONS) {
         c.stroke(
-            &p.into(),
-            &Stroke::new(1.0 + f64::from(k) * 0.28),
-            &solid(with_alpha(color, (0.4 + 0.55 * near) as f32)),
+            &path.into(),
+            &round_stroke(5.0),
+            &solid(mix(color, rgb(0x14, 0x04, 0x30), 0.45)),
         );
     }
+    for (path, color) in front.into_iter().zip(RIBBONS) {
+        let path: crate::canvas::Geom = path.into();
+        c.stroke(&path, &round_stroke(14.0), &solid(with_alpha(color, 0.22)));
+        c.stroke(&path, &round_stroke(7.0), &solid(color));
+        c.stroke(
+            &path,
+            &round_stroke(1.8),
+            &solid(mix(color, Color::WHITE, 0.8)),
+        );
+    }
+    c.pop_clip();
 }
 
 // Kaleidoscope: mirrored facets in jewel colours.
