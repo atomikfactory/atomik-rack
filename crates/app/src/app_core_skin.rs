@@ -1,10 +1,9 @@
 //! Device skins in the app core: the Skin submenu of a rack device and the skin a device the
 //! user creates gets (the skin last chosen on a device of its type, else the "Skin for new
-//! instruments" setting). Loading a song, pasting,
-//! duplicating and undoing never change a skin.
+//! devices" setting). Loading a song, pasting, duplicating and undoing never change a skin.
 
 use super::*;
-use atomik_model::{ContainerCommand, RackDevice, WorkflowCommand};
+use atomik_model::{ConsoleCommand, ContainerCommand, InsertEffect, RackDevice, WorkflowCommand};
 use atomik_ui::skin::{SkinId, skins_for};
 use std::collections::BTreeMap;
 
@@ -21,8 +20,27 @@ pub(super) fn creates_devices(command: &Command) -> bool {
         | Command::Workflow(
             WorkflowCommand::CreateInstrument { .. }
             | WorkflowCommand::CreateInstrumentAt { .. }
+            | WorkflowCommand::CreateEffectAt { .. }
             | WorkflowCommand::ReplaceDevice { .. }
-            | WorkflowCommand::ImportMidi(_),
+            | WorkflowCommand::ImportMidi(_)
+            // These build a chain or a sound with effects of their own.
+            | WorkflowCommand::SplitSub { .. }
+            | WorkflowCommand::AddReverbSend { .. }
+            | WorkflowCommand::DuckFrom { .. }
+            | WorkflowCommand::GentlePump { .. }
+            | WorkflowCommand::AddRumble { .. }
+            | WorkflowCommand::AddTransition { .. },
+        )
+        // A new effect in an insert chain of a channel, a bus or the master.
+        | Command::Console(
+            ConsoleCommand::SetInsert {
+                effect: Some(InsertEffect::New { .. }),
+                ..
+            }
+            | ConsoleCommand::AddInsert {
+                effect: InsertEffect::New { .. },
+                ..
+            },
         ) => true,
         Command::Batch(commands) => commands.iter().any(creates_devices),
         _ => false,

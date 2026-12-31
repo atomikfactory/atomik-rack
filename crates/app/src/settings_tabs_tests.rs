@@ -1106,7 +1106,7 @@ fn the_interface_tab_steps_the_choices_and_apply_returns_them_with_the_workflow_
             "Reverse clips",
             "Versions kept",
             "Performance",
-            "Skin for new instruments"
+            "Skin for new devices"
         ]
     );
     let values: Vec<&str> = l.rows.iter().map(|r| r.value.as_str()).collect();
@@ -1126,7 +1126,7 @@ fn the_interface_tab_steps_the_choices_and_apply_returns_them_with_the_workflow_
         ]
     );
     assert!(!l.rows[3].on, "value tooltips start off");
-    // The skin of new instruments steps Standard, the skins and back.
+    // The skin of new devices steps Standard, the skins and back.
     let skin = |d: &SettingsDialog| d.preferences().unwrap().1.new_device_skin;
     down(&mut d, l.rows[9].button.center());
     assert_eq!(skin(&d), atomik_ui::skin::SkinId::ALL.first().copied());
