@@ -251,7 +251,7 @@ skins! {
     Butterfly = "butterfly", "Butterfly", [stereo_tool];
     /// Facets and spots of light.
     MirrorBall = "mirror-ball", "Mirror Ball", [stereo_tool];
-    /// A crystal block splitting light on black.
+    /// A cluster of crystals scattering soft patches of light.
     Prism = "prism", "Prism", [spectrum];
     /// Planets on crossed orbits.
     Orbit = "orbit", "Orbit", [phase_meter];
