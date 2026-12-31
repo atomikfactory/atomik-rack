@@ -65,7 +65,7 @@ const ROSE_LIGHT: Color = rgb(0xf8, 0xd4, 0xc4);
 const ROSE_DARK: Color = rgb(0x8c, 0x4c, 0x40);
 const PLUM: Color = rgb(0x3a, 0x22, 0x24);
 
-/// Pearl white with rose gold: a wandering pitch drawn in the metal that settles on its note.
+/// Pearl white with rose gold: a rose engraved in the metal.
 fn hardware() -> Look {
     let top = rgb(0xfb, 0xf8, 0xf6);
     let mut t = skin_base(
@@ -87,7 +87,7 @@ fn hardware() -> Look {
     t.led_off = rgb(0xc8, 0xb4, 0xb0);
     let mut style = PanelStyle {
         ears: Ears::Custom(rose_ear),
-        surface: Surface::Custom(settling_line),
+        surface: Surface::Custom(engraved_rose),
         lettering: Lettering::Custom {
             caption: rgb(0x80, 0x34, 0x2c),
             name: pearl_name,
@@ -124,9 +124,89 @@ fn jewel_title(c: &mut DisplayList, t: &Theme, s: &Section) {
     c.fill_with(Circle::new(pt(s.rect.x0 + 2.0, y), 2.0), ROSE_DARK);
 }
 
-/// An inlaid band along the foot, and at the lower right a wavering curve that comes to rest on
-/// a straight line, between faint lines of pitch.
-fn settling_line(c: &mut DisplayList, _: &Theme, r: Rect) {
+/// A leaf from `from` to `tip` of half width `w`, its midrib and veins.
+fn leaf(edge: &mut BezPath, veins: &mut BezPath, from: Point, tip: Point, w: f64) {
+    let d = tip - from;
+    let s = Vec2::new(-d.y, d.x).normalize() * w;
+    edge.move_to(from);
+    edge.curve_to(from + d * 0.2 + s * 1.3, from + d * 0.65 + s, tip);
+    edge.curve_to(from + d * 0.65 - s, from + d * 0.2 - s * 1.3, from);
+    edge.close_path();
+    veins.move_to(from);
+    veins.line_to(from + d * 0.82);
+    for k in [0.25, 0.45, 0.63] {
+        for side in [s, -s] {
+            veins.move_to(from + d * k);
+            veins.line_to(from + d * (k + 0.17) + side * 0.6);
+        }
+    }
+}
+
+/// An open rose of radius `r`: petals in turns round a furled heart.
+fn rose(c: &mut DisplayList, at: Point, r: f64) {
+    let polar = |radius: f64, a: f64| at + Vec2::new(a.cos(), a.sin()) * radius;
+    // Petals from the outside in, each ring turned against the last.
+    for (ring, (reach, turn, fill)) in [
+        (1.0, 0.0, rgb(0xfb, 0xe4, 0xda)),
+        (0.74, 0.7, rgb(0xf4, 0xd0, 0xc2)),
+        (0.5, 1.45, rgb(0xec, 0xbc, 0xac)),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let n = 5 - ring.min(1) as u32;
+        let step = std::f64::consts::TAU / f64::from(n);
+        let mut petals = BezPath::new();
+        let mut folds = BezPath::new();
+        for i in 0..n {
+            let a = turn + step * f64::from(i);
+            let (from, to) = (a - step * 0.62, a + step * 0.62);
+            petals.move_to(polar(r * reach * 0.3, from));
+            petals.curve_to(
+                polar(r * reach * 1.05, from - 0.08),
+                polar(r * reach * 1.2, a - step * 0.18),
+                polar(r * reach * 0.98, a),
+            );
+            petals.curve_to(
+                polar(r * reach * 1.2, a + step * 0.18),
+                polar(r * reach * 1.05, to + 0.08),
+                polar(r * reach * 0.3, to),
+            );
+            petals.close_path();
+            // The turned lip of the petal.
+            folds.move_to(polar(r * reach * 0.82, a - step * 0.3));
+            folds.quad_to(
+                polar(r * reach * 0.98, a),
+                polar(r * reach * 0.82, a + step * 0.3),
+            );
+        }
+        c.fill_with(petals.clone(), fill);
+        c.stroke(&petals.into(), &Stroke::new(1.1), &solid(ROSE_DARK));
+        c.stroke(&folds.into(), &Stroke::new(0.7), &solid(ROSE));
+    }
+    c.fill_with(Circle::new(at, r * 0.3), rgb(0xe4, 0xa8, 0x98));
+    let mut heart = BezPath::new();
+    for i in 0..56u32 {
+        let k = f64::from(i) / 55.0;
+        let p = polar(r * 0.3 * (1.0 - 0.85 * k), k * 13.0);
+        if i == 0 {
+            heart.move_to(p);
+        } else {
+            heart.line_to(p);
+        }
+    }
+    c.stroke(&heart.into(), &round_stroke(1.1), &solid(ROSE_DARK));
+}
+
+/// A stem from `a` to `b` bowed through `over`.
+fn stem(p: &mut BezPath, a: Point, over: Point, b: Point) {
+    p.move_to(a);
+    p.quad_to(over, b);
+}
+
+/// An inlaid band along the foot, and a rose with its leaves and buds engraved in rose gold
+/// across the lower right.
+fn engraved_rose(c: &mut DisplayList, _: &Theme, r: Rect) {
     c.fill_with(
         Rect::new(r.x0, r.y1 - 4.0, r.x1, r.y1 - 1.4),
         along(
@@ -135,77 +215,64 @@ fn settling_line(c: &mut DisplayList, _: &Theme, r: Rect) {
             [ROSE, ROSE_LIGHT, ROSE, ROSE_LIGHT, ROSE],
         ),
     );
-    if r.height() < 90.0 {
-        // Folded: the same settling curve, small, at the right.
-        let mut wave = BezPath::new();
-        let mid = r.center().y;
-        for i in 0..=60u32 {
-            let f = f64::from(i) / 60.0;
-            let damp = (1.0 - f / 0.85).max(0.0);
-            let at = pt(
-                r.x1 - 190.0 + 170.0 * f,
-                mid + 10.0 * damp * (f * 38.0).sin(),
-            );
-            if i == 0 {
-                wave.move_to(at);
-            } else {
-                wave.line_to(at);
-            }
-        }
-        c.stroke(&wave.into(), &round_stroke(1.6), &solid(ROSE_DARK));
-        c.fill_with(Circle::new(pt(r.x1 - 20.0, mid), 3.2), ROSE_DARK);
-        return;
-    }
-    let (x0, x1) = (r.x0 + 214.0, r.x1 - 14.0);
-    let mid = r.y1 - 36.0;
-    let mut staff = BezPath::new();
-    for dy in [-26.0, -13.0, 13.0, 26.0] {
-        staff.move_to(pt(x0, mid + dy));
-        staff.line_to(pt(x1, mid + dy));
-    }
-    c.stroke(
-        &staff.into(),
-        &Stroke::new(0.7),
-        &solid(with_alpha(ROSE, 0.4)),
-    );
-    c.stroke_with(
-        Line::new(pt(x0, mid), pt(x1, mid)),
-        1.0,
-        with_alpha(ROSE_DARK, 0.8),
-    );
-    let mut wave = BezPath::new();
-    let mut ghost = BezPath::new();
-    for i in 0..=150u32 {
-        let f = f64::from(i) / 150.0;
-        let x = x0 + (x1 - x0) * f;
-        let damp = (1.0 - f / 0.82).max(0.0).powf(1.3);
-        let y = mid + 29.0 * damp * (f * 46.0).sin();
-        let g = mid + 24.0 * damp * (f * 46.0 + 1.1).sin();
-        if i == 0 {
-            wave.move_to(pt(x, y));
-            ghost.move_to(pt(x, g));
-        } else {
-            wave.line_to(pt(x, y));
-            ghost.line_to(pt(x, g));
-        }
+    let folded = r.height() < 90.0;
+    let (at, size) = if folded {
+        (pt(r.x1 - 60.0, r.center().y), 12.0)
+    } else {
+        (pt(r.x1 - 82.0, r.y1 - 39.0), 33.0)
+    };
+    let k = size / 33.0;
+    let p = |x: f64, y: f64| at + Vec2::new(x, y) * k;
+    let mut stems = BezPath::new();
+    let (mut edges, mut veins) = (BezPath::new(), BezPath::new());
+    // A long cane sweeping in from the left, a short one going out to the right.
+    stem(&mut stems, p(-28.0, 8.0), p(-120.0, 34.0), p(-232.0, 6.0));
+    stem(&mut stems, p(26.0, 14.0), p(50.0, 30.0), p(72.0, 8.0));
+    stem(&mut stems, p(-92.0, 21.0), p(-116.0, 0.0), p(-142.0, -3.0));
+    // Curling tendrils.
+    stems.move_to(p(-180.0, 18.0));
+    stems.curve_to(p(-200.0, 34.0), p(-222.0, 26.0), p(-212.0, 20.0));
+    stems.curve_to(p(-205.0, 16.0), p(-200.0, 24.0), p(-207.0, 25.0));
+    stems.move_to(p(58.0, 20.0));
+    stems.curve_to(p(76.0, 28.0), p(80.0, 16.0), p(72.0, 17.0));
+    for (from, tip, w) in [
+        (p(-28.0, -4.0), p(-72.0, -22.0), 12.0),
+        (p(-30.0, 12.0), p(-70.0, 32.0), 10.0),
+        (p(24.0, -12.0), p(62.0, -30.0), 12.0),
+        (p(30.0, 8.0), p(76.0, -2.0), 10.0),
+        (p(-118.0, 24.0), p(-150.0, 36.0), 8.0),
+        (p(-152.0, 21.0), p(-176.0, 2.0), 8.0),
+    ] {
+        leaf(&mut edges, &mut veins, from, tip, w * k);
     }
     c.stroke(
-        &ghost.into(),
-        &Stroke::new(0.8),
-        &solid(with_alpha(ROSE, 0.45)),
+        &stems.into(),
+        &round_stroke((2.0 * k).max(1.0)),
+        &solid(ROSE_DARK),
     );
-    c.stroke(
-        &wave.into(),
-        &round_stroke(2.4),
-        &along(
-            pt(x0, mid - 29.0),
-            pt(x0, mid + 29.0),
-            [ROSE_LIGHT, ROSE_DARK, ROSE],
-        ),
-    );
-    let end = pt(x1 - 12.0, mid);
-    c.fill_with(Circle::new(end, 8.0), with_alpha(ROSE, 0.3));
-    c.fill_with(Circle::new(end, 4.0), ROSE_DARK);
+    c.fill_with(edges.clone(), rgb(0xf6, 0xdc, 0xd0));
+    c.stroke(&edges.into(), &Stroke::new(1.0), &solid(ROSE_DARK));
+    c.stroke(&veins.into(), &Stroke::new(0.6), &solid(ROSE));
+    rose(c, at, size);
+    // Two closed buds on their own stalks.
+    for (tip, s) in [(p(-142.0, -3.0), 1.0), (p(-232.0, 6.0), 0.8)] {
+        let s = s * k;
+        let mut bud = BezPath::new();
+        bud.move_to(tip + Vec2::new(2.0, 4.0) * s);
+        bud.curve_to(
+            tip + Vec2::new(-12.0, 2.0) * s,
+            tip + Vec2::new(-14.0, -10.0) * s,
+            tip + Vec2::new(-10.0, -14.0) * s,
+        );
+        bud.curve_to(
+            tip + Vec2::new(0.0, -12.0) * s,
+            tip + Vec2::new(5.0, -5.0) * s,
+            tip + Vec2::new(2.0, 4.0) * s,
+        );
+        bud.close_path();
+        c.fill_with(bud.clone(), rgb(0xec, 0xbc, 0xac));
+        c.stroke(&bud.into(), &Stroke::new(1.0), &solid(ROSE_DARK));
+    }
 }
 
 /// Brushed rose gold.
