@@ -143,8 +143,7 @@ fn black_ear(c: &mut DisplayList, t: &Theme, r: Rect, _: bool) {
     );
 }
 
-/// The dimples of hammer paint, and a black end plate with the emblem of a hit: a sheer rise
-/// and a long tail.
+/// The dimples of hammer paint, and a black end plate with a hammer striking an anvil.
 fn hammered(c: &mut DisplayList, _: &Theme, r: Rect) {
     let (mut lit, mut dim) = (BezPath::new(), BezPath::new());
     for (i, at) in crate::skin_paint::scatter(r, (r.area() / 190.0) as u32, 61)
@@ -179,22 +178,90 @@ fn hammered(c: &mut DisplayList, _: &Theme, r: Rect) {
         ]),
         rgb(0x16, 0x0c, 0x0a),
     );
-    let y = |f: f64| h * f;
-    let mut hit = BezPath::new();
-    hit.move_to(pt(652.0, y(0.82)));
-    hit.line_to(pt(668.0, y(0.12)));
-    hit.curve_to(pt(674.0, y(0.62)), pt(694.0, y(0.7)), pt(730.0, y(0.72)));
-    hit.line_to(pt(730.0, y(0.82)));
-    hit.close_path();
-    let drop = vello::kurbo::Affine::translate((2.0, 2.4)) * hit.clone();
-    c.fill_with(drop, with_alpha(Color::BLACK, 0.8));
-    c.fill_with(hit, vgrad(y(0.12), y(0.82), BONE, rgb(0xd8, 0x50, 0x3c)));
+    hammer_and_anvil(c, h);
     c.stroke(
         &Line::new(pt(622.0 + lean, 0.0), pt(622.0, h)).into(),
         &Stroke::new(3.0),
         &solid(BONE),
     );
     c.pop_clip();
+}
+
+/// A small workshop hammer coming down on an anvil: turned aluminium, with a red handle.
+fn hammer_and_anvil(c: &mut DisplayList, h: f64) {
+    let k = h / 76.0;
+    let p = |x: f64, y: f64| pt(x, y * k);
+    let metal = |top: f64, foot: f64| {
+        vgrad(
+            top * k,
+            foot * k,
+            rgb(0xf8, 0xf8, 0xfa),
+            rgb(0x74, 0x76, 0x7c),
+        )
+    };
+    // The anvil: horn, face, waist and foot.
+    let mut anvil = BezPath::new();
+    anvil.move_to(p(644.0, 47.0));
+    anvil.quad_to(p(652.0, 44.0), p(664.0, 44.0));
+    anvil.line_to(p(726.0, 44.0));
+    anvil.line_to(p(726.0, 52.0));
+    anvil.line_to(p(712.0, 53.0));
+    anvil.quad_to(p(704.0, 58.0), p(708.0, 64.0));
+    anvil.line_to(p(722.0, 68.0));
+    anvil.line_to(p(722.0, 73.0));
+    anvil.line_to(p(668.0, 73.0));
+    anvil.line_to(p(668.0, 68.0));
+    anvil.line_to(p(682.0, 64.0));
+    anvil.quad_to(p(686.0, 58.0), p(678.0, 53.0));
+    anvil.quad_to(p(658.0, 53.0), p(644.0, 47.0));
+    anvil.close_path();
+    c.fill_with(anvil, metal(44.0, 73.0));
+    c.stroke(
+        &Line::new(p(664.0, 45.0), p(725.0, 45.0)).into(),
+        &Stroke::new(1.2),
+        &solid(Color::WHITE),
+    );
+    // The handle, up and to the right from the head.
+    c.stroke(
+        &Line::new(p(696.0, 27.0), p(734.0, 10.0)).into(),
+        &round_stroke(6.4 * k),
+        &solid(rgb(0xc8, 0x2c, 0x1c)),
+    );
+    c.stroke(
+        &Line::new(p(708.0, 20.4), p(732.0, 9.6)).into(),
+        &round_stroke(1.4 * k),
+        &solid(rgb(0xff, 0x84, 0x68)),
+    );
+    // The head, its striking face just off the anvil.
+    let head = polygon(&[
+        p(693.0, 12.0),
+        p(705.0, 17.5),
+        p(693.5, 42.0),
+        p(681.5, 36.5),
+    ]);
+    c.fill_with(head.clone(), metal(12.0, 42.0));
+    c.stroke_with(head, 1.0, rgb(0x2a, 0x1c, 0x1a));
+    let mut bands = BezPath::new();
+    bands.move_to(p(690.6, 17.2));
+    bands.line_to(p(702.6, 22.7));
+    bands.move_to(p(683.9, 31.4));
+    bands.line_to(p(695.9, 36.9));
+    c.stroke(
+        &bands.into(),
+        &Stroke::new(1.2),
+        &solid(rgb(0x4c, 0x4e, 0x54)),
+    );
+    // The marks of the blow.
+    let mut blow = BezPath::new();
+    for (from, to) in [
+        ((677.0, 40.0), (668.0, 37.0)),
+        ((678.0, 34.0), (672.0, 27.0)),
+        ((697.0, 42.0), (706.0, 39.0)),
+    ] {
+        blow.move_to(p(from.0, from.1));
+        blow.line_to(p(to.0, to.1));
+    }
+    c.stroke(&blow.into(), &round_stroke(2.0), &solid(BONE));
 }
 
 /// A big solid aluminium knob, turned, with a black pointer line.
@@ -542,45 +609,68 @@ fn sparks(c: &mut DisplayList, _: &Theme, r: Rect) {
     // Two knapped flints, one from below and one from above: a ragged outline, flake scars
     // lighter and darker than the core.
     let below = [
-        (576.0, 76.0),
-        (582.0, 66.0),
-        (596.0, 60.0),
-        (604.0, 50.0),
-        (622.0, 50.0),
-        (636.0, 42.0),
-        (660.0, 42.0),
-        (652.0, 52.0),
-        (655.0, 60.0),
-        (640.0, 66.0),
-        (634.0, 76.0),
+        (582.0, 73.0),
+        (591.0, 60.0),
+        (607.0, 50.0),
+        (632.0, 43.0),
+        (662.0, 40.0),
+        (655.0, 53.0),
+        (641.0, 65.0),
+        (620.0, 75.0),
+        (598.0, 78.0),
     ];
     let above = [
-        (744.0, 34.0),
-        (732.0, 30.0),
-        (720.0, 37.0),
-        (704.0, 33.0),
-        (690.0, 39.0),
-        (669.0, 37.0),
-        (678.0, 27.0),
-        (676.0, 19.0),
-        (692.0, 13.0),
-        (698.0, 0.0),
-        (744.0, 0.0),
+        (668.0, 37.0),
+        (678.0, 23.0),
+        (695.0, 11.0),
+        (718.0, 3.0),
+        (740.0, 7.0),
+        (742.0, 22.0),
+        (726.0, 33.0),
+        (704.0, 39.0),
+        (684.0, 40.0),
     ];
-    for (stone, core) in [(below, (622.0, 62.0)), (above, (712.0, 18.0))] {
+    for (stone, core) in [(below, (624.0, 61.0)), (above, (710.0, 22.0))] {
         let p: Vec<Point> = stone.iter().map(|&(x, v)| pt(x, y(v))).collect();
         let core = pt(core.0, y(core.1));
-        c.fill_with(polygon(&p), rgb(0x10, 0x11, 0x14));
-        let (mut pale, mut mid) = (BezPath::new(), BezPath::new());
-        for i in [1usize, 3, 5, 8] {
-            pale.extend(polygon(&[core, p[i], p[i + 1]]));
+        let n = p.len();
+        // An edge worked flake by flake: two small nicks to every stretch.
+        let mut edge = BezPath::new();
+        edge.move_to(p[0]);
+        for i in 0..n {
+            let (a, b) = (p[i], p[(i + 1) % n]);
+            let half = a.midpoint(b);
+            edge.quad_to(a.midpoint(half).lerp(core, 0.11), half);
+            edge.quad_to(half.midpoint(b).lerp(core, 0.11), b);
         }
-        for i in [0usize, 4, 7] {
-            mid.extend(polygon(&[core, p[i], p[i + 1]]));
+        edge.close_path();
+        c.fill_with(edge.clone(), rgb(0x3a, 0x3d, 0x43));
+        // Round shell-shaped scars running in from the edge, each with its ripples.
+        let (mut pale, mut mid, mut ripples) = (BezPath::new(), BezPath::new(), BezPath::new());
+        for i in 0..n {
+            let (a, b) = (p[i], p[(i + 1) % n]);
+            let scar = if i % 2 == 0 { &mut pale } else { &mut mid };
+            scar.move_to(a);
+            scar.line_to(a.midpoint(b));
+            scar.line_to(b);
+            scar.curve_to(b.lerp(core, 0.9), a.lerp(core, 0.9), a);
+            scar.close_path();
+            let f = 0.45;
+            ripples.move_to(a.lerp(b, 0.14).lerp(core, f * 0.6));
+            ripples.curve_to(
+                a.lerp(core, f),
+                b.lerp(core, f),
+                b.lerp(a, 0.14).lerp(core, f * 0.6),
+            );
         }
-        c.fill_with(pale, rgb(0x76, 0x78, 0x7a));
-        c.fill_with(mid, rgb(0x3e, 0x40, 0x44));
-        c.stroke_with(polygon(&p), 1.0, rgb(0x94, 0x92, 0x8c));
+        c.fill_with(mid, rgb(0x5a, 0x5d, 0x64));
+        c.fill_with(pale, rgb(0x88, 0x8a, 0x8c));
+        c.stroke(
+            &ripples.into(),
+            &Stroke::new(0.7),
+            &solid(with_alpha(rgb(0x10, 0x10, 0x14), 0.55)),
+        );
+        c.stroke_with(edge, 1.0, rgb(0xc0, 0xbc, 0xb4));
     }
     // The strike.
     let at = pt(664.0, y(40.0));
