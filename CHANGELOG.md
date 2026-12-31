@@ -35,6 +35,8 @@ may break APIs and the patch and project formats.
   machine: Create > Instruments lists every instrument under Synths, Samplers and Drums, or Keys and Strings, and
   Create > Effects has a submenu per purpose instead of alphabetical ranges. Replace Device uses the same groups, and
   the commands that open the browser now come after the device lists.
+- **The program starts on a clean Windows.** The Windows programs needed the Visual C++ runtime, which only comes with
+  other software, so on a new system they could stop with "VCRUNTIME140.dll was not found". It is now built in.
 
 ## [0.5.0] - 2026-12-23
 
