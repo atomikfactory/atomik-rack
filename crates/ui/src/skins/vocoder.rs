@@ -10,7 +10,7 @@ use crate::skin::{
 };
 use crate::theme::Theme;
 use vello::kurbo::{BezPath, Circle, Line, Point, Rect, RoundedRect, Shape, Stroke, Vec2};
-use vello::peniko::Color;
+use vello::peniko::{Brush, Color, Gradient};
 
 /// The device type.
 pub(crate) const TYPE: &str = "atomik.vocoder";
@@ -45,7 +45,7 @@ fn value_arc(center: Point, radius: f64, n: f64, bipolar: bool) -> Option<BezPat
     })
 }
 
-// Hardware: graphite with a printed row of bands and a microphone grille, in mint.
+// Hardware: graphite with a great microphone grille in a chrome frame, printed in mint.
 
 /// The mint of the printing.
 const MINT: Color = rgb(0x84, 0xf0, 0xbc);
@@ -67,7 +67,7 @@ fn hardware() -> Look {
     t.button = rgb(0x1c, 0x1f, 0x23);
     t.led_off = rgb(0x30, 0x58, 0x48);
     let style = PanelStyle {
-        surface: Surface::Custom(band_print),
+        surface: Surface::Custom(microphone_grille),
         lettering: Lettering::Custom {
             caption: MINT,
             name: graphite_name,
@@ -83,9 +83,9 @@ fn hardware() -> Look {
     Look::new(t, MINT, style)
 }
 
-/// A fine grain, then at the free end the sixteen bands printed as slots over a perforated
-/// grille for the microphone.
-fn band_print(c: &mut DisplayList, _: &Theme, r: Rect) {
+/// A fine grain, and at the free end the grille of the microphone: a perforated face in a
+/// deep chrome frame, a chrome band across it.
+fn microphone_grille(c: &mut DisplayList, _: &Theme, r: Rect) {
     let h = r.height();
     let folded = h < 60.0;
     let mut grain = BezPath::new();
@@ -98,63 +98,52 @@ fn band_print(c: &mut DisplayList, _: &Theme, r: Rect) {
         &round_stroke(1.3),
         &solid(with_alpha(Color::BLACK, 0.3)),
     );
-    let x0 = r.x1 - if folded { 450.0 } else { 290.0 };
-    let pitch = (r.x1 - 14.0 - x0) / 16.0;
-    let (y0, y1) = if folded { (8.0, h - 8.0) } else { (26.0, 70.0) };
-    let (mut slots, mut marks) = (BezPath::new(), BezPath::new());
-    for i in 0..16u32 {
-        let x = x0 + pitch * f64::from(i);
-        let slot = Rect::new(x + 2.0, y0, x + pitch - 4.0, y1);
-        slots.extend(RoundedRect::from_rect(slot, 3.0).path_elements(0.1));
-        // A tick for each band, a longer one for every fourth.
-        marks.move_to(pt(slot.center().x, y1 + 3.0));
-        marks.line_to(pt(slot.center().x, y1 + if i % 4 == 0 { 9.0 } else { 6.0 }));
-    }
-    c.fill_with(slots.clone(), with_alpha(Color::BLACK, 0.4));
-    c.stroke(
-        &slots.into(),
-        &Stroke::new(1.1),
-        &solid(with_alpha(MINT, 0.8)),
+    let width = if folded { 420.0 } else { 284.0 };
+    let inset = if folded { 4.0 } else { 9.0 };
+    let outer = Rect::new(r.x1 - width - 12.0, inset, r.x1 - 12.0, h - inset);
+    let rim = if folded { 4.0 } else { 11.0 };
+    let face = outer.inset(-rim);
+    let pill = |rect: Rect| RoundedRect::from_rect(rect, rect.height() / 2.0);
+    c.fill_with(
+        pill(outer + Vec2::new(0.0, 3.0)),
+        with_alpha(Color::BLACK, 0.45),
     );
-    if folded {
-        return;
-    }
-    c.stroke(
-        &marks.into(),
-        &Stroke::new(1.0),
-        &solid(with_alpha(MINT, 0.7)),
+    c.fill_with(
+        pill(outer),
+        Brush::Gradient(
+            Gradient::new_linear(pt(0.0, outer.y0), pt(0.0, outer.y1)).with_stops([
+                rgb(0xff, 0xff, 0xff),
+                rgb(0x9c, 0xa6, 0xac),
+                rgb(0x4c, 0x54, 0x5a),
+                rgb(0xd8, 0xe0, 0xe4),
+            ]),
+        ),
     );
-    let mut bracket = BezPath::new();
-    bracket.move_to(pt(x0 + 2.0, 20.0));
-    bracket.line_to(pt(x0 + 2.0, 14.0));
-    bracket.line_to(pt(r.x1 - 16.0, 14.0));
-    bracket.line_to(pt(r.x1 - 16.0, 20.0));
-    for i in 1..4 {
-        let x = x0 + pitch * 4.0 * f64::from(i) - 1.0;
-        bracket.move_to(pt(x, 14.0));
-        bracket.line_to(pt(x, 20.0));
-    }
-    c.stroke(
-        &bracket.into(),
-        &Stroke::new(1.0),
-        &solid(with_alpha(MINT, 0.6)),
+    c.fill_with(
+        pill(face),
+        vgrad(
+            face.y0,
+            face.y1,
+            rgb(0x6c, 0x76, 0x7a),
+            rgb(0x38, 0x3e, 0x42),
+        ),
     );
-    let grille = Rect::new(x0 + 2.0, 90.0, r.x1 - 16.0, h - 14.0);
-    let shape = RoundedRect::from_rect(grille, grille.height() / 2.0);
-    c.fill_with(shape, rgb(0x2a, 0x2d, 0x31));
-    c.stroke_with(shape, 2.0, rgb(0x8c, 0x96, 0x96));
+    // Holes close set, offset row by row, each with a lit lower lip.
     let mut holes = BezPath::new();
-    let mut y = grille.y0 + 8.0;
+    let mut lips = BezPath::new();
+    let radius = face.height() / 2.0;
+    let mut y = face.y0 + 6.0;
     let mut row = 0u32;
-    while y < grille.y1 - 5.0 {
-        let mut x = grille.x0 + 14.0 + 4.5 * f64::from(row % 2);
-        // The rows are shorter where the ends of the grille are round.
-        let from_middle = (y - grille.center().y).abs() / (grille.height() / 2.0);
-        let inset = (1.0 - (1.0 - from_middle * from_middle).max(0.0).sqrt()) * 24.0;
-        while x < grille.x1 - 12.0 {
-            if x > grille.x0 + 8.0 + inset && x < grille.x1 - 8.0 - inset {
+    while y < face.y1 - 4.0 {
+        let from_middle = (y - face.center().y).abs() / radius;
+        let cut = (1.0 - (1.0 - from_middle * from_middle).max(0.0).sqrt()) * radius;
+        let mut x = face.x0 + 8.0 + 4.5 * f64::from(row % 2);
+        while x < face.x1 - 6.0 {
+            if x > face.x0 + cut + 6.0 && x < face.x1 - cut - 6.0 {
                 holes.move_to(pt(x, y));
                 holes.line_to(pt(x + 0.1, y));
+                lips.move_to(pt(x, y + 1.2));
+                lips.line_to(pt(x + 0.1, y + 1.2));
             }
             x += 9.0;
         }
@@ -162,9 +151,37 @@ fn band_print(c: &mut DisplayList, _: &Theme, r: Rect) {
         row += 1;
     }
     c.stroke(
+        &lips.into(),
+        &round_stroke(5.4),
+        &solid(with_alpha(Color::WHITE, 0.35)),
+    );
+    c.stroke(
         &holes.into(),
-        &round_stroke(4.6),
-        &solid(rgb(0x04, 0x06, 0x06)),
+        &round_stroke(5.4),
+        &solid(rgb(0x04, 0x06, 0x08)),
+    );
+    c.stroke_with(pill(face), 2.0, rgb(0x16, 0x1a, 0x1e));
+    // The band that braces the face, with its mint inlay.
+    let half = if folded { 3.0 } else { 9.0 };
+    let band = Rect::new(
+        outer.x0 + 1.0,
+        h / 2.0 - half,
+        outer.x1 - 1.0,
+        h / 2.0 + half,
+    );
+    c.fill_with(
+        RoundedRect::from_rect(band, 3.0),
+        vgrad(
+            band.y0,
+            band.y1,
+            rgb(0xf4, 0xf8, 0xfa),
+            rgb(0x78, 0x82, 0x88),
+        ),
+    );
+    c.stroke_with(
+        Line::new(pt(band.x0 + 16.0, h / 2.0), pt(band.x1 - 16.0, h / 2.0)),
+        half * 0.5,
+        MINT,
     );
 }
 
@@ -303,7 +320,8 @@ fn synthwave() -> Look {
     Look::new(t, rgb(0xff, 0x6c, 0x74), style)
 }
 
-/// A spectrum of bars whose tops and bottoms trace an open mouth.
+/// An open singing mouth in neon: lips with a cupid's bow, teeth and tongue inside, and a
+/// faint glow of bars in the lips.
 fn singing_mouth(c: &mut DisplayList, _: &Theme, r: Rect) {
     let h = r.height();
     let folded = h < 60.0;
@@ -319,51 +337,94 @@ fn singing_mouth(c: &mut DisplayList, _: &Theme, r: Rect) {
         &Stroke::new(1.0),
         &solid(with_alpha(Color::BLACK, 0.16)),
     );
-    let half = if folded { 170.0 } else { 136.0 };
-    let cx = r.x1 - half - 14.0;
-    let cy = h * 0.5;
-    let tall = h * 0.40;
-    let count = 33u32;
+    let half = if folded { 96.0 } else { 128.0 };
+    let cx = r.x1 - half - if folded { 40.0 } else { 20.0 };
+    // A point of the drawing: `x` in half widths, `y` in units of a two-unit panel.
+    let sy = h / 152.0;
+    let at = |x: f64, y: f64| pt(cx + x * half, h * 0.5 + y * sy);
+    let mut lips = BezPath::new();
+    lips.move_to(at(-1.0, -4.0));
+    lips.curve_to(at(-0.72, -20.0), at(-0.46, -62.0), at(-0.22, -60.0));
+    lips.curve_to(at(-0.12, -59.0), at(-0.07, -44.0), at(0.0, -43.0));
+    lips.curve_to(at(0.07, -44.0), at(0.12, -59.0), at(0.22, -60.0));
+    lips.curve_to(at(0.46, -62.0), at(0.72, -20.0), at(1.0, -4.0));
+    lips.curve_to(at(0.66, 44.0), at(0.38, 66.0), at(0.0, 66.0));
+    lips.curve_to(at(-0.38, 66.0), at(-0.66, 44.0), at(-1.0, -4.0));
+    lips.close_path();
+    let mut open = BezPath::new();
+    open.move_to(at(-0.80, -4.0));
+    open.curve_to(at(-0.46, -18.0), at(-0.30, -32.0), at(-0.12, -30.0));
+    open.quad_to(at(0.0, -24.0), at(0.12, -30.0));
+    open.curve_to(at(0.30, -32.0), at(0.46, -18.0), at(0.80, -4.0));
+    open.curve_to(at(0.52, 26.0), at(0.30, 38.0), at(0.0, 38.0));
+    open.curve_to(at(-0.30, 38.0), at(-0.52, 26.0), at(-0.80, -4.0));
+    open.close_path();
+    let outline: crate::canvas::Geom = lips.clone().into();
+    c.stroke(
+        &outline,
+        &round_stroke(13.0),
+        &solid(with_alpha(LIPS[0], 0.14)),
+    );
+    c.fill_with(
+        lips,
+        vgrad(
+            at(0.0, -60.0).y,
+            at(0.0, 66.0).y,
+            LIPS[0],
+            rgb(0xc0, 0x14, 0x48),
+        ),
+    );
+    // The sound in the lips: thin bars, barely lighter.
     let mut bars = BezPath::new();
-    for i in 0..count {
-        let u = -1.0 + 2.0 * (f64::from(i) + 0.5) / f64::from(count);
-        let x = cx + u * half;
-        let round = (1.0 - u * u).max(0.0);
-        // The bow of the upper lip and the full curve of the lower one.
-        let bow = (-(u / 0.14).powi(2)).exp();
-        let top = cy - tall * (round.powf(0.75) - 0.30 * bow) - 2.0;
-        let upper = cy - tall * 0.16 * round;
-        let lower = cy + tall * 0.30 * round;
-        let foot = cy + tall * 1.04 * round.powf(0.85) + 2.0;
-        for (a, b) in [(top, upper), (lower, foot)] {
-            bars.move_to(pt(x, a));
-            bars.line_to(pt(x, b.max(a + 0.5)));
-        }
+    let mut x = -0.96;
+    while x < 0.97 {
+        bars.move_to(at(x, -64.0));
+        bars.line_to(at(x, 70.0));
+        x += 0.07;
     }
-    let bars: crate::canvas::Geom = bars.into();
-    let wide = half * 2.0 / f64::from(count);
+    c.push_clip(&outline);
     c.stroke(
-        &bars,
-        &Stroke::new(wide + 2.0),
-        &solid(with_alpha(LIPS[0], 0.16)),
+        &bars.into(),
+        &Stroke::new(3.0),
+        &solid(with_alpha(LIPS[1], 0.28)),
     );
-    c.stroke(
-        &bars,
-        &Stroke::new(wide * 0.56),
-        &vgrad(cy - tall, cy + tall, LIPS[0], LIPS[1]),
-    );
-    // The voice: a thin golden wave between the lips.
-    let mut voice = BezPath::new();
-    voice.move_to(pt(cx - half, cy + 1.0));
-    for i in 1..=64u32 {
-        let u = -1.0 + 2.0 * f64::from(i) / 64.0;
-        let swell = (1.0 - u * u).max(0.0);
-        let y = cy + 1.0 + (u * 34.0).sin() * tall * 0.13 * swell;
-        voice.line_to(pt(cx + u * half, y));
+    c.pop_clip();
+    // Inside: the dark, the upper teeth, the tongue.
+    let hollow: crate::canvas::Geom = open.clone().into();
+    c.fill_with(open.clone(), rgb(0x14, 0x00, 0x0c));
+    c.push_clip(&hollow);
+    let mut teeth = BezPath::new();
+    for i in -4..4 {
+        let x = f64::from(i) * 0.17;
+        let tooth = Rect::from_points(at(x + 0.008, -40.0), at(x + 0.162, -11.0));
+        teeth.extend(RoundedRect::from_rect(tooth, 5.0 * sy).path_elements(0.1));
     }
-    let voice: crate::canvas::Geom = voice.into();
-    c.stroke(&voice, &round_stroke(4.0), &solid(with_alpha(SONG, 0.25)));
-    c.stroke(&voice, &round_stroke(1.2), &solid(SONG));
+    c.fill_with(teeth, rgb(0xff, 0xf4, 0xf0));
+    let mut tongue = BezPath::new();
+    tongue.move_to(at(-0.52, 42.0));
+    tongue.curve_to(at(-0.46, 8.0), at(-0.12, 6.0), at(0.0, 17.0));
+    tongue.curve_to(at(0.12, 6.0), at(0.46, 8.0), at(0.52, 42.0));
+    tongue.close_path();
+    c.fill_with(tongue, rgb(0xff, 0x6c, 0x8c));
+    c.stroke_with(
+        Line::new(at(0.0, 18.0), at(0.0, 32.0)),
+        1.4,
+        rgb(0xc0, 0x24, 0x54),
+    );
+    c.pop_clip();
+    // The neon itself: round the lips and round the opening.
+    for shape in [outline, hollow] {
+        c.stroke(&shape, &round_stroke(3.4), &solid(SONG));
+        c.stroke(&shape, &round_stroke(1.0), &solid(rgb(0xff, 0xfa, 0xe4)));
+    }
+    let mut shine = BezPath::new();
+    shine.move_to(at(-0.34, 53.0));
+    shine.quad_to(at(-0.14, 59.0), at(0.08, 58.0));
+    c.stroke(
+        &shine.into(),
+        &round_stroke(3.0 * sy.max(0.4)),
+        &solid(with_alpha(Color::WHITE, 0.75)),
+    );
 }
 
 // Tin Robot: a painted tin toy, red and sky blue.
