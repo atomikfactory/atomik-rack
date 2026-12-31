@@ -1,11 +1,11 @@
 //! Pictures of the skinned panels for a human to look at. Not a test of anything: run with
 //! `ATOMIK_SKIN_SHOTS=<folder> cargo test -p atomik-ui --test skin_shots -- --ignored`.
 //!
-//! `ATOMIK_SKIN_INSTRUMENT` keeps one instrument (`poly`, `bass`, `dual`, `semi`, `wavetable`,
-//! `fm`, `fm6`, `grain`, `graintable`, `organ`, `plucked`, `physical`, `sampler`, `drums`,
-//! `slicer`) and `ATOMIK_SKIN` one skin id (or `std`); both take a comma-separated list. For
-//! every instrument and skin: `<instrument>-<skin>-1x.png`, `-3x.png` and `-folded-2x.png`; for
-//! every instrument, `<instrument>-sheet.png` with the standard panel over its three skins.
+//! `ATOMIK_SKIN_INSTRUMENT` keeps some instruments and effects (by the short names of
+//! `support/skin.rs`: `poly`, `organ`, `eq`, `tuner`, ...) and `ATOMIK_SKIN` some skin ids (or
+//! `std`); both take a comma-separated list. For every device and skin:
+//! `<device>-<skin>-1x.png`, `-3x.png` and `-folded-2x.png`; for every device,
+//! `<device>-sheet.png` with the standard panel over its three skins.
 
 mod support;
 
@@ -102,10 +102,7 @@ fn wanted(name: &str, value: &str) -> bool {
 fn render_skin_shots() {
     let dir = PathBuf::from(std::env::var("ATOMIK_SKIN_SHOTS").expect("ATOMIK_SKIN_SHOTS"));
     std::fs::create_dir_all(&dir).unwrap();
-    for (id, doc) in instruments() {
-        if !wanted("ATOMIK_SKIN_INSTRUMENT", id) {
-            continue;
-        }
+    for (id, doc) in chosen() {
         let mut folded = doc.clone();
         folded.devices[0].folded = true;
         let skins: Vec<_> = std::iter::once(None)
