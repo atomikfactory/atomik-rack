@@ -287,12 +287,12 @@ and a line about the device it belongs to. Plugins in the VST3 and CLAP formats 
 The reference of every built-in device is [DEVICES.md](DEVICES.md): its sockets, parameters, ranges, behaviour and
 limits. It is long, so the manual links to it on the project page instead of holding a copy.
 
-**Skins.** Every instrument has three skins, optional front panels drawn for it. A skin changes the look only: the
-controls stay where they are and the sound is the same. Right-click the device and choose **Skin**; with several devices
-selected the choice applies to all that have that skin, as one undo step. The skin is saved with the song, and a saved
-patch does not hold it. The skin you choose is remembered: the next instrument of the same type gets it, in this song and
-in new ones (choose Standard to go back). For the instruments you never chose a skin on, Settings > Interface > **Skin
-for new instruments** picks one among the skins several instruments share. Songs you load keep what they have.
+**Skins.** Every instrument and every built-in effect has three skins, optional front panels drawn for it. A skin changes
+the look only: the controls stay where they are and the sound is the same. Right-click the device and choose **Skin**;
+with several devices selected the choice applies to all that have that skin, as one undo step. The skin is saved with the
+song, and a saved patch does not hold it. The skin you choose is remembered: the next device of the same type gets it, in
+this song and in new ones (choose Standard to go back). For the devices you never chose a skin on, Settings > Interface >
+**Skin for new devices** picks one among the skins several devices share. Songs you load keep what they have.
 
 ### Six-Op FM and the Wavetable Synth
 
