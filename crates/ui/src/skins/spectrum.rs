@@ -10,7 +10,7 @@ use crate::skin::{
     skin_base,
 };
 use crate::theme::{Theme, mix};
-use vello::kurbo::{BezPath, Circle, Line, Point, Rect, RoundedRect, Stroke, Vec2};
+use vello::kurbo::{Affine, BezPath, Circle, Line, Point, Rect, RoundedRect, Stroke, Vec2};
 use vello::peniko::Color;
 
 /// The device type.
@@ -533,258 +533,309 @@ fn neon_key(c: &mut DisplayList, t: &Theme, r: Rect) {
 
 // ---- Prism ----
 
-/// The colours of split light, red to violet.
-const RAINBOW: [Color; 6] = [
-    rgb(0xff, 0x48, 0x58),
-    rgb(0xff, 0x9c, 0x30),
-    rgb(0xff, 0xec, 0x48),
-    rgb(0x48, 0xe8, 0x70),
-    rgb(0x38, 0xb4, 0xff),
-    rgb(0xa4, 0x6c, 0xff),
-];
-const ICE: Color = rgb(0xd8, 0xf0, 0xff);
+/// The tints light takes in the crystal, in no order of the spectrum.
+const ROSE: Color = rgb(0xff, 0x8c, 0xc0);
+const AQUA: Color = rgb(0x6c, 0xf0, 0xdc);
+const HONEY: Color = rgb(0xff, 0xd0, 0x7c);
+const IRIS: Color = rgb(0xac, 0x90, 0xff);
+const SKY: Color = rgb(0x84, 0xc4, 0xff);
+const ICE: Color = rgb(0xe8, 0xf2, 0xff);
+/// The sheen along an edge of cut glass.
+const SHEEN: [Color; 3] = [AQUA, IRIS, ROSE];
 
-/// Black glass, white light and the colours it splits into.
+/// Violet-grey stone, a cluster of crystal and the patches of coloured light it scatters.
 fn prism() -> Look {
-    let top = rgb(0x02, 0x02, 0x04);
+    let top = rgb(0x44, 0x3e, 0x56);
     let mut t = skin_base(
         top,
-        rgb(0x0c, 0x0c, 0x14),
-        rgb(0xfa, 0xfc, 0xff),
-        rgb(0xcc, 0xd4, 0xe0),
-        rgb(0x0c, 0x0e, 0x14),
+        rgb(0x24, 0x20, 0x34),
+        rgb(0xfc, 0xfa, 0xff),
+        rgb(0xe0, 0xda, 0xee),
+        rgb(0x1a, 0x16, 0x26),
     );
     t.plate = top;
     crate::skin::gear_tokens(&mut t);
-    t.section_line = ICE.with_alpha(0.35);
-    t.screw_light = rgb(0xf0, 0xf8, 0xff);
-    t.screw_dark = rgb(0x58, 0x64, 0x74);
-    t.lcd = rgb(0x06, 0x08, 0x10);
-    t.button = rgb(0x14, 0x18, 0x24);
-    t.knob_top = rgb(0x4c, 0x58, 0x6c);
-    t.knob_bottom = rgb(0x0c, 0x10, 0x1a);
+    t.warning = rgb(0xff, 0xdc, 0x8c);
+    t.section_line = ICE.with_alpha(0.4);
+    t.screw_light = rgb(0xf4, 0xf0, 0xff);
+    t.screw_dark = rgb(0x6c, 0x64, 0x84);
+    t.lcd = rgb(0x12, 0x0e, 0x20);
+    t.button = rgb(0x22, 0x1c, 0x34);
+    t.knob_top = rgb(0x8c, 0x84, 0xac);
+    t.knob_bottom = rgb(0x2c, 0x26, 0x44);
     t.name_size = 17.0;
     let mut style = PanelStyle {
-        ears: Ears::Custom(edge_ear),
-        surface: Surface::Custom(rainbow_cast),
-        picture: Some(crystal_block),
+        ears: Ears::Custom(shard_ear),
+        surface: Surface::Custom(caustics),
+        picture: Some(crystal_cluster),
         lettering: Lettering::Custom {
-            caption: ICE,
-            name: split_name,
-            section: spectrum_title,
+            caption: AQUA,
+            name: glint_name,
+            section: sheen_title,
         },
-        knobs: Knobs::Custom(glass_knob),
-        windows: Windows::Custom(glass_window),
-        button: Some(glass_key),
+        knobs: Knobs::Custom(gem_knob),
+        windows: Windows::Custom(cut_window),
+        button: Some(cut_key),
         lcd_text: ICE,
-        lcd_muted: rgb(0x8c, 0xa4, 0xc4),
-        button_text: rgb(0xf0, 0xf8, 0xff),
+        lcd_muted: rgb(0xa8, 0x9c, 0xd0),
+        button_text: rgb(0xf8, 0xf4, 0xff),
         ..crate::skin::gear_style()
     };
     style.display.series[0] = ICE;
-    style.display.series[1] = rgb(0xff, 0x8c, 0xb4);
-    style.display.series[2] = rgb(0x8c, 0xf0, 0xa0);
+    style.display.series[1] = ROSE;
+    style.display.series[2] = AQUA;
     style.display.rule = style.lcd_muted.with_alpha(0.45);
-    Look::new(t, rgb(0x90, 0xd0, 0xff), style)
+    Look::new(t, rgb(0xc4, 0xb0, 0xff), style)
 }
 
-/// The fan of light that leaves the glass, thrown faintly across the empty foot.
-fn rainbow_cast(c: &mut DisplayList, _: &Theme, r: Rect) {
-    let from = pt(470.0, r.y0 + 340.0);
-    let at = |k: f64| pt(740.0, r.y0 + 298.0 + k * 12.5);
-    for (i, ink) in RAINBOW.into_iter().enumerate() {
+/// A soft pool of light at `at`, a little uneven and drawn out along `lean`: faint skins one
+/// inside the other, so that its edge dies away into the stone.
+fn patch(c: &mut DisplayList, at: Point, long: f64, lean: f64, ink: Color, strength: f32) {
+    let seed = at.x as u64 * 7 + at.y as u64;
+    let place = Affine::translate(at.to_vec2())
+        * Affine::rotate(lean)
+        * Affine::scale_non_uniform(1.0, 0.5);
+    for k in [1.15, 0.98, 0.81, 0.64, 0.47, 0.3] {
+        let pool = place * crate::skin_paint::contour(Point::ZERO, long * k, 0.08, seed);
+        c.fill_with(pool, with_alpha(ink, strength * 0.34));
+    }
+}
+
+/// Caustics: patches of light of many tints lying every which way over the stone.
+fn caustics(c: &mut DisplayList, _: &Theme, r: Rect) {
+    // A folded strip keeps the plain stone.
+    if r.height() < 60.0 {
+        return;
+    }
+    // (x, y, length, lean, tint, strength); the bright ones are in the empty foot.
+    for (x, y, long, lean, ink, strength) in [
+        (512.0, 322.0, 34.0, -0.5, AQUA, 0.14),
+        (566.0, 352.0, 26.0, 0.7, ROSE, 0.15),
+        (548.0, 318.0, 20.0, 2.3, HONEY, 0.13),
+        (648.0, 334.0, 44.0, -0.2, IRIS, 0.16),
+        (700.0, 290.0, 24.0, 1.1, SKY, 0.13),
+        (712.0, 356.0, 30.0, -0.9, HONEY, 0.11),
+        (470.0, 360.0, 22.0, 0.2, SKY, 0.11),
+        (730.0, 240.0, 26.0, -1.2, AQUA, 0.09),
+        (320.0, 368.0, 40.0, 0.1, IRIS, 0.06),
+        (210.0, 204.0, 60.0, -0.4, SKY, 0.035),
+        (560.0, 190.0, 50.0, 0.5, ROSE, 0.035),
+    ] {
+        patch(c, pt(x, y), long, lean, ink, strength);
+    }
+}
+
+/// One column of crystal from the middle of its foot, leaning, with a pointed cut head.
+fn column(c: &mut DisplayList, foot: Point, half: f64, tall: f64, lean: f64, tint: Color) {
+    let up = Vec2::new(lean.sin(), -lean.cos());
+    let side = Vec2::new(lean.cos(), lean.sin()) * half;
+    let neck = foot + up * tall;
+    let tip = foot + up * (tall + half * 1.3) - side * 0.15;
+    let ridge = -0.3;
+    let faces = [(-1.0, ridge, 0.82), (ridge, 0.55, 0.55), (0.55, 1.0, 0.32)];
+    for (a, b, strength) in faces {
+        let shaft = polygon(&[
+            foot + side * a,
+            neck + side * a,
+            neck + side * b,
+            foot + side * b,
+        ]);
         c.fill_with(
-            polygon(&[from, at(i as f64), at(i as f64 + 0.9)]),
-            with_alpha(ink, 0.3),
+            shaft,
+            vgrad(
+                neck.y,
+                foot.y,
+                mix(rgb(0x2c, 0x26, 0x44), tint, strength),
+                mix(rgb(0x2c, 0x26, 0x44), tint, strength * 0.4),
+            ),
+        );
+        c.fill_with(
+            polygon(&[neck + side * a, tip, neck + side * b]),
+            mix(
+                rgb(0x2c, 0x26, 0x44),
+                mix(tint, Color::WHITE, 0.35),
+                strength,
+            ),
         );
     }
-    c.stroke_with(
-        Line::new(pt(410.0, r.y1), from),
-        2.0,
-        with_alpha(Color::WHITE, 0.5),
+    let mut edges = BezPath::new();
+    for k in [-1.0, ridge, 0.55, 1.0] {
+        edges.move_to(foot + side * k);
+        edges.line_to(neck + side * k);
+        edges.line_to(tip);
+    }
+    edges.move_to(neck - side);
+    edges.line_to(neck + side * ridge);
+    edges.line_to(neck + side * 0.55);
+    edges.line_to(neck + side);
+    c.stroke(
+        &edges.into(),
+        &Stroke::new(0.8),
+        &solid(with_alpha(ICE, 0.75)),
     );
-    let glass = polygon(&[
-        from + Vec2::new(-16.0, 20.0),
-        from + Vec2::new(0.0, -20.0),
-        from + Vec2::new(22.0, 20.0),
-    ]);
-    c.fill_with(glass.clone(), with_alpha(ICE, 0.14));
-    c.stroke_with(glass, 1.0, with_alpha(ICE, 0.6));
 }
 
-/// A block of crystal: white light falls on it from above and leaves as a fan of colours.
-fn crystal_block(c: &mut DisplayList, _: &Theme, area: Rect) {
+/// A cluster of crystal columns growing from its rock.
+fn crystal_cluster(c: &mut DisplayList, _: &Theme, area: Rect) {
     let (w, h) = (area.width(), area.height());
     let p = |fx: f64, fy: f64| pt(area.x0 + w * fx, area.y0 + h * fy);
-    let exit = p(0.56, 0.48);
-    // The beam in.
-    let entry = p(0.42, 0.29);
-    for (wide, alpha) in [(9.0, 0.12), (4.0, 0.35), (1.6, 1.0)] {
-        c.stroke_with(
-            Line::new(p(0.04, 0.02), entry),
-            wide,
-            with_alpha(Color::WHITE, alpha),
-        );
-    }
-    // The fan out, red bending least.
-    for (i, ink) in RAINBOW.into_iter().enumerate() {
-        let k = i as f64;
-        c.fill_with(
-            polygon(&[
-                exit,
-                p(1.0 - k * 0.17, 0.98),
-                p(1.0 - (k + 1.0) * 0.17, 0.98),
-            ]),
-            vgrad(exit.y, area.y1, ink, with_alpha(ink, 0.25)),
-        );
-    }
-    // The block, a tall prism seen a little from the side.
-    let front = [p(0.14, 0.52), p(0.42, 0.14), p(0.72, 0.52)];
-    let depth = Vec2::new(w * 0.16, -h * 0.05);
-    c.fill_with(
-        polygon(&[front[1], front[1] + depth, front[2] + depth, front[2]]),
-        vgrad(
-            front[1].y,
-            front[2].y,
-            with_alpha(ICE, 0.42),
-            with_alpha(ICE, 0.12),
-        ),
-    );
-    c.fill_with(polygon(&front), with_alpha(rgb(0x8c, 0xc4, 0xf0), 0.22));
-    c.fill_with(
-        polygon(&[front[1], p(0.42, 0.52), front[0]]),
-        with_alpha(ICE, 0.12),
-    );
-    let mut edges = BezPath::new();
-    edges.move_to(front[0]);
-    edges.line_to(front[1]);
-    edges.line_to(front[2]);
-    edges.close_path();
-    edges.move_to(front[1]);
-    edges.line_to(front[1] + depth);
-    edges.line_to(front[2] + depth);
-    edges.line_to(front[2]);
-    c.stroke(&edges.into(), &Stroke::new(1.2), &solid(ICE));
-    // Inside the glass the beam already spreads.
-    let mut inside = BezPath::new();
-    for dy in [-4.0, 0.0, 4.0] {
-        inside.move_to(entry);
-        inside.line_to(exit + Vec2::new(0.0, dy));
-    }
-    c.stroke(
-        &inside.into(),
-        &Stroke::new(0.8),
-        &solid(with_alpha(Color::WHITE, 0.7)),
-    );
-    let glint = front[1];
-    let mut star = BezPath::new();
-    star.move_to(glint - Vec2::new(8.0, 0.0));
-    star.line_to(glint + Vec2::new(8.0, 0.0));
-    star.move_to(glint - Vec2::new(0.0, 8.0));
-    star.line_to(glint + Vec2::new(0.0, 8.0));
-    c.stroke(&star.into(), &round_stroke(1.0), &solid(Color::WHITE));
-}
-
-fn edge_ear(c: &mut DisplayList, t: &Theme, r: Rect, left: bool) {
-    c.fill_with(r, t.ear);
-    let x = if left { r.x1 - 2.0 } else { r.x0 + 2.0 };
-    let tall = r.height() / 6.0;
-    for (i, ink) in RAINBOW.into_iter().enumerate() {
-        let y = r.y0 + tall * i as f64;
-        c.stroke_with(Line::new(pt(x, y), pt(x, y + tall)), 2.0, ink);
-    }
-    let cx = r.center().x + if left { -2.0 } else { 2.0 };
+    patch(c, p(0.3, 0.16), 24.0, -0.6, AQUA, 0.12);
+    patch(c, p(0.74, 0.3), 20.0, 0.8, ROSE, 0.13);
+    patch(c, p(0.2, 0.45), 16.0, 0.3, HONEY, 0.12);
+    column(c, p(0.3, 0.84), w * 0.1, h * 0.34, -0.42, ROSE);
+    column(c, p(0.72, 0.85), w * 0.11, h * 0.4, 0.36, AQUA);
+    column(c, p(0.5, 0.86), w * 0.17, h * 0.58, -0.05, IRIS);
+    column(c, p(0.3, 0.9), w * 0.11, h * 0.2, -0.2, SKY);
+    column(c, p(0.68, 0.91), w * 0.09, h * 0.16, 0.12, HONEY);
+    // The rock it grows from, broken into flat faces.
     c.fill_with(
         polygon(&[
-            pt(cx, r.y0),
-            pt(cx + 4.0, r.y0 + r.height() * 0.5),
-            pt(cx, r.y1),
-            pt(cx - 4.0, r.y0 + r.height() * 0.5),
+            p(0.04, 0.97),
+            p(0.14, 0.84),
+            p(0.4, 0.87),
+            p(0.6, 0.83),
+            p(0.88, 0.86),
+            p(0.97, 0.97),
         ]),
-        with_alpha(ICE, 0.08),
+        rgb(0x18, 0x14, 0x24),
+    );
+    for (face, shade) in [
+        ([p(0.14, 0.84), p(0.4, 0.87), p(0.26, 0.97)], 0x44),
+        ([p(0.6, 0.83), p(0.88, 0.86), p(0.7, 0.95)], 0x3a),
+        ([p(0.4, 0.87), p(0.6, 0.83), p(0.52, 0.97)], 0x2e),
+    ] {
+        c.fill_with(polygon(&face), rgb(shade, shade - 6, shade + 16));
+    }
+    // Glints on two of the heads.
+    let mut stars = BezPath::new();
+    for (at, k) in [(p(0.45, 0.21), 8.0), (p(0.86, 0.45), 5.0)] {
+        stars.move_to(at - Vec2::new(k, 0.0));
+        stars.line_to(at + Vec2::new(k, 0.0));
+        stars.move_to(at - Vec2::new(0.0, k));
+        stars.line_to(at + Vec2::new(0.0, k));
+    }
+    c.stroke(&stars.into(), &round_stroke(1.0), &solid(Color::WHITE));
+}
+
+/// An end set with flat shards.
+fn shard_ear(c: &mut DisplayList, t: &Theme, r: Rect, left: bool) {
+    c.fill_with(r, t.ear);
+    let mut y = r.y0;
+    let mut i = 0usize;
+    while y < r.y1 {
+        let ink = [IRIS, AQUA, ROSE, SKY, HONEY][i * 3 % 5];
+        let (a, b) = (r.x0 + 2.0, r.x1 - 2.0);
+        let mid = if i.is_multiple_of(2) {
+            a + 3.0
+        } else {
+            b - 3.0
+        };
+        c.fill_with(
+            polygon(&[
+                pt(a, y + 8.0),
+                pt(mid, y),
+                pt(b, y + 14.0),
+                pt(mid, y + 30.0),
+            ]),
+            with_alpha(ink, 0.34),
+        );
+        y += 34.0;
+        i += 1;
+    }
+    let x = if left { r.x1 - 0.5 } else { r.x0 + 0.5 };
+    c.stroke_with(
+        Line::new(pt(x, r.y0), pt(x, r.y1)),
+        1.0,
+        with_alpha(ICE, 0.45),
     );
 }
 
-fn split_name(c: &mut DisplayList, _: &Theme, run: TextRun) {
-    let mut left = run.clone();
-    left.pos.x -= 1.3;
-    left.color = RAINBOW[4];
-    c.text(&left);
-    shadowed(c, run, RAINBOW[0], Vec2::new(1.3, 0.0));
+fn glint_name(c: &mut DisplayList, _: &Theme, run: TextRun) {
+    shadowed(c, run, rgb(0x7c, 0x60, 0xc8), Vec2::new(1.3, 1.3));
 }
 
-fn spectrum_title(c: &mut DisplayList, t: &Theme, s: &Section) {
+/// A title over an edge of cut glass.
+fn sheen_title(c: &mut DisplayList, t: &Theme, s: &Section) {
     title(c, t, s, t.text);
     let y = s.rect.y0 + 10.0;
     c.stroke_with(
         Line::new(pt(s.rect.x0, y), pt(s.rect.x1, y)),
         1.4,
-        across(s.rect.x0, s.rect.x1, RAINBOW),
+        across(s.rect.x0, s.rect.x1, SHEEN),
     );
 }
 
-/// A lens of glass in a ring the colours run round.
-fn glass_knob(c: &mut DisplayList, t: &Theme, at: Point, n: f64, bipolar: bool, _: Color) {
+/// A gem cut with eight sides, in a ring that lights up to the value.
+fn gem_knob(c: &mut DisplayList, t: &Theme, at: Point, n: f64, bipolar: bool, accent: Color) {
     c.stroke(
         &arc_path(at, 16.4, KNOB_START, KNOB_SWEEP).into(),
         &round_stroke(2.6),
-        &solid(with_alpha(ICE, 0.16)),
+        &solid(with_alpha(ICE, 0.18)),
     );
-    let from: f64 = if bipolar { 0.5 } else { 0.0 };
-    let (a, b) = (from.min(n), from.max(n));
-    for (i, ink) in RAINBOW.into_iter().enumerate() {
-        let lo = (i as f64 / 6.0).max(a);
-        let hi = ((i as f64 + 1.0) / 6.0).min(b);
-        if hi - lo > 1e-3 {
-            c.stroke(
-                &arc_path(
-                    at,
-                    16.4,
-                    KNOB_START + lo * KNOB_SWEEP,
-                    (hi - lo) * KNOB_SWEEP,
-                )
-                .into(),
-                &Stroke::new(2.8),
-                &solid(ink),
-            );
-        }
+    if let Some(arc) = value_arc(at, 16.4, n, bipolar) {
+        c.stroke(&arc.into(), &round_stroke(2.8), &solid(accent));
     }
+    let corner = |i: u32, r: f64| {
+        let a = f64::from(i) * std::f64::consts::FRAC_PI_4 + 0.39;
+        at + Vec2::new(a.cos(), a.sin()) * r
+    };
+    for i in 0..8u32 {
+        let shade = [0.2, 0.08, 0.0, 0.15, 0.4, 0.62, 0.55, 0.38][i as usize];
+        c.fill_with(
+            polygon(&[
+                corner(i, 13.4),
+                corner(i + 1, 13.4),
+                corner(i + 1, 8.0),
+                corner(i, 8.0),
+            ]),
+            mix(t.knob_bottom, t.knob_top, shade * 1.6),
+        );
+    }
+    let table: Vec<Point> = (0..8).map(|i| corner(i, 8.0)).collect();
     c.fill_with(
-        Circle::new(at, 12.6),
-        vgrad(at.y - 12.6, at.y + 12.6, t.knob_top, t.knob_bottom),
+        polygon(&table),
+        vgrad(at.y - 8.0, at.y + 8.0, t.knob_top, t.knob_bottom),
     );
-    let tri = polygon(&[
-        at + Vec2::new(0.0, -8.0),
-        at + Vec2::new(7.0, 5.0),
-        at + Vec2::new(-7.0, 5.0),
-    ]);
-    c.stroke_with(tri, 0.7, with_alpha(ICE, 0.35));
-    c.stroke_with(Circle::new(at, 12.6), 1.0, with_alpha(ICE, 0.7));
+    c.stroke_with(polygon(&table), 0.7, with_alpha(ICE, 0.6));
     c.stroke(
-        &arc_path(at, 10.0, 1.1 * std::f64::consts::PI, 1.2).into(),
-        &round_stroke(1.6),
-        &solid(with_alpha(Color::WHITE, 0.5)),
-    );
-    c.stroke(
-        &Line::new(on(at, 2.0, n), on(at, 11.0, n)).into(),
+        &Line::new(on(at, 2.0, n), on(at, 12.0, n)).into(),
         &round_stroke(2.4),
         &solid(Color::WHITE),
     );
 }
 
-fn glass_window(c: &mut DisplayList, _: &Theme, r: Rect) {
-    c.stroke_with(RoundedRect::from_rect(r, 2.0), 1.0, with_alpha(ICE, 0.7));
+/// A window with its corners cut, as a stone is.
+fn cut_window(c: &mut DisplayList, _: &Theme, r: Rect) {
+    let out = r.inflate(0.8, 0.8);
+    let k = (r.height() * 0.22).min(6.0);
     c.stroke_with(
-        Line::new(pt(r.x0 + 2.0, r.y0 - 2.0), pt(r.x1 - 2.0, r.y0 - 2.0)),
-        1.4,
-        across(r.x0, r.x1, RAINBOW),
+        polygon(&[
+            pt(out.x0 + k, out.y0),
+            pt(out.x1 - k, out.y0),
+            pt(out.x1, out.y0 + k),
+            pt(out.x1, out.y1 - k),
+            pt(out.x1 - k, out.y1),
+            pt(out.x0 + k, out.y1),
+            pt(out.x0, out.y1 - k),
+            pt(out.x0, out.y0 + k),
+        ]),
+        1.3,
+        across(r.x0, r.x1, SHEEN),
     );
 }
 
-fn glass_key(c: &mut DisplayList, t: &Theme, r: Rect) {
-    c.fill_with(
-        RoundedRect::from_rect(r, 2.0),
-        vgrad(r.y0, r.y1, mix(t.button, ICE, 0.08), t.button),
-    );
-    c.stroke_with(RoundedRect::from_rect(r, 2.0), 1.0, with_alpha(ICE, 0.65));
+fn cut_key(c: &mut DisplayList, t: &Theme, r: Rect) {
+    let k = (r.height() * 0.3).min(5.0);
+    let shape = polygon(&[
+        pt(r.x0 + k, r.y0),
+        pt(r.x1 - k, r.y0),
+        pt(r.x1, r.y0 + k),
+        pt(r.x1, r.y1 - k),
+        pt(r.x1 - k, r.y1),
+        pt(r.x0 + k, r.y1),
+        pt(r.x0, r.y1 - k),
+        pt(r.x0, r.y0 + k),
+    ]);
+    c.fill_with(shape.clone(), t.button);
+    c.stroke_with(shape, 1.0, with_alpha(ICE, 0.65));
 }
