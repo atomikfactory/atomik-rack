@@ -251,6 +251,82 @@ spctl --assess --type open --context context:primary-signature --verbose=2 atomi
 xcrun stapler validate atomik-rack-<version>-macos-universal.dmg
 ```
 
+## Stores
+
+Package managers get **stable releases only**, after the GitHub release is published. Nothing here is automated: no
+workflow submits anything, and the owner decides on every submission. The files are written from the release's
+`SHA256SUMS`, so run this once per release, review the diff and commit it:
+
+```sh
+sh scripts/release/store-manifests.sh X.Y.Z       # writes packaging/winget/ and packaging/homebrew/
+sh scripts/release/store-manifests-test.sh        # also proves the committed files were not edited by hand
+winget validate --manifest packaging/winget       # on Windows; checks the files, installs nothing
+```
+
+The `hygiene` job runs the test. The rules below were read on 2026-12-31; read them again before submitting.
+
+### winget
+
+Rules: [winget-pkgs documentation](https://github.com/microsoft/winget-pkgs/tree/master/doc).
+
+1. Test on a clean Windows (Windows Sandbox is enough): enable local manifests once, in an administrator terminal,
+   with `winget settings --enable LocalManifestFiles`, then `winget install --manifest packaging\winget`. Check both
+   `--scope user` and `--scope machine`, start the program, then uninstall it.
+2. In your own fork of `microsoft/winget-pkgs`, put the three files in
+   `manifests/a/AtomikFactory/AtomikRack/X.Y.Z/` and open a pull request that changes nothing else, titled
+   `New package: AtomikFactory.AtomikRack version X.Y.Z` (later `Update: AtomikFactory.AtomikRack to X.Y.Z`).
+3. The first time, sign Microsoft's Contributor License Agreement yourself when its bot asks.
+4. Answer the validation labels and the moderators.
+
+For 0.5 the manifest declares the Microsoft Visual C++ runtime as a dependency, because those programs load it and
+their installer does not carry it. Since 0.6.0 it is linked in. The installer is not code-signed: Windows shows an unknown publisher when it asks for
+administrator rights, and validation can fail on antivirus or SmartScreen reputation.
+
+### Homebrew
+
+The official [homebrew/cask](https://docs.brew.sh/Acceptable-Casks) does not take this project: it requires apps to
+pass Gatekeeper (ours is not notarised) and a
+[minimum of public interest](https://docs.brew.sh/Package-Acceptance-Policy#notability) that the repository does not
+reach. The cask is therefore for [a tap of our own](https://docs.brew.sh/How-to-Create-and-Maintain-a-Tap): a public
+repository `atomikfactory/homebrew-tap`, which the owner creates once. Per release, copy
+`packaging/homebrew/Casks/atomik-rack.rb` to `Casks/atomik-rack.rb` there. Before announcing it, try it on a Mac:
+
+```sh
+brew install --cask atomikfactory/tap/atomik-rack    # trusts this cask only
+```
+
+Homebrew marks the download as quarantined, so macOS blocks the first start and the user has to allow the app under
+System Settings, Privacy & Security, Open Anyway. The cask says so in its caveats. It must never remove the
+quarantine mark or otherwise get round the warning.
+
+### Flathub
+
+**There is no Flathub manifest in this repository, on purpose.** Flathub's
+[Generative AI policy](https://docs.flathub.org/docs/for-app-authors/requirements#generative-ai-policy) forbids
+AI-generated or AI-assisted content in manifests, even when disclosed, and forbids AI tools from opening the pull
+request or writing its messages and replies. The manifest, the pull request and the review are the owner's own work,
+without AI. `packaging/linux/*.yml` builds the single-file bundle of a release from prebuilt programs: it is not a
+Flathub manifest and must not become the base of one. AI-generated material in the program, its documentation and its
+metadata has to be disclosed, with the parts and the extent; reviewers may then reject the submission.
+
+What has to be true before a submission ([requirements](https://docs.flathub.org/docs/for-app-authors/requirements)):
+
+- the program is built from source, with no network during the build, for the newest runtime (26.08 today, whose Rust
+  extension has a new enough compiler for `rust-version`);
+- an application id whose repository URL resolves. The one the packages use, `io.github.atomikfactory.AtomikRack`,
+  points to `github.com/atomikfactory/AtomikRack`, which does not exist;
+- screenshots in the metainfo, with image links pinned to a tag or a commit;
+- a development history and real-world use that the reviewers accept;
+- every static permission justified (`device=all`, the read-only home folder and the network will be questioned).
+
+The offline build needs the crates of `Cargo.lock` listed as sources. The community tool
+[flatpak-cargo-generator](https://github.com/flatpak/flatpak-builder-tools/tree/master/cargo) writes that list from a
+checkout of the release tag (Python with `aiohttp` and `tomlkit`); do not commit its output here:
+
+```sh
+python3 flatpak-cargo-generator.py Cargo.lock -o cargo-sources.json
+```
+
 ## Nightly builds
 
 The `Nightly` workflow (`.github/workflows/nightly.yml`) runs every day at 03:00 UTC and can be started by hand (`gh workflow run nightly.yml`, with `-f force=true` to build when nothing changed, and `-f dry_run=true` on `main` to run the whole publish step without changing the release: it lists what it would upload and delete and leaves the tag and the notes alone). It never runs in forks.
@@ -275,3 +351,4 @@ Every artifact is published with a `.sha256` file, and `SHA256SUMS` covers all o
 
 - Check that the published release shows the expected files.
 - Open a pull request to keep `[Unreleased]` in the changelog current, if it was not already.
+- For a stable release, refresh the package files: see [Stores](#stores).

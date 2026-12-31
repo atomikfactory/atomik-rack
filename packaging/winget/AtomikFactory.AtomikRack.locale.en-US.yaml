@@ -1,0 +1,29 @@
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.defaultLocale.1.28.0.schema.json
+# Written by scripts/release/store-manifests.sh: do not edit by hand.
+PackageIdentifier: AtomikFactory.AtomikRack
+PackageVersion: 0.5.0
+PackageLocale: en-US
+Publisher: Atomik Factory
+PublisherUrl: https://atomikcircus.com/
+PublisherSupportUrl: https://github.com/atomikfactory/atomik-rack/issues
+PrivacyUrl: https://github.com/atomikfactory/atomik-rack#privacy
+PackageName: Atomik Rack
+PackageUrl: https://atomikcircus.com/atomik-rack/
+License: GPL-3.0-or-later
+LicenseUrl: https://github.com/atomikfactory/atomik-rack/blob/v0.5.0/LICENSE
+ShortDescription: A modular digital audio workstation with a rack of devices you patch and play.
+Description: >-
+  Instruments and effects sit in a rack that you patch with cables, and a sequencer, a mixer and an
+  arrangement turn the rack into songs. It hosts CLAP and VST3 plugins, records audio and MIDI and
+  bounces a song to a file.
+Moniker: atomik-rack
+Tags:
+- audio
+- daw
+- midi
+- music
+- sequencer
+- synthesizer
+ReleaseNotesUrl: https://github.com/atomikfactory/atomik-rack/releases/tag/v0.5.0
+ManifestType: defaultLocale
+ManifestVersion: 1.28.0

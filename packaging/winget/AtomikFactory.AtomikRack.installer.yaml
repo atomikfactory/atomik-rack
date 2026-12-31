@@ -1,0 +1,31 @@
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.installer.1.28.0.schema.json
+# Written by scripts/release/store-manifests.sh: do not edit by hand.
+PackageIdentifier: AtomikFactory.AtomikRack
+PackageVersion: 0.5.0
+Platform:
+- Windows.Desktop
+MinimumOSVersion: 10.0.0.0
+InstallerType: inno
+UpgradeBehavior: install
+ProductCode: '{4EA50DA5-13E0-4797-A4BE-41074BCB5BBE}_is1'
+FileExtensions:
+- atomik
+Dependencies:
+  PackageDependencies:
+  - PackageIdentifier: Microsoft.VCRedist.2015+.x64
+Installers:
+- Architecture: x64
+  Scope: user
+  InstallerUrl: https://github.com/atomikfactory/atomik-rack/releases/download/v0.5.0/atomik-rack-v0.5.0-windows-x86_64-setup.exe
+  InstallerSha256: F88C7710DF912F8039FE3A8FFFF20AF2AA9074A0E04323146F96FE4AC075C824
+  InstallerSwitches:
+    Custom: /CURRENTUSER
+- Architecture: x64
+  Scope: machine
+  InstallerUrl: https://github.com/atomikfactory/atomik-rack/releases/download/v0.5.0/atomik-rack-v0.5.0-windows-x86_64-setup.exe
+  InstallerSha256: F88C7710DF912F8039FE3A8FFFF20AF2AA9074A0E04323146F96FE4AC075C824
+  InstallerSwitches:
+    Custom: /ALLUSERS
+  ElevationRequirement: elevationRequired
+ManifestType: installer
+ManifestVersion: 1.28.0

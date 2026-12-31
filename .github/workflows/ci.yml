@@ -346,6 +346,13 @@ jobs:
           desktop-file-validate packaging/linux/io.github.atomikfactory.AtomikRack.desktop
           RELEASE_DATE=2026-01-01 sh scripts/release/linux-metainfo.sh v0.4.0 "$RUNNER_TEMP/io.github.atomikfactory.AtomikRack.metainfo.xml"
           appstreamcli validate --no-net "$RUNNER_TEMP/io.github.atomikfactory.AtomikRack.metainfo.xml"
+      # The winget manifests and the Homebrew cask: written from made-up checksums, and the committed
+      # files must be what the script writes. Nothing is downloaded or submitted.
+      - name: Store package files
+        run: |
+          set -eu
+          shellcheck scripts/release/store-manifests.sh scripts/release/store-manifests-test.sh
+          sh scripts/release/store-manifests-test.sh
       # The documents: the long guides are hard-wrapped, every Markdown link and anchor resolves,
       # the crate table of ARCHITECTURE.md matches the Cargo.toml files and the functions the
       # guides cite exist.
