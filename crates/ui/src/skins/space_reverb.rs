@@ -79,7 +79,7 @@ const DEEP_ORANGE: Color = rgb(0x8c, 0x32, 0x00);
 const INK: Color = rgb(0x16, 0x1a, 0x20);
 const SEAM: Color = rgb(0x8a, 0x8e, 0x94);
 
-/// White thermal panels with orange tags: a porthole under the name, a hatched equipment bay at
+/// White thermal panels with orange tags: a porthole under the name, a tiled equipment bay at
 /// the right, white collared knobs.
 fn hardware() -> Look {
     let top = rgb(0xec, 0xeb, 0xe6);
@@ -191,7 +191,7 @@ fn porthole(c: &mut DisplayList, _: &Theme, area: Rect) {
     c.fill_with(Circle::new(tip + Vec2::new(5.0, 0.0), 1.4), Color::WHITE);
 }
 
-/// Panel seams with rivets, and an equipment bay with orange tags and a docking target at the
+/// Panel seams with rivets, and an equipment bay with orange tags and heat tiles at the
 /// right.
 fn panel_seams(c: &mut DisplayList, _: &Theme, r: Rect) {
     let (mut seam, mut light) = (BezPath::new(), BezPath::new());
@@ -234,19 +234,37 @@ fn panel_seams(c: &mut DisplayList, _: &Theme, r: Rect) {
         0.8,
         with_alpha(SEAM, 0.7),
     );
-    // A docking target painted on the hatch.
-    let at = pt(bay.center().x - 16.0, bay.center().y);
-    let rr = (bay.height() / 2.0 - 16.0).min(46.0);
-    c.stroke_with(Circle::new(at, rr), 1.0, SEAM);
-    c.stroke_with(Circle::new(at, rr * 0.55), 5.0, with_alpha(ORANGE, 0.8));
-    let mut cross = BezPath::new();
-    for d in [Vec2::new(1.0, 0.0), Vec2::new(0.0, 1.0)] {
-        cross.move_to(at - d * (rr + 7.0));
-        cross.line_to(at - d * 6.0);
-        cross.move_to(at + d * 6.0);
-        cross.line_to(at + d * (rr + 7.0));
+    // Heat tiles bonded to the hatch: a honeycomb, a few of them replaced in grey.
+    let (mut white, mut grey) = (BezPath::new(), BezPath::new());
+    let side = 9.0;
+    for col in 0..6u32 {
+        for row in 0..9u32 {
+            let x = bay.x0 + 18.0 + f64::from(col) * side * 1.6;
+            let y = bay.y0 + 18.0 + f64::from(row) * side * 1.82 + f64::from(col % 2) * side * 0.91;
+            if y > bay.y1 - 14.0 {
+                continue;
+            }
+            let p = if (col * 5 + row * 3) % 11 == 0 {
+                &mut grey
+            } else {
+                &mut white
+            };
+            for k in 0..6u32 {
+                let turn = f64::from(k) * std::f64::consts::FRAC_PI_3;
+                let at = pt(x, y) + Vec2::new(turn.cos(), turn.sin()) * side;
+                if k == 0 {
+                    p.move_to(at);
+                } else {
+                    p.line_to(at);
+                }
+            }
+            p.close_path();
+        }
     }
-    c.stroke(&cross.into(), &Stroke::new(1.2), &solid(INK));
+    c.fill_with(white.clone(), rgb(0xf6, 0xf6, 0xf2));
+    c.fill_with(grey.clone(), rgb(0xb4, 0xb6, 0xb8));
+    white.extend(grey.elements().iter().copied());
+    c.stroke_with(white, 0.8, SEAM);
     let mut tags = BezPath::new();
     let mut holes = Vec::new();
     for k in 0..3u32 {
