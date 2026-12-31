@@ -23,7 +23,7 @@ use crate::autolayout::Section;
 use crate::canvas::TextRun;
 use crate::display_list::DisplayList;
 use crate::skins;
-use crate::theme::{self, Theme};
+use crate::theme::Theme;
 use vello::kurbo::{Point, Rect};
 use vello::peniko::Color;
 
@@ -593,53 +593,6 @@ pub(crate) fn gear_style() -> PanelStyle {
     }
 }
 
-/// The look of a skin that is not drawn yet: a legible panel from its two body colours and its
-/// accent, on the plain parts. A light body gets dark lettering; `light_window` also makes the
-/// display windows light.
-#[allow(dead_code, reason = "unused once every skin is drawn")]
-pub(crate) fn placeholder(top: Color, bottom: Color, accent: Color, light_window: bool) -> Look {
-    let [r, g, b, _] = bottom.components;
-    let light = 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.4;
-    let (text, muted) = if light {
-        (rgb(0x10, 0x10, 0x12), rgb(0x1e, 0x1f, 0x22))
-    } else {
-        (rgb(0xf8, 0xf6, 0xf2), rgb(0xe4, 0xe0, 0xda))
-    };
-    let mut t = skin_base(
-        top,
-        bottom,
-        text,
-        muted,
-        theme::mix(bottom, Color::BLACK, 0.35),
-    );
-    t.plate = top;
-    gear_tokens(&mut t);
-    if light {
-        light_tokens(&mut t);
-    } else {
-        t.on_accent = rgb(0x10, 0x10, 0x10);
-    }
-    let mut style = gear_style();
-    if light_window {
-        let ink = rgb(0x1c, 0x1a, 0x18);
-        t.lcd = rgb(0xf4, 0xf1, 0xe6);
-        style.lcd_text = ink;
-        style.lcd_muted = rgb(0x4c, 0x46, 0x3e);
-        style.display = Display {
-            series: [
-                rgb(0x8c, 0x2a, 0x0a),
-                rgb(0x0a, 0x4a, 0x8c),
-                rgb(0x1c, 0x5c, 0x1c),
-                rgb(0x6c, 0x1c, 0x7c),
-                rgb(0x8c, 0x0c, 0x3c),
-                rgb(0x5c, 0x46, 0x00),
-            ],
-            rule: style.lcd_muted.with_alpha(0.45),
-        };
-    }
-    Look::new(t, accent, style)
-}
-
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
@@ -864,14 +817,18 @@ pub(crate) mod tests {
             .flat_map(|s| s.types().iter().map(move |t| (s, *t)))
             .map(|(s, t)| (s, t, panel_theme(s, t, None).expect("skinned")))
             .collect();
+        let mut close = Vec::new();
         for (i, (s, t, a)) in all.iter().enumerate() {
             for (s2, t2, b) in &all[i + 1..] {
                 let hardware = *s == SkinId::Hardware && *s2 == SkinId::Hardware;
                 if t == t2 || hardware {
                     let d = apart(a, b);
-                    assert!(d >= 0.1, "{t} {s:?} and {t2} {s2:?} are {d:.3} apart");
+                    if d < 0.1 {
+                        close.push(format!("{t} {s:?} and {t2} {s2:?} are {d:.3} apart"));
+                    }
                 }
             }
         }
+        assert!(close.is_empty(), "{}", close.join("\n"));
     }
 }
