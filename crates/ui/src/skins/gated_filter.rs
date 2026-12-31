@@ -44,10 +44,10 @@ fn value_arc(center: Point, radius: f64, n: f64, bipolar: bool) -> Option<BezPat
     })
 }
 
-// Hardware: black steel with a printed row of step lamps.
+// Hardware: black steel with the works of a sliding gate, its edges stencilled red.
 
-/// The red of the step lamps.
-const STEP_RED: Color = rgb(0xff, 0x52, 0x38);
+/// The red of the stencilled edges.
+const STENCIL: Color = rgb(0xff, 0x52, 0x38);
 /// The white of the printing.
 const PRINT: Color = rgb(0xee, 0xee, 0xe8);
 
@@ -66,8 +66,8 @@ fn hardware() -> Look {
     t.button = rgb(0x1c, 0x1d, 0x22);
     t.led_off = rgb(0x5c, 0x24, 0x1c);
     let style = PanelStyle {
-        surface: Surface::Custom(step_print),
-        picture: Some(gate_print),
+        surface: Surface::Custom(sluice_gate),
+        picture: Some(shutter_plates),
         lettering: Lettering::Custom {
             caption: rgb(0xc8, 0xc8, 0xc4),
             name: plain_name,
@@ -80,12 +80,44 @@ fn hardware() -> Look {
         button_text: PRINT,
         ..crate::skin::gear_style()
     };
-    Look::new(t, STEP_RED, style)
+    Look::new(t, STENCIL, style)
 }
 
-/// Brushed black steel; on the free right end the printed sequence: two rows of eight step
-/// lamps and the gate that they open.
-fn step_print(c: &mut DisplayList, _: &Theme, r: Rect) {
+/// Slanted red bars painted over `band`: the stencil along a moving edge.
+fn stencil(c: &mut DisplayList, band: Rect) {
+    let h = band.height();
+    let mut bars = BezPath::new();
+    let mut x = band.x0 - h;
+    while x < band.x1 {
+        bars.move_to(pt(x, band.y1));
+        bars.line_to(pt(x + h, band.y0));
+        bars.line_to(pt(x + h + 8.0, band.y0));
+        bars.line_to(pt(x + 8.0, band.y1));
+        bars.close_path();
+        x += 17.0;
+    }
+    c.push_clip(&band.into());
+    c.fill_with(band, Color::BLACK);
+    c.fill_with(bars, STENCIL);
+    c.pop_clip();
+}
+
+/// Adds a hexagonal bolt head at `p`.
+fn bolt(path: &mut BezPath, p: Point, size: f64) {
+    for i in 0..6u32 {
+        let a = f64::from(i) * std::f64::consts::FRAC_PI_3 + 0.3;
+        let q = p + Vec2::new(a.cos(), a.sin()) * size;
+        if i == 0 {
+            path.move_to(q);
+        } else {
+            path.line_to(q);
+        }
+    }
+    path.close_path();
+}
+
+/// Brushed black steel; at the free end a heavy gate half lowered in its guides.
+fn sluice_gate(c: &mut DisplayList, _: &Theme, r: Rect) {
     let mut lines = BezPath::new();
     for (i, at) in crate::skin_paint::scatter(r, (r.area() / 260.0) as u32, 83)
         .into_iter()
@@ -99,124 +131,125 @@ fn step_print(c: &mut DisplayList, _: &Theme, r: Rect) {
         &Stroke::new(0.6),
         &solid(with_alpha(Color::WHITE, 0.055)),
     );
-    if r.height() < 60.0 {
-        // Folded: one row of sixteen steps.
-        let (mut frames, mut lit) = (BezPath::new(), BezPath::new());
-        for i in 0..16u32 {
-            let at = pt(r.x1 - 360.0 + 22.0 * f64::from(i), r.height() / 2.0);
-            frames.extend(Circle::new(at, 7.0).path_elements(0.1));
-            if 0b0110_1011_1001_0110_u32 & (1 << i) != 0 {
-                lit.extend(Circle::new(at, 4.4).path_elements(0.1));
-            }
+    let h = r.height();
+    let steel = |y0: f64, y1: f64| vgrad(y0, y1, rgb(0x6a, 0x6e, 0x76), rgb(0x24, 0x26, 0x2c));
+    if h < 60.0 {
+        // Folded: a row of shutter plates, each lapping the next.
+        for i in 0..9u32 {
+            let x = r.x1 - 420.0 + 45.0 * f64::from(i);
+            let mut plate = BezPath::new();
+            plate.move_to(pt(x + 12.0, 6.0));
+            plate.line_to(pt(x + 52.0, 6.0));
+            plate.line_to(pt(x + 40.0, h - 6.0));
+            plate.line_to(pt(x, h - 6.0));
+            plate.close_path();
+            c.fill_with(plate.clone(), steel(6.0, h - 6.0));
+            c.stroke_with(plate, 1.0, Color::BLACK);
+            c.stroke_with(
+                Line::new(pt(x + 2.0, h - 7.5), pt(x + 40.0, h - 7.5)),
+                2.6,
+                STENCIL,
+            );
         }
-        c.fill_with(lit, STEP_RED);
-        c.stroke(
-            &frames.into(),
-            &Stroke::new(1.1),
-            &solid(with_alpha(PRINT, 0.7)),
-        );
         return;
     }
-    let x = r.x1 - 180.0;
-    let (mut frames, mut lit, mut glow) = (BezPath::new(), BezPath::new(), BezPath::new());
-    for (row, pattern) in [0b1001_0110_u8, 0b0110_1011].into_iter().enumerate() {
-        let y = 36.0 + 30.0 * row as f64;
-        for i in 0..8u32 {
-            let at = pt(x + 10.0 + 22.5 * f64::from(i), y);
-            frames.extend(Circle::new(at, 7.6).path_elements(0.1));
-            if pattern & (1 << i) != 0 {
-                lit.extend(Circle::new(at, 4.8).path_elements(0.1));
-                glow.extend(Circle::new(at, 10.6).path_elements(0.1));
-            }
-        }
-    }
-    // The count, printed: a mark for each step, a longer one on every fourth.
-    let mut marks = BezPath::new();
-    for i in 0..8u32 {
-        let px = x + 10.0 + 22.5 * f64::from(i);
-        marks.move_to(pt(px, 82.0));
-        marks.line_to(pt(px, if i % 4 == 0 { 92.0 } else { 87.0 }));
-    }
-    marks.move_to(pt(x - 2.0, 22.0));
-    marks.line_to(pt(x - 2.0, 16.0));
-    marks.line_to(pt(r.x1 - 9.0, 16.0));
-    marks.line_to(pt(r.x1 - 9.0, 22.0));
-    c.fill_with(glow, with_alpha(STEP_RED, 0.2));
-    c.fill_with(lit, STEP_RED);
-    c.stroke(
-        &frames.into(),
-        &Stroke::new(1.2),
-        &solid(with_alpha(PRINT, 0.7)),
+    let x0 = r.x1 - 184.0;
+    let x1 = r.x1 - 14.0;
+    let (left, right) = (x0 + 20.0, x1 - 20.0);
+    let cx = (x0 + x1) / 2.0;
+    let sill = h - 24.0;
+    // The dark way through, under the plate.
+    c.fill_with(
+        Rect::new(left, 46.0, right, sill),
+        vgrad(46.0, sill, Color::BLACK, rgb(0x16, 0x10, 0x10)),
     );
+    // The toothed stem that lifts the plate.
+    let stem = Rect::new(cx - 6.0, 8.0, cx + 6.0, 60.0);
+    c.fill_with(stem, rgb(0x8c, 0x90, 0x98));
+    let mut teeth = BezPath::new();
+    let mut y = stem.y0 + 3.0;
+    while y < stem.y1 {
+        teeth.move_to(pt(stem.x0, y));
+        teeth.line_to(pt(cx + 1.0, y));
+        y += 5.0;
+    }
+    c.stroke(&teeth.into(), &Stroke::new(2.0), &solid(Color::BLACK));
+    // The plate, with its ribs.
+    let plate = Rect::new(left - 4.0, 56.0, right + 4.0, h * 0.64);
+    c.fill_with(
+        Rect::new(plate.x0, plate.y1, plate.x1, plate.y1 + 9.0),
+        with_alpha(Color::BLACK, 0.7),
+    );
+    c.fill_with(plate, steel(plate.y0, plate.y1));
+    let mut ribs = BezPath::new();
+    let mut lights = BezPath::new();
+    for f in [0.22, 0.52] {
+        let y = plate.y0 + plate.height() * f;
+        ribs.extend(Rect::new(plate.x0, y, plate.x1, y + 9.0).path_elements(0.1));
+        lights.move_to(pt(plate.x0, y + 0.5));
+        lights.line_to(pt(plate.x1, y + 0.5));
+    }
+    c.fill_with(ribs, rgb(0x34, 0x37, 0x3e));
     c.stroke(
-        &marks.into(),
+        &lights.into(),
         &Stroke::new(1.0),
-        &solid(with_alpha(PRINT, 0.6)),
+        &solid(with_alpha(Color::WHITE, 0.4)),
     );
-    // The gate that the pattern opens.
-    let (lo, hi) = (158.0, 118.0);
-    let mut gate = BezPath::new();
-    gate.move_to(pt(x, lo));
-    for (i, open) in [true, false, false, true, false, true, true, false]
-        .into_iter()
-        .enumerate()
-    {
-        let x0 = x + 10.0 + 22.5 * i as f64 - 11.0;
-        let y = if open { hi } else { lo };
-        gate.line_to(pt(x0, lo));
-        gate.line_to(pt(x0, y));
-        gate.line_to(pt(x0 + 20.0, y));
-        gate.line_to(pt(x0 + 20.0, lo));
+    stencil(c, Rect::new(plate.x0, plate.y1 - 16.0, plate.x1, plate.y1));
+    // The sill it closes on.
+    stencil(c, Rect::new(left, sill, right, sill + 12.0));
+    // The guides and the beam over them, bolted.
+    let mut frame = BezPath::new();
+    for part in [
+        Rect::new(x0, 14.0, left, h - 10.0),
+        Rect::new(right, 14.0, x1, h - 10.0),
+        Rect::new(x0 - 6.0, 24.0, x1 + 6.0, 46.0),
+    ] {
+        frame.extend(RoundedRect::from_rect(part, 2.0).path_elements(0.1));
     }
-    gate.line_to(pt(r.x1 - 8.0, lo));
-    c.stroke(&gate.into(), &Stroke::new(1.6), &solid(STEP_RED));
-    // Ventilation: a band of round holes along the foot.
-    let mut holes = BezPath::new();
-    for row in 0..3u32 {
-        for i in 0..15u32 {
-            let at = pt(
-                x + 6.0 + 11.6 * f64::from(i) + 5.8 * f64::from(row % 2),
-                182.0 + 9.0 * f64::from(row),
-            );
-            holes.extend(Circle::new(at, 3.0).path_elements(0.1));
+    c.fill(&frame.clone().into(), &solid(rgb(0x3e, 0x41, 0x49)));
+    c.stroke(
+        &frame.into(),
+        &Stroke::new(1.2),
+        &solid(rgb(0x8c, 0x90, 0x98)),
+    );
+    let mut bolts = BezPath::new();
+    for x in [x0 + 10.0, x1 - 10.0] {
+        let mut y = 62.0;
+        while y < h - 16.0 {
+            bolt(&mut bolts, pt(x, y), 5.0);
+            y += 32.0;
         }
     }
-    c.fill_with(holes.clone(), Color::BLACK);
-    c.stroke(
-        &holes.into(),
-        &Stroke::new(0.8),
-        &solid(with_alpha(PRINT, 0.22)),
-    );
+    for x in [x0 + 10.0, x0 + 46.0, x1 - 46.0, x1 - 10.0] {
+        bolt(&mut bolts, pt(x, 35.0), 5.6);
+    }
+    c.fill(&bolts.clone().into(), &solid(rgb(0xb4, 0xb8, 0xc0)));
+    c.stroke(&bolts.into(), &Stroke::new(1.0), &solid(Color::BLACK));
+    // The collar the stem runs through.
+    let collar = RoundedRect::new(cx - 13.0, 24.0, cx + 13.0, 46.0, 3.0);
+    c.fill_with(collar, rgb(0x6a, 0x6e, 0x76));
+    c.stroke_with(collar, 1.2, Color::BLACK);
 }
 
-/// Three rows of gate pulses printed in the name column.
-fn gate_print(c: &mut DisplayList, _: &Theme, area: Rect) {
-    let mut rows = BezPath::new();
-    let mut dots = BezPath::new();
-    let step = area.height() / 4.0;
-    for (k, widths) in [[14.0, 26.0], [30.0, 10.0], [8.0, 18.0]]
-        .into_iter()
-        .enumerate()
-    {
-        let y = area.y0 + step * (k as f64 + 1.0);
-        let mut x = area.x0 + 8.0;
-        rows.move_to(pt(x - 6.0, y));
-        for w in widths {
-            rows.line_to(pt(x, y));
-            rows.line_to(pt(x, y - step * 0.55));
-            rows.line_to(pt(x + w, y - step * 0.55));
-            rows.line_to(pt(x + w, y));
-            x += w + 14.0;
-        }
-        rows.line_to(pt(area.x1 - 4.0, y));
-        dots.extend(Circle::new(pt(area.x1 - 3.0, y), 2.0).path_elements(0.1));
+/// In the name column: three shutter plates lapping one another, their edges stencilled.
+fn shutter_plates(c: &mut DisplayList, _: &Theme, area: Rect) {
+    let step = area.height() / 3.0;
+    for i in 0..3u32 {
+        let y = area.y0 + step * f64::from(i);
+        let plate = Rect::new(area.x0 + 6.0, y + 2.0, area.x1 - 6.0, y + step + 3.0);
+        c.fill_with(
+            plate,
+            vgrad(
+                plate.y0,
+                plate.y1,
+                rgb(0x5c, 0x60, 0x68),
+                rgb(0x1e, 0x20, 0x26),
+            ),
+        );
+        c.stroke_with(plate, 1.0, Color::BLACK);
+        stencil(c, Rect::new(plate.x0, plate.y1 - 6.0, plate.x1, plate.y1));
     }
-    c.stroke(
-        &rows.into(),
-        &Stroke::new(1.2),
-        &solid(with_alpha(PRINT, 0.55)),
-    );
-    c.fill_with(dots, STEP_RED);
 }
 
 /// The name printed white (the plate draws the red bar under it).
@@ -246,7 +279,7 @@ fn step_title(c: &mut DisplayList, t: &Theme, s: &Section) {
     );
     c.fill_with(
         Rect::new(r.x0, r.y0 + 8.9, r.x0 + 16.0, r.y0 + 11.4),
-        STEP_RED,
+        STENCIL,
     );
 }
 
@@ -539,18 +572,6 @@ fn blind_light(c: &mut DisplayList, _: &Theme, r: Rect) {
         &Stroke::new(1.4),
         &solid(with_alpha(MOON, 0.55)),
     );
-    // His cigarette, and the smoke curling up from it.
-    c.stroke_with(Line::new(at(-15.0, -88.0), at(-31.0, -84.0)), 2.2, MOON);
-    let mut smoke = BezPath::new();
-    smoke.move_to(at(-33.0, -87.0));
-    smoke.curve_to(at(-46.0, -108.0), at(-22.0, -122.0), at(-44.0, -142.0));
-    smoke.curve_to(at(-64.0, -160.0), at(-34.0, -176.0), at(-54.0, -200.0));
-    c.stroke(
-        &smoke.into(),
-        &round_stroke(1.6),
-        &solid(with_alpha(MOON, 0.4)),
-    );
-    c.fill_with(Circle::new(at(-32.0, -84.0), 2.0), rgb(0xff, 0xa8, 0x48));
 }
 
 /// A street lamp and the cone of its light, in the name column.
