@@ -538,48 +538,109 @@ fn mosaic() -> Look {
     Look::new(t, rgb(0x5c, 0xc8, 0xec), style)
 }
 
-/// The tiles of the floor, each a shade of its own, and a blue wave of small ones along the foot.
+/// The side of a tessera and the joint beside it.
+const TESSERA: f64 = 5.2;
+const JOINT: f64 = 1.0;
+
+/// Lays square tesserae of `color` along `path`: every one of them, or with `every` over 1 one
+/// in that many, from the `first`.
+fn lay(c: &mut DisplayList, path: &crate::canvas::Geom, color: Color, every: u32, first: u32) {
+    let pitch = TESSERA + JOINT;
+    let gap = pitch * f64::from(every) - TESSERA;
+    let stroke = Stroke::new(TESSERA)
+        .with_caps(vello::kurbo::Cap::Butt)
+        .with_dashes(pitch * f64::from(first), [TESSERA, gap]);
+    c.stroke(path, &stroke, &solid(color));
+}
+
+/// An old floor: small tiles in slightly different tones laid along swinging courses, a wave of
+/// blue ones along the foot and a fish of them at the free end.
 fn floor(c: &mut DisplayList, _: &Theme, r: Rect) {
-    let mut shades: [BezPath; 3] = Default::default();
-    let size = 11.0;
+    c.push_clip(&r.into());
+    let mut courses: [BezPath; 2] = [BezPath::new(), BezPath::new()];
     let mut row = 0u32;
-    let mut y = r.y0;
-    while y < r.y1 {
-        let mut x = r.x0
-            - if row.is_multiple_of(2) {
-                0.0
-            } else {
-                size / 2.0
-            };
-        let mut col = 0u32;
+    let mut y = r.y0 - 12.0;
+    while y < r.y1 + 12.0 {
+        let path = &mut courses[(row % 2) as usize];
+        // Each course starts a little further on, so that the joints do not line up.
+        let mut x = r.x0 - f64::from((row * 5) % 7);
+        let swing = |x: f64| y + 9.0 * (x / 58.0).sin() + 3.0 * (x / 23.0).sin();
+        path.move_to(pt(x, swing(x)));
         while x < r.x1 {
-            let tile = Rect::new(x + 0.6, y + 0.6, x + size - 0.6, y + size - 0.6);
-            shades[((col * 7 + row * 5 + col * row) % 3) as usize].extend(tile.path_elements(0.1));
-            x += size;
-            col += 1;
+            x += 9.0;
+            path.line_to(pt(x, swing(x)));
         }
-        y += size;
+        y += TESSERA + JOINT;
         row += 1;
     }
-    let [a, b, d] = shades;
-    c.fill_with(a, with_alpha(TERRACOTTA, 0.2));
-    c.fill_with(b, with_alpha(TERRACOTTA, 0.1));
-    c.fill_with(d, with_alpha(Color::BLACK, 0.1));
-    // The wave stays under the lowest labels.
-    let (mut blue, mut cream) = (BezPath::new(), BezPath::new());
-    let mut x = r.x0 + 96.0;
-    while x < r.x1 {
-        let crest = 2.0 * (x / 17.0).sin();
-        let mut y = r.y1 - 9.0 + crest;
-        cream.extend(Rect::new(x, y, x + 4.4, y + 3.4).path_elements(0.1));
-        while y + 4.0 < r.y1 {
-            y += 4.0;
-            blue.extend(Rect::new(x, y, x + 4.4, y + 3.4).path_elements(0.1));
-        }
-        x += 5.0;
+    for (k, path) in courses.into_iter().enumerate() {
+        let path: crate::canvas::Geom = path.into();
+        let k = k as u32;
+        lay(c, &path, with_alpha(TERRACOTTA, 0.24), 1, 0);
+        lay(c, &path, with_alpha(SAND, 0.07), 5, k * 2);
+        lay(c, &path, with_alpha(Color::BLACK, 0.17), 7, 3 + k);
     }
-    c.fill_with(blue, AZURE);
-    c.fill_with(cream, SAND);
+    // The wave stays under the lowest labels.
+    for (lift, color) in [(7.0, SAND), (1.5, AZURE)] {
+        let mut wave = BezPath::new();
+        let mut x = r.x0 + 96.0;
+        wave.move_to(pt(x, r.y1 - lift));
+        while x < r.x1 {
+            x += 4.0;
+            wave.line_to(pt(x, r.y1 - lift + 1.8 * (x / 17.0).sin()));
+        }
+        lay(c, &wave.into(), color, 1, 0);
+    }
+    // The fish keeps to the panel that has room for it.
+    if r.height() > 100.0 {
+        fish(c, pt(r.x1 - 66.0, r.y0 + 68.0));
+    }
+    c.pop_clip();
+}
+
+/// A fish in tesserae, swimming towards the controls: courses of cream, sky and blue that follow
+/// its head, a dark outline one tile wide, and three bubbles.
+fn fish(c: &mut DisplayList, at: Point) {
+    let p = |x: f64, y: f64| at + Vec2::new(x, y);
+    let mut body = BezPath::new();
+    body.move_to(p(-52.0, 2.0));
+    body.curve_to(p(-30.0, -34.0), p(8.0, -30.0), p(26.0, -5.0));
+    body.line_to(p(52.0, -27.0));
+    body.quad_to(p(40.0, 0.0), p(52.0, 27.0));
+    body.line_to(p(26.0, 6.0));
+    body.curve_to(p(8.0, 31.0), p(-30.0, 36.0), p(-52.0, 2.0));
+    body.close_path();
+    c.fill_with(body.clone(), COBALT);
+    c.push_clip(&body.clone().into());
+    // Courses as arcs about the snout.
+    for i in 0..17u32 {
+        let radius = 4.0 + f64::from(i) * (TESSERA + JOINT);
+        let arc: crate::canvas::Geom = arc_path(p(-52.0, 2.0), radius, -1.3, 2.6).into();
+        let color = [SAND, SKY, AZURE, SKY, SAND, AZURE][(i % 6) as usize];
+        let color = if i == 5 || i > 12 { TERRACOTTA } else { color };
+        lay(c, &arc, color, 1, 0);
+    }
+    c.pop_clip();
+    lay(c, &body.into(), rgb(0x08, 0x14, 0x30), 1, 0);
+    c.fill_with(Rect::from_center_size(p(-36.0, -5.0), (9.0, 9.0)), SAND);
+    c.fill_with(Rect::from_center_size(p(-37.0, -5.0), (4.6, 4.6)), COBALT);
+    // Bubbles of one tile each, smaller as they rise, set on their corners.
+    for (x, y, half) in [
+        (-52.0, -22.0, 4.2),
+        (-43.0, -36.0, 3.4),
+        (-52.0, -49.0, 2.6),
+    ] {
+        let m = p(x, y);
+        c.fill_with(
+            polygon(&[
+                m + Vec2::new(-half, 0.0),
+                m + Vec2::new(0.0, -half),
+                m + Vec2::new(half, 0.0),
+                m + Vec2::new(0.0, half),
+            ]),
+            SKY,
+        );
+    }
 }
 
 /// A border of square tiles with a diamond in every other one.
@@ -691,13 +752,13 @@ fn rosette_knob(c: &mut DisplayList, _: &Theme, at: Point, n: f64, bipolar: bool
     );
 }
 
-/// A frame of alternating blue and cream tiles.
+/// A fine frame of alternating blue and cream tiles.
 fn tiled_frame(c: &mut DisplayList, _: &Theme, r: Rect) {
-    let frame = RoundedRect::from_rect(r.inset(1.8), 1.0);
-    c.stroke_with(frame, 4.0, SAND);
+    let frame = RoundedRect::from_rect(r.inset(0.6), 1.0);
+    c.stroke_with(frame, 2.0, SAND);
     c.stroke(
         &frame.into(),
-        &Stroke::new(4.0).with_dashes(0.0, [6.0, 6.0]),
+        &Stroke::new(2.0).with_dashes(0.0, [4.0, 4.0]),
         &solid(AZURE),
     );
 }
