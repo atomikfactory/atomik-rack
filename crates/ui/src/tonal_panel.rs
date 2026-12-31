@@ -24,7 +24,7 @@
 use crate::analyser::{band_centre_hz, freq_x};
 use crate::autolayout::FxPanel;
 use crate::canvas::{Align, Canvas, CanvasExt, TextRun, pt};
-use crate::fx_paint::{lcd, small};
+use crate::fx_paint::{lcd, small_lcd};
 use crate::paint::PanelInfo;
 use crate::theme::Theme;
 use atomik_dsp::spectrum::BAND_COUNT;
@@ -434,9 +434,9 @@ pub fn paint<C: Canvas + ?Sized>(c: &mut C, theme: &Theme, fx: FxPanel, info: &P
                 pt(g.status.x1, g.status.y1 - 4.0),
                 8.0,
                 if warn {
-                    theme.warning
+                    theme.lcd_warning()
                 } else {
-                    theme.text_muted
+                    theme.lcd_dim()
                 },
             )
             .align(Align::End)
@@ -449,7 +449,7 @@ pub fn paint<C: Canvas + ?Sized>(c: &mut C, theme: &Theme, fx: FxPanel, info: &P
         }
     }
     if g.curve.width() > 0.0 {
-        paint_curve(c, theme, g.curve, &view, info.accent, dim);
+        paint_curve(c, theme, g.curve, &view, theme.data(0, info.accent), dim);
     }
     if bypassed {
         c.text(
@@ -457,7 +457,7 @@ pub fn paint<C: Canvas + ?Sized>(c: &mut C, theme: &Theme, fx: FxPanel, info: &P
                 "BYPASSED",
                 pt(v.center().x, v.center().y + 4.0),
                 11.0,
-                theme.text,
+                theme.lcd_ink(theme.text),
             )
             .align(Align::Center)
             .weight(700),
@@ -477,7 +477,7 @@ fn paint_target<C: Canvas + ?Sized>(
     if let Some(edit) = info.tonal_edit {
         c.fill_with(RoundedRect::from_rect(b, 3.0), theme.lcd);
         c.stroke_with(RoundedRect::from_rect(b.inset(-0.5), 3.5), 1.0, info.accent);
-        crate::seq_panel::paint_name_field(c, b, edit, 9.0, info.accent);
+        crate::seq_panel::paint_name_field(c, b, edit, 9.0, theme.lcd_ink(info.accent));
         return;
     }
     crate::paint::button_sized(c, theme, b, "", true, 8.5, 0.8);
@@ -490,16 +490,21 @@ fn paint_target<C: Canvas + ?Sized>(
         crate::i18n::tr(&view.target_name).into_owned()
     };
     c.text(
-        &TextRun::new("TARGET", pt(b.x0 + 7.0, b.y1 - 5.0), 7.5, theme.text_muted)
-            .weight(600)
-            .spacing(0.8),
+        &TextRun::new(
+            "TARGET",
+            pt(b.x0 + 7.0, b.y1 - 5.0),
+            7.5,
+            theme.button_ink(theme.text_muted),
+        )
+        .weight(600)
+        .spacing(0.8),
     );
     c.text(
         &TextRun::verbatim(
             crate::paint::fit_label_raw(&name, b.width() - 78.0, 9.0),
             pt(b.x0 + 52.0, b.y1 - 4.5),
             9.0,
-            theme.text,
+            theme.button_ink(theme.text),
         )
         .weight(700),
     );
@@ -510,7 +515,7 @@ fn paint_target<C: Canvas + ?Sized>(
     arrow.line_to(pt(ax + 3.5, ay - 1.5));
     arrow.line_to(pt(ax, ay + 2.5));
     arrow.close_path();
-    c.fill_with(arrow, theme.text_muted);
+    c.fill_with(arrow, theme.button_ink(theme.text_muted));
 }
 
 fn paint_meter<C: Canvas + ?Sized>(
@@ -527,9 +532,9 @@ fn paint_meter<C: Canvas + ?Sized>(
     let ready = view.ready;
     let ok = in_range(dev, tol);
     let colour = if ok {
-        theme.io_connected
+        theme.on_lcd(theme.io_connected)
     } else {
-        theme.warning
+        theme.lcd_warning()
     };
     c.fill_with(bar, alpha(Color::BLACK, 0.55));
     // The accepted range.
@@ -549,19 +554,19 @@ fn paint_meter<C: Canvas + ?Sized>(
         c.stroke_with(
             Line::new(pt(bar.x0, y), pt(bar.x0 + 4.0, y)),
             1.0,
-            alpha(theme.ink, 0.25),
+            theme.lcd_line(0.25),
         );
         c.stroke_with(
             Line::new(pt(bar.x1 - 4.0, y), pt(bar.x1, y)),
             1.0,
-            alpha(theme.ink, 0.25),
+            theme.lcd_line(0.25),
         );
     }
     let mid = meter_y(bar, 0.0).round() + 0.5;
     c.stroke_with(
         Line::new(pt(bar.x0 - 3.0, mid), pt(bar.x1 + 3.0, mid)),
         1.0,
-        alpha(theme.ink, 0.45),
+        theme.meter_mark(alpha(theme.ink, 0.45)),
     );
     if ready {
         let y = meter_y(bar, dev);
@@ -580,25 +585,25 @@ fn paint_meter<C: Canvas + ?Sized>(
             deviation_text(dev, ready),
             pt(column.center().x, column.y0 + 9.0),
             9.0,
-            if ready { colour } else { theme.text_muted },
+            if ready { colour } else { theme.lcd_dim() },
         )
         .align(Align::Center)
         .weight(700),
     );
-    small(
+    small_lcd(
         c,
         theme,
         REGION_LABELS[i],
         pt(column.center().x, column.y1 - 11.0),
         Align::Center,
-        Some(theme.text),
+        Some(theme.lcd_ink(theme.text)),
     );
     c.text(
         &TextRun::new(
             REGION_HZ[i],
             pt(column.center().x, column.y1 - 2.0),
             6.5,
-            theme.text_muted,
+            theme.lcd_dim(),
         )
         .align(Align::Center),
     );
@@ -612,7 +617,12 @@ fn paint_curve<C: Canvas + ?Sized>(
     accent: Color,
     dim: f32,
 ) {
-    c.fill_with(plot, alpha(Color::BLACK, 0.3));
+    c.fill_with(
+        plot,
+        theme
+            .skin
+            .map_or_else(|| alpha(Color::BLACK, 0.3), |_| theme.lcd_line(0.04)),
+    );
     c.push_clip(&plot.into());
     for f in [
         30.0, 40.0, 50.0, 60.0, 80.0, 100.0, 200.0, 300.0, 400.0, 500.0, 600.0, 800.0, 1000.0,
@@ -623,7 +633,7 @@ fn paint_curve<C: Canvas + ?Sized>(
         c.stroke_with(
             Line::new(pt(x, plot.y0), pt(x, plot.y1)),
             1.0,
-            alpha(theme.ink, if major { 0.14 } else { 0.05 }),
+            theme.lcd_line(if major { 0.14 } else { 0.05 }),
         );
     }
     let range = curve_range(view);
@@ -662,7 +672,7 @@ fn paint_curve<C: Canvas + ?Sized>(
                 line.line_to(p);
             }
         }
-        c.stroke_with(line, 1.2, alpha(theme.text, 0.55 * dim));
+        c.stroke_with(line, 1.2, alpha(theme.lcd_ink(theme.text), 0.55 * dim));
     }
     if view.ready && view.bands.len() >= 2 {
         let curve = smooth_curve(&view.bands, 4);
@@ -683,7 +693,7 @@ fn paint_curve<C: Canvas + ?Sized>(
             label,
             Point::new(freq_x(plot, f) + 2.0, plot.y1 - 2.0),
             6.5,
-            theme.text_muted,
+            theme.lcd_dim(),
         ));
     }
 }

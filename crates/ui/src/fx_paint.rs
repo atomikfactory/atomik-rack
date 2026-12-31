@@ -56,6 +56,34 @@ pub(crate) fn lcd<C: Canvas + ?Sized>(c: &mut C, theme: &Theme, r: Rect) {
         1.0,
         alpha(theme.ink, 0.07),
     );
+    crate::skin_paint::frame(c, theme, r);
+}
+
+/// The top figure of a scale beside a plot rises into the rule under the section title of a
+/// skinned panel: a patch of the body from `x0` to `x1` around the baseline `y` keeps it clear.
+pub(crate) fn clear_of_title<C: Canvas + ?Sized>(
+    c: &mut C,
+    theme: &Theme,
+    x0: f64,
+    x1: f64,
+    y: f64,
+) {
+    if theme.skin.is_some() {
+        c.fill_with(Rect::new(x0, y - 6.5, x1, y + 1.0), theme.panel_top);
+    }
+}
+
+/// [`small`] inside a display window, where dim type is the window's.
+pub(crate) fn small_lcd<C: Canvas + ?Sized>(
+    c: &mut C,
+    theme: &Theme,
+    text: impl Into<String>,
+    at: Point,
+    align: Align,
+    color: Option<Color>,
+) {
+    let color = color.unwrap_or_else(|| theme.lcd_dim());
+    small(c, theme, text, at, align, Some(color));
 }
 
 pub(crate) fn small<C: Canvas + ?Sized>(
@@ -263,12 +291,13 @@ fn reverb<C: Canvas + ?Sized>(
     c.stroke_with(
         Line::new(pt(inner.x0, mid), pt(inner.x1, mid)),
         1.0,
-        alpha(theme.ink, 0.08),
+        theme.lcd_line(0.08),
     );
+    let data = theme.data(0, info.accent);
     if sketch.pre > 0.0 {
         c.fill_with(
             Rect::new(inner.x0, inner.y0, x_of(sketch.pre), inner.y1),
-            alpha(info.accent, 0.1),
+            alpha(data, 0.1),
         );
     }
     // The tail envelope, drawn on a dB scale (a straight edge down to -60 dB).
@@ -292,16 +321,16 @@ fn reverb<C: Canvas + ?Sized>(
             path.line_to(pt(x_of(*t), mid + h));
         }
         path.close_path();
-        c.fill_with(path, alpha(info.accent, 0.38));
+        c.fill_with(path, alpha(data, 0.38));
         c.stroke_with(
             polyline(pts.iter().map(|(t, h)| pt(x_of(*t), mid - h))),
             1.25,
-            info.accent,
+            data,
         );
         c.stroke_with(
             polyline(pts.iter().map(|(t, h)| pt(x_of(*t), mid + h))),
             1.25,
-            alpha(info.accent, 0.6),
+            alpha(data, 0.6),
         );
     }
     for (t, lvl) in sketch.taps {
@@ -311,7 +340,7 @@ fn reverb<C: Canvas + ?Sized>(
             c.stroke_with(
                 Line::new(pt(x, mid - h), pt(x, mid + h)),
                 1.5,
-                mix(info.accent, Color::WHITE, 0.45),
+                theme.lift(data, 0.45),
             );
         }
     }
@@ -320,16 +349,16 @@ fn reverb<C: Canvas + ?Sized>(
     } else {
         format!("RT60 {:.1} s", sketch.decay)
     };
-    small(
+    small_lcd(
         c,
         theme,
         rt,
         pt(r.x1 - 6.0, r.y0 + 11.0),
         Align::End,
-        Some(info.accent),
+        Some(data),
     );
     let name = ["ROOM", "HALL", "PLATE"][p.get("algorithm").round().clamp(0.0, 2.0) as usize];
-    small(
+    small_lcd(
         c,
         theme,
         name,
@@ -337,7 +366,7 @@ fn reverb<C: Canvas + ?Sized>(
         Align::Start,
         None,
     );
-    small(
+    small_lcd(
         c,
         theme,
         format!("PRE {:.0} ms", p.get("predelay")),
@@ -385,36 +414,37 @@ fn compressor<C: Canvas + ?Sized>(
     for db in [-48.0f32, -36.0, -24.0, -12.0] {
         let a = transfer_point(r, db, -60.0);
         let b = transfer_point(r, db, 0.0);
-        c.stroke_with(Line::new(a, b), 1.0, alpha(theme.ink, 0.05));
+        c.stroke_with(Line::new(a, b), 1.0, theme.lcd_line(0.05));
         let a = transfer_point(r, -60.0, db);
         let b = transfer_point(r, 0.0, db);
-        c.stroke_with(Line::new(a, b), 1.0, alpha(theme.ink, 0.05));
+        c.stroke_with(Line::new(a, b), 1.0, theme.lcd_line(0.05));
     }
     c.stroke_with(
         Line::new(transfer_point(r, -60.0, -60.0), transfer_point(r, 0.0, 0.0)),
         1.0,
-        alpha(theme.ink, 0.14),
+        theme.lcd_line(0.14),
     );
+    let data = theme.data(0, info.accent);
     let tx = transfer_point(r, thr, -60.0).x;
     c.stroke_with(
         Line::new(pt(tx, r.y1), pt(tx, r.y1 - 5.0)),
         1.5,
-        mix(info.accent, Color::WHITE, 0.4),
+        theme.lift(data, 0.4),
     );
     let curve = polyline((0..=120).map(|k| {
         let x = -60.0 + k as f32 * 0.5;
         transfer_point(r, x, compressor_out_db(x, thr, ratio, knee, limit))
     }));
-    c.stroke_with(curve, 1.75, info.accent);
+    c.stroke_with(curve, 1.75, data);
     let in_db = meter(info, 0, LEVEL_FLOOR_DB);
     if in_db > -59.0 {
         let out = compressor_out_db(in_db.min(0.0), thr, ratio, knee, limit);
         let dot = transfer_point(r, in_db.min(0.0), out);
-        c.fill_with(Circle::new(dot, 5.5), alpha(info.accent, 0.3));
-        c.fill_with(Circle::new(dot, 2.6), Color::WHITE);
+        c.fill_with(Circle::new(dot, 5.5), alpha(data, 0.3));
+        c.fill_with(Circle::new(dot, 2.6), theme.lcd_ink(Color::WHITE));
     }
-    small(c, theme, "IN", pt(r.x1 - 5.0, r.y1 - 4.0), Align::End, None);
-    small(
+    small_lcd(c, theme, "IN", pt(r.x1 - 5.0, r.y1 - 4.0), Align::End, None);
+    small_lcd(
         c,
         theme,
         "OUT",
@@ -422,7 +452,7 @@ fn compressor<C: Canvas + ?Sized>(
         Align::Start,
         None,
     );
-    small(
+    small_lcd(
         c,
         theme,
         if limit {
@@ -432,7 +462,7 @@ fn compressor<C: Canvas + ?Sized>(
         },
         pt(r.x1 - 5.0, r.y0 + 10.0),
         Align::End,
-        Some(info.accent),
+        Some(data),
     );
     // Meters: input and output peak, then the gain reduction.
     let m = fx.meters;
@@ -481,8 +511,9 @@ fn compressor<C: Canvas + ?Sized>(
         edit_button(c, theme, b, &label, true);
         let led = pt(b.x0 + 9.0, b.center().y);
         if active {
-            c.fill_with(Circle::new(led, 5.0), alpha(info.accent, 0.3));
-            c.fill_with(Circle::new(led, 2.4), mix(info.accent, Color::WHITE, 0.3));
+            let lamp = theme.lcd_ink(info.accent);
+            c.fill_with(Circle::new(led, 5.0), alpha(lamp, 0.3));
+            c.fill_with(Circle::new(led, 2.4), mix(lamp, Color::WHITE, 0.3));
         } else {
             c.fill_with(Circle::new(led, 2.4), theme.led_off);
         }
@@ -492,7 +523,7 @@ fn compressor<C: Canvas + ?Sized>(
         arrow.line_to(pt(ax + 3.5, ay - 1.5));
         arrow.line_to(pt(ax, ay + 2.5));
         arrow.close_path();
-        c.fill_with(arrow, theme.text_muted);
+        c.fill_with(arrow, theme.button_ink(theme.text_muted));
     }
 }
 
@@ -508,11 +539,7 @@ fn eq_grid<C: Canvas + ?Sized>(c: &mut C, theme: &Theme, r: Rect) {
     for db in (-4..=4).map(|k| f64::from(k) * 6.0) {
         let y = eq_y_of(r, db).round() + 0.5;
         let a = if db == 0.0 { 0.2 } else { 0.06 };
-        c.stroke_with(
-            Line::new(pt(r.x0, y), pt(r.x1, y)),
-            1.0,
-            alpha(theme.ink, a),
-        );
+        c.stroke_with(Line::new(pt(r.x0, y), pt(r.x1, y)), 1.0, theme.lcd_line(a));
     }
     for f in [
         30.0, 40.0, 50.0, 60.0, 70.0, 80.0, 90.0, 100.0, 200.0, 300.0, 400.0, 500.0, 600.0, 700.0,
@@ -522,11 +549,7 @@ fn eq_grid<C: Canvas + ?Sized>(c: &mut C, theme: &Theme, r: Rect) {
         let x = eq_x_of(r, f).round() + 0.5;
         let major = f == 100.0 || f == 1000.0 || f == 10000.0;
         let a = if major { 0.14 } else { 0.05 };
-        c.stroke_with(
-            Line::new(pt(x, r.y0), pt(x, r.y1)),
-            1.0,
-            alpha(theme.ink, a),
-        );
+        c.stroke_with(Line::new(pt(x, r.y0), pt(x, r.y1)), 1.0, theme.lcd_line(a));
     }
 }
 
@@ -614,10 +637,12 @@ fn dynamic_eq<C: Canvas + ?Sized>(c: &mut C, theme: &Theme, fx: FxPanel, info: &
             );
         }
     };
+    let data = theme.data(0, info.accent);
+    let key = theme.data(1, key_color());
     if keyed {
-        bars(c, fx::DYNEQ_KEY, key_color(), 0.3);
+        bars(c, fx::DYNEQ_KEY, key, 0.3);
     }
-    bars(c, fx::DYNEQ_INPUT, info.accent, 0.28);
+    bars(c, fx::DYNEQ_INPUT, data, 0.28);
     // The reach of each band's dynamics.
     for (i, b) in stat.iter().enumerate() {
         let range = fx::dyneq_range_of(desc, info.device, i);
@@ -648,7 +673,7 @@ fn dynamic_eq<C: Canvas + ?Sized>(c: &mut C, theme: &Theme, fx: FxPanel, info: &
     c.stroke_with(
         polyline(stat_pts.iter().copied()),
         1.0,
-        alpha(theme.ink, 0.45),
+        theme.lcd_line(0.45),
     );
     let live_pts = curve(&live);
     let zero = eq_y_of(r, 0.0);
@@ -656,11 +681,11 @@ fn dynamic_eq<C: Canvas + ?Sized>(c: &mut C, theme: &Theme, fx: FxPanel, info: &
     fill.line_to(pt(r.x1, zero));
     fill.line_to(pt(r.x0, zero));
     fill.close_path();
-    c.fill_with(fill, alpha(info.accent, 0.14));
+    c.fill_with(fill, alpha(data, 0.14));
     c.stroke_with(
         polyline(live_pts.iter().copied()),
         1.75,
-        mix(info.accent, Color::WHITE, 0.35),
+        theme.lift(data, 0.35),
     );
     // Handles at the static gain, a dot at the live gain.
     for (i, b) in stat.iter().enumerate() {
@@ -671,10 +696,13 @@ fn dynamic_eq<C: Canvas + ?Sized>(c: &mut C, theme: &Theme, fx: FxPanel, info: &
             c.fill_with(Circle::new(at, EQ_HANDLE_R), col);
             let now = eq_y_of(r, live[i].gain);
             if (now - at.y).abs() > 1.5 {
-                c.fill_with(Circle::new(pt(at.x, now), 2.5), Color::WHITE);
+                c.fill_with(Circle::new(pt(at.x, now), 2.5), theme.lcd_ink(Color::WHITE));
             }
         } else {
-            c.fill_with(Circle::new(at, EQ_HANDLE_R), alpha(Color::BLACK, 0.5));
+            c.fill_with(
+                Circle::new(at, EQ_HANDLE_R),
+                theme.lcd_back(alpha(Color::BLACK, 0.5)),
+            );
             c.stroke_with(Circle::new(at, EQ_HANDLE_R - 0.5), 1.25, alpha(col, 0.6));
         }
         c.text(
@@ -682,20 +710,20 @@ fn dynamic_eq<C: Canvas + ?Sized>(c: &mut C, theme: &Theme, fx: FxPanel, info: &
                 format!("{}", i + 1),
                 pt(at.x, at.y + 2.6),
                 7.0,
-                if b.on { Color::BLACK } else { theme.text_muted },
+                if b.on { Color::BLACK } else { theme.lcd_dim() },
             )
             .align(Align::Center)
             .weight(700),
         );
     }
     if keyed {
-        small(
+        small_lcd(
             c,
             theme,
             "KEY",
             pt(r.x0 + 6.0, r.y0 + 11.0),
             Align::Start,
-            Some(key_color()),
+            Some(key),
         );
     }
     let free = fx::DYNEQ_SHAPES
@@ -738,7 +766,7 @@ fn resonance_overlay<C: Canvas + ?Sized>(
     view: &crate::resonance_marks::ResonanceView,
     free: usize,
 ) {
-    let color = resonance_color();
+    let color = theme.on_lcd(resonance_color());
     for (n, m) in view.marks.iter().enumerate() {
         let f = f64::from(m.freq_hz);
         let x = eq_x_of(r, f).round() + 0.5;
@@ -823,35 +851,36 @@ fn distortion<C: Canvas + ?Sized>(
     c.stroke_with(
         Line::new(at(-1.0, 0.0), at(1.0, 0.0)),
         1.0,
-        alpha(theme.ink, 0.12),
+        theme.lcd_line(0.12),
     );
     c.stroke_with(
         Line::new(at(0.0, -1.0), at(0.0, 1.0)),
         1.0,
-        alpha(theme.ink, 0.12),
+        theme.lcd_line(0.12),
     );
     c.stroke_with(
         Line::new(at(-1.0, -1.0), at(1.0, 1.0)),
         1.0,
-        alpha(theme.ink, 0.07),
+        theme.lcd_line(0.07),
     );
+    let data = theme.data(0, info.accent);
     let n = 160;
     let path = polyline((0..=n).map(|k| {
         let x = -1.0 + 2.0 * k as f32 / n as f32;
         at(x, fx::distortion_transfer(curve, drive, bias, bits, x))
     }));
     c.push_clip(&r.into());
-    c.stroke_with(path, 1.75, info.accent);
+    c.stroke_with(path, 1.75, data);
     c.pop_clip();
-    small(
+    small_lcd(
         c,
         theme,
         CURVE_NAMES[curve],
         pt(r.x0 + 5.0, r.y0 + 10.0),
         Align::Start,
-        Some(info.accent),
+        Some(data),
     );
-    small(
+    small_lcd(
         c,
         theme,
         format!("{drive:+.1} dB"),
@@ -893,19 +922,19 @@ fn clipper<C: Canvas + ?Sized>(
             |v: f32| f64::from((v.clamp(-CLIPPER_SPAN, CLIPPER_SPAN) / CLIPPER_SPAN + 1.0) / 2.0);
         pt(r.x0 + u(x) * r.width(), r.y1 - u(y) * r.height())
     };
-    let faint = alpha(theme.ink, 0.12);
+    let faint = theme.lcd_line(0.12);
     c.stroke_with(Line::new(at(-2.0, 0.0), at(2.0, 0.0)), 1.0, faint);
     c.stroke_with(Line::new(at(0.0, -2.0), at(0.0, 2.0)), 1.0, faint);
     c.stroke_with(
         Line::new(at(-2.0, -2.0), at(2.0, 2.0)),
         1.0,
-        alpha(theme.ink, 0.07),
+        theme.lcd_line(0.07),
     );
     for y in [-1.0, 1.0] {
         c.stroke_with(
             Line::new(at(-2.0, y), at(2.0, y)),
             1.0,
-            alpha(info.accent, 0.3),
+            alpha(theme.data(0, info.accent), 0.3),
         );
     }
     // Where the driven level of the moment reaches: its peak, in ceilings.
@@ -916,26 +945,27 @@ fn clipper<C: Canvas + ?Sized>(
         let col = if hot {
             hsl(28.0, 0.85, 0.55)
         } else {
-            alpha(theme.ink, 0.35)
+            theme.lcd_line(0.35)
         };
         for s in [-1.0, 1.0] {
             c.stroke_with(Line::new(at(s * x, -2.0), at(s * x, 2.0)), 1.0, col);
         }
     }
+    let data = theme.data(0, info.accent);
     let n = 160;
     let path = polyline((0..=n).map(|k| {
         let x = -CLIPPER_SPAN + 2.0 * CLIPPER_SPAN * k as f32 / n as f32;
         at(x, fx::clipper_transfer(curve, symmetry, x))
     }));
     c.push_clip(&r.into());
-    c.stroke_with(path, 1.75, info.accent);
+    c.stroke_with(path, 1.75, data);
     c.pop_clip();
     let name = if curve <= 0.005 {
         "HARD CLIP".to_string()
     } else {
         format!("SOFT {:.0} %", curve * 100.0)
     };
-    small(
+    small_lcd(
         c,
         theme,
         if symmetry == 0.0 {
@@ -945,9 +975,9 @@ fn clipper<C: Canvas + ?Sized>(
         },
         pt(r.x0 + 5.0, r.y0 + 10.0),
         Align::Start,
-        Some(info.accent),
+        Some(data),
     );
-    small(
+    small_lcd(
         c,
         theme,
         format!("{ceiling_db:+.1} dB"),
@@ -958,8 +988,8 @@ fn clipper<C: Canvas + ?Sized>(
     // The clip activity: the share of clipped samples and the longest run.
     let share = meter(info, 2, 0.0);
     let run = meter(info, 3, 0.0);
-    let warm = (run > fx::CLIPPER_RUN_SAFE_MS).then(|| hsl(28.0, 0.85, 0.55));
-    small(
+    let warm = (run > fx::CLIPPER_RUN_SAFE_MS).then(|| theme.on_lcd(hsl(28.0, 0.85, 0.55)));
+    small_lcd(
         c,
         theme,
         format!("CLIPPED {share:.1} %"),
@@ -967,7 +997,7 @@ fn clipper<C: Canvas + ?Sized>(
         Align::End,
         None,
     );
-    small(
+    small_lcd(
         c,
         theme,
         format!("RUN {run:.2} ms"),
@@ -1007,7 +1037,7 @@ fn modulation<C: Canvas + ?Sized>(
     c.stroke_with(
         Line::new(pt(inner.x0, mid), pt(inner.x1, mid)),
         1.0,
-        alpha(theme.ink, 0.1),
+        theme.lcd_line(0.1),
     );
     let cycles = 2.0f32;
     let n = 160;
@@ -1020,12 +1050,9 @@ fn modulation<C: Canvas + ?Sized>(
             )
         }))
     };
-    c.stroke_with(
-        curve(spread),
-        1.5,
-        alpha(mix(info.accent, Color::WHITE, 0.5), 0.8),
-    );
-    c.stroke_with(curve(0.0), 1.75, info.accent);
+    let data = theme.data(0, info.accent);
+    c.stroke_with(curve(spread), 1.5, alpha(theme.lift(data, 0.5), 0.8));
+    c.stroke_with(curve(0.0), 1.75, data);
     let sync = p.get("sync").round().clamp(0.0, 7.0) as usize;
     let rate = if sync == 0 {
         format!("{:.2} Hz", p.get("rate"))
@@ -1033,15 +1060,15 @@ fn modulation<C: Canvas + ?Sized>(
         format!("SYNC {}", SYNC_NAMES[sync - 1])
     };
     let mode = p.get("mode").round().clamp(0.0, 2.0) as usize;
-    small(
+    small_lcd(
         c,
         theme,
         MODE_NAMES[mode],
         pt(r.x0 + 6.0, r.y0 + 11.0),
         Align::Start,
-        Some(info.accent),
+        Some(data),
     );
-    small(
+    small_lcd(
         c,
         theme,
         rate,
@@ -1049,7 +1076,7 @@ fn modulation<C: Canvas + ?Sized>(
         Align::End,
         None,
     );
-    small(
+    small_lcd(
         c,
         theme,
         if mode == 2 {
@@ -1061,7 +1088,7 @@ fn modulation<C: Canvas + ?Sized>(
         Align::Start,
         None,
     );
-    small(
+    small_lcd(
         c,
         theme,
         "L / R",
@@ -1114,30 +1141,30 @@ fn mastering<C: Canvas + ?Sized>(
                 alpha(col, 0.65),
             );
         }
-        small(
+        small_lcd(
             c,
             theme,
             ["LOW", "MID", "HIGH"][b],
             pt((reg.x0 + reg.x1) / 2.0, r.y1 - 4.0),
             Align::Center,
-            Some(alpha(col, 0.9)),
+            Some(alpha(theme.on_lcd(col), 0.9)),
         );
     }
     for (x, f) in [(xs[1], low), (xs[2], high)] {
         c.stroke_with(
             Line::new(pt(x.round() + 0.5, r.y0), pt(x.round() + 0.5, r.y1)),
             1.0,
-            alpha(theme.ink, 0.4),
+            theme.lcd_line(0.4),
         );
         let text = if f >= 1000.0 {
             format!("{:.1}k", f / 1000.0)
         } else {
             format!("{f:.0}")
         };
-        small(c, theme, text, pt(x + 3.0, r.y1 - 14.0), Align::Start, None);
+        small_lcd(c, theme, text, pt(x + 3.0, r.y1 - 14.0), Align::Start, None);
     }
     if !multiband {
-        small(
+        small_lcd(
             c,
             theme,
             "MULTIBAND OFF",
@@ -1159,22 +1186,22 @@ fn mastering<C: Canvas + ?Sized>(
     for (k, (label, value, unit)) in rows.iter().enumerate() {
         let y = ro.y0 + 8.0 + (k as f64 + 0.5) * step + 3.0;
         let strong = k == 2;
-        small(c, theme, *label, pt(ro.x0 + 8.0, y), Align::Start, None);
+        small_lcd(c, theme, *label, pt(ro.x0 + 8.0, y), Align::Start, None);
         c.text(
             &TextRun::new(
                 value.clone(),
                 pt(ro.x1 - 40.0, y + 1.0),
                 if strong { 13.0 } else { 11.0 },
                 if strong {
-                    mix(info.accent, Color::WHITE, 0.3)
+                    theme.lift(theme.data(0, info.accent), 0.3)
                 } else {
-                    theme.text
+                    theme.lcd_ink(theme.text)
                 },
             )
             .align(Align::End)
             .weight(700),
         );
-        small(c, theme, *unit, pt(ro.x1 - 36.0, y), Align::Start, None);
+        small_lcd(c, theme, *unit, pt(ro.x1 - 36.0, y), Align::Start, None);
     }
     // Gain reduction meters: three bands and the limiter.
     let m = fx.meters;
@@ -1225,7 +1252,7 @@ fn guitar_amp<C: Canvas + ?Sized>(
         c.stroke_with(
             Line::new(pt(x, inner.y1), pt(x + inner.height(), inner.y0)),
             1.0,
-            alpha(theme.ink, 0.035),
+            theme.lcd_line(0.035),
         );
         x += 5.0;
     }
@@ -1251,26 +1278,27 @@ fn guitar_amp<C: Canvas + ?Sized>(
             square.y0 + fy * square.height(),
         );
         c.fill_with(Circle::new(ctr, rad + 2.0), alpha(Color::BLACK, 0.5));
-        c.stroke_with(Circle::new(ctr, rad), 1.5, alpha(theme.ink, 0.22));
+        c.stroke_with(Circle::new(ctr, rad), 1.5, theme.lcd_line(0.22));
         for k in [0.72, 0.46] {
-            c.stroke_with(Circle::new(ctr, rad * k), 1.0, alpha(theme.ink, 0.1));
+            c.stroke_with(Circle::new(ctr, rad * k), 1.0, theme.lcd_line(0.1));
         }
-        c.fill_with(Circle::new(ctr, rad * 0.24), alpha(theme.ink, 0.12));
+        c.fill_with(Circle::new(ctr, rad * 0.24), theme.lcd_line(0.12));
         if i == 0 {
             first = Some(ctr);
         }
     }
+    let data = theme.data(0, info.accent);
     if let Some(ctr) = first {
         let mic = pt(ctr.x + fx::amp_mic_offset(p.get("mic")) * rad, ctr.y);
-        c.fill_with(Circle::new(mic, 5.0), alpha(info.accent, 0.3));
-        c.fill_with(Circle::new(mic, 2.4), mix(info.accent, Color::WHITE, 0.3));
+        c.fill_with(Circle::new(mic, 5.0), alpha(data, 0.3));
+        c.fill_with(Circle::new(mic, 2.4), theme.lift(data, 0.3));
         c.stroke_with(
             Line::new(pt(mic.x - 5.0, mic.y), pt(mic.x + 5.0, mic.y)),
             1.0,
-            info.accent,
+            data,
         );
     } else {
-        small(
+        small_lcd(
             c,
             theme,
             "NO CABINET",
@@ -1279,15 +1307,15 @@ fn guitar_amp<C: Canvas + ?Sized>(
             None,
         );
     }
-    small(
+    small_lcd(
         c,
         theme,
         AMP_CAB_NAMES[cab],
         pt(r.x0 + 5.0, r.y0 + 10.0),
         Align::Start,
-        Some(info.accent),
+        Some(data),
     );
-    small(
+    small_lcd(
         c,
         theme,
         crate::paint::fit_label(&setup, r.width() - 8.0, 7.5),

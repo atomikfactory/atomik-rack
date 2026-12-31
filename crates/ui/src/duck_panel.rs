@@ -15,7 +15,7 @@
 //! * double-click on a point that is not the first or last: removes it.
 
 use crate::canvas::{Align, Canvas, CanvasExt, pt};
-use crate::fx_paint::{lcd, small};
+use crate::fx_paint::{lcd, small_lcd};
 use crate::paint::PanelInfo;
 use crate::theme::{Theme, hsl};
 use crate::widget::current_value;
@@ -209,12 +209,9 @@ pub fn changes(old: &[Point], stored: bool, new: &[Point]) -> Vec<(&'static str,
     out
 }
 
-fn color_of(info: &PanelInfo<'_>, live: bool) -> Color {
-    if live {
-        info.accent
-    } else {
-        info.accent.with_alpha(0.4)
-    }
+fn color_of(theme: &Theme, info: &PanelInfo<'_>, live: bool) -> Color {
+    let data = theme.data(0, info.accent);
+    if live { data } else { data.with_alpha(0.4) }
 }
 
 /// Paints the plot: the curve, its points, the position of the running curve and the LEARN
@@ -237,7 +234,7 @@ pub(crate) fn paint<C: Canvas + ?Sized>(
     let live = (value("mode") - CURVE_MODE).abs() < 0.5;
     let (points, stored) = points_of(info.device, desc);
     let area = inner(plot);
-    let faint = theme.ink.with_alpha(0.1);
+    let faint = theme.lcd_line(0.1);
     for q in [0.25, 0.5, 0.75] {
         let x = to_px(area, q, 0.0).x.round() + 0.5;
         c.stroke_with(Line::new(pt(x, area.y0), pt(x, area.y1)), 1.0, faint);
@@ -247,10 +244,10 @@ pub(crate) fn paint<C: Canvas + ?Sized>(
     c.stroke_with(
         Line::new(pt(area.x0, area.y0), pt(area.x1, area.y0)),
         1.0,
-        theme.ink.with_alpha(0.22),
+        theme.lcd_line(0.22),
     );
     // The curve and the ducked area under the top line.
-    let color = color_of(info, live);
+    let color = color_of(theme, info, live);
     let steps = 120;
     let mut line = BezPath::new();
     for k in 0..=steps {
@@ -285,18 +282,21 @@ pub(crate) fn paint<C: Canvas + ?Sized>(
         c.stroke_with(
             Line::new(pt(x, area.y0), pt(x, area.y1)),
             1.0,
-            info.accent.with_alpha(0.7),
+            theme.data(0, info.accent).with_alpha(0.7),
         );
         let at = to_px(
             area,
             f64::from(pos),
             f64::from(value_at(&points, f64::from(pos))),
         );
-        c.fill_with(Circle::new(at, 3.0), Color::WHITE.with_alpha(0.9));
+        c.fill_with(
+            Circle::new(at, 3.0),
+            theme.lcd_ink(Color::WHITE).with_alpha(0.9),
+        );
     }
     c.pop_clip();
     let length = LENGTHS[(value("length").round().clamp(0.0, 4.0)) as usize];
-    small(
+    small_lcd(
         c,
         theme,
         if live {
@@ -307,12 +307,12 @@ pub(crate) fn paint<C: Canvas + ?Sized>(
         pt(plot.x0 + 8.0, plot.y0 + 12.0),
         Align::Start,
         Some(if live {
-            info.accent
+            theme.data(0, info.accent)
         } else {
-            hsl(28.0, 0.5, 0.6)
+            theme.on_lcd(hsl(28.0, 0.5, 0.6))
         }),
     );
-    small(
+    small_lcd(
         c,
         theme,
         "NO DUCK",

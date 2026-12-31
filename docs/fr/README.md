@@ -327,14 +327,14 @@ La référence de chaque appareil intégré est [DEVICES.md](../DEVICES.md) : se
 comportement et ses limites. Elle est longue, le manuel renvoie donc vers elle sur la page du projet au lieu d'en
 contenir une copie.
 
-**Habillages.** Chaque instrument a trois habillages, des faces avant facultatives dessinées pour lui. Un habillage ne
-change que l'apparence : les commandes restent à leur place et le son est le même. Faites un clic droit sur l'appareil
-et choisissez **Habillage** ; avec plusieurs appareils sélectionnés, le choix s'applique à tous ceux qui ont cet
-habillage, en une seule étape d'annulation. L'habillage est enregistré avec le morceau, et un patch enregistré ne le
-contient pas. L'habillage choisi est retenu : le prochain instrument du même type le reçoit, dans ce morceau et dans les
-nouveaux (choisissez Standard pour revenir en arrière). Pour les instruments dont vous n'avez jamais choisi l'habillage,
-Réglages > Interface > **Habillage des nouveaux instruments** en choisit un parmi ceux que plusieurs instruments
-partagent. Les morceaux chargés gardent le leur.
+**Habillages.** Chaque instrument et chaque effet intégré a trois habillages, des faces avant facultatives dessinées pour
+lui. Un habillage ne change que l'apparence : les commandes restent à leur place et le son est le même. Faites un clic
+droit sur l'appareil et choisissez **Habillage** ; avec plusieurs appareils sélectionnés, le choix s'applique à tous ceux
+qui ont cet habillage, en une seule étape d'annulation. L'habillage est enregistré avec le morceau, et un patch
+enregistré ne le contient pas. L'habillage choisi est retenu : le prochain appareil du même type le reçoit, dans ce
+morceau et dans les nouveaux (choisissez Standard pour revenir en arrière). Pour les appareils dont vous n'avez jamais
+choisi l'habillage, Réglages > Interface > **Habillage des nouveaux appareils** en choisit un parmi ceux que plusieurs
+appareils ont en commun. Les morceaux que vous chargez gardent les leurs.
 
 ### Six-Op FM et le synthé à tables d'ondes {#six-op-fm-and-the-wavetable-synth}
 

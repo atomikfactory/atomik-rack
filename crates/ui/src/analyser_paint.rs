@@ -15,7 +15,7 @@ use crate::analyser::{
 use crate::autolayout::FxPanel;
 use crate::canvas::{Align, Canvas, CanvasExt, TextRun, pt};
 use crate::fx::{LEVEL_FLOOR_DB, level_norm, phase, spectrum as sv};
-use crate::fx_paint::{bar, lcd, meter_color, small};
+use crate::fx_paint::{bar, clear_of_title, lcd, meter_color, small, small_lcd};
 use crate::paint::PanelInfo;
 use crate::theme::{Theme, hsl, mix};
 use vello::kurbo::{BezPath, Circle, Line, Point, Rect, RoundedRect};
@@ -99,7 +99,7 @@ fn second_curve<C: Canvas + ?Sized>(
         }
     }
     if !path.elements().is_empty() {
-        c.stroke_with(path, 1.5, alpha(theme.warning, 0.9 * dim));
+        c.stroke_with(path, 1.5, alpha(theme.lcd_warning(), 0.9 * dim));
     }
 }
 
@@ -126,7 +126,7 @@ fn reference_button<C: Canvas + ?Sized>(c: &mut C, theme: &Theme, r: Rect, data:
                 crate::paint::fit_label_raw(&label, 110.0, 8.5),
                 pt(b.x0 - 5.0, b.y1 - 3.5),
                 8.5,
-                alpha(theme.warning, 0.95),
+                alpha(theme.lcd_warning(), 0.95),
             )
             .align(Align::End)
             .weight(600),
@@ -136,8 +136,10 @@ fn reference_button<C: Canvas + ?Sized>(c: &mut C, theme: &Theme, r: Rect, data:
 
 /// The colours of the two traces of an overlay (the theme's blue and green), `None` for one trace.
 fn overlay_colours(theme: &Theme, data: &AnalyserData) -> Option<(Color, Color)> {
-    (data.overlay_kind != OverlayKind::Off && !data.overlay.is_empty())
-        .then_some((theme.cable_cv, theme.cable_notes))
+    (data.overlay_kind != OverlayKind::Off && !data.overlay.is_empty()).then_some((
+        theme.data(0, theme.cable_cv),
+        theme.data(1, theme.cable_notes),
+    ))
 }
 
 /// The legend of an overlay (`L` and `R`, or `M` and `S`) under the loudest-bin readout.
@@ -159,13 +161,13 @@ fn overlay_legend<C: Canvas + ?Sized>(
             RoundedRect::from_rect(Rect::new(x, y - 6.0, x + 7.0, y + 1.0), 1.5),
             alpha(colour, dim),
         );
-        small(
+        small_lcd(
             c,
             theme,
             label,
             pt(x + 10.0, y + 0.5),
             Align::Start,
-            Some(alpha(theme.text, dim)),
+            Some(alpha(theme.lcd_ink(theme.text), dim)),
         );
     }
 }
@@ -209,7 +211,7 @@ fn stats_strip<C: Canvas + ?Sized>(
     // Correlation.
     let v = meter(info, sv::CORRELATION, 0.0);
     let long = meter(info, sv::CORRELATION_LONG, 0.0);
-    small(
+    small_lcd(
         c,
         theme,
         "CORR",
@@ -228,19 +230,19 @@ fn stats_strip<C: Canvas + ?Sized>(
     let tick = bar.center().x + f64::from(long.clamp(-1.0, 1.0)) * bar.width() / 2.0;
     c.fill_with(
         Rect::new(tick - 1.0, bar.y0 - 1.5, tick + 1.0, bar.y1 + 1.5),
-        alpha(theme.text, 0.8 * dim),
+        alpha(theme.lcd_ink(theme.text), 0.8 * dim),
     );
     c.text(
         &TextRun::new(
             correlation_text(v),
             pt(bar.x1 + 8.0, base),
             8.5,
-            alpha(corr_color(v), dim),
+            alpha(theme.on_lcd(corr_color(v)), dim),
         )
         .align(Align::Start)
         .weight(700),
     );
-    small(
+    small_lcd(
         c,
         theme,
         format!("3s {}", correlation_text(long)),
@@ -260,8 +262,14 @@ fn stats_strip<C: Canvas + ?Sized>(
     let sample = sl.max(sr);
     let true_peak = tl.max(tr);
     let clips = meter(info, sv::CLIPS, 0.0);
-    let colour_of = |db: f32| if db >= 0.0 { theme.clip } else { theme.text };
-    small(
+    let colour_of = |db: f32| {
+        if db >= 0.0 {
+            theme.on_lcd(theme.clip)
+        } else {
+            theme.lcd_ink(theme.text)
+        }
+    };
+    small_lcd(
         c,
         theme,
         "PEAK",
@@ -275,7 +283,7 @@ fn stats_strip<C: Canvas + ?Sized>(
         format!("{}  {}", level_text(sl), level_text(sr)),
         colour_of(sample),
     );
-    small(
+    small_lcd(
         c,
         theme,
         "TRUE",
@@ -286,7 +294,7 @@ fn stats_strip<C: Canvas + ?Sized>(
     value(c, cells[1], level_text(true_peak), colour_of(true_peak));
     // The headroom under the largest peak.
     let top = true_peak.max(sample);
-    small(
+    small_lcd(
         c,
         theme,
         "HEADROOM",
@@ -302,7 +310,7 @@ fn stats_strip<C: Canvas + ?Sized>(
         } else {
             format!("{:.1}", -top)
         },
-        if top >= 0.0 { theme.clip } else { theme.text },
+        colour_of(top),
     );
     // The clipped samples, with the lamp lit from the first one.
     let lamp = Rect::new(
@@ -316,7 +324,7 @@ fn stats_strip<C: Canvas + ?Sized>(
         RoundedRect::from_rect(lamp, 3.5),
         alpha(if lit { theme.clip } else { theme.led_off }, dim),
     );
-    small(
+    small_lcd(
         c,
         theme,
         "CLIP",
@@ -328,7 +336,11 @@ fn stats_strip<C: Canvas + ?Sized>(
         c,
         cells[3],
         format!("{clips:.0}"),
-        if lit { theme.clip } else { theme.text },
+        if lit {
+            theme.on_lcd(theme.clip)
+        } else {
+            theme.lcd_ink(theme.text)
+        },
     );
 }
 
@@ -338,7 +350,7 @@ fn bypassed_banner<C: Canvas + ?Sized>(c: &mut C, theme: &Theme, r: Rect) {
             "BYPASSED",
             pt(r.center().x, r.center().y + 4.0),
             11.0,
-            theme.text,
+            theme.lcd_ink(theme.text),
         )
         .align(Align::Center)
         .weight(700),
@@ -359,6 +371,7 @@ pub fn spectrum<C: Canvas + ?Sized>(
     lcd(c, theme, r);
     let data: &AnalyserData = info.analyser;
     let dim = if look.bypassed { 0.35 } else { 1.0 };
+    let main = theme.data(0, info.accent);
     c.push_clip(&r.into());
     // Grid: levels every 5, 10 or 20 dB, frequencies every decade step.
     let step = grid_step_db(look.range_db);
@@ -366,15 +379,11 @@ pub fn spectrum<C: Canvas + ?Sized>(
     while db <= look.range_db + 0.01 && !look.spectrogram {
         let y = level_y(r, -db, look.range_db).round() + 0.5;
         let a = if db == 0.0 { 0.2 } else { 0.06 };
-        c.stroke_with(
-            Line::new(pt(r.x0, y), pt(r.x1, y)),
-            1.0,
-            alpha(theme.ink, a),
-        );
+        c.stroke_with(Line::new(pt(r.x0, y), pt(r.x1, y)), 1.0, theme.lcd_line(a));
         db += step;
     }
     if look.spectrogram {
-        spectrogram_image(c, theme, r, data, look, info.accent, dim);
+        spectrogram_image(c, theme, r, data, look, main, dim);
     }
     for f in GRID_HZ {
         let x = freq_x(r, f).round() + 0.5;
@@ -382,7 +391,7 @@ pub fn spectrum<C: Canvas + ?Sized>(
         c.stroke_with(
             Line::new(pt(x, r.y0), pt(x, r.y1)),
             1.0,
-            alpha(theme.ink, if major { 0.14 } else { 0.05 }),
+            theme.lcd_line(if major { 0.14 } else { 0.05 }),
         );
     }
     let n = data.trace.len();
@@ -398,7 +407,7 @@ pub fn spectrum<C: Canvas + ?Sized>(
             let mid = (xa + xb) / 2.0;
             let bars: Vec<(f64, f64, f32, Color)> = match over {
                 Some((a, b)) => vec![(xa + 1.0, mid, *v, a), (mid, xb - 1.0, data.overlay[i], b)],
-                None => vec![(xa + 1.0, xb - 1.0, *v, info.accent)],
+                None => vec![(xa + 1.0, xb - 1.0, *v, main)],
             };
             for (x0, x1, level, colour) in bars {
                 let y = level_y(r, level, look.range_db);
@@ -406,7 +415,7 @@ pub fn spectrum<C: Canvas + ?Sized>(
                     c.fill_with(Rect::new(x0, y, x1, r.y1), alpha(colour, 0.5 * dim));
                     c.fill_with(
                         Rect::new(x0, y, x1, y + 1.5),
-                        alpha(mix(colour, Color::WHITE, 0.4), dim),
+                        alpha(theme.lift(colour, 0.4), dim),
                     );
                 }
             }
@@ -418,7 +427,7 @@ pub fn spectrum<C: Canvas + ?Sized>(
                 c.stroke_with(
                     Line::new(pt(freq_x(r, lo) + 1.0, y), pt(freq_x(r, hi) - 1.0, y)),
                     1.0,
-                    alpha(theme.ink, 0.6 * dim),
+                    theme.lcd_line(0.6 * dim),
                 );
             }
         }
@@ -437,7 +446,7 @@ pub fn spectrum<C: Canvas + ?Sized>(
             path
         };
         let over = overlay_colours(theme, data).filter(|_| data.overlay.len() == n);
-        let mut traces = vec![(&data.trace, over.map_or(info.accent, |o| o.0))];
+        let mut traces = vec![(&data.trace, over.map_or(main, |o| o.0))];
         if let Some((_, second)) = over {
             traces.push((&data.overlay, second));
         }
@@ -448,14 +457,10 @@ pub fn spectrum<C: Canvas + ?Sized>(
             fill.close_path();
             let a = if over.is_some() { 0.12 } else { 0.2 };
             c.fill_with(fill, alpha(colour, a * dim));
-            c.stroke_with(
-                line(values),
-                1.5,
-                alpha(mix(colour, Color::WHITE, 0.35), dim),
-            );
+            c.stroke_with(line(values), 1.5, alpha(theme.lift(colour, 0.35), dim));
         }
         if look.hold && data.peaks.len() == n {
-            c.stroke_with(line(&data.peaks), 1.0, alpha(theme.ink, 0.45 * dim));
+            c.stroke_with(line(&data.peaks), 1.0, theme.lcd_line(0.45 * dim));
         }
     }
     if !look.spectrogram {
@@ -510,14 +515,11 @@ pub fn spectrum<C: Canvas + ?Sized>(
         } else {
             format!("-{db:.0}")
         };
-        small(
-            c,
-            theme,
-            text,
-            pt(r.x0 - 4.0, level_y(r, -db, look.range_db) + 2.5),
-            Align::End,
-            None,
-        );
+        let y = level_y(r, -db, look.range_db) + 2.5;
+        if db == 0.0 {
+            clear_of_title(c, theme, r.x0 - 10.0, r.x0 - 3.0, y);
+        }
+        small(c, theme, text, pt(r.x0 - 4.0, y), Align::End, None);
         db += step;
     }
     // The REF button and, when a second curve is chosen, its name in the curve's colour.
@@ -532,7 +534,10 @@ pub fn spectrum<C: Canvas + ?Sized>(
             peak_text(data.peak_hz, data.peak_db),
             pt(ro.x0, ro.y1 - 3.0),
             9.0,
-            alpha(theme.text, if look.bypassed { 0.5 } else { 1.0 }),
+            alpha(
+                theme.lcd_ink(theme.text),
+                if look.bypassed { 0.5 } else { 1.0 },
+            ),
         )
         .align(Align::Start)
         .weight(600),
@@ -572,7 +577,7 @@ fn spectrogram_color(theme: &Theme, accent: Color, step: usize, dim: f32) -> Col
     let c = if t < 0.6 {
         mix(theme.lcd, accent, t / 0.6)
     } else {
-        mix(accent, theme.ink, (t - 0.6) / 0.4 * 0.7)
+        mix(accent, theme.lcd_ink(theme.ink), (t - 0.6) / 0.4 * 0.7)
     };
     alpha(c, dim)
 }
@@ -648,7 +653,7 @@ fn reference_line<C: Canvas + ?Sized>(
         }
     }
     if !path.elements().is_empty() {
-        c.stroke_with(path, 1.5, alpha(theme.warning, 0.9 * dim));
+        c.stroke_with(path, 1.5, alpha(theme.lcd_warning(), 0.9 * dim));
     }
 }
 
@@ -701,9 +706,9 @@ pub(crate) fn goniometer<C: Canvas + ?Sized>(
     let rad = (r.width().min(r.height()) / 2.0 - 7.0).max(10.0);
     let dim = if look.bypassed { 0.35 } else { 1.0 };
     c.push_clip(&r.into());
-    c.stroke_with(Circle::new(centre, rad), 1.0, alpha(theme.ink, 0.14));
-    c.stroke_with(Circle::new(centre, rad * 0.5), 1.0, alpha(theme.ink, 0.06));
-    let axis = alpha(theme.ink, 0.1);
+    c.stroke_with(Circle::new(centre, rad), 1.0, theme.lcd_line(0.14));
+    c.stroke_with(Circle::new(centre, rad * 0.5), 1.0, theme.lcd_line(0.06));
+    let axis = theme.lcd_line(0.1);
     c.stroke_with(
         Line::new(pt(centre.x, centre.y - rad), pt(centre.x, centre.y + rad)),
         1.0,
@@ -745,10 +750,11 @@ pub(crate) fn goniometer<C: Canvas + ?Sized>(
                 path.line_to(p);
             }
         }
-        c.stroke_with(path, 0.9, alpha(mix(accent, Color::WHITE, 0.3), 0.7 * dim));
+        let trace = theme.lift(theme.data(0, accent), 0.3);
+        c.stroke_with(path, 0.9, alpha(trace, 0.7 * dim));
     }
     c.pop_clip();
-    let lab = |c: &mut C, t: &str, at: Point, align: Align| small(c, theme, t, at, align, None);
+    let lab = |c: &mut C, t: &str, at: Point, align: Align| small_lcd(c, theme, t, at, align, None);
     match look.mode {
         ScopeMode::Goniometer => {
             lab(c, "M", pt(centre.x, r.y0 + 8.0), Align::Center);
@@ -804,7 +810,7 @@ pub fn phase_meter<C: Canvas + ?Sized>(
     let step = (ro.height() - 10.0) / rows.len() as f64;
     for (k, (label, value, text, (lo, mid, hi))) in rows.iter().enumerate() {
         let y = ro.y0 + 8.0 + k as f64 * step;
-        small(
+        small_lcd(
             c,
             theme,
             *label,
@@ -817,7 +823,7 @@ pub fn phase_meter<C: Canvas + ?Sized>(
                 text.clone(),
                 pt(ro.x1 - pad, y + 6.0),
                 11.0,
-                alpha(theme.text, dim),
+                alpha(theme.lcd_ink(theme.text), dim),
             )
             .align(Align::End)
             .weight(700),
@@ -826,7 +832,7 @@ pub fn phase_meter<C: Canvas + ?Sized>(
         let color = if k == 0 {
             corr_color(*value)
         } else {
-            mix(info.accent, Color::WHITE, 0.15)
+            theme.lift(theme.data(0, info.accent), 0.15)
         };
         // Width runs 0..1 from the left: a bar from the centre of a bipolar scale would
         // read as "negative" for narrow signals, so it is drawn as a plain fill.
@@ -835,7 +841,7 @@ pub fn phase_meter<C: Canvas + ?Sized>(
         } else {
             centre_bar(c, bar_r, *value, alpha(color, dim));
         }
-        small(
+        small_lcd(
             c,
             theme,
             *lo,
@@ -843,7 +849,7 @@ pub fn phase_meter<C: Canvas + ?Sized>(
             Align::Start,
             None,
         );
-        small(
+        small_lcd(
             c,
             theme,
             *mid,
@@ -851,7 +857,7 @@ pub fn phase_meter<C: Canvas + ?Sized>(
             Align::Center,
             None,
         );
-        small(
+        small_lcd(
             c,
             theme,
             *hi,
@@ -885,7 +891,7 @@ pub fn phase_meter<C: Canvas + ?Sized>(
             let y = (col.y1 - h(hold)).round();
             c.fill_with(
                 Rect::new(col.x0, y, col.x1, y + 2.0),
-                alpha(theme.ink, 0.85 * dim),
+                alpha(theme.meter_mark(theme.ink), 0.85 * dim),
             );
         }
         small(
@@ -899,6 +905,9 @@ pub fn phase_meter<C: Canvas + ?Sized>(
     }
     for db in [0.0f32, -6.0, -12.0, -24.0, -48.0] {
         let y = plot.y1 - plot.height() * level_norm(db, -60.0, 0.0);
+        if db == 0.0 {
+            clear_of_title(c, theme, plot.x1 + 3.0, plot.x1 + 10.0, y + 2.5);
+        }
         small(
             c,
             theme,
@@ -958,7 +967,7 @@ pub fn phase_meter<C: Canvas + ?Sized>(
     for (k, (label, value, unit)) in lines.iter().enumerate() {
         let y = ao.y0 + 6.0 + (k as f64 + 0.5) * step + 3.0;
         let strong = k == 2;
-        small(
+        small_lcd(
             c,
             theme,
             *label,
@@ -973,9 +982,9 @@ pub fn phase_meter<C: Canvas + ?Sized>(
                 if strong { 12.0 } else { 10.0 },
                 alpha(
                     if strong {
-                        mix(info.accent, Color::WHITE, 0.3)
+                        theme.lift(theme.data(0, info.accent), 0.3)
                     } else {
-                        theme.text
+                        theme.lcd_ink(theme.text)
                     },
                     dim,
                 ),
@@ -983,7 +992,7 @@ pub fn phase_meter<C: Canvas + ?Sized>(
             .align(Align::End)
             .weight(700),
         );
-        small(
+        small_lcd(
             c,
             theme,
             *unit,
@@ -1007,7 +1016,7 @@ fn loudness_history<C: Canvas + ?Sized>(
     let data: &AnalyserData = info.analyser;
     let on = look.loudness;
     let g = Rect::new(ao.x0 + 6.0, ao.y0 + 14.0, ao.x1 - 22.0, ao.y1 - 22.0);
-    small(
+    small_lcd(
         c,
         theme,
         "SHORT-TERM",
@@ -1025,12 +1034,12 @@ fn loudness_history<C: Canvas + ?Sized>(
             format!("{now} LUFS"),
             pt(ao.x1 - 7.0, ao.y0 + 10.0),
             9.0,
-            alpha(theme.text, dim),
+            alpha(theme.lcd_ink(theme.text), dim),
         )
         .align(Align::End)
         .weight(700),
     );
-    c.fill_with(g, alpha(theme.ink, 0.04));
+    c.fill_with(g, theme.lcd_line(0.04));
     c.push_clip(&g.into());
     // A line every 6 LU from the target, the target brighter and in the warning colour.
     let mut offset = -LOUDNESS_BELOW_LU + 6.0;
@@ -1040,12 +1049,13 @@ fn loudness_history<C: Canvas + ?Sized>(
             c.stroke_with(
                 Line::new(pt(g.x0, y), pt(g.x1, y)),
                 1.0,
-                alpha(theme.ink, 0.06),
+                theme.lcd_line(0.06),
             );
         }
         offset += 6.0;
     }
-    let trace_color = alpha(mix(info.accent, theme.ink, 0.3), dim);
+    let data_color = theme.data(0, mix(info.accent, theme.ink, 0.3));
+    let trace_color = alpha(data_color, dim);
     if on {
         for run in loudness_runs(g, &data.loudness_history, look.target) {
             // A lone second is drawn as a dot (a line of no length shows nothing).
@@ -1068,16 +1078,16 @@ fn loudness_history<C: Canvas + ?Sized>(
     c.stroke_with(
         Line::new(pt(g.x0, ty), pt(g.x1, ty)),
         1.0,
-        alpha(theme.warning, 0.9 * dim),
+        alpha(theme.lcd_warning(), 0.9 * dim),
     );
     c.pop_clip();
-    small(
+    small_lcd(
         c,
         theme,
         format!("{:.0}", look.target),
         pt(g.x1 + 3.0, ty + 2.5),
         Align::Start,
-        Some(alpha(theme.warning, dim)),
+        Some(alpha(theme.lcd_warning(), dim)),
     );
     // The foot: integrated loudness, range and target.
     let foot = ao.y1 - 7.0;
@@ -1086,7 +1096,7 @@ fn loudness_history<C: Canvas + ?Sized>(
     } else {
         "--".to_string()
     };
-    small(
+    small_lcd(
         c,
         theme,
         format!("INT {integrated}"),
@@ -1094,7 +1104,7 @@ fn loudness_history<C: Canvas + ?Sized>(
         Align::Start,
         None,
     );
-    small(
+    small_lcd(
         c,
         theme,
         if on {
@@ -1106,13 +1116,13 @@ fn loudness_history<C: Canvas + ?Sized>(
         Align::Center,
         None,
     );
-    small(
+    small_lcd(
         c,
         theme,
         target_text(look.target),
         pt(ao.x1 - 7.0, foot),
         Align::End,
-        Some(alpha(theme.warning, dim)),
+        Some(alpha(theme.lcd_warning(), dim)),
     );
 }
 

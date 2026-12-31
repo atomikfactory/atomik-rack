@@ -11,12 +11,13 @@ use atomik_ui::rack::Flip;
 use atomik_ui::skin::{panel_theme, skins_for};
 use atomik_ui::{Align, Canvas, DisplayList, Op, RackView, SkinId, TextEngine, Theme};
 use support::cpu::CpuCanvas;
-use support::skin::{feed, instruments};
+use support::skin::{INSTRUMENTS, chosen, devices, feed};
 use support::*;
 
-/// Every instrument with every skin it can wear.
+/// Every instrument and effect with every skin it can wear (those `ATOMIK_SKIN_INSTRUMENT`
+/// names, when it is set).
 fn dressed() -> Vec<(&'static str, RackDoc, SkinId)> {
-    instruments()
+    chosen()
         .into_iter()
         .flat_map(|(id, doc)| {
             let type_id = doc.devices[0].type_id.clone();
@@ -111,22 +112,22 @@ fn taking_the_skin_off_draws_the_standard_panel_again() {
 
 #[test]
 fn a_device_without_the_skin_is_not_touched() {
-    for skin in SkinId::ALL {
-        // The reference rack's effects and mixer have no skin.
-        let mut effects = reference_doc();
-        effects.devices.retain(|d| d.key != key("synth"));
-        effects.cables.clear();
-        let mut docs = vec![effects];
-        docs.extend(
-            instruments()
-                .into_iter()
-                .map(|(_, doc)| doc)
-                .filter(|d| !skin.fits(&d.devices[0].type_id)),
-        );
-        for doc in docs {
-            let mut std = skinned(&doc, None);
-            let mut hw = skinned(&doc, Some(skin));
-            assert_eq!(paint(&mut std, &doc), paint(&mut hw, &doc), "{skin:?}");
+    // The reference rack's mixer has no skin at all.
+    let mut mixer = reference_doc();
+    mixer.devices.retain(|d| d.key == key("mixer"));
+    mixer.cables.clear();
+    let docs = chosen()
+        .into_iter()
+        .map(|(_, doc)| doc)
+        .chain(std::iter::once(mixer));
+    for doc in docs {
+        let type_id = &doc.devices[0].type_id;
+        let mut std = skinned(&doc, None);
+        let standard = paint(&mut std, &doc);
+        let mut v = skinned(&doc, None);
+        for skin in SkinId::ALL.into_iter().filter(|s| !s.fits(type_id)) {
+            v.force_skin(Some(skin));
+            assert_eq!(paint(&mut v, &doc), standard, "{type_id} {skin:?}");
         }
     }
 }
@@ -175,7 +176,11 @@ fn text_colors(v: &mut RackView, doc: &RackDoc, id: &str) -> Vec<String> {
     let start = list
         .ops()
         .iter()
-        .rposition(|op| matches!(op, Op::PushTransform(t) if t.translation().y > 0.0))
+        // A pure move: a part may turn or scale what it draws.
+        .rposition(|op| {
+            matches!(op, Op::PushTransform(t)
+                if t.as_coeffs()[..4] == [1.0, 0.0, 0.0, 1.0] && t.translation().y > 0.0)
+        })
         .expect("a device is translated");
     assert!(r.height() > 0.0);
     // Up to the end of the device's translation, over any transform inside it.
@@ -211,7 +216,9 @@ fn a_skin_looks_the_same_under_every_theme() {
             });
         let first = shown.next().unwrap();
         assert!(!first.is_empty(), "{id}");
-        assert!(shown.all(|c| c == first), "{id}");
+        for other in shown {
+            assert_eq!(other, first, "{id}");
+        }
     }
 }
 
@@ -265,7 +272,8 @@ fn neighbouring_labels_of_a_skin_do_not_touch() {
         let std = tightest_labels(&paint(&mut skinned(&doc, None), &doc), 8.5..=8.5, 400);
         let hw = tightest_labels(&paint(&mut skinned(&doc, Some(skin)), &doc), 8.0..=8.0, 600);
         println!("{id}: tightest labels {std:?} standard, {hw:?} skinned");
-        assert!(hw.0 < f64::MAX, "{id}");
+        // An effect may have no two labels side by side; an instrument always has.
+        assert!(hw.0 < f64::MAX || !INSTRUMENTS.contains(&id), "{id}");
         assert!(hw.0 >= 0.9, "{id}: {hw:?}");
     }
 }
@@ -459,13 +467,13 @@ fn open_ops(ops: &[Op]) -> Vec<&Op> {
     open
 }
 
-/// Every text of every skin, against the worst of what is painted behind it: the gradient, the
-/// material, the picture, the window. A text drawn dimmed (alpha below 1) is meant to recede.
-#[test]
-fn every_text_of_a_skin_reads_on_what_is_painted_behind_it() {
+/// Every text of every skin of the devices in `group`, against the worst of what is painted
+/// behind it: the gradient, the material, the picture, the window. A text drawn dimmed (alpha
+/// below 1) is meant to recede. One test per group, so that cargo runs them side by side.
+fn texts_read_on_what_is_behind_them(group: &[&str]) {
     let mut engine = TextEngine::new();
     let mut bad = Vec::new();
-    for (id, mut doc, skin) in dressed() {
+    for (id, mut doc, skin) in dressed().into_iter().filter(|d| group.contains(&d.0)) {
         for folded in [false, true] {
             doc.devices[0].folded = folded;
             let mut v = skinned(&doc, Some(skin));
@@ -475,8 +483,20 @@ fn every_text_of_a_skin_reads_on_what_is_painted_behind_it() {
                 Rect::from_origin_size(v.rack_to_view(device.origin()), device.size() * v.zoom());
             let ops = list.ops();
             let mut at = vec![Affine::IDENTITY];
+            // The bounds of the clips in force, in view coordinates.
+            let mut clips: Vec<Rect> = Vec::new();
             for (i, op) in ops.iter().enumerate() {
                 match op {
+                    Op::PushClip(shape) => {
+                        let r = at
+                            .last()
+                            .unwrap()
+                            .transform_rect_bbox(shape.to_path().bounding_box());
+                        clips.push(clips.last().map_or(r, |c| c.intersect(r)));
+                    }
+                    Op::PopClip => {
+                        clips.pop();
+                    }
                     Op::PushTransform(t) => at.push(*at.last().unwrap() * *t),
                     Op::PopTransform => {
                         at.pop();
@@ -505,7 +525,9 @@ fn every_text_of_a_skin_reads_on_what_is_painted_behind_it() {
                             x + w,
                             t.pos.y,
                         ));
-                        if !device.contains(area.center()) {
+                        // A text clipped away is not there to be read.
+                        let hidden = clips.last().is_some_and(|c| !c.contains(area.center()));
+                        if hidden || !device.contains(area.center()) {
                             continue;
                         }
                         let c = contrast_over(&mut engine, &ops[..i], area, [r, g, b]);
@@ -525,4 +547,95 @@ fn every_text_of_a_skin_reads_on_what_is_painted_behind_it() {
         }
     }
     assert!(bad.is_empty(), "{}", bad.join("\n"));
+}
+
+/// The devices of each contrast test: the instruments, then the effects by the lanes of their
+/// line-up.
+const GROUPS: [&[&str]; 6] = [
+    &INSTRUMENTS,
+    &[
+        "autofilter",
+        "envfilter",
+        "gatedfilter",
+        "modulation",
+        "ensemble",
+        "rotary",
+        "vocoder",
+        "pitchshift",
+    ],
+    &[
+        "reverb",
+        "spacereverb",
+        "convolver",
+        "echo",
+        "delay",
+        "pitchcorrect",
+        "headphone",
+        "gaintool",
+    ],
+    &[
+        "compressor",
+        "dynamics",
+        "gate",
+        "duck",
+        "deesser",
+        "transient",
+        "clipper",
+        "bassamp",
+    ],
+    &[
+        "distortion",
+        "saturation",
+        "character",
+        "crusher",
+        "guitaramp",
+        "mastering",
+    ],
+    &[
+        "eq",
+        "dyneq",
+        "stereotool",
+        "spectrum",
+        "phase",
+        "loudness",
+        "tonal",
+        "tuner",
+    ],
+];
+
+#[test]
+fn every_device_is_in_one_contrast_group() {
+    let grouped: Vec<_> = GROUPS.iter().flat_map(|g| g.iter().copied()).collect();
+    let all: Vec<_> = devices().into_iter().map(|d| d.0).collect();
+    assert_eq!(grouped, all);
+}
+
+#[test]
+fn the_texts_of_the_instrument_skins_read() {
+    texts_read_on_what_is_behind_them(GROUPS[0]);
+}
+
+#[test]
+fn the_texts_of_the_modulation_and_filter_skins_read() {
+    texts_read_on_what_is_behind_them(GROUPS[1]);
+}
+
+#[test]
+fn the_texts_of_the_space_and_utility_skins_read() {
+    texts_read_on_what_is_behind_them(GROUPS[2]);
+}
+
+#[test]
+fn the_texts_of_the_dynamics_skins_read() {
+    texts_read_on_what_is_behind_them(GROUPS[3]);
+}
+
+#[test]
+fn the_texts_of_the_colour_skins_read() {
+    texts_read_on_what_is_behind_them(GROUPS[4]);
+}
+
+#[test]
+fn the_texts_of_the_equaliser_and_meter_skins_read() {
+    texts_read_on_what_is_behind_them(GROUPS[5]);
 }

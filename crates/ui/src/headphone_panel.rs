@@ -38,10 +38,10 @@ use crate::autolayout::{
 };
 use crate::canvas::{Align, Canvas, CanvasExt, TextRun, pt};
 use crate::fx::FxKind;
-use crate::fx_paint::{lcd, polyline, small};
+use crate::fx_paint::{lcd, polyline, small, small_lcd};
 use crate::paint::{
     KNOB_DY, KNOB_RING_R, KNOB_START, KNOB_SWEEP, PanelInfo, button_sized, estimate_width,
-    fit_label, fit_label_raw, solid, vgrad, with_alpha,
+    fit_label, fit_label_raw, solid, with_alpha,
 };
 use crate::theme::{Theme, hsl, mix};
 use crate::widget::current_value;
@@ -513,11 +513,10 @@ fn target_color() -> Color {
 }
 
 fn correction_color(theme: &Theme, accent: Color, simulate: bool) -> Color {
-    let _ = theme;
     if simulate {
-        warning()
+        theme.on_lcd(warning())
     } else {
-        mix(accent, Color::WHITE, 0.25)
+        theme.data(0, mix(accent, Color::WHITE, 0.25))
     }
 }
 
@@ -537,7 +536,7 @@ fn paint_grid<C: Canvas + ?Sized>(c: &mut C, theme: &Theme, plot: Rect, range: f
         c.stroke_with(
             Line::new(pt(plot.x0, y), pt(plot.x1, y)),
             1.0,
-            with_alpha(theme.ink, if k == 0 { 0.22 } else { 0.06 }),
+            theme.lcd_line(if k == 0 { 0.22 } else { 0.06 }),
         );
         let label = if db == 0.0 {
             "0".to_string()
@@ -550,7 +549,7 @@ fn paint_grid<C: Canvas + ?Sized>(c: &mut C, theme: &Theme, plot: Rect, range: f
             label,
             pt(plot.x0 + 3.0, y - 2.0),
             Align::Start,
-            None,
+            Some(theme.lcd_dim()),
         );
     }
     for f in GRID_HZ {
@@ -559,7 +558,7 @@ fn paint_grid<C: Canvas + ?Sized>(c: &mut C, theme: &Theme, plot: Rect, range: f
         c.stroke_with(
             Line::new(pt(x, plot.y0), pt(x, plot.y1)),
             1.0,
-            with_alpha(theme.ink, if major { 0.14 } else { 0.05 }),
+            theme.lcd_line(if major { 0.14 } else { 0.05 }),
         );
         if major {
             let label = match f as u32 {
@@ -573,7 +572,7 @@ fn paint_grid<C: Canvas + ?Sized>(c: &mut C, theme: &Theme, plot: Rect, range: f
                 label,
                 pt(x + 3.0, plot.y1 - 3.0),
                 Align::Start,
-                None,
+                Some(theme.lcd_dim()),
             );
         }
     }
@@ -590,12 +589,12 @@ fn paint_curves<C: Canvas + ?Sized>(
         c.stroke(
             &curve_path(plot, g, &g.snap.response).into(),
             &Stroke::new(1.0),
-            &solid(with_alpha(response_color(), 0.85)),
+            &solid(with_alpha(theme.data(1, response_color()), 0.85)),
         );
         c.stroke(
             &curve_path(plot, g, &g.snap.target).into(),
             &Stroke::new(1.0).with_dashes(0.0, [3.0, 3.0]),
-            &solid(with_alpha(target_color(), 0.9)),
+            &solid(with_alpha(theme.data(2, target_color()), 0.9)),
         );
     }
     let color = correction_color(theme, accent, g.simulate);
@@ -645,19 +644,7 @@ fn paint_toggle<C: Canvas + ?Sized>(
 ) {
     let cx = cell.center().x;
     let b = Rect::new(cx - 15.0, cell.y0 + 2.0, cx + 15.0, cell.y0 + 15.0);
-    c.fill_with(
-        RoundedRect::from_rect(b + Vec2::new(0.0, 1.0), 3.0),
-        with_alpha(Color::BLACK, 0.5),
-    );
-    c.fill_with(
-        RoundedRect::from_rect(b, 3.0),
-        vgrad(
-            b.y0,
-            b.y1,
-            mix(theme.button, Color::WHITE, 0.08),
-            theme.button,
-        ),
-    );
+    crate::paint::button_face(c, theme, b);
     let led = pt(cx, b.center().y);
     if on {
         c.fill_with(Circle::new(led, 6.0), with_alpha(lit, 0.3));
@@ -665,15 +652,12 @@ fn paint_toggle<C: Canvas + ?Sized>(
     } else {
         c.fill_with(Circle::new(led, 2.6), theme.led_off);
     }
-    c.text(
-        &TextRun::new(
-            fit_label(label, cell.width() + 6.0, theme.label_size),
-            pt(cx, cell.y0 + 25.0),
-            theme.label_size,
-            theme.text_muted,
-        )
-        .align(Align::Center),
-    );
+    c.text(&crate::paint::label_run(
+        theme,
+        fit_label(label, cell.width() + 6.0, theme.label_size),
+        pt(cx, cell.y0 + 25.0),
+        cell.width(),
+    ));
 }
 
 /// Paints the front: the name line with its buttons, the graph, the readout, the SIMULATE lamp,
@@ -701,7 +685,7 @@ pub fn paint_front<C: Canvas + ?Sized>(
                     name,
                     pt(g.name.x0 + 6.0, g.name.y0 + 11.0),
                     8.5,
-                    mix(info.accent, Color::WHITE, 0.3),
+                    theme.lift(theme.data(0, info.accent), 0.3),
                 )
                 .weight(700),
             );
@@ -713,10 +697,10 @@ pub fn paint_front<C: Canvas + ?Sized>(
                 fmt,
                 pt(g.name.x0 + 6.0 + w + 10.0, g.name.y0 + 10.5),
                 Align::Start,
-                None,
+                Some(theme.lcd_dim()),
             );
         }
-        _ => small(
+        _ => small_lcd(
             c,
             theme,
             "No headphone data",
@@ -726,13 +710,13 @@ pub fn paint_front<C: Canvas + ?Sized>(
         ),
     }
     if busy {
-        small(
+        small_lcd(
             c,
             theme,
             "building...",
             pt(g.name.x1 - 6.0, g.name.y0 + 10.5),
             Align::End,
-            Some(warning()),
+            Some(theme.on_lcd(warning())),
         );
     }
     button_sized(c, theme, g.import, "IMPORT", true, 7.5, 0.5);
@@ -754,12 +738,12 @@ pub fn paint_front<C: Canvas + ?Sized>(
                     "Import headphone data...",
                     pt(mid.x, mid.y - 2.0),
                     11.0,
-                    mix(info.accent, Color::WHITE, 0.3),
+                    theme.lift(theme.data(0, info.accent), 0.3),
                 )
                 .weight(700)
                 .align(Align::Center),
             );
-            small(
+            small_lcd(
                 c,
                 theme,
                 "a frequency response or a parametric EQ text",
@@ -778,7 +762,7 @@ pub fn paint_front<C: Canvas + ?Sized>(
         "MONITOR ONLY \u{2014} bypass before export",
         pt(g.caption.x0 + 1.0, g.caption.y0 + 8.5),
         Align::Start,
-        Some(with_alpha(warning(), 0.9)),
+        Some(theme.on_panel(with_alpha(warning(), 0.9))),
     );
     if let Some(gr) = graph {
         let y = g.caption.y0 + 5.5;
@@ -794,12 +778,28 @@ pub fn paint_front<C: Canvas + ?Sized>(
             right,
             y,
             label,
-            correction_color(theme, info.accent, gr.simulate),
+            theme.on_panel(correction_color(theme, info.accent, gr.simulate)),
             false,
         );
         if gr.shows_response {
-            right = legend_entry(c, theme, right, y, "TARGET", target_color(), true);
-            legend_entry(c, theme, right, y, "RESPONSE", response_color(), false);
+            right = legend_entry(
+                c,
+                theme,
+                right,
+                y,
+                "TARGET",
+                theme.on_panel(target_color()),
+                true,
+            );
+            legend_entry(
+                c,
+                theme,
+                right,
+                y,
+                "RESPONSE",
+                theme.on_panel(response_color()),
+                false,
+            );
         }
     }
 
@@ -811,7 +811,7 @@ pub fn paint_front<C: Canvas + ?Sized>(
             preamp_text(loaded, meter(info, METER_PREAMP)),
             pt(g.readout.center().x, g.readout.y0 + 9.5),
             8.0,
-            mix(info.accent, Color::WHITE, 0.3),
+            theme.lift(theme.data(0, info.accent), 0.3),
         )
         .weight(600)
         .align(Align::Center),
@@ -847,7 +847,9 @@ pub fn paint_front<C: Canvas + ?Sized>(
         for r in g.selectors {
             c.fill_with(
                 RoundedRect::from_rect(r.inflate(1.0, 1.0), 3.0),
-                with_alpha(Color::BLACK, 0.45),
+                theme
+                    .skin
+                    .map_or_else(|| with_alpha(Color::BLACK, 0.45), |_| theme.veil()),
             );
         }
     }

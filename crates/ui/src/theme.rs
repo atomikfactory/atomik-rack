@@ -459,6 +459,62 @@ impl Theme {
         mix(color, self.skin.map_or(Color::WHITE, |s| s.lcd_text), f)
     }
 
+    /// A grid line or a faint fill inside a display window: the ink at `alpha`, or on a skinned
+    /// panel the dim type of its windows, so it shows on a dark and on a light window.
+    pub(crate) fn lcd_line(&self, alpha: f32) -> Color {
+        match self.skin {
+            None => self.overlay(alpha),
+            Some(s) => s.lcd_muted.with_alpha((alpha * 1.6).min(1.0)),
+        }
+    }
+
+    /// A fill behind a mark inside a display window: `standard`, or on a skinned panel the window
+    /// itself.
+    pub(crate) fn lcd_back(&self, standard: Color) -> Color {
+        match self.skin {
+            None => standard,
+            Some(_) => self.lcd,
+        }
+    }
+
+    /// A colour that means something (clip, warning, over or under a target, the hue of a band)
+    /// written in a display window: `meaning`, moved towards white or black on a skinned panel
+    /// until it reads on its window. The hue stays.
+    pub(crate) fn on_lcd(&self, meaning: Color) -> Color {
+        match self.skin {
+            None => meaning,
+            Some(_) => readable(meaning, &[self.lcd]),
+        }
+    }
+
+    /// The warning colour in a display window: on a skinned panel the amber of a dark display
+    /// whatever the panel prints its warnings in.
+    pub(crate) fn lcd_warning(&self) -> Color {
+        match self.skin {
+            None => self.warning,
+            Some(_) => readable(Theme::dark().warning, &[self.lcd]),
+        }
+    }
+
+    /// [`Self::on_lcd`] for what is written on the body of the panel.
+    pub(crate) fn on_panel(&self, meaning: Color) -> Color {
+        match self.skin {
+            None => meaning,
+            Some(_) => readable(meaning, &[self.panel_top, self.panel_bottom]),
+        }
+    }
+
+    /// A mark on the dark track of a meter bar: `standard`, or white on a skinned panel, whose
+    /// ink may be dark.
+    pub(crate) fn meter_mark(&self, standard: Color) -> Color {
+        self.skin.map_or(standard, |_| Color::WHITE)
+    }
+
+    /// Type and marks on a push button: `standard`, or the skin's button lettering.
+    pub(crate) fn button_ink(&self, standard: Color) -> Color {
+        self.skin.map_or(standard, |s| s.button_text)
+    }
+
     /// The wash over controls that do nothing right now.
     pub(crate) fn veil(&self) -> Color {
         match self.skin {
@@ -546,6 +602,42 @@ pub fn hsl(hue: f32, s: f32, l: f32) -> Color {
     };
     let m = l - c / 2.0;
     Color::new([r + m, g + m, b + m, 1.0])
+}
+
+/// The contrast a colour is moved to by [`readable`], a little over what text needs.
+const READABLE: f32 = 4.7;
+
+/// `color` as it is when it reads on every one of `surfaces`, else mixed towards white or black
+/// (whichever reads better there) just far enough.
+fn readable(color: Color, surfaces: &[Color]) -> Color {
+    let lum = |c: Color| {
+        let [r, g, b, _] = c.components.map(|v| {
+            if v <= 0.04045 {
+                v / 12.92
+            } else {
+                ((v + 0.055) / 1.055).powf(2.4)
+            }
+        });
+        0.2126 * r + 0.7152 * g + 0.0722 * b
+    };
+    let worst = |c: Color| {
+        surfaces
+            .iter()
+            .map(|s| {
+                let (x, y) = (lum(c) + 0.05, lum(*s) + 0.05);
+                x.max(y) / x.min(y)
+            })
+            .fold(f32::MAX, f32::min)
+    };
+    let to = if worst(Color::WHITE) > worst(Color::BLACK) {
+        Color::WHITE
+    } else {
+        Color::BLACK
+    };
+    (0..=20)
+        .map(|k| mix(color, to.with_alpha(color.components[3]), k as f32 / 20.0))
+        .find(|c| worst(*c) >= READABLE)
+        .unwrap_or(to)
 }
 
 /// Mixes two colours (`t` = 0 gives `a`).

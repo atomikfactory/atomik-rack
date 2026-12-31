@@ -3,7 +3,10 @@
 
 use super::*;
 use crate::sink::RecordingSink;
-use atomik_model::{CreateOptions, CreateSource, SongCommand, WorkflowCommand};
+use atomik_model::{
+    ConsoleCommand, ContainerCommand, CreateOptions, CreateSource, InsertEffect, SongCommand,
+    WorkflowCommand,
+};
 use atomik_ui::skin::SkinId;
 
 const BASS: &str = "atomik.mono-bass";
@@ -92,24 +95,76 @@ fn a_device_added_from_the_browser_list_gets_it_and_a_duplicate_keeps_its_own() 
 }
 
 #[test]
+fn a_new_effect_gets_it_in_the_rack_on_an_insert_chain_and_in_a_container() {
+    let mut c = core(Some(SkinId::Hardware));
+    let bass = create(&mut c, BASS);
+    let find = |c: &AppCore<RecordingSink>, type_id: &str| -> Vec<DeviceKey> {
+        skin_ops::device_types(c.doc())
+            .into_iter()
+            .filter(|(_, t)| t == type_id)
+            .map(|(k, _)| k)
+            .collect()
+    };
+    let new = |type_id: &str| InsertEffect::New {
+        type_id: type_id.to_owned(),
+    };
+    let channel = c.doc().console.channel_of(&bass).unwrap().channel.clone();
+    let master = c.doc().console.master.clone().unwrap();
+    c.apply_command(Command::Console(ConsoleCommand::SetInsert {
+        channel: channel.clone(),
+        slot: 0,
+        effect: Some(new("atomik.compressor")),
+    }))
+    .unwrap();
+    c.apply_command(Command::Console(ConsoleCommand::AddInsert {
+        channel: master,
+        slot: 0,
+        effect: new("atomik.eq"),
+    }))
+    .unwrap();
+    for type_id in ["atomik.compressor", "atomik.eq"] {
+        let keys = find(&c, type_id);
+        assert_eq!(keys.len(), 1, "{type_id}");
+        assert_eq!(skin(&c, &keys[0]), "hardware", "{type_id}");
+    }
+    c.apply_command(Command::AddDevice {
+        index: usize::MAX,
+        type_id: "atomik.container".into(),
+        key: Some(DeviceKey("box".into())),
+    })
+    .unwrap();
+    c.apply_command(Command::Container(ContainerCommand::AddInner {
+        container: DeviceKey("box".into()),
+        type_id: "atomik.reverb".into(),
+        index: 0,
+        key: None,
+        auto_split: false,
+    }))
+    .unwrap();
+    let keys = find(&c, "atomik.reverb");
+    assert_eq!(keys.len(), 1);
+    assert_eq!(skin(&c, &keys[0]), "hardware");
+}
+
+#[test]
 fn set_skin_applies_to_every_selected_device_that_has_it_in_one_step() {
     let mut c = core(None);
     let bass = create(&mut c, BASS);
     let organ = create(&mut c, ORGAN);
-    let delay = DeviceKey("delay".into());
+    let mixer = DeviceKey("mixer".into());
     c.apply_command(Command::AddDevice {
         index: 0,
-        type_id: "atomik.stereo-delay".into(),
-        key: Some(delay.clone()),
+        type_id: "atomik.line-mixer".into(),
+        key: Some(mixer.clone()),
     })
     .unwrap();
-    let keys = [bass.clone(), organ.clone(), delay.clone()];
+    let keys = [bass.clone(), organ.clone(), mixer.clone()];
     c.view.set_selection(&keys, Some(&bass));
     assert_eq!(c.skin_menu(), Some((BASS.to_owned(), String::new())));
     let depth = c.document.undo_depth();
     c.set_skin_of_selection("hardware");
     assert_eq!(
-        (skin(&c, &bass), skin(&c, &organ), skin(&c, &delay)),
+        (skin(&c, &bass), skin(&c, &organ), skin(&c, &mixer)),
         ("hardware".into(), "hardware".into(), String::new())
     );
     assert_eq!(c.document.undo_depth(), depth + 1);
@@ -122,7 +177,7 @@ fn set_skin_applies_to_every_selected_device_that_has_it_in_one_step() {
         (String::new(), String::new())
     );
     c.view
-        .set_selection(std::slice::from_ref(&delay), Some(&delay));
+        .set_selection(std::slice::from_ref(&mixer), Some(&mixer));
     assert_eq!(c.skin_menu(), None);
 }
 
@@ -242,9 +297,9 @@ fn the_new_device_skin_is_a_setting_that_old_files_lack() {
     assert_eq!(
         choices,
         [None, Some(SkinId::Hardware), Some(SkinId::Synthwave)],
-        "only the skins several instruments have"
+        "only the skins several devices have"
     );
-    // A skin of one instrument written in the file by hand is not a default.
+    // A skin of one device written in the file by hand is not a default.
     assert_eq!(
         WorkflowPrefs::from_json(r#"{"new_device_skin":"aurora"}"#)
             .unwrap()

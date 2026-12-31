@@ -7,7 +7,7 @@
 
 use crate::canvas::{Align, Canvas, CanvasExt, TextRun, pt};
 use crate::fx::CHARACTER_NAMES;
-use crate::theme::{Theme, mix};
+use crate::theme::Theme;
 use std::f64::consts::{PI, TAU};
 use vello::kurbo::{Arc, BezPath, Circle, Line, Point, Rect, RoundedRect, Shape};
 use vello::peniko::Color;
@@ -414,8 +414,8 @@ pub fn scene<C: Canvas + ?Sized>(
     let a = unit(activity, 0.0);
     let ph = cycles(phase);
     let st = Stage { r: rect };
-    let bright = mix(accent, Color::WHITE, 0.45);
-    let faint = alpha(theme.ink, 0.09);
+    let bright = theme.lift(accent, 0.45);
+    let faint = theme.lcd_line(0.09);
     c.push_clip(&rect.into());
     let sc = Sc {
         st,
@@ -425,6 +425,7 @@ pub fn scene<C: Canvas + ?Sized>(
         accent,
         bright,
         faint,
+        white: theme.lcd_ink(Color::WHITE),
     };
     match preset {
         0 => scene_reel(c, &sc),
@@ -446,7 +447,6 @@ pub fn scene<C: Canvas + ?Sized>(
         _ => {}
     }
     c.pop_clip();
-    let _ = theme;
 }
 
 /// The inputs of one scene.
@@ -459,6 +459,8 @@ struct Sc {
     accent: Color,
     bright: Color,
     faint: Color,
+    /// A white mark, or the type of a skinned window.
+    white: Color,
 }
 
 fn scene_reel<C: Canvas + ?Sized>(c: &mut C, s: &Sc) {
@@ -669,7 +671,7 @@ fn scene_radio<C: Canvas + ?Sized>(c: &mut C, s: &Sc) {
         c.stroke_with(
             Line::new(pt(x, y), pt(x, y + len)),
             1.0,
-            alpha(Color::WHITE, 0.3),
+            alpha(s.white, 0.3),
         );
     }
     let nx = st.at(0.06 + 0.88 * t, 0.0).x;
@@ -743,7 +745,7 @@ fn scene_camcorder<C: Canvas + ?Sized>(c: &mut C, s: &Sc) {
         );
         c.fill_with(
             Rect::new(at.x, at.y, at.x + 1.5, at.y + 1.5),
-            alpha(Color::WHITE, 0.55),
+            alpha(s.white, 0.55),
         );
     }
     c.stroke_with(Line::new(st.at(0.1, 0.52), st.at(0.9, 0.52)), 1.0, faint);
@@ -798,7 +800,7 @@ fn scene_groove<C: Canvas + ?Sized>(c: &mut C, s: &Sc) {
         );
         c.fill_with(
             Circle::new(pt(ctr.x + rr * th.cos(), ctr.y + rr * th.sin()), 1.2 + a),
-            alpha(Color::WHITE, 0.7),
+            alpha(s.white, 0.7),
         );
     }
 }

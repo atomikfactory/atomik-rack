@@ -2198,16 +2198,24 @@ saves it on the device; `save_device_item` strips it, `ApplyPatch` and `ResetDev
 container too) and A/B compares without it. In the app ([app_core_skin.rs](../crates/app/src/app_core_skin.rs)) the
 device menu's Skin submenu runs `rack.set_skin` on the selection and remembers the choice for the type in
 `WorkflowPrefs::instrument_skins`. That skin, else `WorkflowPrefs::new_device_skin`, is given to the devices a user's
-command makes (create, add, replace, MIDI import, a loaded library item), inside that command's undo step; a paste, a
-duplicate, Combine, a load and undo never apply it.
+command makes (create, add, replace, MIDI import, a new effect on an insert chain or in a container, the chains
+that commands such as Duck From or Add Reverb Send build, a loaded library item), inside that command's undo step;
+a paste, a duplicate, Combine, a load and undo never apply it.
 
-**Where a skin is drawn.** Every instrument type has three skins (the table in `skin.rs`, which also gives the menu
-order). Each instrument has one module under `crates/ui/src/skins/` with the theme tokens, the `PanelStyle` and the
-picture of each of its skins; `skin.rs` and `skin_paint.rs` are the shared toolkit (parts, materials, small vector
-helpers). A part the toolkit does not draw is a function of the instrument's module, given to the style as a hook, so
-adding one touches no shared enum or match. What a panel draws in its display windows takes `PanelStyle::display` and
-`lcd_muted` through the helpers of `Theme` (`data`, `lcd_rule`, `lift`); on a standard panel they give the standard
-colours. `tests/skins.rs` checks all of them, the contrast of each text against the pixels painted behind it.
+**Where a skin is drawn.** Every instrument and built-in effect type has three skins (the table in `skin.rs`, which
+also gives the menu order): 15 instruments and 38 effects, meters included. Hardware and Synthwave are the only ids
+several types share. Each type has one module under `crates/ui/src/skins/` with the theme tokens, the `PanelStyle` and
+the picture of each of its skins; `skin.rs` and `skin_paint.rs` are the shared toolkit (parts, materials, small vector
+helpers). A part the toolkit does not draw is a function of the type's module, given to the style as a hook, so
+adding one touches no shared enum or match. What a panel draws in its display windows takes `PanelStyle::display`,
+`lcd_text` and `lcd_muted` through the helpers of `Theme` (`data`, `lcd_rule`, `lift`, `lcd_line`, `lcd_dim`); a
+colour that means something (clip, warning, on or off target, a band's hue) goes through `on_lcd`, `lcd_warning` or
+`on_panel`, which keep the hue and move it until it reads. On a standard panel all of these give the standard colours.
+The controls an effect paints itself (the big knobs of Saturation and the Stereo Tool, the fader of the Gain Tool,
+their switches and lamps) use the skin's knob, fader and button. A window's ground may be light or dark, so nothing in
+it assumes white ink. The Big Meter, the floating meter panels and the detached spectrum window keep the user's theme.
+`tests/skins.rs` checks all of them, the contrast of each text against the pixels painted behind it, in one test per
+group of devices; `ATOMIK_SKIN_INSTRUMENT` keeps the tests and the pictures (`tests/skin_shots.rs`) to some devices.
 
 ### 2.16 Track organisation
 

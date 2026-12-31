@@ -523,26 +523,31 @@ fn paint_fader<C: Canvas + ?Sized>(
         );
         small(c, theme, text, pt(x, top + 14.0), Align::Center, None);
     }
-    c.fill_with(
-        RoundedRect::new(x0 - 2.0, y - 2.5, x1 + 2.0, y + 2.5, 2.5),
-        theme.knob_track,
-    );
-    let x = x0 + (x1 - x0) * fader_pos(gain_db, vca);
-    c.stroke_with(Line::new(pt(x0, y), pt(x, y)), 2.0, accent);
-    let cap = Rect::new(x - 5.5, y - 9.0, x + 5.5, y + 9.0);
-    c.fill_with(
-        RoundedRect::from_rect(cap + Vec2::new(0.0, 1.5), 2.0),
-        Color::BLACK.with_alpha(0.5),
-    );
-    c.fill_with(
-        RoundedRect::from_rect(cap, 2.0),
-        vgrad(cap.y0, cap.y1, theme.knob_top, theme.knob_bottom),
-    );
-    c.stroke_with(
-        Line::new(pt(x, cap.y0 + 3.0), pt(x, cap.y1 - 3.0)),
-        1.2,
-        theme.knob_pointer,
-    );
+    let at = fader_pos(gain_db, vca);
+    if theme.skin.is_some() {
+        crate::skin_paint::flat_fader(c, theme, x0, x1, y, at, accent);
+    } else {
+        c.fill_with(
+            RoundedRect::new(x0 - 2.0, y - 2.5, x1 + 2.0, y + 2.5, 2.5),
+            theme.knob_track,
+        );
+        let x = x0 + (x1 - x0) * at;
+        c.stroke_with(Line::new(pt(x0, y), pt(x, y)), 2.0, accent);
+        let cap = Rect::new(x - 5.5, y - 9.0, x + 5.5, y + 9.0);
+        c.fill_with(
+            RoundedRect::from_rect(cap + Vec2::new(0.0, 1.5), 2.0),
+            Color::BLACK.with_alpha(0.5),
+        );
+        c.fill_with(
+            RoundedRect::from_rect(cap, 2.0),
+            vgrad(cap.y0, cap.y1, theme.knob_top, theme.knob_bottom),
+        );
+        c.stroke_with(
+            Line::new(pt(x, cap.y0 + 3.0), pt(x, cap.y1 - 3.0)),
+            1.2,
+            theme.knob_pointer,
+        );
+    }
     c.text(
         &TextRun::new(
             fader_text(gain_db, vca),
@@ -601,9 +606,9 @@ pub fn paint_front<C: Canvas + ?Sized>(
     let hold = meter(info, METER_HOLD, -120.0);
     lcd(c, theme, g.readout);
     let color = if hold > 0.0 {
-        theme.clip
+        theme.on_lcd(theme.clip)
     } else {
-        mix(info.accent, Color::WHITE, 0.3)
+        theme.lift(theme.data(0, info.accent), 0.3)
     };
     c.text(
         &TextRun::new(

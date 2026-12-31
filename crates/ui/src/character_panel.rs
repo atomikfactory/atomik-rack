@@ -309,16 +309,33 @@ pub fn paint_front<C: Canvas + ?Sized>(
         } else {
             theme.button
         };
-        c.fill_with(RoundedRect::from_rect(r, 3.0), face);
+        if theme.skin.is_some() {
+            // The matrix is a block of the panel's buttons, the active one lit in the ink of
+            // the displays and framed with it.
+            crate::paint::button_face(c, theme, r);
+            if on {
+                c.fill_with(
+                    RoundedRect::from_rect(r.inflate(-2.0, -2.0), 3.0),
+                    theme.lcd_ink(info.accent),
+                );
+            }
+        } else {
+            c.fill_with(RoundedRect::from_rect(r, 3.0), face);
+        }
         c.stroke_with(
             RoundedRect::from_rect(r.inset(-0.5), 3.5),
             if on { 2.0 } else { 1.0 },
-            if on { info.accent } else { theme.bevel_dark },
+            if on {
+                theme.lcd_ink(info.accent)
+            } else {
+                theme.bevel_dark
+            },
         );
         let col = if on {
-            lit_glyph(info.accent)
+            // On a lit face the glyph is the window itself: the reverse of its ink.
+            theme.skin.map_or(lit_glyph(info.accent), |_| theme.lcd)
         } else {
-            theme.text_muted
+            theme.button_ink(theme.text_muted)
         };
         character_screen::glyph(c, theme, r, i, on, col);
     }
@@ -335,7 +352,7 @@ pub fn paint_front<C: Canvas + ?Sized>(
         transform,
         activity,
         info.fx_phase,
-        info.accent,
+        theme.data(0, info.accent),
     );
     let name = match desc
         .params
@@ -351,20 +368,20 @@ pub fn paint_front<C: Canvas + ?Sized>(
             name.to_uppercase(),
             pt(g.screen.x0 + 8.0, g.screen.y0 + 14.0),
             9.5,
-            mix(info.accent, Color::WHITE, 0.3),
+            theme.lift(theme.data(0, info.accent), 0.3),
         )
         .weight(700)
         .spacing(0.8),
     );
     let long = fx::character_is_long(preset);
     let (badge_text, badge_color) = if long {
-        ("LAT LONG", theme.warning)
+        ("LAT LONG", theme.lcd_warning())
     } else {
-        ("LAT SHORT", theme.text_muted)
+        ("LAT SHORT", theme.lcd_dim())
     };
     c.fill_with(
         RoundedRect::from_rect(g.badge, 3.0),
-        Color::BLACK.with_alpha(0.55),
+        theme.lcd_back(Color::BLACK.with_alpha(0.55)),
     );
     c.stroke_with(
         RoundedRect::from_rect(g.badge, 3.0),
@@ -394,7 +411,11 @@ pub fn paint_front<C: Canvas + ?Sized>(
     for (k, (label, norm, col)) in [
         ("IN", level_norm(in_db, -60.0, 0.0), meter_color(in_db)),
         ("OUT", level_norm(out_db, -60.0, 0.0), meter_color(out_db)),
-        ("ACT", f64::from(activity.clamp(0.0, 1.0)), info.accent),
+        (
+            "ACT",
+            f64::from(activity.clamp(0.0, 1.0)),
+            theme.data(0, info.accent),
+        ),
     ]
     .into_iter()
     .enumerate()

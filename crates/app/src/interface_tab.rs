@@ -26,7 +26,7 @@ pub struct UiPrefs {
     pub theme: ThemeChoice,
     /// The zoom of every window in percent.
     pub app_zoom: u16,
-    /// The skin a new instrument gets.
+    /// The skin a new device gets.
     pub new_device_skin: Option<SkinId>,
     /// How far a drag has to travel.
     pub knob_range: KnobRange,
@@ -116,7 +116,7 @@ pub enum UiRow {
     KeepVersions,
     /// The frame rate, render size and automatic workers (steps through the choices).
     Performance,
-    /// The skin a new instrument gets (steps through Standard and the skins).
+    /// The skin a new device gets (steps through Standard and the skins).
     NewSkin,
 }
 
@@ -155,8 +155,8 @@ pub fn step_zoom(percent: u16, back: bool) -> u16 {
     ZOOM_STEPS[if back { (at + n - 1) % n } else { (at + 1) % n }]
 }
 
-/// What "Skin for new instruments" offers: Standard and the skins several instruments have (a
-/// skin of one instrument only is chosen on that device).
+/// What "Skin for new devices" offers: Standard and the skins several devices have (a skin of
+/// one device only is chosen on that device).
 pub fn new_skin_choices() -> Vec<Option<SkinId>> {
     std::iter::once(None)
         .chain(SkinId::ALL.into_iter().filter(|s| s.shared()).map(Some))
@@ -287,8 +287,8 @@ impl InterfaceTab {
             ),
             (
                 UiRow::NewSkin,
-                "Skin for new instruments",
-                "Until you choose a skin on that instrument: the last one chosen is then the default.",
+                "Skin for new devices",
+                "Until you choose a skin on a device: the last one chosen is then the default for its type.",
                 self.prefs
                     .new_device_skin
                     .map_or("Standard", SkinId::label)

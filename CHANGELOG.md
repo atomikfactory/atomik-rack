@@ -16,9 +16,14 @@ may break APIs and the patch and project formats.
   on the Semi-Modular, a map with compass knobs on the Wavetable Synth, stained glass or a jazz club on the Organ, a
   cassette or a turntable on the Sampler, a sound hole, a sunburst or a fan on the Plucked Strings, and more. A skin
   changes the look only: the controls stay where they are and the sound is the same. It is drawn with vector shapes, so
-  it is sharp at every zoom, and it is saved in the song. Settings > Interface > Skin for new instruments picks
-  Hardware or Synthwave for the instruments you add.
-- **A chosen skin is remembered.** The skin you pick on an instrument is what the next instrument of the same type gets,
+  it is sharp at every zoom, and it is saved in the song. Settings > Interface > Skin for new devices picks
+  Hardware or Synthwave for the instruments and effects you add.
+- **Three skins for every effect.** The 38 built-in effects, meters included, can wear a skin too: right-click the
+  effect and choose **Skin**. Each has a Hardware panel of its own and two more made for what it does: a spring tank
+  or a temple on the Reverb, a concert hall blueprint on the Convolution Reverb, woven tweed or a lit stage on the
+  Guitar Amp, a carousel on the Rotary Speaker, pressed leaves on the EQ, a lighthouse on the Loudness Meter, a tin
+  robot on the Vocoder, and more. Graphs, meters and needles take the colours of the skin and keep their meaning.
+- **A chosen skin is remembered.** The skin you pick on a device is what the next device of the same type gets,
   in the same song and in new ones. Standard is remembered too. Songs you load keep what they have.
 - **Project format 53.** A song that uses a skin needs this version or a later one.
 
