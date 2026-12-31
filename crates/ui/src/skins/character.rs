@@ -561,7 +561,7 @@ fn marble() -> Look {
     let mut style = PanelStyle {
         ears: Ears::Custom(gilt_pilaster),
         surface: Surface::Custom(veins),
-        picture: Some(inlaid_disc),
+        picture: Some(capital),
         lettering: Lettering::Custom {
             caption: GILT_DEEP,
             name: carved_name,
@@ -587,64 +587,29 @@ fn marble() -> Look {
     Look::new(t, rgb(0x7a, 0x56, 0x04), style)
 }
 
-/// Grey veins wandering across the slab in broken steps, with a few of gold.
+/// Broad soft bands of grey drifting through the slab, one of them warmed with gold: each is
+/// the same curve laid several times, wide and faint under narrow and a little stronger.
 fn veins(c: &mut DisplayList, _: &Theme, r: Rect) {
-    let (mut broad, mut fine, mut gold) = (BezPath::new(), BezPath::new(), BezPath::new());
-    let mut branches = BezPath::new();
-    let h = r.height();
-    let top = Rect::new(r.x0, r.y0, r.x1, r.y0 + 10.0);
-    for (i, start) in crate::skin_paint::scatter(top, 6, 61)
-        .into_iter()
-        .enumerate()
-    {
-        let lean = if i.is_multiple_of(3) { -0.6 } else { 0.85 };
-        let jitter = crate::skin_paint::scatter(Rect::new(-13.0, -5.0, 13.0, 5.0), 9, i as u64 + 2);
-        let mut at = start;
-        let main = if i.is_multiple_of(2) {
-            &mut broad
-        } else {
-            &mut fine
-        };
-        main.move_to(at);
-        for (k, shake) in jitter.into_iter().enumerate() {
-            let last = at;
-            at = pt(at.x + h * lean / 9.0 + shake.x, at.y + h / 9.0 + shake.y);
-            // Rounded through the middle of each step: stone flows, it does not zigzag.
-            main.quad_to(last, last.midpoint(at));
-            if k == 3 || k == 6 {
-                branches.move_to(at);
-                branches.line_to(at + Vec2::new(15.0, 4.0));
-                branches.line_to(at + Vec2::new(23.0, 17.0));
-                branches.line_to(at + Vec2::new(40.0, 22.0));
-            }
-            if i % 3 == 1 {
-                let beside = at + Vec2::new(5.0 + shake.y, shake.x * 0.3);
-                if k == 1 {
-                    gold.move_to(beside);
-                } else if k > 1 && k < 7 {
-                    gold.line_to(beside);
-                }
-            }
-        }
+    let (w, h) = (r.width(), r.height());
+    let at = |x: f64, y: f64| pt(r.x0 + w * x, r.y0 + h * y);
+    let mut grey = BezPath::new();
+    grey.move_to(at(0.02, -0.1));
+    grey.curve_to(at(0.16, 0.3), at(0.10, 0.62), at(0.27, 1.1));
+    grey.move_to(at(0.46, -0.1));
+    grey.curve_to(at(0.52, 0.45), at(0.70, 0.40), at(0.76, 1.1));
+    grey.move_to(at(0.82, -0.1));
+    grey.curve_to(at(0.86, 0.35), at(0.96, 0.45), at(1.04, 0.62));
+    let mut gold = BezPath::new();
+    gold.move_to(at(0.28, 1.1));
+    gold.curve_to(at(0.38, 0.55), at(0.50, 0.75), at(0.60, -0.1));
+    let grey: crate::canvas::Geom = grey.into();
+    for (width, alpha) in [(34.0, 0.03), (19.0, 0.04), (8.0, 0.05)] {
+        c.stroke(&grey, &round_stroke(width), &solid(with_alpha(VEIN, alpha)));
     }
-    let broad: crate::canvas::Geom = broad.into();
-    c.stroke(&broad, &Stroke::new(7.0), &solid(with_alpha(VEIN, 0.06)));
-    c.stroke(&broad, &Stroke::new(1.1), &solid(with_alpha(VEIN, 0.25)));
-    c.stroke(
-        &fine.into(),
-        &Stroke::new(0.55),
-        &solid(with_alpha(VEIN, 0.3)),
-    );
-    c.stroke(
-        &branches.into(),
-        &Stroke::new(0.55),
-        &solid(with_alpha(VEIN, 0.3)),
-    );
-    c.stroke(
-        &gold.into(),
-        &Stroke::new(1.0),
-        &solid(with_alpha(GILT, 0.55)),
-    );
+    let gold: crate::canvas::Geom = gold.into();
+    for (width, alpha) in [(18.0, 0.05), (7.0, 0.09)] {
+        c.stroke(&gold, &round_stroke(width), &solid(with_alpha(GILT, alpha)));
+    }
 }
 
 /// A square gilt column: two flutes between capital and base.
@@ -664,53 +629,92 @@ fn gilt_pilaster(c: &mut DisplayList, _: &Theme, r: Rect, _: bool) {
     }
 }
 
-/// A gold ring inlaid in the stone with a dark eight-point star and a gold heart.
-fn inlaid_disc(c: &mut DisplayList, _: &Theme, area: Rect) {
+/// The capital of a column carved in relief: the slab on top, two scrolls joined by a band of
+/// eggs, and the fluted shaft going down.
+fn capital(c: &mut DisplayList, _: &Theme, area: Rect) {
+    let k = (area.width() / 80.0).min(area.height() / 78.0);
     let mid = area.center();
-    let radius = (area.width() / 2.0 - 4.0).min(area.height() / 2.0 - 2.0);
-    c.fill_with(Circle::new(mid, radius), rgb(0x34, 0x38, 0x44));
-    c.stroke_with(Circle::new(mid, radius), 2.6, GILT);
-    c.stroke_with(Circle::new(mid, radius - 5.0), 0.8, GILT_LIGHT);
-    let star = |outer: f64, inner: f64, turn: f64| {
-        let mut p = BezPath::new();
-        for i in 0..16u32 {
-            let a = turn + f64::from(i) * std::f64::consts::PI / 8.0;
-            let rad = if i.is_multiple_of(2) { outer } else { inner };
-            let at = mid + Vec2::new(a.cos(), a.sin()) * rad;
+    let at = |x: f64, y: f64| mid + Vec2::new(x, y) * k;
+    let stone = |y0: f64, y1: f64| {
+        vgrad(
+            at(0.0, y0).y,
+            at(0.0, y1).y,
+            rgb(0xfd, 0xfc, 0xfa),
+            rgb(0xbc, 0xb8, 0xb4),
+        )
+    };
+    let edge = rgb(0x5a, 0x56, 0x58);
+    let shadow = with_alpha(rgb(0x30, 0x20, 0x10), 0.22);
+    // The shaft, its flutes shaded on one side and lit on the other.
+    let shaft = Rect::from_points(at(-19.0, -4.0), at(19.0, 39.0));
+    c.fill_with(
+        shaft,
+        across(
+            shaft.x0,
+            shaft.x1,
+            [
+                rgb(0xb4, 0xb0, 0xac),
+                rgb(0xfc, 0xfb, 0xf8),
+                rgb(0x9c, 0x98, 0x98),
+            ],
+        ),
+    );
+    let (mut dark, mut light) = (BezPath::new(), BezPath::new());
+    for x in [-12.6, -4.2, 4.2, 12.6] {
+        dark.move_to(at(x, 8.0));
+        dark.line_to(at(x, 39.0));
+        light.move_to(at(x + 2.4, 8.0));
+        light.line_to(at(x + 2.4, 39.0));
+    }
+    c.stroke(
+        &dark.into(),
+        &round_stroke(3.4 * k),
+        &solid(rgb(0x8c, 0x88, 0x8a)),
+    );
+    c.stroke(&light.into(), &round_stroke(1.2 * k), &solid(Color::WHITE));
+    // The collar under the scrolls.
+    let collar = Rect::from_points(at(-22.0, 0.0), at(22.0, 6.0));
+    c.fill_with(RoundedRect::from_rect(collar, 3.0 * k), stone(0.0, 6.0));
+    c.stroke_with(RoundedRect::from_rect(collar, 3.0 * k), 0.8, edge);
+    // The cushion that joins the scrolls.
+    let mut cushion = BezPath::new();
+    cushion.move_to(at(-27.0, -28.0));
+    cushion.line_to(at(27.0, -28.0));
+    cushion.line_to(at(26.0, -13.0));
+    cushion.quad_to(at(0.0, 3.0), at(-26.0, -13.0));
+    cushion.close_path();
+    c.fill_with(cushion.clone(), stone(-28.0, 0.0));
+    c.stroke(&cushion.into(), &Stroke::new(0.9), &solid(edge));
+    let mut eggs = BezPath::new();
+    for x in [-11.0, 0.0, 11.0] {
+        eggs.extend(arc_path(at(x, -15.0), 4.6 * k, 0.0, std::f64::consts::PI));
+    }
+    c.stroke(&eggs.into(), &round_stroke(1.5 * k), &solid(edge));
+    for side in [-1.0, 1.0] {
+        let eye = at(side * 27.0, -15.0);
+        c.fill_with(Circle::new(eye + Vec2::new(1.0, 2.0) * k, 13.0 * k), shadow);
+        c.fill_with(Circle::new(eye, 13.0 * k), stone(-28.0, -2.0));
+        c.stroke_with(Circle::new(eye, 13.0 * k), 0.9, edge);
+        // The spiral of the scroll, winding in to its eye.
+        let mut spiral = BezPath::new();
+        for i in 0..=56u32 {
+            let turn = f64::from(i) / 56.0;
+            let a = -std::f64::consts::FRAC_PI_2 - side * turn * 2.2 * std::f64::consts::TAU;
+            let p = eye + Vec2::new(a.cos(), a.sin()) * (10.6 - 8.6 * turn) * k;
             if i == 0 {
-                p.move_to(at);
+                spiral.move_to(p);
             } else {
-                p.line_to(at);
+                spiral.line_to(p);
             }
         }
-        p.close_path();
-        p
-    };
-    let quarter = std::f64::consts::FRAC_PI_4 / 2.0;
-    c.fill_with(
-        star(radius - 7.0, radius * 0.3, quarter),
-        rgb(0xa8, 0xa4, 0xa4),
-    );
-    c.fill_with(
-        star(radius - 5.5, radius * 0.22, 0.0),
-        rgb(0xf8, 0xf6, 0xf0),
-    );
-    c.fill_with(Circle::new(mid, radius * 0.2), GILT);
-    c.fill_with(
-        Circle::new(mid - Vec2::new(1.4, 1.8), radius * 0.08),
-        GILT_LIGHT,
-    );
-    let mut vein = BezPath::new();
-    vein.move_to(mid + Vec2::new(-radius * 0.9, -radius * 0.3));
-    vein.quad_to(
-        mid + Vec2::new(-radius * 0.4, radius * 0.1),
-        mid + Vec2::new(-radius * 0.5, radius * 0.8),
-    );
-    c.stroke(
-        &vein.into(),
-        &Stroke::new(0.8),
-        &solid(with_alpha(GILT_LIGHT, 0.8)),
-    );
+        c.stroke(&spiral.into(), &round_stroke(1.7 * k), &solid(edge));
+        c.fill_with(Circle::new(eye, 2.2 * k), GILT);
+    }
+    // The slab on top, with a fillet of gold.
+    let slab = Rect::from_points(at(-39.0, -37.0), at(39.0, -28.0));
+    c.fill_with(slab, stone(-37.0, -28.0));
+    c.stroke_with(slab, 0.9, edge);
+    c.stroke_with(Line::new(at(-37.0, -32.5), at(37.0, -32.5)), 1.6 * k, GILT);
 }
 
 /// Letters cut into the stone: a light edge below them.
